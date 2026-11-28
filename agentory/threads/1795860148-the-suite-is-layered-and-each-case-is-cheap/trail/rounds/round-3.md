@@ -35,6 +35,12 @@ phase-6.md:27, after "That search is on words and a sample; the read by title is
 The pattern this pass ran, `(\.each\([^)]*\))?` in place of `(\.(each|skip|only))*`, left out the six cases whose table spans lines, `daemon:1283`, `:1769`, `:1962`, `:2034`, `:2254` and `daemon-word:1013`. Review round 3 read their titles against the lines, and each holds a rule whose line names its file, or the rule of no line of the table.
 ```
 
+```iadd
+verdict: fixed 0bf719f5
+answer: The orchestrator applied the record's two fixes to `trail/phases/phase-6.md:27`: the pattern that lists every case, with the note on the six cases the earlier pattern left out. The fix touches the work item's records alone and changes no line's verdict, so it goes to the inspector, by the row *No fix that no round reads*, rather than to a fourth round.
+location: `agentory/threads/1795860148-the-suite-is-layered-and-each-case-is-cheap/trail/phases/phase-6.md:27`
+```
+
 ## Confirmations
 
 ```iadd
