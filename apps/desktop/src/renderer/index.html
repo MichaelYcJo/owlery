@@ -99,7 +99,7 @@
       .badge { flex: none; display: inline-flex; align-items: center; height: var(--space-6); padding: 0 5px; border-radius: var(--radius-chip); background: var(--badge); color: var(--badge-ink); font-size: var(--size-caption); font-weight: 600; }
       .badge:empty { display: none; }
       /* On a line, how many decisions made without asking the person has not seen, how many reversals wait for a stage, and that a word of the person's was not committed where its commit failed. Once the line's text is at its floor, this is the one part of the row that gives way, cut from its end so its count stays in view; its whole words stand in its title. The words are set in the face of the line's own text: in a fixed-width face they leave that text less room. */
-      .line .decided { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--size-caption); color: var(--ink-faint); white-space: nowrap; }
+      .line .decided { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; font-size: var(--size-caption); color: var(--ink-faint); white-space: nowrap; }
       .line .decided:empty { display: none; }
       /* On a selected line the count is in the muted ink, as the line's age is: the faint ink does not stand apart from a selected ground. */
       .line.selected .decided { color: var(--ink-muted); }
