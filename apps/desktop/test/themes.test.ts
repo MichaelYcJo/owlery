@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { APPEARANCES, appearanceFor, lookChoice, THEME_CHOICES, THEMES } from "../src/shared/appearance";
 import { TAB_COLOURS } from "../src/shared/protocol";
+import { ownFile } from "./own-repository";
 
 // The rules of the page's look that hold as text: a theme in an appearance is
 // one block of src/renderer/themes.css, each theme the window can draw in has
@@ -20,9 +21,8 @@ import { TAB_COLOURS } from "../src/shared/protocol";
 const renderer = join(__dirname, "..", "src", "renderer");
 const themes = readFileSync(join(renderer, "themes.css"), "utf8");
 const page = readFileSync(join(renderer, "index.html"), "utf8");
-const docs = join(__dirname, "..", "..", "..", "docs");
 /** The editions of the document that is the source of every token's value. */
-const EDITIONS = ["design.md", "design.ko.md"];
+const EDITIONS = ["docs/design.md", "docs/design.ko.md"];
 
 const withoutComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const BLOCK = /:root\[data-theme="([^"]+)"\]\[data-appearance="([^"]+)"\]\s*\{([^{}]*)\}/g;
@@ -464,7 +464,7 @@ describe("docs/design.md", () => {
     const labels = THEMES.map((theme) => THEME_CHOICES.find(({ value }) => value === theme)?.label);
     const found: string[] = [];
     for (const edition of EDITIONS) {
-      const [layout, ...tables] = tokenTables(readFileSync(join(docs, edition), "utf8"));
+      const [layout, ...tables] = tokenTables(readFileSync(ownFile(edition), "utf8"));
       // The first table is the layout's measures, and then each theme has one under its own name, in the themes' order.
       expect(tables.map(({ heading }) => heading)).toEqual(labels);
       // A row of the measures holds one value, and a row of a theme one for each appearance, in the appearances' order.

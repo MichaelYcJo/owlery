@@ -1,8 +1,14 @@
 # Runs the workspace's checks on every pull request into `main` and into a
-# release branch, so a pull request whose suite fails shows red. The desktop
-# app's checks are its typecheck and its tests, and the tests start the built
-# Electron app and load node-pty rebuilt for Electron's ABI, so they run on
-# macOS, the one platform the app is built for.
+# release branch, so a pull request whose suite fails shows red, and reports
+# them as one job, `check`. The job `changes` runs the documents' leg and
+# decides from the changed paths whether the suite runs, by the rule of the
+# broad gate (`scripts/gate.mjs`): a change of documents the suite does not
+# read runs no suite. For any other change, the three layers before the
+# built app run in the shards of `unit` and the built-app files in `app`.
+# The suite runs in Electron's Node, the Node the daemon ships on, and the
+# built-app files start the app, so those jobs run on macOS, the one platform
+# the app is built for. Each is a job of its own, so `rerun-unstarted.yml`
+# reruns one that no runner took.
 
 name: check
 
@@ -19,9 +25,47 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      decision: ${{ steps.decide.outputs.decision }}
+    steps:
+      # The whole history, so the merge base with the pull request's base branch stands.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The decision is `documents` or `suite`, and the line that says why is in the step's log.
+      - name: decide whether the suite runs
+        id: decide
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          decision=$(node scripts/gate.mjs --decide --base "origin/$BASE")
+          echo "decision=$decision" >> "$GITHUB_OUTPUT"
+
+      - name: the documents' leg
+        run: node scripts/documents-check.mjs
+
+  # The three layers before the built app, in three shards. vitest gives each
+  # shard one slice of their files in the order of the SHA-1 of each file's
+  # path, so each file runs in one shard, and no file of the repository
+  # stores a duration for them. The count is the one figure a later change
+  # moves.
+  unit:
+    needs: changes
+    if: needs.changes.outputs.decision == 'suite'
     runs-on: macos-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
 
@@ -43,5 +87,54 @@ jobs:
       - name: install
         run: pnpm install --frozen-lockfile
 
-      - name: pnpm -r run check
-        run: pnpm -r run check
+      - name: typecheck
+        if: matrix.shard == 1
+        run: pnpm --filter @owlery/desktop run typecheck
+
+      - name: the three layers, shard ${{ matrix.shard }} of 3
+        run: pnpm --filter @owlery/desktop run test:unit --shard=${{ matrix.shard }}/3
+
+  app:
+    needs: changes
+    if: needs.changes.outputs.decision == 'suite'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # The version comes from `packageManager` in the root package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # The desktop app's postinstall rebuilds node-pty for Electron.
+      - name: install
+        run: pnpm install --frozen-lockfile
+
+      - name: the built-app files
+        run: pnpm --filter @owlery/desktop run test:app
+
+  # The one result. GitHub gives a matrix job one result, `success` only
+  # where each of its jobs succeeded. A documents-only change skips `unit`
+  # and `app`, and that is a success here alone.
+  check:
+    needs: [changes, unit, app]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: every job the change needs succeeded
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          DECISION: ${{ needs.changes.outputs.decision }}
+          UNIT: ${{ needs.unit.result }}
+          APP: ${{ needs.app.result }}
+        run: |
+          case "$CHANGES $DECISION $UNIT $APP" in
+            "success suite success success") echo "The change runs the suite, and every shard of unit and the job app succeeded." ;;
+            "success documents skipped skipped") echo "The change is of documents the suite does not read, and the documents' leg passed." ;;
+            *) echo "changes: $CHANGES, its decision: ${DECISION:-none}, unit: $UNIT, app: $APP. check succeeds where changes and each job the decision needs succeeded."; exit 1 ;;
+          esac

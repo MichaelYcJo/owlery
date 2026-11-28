@@ -1,0 +1,181 @@
+// layer: process
+// The repository's broad gate, `scripts/gate.mjs` at its top, which
+// `agentory/config.json` names under `Broad gate` and the job `changes` of
+// `.github/workflows/check.yml` runs with `--decide`. Each case takes a copy
+// of one repository built once for the file: a commit on `main` that holds
+// documents and code, a release branch one commit further on, which changes
+// code, and the branch `topic` cut from it, with remote-tracking branches of
+// `origin` for both. The suite's command is a stand-in `pnpm` first on PATH,
+// which notes its arguments and exits with the code a case gives it.
+import { spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { SUITE_READS } from "../../../scripts/suite-reads.mjs";
+import { ownFile } from "./own-repository";
+import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
+import { world } from "./worlds";
+
+const GATE = join(__dirname, "..", "..", "..", "scripts", "gate.mjs");
+const RELEASE = "origin/release/v0.2.2";
+
+const cleanups: (() => Promise<void> | void)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** A document with a heading and a table, which the documents' leg passes beside its twin. */
+const DOCUMENT = "# A title\n\n| a | b |\n|---|---|\n";
+
+/** Writes `text` at `path` of the repository, making its folders. */
+function write(repo: string, path: string, text: string): void {
+  mkdirSync(dirname(join(repo, path)), { recursive: true });
+  writeFileSync(join(repo, path), text);
+}
+
+/** Stages every change and commits it. */
+function commitAll(repo: string, subject: string): void {
+  git(repo, "add", "--all");
+  git(repo, "commit", "--quiet", "-m", subject);
+}
+
+function built() {
+  const made = temporaryRepository();
+  for (const path of ["README.md", "README.ko.md", "docs/product.md", "docs/product.ko.md", ...SUITE_READS.filter((read) => read.startsWith("docs/"))]) write(made.repo, path, DOCUMENT);
+  write(made.repo, "CLAUDE.md", "# Notes\n");
+  write(made.repo, "agentory/README.md", "# What IADD keeps in agentory/\n");
+  write(made.repo, "agentory/config.json", '{ "Broad gate": "node scripts/gate.mjs" }\n');
+  write(made.repo, "apps/desktop/src/x.ts", "export const x = 1;\n");
+  commitAll(made.repo, "first documents and code");
+  git(made.repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+  write(made.repo, "apps/desktop/src/x.ts", "export const x = 2;\n");
+  commitAll(made.repo, "the release's code");
+  git(made.repo, "update-ref", "refs/remotes/origin/release/v0.2.2", "HEAD");
+  git(made.repo, "checkout", "--quiet", "-b", "topic");
+  const bin = join(made.base, "bin");
+  mkdirSync(bin);
+  standIn(join(bin, "pnpm"), 'printf "%s\\n" "$*" >> "$PNPM_CALLS"\nexit "${PNPM_EXIT:-0}"');
+  return { base: made.base, repo: made.repo, bin, release: git(made.repo, "rev-parse", "HEAD").trim() };
+}
+
+const repository = world(built);
+
+type Ran = { status: number | null; stdout: string; stderr: string; pnpm: string[] };
+
+/** Runs the gate with `args` in the copy's repository, as `node scripts/gate.mjs` runs at its top, and reads what the stand-in `pnpm` noted. */
+function gate(copy: { base: string; repo: string; bin: string }, args: string[] = [], env: Record<string, string> = {}): Ran {
+  const calls = join(copy.base, "pnpm-calls");
+  writeFileSync(calls, "");
+  const ran = spawnSync(process.execPath, [GATE, ...args], {
+    cwd: copy.repo,
+    encoding: "utf8",
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", PATH: `${copy.bin}:${process.env.PATH ?? ""}`, PNPM_CALLS: calls, ...env },
+  });
+  return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr, pnpm: readFileSync(calls, "utf8").split("\n").filter((line) => line !== "") };
+}
+
+/** The leg's line for the built repository's three documents. */
+const LEG = "The documents' leg passed: 3 documents, each with its Korean twin.\n";
+
+describe("a change of documents alone", () => {
+  it("runs the documents' leg and no suite, against the release branch that leaves the fewest commits, and says the base, its commit and the count of paths", async () => {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "docs/product.md", `${DOCUMENT}| 1 | 2 |\n`);
+    write(copy.repo, "docs/product.ko.md", `${DOCUMENT}| 1 | 2 |\n`);
+    write(copy.repo, "CLAUDE.md", "# Notes, changed\n");
+    commitAll(copy.repo, "docs: a row");
+    write(copy.repo, "agentory/threads/1-a/routing.md", "a work item's record, not committed\n");
+    const ran = gate(copy);
+    expect(ran).toEqual({
+      status: 0,
+      stdout: `${LEG}The change since ${RELEASE} at ${copy.release.slice(0, 12)} is 4 paths, each a document the suite does not read, so the suite did not run.\n`,
+      stderr: "",
+      pnpm: [],
+    });
+    expect(gate(copy, ["--decide", "--base", RELEASE])).toEqual({ status: 0, stdout: "documents\n", stderr: `The change since ${RELEASE} at ${copy.release.slice(0, 12)} is 4 paths, each a document the suite does not read.\n`, pnpm: [] });
+    // Since main the change holds the release's code too.
+    const main = gate(copy, ["--decide", "--base", "origin/main"]);
+    expect([main.status, main.stdout]).toEqual([0, "suite\n"]);
+    expect(main.stderr).toContain("holds apps/desktop/src/x.ts, which is no document.");
+  });
+});
+
+describe("a change the suite reads", () => {
+  it("runs the suite where the change holds a document the suite reads, and exits with the suite's code", async () => {
+    const copy = await repository.copy(cleanups);
+    for (const read of SUITE_READS) {
+      git(copy.repo, "checkout", "--quiet", "-B", "topic", RELEASE);
+      write(copy.repo, read, `${readFileSync(join(copy.repo, read), "utf8")}\n`);
+      commitAll(copy.repo, `docs: ${read}`);
+      expect(gate(copy, ["--decide", "--base", RELEASE]), read).toEqual({ status: 0, stdout: "suite\n", stderr: `The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds ${read}, which the suite reads (scripts/suite-reads.mjs).\n`, pnpm: [] });
+    }
+    // The branch now changes the list's last document alone.
+    const ran = gate(copy, [], { PNPM_EXIT: "3" });
+    expect(ran).toEqual({ status: 3, stdout: `${LEG}The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds ${SUITE_READS.at(-1) ?? ""}, which the suite reads (scripts/suite-reads.mjs), so the suite runs: pnpm -r run check.\n`, stderr: "", pnpm: ["-r run check"] });
+  });
+
+  it("runs the suite where the change holds a path outside the documents, committed, staged, changed in the working tree or not tracked", async () => {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "docs/product.md", `${DOCUMENT}\nA line.\n`);
+    commitAll(copy.repo, "docs: a line");
+    const outside = (path: string): string => `The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds ${path}, which is no document.\n`;
+    expect(gate(copy, ["--decide", "--base", RELEASE]).stdout).toBe("documents\n");
+    write(copy.repo, "apps/desktop/src/x.ts", "export const x = 3;\n");
+    expect(gate(copy, ["--decide", "--base", RELEASE])).toEqual({ status: 0, stdout: "suite\n", stderr: outside("apps/desktop/src/x.ts"), pnpm: [] });
+    git(copy.repo, "add", "apps/desktop/src/x.ts");
+    expect(gate(copy, ["--decide", "--base", RELEASE]).stderr).toBe(outside("apps/desktop/src/x.ts"));
+    git(copy.repo, "reset", "--quiet", "--hard");
+    write(copy.repo, "scripts/new.mjs", "export {};\n");
+    expect(gate(copy, ["--decide", "--base", RELEASE]).stderr).toBe(outside("scripts/new.mjs"));
+    const ran = gate(copy);
+    expect([ran.status, ran.stdout, ran.pnpm]).toEqual([0, `${LEG}The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds scripts/new.mjs, which is no document, so the suite runs: pnpm -r run check.\n`, ["-r run check"]]);
+  });
+
+  // Git names a moved file by its new path alone unless told otherwise, and the new path here is a document.
+  it("runs the suite where a file outside the documents moved into them, committed or staged", async () => {
+    const copy = await repository.copy(cleanups);
+    git(copy.repo, "mv", "apps/desktop/src/x.ts", "docs/x.ts");
+    expect(gate(copy, ["--decide", "--base", RELEASE]).stderr).toBe(`The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/x.ts, which is no document.\n`);
+    commitAll(copy.repo, "docs: move x");
+    expect(gate(copy, ["--decide", "--base", RELEASE]).stderr).toBe(`The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/x.ts, which is no document.\n`);
+  });
+
+  it("runs the suite where the change is empty", async () => {
+    const copy = await repository.copy(cleanups);
+    expect(gate(copy, ["--decide", "--base", RELEASE])).toEqual({ status: 0, stdout: "suite\n", stderr: `The change since ${RELEASE} at ${copy.release.slice(0, 12)} is empty.\n`, pnpm: [] });
+  });
+
+  it("runs the suite where no remote-tracking branch of main or of a release stands", async () => {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "docs/product.md", `${DOCUMENT}\nA line.\n`);
+    commitAll(copy.repo, "docs: a line");
+    git(copy.repo, "update-ref", "refs/remotes/origin/feature", RELEASE);
+    git(copy.repo, "update-ref", "-d", "refs/remotes/origin/main");
+    git(copy.repo, "update-ref", "-d", "refs/remotes/origin/release/v0.2.2");
+    const ran = gate(copy);
+    expect(ran).toEqual({ status: 0, stdout: `${LEG}No remote-tracking branch origin/main or origin/release/* stands, so the suite runs: pnpm -r run check.\n`, stderr: "", pnpm: ["-r run check"] });
+  });
+});
+
+describe("the gate's refusals", () => {
+  it("stops at the documents' leg where it fails, with its lines and its code, and runs no suite", async () => {
+    const copy = await repository.copy(cleanups);
+    rmSync(join(copy.repo, "docs/product.ko.md"));
+    expect(gate(copy)).toEqual({ status: 1, stdout: "", stderr: "docs/product.md has no Korean twin docs/product.ko.md.\n", pnpm: [] });
+  });
+
+  it("refuses with --decide a base that names no commit, and a --decide with no base", async () => {
+    const copy = await repository.copy(cleanups);
+    expect(gate(copy, ["--decide", "--base", "origin/gone"])).toEqual({ status: 1, stdout: "", stderr: "--base origin/gone names no commit of this repository.\n", pnpm: [] });
+    expect(gate(copy, ["--decide"])).toEqual({ status: 1, stdout: "", stderr: "The gate takes no argument, or --decide --base <ref>.\n", pnpm: [] });
+  });
+});
+
+describe("the documents the suite reads", () => {
+  it("gives each by its path under the repository's top, and throws for a path the list does not name", () => {
+    const top = join(__dirname, "..", "..", "..");
+    expect(SUITE_READS.map(ownFile)).toEqual(SUITE_READS.map((read) => join(top, read)));
+    expect(() => ownFile("docs/product.md")).toThrow("The suite reads docs/product.md of this repository, which scripts/suite-reads.mjs does not name. Add it there, so a change of it alone runs the suite.");
+  });
+});

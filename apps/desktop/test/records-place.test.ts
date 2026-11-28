@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MARKER, ROOT, SUBJECT, moveSubject, olderVersion, onOwlChain, pinnedVersion, planRecords, proposedBroadGate, readHeavyCommands, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 import { heavyCommandsOf } from "../src/daemon/records-migration";
+import { ownFile } from "./own-repository";
 import { commitFile, git, runs, temporaryClone, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -208,7 +209,7 @@ describe("the records place", () => {
     expect(readRecordsPlace(keyless).broadGate).toBeNull();
   });
 
-  it("reads the heavy commands a root's config.json names, each by its name with its command line, and none from a value that is no object, from an entry that holds no text or an empty one, from a config.json that is no JSON, and where no root stands, and reads this repository's own from its root in the earlier form, so its runner keeps its turn", () => {
+  it("reads the heavy commands a root's config.json names, each by its name with its command line, and none from a value that is no object, from an entry that holds no text or an empty one, from a config.json that is no JSON, and where no root stands, and reads this repository's own from its root, so its runner keeps its turn", () => {
     const repo = repository();
     write(repo, "agentory/README.md", `${MARKER}\n`);
     write(repo, "agentory/config.json", `${JSON.stringify({ "Broad gate": "pnpm test", "Heavy commands": { test: "pnpm --filter @owlery/desktop run test", install: "pnpm install", count: 3, blank: "  ", list: ["pnpm"] } })}\n`);
@@ -225,11 +226,11 @@ describe("the records place", () => {
     const rootless = repository();
     write(rootless, "agentory/config.json", JSON.stringify({ "Heavy commands": { test: "pnpm test" } }));
     expect(readHeavyCommands(rootless)).toEqual({});
-    // This repository's own root stays `seal/`, in AgenticSeal's form, until its own move (#322, *When it lands*, step 4): the records root names no heavy command there, and the runner reads the earlier root's, which name the suite's runs.
-    const own = join(__dirname, "..", "..", "..");
+    // This repository's own root names the suite's runs. The read opens the root's README.md and config.json, which scripts/suite-reads.mjs names.
+    const own = dirname(dirname(ownFile("agentory/README.md")));
     const held = heavyCommandsOf(own);
     expect(held.root).not.toBeNull();
-    const stated = (JSON.parse(readFileSync(join(own, held.root ?? "", "config.json"), "utf8")) as { "Heavy commands": Record<string, string> })["Heavy commands"];
+    const stated = (JSON.parse(readFileSync(ownFile(`${held.root ?? ""}/config.json`), "utf8")) as { "Heavy commands": Record<string, string> })["Heavy commands"];
     expect(held.commands).toEqual(stated);
     expect(Object.keys(held.commands)).toContain("test");
   });
