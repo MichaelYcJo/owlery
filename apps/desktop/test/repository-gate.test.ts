@@ -146,12 +146,14 @@ describe("a change the suite reads", () => {
     expect(gate(copy, ["--decide", "--base", RELEASE])).toEqual({ status: 0, stdout: "suite\n", stderr: `The change since ${RELEASE} at ${copy.release.slice(0, 12)} is empty.\n`, pnpm: [] });
   });
 
+  // A branch below main's name is no branch of main, though for-each-ref's pattern for main takes it.
   it("runs the suite where no remote-tracking branch of main or of a release stands", async () => {
     const copy = await repository.copy(cleanups);
     write(copy.repo, "docs/product.md", `${DOCUMENT}\nA line.\n`);
     commitAll(copy.repo, "docs: a line");
     git(copy.repo, "update-ref", "refs/remotes/origin/feature", RELEASE);
     git(copy.repo, "update-ref", "-d", "refs/remotes/origin/main");
+    git(copy.repo, "update-ref", "refs/remotes/origin/main/old", RELEASE);
     git(copy.repo, "update-ref", "-d", "refs/remotes/origin/release/v0.2.2");
     const ran = gate(copy);
     expect(ran).toEqual({ status: 0, stdout: `${LEG}No remote-tracking branch origin/main or origin/release/* stands, so the suite runs: pnpm -r run check.\n`, stderr: "", pnpm: ["-r run check"] });
