@@ -49,11 +49,13 @@ describe("a stand-in", () => {
     expect([ran.stdout, ran.status]).toEqual([`${file}|an owl|two|hoot`, 3]);
   });
 
-  it("runs its text where it is started by its name alone, as `/bin/sh <name>` in its folder", () => {
+  it("runs its text where it is started by its name alone in its folder, under `/bin/sh` and under a shell whose `.` looks for a name with no folder on PATH alone, `/bin/dash`", () => {
     const here = folder();
     standIn(join(here, "prints"), PRINTS);
-    const ran = spawnSync("/bin/sh", ["prints", "one"], { cwd: here, encoding: "utf8", env: { ...process.env, WORD: "hoot" } });
-    expect([ran.stdout, ran.status]).toEqual(["prints|one|hoot", 3]);
+    for (const shell of ["/bin/sh", "/bin/dash"]) {
+      const ran = spawnSync(shell, ["prints", "one"], { cwd: here, encoding: "utf8", env: { ...process.env, WORD: "hoot" } });
+      expect([ran.stdout, ran.status], shell).toEqual(["prints|one|hoot", 3]);
+    }
   });
 
   it("is made again over what stood at its path, a script written whole or another stand-in, and writes nothing into the wrapper", () => {
