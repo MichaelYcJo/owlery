@@ -162,6 +162,13 @@ export function world<T extends { base: string }>(build: () => T | Promise<T>): 
 - `apps/desktop/test/chain-run.ts#standing` keeps its name and what it returns. It takes a copy of the world its options name and starts its `Daemon` on it. A case whose options no other case of its file shares may still build.
 - The chain's stage worlds: `built` is a branch with one commit, which `standing` builds today. `settled` also holds the records of rounds with no finding open. `gated` also holds the gate's record. `cleared` also holds a cleared inspection. Each is the records the daemon's own chain wrote, run once in the file's `beforeAll` on the fake adapter.
 
+**What phase 2 found, folded by the orchestrator.**
+- `standing` takes a world through a `world` option and throws where a case also passes a build option. `apart` repositories stand inside the world's folder. `stageWorld` stops its own build's chain at its stage, then resets the run folder. `worlds.ts` rewrites the folder's unique name, and refuses a value that holds a function or a loose git object that holds the name.
+- A case whose fact is the stages before it, such as a fix pass's session, a later round or the ledger, keeps those stages. This narrows *Scope* item 7's "each case".
+- None of the ten fixed waits of the chain's files waits for a state. Each waits for something not to happen, or for a limit to pass, so each stays, with a comment.
+- The daemon's close waits for its reads of git under way (`4ce7d630`). A case's cleanup removed the repository while a read still ran, and Node reported the missing folder as `spawn git ENOENT`.
+- **The stage worlds alone do not reach the targets.** The five chain files sum to 205 s run alone, against 224 s for `chain.test.ts` alone after phase 1. A case on a stage world still starts a daemon and a client, and the chain's start and its stage read the records through git, at 1.2 to 1.9 s a case. The cost per case is the daemon's own git work, which *What the daemon could do beyond the issue* names.
+
 ### The chain's and the daemon's files
 
 | File | Layer | Holds, by the `describe` titles of `928c7233` |
