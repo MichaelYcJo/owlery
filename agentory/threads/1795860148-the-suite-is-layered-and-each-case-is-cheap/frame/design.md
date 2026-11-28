@@ -75,6 +75,8 @@ The tree as read at `17597529`, after phases 1 to 4. `<m2>` is `<scratch>/200/m2
 | The owner's word of 2026-11-28, as the orchestrator's spawn of the reframe quotes it: "0.2.2에 같이 넣어" | The daemon's own git work is inside this work item, as product code that changes nothing a person or a client of the daemon sees (*Scope* item 17). Nobody but the orchestrator has opened the conversation that holds the words |
 | The owner's question of 2026-11-28 whether Owlery can shard as AgenticSeal did, and the orchestrator's answer that it can, as the same spawn states them | `check` runs the three layers in shards (*Scope* item 12), with no stored durations, which AgenticSeal#1486 records as what turned its CI red |
 
+> **Moved to issue #377 on 2026-11-28, at the owner's word ("ㄴㄴㄴ 이슈단위로").** *Scope* item 17, the words "after phase 8" in item 10, *The daemon's reads of git*, the three rows of *User scenarios* on the daemon's reads, the M4 row and the paragraphs of *The targets* on phase 8 and M4, and the two *Removes* rows on `readBranch` and `standsAt` describe work this item no longer builds. #377 builds it as its own work item. Read them as that issue's starting design, not as this item's scope.
+
 ## Scope
 
 ### In
@@ -209,6 +211,13 @@ Phase 7 adds two things to that folder, and `suiteEnvironment` names both:
 - Measured alone: `claude-adapter.test.ts` 56.3 s → 6.3 s, `daemon-word.test.ts` 56.8 → 43.3 s, `chain-pull-request.test.ts` 41.3 → 32.5 s.
 - `pr-check.test.ts` went from 36.0 s to 44.6 s, since the suite's `python3` is now the caller's, a pyenv shim of 3.12.11 that starts in about 0.1 s against Xcode's 3.9.6 at about 0.02 s. It now runs on the runner's Python minor version.
 - Product code writes a new executable per case too (`src/daemon/pane-chain.ts#writePaneChain`, `#writeRunner`), so those cases still pay macOS's first-run check.
+
+**What phase 5 found, folded by the orchestrator.**
+- The job `app` sets up no Python, since no built-app file runs it. Only `unit` sets up Python 3.12.
+- `changes` also sets up Node 22, since the documents' leg reads `Dirent.parentPath`.
+- `node scripts/gate.mjs --decide` prints `documents` or `suite`, and writes its reason on stderr. A failed git call ends the gate at 1.
+- The documents' leg reports every refusal, searches untracked files under `docs/` too, and refuses a folder that holds no `README.md`.
+- By M3's times the three shards hold 252.8 s, 208.6 s and 251.0 s (the largest is 0.355 of the sum), with no stored durations.
 
 ### Stand-ins
 
