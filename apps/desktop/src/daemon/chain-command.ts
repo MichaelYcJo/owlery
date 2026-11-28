@@ -166,8 +166,9 @@ const NO_BRANCH_HERE = "The worktree's HEAD names no branch yet. Owlery makes th
 
 /**
  * Reads where the command is run: the worktree's top, the branch its HEAD
- * names, and the work item's directory. What git says of the worktree's
- * HEAD and of what is under way there is one `worktrees.ts#standsAt`. It throws a `Refusal` where the
+ * names, and the work item's directory. It reads the branch, the head and
+ * what is under way with one `worktrees.ts#standsAt`, and with the commands
+ * of today where that read gives nothing. It throws a `Refusal` where the
  * folder is in no worktree, where HEAD names no branch, where the worktree
  * cannot take a commit (`worktrees.ts#whyNoCommit`), where its records
  * stand in the earlier form (`records-migration.ts#earlierRecordsSays`),
