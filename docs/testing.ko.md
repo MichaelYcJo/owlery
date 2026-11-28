@@ -1,6 +1,6 @@
 # 데스크톱 앱의 테스트 묶음을 쓰고 돌리는 법
 
-이 문서는 `apps/desktop/test/`의 테스트를 어떻게 쓰는지, 테스트 묶음을 한 번 돌리는 데 무엇이 들고 그것을 어떻게 읽는지, 작업 하나가 어떤 실행을 거치는지를 담습니다. 규칙을 지키는 테스트가 있으면 규칙 끝에 `check:` 줄을 두고, 없는 규칙은 리뷰가 읽습니다. 레이어마다 테스트가 할 수 있는 일과 파일 하나의 예산은 `apps/desktop/scripts/layers.mjs`에 있고, 테스트 설정 `apps/desktop/vitest.config.mts`와 시간 보고기가 그 파일을 읽습니다. 이 문서는 그 값을 다시 적지 않습니다. 전체 실행마다 잰 시간은 `apps/desktop/measurements/suite-times.md`에 있습니다.
+이 문서는 `apps/desktop/test/`의 테스트를 어떻게 쓰는지, 테스트 묶음을 한 번 돌리는 데 무엇이 들고 그것을 어떻게 읽는지, 작업 하나가 어떤 실행을 거치는지를 담습니다. 규칙을 지키는 테스트가 있으면 규칙 끝에 `check:` 줄을 두고, 없는 규칙은 리뷰가 읽습니다. 레이어마다 파일 하나의 예산은 `apps/desktop/scripts/layers.mjs`에 있고, 테스트 설정 `apps/desktop/vitest.config.mts`와 시간 보고기가 그 파일을 읽습니다. 이 문서는 그 값을 다시 적지 않습니다. 레이어마다 테스트가 할 수 있는 일은 아래 「레이어」에 있습니다. 전체 실행마다 잰 시간은 `apps/desktop/measurements/suite-times.md`에 있습니다.
 
 ## 레이어
 

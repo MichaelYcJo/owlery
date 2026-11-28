@@ -1,6 +1,6 @@
 # How the desktop app's suite is written and run
 
-This document holds how a case of `apps/desktop/test/` is written, what a run of the suite costs and how it is read, and which runs a work item takes. A rule here ends with a `check:` line where a case holds it, and review reads the others. What each layer may do and each layer's budget for one file stand in `apps/desktop/scripts/layers.mjs`, which the suite's configuration `apps/desktop/vitest.config.mts` and its reporter read, and this document restates neither. The times of each whole run stand in `apps/desktop/measurements/suite-times.md`.
+This document holds how a case of `apps/desktop/test/` is written, what a run of the suite costs and how it is read, and which runs a work item takes. A rule here ends with a `check:` line where a case holds it, and review reads the others. Each layer's budget for one file stands in `apps/desktop/scripts/layers.mjs`, which the suite's configuration `apps/desktop/vitest.config.mts` and its reporter read, and this document does not restate it. What a case of each layer may do stands in *The layers* below. The times of each whole run stand in `apps/desktop/measurements/suite-times.md`.
 
 ## The layers
 

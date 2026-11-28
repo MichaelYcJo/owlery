@@ -64,7 +64,7 @@ describe("the layer line", () => {
       message = (error as Error).message;
     }
     expect(message).toBe(
-      "These test files open with no layer line: test/empty.test.ts, test/inner/unit.test.ts, test/second.test.ts. A test file's first line names its layer, and is one of `// layer: logic`, `// layer: process`, `// layer: pty` and `// layer: app`. scripts/layers.mjs says what a case of each layer may do.",
+      "These test files open with no layer line: test/empty.test.ts, test/inner/unit.test.ts, test/second.test.ts. A test file's first line names its layer, and is one of `// layer: logic`, `// layer: process`, `// layer: pty` and `// layer: app`. docs/testing.md *The layers* says what a case of each layer may do.",
     );
   });
 });
