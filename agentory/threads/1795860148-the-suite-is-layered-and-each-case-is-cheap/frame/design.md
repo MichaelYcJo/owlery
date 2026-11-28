@@ -199,6 +199,17 @@ Phase 7 adds two things to that folder, and `suiteEnvironment` names both:
 - **`<home>/bin`, which holds one symbolic link, `git`, to the binary `realGit` gives.** Where `realGit` gives a binary outside `/usr/bin`, `suiteEnvironment` puts `<home>/bin` first on `PATH`, in place of the binary's own folder. It makes no such folder and changes no `PATH` in the cases where phase 1's launcher changed none. A link is enough: git finds its own programs from the binary the link names (*What whole run M2 and the reframe's probes found*, the row on the folder).
 - **`<home>/stand-in`, the wrapper, with `<home>/stand-in.body`.** The wrapper's text is `#!/bin/sh` and one line that sources the file named `$0` with `.body` after it. `main` writes both, runs the wrapper once before it starts vitest, so the system's check of a new executable is paid once a run, and gives vitest the wrapper's path as `OWLERY_TEST_STAND_IN`. The folder is under the system's temporary folder, as the cases' folders are, so a hard link from a case's folder to the wrapper is on one volume.
 
+**What phase 7 found, folded by the orchestrator.**
+- A link to git alone is not enough. Run through a link, git takes its `--exec-path` from the link's folder, and `git submodule add` failed with "not a git command". So the launcher writes `<home>/git/bin/git` as the link, links beside it whichever of the real prefix's `etc`, `libexec` and `share` exist, and puts `<home>/git/bin` first on `PATH`. The probe that grounded the earlier sentence ran only commands built into the binary.
+- Stand-ins:
+  - The wrapper is `<home>/stand-in`, mode 0o555, so a case that writes a pid to its stand-in's own path cannot overwrite the run's wrapper.
+  - Its one line is `case $0 in */*) . "$0.body" ;; *) . "./$0.body" ;; esac`, and `OWLERY_TEST_STAND_IN` names it.
+  - `standInFrom` serves the three fixture copies.
+  - A release frees one held call, and the watch case holds both of its calls.
+- Measured alone: `claude-adapter.test.ts` 56.3 s → 6.3 s, `daemon-word.test.ts` 56.8 → 43.3 s, `chain-pull-request.test.ts` 41.3 → 32.5 s.
+- `pr-check.test.ts` went from 36.0 s to 44.6 s, since the suite's `python3` is now the caller's, a pyenv shim of 3.12.11 that starts in about 0.1 s against Xcode's 3.9.6 at about 0.02 s. It now runs on the runner's Python minor version.
+- Product code writes a new executable per case too (`src/daemon/pane-chain.ts#writePaneChain`, `#writeRunner`), so those cases still pay macOS's first-run check.
+
 ### Stand-ins
 
 ```ts
