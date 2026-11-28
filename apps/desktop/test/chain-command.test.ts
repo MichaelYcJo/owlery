@@ -20,7 +20,7 @@ import { workItemInspection } from "../src/daemon/inspection-state";
 import { type Cleanups, VERSION, clean, closeFinding, commitAll, commitFix, commitsAfterMain, givenFix, givenRound, givenInspection, head, proofs, roundRecord, runSection, status, until, write } from "./chain-run";
 import { BRANCH, BUNDLE, type Owed, bundleCopy, commandOn, commandWorld, inspectThrough } from "./chain-command-run";
 import { world } from "./worlds";
-import { git } from "./repositories";
+import { git, traced } from "./repositories";
 
 const cleanups: Cleanups = [];
 /** The repository on `BRANCH` every case starts from, built once, whose broad gate is `true`. A case that names a gate of its own builds its repository. */
@@ -500,6 +500,16 @@ describe("the chain command", { timeout: 60_000 }, () => {
     for (const { repo } of [gateless, on, detached]) expect(existsSync(join(repo, "agentory/threads"))).toBe(false);
   });
 
+  it("reads the branch and the head with the commands of before where the one read of where the worktree stands fails, as on a branch with no commit: `owed` and `start` stop at git's own words for the head, and `migrate` finds nothing to move", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    git(on.repo, "checkout", "--quiet", "--orphan", "owlery/unborn");
+    const stopped = { code: 1, out: "", err: "The chain stopped: fatal: Needed a single revision.\n" };
+    expect(await on.run(["owed"])).toEqual(stopped);
+    expect(await on.run(["start"])).toEqual(stopped);
+    expect(await on.run(["migrate"])).toEqual({ code: 1, out: "", err: "No work record of the worktree stands in the earlier form, so `migrate` has nothing to move.\n" });
+    expect(existsSync(join(on.repo, "agentory/threads"))).toBe(false);
+  });
+
   it("follows the base round 1's record names, whatever the pane's environment names afterwards: the verifying round and the inspection are read against it, and the inspection's target names it", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     git(on.repo, "branch", "release/x", on.main);
@@ -539,6 +549,23 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const inspection = await on.said<Owed>(["owed"]);
     expect(inspection.target).toBe(`${inspection.commit ?? ""} against release/x`);
     expect(read(inspection.prompt)).not.toContain("other.txt");
+  });
+
+  it("asks git each question about the base once for a command, where `--base` and round 1's record both name it, and reads where the worktree stands with no `symbolic-ref`", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await findingTo(on, 1);
+    closesFixed(on.repo, 1);
+    await on.said(["fix-pass", "--by", "the session"]);
+    const second = await on.said(["owed"]);
+    expect(second).toMatchObject({ step: "round", round: 2 });
+    const at = head(on.repo);
+    const answer = on.answer("round-2.md", finds(givenRound(read(second.prompt))));
+    const started = await traced(async () => {
+      expect(await on.said(["round", answer, "--base", "main"])).toMatchObject({ recorded: "round", round: 2 });
+    });
+    const asked = (...args: string[]): number => started.filter((each) => each.join(" ") === args.join(" ")).length;
+    expect([asked("rev-parse", "--verify", "--quiet", "main^{commit}"), asked("for-each-ref", "--format=%(refname) %(symref)", "refs/heads/main", "refs/remotes/main"), asked("merge-base", "main", at)]).toEqual([1, 1, 1]);
+    expect(started.filter((args) => args[0] === "symbolic-ref")).toEqual([]);
   });
 
   it("writes the routing's `Automation` row with the answer `start` is given and none where it is given none, and refuses an answer other than `yes` and `no` and an answer a standing routing does not hold", async () => {

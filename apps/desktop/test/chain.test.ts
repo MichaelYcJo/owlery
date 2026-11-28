@@ -56,7 +56,7 @@ import type { Verdict } from "../src/daemon/inspection-records";
 import type { Chain, ChainStage } from "../src/shared/protocol";
 import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, stageWorld, standing, status, withOwleryLines, write } from "./chain-run";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
-import { branchOf, git } from "./repositories";
+import { branchOf, git, traced } from "./repositories";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -1305,6 +1305,20 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     expect([chain?.state, chain?.says, chain?.stages]).toEqual(["running", "Owlery is reading the work item's records.", []]);
     held.release();
     await c.chain(a.id, "rested");
+  });
+
+  it("reads where the worktree stands with one git process at its start and before each stage, the base branch's commit among it: no `symbolic-ref` and no read of the base's commit of its own", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
+    const a = stood.workItems[0]!;
+    const started = await traced(async () => {
+      expect(await stood.c.startChain(a.id)).toBe("done");
+      await stood.c.chain(a.id, "rested");
+    });
+    const stands = started.filter((args) => args[0] === "rev-parse" && args[1] === "--git-path");
+    // The start, the stages and each commit of a record read where the worktree stands, and each read is one process.
+    expect(stands.length).toBeGreaterThan(3);
+    expect(stands.filter((args) => !args.includes("--symbolic-full-name"))).toEqual([]);
+    expect(started.filter((args) => args[0] === "symbolic-ref" || args.join(" ") === "rev-parse --verify --quiet main^{commit}")).toEqual([]);
   });
 
   it("starts only once a rename of the branch that is under way has ended, so the chain runs on the branch's new name", async () => {
