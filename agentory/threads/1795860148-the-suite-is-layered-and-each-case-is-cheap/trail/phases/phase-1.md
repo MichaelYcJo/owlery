@@ -2,13 +2,13 @@
 
 ## What this phase found
 
-The phase was built at `d768ac55` and closed at `08faf932`, in four commits: `2111d00c`, `41849942`, `12be4ab6` and `08faf932`.
+The phase was built at `d768ac55` in four commits, `2111d00c`, `41849942`, `12be4ab6` and `08faf932`, and its record was committed at `ad0e646b`. Whole run M1 at `ad0e646b` found the departure that `e78dfde1` fixes (*What whole run M1 found*, below).
 
 ### The frame, judged before the build
 
 The frame holds for *Scope* items 1 to 5. The phase departs from it in four places, each judged against the document named.
 
-- **`suiteEnvironment` takes a fourth argument, `home`, and the launcher also exports `writeGitHome(home)`.** `frame/design.md` *The launcher's environment* gives the signature `suiteEnvironment(env, platform, realGit)`. `GIT_CONFIG_GLOBAL` and `GIT_TEMPLATE_DIR` name paths in the run's own folder, and that folder is made and removed by `main`, so the function that gives the environment has to be told where it stands. `writeGitHome` writes the configuration and the empty template folder there, so a case reads what git reads of that file without starting the launcher. The design's line is one the orchestrator folds.
+- **`suiteEnvironment` takes a fourth argument, `home`, and the launcher also exports `writeGitHome(home)`.** `frame/design.md` *The launcher's environment* gives the signature `suiteEnvironment(env, platform, realGit)`. `GIT_CONFIG_GLOBAL` and `GIT_TEMPLATE_DIR` name paths in the run's own folder, and that folder is made and removed by `main`, so the function that gives the environment has to be told where it stands. `writeGitHome` writes the configuration and the template folder there, so a case reads what git reads of that file without starting the launcher. The design's line is one the orchestrator folds.
 - **`apps/desktop/tsconfig.json` sets `allowJs`.** The new cases import `scripts/layers.mjs`, `scripts/test-times.mjs` and `scripts/test-in-electron.mjs`, and no test file of the tree imported an `.mjs` module before. Without `allowJs` the typecheck refuses each such import, and declaration files beside the scripts would state each signature a second time, which `skills/core/SKILL.md` *The rule a mechanism is kept against* ("A fact has one source") rules out. `checkJs` stays off, so the scripts' own text is not checked.
 - **`test:unit` stands in `apps/desktop/package.json` from phase 1.** `frame/design.md` *The layers* names it, and phase 5's `check` is its first caller. The `unit` project is gone in phase 1, so `--project unit` names no project from this phase on.
 - **The guards add up.** The design's table gives each layer's own guard. A `logic` case may do less than a `process` case, so the `logic` project resolves node-pty to the pty guard too, and the check of `test/built-app.ts` throws in every layer but `app`. `scripts/layers.mjs` states what each layer may do, and `test/layers.test.ts` holds each guard in each layer it covers.
@@ -77,5 +77,21 @@ Every test file changed, since each gained its first line, so the set of `skills
 - `node scripts/test-in-electron.mjs test/repositories.test.ts test/worktrees.test.ts test/machine.test.ts`: 193 passed, exit 0. `machine.test.ts` is the `logic` file and `worktrees.test.ts` a `process` file.
 - `node scripts/test-in-electron.mjs test/gate.test.ts`, a `pty` file: 18 passed, exit 0.
 - `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/theme-controls.test.ts`, an `app` file: 11 passed, exit 0.
+
+### What whole run M1 found
+
+The orchestrator's whole run M1 at `ad0e646b` exited 1 in 449 s, with 18 cases failing in `records-migration.test.ts`, `worktrees.test.ts`, `chain.test.ts`, `daemon.test.ts` and `work-item-menu.test.ts` (read: `<scratch>/200/m1.log`). Each failure was the same departure: the build made the template folder empty, as `frame/design.md` *Scope* item 5 words it, so `git init` and `git init --bare` made no `hooks/` and no `info/`, and each case that writes a hook or `info/exclude` met ENOENT. The phase's own set did not catch it, because no file of it writes there.
+
+`e78dfde1` makes the template hold the empty folders `hooks` and `info`, the layout git's own template gives a new repository, with no sample hook. The design's sentence "`GIT_TEMPLATE_DIR`, an empty folder" is the one this departs from. A new case of `test/suite-environment.test.ts` holds it: a repository and a bare one made under the suite's environment each hold both folders, empty. It was seen red before the fix, on `…/work/.git/hooks: expected false to be true`, and `agentic mutate` turned it red with either folder left out (2 red).
+
+Each file of the 18 cases ran alone at `e78dfde1`, at a load average of 2.3 to 6.6 (executed):
+
+- `node scripts/test-in-electron.mjs test/records-migration.test.ts`: 13 passed, exit 0.
+- `node scripts/test-in-electron.mjs test/worktrees.test.ts`: 107 passed, exit 0.
+- `node scripts/test-in-electron.mjs test/chain.test.ts`: 179 passed, exit 0, 224.0 s, past the `pty` layer's 60 s budget, which phase 2 is for.
+- `node scripts/test-in-electron.mjs test/daemon.test.ts -t "the commit of a person"`: 30 passed and 410 skipped, exit 0.
+- `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/work-item-menu.test.ts`: 33 passed, exit 0.
+
+The chain file's run printed `the inspection of work item 1 was not read: spawn git ENOENT` three times on the error output of cases that passed, and M1's log prints it too. Nobody has read why those cases print it, and whether the line stood before this work is unverified. The phase did not chase it, because the cases pass, and `gaps.md` holds the question.
 
 Each ran with `ELECTRON_OVERRIDE_DIST_PATH` naming the main checkout's Electron, which the launcher still honours after its change. A probe in the scratch folder showed a whole run stop at a file with no layer line, with vite's "failed to load config" and the sentence, exit 1.
