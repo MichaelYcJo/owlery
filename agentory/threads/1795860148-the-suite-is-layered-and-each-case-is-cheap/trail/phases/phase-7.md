@@ -75,7 +75,7 @@ The other 22 files are `accounts` 55, `approval-line` 7, `chain-pull-request` 17
 The two titles of `suite-environment.test.ts` that changed are rewritten, and each still checks what it checked:
 
 - "puts on macOS the folder of the git `xcrun -f git` names first, …" is now "puts on macOS a folder of the run's own first, which holds one link, `git`, to the git `xcrun -f git` names, …". It still checks `PATH`'s first folder, the one call of `xcrun`, and a `git` that cannot run, and it adds the folder's one entry and the links beside it.
-- "gives this run a PATH whose first git is no longer the shim, where xcrun names a git" now ends "…, in a first folder that holds that git alone, so the run's `python3` is the one the folders after it give, and a git that finds its own programs". It still checks that the first `git` is not the shim.
+- "gives this run a PATH whose first git is no longer the shim, where xcrun names a git" ended "…, in a first folder that holds that git alone, so the run's `python3` is the one the folders after it give, and a git that finds its own programs" at `304ccc32`. It still checked that the first `git` is not the shim. The pull request's run failed it, and `6fdd0548` rewrote it again as "gives, with the git xcrun names, a PATH whose first git is no longer the shim where the shim was first, …" (*A departure the pull request's run found*, below).
 
 ### What each unit that adds behaviour was shown red against
 
@@ -131,3 +131,34 @@ The typecheck of every file the phase changed ran with a configuration that name
 - The two cases of `role-session.test.ts` run a real `claude` on the owner's login, and are skipped without `OWLERY_ROLE_RUN` or `OWLERY_ROLE_REFUSAL`. Their `script` is now a stand-in, and no run here ran it.
 - The cases of *the screenshots of the built app* in `screenshots.test.ts` run only with `OWLERY_SCREENSHOTS=1`, which writes the shots. Its hook is now a stand-in, and no run here ran it.
 - `standIn`'s fallback for a file on another volume than the wrapper's: no such volume could be made here, and the case of a gone wrapper holds the other side of its condition.
+
+### A departure the pull request's run found
+
+**The case of the run's `PATH` held the launcher's rule only on a Mac whose first git is the shim, so it now gives `suiteEnvironment` a `PATH` it makes for each branch.** Run 46172049317 of `check` for pull request #378, at `1684b940`, failed one case in job `unit (3)`. The case was "gives this run a PATH whose first git is no longer the shim, where xcrun names a git, …", and the failure was `AssertionError: expected [ Array(9) ] to deeply equal [ 'git' ]` (read, `gh run view 46172049317 --job 141062475146 --log-failed`). That is the case's check that `PATH`'s first folder holds `git` alone. Its check before it, that the first git is not `/usr/bin/git`, passed. So the runner's first git stood outside `/usr/bin`, and the launcher rightly left `PATH` as it was: `frame/design.md` *The launcher's environment* says `suiteEnvironment` "changes no `PATH` in the cases where phase 1's launcher changed none". The case read the run's own `PATH` and asserted the launcher's folder whenever `xcrun` names a git, so it held only where the machine's first git is the shim. The launcher has no defect, and `6fdd0548` changed the case alone. The decision is judged against that sentence of the design and against `skills/verify/SKILL.md` *The narrow command still has to be able to fail*: a case that holds on one machine's `PATH` alone cannot tell the rule from the machine.
+
+The rewritten case checks what the old one checked, on a `PATH` it makes, with the git `xcrun -f git` names:
+
+- With `/usr/bin:/bin:/usr/sbin:/sbin`, whose first git is the shim, the first git is the link in the run's folder. That folder is first and holds `git` alone, `python3` is the one the folders after it give, and the git a search finds prints for `--exec-path` a folder that holds `git-submodule`.
+- With the folder of that git first, as on the runner, `PATH` stays as it is, `xcrun` is not asked, no folder of git is made, and the git a search finds also finds `git-submodule`.
+- This run's `PATH` is what `suiteEnvironment` gives the `PATH` the launcher was started with. The case takes that `PATH` as the run's own, less the run's folder of git where that folder stands first. So the case still checks that the launcher hands `xcrunGit` and its own `PATH` to `suiteEnvironment`, on either kind of machine. That third check reads the run's `PATH`, which the orchestrator's handoff asked the case not to do. It stays because only the run's `PATH` shows the launcher's own call, and it holds on any machine where the launcher keeps the rule.
+
+Each run below used `ELECTRON_OVERRIDE_DIST_PATH` naming the main checkout's Electron, one command at a time. `<fix>` is `<scratch>/1795860148-the-suite-is-layered-and-each-case-is-cheap/fix-ci`. The `PATH` like the runner's is this Mac's `PATH` with `/Applications/Xcode.app/Contents/Developer/usr/bin` first, whose git is outside `/usr/bin` and finds its own programs.
+
+| Run | Case | `PATH` | Result |
+|---|---|---|---|
+| `node scripts/test-in-electron.mjs test/suite-environment.test.ts` | the old case, at `1684b940` | this Mac's, the shim's git first | 10 passed, exit 0 (executed, `<fix>/old-own-path.log`) |
+| the same | the old case, at `1684b940` | like the runner's | 1 failed and 9 passed, exit 1, on `expected [ '2to3', '2to3-3.9', 'DeRez', …(113) ] to deeply equal [ 'git' ]`, the runner's failure (executed, `<fix>/old-runner-path.log`) |
+| the same | the rewritten case, uncommitted, the same text as `6fdd0548` | this Mac's | 10 passed, exit 0 (executed, `<fix>/new-own-path.log`) |
+| the same | the rewritten case, uncommitted, the same text as `6fdd0548` | like the runner's | 10 passed, exit 0 (executed, `<fix>/new-runner-path.log`) |
+
+The rewritten case was seen red with one guard of the launcher removed at a time, at `6fdd0548`. One run of `agentic mutate` over `scripts/test-in-electron.mjs` ran each mutant, with `<fix>/t.sh` as `--tests`, which runs the case alone on this Mac's `PATH`. The baseline passed, and 5 mutants of 5 were red (executed, `<fix>/mutate.out`). Each failing line was read in `<fix>/t-1.log` to `<fix>/t-5.log`:
+
+| Mutant | The case's line that failed |
+|---|---|
+| no folder put first on `PATH` | the first git with the shim first, `expected '/usr/bin/git' to be '<home>/git/bin/git'` |
+| no links beside the folder | the git with the shim first finding `git-submodule`, `expected false to be true` |
+| the folder made whatever the first git is | the `PATH` with another git first, its calls of `xcrun` and its folder of git |
+| a link to `python3` beside the link to git | the run's folder holding `git` alone |
+| `main` handing `() => null` for `xcrunGit` | this run's `PATH` against what `suiteEnvironment` gives the `PATH` the launcher was started with |
+
+The typecheck of `test/suite-environment.test.ts` ran with a configuration that names it and `noUnusedLocals` (executed, `tsc --noEmit -p <fix>/tsconfig.json`, exit 0). The rewritten case did not run on GitHub's runner, and `gaps.md` names that run.
