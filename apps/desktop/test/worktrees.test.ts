@@ -1024,9 +1024,11 @@ describe("what a branch holds since its base", () => {
   it("reads each work item's head, count and distance as branchHead, newCommits and baseDistance give them, for a local base, a remote's base beside a local branch under its name, a base that is a remote's HEAD, is gone or only names refs under it, no base, two base commits and a branch that names another", async () => {
     const { repo, origin } = clone();
     const start = commitOf(repo, "HEAD");
+    // Each base stands one commit further from `start` than the branch read against it, so no distance has ahead and behind equal, and a swap of the two is seen.
     commitFile(origin, "theirs.txt");
+    commitFile(origin, "theirs-2.txt");
     git(repo, "fetch", "--quiet", "origin");
-    const trunk = grown(repo, "refs/heads/trunk", 2, start);
+    const trunk = grown(repo, "refs/heads/trunk", 3, start);
     const one = grown(repo, "refs/heads/owlery/one", 2, start);
     const two = grown(repo, "refs/heads/owlery/two", 1, start);
     git(repo, "symbolic-ref", "refs/heads/alias", "refs/heads/owlery/one");
@@ -1044,13 +1046,13 @@ describe("what a branch holds since its base", () => {
     ];
     const read = await readBranches(repo, asks);
     expect(read).toEqual([
-      { head: one, count: 2, distance: { ahead: 2, behind: 2 } },
-      { head: two, count: 1, distance: { ahead: 1, behind: 1 } },
+      { head: one, count: 2, distance: { ahead: 2, behind: 3 } },
+      { head: two, count: 1, distance: { ahead: 1, behind: 2 } },
       { head: two, count: 1, distance: null },
       { head: one, count: 2, distance: null },
       { head: one, count: 2, distance: null },
       { head: two, count: 1, distance: null },
-      { head: one, count: 2, distance: { ahead: 2, behind: 2 } },
+      { head: one, count: 2, distance: { ahead: 2, behind: 3 } },
     ]);
     expect(read).toEqual(await oneByOne(repo, asks));
   });
