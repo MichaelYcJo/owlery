@@ -11,7 +11,7 @@
 **Owlery는 먼저 개발을 편하게 하는 도구입니다. IADD를 돌리는 Owl Chain을 기본 워크플로로 싣지만, 그것을 강제하지는 않습니다.** 사람은 작은 변경을 IADD의 일이 아님을 알고서 에이전트 하나에게 직접 맡길 수도 있고, 그 PR은 작업 항목이 선언되지 않았다고 보입니다(#372). 소유자가 2026-11-28에 정했습니다. "owlery에서 iadd워크플로우를 default로 제공한다. 하지만 이것만 강제하는건 아니다 그러므로 direct(작은기능, 사용자가 인지하고있는 단일 에이전트를 통한 명령)도 제공하는것은 당연하다". IADD, 곧 Independent AI-Driven Development는 *Zero Self-Approval*, 어떤 AI도 자기 작업을 승인하지 않는다는 한 줄 아래의 방법론입니다. [IADD 명세](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/iadd.ko.md)가 그것을 정의하고, Owlery가 그것을 어떻게 따르는지는 [docs/iadd.ko.md](iadd.ko.md)가 밝힙니다. 워크플로가 무엇인지, 모든 워크플로에 성립하는 것도 거기 있습니다. 워크플로는 짜 맞출 수 있습니다. 사람은 뼈대를 고르고, 단계마다 프롬프트, 스킬, 모델, 제공자를 고치고, 워크플로가 끝에 다는 검수자 모듈을 등록합니다. 앱은 그 형식으로 쓴 첫 워크플로로 Owl Chain을 싣고, 아직 다른 워크플로는 읽지 않습니다([아직 어떤 코드도 읽지 않는 것](iadd.ko.md#아직-어떤-코드도-읽지-않는-것)). Owl Chain은 사람이 다른 워크플로를 고르거나 만들기 전까지 저장소가 돌리는 시스템 설정이고, 아래의 절은 모두 Owl Chain을 말합니다.
 
 **경로를 묻는 질문에 `agentic`이라고 답했다면, 어떤 질문도 실행 전체를 멈추지 않습니다.** `agentic`은 작업마다 어느 경로로 갈지를 orchestrator에게 맡기고 자리를 비우겠다는 답입니다. 사람에게 물을 것은 요청의 첫 편집 전에, 그 요청이 맡긴 모든 작업의 것을 한 묶음으로 한 번만 묻습니다. 그 뒤에 생긴 질문은 먼저 코드와 정책을 기준으로 결정합니다. 정책은 저장소의 문서, 설정, 앞선 작업의 기록입니다. 그 결정은 묻지 않고 내린 결정으로 기록합니다. 묻지 않고 내린 결정은 그 작업의 줄에 개수로 보이고, 미리보기와 작업 화면에는 근거와 함께 하나씩 나옵니다. 돌아온 사람은 작업 화면에서 결정을 뒤집을 수 있습니다. 코드와 정책으로 답할 수 없고 세션이 스스로 줄 수도 없는 것만 그 질문이 속한 작업 하나를 멈춰 둡니다. 권한, 인증 정보, 승인이 그런 것입니다. 이때 질문은 작업함에서 그 작업의 줄에 보이고, 다른 작업은 모두 계속 진행됩니다. Owlery는 GitHub 이슈에 질문을 올리지 않습니다. 이렇게 하지 않으면 늦게 생긴 질문 하나 때문에 사람이 돌아올 때까지 실행 전체가 멈춥니다. 약속이 없애려는 것이 바로 그 기다림입니다.
-check: apps/desktop/test/daemon.test.ts apps/desktop/test/view.test.ts
+check: apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/view.test.ts
 
 ## 누구를 위한 것인가
 
@@ -35,16 +35,16 @@ Owlery의 첫 화면은 터미널 칸이 아니라 작업함입니다. 작업마
 두 길 모두 끝은 같은 검수이고, 검수 뒤에 커밋이 들어오면 효력을 잃습니다.
 
 **작업의 줄에는 묻지 않고 내린 결정이 보이고, 멈춰 둔 작업의 줄에는 그 질문이 보입니다.** 멈춰 둔 작업은 사람을 기다리는 작업들과 함께 놓이고, 그 줄은 기다리는 첫 질문을 말합니다. 결정은 아무것도 멈추지 않습니다. 줄에는 사람이 아직 보지 못한 결정이 몇 개인지와, 뒤집혀서 단계를 기다리는 결정이 몇 개인지가 보입니다. 작업 화면에는 결정마다 근거가 함께 나옵니다. 사람은 거기서 메시지를 적어 결정을 뒤집고, 그 메시지는 작업의 기록에 남습니다. 사람의 말이 기록에는 적혔는데 아직 어느 커밋에도 없으면 작업 화면이 그 사실과 까닭을 말하고, 그 말의 커밋이 실패했으면 작업의 줄도 그렇게 말합니다. 요약 화면은 마지막으로 본 뒤에 내려진 결정을 사람을 기다리는 작업과 따로 셉니다. 작업함은 사람이 아직 보지 못한 것을 보여 주고, 근거는 작업의 기록에 남습니다. 작업을 보관하면 그 작업의 결정은 작업과 함께 작업함과 요약 화면에서 빠지고, 답한 질문은 사람이 다음에 본 뒤로는 작업 화면에 나오지 않습니다.
-check: apps/desktop/test/view.test.ts apps/desktop/test/daemon.test.ts
+check: apps/desktop/test/view.test.ts apps/desktop/test/daemon-inbox.test.ts
 
 **설정이 실패해도 작업은 만들어지고 쓸 수 있으며, 그 작업의 줄이 실패를 알립니다.** 저장소가 적은 명령이 도는 동안 줄에는 "Setting up"이 뜹니다. 복사가 실패했거나, 명령이 0이 아닌 코드로 끝났거나, 신호가 명령을 끝냈거나, 사람이 칸을 닫거나 데몬이 멈춰서 명령보다 칸이 먼저 끝났거나, 사람이 본 뒤에 `.worktreesetup`이 바뀌어 명령이 돌지 않았으면 "Setup failed"가 뜹니다. 설정이 성공하면 줄은 그대로입니다. 줄에는 사람이 할 일만 싣기 때문입니다. 작업 화면은 무엇을 복사했는지, 무엇을 왜 복사하지 못했는지, 명령이 어떻게 끝났는지를 보여 주고, 설정을 다시 돌리게 해 줍니다. 다시 돌리면 빠진 것을 복사하고 화면이 보여 준 명령을 새 칸에서 돌립니다. "New work item" 양식은 사람이 작업을 만들기 전에 그 명령을 보여 주고, 작업을 만들 때는 `.worktreesetup`이 여전히 그 명령일 때에만 돌립니다([상태는 세 곳에 둡니다](architecture.ko.md#상태는-세-곳에-둡니다)).
-check: apps/desktop/test/daemon.test.ts apps/desktop/test/view.test.ts
+check: apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/view.test.ts
 
 **에이전트가 질문하는 작업의 줄에는 그 질문과 에이전트가 내놓은 선택지가 보이고, 창은 답을 받지 않습니다.** 미리보기와 작업 화면에는 선택지마다 그것을 고르면 어떻게 되는지 에이전트가 적은 말이 함께 나옵니다. 사람은 CLI가 묻고 있는 에이전트의 칸에서 답합니다. 창은 알려 줄 뿐 대화하지 않기 때문입니다([원칙](design.ko.md#원칙)). 질문과 선택지는 에이전트의 이벤트에서 읽고, 터미널에서는 읽지 않습니다([전체 구성](architecture.ko.md#전체-구성)).
-check: apps/desktop/test/view.test.ts apps/desktop/test/daemon.test.ts
+check: apps/desktop/test/view.test.ts apps/desktop/test/daemon-inbox.test.ts
 
 **작업은 자기 브랜치가 기준 브랜치보다 커밋 몇 개만큼 앞서 있고 몇 개만큼 뒤처져 있는지를 보여 줍니다.** 뒤처진 개수는 기준 브랜치에는 있고 작업의 브랜치에는 없는 커밋의 수입니다. 그래서 사람은 검수를 받거나 병합하기 전에 기준이 움직였다는 것을 압니다. 두 수 모두 사람의 클론이 가진 기준을 놓고 셉니다. Owlery는 이 수를 세려고 원격에 묻지 않으므로, 원격의 브랜치를 기준으로 한 수는 사람이 fetch할 때 바뀝니다. 기준이 움직인 것은 사람이 마지막으로 본 뒤 그 작업이 바뀐 것으로 세지 않습니다.
-check: apps/desktop/test/worktrees.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/view.test.ts
+check: apps/desktop/test/worktrees.test.ts apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/view.test.ts
 
 **작업의 줄은 그 작업에서 돌고 있는 단계를 말합니다.** 체인이 단계를 돌리고 있고 그 줄에 사람이 필요한 것이 없는 동안, 줄의 둘째 행은 "Proofer, round 2"처럼 단계를 짧게 말하고, 줄의 나이는 단계가 시작한 때부터 셉니다. 질문이나 자기 pane 때문에 기다리는 줄은 단계가 도는 동안에도 기다린다고 말합니다.
 check: apps/desktop/test/view.test.ts apps/desktop/test/approval-line.test.ts
@@ -53,10 +53,10 @@ check: apps/desktop/test/view.test.ts apps/desktop/test/approval-line.test.ts
 check: apps/desktop/test/view.test.ts
 
 **요약 화면은 사람이 마지막으로 본 뒤에 합격한 검수와 효력을 잃은 검수를 맨 앞에 둡니다.** 마지막으로 본 뒤에 검수가 합격했거나 효력을 잃은 작업은 바뀐 작업이고, 사람을 기다리는 상태가 새로 생겼을 때처럼 요약 화면을 엽니다. 요약 화면의 문장은 그런 작업을 먼저 세고("2 cleared, 1 inspection lapsed, 1 needs you"), 바뀐 작업 하나를 한 번만 셉니다. 그 작업들의 줄이 맨 앞에 옵니다. 줄마다 검수가 묶인 커밋과 그 앞에 돈 리뷰 회차 수, 또는 검수가 효력을 잃은 까닭을 말하고, 그 작업의 검수 표식을 함께 보입니다. 요약 화면에 어느 작업이 나오는지는 창을 불러올 때 정하고, 줄마다 하는 말은 그 작업의 지금 모습입니다. 그래서 효력을 잃은 뒤에도 검수에 합격했다고 보이는 줄은 없습니다. 마지막으로 본 때나 지금 가운데 한쪽에서 데몬이 작업의 검수를 아직 읽지 못했으면, 검수로는 바뀐 것으로 보지 않습니다. 데몬이 다시 시작한 직후가 그런 때입니다. 창을 불러온 뒤에 데몬이 읽은 검수는 읽힌 때에 요약 화면에 들어갑니다.
-check: apps/desktop/test/view.test.ts apps/desktop/test/last-look.test.ts apps/desktop/test/daemon.test.ts
+check: apps/desktop/test/view.test.ts apps/desktop/test/last-look.test.ts apps/desktop/test/daemon-inbox.test.ts
 
 **새 작업은 worktree를 만들고, 그 브랜치는 사람이 고른 것이거나 Owlery가 나중에 작업의 이름으로 만드는 것입니다.** "New work item" 양식은 바탕 아래에 저장소의 브랜치들을 보이고, 맨 앞에 "No branch yet"을 둡니다. 사람이 고른 브랜치는 그대로 체크아웃되고, 다른 worktree가 체크아웃한 브랜치는 고를 수 없습니다. 브랜치를 고르지 않으면 worktree는 바탕에서 detached 상태로 서고, 저장소에는 브랜치가 하나도 생기지 않습니다. Owlery는 worktree의 첫 커밋 때나 사람이 작업의 이름을 바꿀 때 중 먼저 오는 때에 브랜치를 만들고, 이름은 `owlery/` 뒤에 작업의 이름을 붙입니다. 그 전에 worktree가 스스로 올라선 브랜치는, 에이전트의 `git switch -c`가 만드는 것처럼, 그대로 작업의 브랜치가 됩니다. 그래서 만들 때마다 생기던, 아무것도 가리키지 않는 이름의 브랜치가 저장소에 더는 생기지 않습니다.
-check: apps/desktop/test/worktrees.test.ts apps/desktop/test/daemon.test.ts
+check: apps/desktop/test/worktrees.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/daemon-inbox.test.ts
 
 ## 검수
 
@@ -73,9 +73,9 @@ Owl Chain의 검수자는 리뷰 회차가 끝나고 전체 검사가 통과한 
 앱은 이 검수를 세 자리에서 보여 줍니다.
 
 1. **작업마다 승인 줄.** 작업 하나가 framer, crafter, proofer, 검수자를 거쳐 어디까지 왔는지를 작업 화면과 미리보기에서 보여 줍니다. 역할마다 자리가 있고, 자리에는 표시와 역할 이름, 그리고 짧은 메모가 있습니다. 메모는 시작하지 않았는지, 일하는 중인지, 사람을 기다리는지, 어떻게 끝났는지를 말합니다. 이 줄은 작업의 기록, 체인의 상태, 그리고 체인 명령이 칸의 세션에 건넨 단계로 그리고, 훅은 읽지 않습니다. 기록에서는 설계가 있는지, 브랜치의 커밋, 기록된 리뷰 회차, 전체 검사의 마지막 실행, 검수자의 마지막 판정을 읽고, 체인에서는 지금 도는 단계와 실패한 단계를 읽습니다. 칸에서는 세션이 단계를 돌리므로, 역할의 자리는 체인 명령이 그 단계를 건넨 때부터 명령이 역할의 답을 기록하거나, 건넬 단계가 없다고 하거나, 칸이 닫히거나 그 프로세스가 끝날 때까지 일하는 중입니다. 기다리거나 실패한 자리는 줄 아래에 그 까닭을 말합니다.
-check: apps/desktop/test/chain-records.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/view.test.ts apps/desktop/test/approval-line.test.ts
+check: apps/desktop/test/chain-records.test.ts apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/view.test.ts apps/desktop/test/approval-line.test.ts
 2. **PR의 검수.** 검수한 커밋과 브랜치의 head 커밋 사이에 마감 기록 말고는 다른 것이 없고, 그 밖의 것을 바꾼 커밋을 리뷰 회차가 모두 읽었으면 그 head에서 합격입니다. 검수 뒤에 들어온 그 밖의 커밋은 모두 검수의 효력을 잃게 하고, 베이스를 머지한 커밋도 그런 커밋입니다. 작업의 줄은 검수가 합격했으면 불이 든 검수 표식을, 효력을 잃었으면 둘로 갈라진 표식을 보입니다. 검수가 효력을 잃으면 그 줄은 사람을 기다리는 상태가 되고, 알림이 오고, 검수의 자리가 왜 효력을 잃었는지를 말합니다. 창에는 새 검수를 받으려고 누를 것이 없습니다. 검수로 돌아가는 길은 칸의 세션이 돌리는 체인이고, 그 체인은 바뀐 부분을 놓고 리뷰 한 회차, 전체 검사, 검수자를 돌립니다. PR에서는 `inspection` 검사가 같은 기록을 읽어 판정하고, 앱이 있든 없든 같습니다. 검수의 효력을 잃게 한 커밋이 올라가면 그 검사가 실패하고, 검사의 제목이 검수가 효력을 잃었다고 말합니다. Owlery가 합격시킨 검수 뒤에 들어온 것에 대해서는 앱과 검사가 같은 답을 내도록 맞춰져 있습니다. Owlery의 실행이 쓰지 않은 기록, 곧 손이나 다른 도구로 쓴 기록에는 둘이 서로 다른 답을 낼 수 있습니다.
-check: apps/desktop/test/inspection-state.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/view.test.ts apps/desktop/test/chain.test.ts
+check: apps/desktop/test/inspection-state.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/view.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-inspection.test.ts
 3. **검수 시트.** 리뷰가 잡아서 PR 전에 고친 결함과 단계별 비용을 나란히 보여 줍니다. 검수가 제값을 하는지를 사용자 자신의 수치로 보여 주는 자리입니다. 검수에 합격한 작업을 열면 검수 시트가 먼저 보입니다. 시트에는 검수 기록이 있고, 그 아래에 리뷰 회차마다 지적이 파일과 줄, 그 지적을 고친 커밋과 함께 놓이며, 회차 옆에는 그 회차를 위해 돈 단계들이 비용, 토큰, 걸린 시간과 함께 놓입니다. 잡아서 고친 결함은 고쳤다고 닫힌 지적 가운데 뒤 회차가 다시 열지 않은 것입니다. 아무것도 잡지 못한 회차는 그렇다고 말하고 그 비용을 함께 보입니다. 구독 로그인에서 나온 비용에는 "converted"라는 말이 붙고, 환산한 비용과 청구되는 비용은 서로 더하지 않습니다. 효력을 잃은 검수의 시트는 그대로 남고, 검수의 효력을 잃게 한 커밋을 말합니다. 아직 검수가 없는 작업은 지금까지의 회차와 비용을 보입니다. 체인의 단계가 데몬 밖에서, 곧 칸의 세션이나 다른 도구에서 돌았으면 시트는 그렇다고 말하고 그 단계의 비용을 보이지 않습니다. Owlery가 읽은 비용이 없기 때문입니다. PR 본문은 같은 지적과 같은 합계를 따로 둔 구역에 싣습니다.
 check: apps/desktop/test/inspection-sheet.test.ts apps/desktop/test/inspection-sheet-records.test.ts apps/desktop/test/inspection-sheet-view.test.ts apps/desktop/test/pull-request.test.ts
 
@@ -173,7 +173,7 @@ check: apps/desktop/test/themes.test.ts apps/desktop/test/appearance.test.ts
 - PR이 열린 뒤에 도는 리뷰 봇을 만들지 않습니다. 그런 도구와 함께 쓸 수 있습니다.
 - 처리량을 내세우는 문구("100x")를 쓰지 않습니다.
 - **Owlery는 사람의 말 없이 그 사람의 결과물을 지우지 않습니다.** 목록에서 내보내는 길은 보관이고, 보관은 아무것도 지우지 않습니다. 삭제는 사람이 확인한 뒤에 작업의 worktree와, Owlery가 그 작업을 위해 만든 로컬 브랜치를 지웁니다. 사람이 작업을 만들 때 고른 브랜치와 worktree가 스스로 올라선 브랜치는 남고, 삭제 대화상자가 그렇게 말합니다. 다른 브랜치에 없는 커밋, 커밋하지 않은 변경, 추적하지 않는 파일을 잃게 될 때는, 사람이 그것들을 이름으로 읽고 강제 삭제를 고른 뒤에만 지웁니다. `.env`처럼 git이 무시하는 파일은 이름으로 보여 주고, 강제 삭제 없이 worktree와 함께 지웁니다. 저장소를 Owlery에서 뺄 때는 사람이 그 자리에서 고르지 않는 한 디스크에서 아무것도 지우지 않습니다. 한 선택은 작업의 worktree와 로컬 브랜치를 삭제처럼 지우고, 다른 선택은 저장소 폴더를 휴지통으로 옮깁니다. 원격의 브랜치는 어떤 경우에도 지우지 않습니다.
-check: apps/desktop/test/daemon.test.ts apps/desktop/test/worktrees.test.ts
+check: apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/worktrees.test.ts
 
 ## 첫 세션에서 사용자가 보는 것
 

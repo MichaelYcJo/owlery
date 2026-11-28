@@ -244,7 +244,7 @@ describe("the runner of heavy commands", { timeout: 60_000 }, () => {
     expect(existsSync(join(on.folder, "ran"))).toBe(false);
   });
 
-  it("runs a command a root in the earlier form names where the worktree holds no records root, as this repository's runner does until its own move, and refuses a name it does not hold with that root's config.json", async () => {
+  it("runs a command a root in the earlier form names where the worktree holds no records root, as in a repository whose records have not moved yet, and refuses a name it does not hold with that root's config.json", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     write(made.repo, "seal/README.md", "# What AgenticSeal maintains in seal/\n");

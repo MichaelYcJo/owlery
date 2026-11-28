@@ -19,17 +19,18 @@ const PR_CHECK = join(__dirname, "..", "..", "..", "pr-check");
 const WORKFLOW = ".github/workflows/owlery-inspection.yml";
 const VERSION = "1.2.3";
 /**
- * The first line of the AgenticSeal plugin's records root. This repository is
- * built with the plugin and keeps its root, `seal/`, until the plugin takes
- * IADD's names (#322, *When it lands*, step 4), so the line is written out
- * here rather than read from `MARKER`, which follows Owlery's own root.
+ * The first line of the AgenticSeal plugin's records root in the earlier
+ * form, `seal/`, written out here rather than read from `MARKER`, which
+ * follows Owlery's own root. This repository's root moved to `agentory/` with
+ * #354, so its own case reads `MARKER`, and this line is the one a checkout
+ * whose root still stands in `seal/` opens with.
  */
 const PLUGIN_ROOT_MARKER = "# What AgenticSeal maintains in seal/";
 /**
- * The version this repository's own workflow stays pinned at while its
- * records stand in the plugin's root, since the check of a later release
- * reads IADD's forms once #322 renames them. Step 4 of #322 moves the root and
- * the pin in one commit, and from then on the pin follows the app's version.
+ * The version the workflow of a checkout whose records still stand in the
+ * plugin's root stays pinned at, since the check of a later release reads
+ * IADD's forms alone. This repository moved its root and its workflow with
+ * #354, so its own workflow follows the app's version.
  */
 const PIN_HELD_FOR_THE_PLUGIN = "0.1.0";
 /** The step of AgenticSeal's `hygiene.yml` that runs the check, as its 0.38.4 template writes it. */
