@@ -9,10 +9,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { STAND_IN, suiteEnvironment, writeGitHome, writeStandIn } from "../scripts/test-in-electron.mjs";
 import { git, temporaryClone, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -85,7 +87,7 @@ describe("the launcher's PATH", () => {
     expect(homes.filter((made) => existsSync(join(made, "git")))).toEqual([]);
   });
 
-  it.runIf(process.platform === "darwin")("gives, with the git xcrun names, a PATH whose first git is no longer the shim where the shim was first, in a first folder that holds that git alone, so `python3` is the one the folders after it give, and a git that finds its own programs; leaves a PATH whose first git is another as it is, that git finding its own; and gives this run the PATH it gives the PATH the launcher was started with", () => {
+  it.runIf(process.platform === "darwin")("gives, with the git xcrun names, a PATH whose first git is no longer the shim where the shim was first, in a first folder that holds that git alone, so `python3` is the one the folders after it give, and a git that finds its own programs; leaves a PATH whose first git is another as it is, that git finding its own; and, as the launcher's own run started with a PATH whose first git is the shim, gives vitest's Electron that PATH behind a first folder whose git links to the git xcrun names", () => {
     const named = spawnSync("xcrun", ["-f", "git"], { encoding: "utf8" });
     if (named.status !== 0) return;
     const real = named.stdout.trim();
@@ -108,12 +110,17 @@ describe("the launcher's PATH", () => {
     const otherFirst = suiteEnvironment({ PATH: anotherFirst }, "darwin", asked.realGit, kept);
     expect([otherFirst.PATH, asked.calls(), existsSync(join(kept, "git"))]).toEqual([anotherFirst, 0, false]);
     expect(findsItsOwnPrograms(firstGit(otherFirst.PATH ?? ""), otherFirst)).toBe(true);
-    // This run: the PATH the launcher was started with is the run's own, less the run's folder of git where that stands first.
-    const runPath = process.env.PATH ?? "";
-    const runFolder = join(process.env.GIT_CONFIG_GLOBAL ?? "", "..", "git", "bin");
-    const started = runPath.startsWith(`${runFolder}:`) ? runPath.slice(runFolder.length + 1) : runPath;
-    const fresh = folder();
-    expect(suiteEnvironment({ PATH: started }, "darwin", () => real, fresh).PATH?.replace(join(fresh, "git", "bin"), runFolder)).toBe(runPath);
+    // The launcher's own run, started with a PATH the case makes, whose first git is the shim, behind a folder of no git that no other PATH holds. Its Electron is a stand-in that writes the PATH it was given and what that PATH's first folder's git links to, while the launcher's folder still stands. The name is the one `require("electron")` gives under ELECTRON_OVERRIDE_DIST_PATH: the package's path.txt where that stands, and `electron` where it does not.
+    const started = `${folder()}:${rest}`;
+    const dist = folder();
+    const pathFile = join(dirname(createRequire(import.meta.url).resolve("electron")), "path.txt");
+    const electron = join(dist, existsSync(pathFile) ? readFileSync(pathFile, "utf8") : "electron");
+    mkdirSync(dirname(electron), { recursive: true });
+    const given = join(folder(), "given");
+    standIn(electron, `printf '%s\\n%s\\n' "$PATH" "$(/usr/bin/readlink "\${PATH%%:*}/git")" > '${given}'`);
+    const launched = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/test-in-electron.mjs", import.meta.url)), "none"], { encoding: "utf8", env: { ...process.env, PATH: started, ELECTRON_OVERRIDE_DIST_PATH: dist, ELECTRON_RUN_AS_NODE: "1" } });
+    const [launchedPath = "", launchedGit = ""] = readFileSync(given, "utf8").split("\n");
+    expect([launched.status, launchedPath.replace(/^[^:]*\/git\/bin:/u, "<the launcher's folder>:"), launchedGit]).toEqual([0, `<the launcher's folder>:${started}`, real]);
   });
 });
 
