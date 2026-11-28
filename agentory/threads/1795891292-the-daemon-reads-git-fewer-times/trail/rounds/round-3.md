@@ -51,6 +51,12 @@ What matched: in the rest of the folded row, the states listed in parentheses ea
 
 The changed case covers a state its group did not cover before: a distance with ahead and behind unequal, on the one-process path, for a local base, a remote's base and a branch that names another. Of the other cases in the group, only *reads the branches of a repository's work items with one git process* (`worktrees.test.ts:1077`) also holds the order, and it holds it for one local base. The fix pass added no new case.
 
+```iadd
+verdict: fixed 85c2a9e2
+location: `agentory/threads/1795891292-the-daemon-reads-git-fewer-times/frame/design.md:109`
+answer: The orchestrator's `85c2a9e2` replaces the row with the one this finding gives: a base renamed stands beside a base gone in the states the comparison case reads, held by its `gone` ask in the one process with a `null` distance, and the sentence about the fallback and `distanceBetween` is gone. Only the work item's records change, so the inspector is the first reader of this fix.
+```
+
 ## Not judged
 
 | What | Location | Who answers |
