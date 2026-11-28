@@ -34,6 +34,12 @@ The first `git grep` printed this line alone among the work item's records. The 
 | The read of the branches gives what the commands of today give | Given a repository with work items whose branches and bases stand in each state the cases of `newCommits`, `branchHead` and `baseDistance` read (a branch that moved, a local base and a remote's base each with ahead and behind that differ, a base that is a remote's `HEAD`, a base gone, which is also what a base renamed leaves, since its old name then lists no ref, a branch that names another, a remote base `origin/main` beside a local branch `origin/main/x`, since git refuses local branches `feat` and `feat/x` side by side, and two work items with different bases), when `readBranches` reads them, then each work item's head, count and distance equal what `branchHead`, `newCommits` and `baseDistance` give for it in that state. A branch gone is held by its own case of `readBranches`, through the fallback | a new case of `apps/desktop/test/worktrees.test.ts` that compares the two for each state, seen red with the reader's ahead and behind swapped, and again with its lines compared by prefix |
 ```
 
+```iadd
+verdict: fixed 85c2a9e2
+location: `agentory/threads/1795891292-the-daemon-reads-git-fewer-times/frame/design.md:109`
+answer: The orchestrator's `85c2a9e2` replaces the row with the one this finding gives: a base renamed stands beside a base gone in the states the comparison case reads, held by its `gone` ask in the one process with a `null` distance, and the sentence about the fallback and `distanceBetween` is gone. Only the work item's records change, so the inspector is the first reader of this fix.
+```
+
 ## Confirmations
 
 ```iadd
@@ -50,12 +56,6 @@ What matched: the new row of `gaps.md` *Not verified* at line 13 says the pass c
 What matched: in the rest of the folded row, the states listed in parentheses each stand as an ask of the comparison case (`worktrees.test.ts:1037-1046`). The local base and the remote's base differ in ahead and behind, as the confirmation above shows. The sentence "A branch gone is held by its own case of `readBranches`, through the fallback" names the case at `worktrees.test.ts:1060`. Its branch `feat` is gone, so the atom `%(ahead-behind:refs/heads/feat)` fails the one process (`frame/design.md:28`), and the fallback's removal turned that case red (`trail/phases/phase-1.md:75`, read). The cell *Verifiable how*, seen red with the swap and with the prefix, now holds for both, by this round's run and by `<fix>/mutate-prefix.txt`.
 
 The changed case covers a state its group did not cover before: a distance with ahead and behind unequal, on the one-process path, for a local base, a remote's base and a branch that names another. Of the other cases in the group, only *reads the branches of a repository's work items with one git process* (`worktrees.test.ts:1077`) also holds the order, and it holds it for one local base. The fix pass added no new case.
-
-```iadd
-verdict: fixed 85c2a9e2
-location: `agentory/threads/1795891292-the-daemon-reads-git-fewer-times/frame/design.md:109`
-answer: The orchestrator's `85c2a9e2` replaces the row with the one this finding gives: a base renamed stands beside a base gone in the states the comparison case reads, held by its `gone` ask in the one process with a `null` distance, and the sentence about the fallback and `distanceBetween` is gone. Only the work item's records change, so the inspector is the first reader of this fix.
-```
 
 ## Not judged
 
