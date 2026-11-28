@@ -1,10 +1,11 @@
 // layer: process
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { Opener } from "../src/main/links";
 import { chooseFinder, type Finder, finderAct, pathsOf, showInFinder, standsAt } from "../src/main/paths";
+import { standIn } from "./stand-ins";
 
 // A temporary folder that stands for a disk: a worktree with a file and a folder in it, a home folder, and the folders Finder is asked about. No case opens Finder: the two acts are handed in.
 const base = realpathSync(mkdtempSync(join(tmpdir(), "owlery-paths-")));
@@ -191,8 +192,7 @@ describe("chooseFinder", () => {
   const shownFile = join(base, "shown");
   // A program that writes each argument it was started with on a line of its own.
   const program = join(base, "shower.sh");
-  writeFileSync(program, `#!/bin/sh\nprintf '%s\\n' "$@" >> '${shownFile}'\n`);
-  chmodSync(program, 0o755);
+  standIn(program, `printf '%s\\n' "$@" >> '${shownFile}'`);
 
   it("runs the program named with the path as its one argument for either act, in the background too, and never the system's", async () => {
     const system = noting();

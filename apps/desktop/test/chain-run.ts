@@ -10,7 +10,8 @@
 // case names, `true` where it names none, and it runs with the suite's own
 // `PATH`, so no case runs a repository's check or asks a login shell. The
 // repository's remote is a bare repository in the case's temporary folder,
-// and `gh` is a stand-in the case writes, so no case reaches GitHub.
+// and `gh` is a stand-in the case makes (`test/stand-ins.ts`), so no case
+// reaches GitHub.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import WebSocket from "ws";
@@ -26,6 +27,7 @@ import { gateText, inspectionText } from "../src/daemon/inspection-records";
 import { createWorktree } from "../src/daemon/worktrees";
 import type { Chain, ClientMessage, LedgerEntry, RoleStage, ServerMessage, WorkItem } from "../src/shared/protocol";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
+import { standIn } from "./stand-ins";
 
 /** The token the cases' daemons take. */
 export const TOKEN = "t".repeat(64);
@@ -148,7 +150,7 @@ export function heldGit(cleanups: Cleanups, base: string, when: string): { relea
   const path = process.env.PATH ?? "";
   mkdirSync(bin);
   // A held command also ends its wait once this script is gone, with the temporary folder of a case that failed before its release.
-  writeFileSync(join(bin, "git"), `#!/bin/sh\nif ${when}; then touch '${arrived}'; while [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done; fi\nPATH='${path}' exec git "$@"\n`, { mode: 0o755 });
+  standIn(join(bin, "git"), `if ${when}; then touch '${arrived}'; while [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done; fi\nPATH='${path}' exec git "$@"`);
   process.env.PATH = `${bin}:${path}`;
   const release = (): void => {
     writeFileSync(released, "");
@@ -158,7 +160,14 @@ export function heldGit(cleanups: Cleanups, base: string, when: string): { relea
   return { release, waiting: () => existsSync(arrived) };
 }
 
-/** What the stand-in for `gh` answers one kind of call with: what it prints on each stream and its exit code, after `seconds` where given, or that it never exits, and with `stubborn` that it also ignores the signal to end. */
+/**
+ * What the stand-in for `gh` answers one kind of call with: what it prints on
+ * each stream and its exit code, after `seconds` where given, or that it
+ * never exits, and with `stubborn` that it also ignores the signal to end.
+ * With `held`, the next call of the kind notes its call, then waits until
+ * the case's `release` of that kind, and then answers as the kind's answer
+ * says at that moment. A release lets one held call go.
+ */
 export interface GhAnswer {
   out?: string;
   err?: string;
@@ -166,6 +175,7 @@ export interface GhAnswer {
   exit?: number;
   hangs?: boolean;
   stubborn?: boolean;
+  held?: boolean;
 }
 
 /** The four calls Owlery makes of `gh`, each a `pr` subcommand. */
@@ -183,14 +193,16 @@ export interface GhStandIn {
   environments: () => string[];
   /** Has every later call of the kind answer so. */
   answer: (call: (typeof GH_CALLS)[number], answer: GhAnswer) => void;
+  /** Lets the call of the kind that a `held` answer holds go on, or the next one to be held where none is held yet. */
+  release: (call: (typeof GH_CALLS)[number]) => void;
 }
 
 /** The address the stand-in for `gh` gives the pull request it opens or views where the case set no answer. */
 export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
 
 /**
- * A stand-in for the person's `gh`, in a folder under `base`: a shell script
- * that notes each call's arguments and the text of the file its
+ * A stand-in for the person's `gh`, in a folder under `base`: a stand-in
+ * (`test/stand-ins.ts`) that notes each call's arguments and the text of the file its
  * `--body-file` names, and answers from the files `answer` writes. Where the
  * case set no answer, `pr list` lists no pull request, `pr create` and `pr
  * edit` print the address `PULL_REQUEST_URL`, and `pr view` answers that
@@ -204,27 +216,30 @@ export function ghStandIn(cleanups: Cleanups, base: string): GhStandIn {
   return ghStandInAt(folder, cleanups);
 }
 
-/** Writes the script of a stand-in for `gh` (`ghStandIn`) in a new folder, which no call has reached yet. */
+/** Writes the stand-in for `gh` (`ghStandIn`) in a new folder, which no call has reached yet. */
 function writeGhStandIn(folder: string): void {
   mkdirSync(folder);
   const script = join(folder, "gh");
   const view = `{"number":1,"url":"${PULL_REQUEST_URL}","state":"OPEN","isDraft":false,"headRefOid":"%s","mergedAt":null,"statusCheckRollup":[]}`;
-  writeFileSync(
+  standIn(
     script,
     [
-      "#!/bin/sh",
       `d='${folder}'`,
+      'a="$d/answer-$2"',
       // The watch calls gh for several pull requests at once, so a call takes its number under a lock, and the count names it once its arguments are noted.
       'until mkdir "$d/lock" 2>/dev/null; do sleep 0.01; done',
       'n=$(($(cat "$d/count" 2>/dev/null || echo 0) + 1))',
       'printf \'%s\\n\' "$@" > "$d/call-$n"',
       'printf \'%s %s\' "$GH_PROMPT_DISABLED" "$NO_COLOR" > "$d/env-$n"',
+      // One call takes a held answer, before the count lets the case see the call.
+      'if [ -e "$a.held" ]; then mv "$a.held" "$d/held-$n"; fi',
       'echo "$n" > "$d/count"',
       'rmdir "$d/lock"',
       'prev=""',
       'for arg in "$@"; do if [ "$prev" = "--body-file" ]; then cat "$arg" > "$d/body-$n"; fi; prev=$arg; done',
       'case "$1 $2" in "pr list"|"pr create"|"pr edit"|"pr view") ;; *) exit 97 ;; esac',
-      'a="$d/answer-$2"',
+      // A held call takes the release, and also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release.
+      'if [ -e "$d/held-$n" ]; then while [ ! -e "$d/released-$2" ] && [ -e "$0" ]; do sleep 0.02; done; rm -f "$d/released-$2"; fi',
       'if [ -e "$a.stubborn" ]; then trap "" TERM; exec sleep 30; fi',
       'if [ -e "$a.hangs" ]; then exec sleep 30; fi',
       'if [ -e "$a.seconds" ]; then sleep "$(cat "$a.seconds")"; fi',
@@ -235,13 +250,11 @@ function writeGhStandIn(folder: string): void {
       `else echo '${PULL_REQUEST_URL}'`,
       "fi",
       'exit "$(cat "$a.exit" 2>/dev/null || echo 0)"',
-      "",
     ].join("\n"),
-    { mode: 0o755 },
   );
 }
 
-/** The stand-in for `gh` whose script `writeGhStandIn` wrote in the folder, whose calls the case's cleanup checks. */
+/** The stand-in for `gh` that `writeGhStandIn` made in the folder, whose calls the case's cleanup checks. */
 function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
   const script = join(folder, "gh");
   const count = (): number => (existsSync(join(folder, "count")) ? Number(readFileSync(join(folder, "count"), "utf8").trim()) : 0);
@@ -260,14 +273,19 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
     bodies: () => Array.from({ length: count() }, (_, index) => (existsSync(join(folder, `body-${String(index + 1)}`)) ? readFileSync(join(folder, `body-${String(index + 1)}`), "utf8") : null)),
     answer: (call, answer) => {
       const at = join(folder, `answer-${call}`);
-      for (const end of ["out", "err", "seconds", "exit", "hangs", "stubborn"]) rmSync(`${at}.${end}`, { force: true });
+      for (const end of ["out", "err", "seconds", "exit", "hangs", "stubborn", "held"]) rmSync(`${at}.${end}`, { force: true });
       if (answer.out !== undefined) writeFileSync(`${at}.out`, answer.out);
       if (answer.err !== undefined) writeFileSync(`${at}.err`, answer.err);
       if (answer.seconds !== undefined) writeFileSync(`${at}.seconds`, String(answer.seconds));
       if (answer.exit !== undefined) writeFileSync(`${at}.exit`, String(answer.exit));
       if (answer.hangs === true) writeFileSync(`${at}.hangs`, "");
       if (answer.stubborn === true) writeFileSync(`${at}.stubborn`, "");
+      if (answer.held === true) {
+        rmSync(join(folder, `released-${call}`), { force: true });
+        writeFileSync(`${at}.held`, "");
+      }
     },
+    release: (call) => writeFileSync(join(folder, `released-${call}`), ""),
   };
 }
 

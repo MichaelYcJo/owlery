@@ -14,6 +14,7 @@ import { readGate, readInspection } from "../src/daemon/inspection-records";
 import { EARLIER_MARKER, MIGRATE_SUBJECT, decisionsMoved, earlierRecordsSays, earlierRootOf, heavyCommandsOf, inspectionFromGuarantee, migrateRecords, planMigration, readmeMoved, refusalsMoved } from "../src/daemon/records-migration";
 import { MARKER, readRecordsPlace, rootOf, workflowText } from "../src/daemon/records-place";
 import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 
 const VERSION = "1.2.3";
 const WORKFLOW = ".github/workflows/owlery-inspection.yml";
@@ -302,7 +303,7 @@ describe("the move of the records from the earlier form", () => {
 
   it("undoes the move where the repository's hook refuses the commit: the earlier root and workflow stand as the commit holds them, nothing of agentory/ is left, and the error holds the hook's words", async () => {
     const repo = earlier();
-    writeFileSync(join(repo, ".git", "hooks", "pre-commit"), "#!/bin/sh\necho 'the hook refuses the move' >&2\nexit 1\n", { mode: 0o755 });
+    standIn(join(repo, ".git", "hooks", "pre-commit"), "echo 'the hook refuses the move' >&2\nexit 1");
     const before = [head(repo), status(repo)];
     const plan = await planMigration(repo, VERSION);
     await expect(migrateRecords(repo, VERSION, plan.stamp)).rejects.toThrow("the hook refuses the move");
@@ -432,7 +433,7 @@ describe("the move of the records from the earlier form", () => {
       [],
     ]);
     // A hook that refuses the commit leaves the branch's records as the commit holds them.
-    writeFileSync(join(repo, ".git", "hooks", "pre-commit"), "#!/bin/sh\necho 'the hook refuses the move' >&2\nexit 1\n", { mode: 0o755 });
+    standIn(join(repo, ".git", "hooks", "pre-commit"), "echo 'the hook refuses the move' >&2\nexit 1");
     const before = [head(repo), status(repo)];
     await expect(migrateRecords(repo, VERSION, plan.stamp)).rejects.toThrow("the hook refuses the move");
     expect([head(repo), status(repo)]).toEqual(before);

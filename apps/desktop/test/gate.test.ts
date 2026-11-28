@@ -3,7 +3,7 @@
 // what it printed, and the end of its process group at a stop. Every command
 // is a stand-in the case writes, run in a temporary folder: no case runs a
 // repository's own check, and none asks the person's own login shell.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -15,6 +15,7 @@ import { MARKER } from "../src/daemon/records-place";
 import { alive, untilGone } from "./built-app";
 import { type Cleanups, NOW, TOKEN, clean, client, commitAll, roles, standing, write } from "./chain-run";
 import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 
 const folders: string[] = [];
 const cleanups: Cleanups = [];
@@ -119,12 +120,10 @@ describe("a broad gate's command", { timeout: 30_000 }, () => {
   });
 });
 
-/** A stand-in for the login shell: a script the case writes. */
+/** A stand-in for the login shell (`stand-ins.ts#standIn`). */
 function shell(body: string): string {
   const path = join(folder(), "shell");
-  writeFileSync(path, `#!/bin/sh\n${body}\n`);
-  chmodSync(path, 0o755);
-  return path;
+  return standIn(path, body);
 }
 
 describe("a broad gate's environment", { timeout: 30_000 }, () => {

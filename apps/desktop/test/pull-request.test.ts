@@ -14,6 +14,7 @@ import { type Cleanups, bareRemote, commitAll, write } from "./chain-run";
 import type { BackFinding, ChainStageKind, LedgerEntry, PullRequest, BackRecords } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { git, runs, temporaryClone, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -59,7 +60,7 @@ describe("a call of gh past its time limit", () => {
   /** A stand-in for gh in the repository's folder that runs the shell's lines given, and the call made of it with a limit of 1.5 seconds, which leaves a busy machine the time to start the shell. */
   const calling = (made: { base: string; repo: string }, lines: string): Promise<unknown> => {
     const gh = join(made.base, "gh");
-    writeFileSync(gh, `#!/bin/sh\n${lines}\n`, { mode: 0o755 });
+    standIn(gh, lines);
     return openPullRequests({ gh: [gh], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 1500 }, "feature");
   };
 

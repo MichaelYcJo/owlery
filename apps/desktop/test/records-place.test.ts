@@ -12,6 +12,7 @@ import { MARKER, ROOT, SUBJECT, moveSubject, olderVersion, onOwlChain, pinnedVer
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 import { heavyCommandsOf } from "../src/daemon/records-migration";
 import { commitFile, git, runs, temporaryClone, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 
 const PR_CHECK = join(__dirname, "..", "..", "..", "pr-check");
 const WORKFLOW = ".github/workflows/owlery-inspection.yml";
@@ -39,9 +40,9 @@ const differs = (names: string): string =>
   `This checkout does not hold ${names} as the commit it stands at does. Owlery plans the records place from the commit, which is what a clone and the check on GitHub get. Commit what is named or put it back as the commit has it, widening a sparse checkout that leaves it out, and open this again.`;
 
 /** Writes a file in a repository, with the folders above it. */
-function write(repo: string, path: string, text: string, mode?: number): void {
+function write(repo: string, path: string, text: string): void {
   mkdirSync(dirname(join(repo, path)), { recursive: true });
-  writeFileSync(join(repo, path), text, mode === undefined ? {} : { mode });
+  writeFileSync(join(repo, path), text);
 }
 
 function commitAll(repo: string, subject: string): void {
@@ -468,7 +469,7 @@ describe("the records place", () => {
     git(staged, "add", WORKFLOW);
     rmSync(join(staged, WORKFLOW));
     // A hook that refuses: were the setup to reach its commit, its cleanup would take the person's staged file out of the index.
-    write(staged, ".git/hooks/pre-commit", "#!/bin/sh\nexit 1\n", 0o755);
+    standIn(join(staged, ".git/hooks/pre-commit"), "exit 1");
     const index = git(staged, "ls-files", "--stage");
     expect(index).toContain(WORKFLOW);
     let plan = await planRecords(staged, "pnpm test", VERSION);
@@ -768,7 +769,7 @@ describe("the records place", () => {
     const repo = repository();
     write(repo, ".github/CODEOWNERS", "* @someone\n");
     commitAll(repo, "chore: owners");
-    write(repo, ".git/hooks/pre-commit", "#!/bin/sh\necho 'the hook says no'\nexit 1\n", 0o755);
+    standIn(join(repo, ".git/hooks/pre-commit"), "echo 'the hook says no'\nexit 1");
     write(repo, "other.txt", "staged by the person\n");
     git(repo, "add", "other.txt");
     const before = [head(repo), tree(repo)];
@@ -790,7 +791,7 @@ describe("the records place", () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const noted = join(made.base, "hook-pids.txt");
-    write(made.repo, `.git/hooks/${name}`, `#!/bin/sh\necho $$ >> '${noted}'\nwhile [ ! -e '${join(made.base, "never")}' ]; do sleep 0.2; done\n`, 0o755);
+    standIn(join(made.repo, `.git/hooks/${name}`), `echo $$ >> '${noted}'\nwhile [ ! -e '${join(made.base, "never")}' ]; do sleep 0.2; done`);
     const started = (): number[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
     cleanups.push(() => {
       for (const pid of started()) if (runs(pid)) process.kill(pid, "SIGKILL");
@@ -837,7 +838,7 @@ describe("the records place", () => {
     const bin = join(made.base, "bin");
     const path = process.env.PATH ?? "";
     mkdirSync(bin);
-    writeFileSync(join(bin, "git"), `#!/bin/sh\nif [ "$1" = check-ignore ]; then mkdir -p agentory && printf 'theirs\\n' > agentory/config.json; fi\nPATH='${path}' exec git "$@"\n`, { mode: 0o755 });
+    standIn(join(bin, "git"), `if [ "$1" = check-ignore ]; then mkdir -p agentory && printf 'theirs\\n' > agentory/config.json; fi\nPATH='${path}' exec git "$@"`);
     process.env.PATH = `${bin}:${path}`;
     cleanups.push(() => {
       process.env.PATH = path;
@@ -859,7 +860,7 @@ describe("the records place", () => {
     git(fresh, "config", "user.name", "Owlery Test");
     git(fresh, "config", "user.email", "test@owlery.invalid");
     git(fresh, "config", "commit.gpgsign", "false");
-    write(fresh, ".git/hooks/pre-commit", "#!/bin/sh\necho 'the hook says no'\nexit 1\n", 0o755);
+    standIn(join(fresh, ".git/hooks/pre-commit"), "echo 'the hook says no'\nexit 1");
     const plan = await planRecords(fresh, "pnpm test", VERSION);
     expect([plan.branch, plan.blocked]).toEqual(["main", null]);
     await expect(setUpRecords(fresh, "pnpm test", VERSION, plan.stamp)).rejects.toThrow("the hook says no");
@@ -976,7 +977,7 @@ describe("the records place", () => {
   it("leaves the workflow as the commit holds it where the commit of a move fails: the hook's output is the refusal, and git's status prints nothing", async () => {
     const repo = repository();
     placed(repo, "1.2.2");
-    write(repo, ".git/hooks/pre-commit", "#!/bin/sh\necho 'the hook says no'\nexit 1\n", 0o755);
+    standIn(join(repo, ".git/hooks/pre-commit"), "echo 'the hook says no'\nexit 1");
     const before = [head(repo), tree(repo)];
     const plan = await planRecords(repo, "", VERSION);
     expect(plan.move).toEqual({ from: "1.2.2", to: VERSION });
@@ -996,7 +997,7 @@ describe("the records place", () => {
     cleanups.push(() => rmSync(shim, { recursive: true, force: true }));
     const real = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
     const edited = `${workflowText("1.2.2")}# saved while the plan ran\n`;
-    write(shim, "git", `#!/bin/sh\nif [ "$1" = "check-ignore" ] && [ ! -e '${join(shim, "saved")}' ]; then\n  : > '${join(shim, "saved")}'\n  printf '# saved while the plan ran\\n' >> '${join(repo, WORKFLOW)}'\nfi\nexec '${real}' "$@"\n`, 0o755);
+    standIn(join(shim, "git"), `if [ "$1" = "check-ignore" ] && [ ! -e '${join(shim, "saved")}' ]; then\n  : > '${join(shim, "saved")}'\n  printf '# saved while the plan ran\\n' >> '${join(repo, WORKFLOW)}'\nfi\nexec '${real}' "$@"`);
     const path = process.env.PATH;
     process.env.PATH = `${shim}:${path ?? ""}`;
     try {

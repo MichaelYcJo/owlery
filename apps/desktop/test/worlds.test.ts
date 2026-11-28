@@ -1,10 +1,12 @@
 // layer: process
 // A world built once in a file and the copies its cases take (`test/worlds.ts`).
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readlinkSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { git, temporaryRepository } from "./repositories";
+import { BODY, standIn } from "./stand-ins";
 import { readWorld, world } from "./worlds";
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -14,8 +16,9 @@ afterEach(async () => {
 
 /**
  * A repository with a worktree on a branch of its own, a bare remote that
- * branch was pushed to, a run folder's file and a script that name the
- * folder, and a link to the worktree, all under one temporary folder.
+ * branch was pushed to, a run folder's file, a script and a stand-in that
+ * name the folder, and a link to the worktree, all under one temporary
+ * folder. Nothing runs the script, and the stand-in is run by a case.
  */
 function built() {
   const made = temporaryRepository();
@@ -35,6 +38,7 @@ function built() {
   mkdirSync(join(run, "own"), { mode: 0o700 });
   writeFileSync(join(run, "own", "kept.txt"), "kept\n", { mode: 0o600 });
   writeFileSync(join(made.base, "names-the-world"), `#!/bin/sh\necho '${made.base}'\n`, { mode: 0o755 });
+  standIn(join(made.base, "says-the-world"), `echo "$0 in '${made.base}'"`);
   symlinkSync(worktree, join(made.base, "linked"));
   return { base: made.base, repo: made.repo, worktree, remote, run, ids: [1] };
 }
@@ -89,6 +93,18 @@ describe("a world", () => {
     expect([readFileSync(join(copy.base, "names-the-world"), "utf8"), statSync(join(copy.base, "names-the-world")).mode & 0o777]).toEqual([`#!/bin/sh\necho '${copy.base}'\n`, 0o755]);
     expect(readlinkSync(join(copy.base, "linked"))).toBe(copy.worktree);
     expect([statSync(join(copy.run, "own")).mode & 0o777, statSync(join(copy.run, "own", "kept.txt")).mode & 0o777]).toEqual([0o700, 0o600]);
+  });
+
+  it("makes a stand-in of the build, a hard link to the run's wrapper, a hard link to the same wrapper in a copy, with the copy's folder in its text, and starts no process for it", async () => {
+    const build = theBuild();
+    const { value: copy, started } = await withNoProcess(() => shared.copy(cleanups));
+    expect(started).toEqual([]);
+    const said = join(copy.base, "says-the-world");
+    const wrapper = statSync(process.env.OWLERY_TEST_STAND_IN ?? "");
+    expect([statSync(said).ino, statSync(said).dev]).toEqual([wrapper.ino, wrapper.dev]);
+    expect(readFileSync(`${said}${BODY}`, "utf8")).toBe(`echo "$0 in '${copy.base}'"\n`);
+    expect(spawnSync(said, [], { encoding: "utf8" }).stdout).toBe(`${said} in '${copy.base}'\n`);
+    expect(readFileSync(`${join(build.base, "says-the-world")}${BODY}`, "utf8")).toBe(`echo "$0 in '${build.base}'"\n`);
   });
 
   it("gives each case a copy that shares nothing: a commit and a push in one copy leave the build and another copy as they were", async () => {

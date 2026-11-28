@@ -1,5 +1,5 @@
 // layer: process
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,6 +8,7 @@ import { claudeAdapter, claudeArgs, claudeEnv, ERROR_OUTPUT_CHARS, eventsForLine
 import { agentOf, roleDocuments, rulesFileName, rulesHead, rulesText, toolsOf } from "../src/daemon/adapters/claude-roles";
 import { loadWorkflow, stageFor, type Stage } from "../src/daemon/workflow";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol";
+import { standIn, standInFrom } from "./stand-ins";
 
 /** The role bundle of the tree, which the build copies to `dist/bundle`. */
 const BUNDLE = join(__dirname, "..", "role-bundle");
@@ -27,10 +28,7 @@ function temporaryFolder(): string {
 }
 
 function script(folder: string, name: string, body: string): string {
-  const file = join(folder, name);
-  writeFileSync(file, `#!/bin/sh\n${body}\n`);
-  chmodSync(file, 0o755);
-  return file;
+  return standIn(join(folder, name), body);
 }
 
 describe("the Claude adapter's launch", () => {
@@ -299,8 +297,7 @@ describe("the Claude adapter's run", () => {
     const account = join(folder, "account");
     mkdirSync(account);
     const cli = join(folder, "claude");
-    writeFileSync(cli, readFileSync(join(__dirname, "fixtures", "claude-auth-stand-in", "claude")));
-    chmodSync(cli, 0o755);
+    standInFrom(cli, join(__dirname, "fixtures", "claude-auth-stand-in", "claude"));
     const adapter = claudeAdapter(fakeShell(folder, cli, own).env);
     adapter.logins?.furnish(account);
     expect(readdirSync(account)).toEqual([]);
@@ -512,10 +509,10 @@ describe("the Claude adapter's run", () => {
   it("kills a CLI that ignores the signal KILL_AFTER_MS after it, and what the CLI started in its group with it", async () => {
     const folder = temporaryFolder();
     // An ignored signal stays ignored across `exec` and in a child started after the trap.
-    const cli = script(folder, "cli", `trap '' TERM\nsleep 30 &\necho $! > '${folder}/child'\necho $$ > '${folder}/cli'\nexec sleep 30`);
+    const cli = script(folder, "cli", `trap '' TERM\nsleep 30 &\necho $! > '${folder}/child'\necho $$ > '${folder}/cli-pid'\nexec sleep 30`);
     const events: RoleEvent[] = [];
     const started = await claudeAdapter(fakeShell(folder, cli).env).start({ prompt: "Q", cwd: folder, refresh: true }, (event) => events.push(event));
-    const [cliPid, childPid] = [await pidIn(join(folder, "cli")), await pidIn(join(folder, "child"))];
+    const [cliPid, childPid] = [await pidIn(join(folder, "cli-pid")), await pidIn(join(folder, "child"))];
     const at = Date.now();
     await started.stop();
     const took = Date.now() - at;

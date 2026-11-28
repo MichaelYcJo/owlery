@@ -1,12 +1,13 @@
 // layer: app
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { holdAwakeFor, wakeDisplayFor, wantsAwake } from "../src/daemon/keep-awake";
 import type { HeadlessInfo } from "../src/shared/protocol";
 import { BuiltApp, buildApp } from "./built-app";
+import { standIn } from "./stand-ins";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -108,7 +109,7 @@ describe.skipIf(process.platform !== "darwin")("the hold on the Mac's idle sleep
     const folder = mkdtempSync(join(tmpdir(), "owlery-wake-"));
     cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
     const program = join(folder, "caffeinate");
-    writeFileSync(program, `#!/bin/sh\necho "$@" >> "${folder}/woken"\n`, { mode: 0o700 });
+    standIn(program, `echo "$@" >> "${folder}/woken"`);
     const wake = wakeDisplayFor(program);
     wake();
     wake();

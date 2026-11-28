@@ -23,6 +23,7 @@ import { ghStandIn, PULL_REQUEST_URL } from "./chain-run";
 import { VIEW_FIELDS } from "../src/daemon/github";
 import { NO_MARKS, cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, logged, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
+import { standIn } from "./stand-ins";
 
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
@@ -73,7 +74,7 @@ describe("the commit of a person's word", () => {
   /** Writes a hook of the repository, which its worktrees run, that notes its process id in a file beside the repository and then runs `body`, and gives the ids noted so far. The case's cleanup ends by its id each one that still runs. */
   const hook = (made: { base: string; repo: string }, name: string, body: string): (() => number[]) => {
     const noted = join(made.base, `${name}-pids.txt`);
-    writeFileSync(join(made.repo, ".git", "hooks", name), `#!/bin/sh\necho $$ >> '${noted}'\n${body}\n`, { mode: 0o755 });
+    standIn(join(made.repo, ".git", "hooks", name), `echo $$ >> '${noted}'\n${body}`);
     const started = (): number[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
     cleanups.push(() => {
       for (const pid of started()) if (runs(pid)) process.kill(pid, "SIGKILL");
@@ -251,7 +252,7 @@ describe("the commit of a person's word", () => {
     for (const says of ["One.", "Two."]) d.decided(a.id, { ...DEFAULT, says });
     // The hook holds the first commit until the case lets it go.
     const [started, go] = [join(repository.base, "hook-started"), join(repository.base, "hook-go")];
-    writeFileSync(join(repository.repo, ".git", "hooks", "pre-commit"), `#!/bin/sh\ntouch '${started}'\nwhile [ ! -f '${go}' ]; do sleep 0.05; done\n`, { mode: 0o755 });
+    standIn(join(repository.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ]; do sleep 0.05; done`);
     const said = logged();
     const reverse = (decisionId: number): void => c.send({ type: "reverseDecision", requestId: decisionId, workItemId: a.id, decisionId, message: `Not ${String(decisionId)}.` });
     reverse(1);
@@ -432,7 +433,7 @@ describe("the commit of a person's word", () => {
     for (const says of ["One.", "Two.", "Three."]) d.decided(a.id, { ...DEFAULT, says });
     // The hook holds the first commit, which has the index locked, until the case lets it go.
     const [started, go] = [join(repository.base, "hook-started"), join(repository.base, "hook-go")];
-    writeFileSync(join(repository.repo, ".git", "hooks", "pre-commit"), `#!/bin/sh\ntouch '${started}'\nwhile [ ! -f '${go}' ]; do sleep 0.05; done\n`, { mode: 0o755 });
+    standIn(join(repository.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ]; do sleep 0.05; done`);
     const said = logged();
     const reverse = (decisionId: number): void => c.send({ type: "reverseDecision", requestId: decisionId, workItemId: a.id, decisionId, message: `Not ${String(decisionId)}.` });
     reverse(1);
@@ -471,7 +472,7 @@ describe("the commit of a person's word", () => {
     const directory = withDirectory(a);
     // A worktree runs the hooks of its repository.
     const refusing = join(repository.repo, ".git", "hooks", "pre-commit");
-    writeFileSync(refusing, "#!/bin/sh\necho 'the hook says no.' >&2\nexit 1\n", { mode: 0o755 });
+    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
     const said = logged();
     writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
     const stood = status(a.worktree);
@@ -499,7 +500,7 @@ describe("the commit of a person's word", () => {
     const a = workItems[0]!;
     const directory = withDirectory(a);
     const refusing = join(made.repo, ".git", "hooks", "pre-commit");
-    writeFileSync(refusing, "#!/bin/sh\necho 'the hook says no.' >&2\nexit 1\n", { mode: 0o755 });
+    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
     writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
     await reversal(c, 1, a.id, 1);
     await rests(c, a.id, { waits: "retry", why: "the hook says no" });
@@ -521,7 +522,7 @@ describe("the commit of a person's word", () => {
     const a = workItems[0]!;
     const directory = withDirectory(a);
     const refusing = join(made.repo, ".git", "hooks", "pre-commit");
-    writeFileSync(refusing, "#!/bin/sh\necho 'the hook says no.' >&2\nexit 1\n", { mode: 0o755 });
+    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
     writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
     await reversal(c, 1, a.id, 1);
     await rests(c, a.id, { waits: "retry", why: "the hook says no" });
@@ -560,7 +561,7 @@ describe("the commit of a person's word", () => {
     const a = workItems[0]!;
     const directory = withDirectory(a);
     const times = join(made.base, "hook-times");
-    writeFileSync(join(made.repo, ".git", "hooks", "pre-commit"), `#!/bin/sh\nperl -MTime::HiRes=time -e 'printf "%d\\n", time * 1000' >> '${times}'\nexit 1\n`, { mode: 0o755 });
+    standIn(join(made.repo, ".git", "hooks", "pre-commit"), `perl -MTime::HiRes=time -e 'printf "%d\\n", time * 1000' >> '${times}'\nexit 1`);
     const said = logged();
     writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
     await reversal(c, 1, a.id, 1);
@@ -618,7 +619,7 @@ describe("the commit of a person's word", () => {
     withDirectory(a);
     d.decided(a.id, DEFAULT);
     const refusing = join(made.repo, ".git", "hooks", "pre-commit");
-    writeFileSync(refusing, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    standIn(refusing, "exit 1");
     const said = logged();
     await reversal(c, 1, a.id, 1);
     await c.until(() => (said.length === 1 ? true : undefined), 3000);
@@ -838,15 +839,20 @@ describe("the watch of an open pull request", () => {
   });
 
   it("reads the pull request again after the read under way where a `readLists` arrives while gh is asked, since that read began before it", async () => {
-    const w = await watched({ githubLimitMs: 1000, listsWaitMs: 3000 });
-    w.gh.answer("view", { hangs: true });
+    const w = await watched({ listsWaitMs: 3000 });
+    // Each call is held until the case lets it go, so no limit of the daemon counts the time its stand-in takes to start. The first answers as the stand-in does where no answer is set, the pull request open with no check, and the second with the check passed.
+    w.gh.answer("view", { held: true });
     const c = await client(w.url);
     await c.message("ready");
     await c.until(() => (w.gh.calls().length === 1 ? true : undefined));
     c.send({ type: "readLists", requestId: 1 });
     // A wait that measures time on purpose: the `readLists` arrives within it, while gh is still asked.
     await pause(50);
+    w.gh.answer("view", { held: true });
+    w.gh.release("view");
+    await c.until(() => (w.gh.calls().length === 2 ? true : undefined));
     w.answer([run("inspection", "COMPLETED", "SUCCESS")]);
+    w.gh.release("view");
     await c.message("done", (m) => m.requestId === 1);
     expect(w.gh.calls()).toHaveLength(2);
     expect(answered(c)).toMatchObject({ before: { checks: "passed", failure: null }, last: { type: "done", requestId: 1 } });
@@ -857,7 +863,7 @@ describe("a Claude Code pane and the owl chain", () => {
   /** A stand-in for the person's shell: it writes the arguments it was given, one a line, and then its environment, into a file named for the pane, and ends. No `claude` runs. */
   function standInShell(base: string): { shell: string; given: (pane: number) => Promise<{ args: string[]; env: Record<string, string> }> } {
     const shell = join(base, "shell-stand-in");
-    writeFileSync(shell, `#!/bin/sh\n{ printf '%s\\n' "$@"; printf -- '--env--\\n'; env; } > '${base}'/pane-$OWLERY_PANE_ID.partial\nmv '${base}'/pane-$OWLERY_PANE_ID.partial '${base}'/pane-$OWLERY_PANE_ID.txt\n`, { mode: 0o755 });
+    standIn(shell, `{ printf '%s\\n' "$@"; printf -- '--env--\\n'; env; } > '${base}'/pane-$OWLERY_PANE_ID.partial\nmv '${base}'/pane-$OWLERY_PANE_ID.partial '${base}'/pane-$OWLERY_PANE_ID.txt`);
     const given = async (pane: number) => {
       const file = join(base, `pane-${String(pane)}.txt`);
       const end = Date.now() + 5000;
@@ -1052,7 +1058,7 @@ describe("a Claude Code pane and the owl chain", () => {
     const base = mkdtempSync(join(tmpdir(), "owlery-holding-shell-"));
     cleanups.push(() => rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
     const shell = join(at, "holding-shell");
-    writeFileSync(shell, `#!/bin/sh\nlog='${base}'/launches-$OWLERY_PANE_ID.txt\nprintf '%s\\n' $$ > '${base}'/pid-$OWLERY_PANE_ID.txt\ntrap 'sleep 0.2; printf "end\\n" >> "$log"; exit 0' HUP TERM\nstty size > '${base}'/size-$OWLERY_PANE_ID.txt\nprintf 'start %s\\n' "$4" >> "$log"\nwhile :; do sleep 0.05; done\n`, { mode: 0o755 });
+    standIn(shell, `log='${base}'/launches-$OWLERY_PANE_ID.txt\nprintf '%s\\n' $$ > '${base}'/pid-$OWLERY_PANE_ID.txt\ntrap 'sleep 0.2; printf "end\\n" >> "$log"; exit 0' HUP TERM\nstty size > '${base}'/size-$OWLERY_PANE_ID.txt\nprintf 'start %s\\n' "$4" >> "$log"\nwhile :; do sleep 0.05; done`);
     const read = (pane: number): string[] => {
       const file = join(base, `launches-${String(pane)}.txt`);
       return existsSync(file) ? readFileSync(file, "utf8").split("\n").slice(0, -1) : [];

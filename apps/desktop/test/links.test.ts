@@ -1,9 +1,10 @@
 // layer: process
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { chooseOpener, type Opener, openLink, takeOpener } from "../src/main/links";
+import { standIn } from "./stand-ins";
 
 /** An opener that notes what it was handed and answers `opened`. No case opens the system's browser. */
 function noting(opened = true): { handed: string[]; opener: Opener } {
@@ -58,8 +59,7 @@ describe("chooseOpener", () => {
   const opened = join(folder, "opened");
   // A program that writes each argument it was started with on a line of its own.
   const program = join(folder, "opener.sh");
-  writeFileSync(program, `#!/bin/sh\nprintf '%s\\n' "$@" > '${opened}'\n`);
-  chmodSync(program, 0o755);
+  standIn(program, `printf '%s\\n' "$@" > '${opened}'`);
 
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
 

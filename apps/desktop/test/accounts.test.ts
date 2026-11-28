@@ -1,5 +1,5 @@
 // layer: pty
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -14,6 +14,7 @@ import { Daemon, type DaemonOptions, REFRESH_PROMPT } from "../src/daemon/daemon
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { type Account, accountFor, type HeadlessInfo, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID } from "../src/shared/protocol";
 import { temporaryRepository } from "./repositories";
+import { standInFrom } from "./stand-ins";
 
 const TOKEN = "t".repeat(64);
 const SYSTEM_DEFAULT = { id: 0, name: "System default", made: false, folder: null, signedIn: null, loginEndsAt: null, limits: [], refresh: null };
@@ -62,12 +63,11 @@ function ownFolder(): string {
   return own;
 }
 
-/** A copy of the stand-in for `claude auth` in a folder of its own, and the calls it noted, each as its arguments and the folder `CLAUDE_CONFIG_DIR` named. */
+/** The stand-in for `claude auth` in a folder of its own, made from the fixture's script (`stand-ins.ts#standInFrom`), and the calls it noted, each as its arguments and the folder `CLAUDE_CONFIG_DIR` named. */
 function authStandIn(): { cli: string; here: string; calls: () => string[] } {
   const here = folder("owlery-auth-");
   const cli = join(here, "claude");
-  copyFileSync(join(__dirname, "fixtures", "claude-auth-stand-in", "claude"), cli);
-  chmodSync(cli, 0o755);
+  standInFrom(cli, join(__dirname, "fixtures", "claude-auth-stand-in", "claude"));
   return { cli, here, calls: () => (existsSync(join(here, "calls")) ? readFileSync(join(here, "calls"), "utf8").trim().split("\n") : []) };
 }
 

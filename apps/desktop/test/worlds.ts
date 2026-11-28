@@ -1,8 +1,10 @@
 // A world built once in a file and copied for each case: the repositories,
 // worktrees, remotes and run folders a case starts from, under one temporary
 // folder. Building a world starts git some tens of times, and copying it
-// starts nothing, so a file that builds each world once pays for it once.
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+// starts nothing, so a file that builds each world once pays for it once. A
+// stand-in of a world (`test/stand-ins.ts`) stays a hard link to the run's
+// wrapper in each copy, so a copy holds no newly written executable.
+import { chmodSync, copyFileSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { afterAll, beforeAll } from "vitest";
@@ -10,13 +12,15 @@ import { afterAll, beforeAll } from "vitest";
 /** What a case does at its end, in the reverse of the order it was pushed. */
 type Cleanups = (() => Promise<void> | void)[];
 
-/** A built world as `readWorld` read it: its value, and which of its files and links name its folder. */
+/** A built world as `readWorld` read it: its value, which of its files name its folder, and which are stand-ins. */
 export interface WorldRead<T extends { base: string }> {
   value: T;
   /** The name of the world's folder, which a copy writes as its own wherever the build wrote it. */
   name: string;
   /** Each regular file, from the folder, whose bytes hold the name. */
   naming: string[];
+  /** The wrapper `OWLERY_TEST_STAND_IN` named at the read, and each file, from the folder, that is a hard link to it. */
+  standIns: { wrapper: string; files: string[] };
 }
 
 /** Each entry under the folder, from it, with what kind of entry it is, the folders before what they hold. */
@@ -52,9 +56,10 @@ function renamed<T>(value: T, from: string, to: string): T {
 /**
  * Reads a built world: which of its files name its folder, by the folder's
  * own name, which `mkdtemp` made unique, so each spelling of the folder's
- * path is found. It throws where a value of the world holds a function, and
- * where a loose object of a repository holds the name, which a copy could
- * not rewrite. A pack git made is not read.
+ * path is found, and which are stand-ins, by their device and inode, which
+ * are the wrapper's. It throws where a value of the world holds a function,
+ * and where a loose object of a repository holds the name, which a copy
+ * could not rewrite. A pack git made is not read.
  */
 export function readWorld<T extends { base: string }>(value: T): WorldRead<T> {
   const [held] = functionsIn(value);
@@ -62,21 +67,31 @@ export function readWorld<T extends { base: string }>(value: T): WorldRead<T> {
   const name = basename(value.base);
   const bytes = Buffer.from(name);
   const naming: string[] = [];
+  const wrapper = process.env.OWLERY_TEST_STAND_IN ?? "";
+  const linked = wrapper === "" ? undefined : statSync(wrapper);
+  const standIns: string[] = [];
   for (const { path, kind } of entries(value.base)) {
     if (kind !== "file") continue;
+    const stat = statSync(join(value.base, path));
+    if (linked !== undefined && stat.ino === linked.ino && stat.dev === linked.dev) {
+      standIns.push(path);
+      continue;
+    }
     const text = readFileSync(join(value.base, path));
     if (LOOSE_OBJECT.test(path) && inflateSync(text).includes(bytes)) throw new Error(`A world's git keeps the name of its folder, ${name}, in an object of ${path}, and a copy cannot rewrite what git stores compressed, so a world keeps its paths out of what it commits.`);
     if (text.includes(bytes)) naming.push(path);
   }
-  return { value, name, naming };
+  return { value, name, naming, standIns: { wrapper, files: standIns } };
 }
 
 /**
  * Copies a world read by `readWorld` to a new temporary folder beside its
  * own, with no process: each folder, file and link, each with its mode,
  * the name of the new folder written in place of the build's in each file
- * that held it and in each link's target, and gives the value with the same
- * written in each of its strings. The copy is removed at the case's cleanup.
+ * that held it and in each link's target, and each stand-in as a hard link
+ * to the wrapper, whose text beside it is such a file, and gives the value
+ * with the same written in each of its strings. The copy is removed at the
+ * case's cleanup.
  */
 export function copyWorld<T extends { base: string }>(read: WorldRead<T>, cleanups: Cleanups): T {
   const from = read.value.base;
@@ -84,12 +99,14 @@ export function copyWorld<T extends { base: string }>(read: WorldRead<T>, cleanu
   cleanups.push(() => rmSync(to, { recursive: true, force: true }));
   const name = basename(to);
   const naming = new Set(read.naming);
+  const standIns = new Set(read.standIns.files);
   const all = entries(from);
   for (const { path, kind } of all) {
     const source = join(from, path);
     const target = join(to, path);
     if (kind === "folder") mkdirSync(target);
     else if (kind === "link") symlinkSync(readlinkSync(source).split(read.name).join(name), target);
+    else if (standIns.has(path)) linkSync(read.standIns.wrapper, target);
     else if (naming.has(path)) writeFileSync(target, Buffer.from(readFileSync(source, "latin1").split(read.name).join(name), "latin1"), { mode: statSync(source).mode & 0o7777 });
     else copyFileSync(source, target);
   }

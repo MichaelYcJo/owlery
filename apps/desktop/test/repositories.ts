@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { StoredWorkItem } from "../src/daemon/repositories";
 import { branchName, createWorktree, makeBranch, type Worktree } from "../src/daemon/worktrees";
+import { standIn } from "./stand-ins";
 
 /** Runs git in a temporary repository, never in Owlery's own. */
 export function git(cwd: string, ...args: string[]): string {
@@ -122,7 +123,7 @@ export function runs(pid: number): boolean {
 export function unansweringOrigin(made: { base: string; repo: string }): { started: () => number[]; stop: () => void } {
   const script = join(made.base, "ssh-stand-in");
   const noted = join(made.base, "ssh-stand-in-pids.txt");
-  writeFileSync(script, `#!/bin/sh\necho $$ >> '${noted}'\nexec sleep 60\n`, { mode: 0o755 });
+  standIn(script, `echo $$ >> '${noted}'\nexec sleep 60`);
   git(made.repo, "remote", "set-url", "origin", "ssh://owlery.invalid/x.git");
   git(made.repo, "config", "core.sshCommand", `'${script}'`);
   const started = (): number[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
@@ -151,7 +152,7 @@ export function lingeringOrigin(made: { base: string; repo: string }, served: st
   // The parent records the child's id before the stand-in goes on, so the id is there once the fetch has ended.
   const holder = `$p = fork; if ($p) { open(F, ">>", $ARGV[0]); print F "$p\\n"; close(F); exit 0 } setsid; exec "sleep", "60"`;
   // Git first asks the command, with `-G`, which options it takes, as it asks an `ssh`, and that call is answered and leaves nothing behind.
-  writeFileSync(script, `#!/bin/sh\n[ "$1" = -G ] && exit 0\nperl -MPOSIX -e '${holder}' '${noted}' </dev/null >/dev/null\nexec git upload-pack '${served}'\n`, { mode: 0o755 });
+  standIn(script, `[ "$1" = -G ] && exit 0\nperl -MPOSIX -e '${holder}' '${noted}' </dev/null >/dev/null\nexec git upload-pack '${served}'`);
   git(made.repo, "remote", "set-url", "origin", "ssh://owlery.invalid/x.git");
   git(made.repo, "config", "core.sshCommand", `'${script}'`);
   const started = (): number[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);

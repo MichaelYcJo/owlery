@@ -1,11 +1,12 @@
 // layer: process
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BaseFetches, COMMIT_END_GRACE_MS, baseDistance, branchChanges, branchCommits, branchHead, branchName, commitNamed, commitPaths, createWorktree, diffBetween, fetchBase, fileAt, filesAt, headStands, holdsCommit, mainCheckout, makeBranch, newCommits, pathsBetween, pathsOfCommit, pathsOfCommits, planBranchMaking, planBranchRename, planWorktree, readLoss, removeBranch, removeWorktree, renameBranch, repositoryOf, repositoryOfSync, slugFor, trailerValues, uncommittedPaths, worktreeHead, worktreesRoot } from "../src/daemon/worktrees";
 import { generateName } from "../src/shared/names";
 import { branchedWorktree, commitFile, git, lingeringOrigin, runs, temporaryClone, temporaryRepository, unansweringOrigin } from "./repositories";
+import { standIn } from "./stand-ins";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -538,7 +539,7 @@ describe("the fetch of a base", () => {
     const noted = join(base, "prompt.txt");
     const path = process.env.PATH ?? "";
     mkdirSync(bin);
-    writeFileSync(join(bin, "git"), `#!/bin/sh\n[ "$1" = fetch ] && echo "prompt=$GIT_TERMINAL_PROMPT" > '${noted}'\nPATH='${path}' exec git "$@"\n`, { mode: 0o755 });
+    standIn(join(bin, "git"), `[ "$1" = fetch ] && echo "prompt=$GIT_TERMINAL_PROMPT" > '${noted}'\nPATH='${path}' exec git "$@"`);
     process.env.PATH = `${bin}:${path}`;
     cleanups.push(() => {
       process.env.PATH = path;
@@ -725,7 +726,7 @@ describe("the repository of a folder", () => {
     const bin = join(made.base, "slow-bin");
     mkdirSync(bin);
     // A git that answers no command within the wait, and ends at the signal the timeout sends.
-    writeFileSync(join(bin, "git"), "#!/bin/sh\nexec sleep 6\n", { mode: 0o755 });
+    standIn(join(bin, "git"), "exec sleep 6");
     const path = process.env.PATH ?? "";
     process.env.PATH = `${bin}:${path}`;
     const began = Date.now();
@@ -1159,7 +1160,7 @@ describe("making the branch of a work item with no branch yet", () => {
     const bin = join(base, "switch-bin");
     const path = process.env.PATH ?? "";
     mkdirSync(bin);
-    writeFileSync(join(bin, "git"), `#!/bin/sh\nreal() { PATH='${path}' git "$@"; }\nif [ "$1" = switch ]; then\n  ${instead}\n  exit $?\nfi\nreal "$@"\n`, { mode: 0o755 });
+    standIn(join(bin, "git"), `real() { PATH='${path}' git "$@"; }\nif [ "$1" = switch ]; then\n  ${instead}\n  exit $?\nfi\nreal "$@"`);
     process.env.PATH = `${bin}:${path}`;
     cleanups.push(() => {
       process.env.PATH = path;
@@ -1279,8 +1280,7 @@ describe("committing files of a worktree", () => {
     await expect(commitPaths(repo, "main", ["a.md", "no-such.md"], "chore: record", [TRAILER])).rejects.toThrow("pathspec 'no-such.md' did not match any files");
     expect(status(repo)).toEqual(["?? a.md", "?? b.md"]);
 
-    write(repo, ".git/hooks/pre-commit", "#!/bin/sh\necho 'the hook says no' >&2\nexit 1\n");
-    chmodSync(join(repo, ".git", "hooks", "pre-commit"), 0o755);
+    standIn(join(repo, ".git", "hooks", "pre-commit"), "echo 'the hook says no' >&2\nexit 1");
     await expect(commitPaths(repo, "main", ["a.md", "b.md"], "chore: record", [TRAILER])).rejects.toThrow("the hook says no");
     expect(commitsIn(repo)).toBe(1);
     expect(status(repo)).toEqual(["?? a.md", "?? b.md"]);
@@ -1297,8 +1297,7 @@ describe("committing files of a worktree", () => {
    */
   const program = (made: { base: string; repo: string }, path: string, body: string | ((noted: string) => string)): (() => number[]) => {
     const noted = join(made.base, `${path.replaceAll("/", "-")}-pids.txt`);
-    write(made.repo, path, `#!/bin/sh\necho $$ >> '${noted}'\n${typeof body === "string" ? body : body(noted)}\n`);
-    chmodSync(join(made.repo, path), 0o755);
+    standIn(join(made.repo, path), `echo $$ >> '${noted}'\n${typeof body === "string" ? body : body(noted)}`);
     const started = (): number[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
     cleanups.push(() => {
       for (const pid of started()) if (runs(pid)) process.kill(pid, "SIGKILL");

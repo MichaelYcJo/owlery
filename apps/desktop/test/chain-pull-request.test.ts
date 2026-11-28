@@ -16,6 +16,7 @@ import { composeBack } from "../src/shared/inspection-sheet";
 import { type Cleanups, DIRECTORY, NAME, NOW, PULL_REQUEST_URL, TODAY, bareRemote, clean, client, commitAll, commitsAfterMain, ghStandIn, head, heldGit, roles, roundRecord, runSection, standing, status, write, stageWorld } from "./chain-run";
 import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
+import { standIn } from "./stand-ins";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -81,7 +82,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     const shims = mkdtempSync(join(tmpdir(), "owlery-git-shim-"));
     cleanups.push(() => rmSync(shims, { recursive: true, force: true }));
     const real = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-    writeFileSync(join(shims, "git"), `#!/bin/sh\nif [ "$1" = push ]; then "${real}" commit --quiet --allow-empty -m "feat: a commit after the check"; fi\nexec "${real}" "$@"\n`, { mode: 0o755 });
+    standIn(join(shims, "git"), `if [ "$1" = push ]; then "${real}" commit --quiet --allow-empty -m "feat: a commit after the check"; fi\nexec "${real}" "$@"`);
     const { c, workItems, remote } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }), gateEnv: { PATH: `${shims}:${process.env.PATH ?? "/usr/bin:/bin"}` } });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
@@ -302,7 +303,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   });
 
   it("stops the chain where the push fails, with a sentence that names the stage and says why, commits nothing, keeps the pull request as it was and calls no gh: a push the remote refuses, a branch of the remote another clone moved, and a clone whose remotes name none to push to", async () => {
-    const refused = await failing({}, ({ remote }) => writeFileSync(join(remote, "hooks", "pre-receive"), "#!/bin/sh\necho 'the branch is refused here'\nexit 1\n", { mode: 0o755 }), /^The pull request stage failed: git push to origin failed: remote: the branch is refused here\.$/u);
+    const refused = await failing({}, ({ remote }) => standIn(join(remote, "hooks", "pre-receive"), "echo 'the branch is refused here'\nexit 1"), /^The pull request stage failed: git push to origin failed: remote: the branch is refused here\.$/u);
     expect(branchesOf(refused.remote)).toEqual([]);
     expect(refused.gh.calls()).toEqual([]);
     // A second clone moved the remote's branch: git prints its `To <address>` line first, and the sentence holds the line that says why.

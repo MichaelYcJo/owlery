@@ -23,7 +23,7 @@
 // clipboard: the app starts in the background, where it keeps a clipboard
 // of its own.
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -33,6 +33,7 @@ import { CARD_LEAVE_MS, CARD_SHOW_MS, deleteSays } from "../src/renderer/view";
 import { alive, atRestAfterFailure, BuiltApp, buildApp, formPlanOf, untilGone } from "./built-app";
 import { openReceiverPane, Received } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 
 /** The panes' process: `SHELL` for the app the cases start. */
 const SHELL = join(__dirname, "fixtures", "basics-shell.sh");
@@ -122,8 +123,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // The program that stands for the system's opener: it adds each argument it was started with to a file, on a line of its own.
     openedFile = join(repository.base, "opened");
     const opener = join(repository.base, "opener.sh");
-    writeFileSync(opener, `#!/bin/sh\nprintf '%s\\n' "$@" >> '${openedFile}'\n`);
-    chmodSync(opener, 0o755);
+    standIn(opener, `printf '%s\\n' "$@" >> '${openedFile}'`);
     linesFile = join(repository.base, "lines");
     app = await BuiltApp.start({ SHELL, OWLERY_WORKTREES: repository.root, OWLERY_RECEIVER_FILE: receivedFile, OWLERY_STAND_IN_NODE: process.execPath, OWLERY_OPENER: opener, OWLERY_BASICS_LINES: linesFile }, { inspectMain: true });
     // The app starts in the background, and the page of a window without the system's focus reports none.

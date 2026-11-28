@@ -18,6 +18,7 @@ import { MARKER } from "../src/daemon/records-place";
 import { createWorktree } from "../src/daemon/worktrees";
 import { type ServerMessage, type WorkItem } from "../src/shared/protocol";
 import { branchedWorktree, branchOf, commitFile, git, temporaryClone, temporaryRepository, writeStore } from "./repositories";
+import { standIn } from "./stand-ins";
 
 export const TOKEN = "t".repeat(64);
 /** A session whose agent has sent no event and whose silent start is not over, whose session just started, or whose kind reports no state. */
@@ -111,7 +112,7 @@ export function watchedGit(base: string, seconds = 0): { calls: (command: string
   const noted = join(base, "git-calls.txt");
   const path = process.env.PATH ?? "";
   mkdirSync(bin);
-  writeFileSync(join(bin, "git"), `#!/bin/sh\necho "$*" >> '${noted}'\nsleep ${seconds}\nPATH='${path}' exec git "$@"\n`, { mode: 0o755 });
+  standIn(join(bin, "git"), `echo "$*" >> '${noted}'\nsleep ${seconds}\nPATH='${path}' exec git "$@"`);
   process.env.PATH = `${bin}:${path}`;
   const stop = (): void => {
     process.env.PATH = path;
@@ -140,7 +141,7 @@ export function heldGit(base: string, when = '[ "$1" = worktree ] && [ "$2" = ad
   const path = process.env.PATH ?? "";
   mkdirSync(bin);
   // A held command also ends its wait once this script is gone, with the temporary folder of a case that failed before its release.
-  writeFileSync(join(bin, "git"), `#!/bin/sh\nif ${when}; then touch '${arrived}'; while [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done; fi\nPATH='${path}' exec git "$@"\n`, { mode: 0o755 });
+  standIn(join(bin, "git"), `if ${when}; then touch '${arrived}'; while [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done; fi\nPATH='${path}' exec git "$@"`);
   process.env.PATH = `${bin}:${path}`;
   const release = (): void => {
     writeFileSync(released, "");

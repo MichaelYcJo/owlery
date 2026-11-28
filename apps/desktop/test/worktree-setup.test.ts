@@ -6,6 +6,7 @@ import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { beginSetup, copyIncluded, endedSetup, readSetup } from "../src/daemon/worktree-setup";
 import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 
 // No volume the suite runs on refuses a hard link, and nothing else writes in a staging folder while it is removed, so a case swaps in the refusal or the writer; every other case links and removes as the system does.
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -146,7 +147,7 @@ describe("copyIncluded", () => {
   function clonedBy(base: string, body: string) {
     const log = join(base, "clone.log");
     const program = join(base, "clone.sh");
-    writeFileSync(program, `#!/bin/sh\necho "$*" >> "${log}"\n${body}\n`, { mode: 0o755 });
+    standIn(program, `echo "$*" >> "${log}"\n${body}`);
     return { program, calls: () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter((line) => line !== "") : []) };
   }
 
