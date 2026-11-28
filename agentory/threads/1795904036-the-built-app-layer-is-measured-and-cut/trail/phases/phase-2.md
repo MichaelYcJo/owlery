@@ -44,6 +44,8 @@ Each cut call names the column of the row's link as `linkAt`'s third argument. `
 | 1545 | Control+V | keeps the 500 ms, line 1613. "Nothing else" includes a pasted image's path, which comes through the main process |
 | 1578 | the main process's held answer, released | folded into the wait of 500 ms above it at line 1645, which now holds the comment. The second 500 ms waited for the same fact |
 
+**Departure: the phase removes three waits that `design.md` *Removes* does not name.** Its row for `handedMeanwhile` names the callers at lines 843, 852, 864 and 969 at `959c31ba`. The phase also cut the menu keys' wait and the empty paste's wait (1377 and 1525 at `959c31ba`), whose acts take the page's path. It also removed the second 500 ms after the main process's released answer (1579 at `959c31ba`), which waited for the fact the 500 ms above it already holds.
+
 Q5's row in `questions.md` belongs to `the work`, and the two tables above answer it. Its Status cell is not this phase's to write.
 
 **Departure: `Received` gains `through(last)`, in `apps/desktop/test/korean-pane.ts`.** `design.md` *Data & interfaces* names `terminal-basics.test.ts` alone. `Received.next` waits 200 ms after its count, and its offset is private, so the read could not end at the key without a method of its own. The method waits on a state: the bytes since the last read end with `last`. No other file calls it.
@@ -85,4 +87,4 @@ The first run at `df9b3f4a` of the drop mutant also failed A5, "leaves with its 
 
 **The other files the phase boundary takes.** `korean-pane.ts` changed, so each built-app file that imports it reads it. `daemon-restart` and `work-item-menu` ran in the trio. `<app>` with `test/work-item-form.test.ts test/korean-input.test.ts test/notification-click.test.ts` passed 49 cases and skipped 1, and with `test/theme-controls.test.ts test/launch.test.ts test/memory.test.ts` passed 58 and skipped 2 (executed, `importers1.log`, `importers2.log`). `test/layers.test.ts`, which reads every test file's first line, passed 6 under `<unit>` (executed, `unit-layers.log`).
 
-Before each commit the phase typechecked the two changed files with `tsc --noEmit -p <scratch>/tsconfig.json`, which extends `apps/desktop/tsconfig.json` and names them. It exited 0 each time (executed, `tsc.log`, `tsc2.log`). The repository configures no linter or formatter for them.
+The commit after `bf5c15d1` that touches `terminal-basics.test.ts` rewrites one sentence of the comment above the empty paste's read, after the range's read, and changes no statement. So the runs above, made at `bf5c15d1`, stand for it, and `plan.md`'s Status cell names `bf5c15d1`. Before each commit the phase typechecked the two changed files with `tsc --noEmit -p <scratch>/tsconfig.json`, which extends `apps/desktop/tsconfig.json` and names them. It exited 0 each time (executed, `tsc.log`, `tsc2.log`). The repository configures no linter or formatter for them.
