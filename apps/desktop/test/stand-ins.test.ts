@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { STAND_IN } from "../scripts/test-in-electron.mjs";
-import { BODY, standIn } from "./stand-ins";
+import { BODY, standIn, standInFrom } from "./stand-ins";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -72,6 +72,19 @@ describe("a stand-in", () => {
     expect([readFileSync(file, "utf8"), statSync(file).mode & 0o777, statSync(file).nlink, existsSync(`${file}${BODY}`)]).toEqual([`#!/bin/sh\n${PRINTS}\n`, 0o755, 1, false]);
     const ran = spawnSync(file, ["one"], { encoding: "utf8", env: { ...process.env, WORD: "hoot" } });
     expect([ran.stdout, ran.status]).toEqual([`${file}|one|hoot`, 3]);
+  });
+
+  it("is made from a `/bin/sh` script the repository holds, which runs as the script does, and is refused for a file that is no such script", () => {
+    const here = folder();
+    const script = join(here, "held.sh");
+    writeFileSync(script, `#!/bin/sh\n${PRINTS}\n`);
+    const file = standInFrom(join(here, "from"), script);
+    expect([statSync(file).ino, readFileSync(`${file}${BODY}`, "utf8")]).toEqual([statSync(wrapper()).ino, `${PRINTS}\n`]);
+    expect(spawnSync(file, ["one"], { encoding: "utf8", env: { ...process.env, WORD: "hoot" } }).stdout).toBe(`${file}|one|hoot`);
+    const node = join(here, "held.js");
+    writeFileSync(node, "#!/usr/bin/env node\n");
+    expect(() => standInFrom(join(here, "refused"), node)).toThrow(`${node} is no /bin/sh script, and a stand-in runs its text as one.`);
+    expect(existsSync(join(here, "refused"))).toBe(false);
   });
 
   it("throws where the wrapper named is gone, and writes no script whole in its place", () => {
