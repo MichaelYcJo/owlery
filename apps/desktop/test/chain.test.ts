@@ -20,7 +20,6 @@ import {
   ChainStop,
   PROMPT_DIFF_CHARS,
   ROUNDS_CEILING,
-  type RoundStanding,
   type Standing,
   asksOf,
   chainRead,
@@ -55,7 +54,7 @@ import { declaredBranch, routingAnswer, withQuestion } from "../src/daemon/decis
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { Verdict } from "../src/daemon/inspection-records";
 import type { Chain, ChainStage } from "../src/shared/protocol";
-import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, noted, proofs, roles, roundRecord, rulingBlock, runSection, standing, status, withOwleryLines, write, stageWorld } from "./chain-run";
+import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, stageWorld, standing, status, withOwleryLines, write } from "./chain-run";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
@@ -71,23 +70,6 @@ const builtWork = world(() => stageWorld("built"));
 const HEAD = "c".repeat(40);
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
 const WORKTREE = "/repos/owlery-wt-2";
-
-/** A record with a close block under each finding given a verdict. */
-function closedRecord(round: number, target: string, findings: Record<number, string | null>, confirms: string[] = []): string {
-  let text = roundRecord(HEADING(round), target, Object.keys(findings).map(Number), confirms);
-  for (const [finding, verdict] of Object.entries(findings)) {
-    const end = `finding ${finding} leaves a sentence with no end.\n`;
-    if (verdict !== null) text = text.replace(end, `${end}${closeBlock(verdict)}`);
-  }
-  return text;
-}
-
-/** A round as the order reads it, from a record's text. */
-function round(number: number, text: string): RoundStanding {
-  const record = readRoundRecord(text);
-  expect(record.refusals).toEqual([]);
-  return { round: number, target: record.target!, findings: record.findings };
-}
 
 const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], directory: DIRECTORY, gateCommit: null, sinceGate: [], verdicts: [], clearedCommit: null };
 /** A verdict block as the order reads one. */
@@ -1197,6 +1179,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     expect(c.messages.some((m) => m.type === "headless")).toBe(false);
     c.send({ type: "reverseDecision", requestId: 2, workItemId: a.id, decisionId: 1, message: "Start from the release branch." });
     await c.message("done", (m) => m.requestId === 2);
+    // A wait that measures time on purpose: a commit of the reversal that did not wait for the chain would start within it.
     await new Promise((r) => setTimeout(r, 300));
     held.release();
     // The reversal stands written, and no commit of its own carried it.
@@ -1296,6 +1279,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     let answer: string | undefined;
     const started = c.startChain(a.id).then((said) => (answer = said));
     await c.until(() => (held.waiting() ? true : undefined));
+    // A wait that measures time on purpose: a start that did not wait for the commit would answer within it.
     await new Promise((r) => setTimeout(r, 300));
     expect(answer).toBeUndefined();
     held.release();
@@ -1315,6 +1299,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     c.messages.length = 0;
     await d.startChain(a.id, true);
     await c.until(() => (held.waiting() ? true : undefined));
+    // A wait that measures time on purpose: a chain that told its clients more before its first read ended would have told them within it.
     await new Promise((r) => setTimeout(r, 200));
     const chain = c.workItem(a.id)?.chain;
     expect([chain?.state, chain?.says, chain?.stages]).toEqual(["running", "Owlery is reading the work item's records.", []]);
@@ -1332,7 +1317,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     await c.until(() => (held.waiting() ? true : undefined));
     let answer: string | undefined;
     const started = c.startChain(a.id).then((said) => (answer = said));
-    // A start that did not wait would have answered by now: its reads of the worktree take a fraction of this.
+    // A wait that measures time on purpose: a start that did not wait would have answered by now, since its reads of the worktree take a fraction of this.
     await new Promise((r) => setTimeout(r, 1500));
     expect([answer, c.workItem(a.id)?.chain ?? null]).toEqual([undefined, null]);
     held.release();
@@ -1745,6 +1730,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     const c = await client(await stood.start(), cleanups);
     const ready = await c.message("ready");
     expect(ready.workItems[0]?.chain).toEqual({ state: "stopped", says: "The daemon ended while review round 1 ran.", since: NOW, stages: [{ kind: "round", round: 1, state: "failed", failure: "the daemon ended while the stage ran", startedAt: NOW, endedAt: null, headlessId: null, refusals: 0, gate: null }] });
+    // A wait that measures time on purpose: a stage the daemon started on its own would have started within it.
     await new Promise((r) => setTimeout(r, 300));
     expect(started.length).toBe(count);
     expect(ready.headless).toEqual([]);

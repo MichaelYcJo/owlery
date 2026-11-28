@@ -54,7 +54,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
     expect(inspectionAt(a.worktree)).toBe(inspectionRecord(NAME, [first]));
     expect(commitsAfterMain(a.worktree).at(-1)).toEqual(INSPECTION_COMMIT);
     expect(status(a.worktree)).toEqual([]);
-    // Nothing starts by itself after the verdict.
+    // A wait that measures time on purpose: nothing starts by itself after the verdict, and a stage that did would have started within it.
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "inspector"]);
 
@@ -228,6 +228,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
     });
     expect(subjects(a.worktree).slice(-2)).toEqual(["chore: record the inspector's verdict", "chore: record the orchestrator's ruling on the inspector's question"]);
     expect(status(a.worktree)).toEqual([]);
+    // A wait that measures time on purpose: a parked chain starts nothing by itself, and a stage it started would have started within it.
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(started).toHaveLength(3);
 

@@ -6,10 +6,10 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { routingText } from "../src/daemon/chain";
+import { ChainStop, roundRecordOf, routingText, stoppedSays } from "../src/daemon/chain";
 import { readDecisionRecord } from "../src/daemon/decision-record";
 import type { Chain } from "../src/shared/protocol";
-import { A, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, closeBlock, closeFinding, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, givenFix, givenQuestions, head, noted, proofs, roles, roundRecord, rulingBlock, standing, status, write, stageWorld } from "./chain-run";
+import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, givenFix, givenQuestions, head, noted, proofs, roles, round, roundRecord, rulingBlock, stageWorld, standing, status, write } from "./chain-run";
 import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
 
@@ -39,20 +39,40 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(chain.stages.at(-1)).toMatchObject({ kind: "round", state: "failed" });
       return chain.says;
     };
+    /**
+     * The sentence a chain stops with where its round's stage refuses the
+     * answer, read by the call that stage makes (`chain.ts#roundRecordOf`),
+     * on round 1 at the target `TARGET` or on the verifying round given. A
+     * chain that stops with such a sentence writes and commits no record,
+     * which `stoppedWith` holds once end to end.
+     */
+    const TARGET = `${B} against main`;
+    const refusedSays = (answer: string, given: Partial<Parameters<typeof roundRecordOf>[1]> = {}): string => {
+      const asked = { round: 1, workItem: NAME, target: TARGET, earlier: [], ...given };
+      try {
+        roundRecordOf(answer, asked);
+      } catch (error) {
+        if (!(error instanceof ChainStop)) throw error;
+        return stoppedSays("round", asked.round, error.message);
+      }
+      return "taken";
+    };
+    /** A verifying round 2 after round 1, whose finding 1 the fix pass closed. */
+    const VERIFYING = { round: 2, target: `${A}, fixes ${B}..${A}`, earlier: [round(1, closedRecord(1, TARGET, { 1: `fixed ${A}` }))] };
 
     it("is not written where its target is another than the prompt's, where the reader refuses a line of it, and where it holds a close block", async () => {
       expect(await stoppedWith(({ heading }) => roundRecord(heading, `${A} against main`))).toMatch(new RegExp(`^Review round 1 failed: its record's target line reads \`${A} against main\`, and the round was given \`[0-9a-f]{40} against main\`\\.$`, "u"));
-      expect(await stoppedWith(({ heading, target }) => roundRecord(heading, target, [1]).replace("location: `feature.txt:1`", "location: feature.txt"))).toMatch(/^Review round 1 failed: the reader refuses line 13 of its record: .*a location is one or more of `path`, `path:line` or `path:first-last`, each backticked, joined by `, `\.$/u);
-      expect(await stoppedWith(({ heading, target }) => roundRecord(heading, target, [1]).replace("with no end.\n", `with no end.\n${closeBlock("rejected")}`))).toBe("Review round 1 failed: its record holds a close block under finding 1, and a round writes none: the fix pass closes a finding.");
+      expect(refusedSays(roundRecord(HEADING(1), TARGET, [1]).replace("location: `feature.txt:1`", "location: feature.txt"))).toMatch(/^Review round 1 failed: the reader refuses line 13 of its record: .*a location is one or more of `path`, `path:line` or `path:first-last`, each backticked, joined by `, `\.$/u);
+      expect(refusedSays(roundRecord(HEADING(1), TARGET, [1]).replace("with no end.\n", `with no end.\n${closeBlock("rejected")}`))).toBe("Review round 1 failed: its record holds a close block under finding 1, and a round writes none: the fix pass closes a finding.");
     });
 
-    it("is not written in a verifying round that names no line for the finding the fix pass closed", async () => {
-      expect(await stoppedWith((given) => (given.round === 1 ? proofs(given) : roundRecord(given.heading, given.target)))).toBe("Review round 2 failed: its record names no `confirms:`, `reopens:` or `regression:` line for finding 1 of round 1, which the fix pass closed.");
+    it("is not written in a verifying round that names no line for the finding the fix pass closed", () => {
+      expect(refusedSays(roundRecord(HEADING(2), VERIFYING.target), VERIFYING)).toBe("Review round 2 failed: its record names no `confirms:`, `reopens:` or `regression:` line for finding 1 of round 1, which the fix pass closed.");
     });
 
-    it("is not written where the first round's record names an earlier round, and where a verifying round's names a finding the record before it does not hold", async () => {
-      expect(await stoppedWith(({ heading, target }) => roundRecord(heading, target, [1], ["round-1#1"]))).toBe("Review round 1 failed: its record names `round-1#1` at line 22, and the first record names no earlier round: what it confirms is prose.");
-      expect(await stoppedWith((given) => (given.round === 1 ? proofs(given) : roundRecord(given.heading, given.target, [], ["round-1#1", "round-1#2"])))).toBe("Review round 2 failed: its record names `round-1#2` at line 17, and round-1.md holds no finding 2.");
+    it("is not written where the first round's record names an earlier round, and where a verifying round's names a finding the record before it does not hold", () => {
+      expect(refusedSays(roundRecord(HEADING(1), TARGET, [1], ["round-1#1"]))).toBe("Review round 1 failed: its record names `round-1#1` at line 22, and the first record names no earlier round: what it confirms is prose.");
+      expect(refusedSays(roundRecord(HEADING(2), VERIFYING.target, [], ["round-1#1", "round-1#2"]), VERIFYING)).toBe("Review round 2 failed: its record names `round-1#2` at line 17, and round-1.md holds no finding 2.");
     });
 
     it("is not written where the worktree's head moved during the round, and where the round left a change outside the work item's directory", async () => {
@@ -341,7 +361,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(commitsAfterMain(a.worktree).at(-1)).toEqual(JUDGMENT(1));
       expect(status(a.worktree)).toEqual([]);
       expect(c.workItem(a.id)?.questions).toMatchObject([{ id: 2, asks: PUSH.asks, by: "crafter", answer: null }]);
-      // A parked chain starts nothing by itself.
+      // A wait that measures time on purpose: a parked chain starts nothing by itself, and a stage it started would have started within it.
       await new Promise((resolve) => setTimeout(resolve, 150));
       expect(started.length).toBe(3);
       expect(c.workItem(a.id)?.chain?.state).toBe("parked");

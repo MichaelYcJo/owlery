@@ -24,8 +24,14 @@ afterEach(async () => {
 
 /** The work item `Cleared work` as `standing` builds it, built once for the file. */
 const builtWork = world(() => stageWorld("built"));
+/** The same work item once its chain was cleared, so a chain started on it runs the pull request stage alone. */
+const clearedWork = world(() => stageWorld("cleared"));
+/** The same work item once its broad gate passed, so a chain started on it runs the inspection first. */
+const gatedWork = world(() => stageWorld("gated"));
+/** The work item cleared under a broad gate that fails once its worktree holds a file `fails`. */
+const clearedFailingLater = world(() => stageWorld("cleared", ["Cleared work"], { gate: "if [ -e fails ]; then exit 1; fi" }));
 
-// Each chain is a round, a gate's command, a inspector's session and the pull request stage, against a bare remote and a stand-in for `gh`, beside the rest of the suite.
+// A chain that starts from a cleared world runs the pull request stage alone, against a bare remote and a stand-in for `gh`, beside the rest of the suite.
 describe("the pull request stage of a work item's chain", { timeout: 60_000 }, () => {
   const INSPECTION = `${DIRECTORY}/inspection.md`;
   const kinds = (chain: Chain): [string, string][] => chain.stages.map(({ kind, state }) => [kind, state]);
@@ -49,19 +55,19 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   const pullRequestStage = (round: number, more: Partial<ChainStage> = {}): ChainStage => ({ kind: "pull-request", round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId: null, refusals: 0, gate: null, ...more });
   /**
    * A cleared chain whose pull request stage failed as `make` arranges: the
-   * chain stopped with the sentence `says` matches, the stage is its last,
-   * failed, nothing was committed after the verdict, and the work item holds
-   * no pull request. Each such chain runs a round, a gate and an inspection before
-   * the stage, so a case runs a few of them and not every failure at once.
+   * chain stopped with the sentence `says` matches, the stage is its only
+   * one, failed, nothing was committed after the verdict, and the work item
+   * holds no pull request. Each such chain starts from the cleared world, so
+   * it runs the stage alone.
    */
-  const failing = async (options: Partial<DaemonOptions> & { gate?: string }, make: (stood: Awaited<ReturnType<typeof standing>>) => void, says: RegExp): Promise<Awaited<ReturnType<typeof standing>>> => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }), ...options });
+  const failing = async (options: Partial<DaemonOptions>, make: (stood: Awaited<ReturnType<typeof standing>>) => void, says: RegExp): Promise<Awaited<ReturnType<typeof standing>>> => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }), ...options });
     make(stood);
     const a = stood.workItems[0]!;
     expect(await stood.c.startChain(a.id)).toBe("done");
     const chain = await stood.c.chain(a.id, "stopped");
     expect(chain.says).toMatch(says);
-    expect(kinds(chain)).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "failed"]]);
+    expect(kinds(chain)).toEqual([["pull-request", "failed"]]);
     expect(chain.stages.at(-1)).toMatchObject({ kind: "pull-request", round: 1, headlessId: null, refusals: 0, gate: null });
     expect(chain.stages.at(-1)?.failure).toBe(chain.says.replace(/^The pull request stage failed: /u, "").replace(/\.$/u, ""));
     expect(commitsAfterMain(a.worktree).at(-1)?.subject).toBe("chore: record the inspector's verdict");
@@ -76,7 +82,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     cleanups.push(() => rmSync(shims, { recursive: true, force: true }));
     const real = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
     writeFileSync(join(shims, "git"), `#!/bin/sh\nif [ "$1" = push ]; then "${real}" commit --quiet --allow-empty -m "feat: a commit after the check"; fi\nexec "${real}" "$@"\n`, { mode: 0o755 });
-    const { c, workItems, remote } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }), gateEnv: { PATH: `${shims}:${process.env.PATH ?? "/usr/bin:/bin"}` } });
+    const { c, workItems, remote } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }), gateEnv: { PATH: `${shims}:${process.env.PATH ?? "/usr/bin:/bin"}` } });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
@@ -106,7 +112,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   });
 
   it("pushes the cleared branch to its remote and opens its pull request through gh: a list, a create with the branch, the base, the title and a body that opens with the inspection section, then a view; the work item carries the pull request, the stage commits nothing, and the chain rests with the pull request's number", async () => {
-    const { c, workItems, remote, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
+    const { c, workItems, remote, gh } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(c.workItem(a.id)?.pullRequest).toBeNull();
     expect(await c.startChain(a.id)).toBe("done");
@@ -132,8 +138,8 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     expect(body.startsWith(`${sectionOf(newestBlock(a.worktree))}\n`)).toBe(true);
     expect(newestBlock(a.worktree)).toContain("\nVerdict: cleared\nbuilt-by: the session\ninspected-by: fake-2\nmodel: fake\nrules: owlery 0.0.2\nworkflow: owl-chain\ninspector: owl-chain\n```");
     expect(c.workItem(a.id)?.pullRequest).toEqual({ number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: NOW, failure: null });
-    expect(chain).toEqual({ state: "rested", says: "Pull request #1 is open.", since: NOW, stages: [chain.stages[0]!, chain.stages[1]!, chain.stages[2]!, pullRequestStage(1)] });
-    expect(kinds(chain)).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    // The records owed the pull request stage alone.
+    expect(chain).toEqual({ state: "rested", says: "Pull request #1 is open.", since: NOW, stages: [pullRequestStage(1)] });
   });
 
   it("writes the back of the inspection below the inspection section, composed from the records the head commit holds and the ledger's entries as the window composes it: each round's findings with their places and fixes, and each stage's cost with its sum", async () => {
@@ -159,7 +165,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   });
 
   it("updates the open pull request of a branch cleared again at a later head, and opens no second one: it replaces the inspection section and the back's section of the body gh listed and keeps a person's lines around them, and names the new cleared commit", async () => {
-    const { c, workItems, remote, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
+    const { c, workItems, remote, gh } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
@@ -204,13 +210,13 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   it("stores the checks its read of the pull request gives, and the watch reads the pull request again a short wait after the stage, though it listed no check, since GitHub lists the checks a push starts only later", async () => {
     const rollup = (status: string, conclusion: string | null = null) => [{ __typename: "CheckRun", name: "inspection", status, conclusion, detailsUrl: "https://github.com/owner/project/runs/1", workflowName: "inspection" }];
     const viewed = (at: string, status: string, conclusion: string | null = null) => ({ out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, mergedAt: null, statusCheckRollup: rollup(status, conclusion) }) });
-    const queued = await standing(cleanups, ["Queued work"], { roleAdapter: roles({ proofer: clean }) });
+    const queued = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     queued.gh.answer("view", viewed("a".repeat(40), "QUEUED"));
     expect(await queued.c.startChain(queued.workItems[0]!.id)).toBe("done");
     await queued.c.chain(queued.workItems[0]!.id, "rested");
     expect(queued.c.workItem(queued.workItems[0]!.id)?.pullRequest).toMatchObject({ checks: "pending", list: [{ name: "inspection", state: "pending", link: "https://github.com/owner/project/runs/1" }], listCount: 1 });
     // The stand-in's own answer lists no check, at the head the stage pushed.
-    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }), prPollMs: 300 });
+    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }), prPollMs: 300 });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
@@ -221,7 +227,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   });
 
   it("runs no stage and calls no gh where the stored pull request was pushed at the branch's head", async () => {
-    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
+    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     const chain = await c.chain(a.id, "rested");
@@ -235,10 +241,11 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     const failed = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), gate: "false" });
     expect(await failed.c.startChain(failed.workItems[0]!.id)).toBe("done");
     await failed.c.chain(failed.workItems[0]!.id, "stopped");
-    const withheld = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, "withheld reason: the changelog is missing") }) });
+    // The inspector withholds and asks on a chain whose gate has passed, which runs the inspection first.
+    const withheld = await standing(cleanups, ["Cleared work"], { world: gatedWork, roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, "withheld reason: the changelog is missing") }) });
     expect(await withheld.c.startChain(withheld.workItems[0]!.id)).toBe("done");
     await withheld.c.chain(withheld.workItems[0]!.id, "stopped");
-    const parked = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, "undecided question: May the release wait?") }), undecidedCeiling: 0 });
+    const parked = await standing(cleanups, ["Cleared work"], { world: gatedWork, roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, "undecided question: May the release wait?") }), undecidedCeiling: 0 });
     expect(await parked.c.startChain(parked.workItems[0]!.id)).toBe("done");
     await parked.c.chain(parked.workItems[0]!.id, "parked");
     const stops = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
@@ -259,7 +266,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     for (const ends of ["gate", "withheld", "parked"] as const) {
       let later = false;
       const inspector = (given: { run: number; heading: string; target: string }): string => runSection(given, !later ? "cleared" : ends === "withheld" ? "withheld reason: the changelog is missing" : "undecided question: May the release wait?");
-      const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean, inspector }), gate: "if [ -e fails ]; then exit 1; fi", undecidedCeiling: 0 });
+      const stood = await standing(cleanups, ["Cleared work"], { world: clearedFailingLater, roleAdapter: roles({ proofer: clean, inspector }), undecidedCeiling: 0 });
       const a = stood.workItems[0]!;
       expect(await stood.c.startChain(a.id)).toBe("done");
       await stood.c.chain(a.id, "rested");
@@ -275,7 +282,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     }
   });
 
-  // The failures of the stage are split by kind into the cases below: each runs a cleared chain before its stage, and all of them in one case came near the case's limit on a slow runner (issue #295).
+  // The failures of the stage are split by kind into the cases below, since all of them in one case came near the case's limit on a slow runner while each ran a cleared chain before its stage (issue #295). Each now starts from the cleared world.
   it("stops the chain where the stage fails, with a sentence that names the stage and says why, commits nothing and keeps the pull request as it was: no gh on the path", async () => {
     const noGh = await failing({ gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } }, () => undefined, /^The pull request stage failed: no gh stands on the PATH of the login shell, so Owlery cannot open the pull request; GitHub's CLI is at https:\/\/cli\.github\.com\.$/u);
     expect(branchesOf(noGh.remote)).toEqual([]);
@@ -288,7 +295,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     create.gh.answer("create", {});
     const a = create.workItems[0]!;
     const chain = await again(create.c, a.id, "rested");
-    expect(kinds(chain)).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "failed"], ["pull-request", "finished"]]);
+    expect(kinds(chain)).toEqual([["pull-request", "failed"], ["pull-request", "finished"]]);
     expect(chain.says).toBe("Pull request #1 is open.");
     expect(create.c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "open", pushed: head(a.worktree) });
     expect(create.gh.calls().map((call) => call[1])).toEqual(["list", "create", "list", "create", "view"]);
@@ -364,7 +371,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   });
 
   it("finds gh on the PATH of the broad gate's environment where the daemon's options name none", async () => {
-    const made = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
+    const made = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     await made.d.close();
     const late = await client(await made.start({ gh: undefined, gateEnv: { PATH: `${dirname(made.gh.gh[0])}:${process.env.PATH ?? "/usr/bin:/bin"}` } }), cleanups);
     await late.message("ready");

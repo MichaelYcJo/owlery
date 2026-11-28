@@ -16,7 +16,8 @@ import { basename, dirname, join } from "node:path";
 import WebSocket from "ws";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { type FakeAdapterOptions, fakeAdapter } from "../src/daemon/adapters/fake";
-import { PARKED_SAYS, routingText } from "../src/daemon/chain";
+import { PARKED_SAYS, type RoundStanding, routingText } from "../src/daemon/chain";
+import { readRoundRecord } from "../src/daemon/round-record";
 import { RECORD_FILE, readDecisionRecord, withQuestion } from "../src/daemon/decision-record";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
@@ -449,8 +450,8 @@ export type Stage = "built" | "settled" | "gated" | "cleared";
 const STAGE_SUBJECTS: Record<Stage, string> = { built: "feat: greet", settled: "chore: record review round 1", gated: "chore: record the broad gate's run", cleared: "chore: record the inspector's verdict" };
 
 /**
- * The world `standingWorld` builds by default, with one work item for each
- * title, at a stage of its chain. `built` is that world. `settled` also holds
+ * The world `standingWorld` builds, with one work item for each title, at a
+ * stage of its chain. `built` is that world. `settled` also holds
  * the routing and round 1's record, with no finding. `gated` also holds the
  * broad gate's run on round 1's commit, and `cleared` the inspector's cleared
  * verdict on that commit. The records are the ones the daemon's own chain
@@ -462,10 +463,11 @@ const STAGE_SUBJECTS: Record<Stage, string> = { built: "feat: greet", settled: "
  * folder then holds what `standingWorld` wrote and nothing else, so a case's
  * daemon starts with no chain and no ledger, and reads the chain's place
  * from the records. It throws where a worktree's last commit is not the
- * stage's or a worktree holds a change.
+ * stage's or a worktree holds a change. `building` is what `standingWorld`
+ * is given, a broad gate that passes on the build's run among it.
  */
-export async function stageWorld(stage: Stage, titles = ["Cleared work"]): Promise<StandingWorld> {
-  const built = await standingWorld(titles);
+export async function stageWorld(stage: Stage, titles = ["Cleared work"], building: BuildOptions = {}): Promise<StandingWorld> {
+  const built = await standingWorld(titles, building);
   try {
     if (stage === "built") return built;
     const kept = new Map(readdirSync(built.runDir).map((name) => [name, readFileSync(join(built.runDir, name))]));
@@ -560,6 +562,23 @@ export function roundRecord(heading: string, target: string, findings: number[] 
     ...findings.map(findingSection),
     ...(confirms.length === 0 ? [] : ["## Confirmations", "", ...confirms.flatMap((reference) => ["```iadd", `confirms: ${reference}`, "```", "What holds: the full stop stands at `feature.txt:1`, read.", ""])]),
   ].join("\n");
+}
+
+/** A record of round `round` of the work item `Cleared work`, with a close block under each finding given a verdict. */
+export function closedRecord(round: number, target: string, findings: Record<number, string | null>, confirms: string[] = []): string {
+  let text = roundRecord(HEADING(round), target, Object.keys(findings).map(Number), confirms);
+  for (const [finding, verdict] of Object.entries(findings)) {
+    const end = `finding ${finding} leaves a sentence with no end.\n`;
+    if (verdict !== null) text = text.replace(end, `${end}${closeBlock(verdict)}`);
+  }
+  return text;
+}
+
+/** A round as the order reads it, from a record's text, which the reader refuses no line of. */
+export function round(number: number, text: string): RoundStanding {
+  const record = readRoundRecord(text);
+  if (record.refusals.length > 0) throw new Error(`the reader refuses the record: ${JSON.stringify(record.refusals)}`);
+  return { round: number, target: record.target!, findings: record.findings };
 }
 
 /** The answer of the proofer that finds nothing: a round record with no finding. */

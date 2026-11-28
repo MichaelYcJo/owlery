@@ -252,7 +252,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
       expect(waiting.at(-1)).toMatchObject({ kind: "gate", state: "working", gate: { exitCode: null, waits: true } });
       expect(c.workItem(item.id)?.chain?.says).toBe(GATE_AGAIN_SAYS);
       const held = await other.turn;
-      // The second run holds no turn while the other command does, whatever the load.
+      // A wait that measures time on purpose: the second run holds no turn while the other command does, whatever the load, and a run that took one would have within it.
       load.now = 3;
       await new Promise((resolve) => setTimeout(resolve, 200));
       expect(kinds(c.workItem(item.id)?.chain as Chain).at(-1)).toEqual(["gate", "working"]);
@@ -356,7 +356,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     const pids = await pidsIn(out);
-    // The limit has passed, and the daemon kills the command's group two seconds after it.
+    // A wait that measures time on purpose: within it the 300 ms limit has passed, and the daemon kills the command's group two seconds after the limit.
     await new Promise((r) => setTimeout(r, 700));
     expect((await c.asked({ type: "stopGate", requestId: 2, workItemId: a.id })).type).toBe("done");
     const chain = await c.chain(a.id, "stopped");
