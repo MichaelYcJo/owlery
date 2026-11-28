@@ -812,7 +812,7 @@ describe("the inbox", () => {
     // A rename gives the work item its branch, so each read is of the branch.
     const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
     const watched = watchedGit(base);
-    /** Waits until the daemon has read the counts three more times. A read of a repository's branches runs one `for-each-ref` with an `ahead-behind` atom (`worktrees.ts#readBranches`), which nothing else runs. */
+    /** Waits until the daemon has read the counts three more times. A read of a repository's branches runs one `for-each-ref` with an `ahead-behind` atom (`worktrees.ts#readBranches`), and nothing but a read of a branch runs one, as `daemon-run.ts#READ_OF_THE_BRANCHES` says. */
     const reads = (): number => watched.noted().filter((line) => line.startsWith("for-each-ref ") && line.includes("%(ahead-behind:")).length;
     const threeReads = async (): Promise<void> => {
       const before = reads();
