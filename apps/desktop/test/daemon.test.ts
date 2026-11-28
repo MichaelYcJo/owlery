@@ -91,7 +91,7 @@ describe("sessions", () => {
     await first.until(() => (first.messages.some((m) => m.type === "output" && m.data.includes("first")) ? true : undefined));
     first.socket.close();
 
-    // "second" is printed while no client is connected.
+    // A wait that measures time on purpose: "second" is printed within it, while no client is connected.
     await new Promise((r) => setTimeout(r, 500));
     const second = await client(url);
     const ready = await second.message("ready");
@@ -115,6 +115,7 @@ describe("sessions", () => {
 
     const second = await client(url);
     await second.message("ready");
+    // A wait that measures time on purpose: the pane prints more of its lines within it, between the second client's `ready` and its attach, so the replay and the live output each hold some.
     await new Promise((r) => setTimeout(r, 150));
     second.send({ type: "attach", id: session.id });
     await second.until(() => (second.messages.some((m) => m.type === "output" && m.data.includes("line-39")) || second.messages.some((m) => m.type === "replay" && m.data.includes("line-39")) ? true : undefined));
@@ -152,6 +153,7 @@ describe("sessions", () => {
     leaves.send({ type: "detach", id: session.id });
     leaves.send({ type: "input", id: session.id, data: "two\n" });
     await stays.until(() => printed(stays, "got-two."));
+    // A wait that measures time on purpose: a line sent to the client that detached would have arrived within it.
     await new Promise((r) => setTimeout(r, 200));
     expect(leaves.messages.filter((m) => m.type === "output" && m.data.includes("two"))).toEqual([]);
 
@@ -355,6 +357,7 @@ describe("headless sessions", () => {
     // A message the daemon refuses: every message it sent for the two before has then arrived.
     c.send({ type: "stopHeadless", requestId: 3, id: 99 });
     await c.message("error", (m) => m.requestId === 3);
+    // A wait that measures time on purpose: a message for the two requests before, or a headless session, would have arrived within it.
     await pause(100);
     expect(c.messages.filter((m) => "requestId" in m && (m.requestId === 1 || m.requestId === 2))).toEqual([1, 2].map((requestId) => ({ type: "error", requestId, unknown: true, message: `This daemon does not know the request "ask".` })));
     expect(c.messages.some((m) => m.type === "headless")).toBe(false);
@@ -549,7 +552,7 @@ describe("headless sessions", () => {
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     const { headless } = await c.message("headless", (m) => m.headless.state === "finished");
     expect(headless).toMatchObject({ answer: "An owl.", usage, error: null });
-    // The result closes the answer: the text that arrives after it changes nothing.
+    // A wait that measures time on purpose: the result closes the answer, and the text that arrives after it, within this wait, changes nothing.
     await pause(100);
     expect(told(c).map((h) => h.answer)).toEqual(["", "Let me look. ", "Let me look. An owl.", "An owl."]);
   });
@@ -583,7 +586,7 @@ describe("headless sessions", () => {
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     const { headless } = await c.message("headless", (m) => m.headless.state !== "working");
     expect(headless).toMatchObject({ state: "failed", answer: "", error: "the fake adapter was told to fail" });
-    // The exit that follows the result changes nothing, and is told to nobody.
+    // A wait that measures time on purpose: the exit that follows the result changes nothing, and a message that told it would have arrived within it.
     await pause(100);
     expect(told(c).map((h) => h.state)).toEqual(["working", "failed"]);
   });
@@ -599,6 +602,7 @@ describe("headless sessions", () => {
     const { daemon: d, c, workItem } = await withWorkItem();
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     await c.message("headless", (m) => m.headless.state === "finished");
+    // A wait that measures time on purpose: a state told after `finished` would have arrived within it.
     await pause(100);
     expect(told(c).map((h) => h.state)).toEqual(["working", "working", "finished"]);
   });
@@ -665,6 +669,7 @@ describe("headless sessions", () => {
     expect(seen.stopped).toBe(0);
     await d.close();
     expect(seen.stopped).toBe(2);
+    // A wait that measures time on purpose: a stop after the close would have come within it.
     await pause(400);
     expect(seen.stopped).toBe(2);
   });
@@ -704,6 +709,7 @@ describe("headless sessions", () => {
       features: ["role-tools", "permission-requests"],
       notice: () => Promise.resolve(null),
       start: async (options, listener) => {
+        // A wait that measures time on purpose: the stand-in's run starts a moment after it is asked for, once the daemon has closed.
         await pause(150);
         const run = await inner.start(options, listener);
         return {
@@ -793,6 +799,7 @@ describe("headless sessions", () => {
     expect((await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "failed")).headless).toMatchObject({ stopped: "limit" });
     expect(stopped).toBe(0);
     await c.until(() => (stopped === 1 ? true : undefined));
+    // A wait that measures time on purpose: a second stop would have come within it.
     await pause(300);
     expect(stopped).toBe(1);
     expect(told(c).filter((h) => h.id === quick.id).map((h) => h.state)).toEqual(["working", "working", "finished"]);
@@ -817,6 +824,7 @@ describe("headless sessions", () => {
     await one.message("done", (m) => m.requestId === 5);
     one.send({ type: "stopHeadless", requestId: 6, id: 99 });
     expect(await one.message("error", (m) => m.requestId === 6)).toEqual({ type: "error", requestId: 6, message: "no headless session 99" });
+    // A wait that measures time on purpose: a message for the requests before would have arrived within it, and a second stop would have come.
     await pause(100);
     expect(one.messages.slice(before).map((m) => m.type)).toEqual(["done", "done", "error"]);
     expect(seen.stopped).toBe(1);
@@ -847,6 +855,7 @@ describe("headless sessions", () => {
     const finishedOne = (id: number) => one.message("headless", (m) => m.headless.id === id && m.headless.state === "finished");
     const slow = await start("Slow?");
     for (const prompt of ["A", "B"]) await finishedOne(await start(prompt));
+    // A wait that measures time on purpose: a session dropped for the bound would have been told within it.
     await pause(50);
     expect(dropped(one)).toEqual([]);
     const fourth = await start("C");
@@ -875,6 +884,7 @@ describe("headless sessions", () => {
     const next = (await c.message("workItemCreated", (m) => m.requestId === 3)).workItem;
     const headless = await d.startRoleSession(next.id, "Q", PROOFER);
     await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "finished");
+    // A wait that measures time on purpose: a `headlessDropped` would have arrived within it.
     await pause(100);
     expect(c.messages.some((m) => m.type === "headlessDropped")).toBe(false);
     expect((await (await client(url)).message("ready")).headless.map((h) => h.id)).toEqual([headless.id]);
@@ -902,6 +912,7 @@ describe("headless sessions", () => {
     await c.message("headlessDropped");
     const before = c.messages.length;
     exitFirst();
+    // A wait that measures time on purpose: a message for the dropped session's late exit would have arrived within it.
     await pause(100);
     expect(c.messages.slice(before)).toEqual([]);
     expect((await (await client(url)).message("ready")).headless.map((h) => [h.id, h.errorOutput])).toEqual([[2, ""]]);
@@ -935,6 +946,7 @@ describe("headless sessions", () => {
     await stop(2, first);
     let before = c.messages.length;
     rejects[0]!();
+    // A wait that measures time on purpose: a message for the run that started once its session was stopped would have arrived within it.
     await pause(100);
     expect(toldSince(before)).toEqual([]);
     expect(await listed()).toEqual([[first, "the session was stopped at a request before it finished", "request"]]);
@@ -947,6 +959,7 @@ describe("headless sessions", () => {
     await c.message("headlessDropped", (m) => m.id === second);
     before = c.messages.length;
     rejects[1]!();
+    // A wait that measures time on purpose: a message for the run that started once its session was dropped would have arrived within it.
     await pause(100);
     expect(toldSince(before)).toEqual([]);
     expect((await listed()).map(([id]) => id)).toEqual([third]);
@@ -1332,6 +1345,7 @@ describe("the agent's notice", () => {
     const current = await daemon();
     const c = await client(current.url);
     expect((await c.message("ready")).agentNotice).toBeNull();
+    // A wait that measures time on purpose: a notice the daemon read would have been told within it.
     await pause(100);
     expect(told(c)).toEqual([]);
   });
@@ -1363,12 +1377,14 @@ describe("the agent's notice", () => {
     const second = await client(url);
     expect((await second.message("ready")).agentNotice).toBe(NOTICE);
     await second.until(() => (asks() === 3 ? true : undefined));
+    // A wait that measures time on purpose: a client told of the same notice again would have been told within it.
     await pause(50);
     expect([told(first), told(second)]).toEqual([[], []]);
     answer(2, null);
     for (const c of [first, second]) expect(await c.message("agentNotice")).toEqual({ type: "agentNotice", notice: null });
     const third = await client(url);
     expect((await third.message("ready")).agentNotice).toBeNull();
+    // A wait that measures time on purpose: a fourth ask of the adapter would have come within it.
     await pause(50);
     expect(asks()).toBe(3);
     expect([told(first), told(second), told(third)]).toEqual([[null], [null], []]);
@@ -1406,6 +1422,7 @@ describe("the agent's notice", () => {
     answer(2, null);
     await first.message("agentNotice", (m) => m.notice === null);
     answer(1, NOTICE);
+    // A wait that measures time on purpose: the first hello's late answer would have been told within it.
     await pause(50);
     expect(told(first)).toEqual([null]);
     expect((await (await client(url)).message("ready")).agentNotice).toBeNull();
@@ -1433,6 +1450,7 @@ describe("idle exit", () => {
     const c = await client(url);
     await c.message("ready");
     c.socket.close();
+    // A wait that measures time on purpose: the idle limit of 100 ms passes within it, and a second call of `onIdle` would have come in it too.
     await new Promise((r) => setTimeout(r, 400));
     expect(idle).toBe(1);
   });
@@ -1445,6 +1463,7 @@ describe("idle exit", () => {
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
     await c.message("started");
     c.socket.close();
+    // A wait that measures time on purpose: the idle limit of 100 ms passes within it, and the daemon, which runs a pane, calls `onIdle` in none of it.
     await new Promise((r) => setTimeout(r, 400));
     expect(idle).toBe(0);
   });
@@ -1468,7 +1487,7 @@ describe("idle exit", () => {
     await c.message("exit");
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     c.socket.close();
-    // The text arrives 300 ms after the adapter's start and the result 300 ms after that, and the adapter starts only once git has named the repository's folder the proofer's commands are refused.
+    // A wait that measures time on purpose: the text arrives 300 ms after the adapter's start and the result 300 ms after that, and the adapter starts only once git has named the repository's folder the proofer's commands are refused.
     await new Promise((r) => setTimeout(r, 450));
     expect(idle).toBe(0);
     await vi.waitFor(() => expect(idle).toBe(1), { timeout: 5000, interval: 50 });
@@ -1966,6 +1985,7 @@ describe("keeping the Mac awake", () => {
     for (const each of both) expect(told(each)).toEqual([{ choice: "always", held: true }]);
     c.socket.close();
     bystander.socket.close();
+    // A wait that measures time on purpose: the idle limit passes within it once both clients left, and a second call of `onIdle` would have come in it too.
     await pause(400);
     expect(idle).toBe(1);
     expect(seen).toMatchObject({ held: 1, released: 0 });
@@ -2103,8 +2123,10 @@ describe("keeping the Mac awake", () => {
     c.send({ type: "setKeepAwake", choice: "never" });
     await c.message("keepAwake", (m) => m.keepAwake.choice === "never");
     const fourth = await ask("fourth").turn;
+    // A wait that measures time on purpose: the heavy command holds its turn within it, and under `never` nothing is held.
     await pause(100);
     fourth?.end();
+    // A wait that measures time on purpose: a hold or a wake at the turn's end would have come within it.
     await pause(100);
     expect(seen).toMatchObject({ held: 4, released: 4, displays: [true, false, true, false], wakes: 3 });
   });
@@ -2115,6 +2137,7 @@ describe("keeping the Mac awake", () => {
     c.send({ type: "setKeepAwake", choice: "always" });
     await c.message("keepAwake", (m) => m.keepAwake.held);
     await d.close();
+    // A wait that measures time on purpose: a hold after the close, at the pane's end, would have come within it.
     await pause(300);
     expect(seen).toMatchObject({ held: 1, released: 1 });
   });
@@ -2478,6 +2501,7 @@ describe("the caps on the machine", () => {
     const headless = await d.startRoleSession(1, "Which file?", PROOFER);
     expect(headless).toMatchObject({ state: "queued", queuedAt: 1_000, startedAt: 1_000, stopped: null });
     expect((await bystander.message("machine", (m) => m.machine.agents.queue.length === 1)).machine.agents).toMatchObject({ running: 1, queue: [headless.id] });
+    // A wait that measures time on purpose: a queued session that started would have started within it.
     await pause(100);
     expect(starts).toEqual([]);
     expect(newest(bystander, headless.id)?.state).toBe("queued");
@@ -2495,7 +2519,7 @@ describe("the caps on the machine", () => {
     const { roleAdapter, starts } = noting(1_000);
     const { daemon: d, c, pane } = await atCap({ roleAdapter, now: () => clock, headlessLimitMs: 400 });
     const headless = await d.startRoleSession(1, "Which file?", PROOFER);
-    // Longer than the time limit: a session that waits runs no limit.
+    // A wait that measures time on purpose: it is longer than the time limit, and a session that waits runs no limit.
     await pause(600);
     expect(newest(c, headless.id)?.state).toBe("queued");
     clock = 5_000;
@@ -2530,6 +2554,7 @@ describe("the caps on the machine", () => {
     expect((await c.message("headless", (m) => m.headless.id === first.id && m.headless.state === "failed")).headless).toMatchObject({ stopped: "request", error: "the session was stopped at a request before it finished" });
     const left = await c.until(() => c.messages.slice(before).find((m): m is Extract<ServerMessage, { type: "machine" }> => m.type === "machine"));
     expect(left.machine.agents).toMatchObject({ running: 1, queue: [second.id] });
+    // A wait that measures time on purpose: a queued session that started would have started within it.
     await pause(100);
     expect(starts).toEqual([]);
     expect(newest(c, second.id)?.state).toBe("queued");
@@ -2658,6 +2683,7 @@ describe("the caps on the machine", () => {
     const { url } = await daemon({ runDir, worktreesRoot: made.root, machine, measureMs: 50, commandFor: () => ({ command: "/bin/sh", args: ["-c", "read line; exit 0"], env: {} }) });
     const c = await client(url);
     expect((await c.message("ready")).machine?.agents).toMatchObject({ measured: 4, perAgentBytes: 679 * 1024 ** 2 });
+    // A wait that measures time on purpose: a read of an agent's memory would have come within it.
     await pause(150);
     // No agent lives, so nothing is read.
     expect(asked).toEqual([]);
@@ -2670,6 +2696,7 @@ describe("the caps on the machine", () => {
     c.send({ type: "input", id: pane.id, data: "\n" });
     await c.message("machine", (m) => m.machine.agents.running === 0);
     const after = asked.length;
+    // A wait that measures time on purpose: a read after the last agent ended would have come within it.
     await pause(150);
     expect(asked.length).toBe(after);
     expect(JSON.parse(readFileSync(join(runDir, "agent-memory.json"), "utf8"))).toEqual([500 * 1024, 520 * 1024, 540 * 1024, 560 * 1024, 700 * 1024]);
@@ -2712,6 +2739,7 @@ describe("the caps on the machine", () => {
     await c.message("ready");
     c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Set up", kind: "claude", cols: 80, rows: 24, setupCommand: "read line; exit 0" });
     const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
+    // A wait that measures time on purpose: a measure of the worktree would have begun within it.
     await pause(150);
     // The setup still runs, so nothing is measured yet.
     expect(sized).toEqual([]);
@@ -2729,12 +2757,14 @@ describe("the caps on the machine", () => {
     const rerun = (await c.message("started", (m) => m.requestId === 2)).session;
     c.send({ type: "input", id: rerun.id, data: "\n" });
     await c.message("inbox", (m) => m.workItems.some((w) => w.setup?.paneId === rerun.id && w.setup.state !== "running"));
+    // A wait that measures time on purpose: the measure begins once the setup ended, and a second one would have begun within it.
     await pause(150);
     expect(sized).toEqual([workItem.worktree]);
     await d.close();
     const again: string[] = [];
     const { url: next } = await daemon({ runDir, worktreesRoot: made.root, machine: { ...machine, sizeOf: (folder) => (again.push(folder), Promise.resolve(1)) } });
     expect((await (await client(next)).message("ready")).machine?.worktrees.perWorktreeBytes).toBe(MEASURED_KB * 1024);
+    // A wait that measures time on purpose: a measure of a worktree whose size the store holds would have begun within it.
     await pause(150);
     expect(again).toEqual([]);
   });
@@ -2753,20 +2783,24 @@ describe("the caps on the machine", () => {
     const { url } = await daemon({ runDir, worktreesRoot: made.root, machine });
     const c = await client(url);
     await c.message("ready");
+    // A wait that measures time on purpose: the second measure would have begun within it, had it not waited for the first.
     await pause(100);
     // The second waits for the first, and the one measured before is measured no more.
     expect(asked.map((each) => each.folder)).toEqual([first.worktree]);
     asked[0]!.answer(1000);
     await c.message("machine", (m) => m.machine.worktrees.perWorktreeBytes === 1000 * 1024);
+    // A wait that measures time on purpose: the second measure begins within it, and a third would have.
     await pause(50);
     expect(asked.map((each) => each.folder)).toEqual([first.worktree, second.worktree]);
     asked[1]!.answer(null);
+    // A wait that measures time on purpose: the store is written within it once the second measure gave no size.
     await pause(50);
     const stored = () => JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0].workItems.map((item: { worktreeSize: unknown }) => item.worktreeSize);
     expect(stored()).toEqual([{ kilobytes: 1000, measuredAt: expect.any(Number) }, null, { kilobytes: 100, measuredAt: 1 }]);
     c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "No setup", kind: "claude", cols: 80, rows: 24, setupCommand: null });
     const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
     expect(workItem.setup).toBeNull();
+    // A wait that measures time on purpose: the new work item is measured at once, within it, and nothing else is.
     await pause(100);
     expect(asked.map((each) => each.folder)).toEqual([first.worktree, second.worktree, workItem.worktree]);
     asked[2]!.answer(3000);

@@ -178,6 +178,7 @@ describe("the inbox", () => {
     const { session } = await c.message("started");
     d.agentEvent(session.id, "UserPromptSubmit", {});
     d.agentEvent(session.id, "StopFailure", { agent_id: "a1b2", error: "rate_limit", last_assistant_message: "API Error: Rate limit reached" });
+    // A wait that measures time on purpose: a `turn-failed` for an event that names a subagent would have been told within it.
     await pause(100);
     expect(c.messages.filter((m) => m.type === "agent" && m.event === "turn-failed")).toEqual([]);
     expect((await (await client(url)).message("ready")).sessions[0]).toMatchObject({ state: "working", stateText: null });
@@ -192,10 +193,11 @@ describe("the inbox", () => {
     const log = sessionLog(cleanups);
     writeFileSync(log, lines(0, SECOND_PROMPT));
     d.agentEvent(session.id, "UserPromptSubmit", { transcript_path: log });
-    // The watch is given time to begin, as in the case of an interrupted reply, so an entry it read would be told.
+    // A wait that measures time on purpose: the watch is given time to begin within it, as in the case of an interrupted reply, so an entry it read would be told.
     await pause(60);
     d.agentEvent(session.id, "StopFailure", { transcript_path: log, last_assistant_message: "API Error: Rate limit reached" });
     appendFileSync(log, lines(TOOL_ESC, TOOL_ESC + 1));
+    // A wait that measures time on purpose: an interruption read from the log would have been told within it.
     await pause(300);
     expect(interruptions(c)).toEqual([]);
     expect((await (await client(url)).message("ready")).sessions[0]).toMatchObject({ state: "waiting", stateText: "API Error: Rate limit reached" });
@@ -306,6 +308,7 @@ describe("the inbox", () => {
     clock = 700;
     const waiting = { ...session, state: "waiting", stateSince: 700, stateText: null, stateTool: null };
     for (const each of [c, bystander]) expect((await each.message("inbox", (m) => stateOf(m, session.id) === "waiting")).sessions).toEqual([waiting]);
+    // A wait that measures time on purpose: a second inbox for the silence would have come within it.
     await pause(200);
     // One inbox for the pane's start and one for the silence.
     for (const each of [c, bystander]) expect(inboxes(each).map((m) => stateOf(m, session.id))).toEqual([null, "waiting"]);
@@ -319,6 +322,7 @@ describe("the inbox", () => {
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
     const { session } = await c.message("started");
     d.agentEvent(session.id, hook, {});
+    // A wait that measures time on purpose: the silent start passes within it, and a pane that had an event is never called waiting.
     await pause(450);
     expect((await (await client(url)).message("ready")).sessions).toEqual([session]);
     // The one inbox is the pane's start.
@@ -340,6 +344,7 @@ describe("the inbox", () => {
     clock = 300;
     d.agentEvent(session.id, "UserPromptSubmit", { prompt: "Go on." });
     expect(await listed()).toEqual({ ...session, state: "working", stateSince: 300, stateText: null, stateTool: null });
+    // A wait that measures time on purpose: an inbox beyond these four would have come within it.
     await pause(200);
     expect(inboxes(c).map((m) => stateOf(m, session.id))).toEqual([null, "waiting", null, "working"]);
   });
@@ -364,6 +369,7 @@ describe("the inbox", () => {
     await c.message("ready");
     c.send({ ...START, kind: "shell", requestId: 1, workItemId: 1 });
     const { session } = await c.message("started");
+    // A wait that measures time on purpose: the silent start passes within it, and a pane of a kind that reports no state stays at none.
     await pause(300);
     expect((await (await client(url)).message("ready")).sessions).toEqual([{ ...session, ...NO_STATE }]);
     expect(inboxes(c).map((m) => stateOf(m, session.id))).toEqual([null]);
@@ -376,6 +382,7 @@ describe("the inbox", () => {
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
     const { session } = await c.message("started");
     await c.message("exit");
+    // A wait that measures time on purpose: the silent start passes within it, and a pane whose process exited is never called waiting.
     await pause(550);
     expect((await (await client(url)).message("ready")).sessions).toEqual([{ ...session, alive: false }]);
     // One inbox for the pane's start and one for its end.
@@ -391,6 +398,7 @@ describe("the inbox", () => {
     const { session } = await c.message("started");
     c.send({ type: "close", id: session.id });
     await c.message("inbox", (m) => m.sessions.length === 0);
+    // A wait that measures time on purpose: an inbox for the silence of the closed pane would have come within it.
     await pause(450);
     // One inbox for the pane's start and one for its close, which lists no pane.
     expect(inboxes(c).map((m) => m.sessions.map((s) => s.state))).toEqual([[null], []]);
@@ -407,6 +415,7 @@ describe("the inbox", () => {
     await c.message("started");
     await d.close();
     const before = read;
+    // A wait that measures time on purpose: a silence called after the close would have read the clock within it.
     await pause(400);
     // A silence that is called reads the clock for the state's time.
     expect(read).toBe(before);
@@ -441,6 +450,7 @@ describe("the inbox", () => {
     }
     // The session waits now, so its log is no longer read: the same entry again tells nobody of a second interruption.
     appendFileSync(log, lines(TOOL_ESC, TOOL_ESC + 1));
+    // A wait that measures time on purpose: the same entry again, within it, tells nobody of a second interruption.
     await pause(200);
     expect(interruptions(c)).toHaveLength(1);
     expect(inboxes(c).map((m) => stateOf(m, session.id))).toEqual([null, "working", "waiting"]);
@@ -499,15 +509,18 @@ describe("the inbox", () => {
     const removed = (await c.message("started", (m) => m.requestId === 2)).session;
     const missing = sessionLog(cleanups);
     d.agentEvent(never.id, "UserPromptSubmit", { transcript_path: missing });
+    // A wait that measures time on purpose: the watch looks within it for a log that does not stand.
     await pause(300);
     d.agentEvent(never.id, "PreToolUse", { tool_name: "Bash", transcript_path: missing });
+    // A wait that measures time on purpose: the watch looks within it for the log again, at the next working event.
     await pause(300);
     const log = sessionLog(cleanups);
     writeFileSync(log, lines(0, SECOND_PROMPT));
     d.agentEvent(removed.id, "UserPromptSubmit", { transcript_path: log });
-    // The watch is armed at the next turn of the loop, and a removal before it is reported to nobody.
+    // A wait that measures time on purpose: the watch is armed within it, at the next turn of the loop, so the removal that follows comes after it is armed: a removal before it is reported to nobody.
     await pause(60);
     rmSync(log);
+    // A wait that measures time on purpose: the watch meets the removed log within it.
     await pause(300);
     const listed = (await (await client(url)).message("ready")).sessions;
     expect(listed.map(({ state }) => state)).toEqual(["working", "working"]);
@@ -526,9 +539,11 @@ describe("the inbox", () => {
     const { session } = await c.message("started");
     const log = sessionLog(cleanups);
     d.agentEvent(session.id, "UserPromptSubmit", { transcript_path: log });
+    // A wait that measures time on purpose: the watch looks for the log within it, before the log stands.
     await pause(300);
     writeFileSync(log, lines(0, SECOND_PROMPT));
     d.agentEvent(session.id, "PreToolUse", { tool_name: "Bash", transcript_path: log });
+    // A wait that measures time on purpose: the watch reads the log's first entries within it, before the interruption is written.
     await pause(60);
     appendFileSync(log, lines(TOOL_ESC, TOOL_ESC + 1));
     expect((await c.message("inbox", (m) => stateOf(m, session.id) === "waiting")).sessions).toEqual([{ ...session, ...INTERRUPTED, stateSince: expect.any(Number) }]);
@@ -554,6 +569,7 @@ describe("the inbox", () => {
     c.send({ type: "input", id: exited.id, data: "go\n" });
     await c.message("exit", (m) => m.id === exited.id);
     for (const { log } of panes) appendFileSync(log, lines(TOOL_ESC, TOOL_ESC + 1));
+    // A wait that measures time on purpose: an interruption read from the log of a pane that is not working would have been told within it.
     await pause(300);
     expect(interruptions(c)).toEqual([]);
     expect((await (await client(url)).message("ready")).sessions.map(({ id, state }) => [id, state])).toEqual([
@@ -573,10 +589,12 @@ describe("the inbox", () => {
     const log = sessionLog(cleanups);
     writeFileSync(log, lines(0, SECOND_PROMPT));
     d.agentEvent(session.id, "UserPromptSubmit", { transcript_path: log });
+    // A wait that measures time on purpose: the watch is armed within it, before the daemon closes.
     await pause(60);
     await d.close();
     const before = read;
     appendFileSync(log, lines(TOOL_ESC, TOOL_ESC + 1));
+    // A wait that measures time on purpose: an interruption read after the close would have read the clock within it.
     await pause(300);
     // An interruption that is read reads the clock for the state's time.
     expect(read).toBe(before);
@@ -663,7 +681,7 @@ describe("the inbox", () => {
       }
     });
     expect((await (await client(url)).message("ready")).sessions).toEqual([kept]);
-    // The pane is gone from the lists, so nothing says later that it ended: no `exit`, and no exit line in its output.
+    // A wait that measures time on purpose: the pane is gone from the lists, so nothing says later that it ended: no `exit` within it, and no exit line in its output.
     await pause(200);
     expect(c.messages.filter((m) => m.type === "exit")).toEqual([]);
     expect(c.messages.filter((m) => m.type === "output" && m.data.includes("process exited"))).toEqual([]);
@@ -975,7 +993,7 @@ describe("the inbox", () => {
   it("makes no branch at the base commit of a work item whose base branch was deleted, though no ref holds that commit then, and makes it at a commit made in the worktree after", async () => {
     const { c, made, worktree, branches } = await daemonAtBase(true);
     expect(branches()).toBe("main\n");
-    // A read comes every 20 ms, so this wait holds a dozen of them.
+    // A wait that measures time on purpose: a read comes every 20 ms, so it holds a dozen of them.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(branches()).toBe("main\n");
     expect(c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems.map((w) => w.branch) : []))).not.toContainEqual(expect.any(String));
@@ -1007,6 +1025,7 @@ describe("the inbox", () => {
     // A rename gives the work item its branch, so the commit's read makes none and sends no inbox for one.
     const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
     c.messages.length = 0;
+    // A wait that measures time on purpose: ten intervals and more pass within it while the counts stay as they were.
     await pause(200);
     commit(workItem.worktree, "one.txt");
     await c.message("inbox", (m) => m.workItems[0]?.newCommits === 1);
@@ -1029,7 +1048,7 @@ describe("the inbox", () => {
     const watched = watchedGit(base);
     commit(workItem.worktree, "one.txt");
     expect(watched.calls("commit")).toBe(1);
-    // Ten intervals and more with nobody connected, and the pane still alive.
+    // A wait that measures time on purpose: it holds ten intervals and more with nobody connected, and the pane still alive.
     await pause(200);
     expect(watched.calls("rev-list")).toBe(0);
     const second = await client(url);
@@ -1046,12 +1065,14 @@ describe("the inbox", () => {
     const workItem = await branchedByRename(first, (await first.message("workItemCreated")).workItem, 2);
     first.messages.length = 0;
     commit(workItem.worktree, "one.txt");
+    // A wait that measures time on purpose: the interval is not over within it, so nothing reads the commit.
     await pause(300);
     // No inbox: the interval is not over, so nothing read the commit.
     expect(inboxes(first)).toEqual([]);
     const second = await client(url);
     expect((await second.message("ready")).workItems[0]?.newCommits).toBe(1);
     await first.message("inbox", (m) => m.workItems[0]?.newCommits === 1);
+    // A wait that measures time on purpose: an inbox for the count would have come within it.
     await pause(100);
     // The client that said hello has the count in its `ready`, and is sent no inbox for it, before or after.
     expect(second.messages.map((m) => m.type)).toEqual(["ready"]);
@@ -1090,6 +1111,7 @@ describe("the inbox", () => {
     c.send({ type: "readLists", requestId: 1 });
     await c.message("done", (m) => m.requestId === 1);
     expect(c.messages.slice(from)).toEqual([{ type: "inbox", ...lists }, { type: "done", requestId: 1 }]);
+    // A wait that measures time on purpose: an inbox for the other client would have come within it.
     await pause(100);
     expect(other.messages.slice(otherFrom)).toEqual([]);
   });
@@ -1103,9 +1125,11 @@ describe("the inbox", () => {
     const c = await client(url);
     expect((await c.message("ready")).workItems[0]?.newCommits).toBeNull();
     await c.until(() => (held.waiting() ? true : undefined));
+    // A wait that measures time on purpose: the held read waits within it, so the commit is made while it runs.
     await pause(100);
     commit(workItem.worktree, "two.txt");
     c.send({ type: "readLists", requestId: 1 });
+    // A wait that measures time on purpose: the `readLists` arrives within it, while the read is held.
     await pause(100);
     held.release();
     await c.message("done", (m) => m.requestId === 1);
@@ -1148,6 +1172,7 @@ describe("the inbox", () => {
     const from = c.messages.length;
     c.send({ type: "readLists", requestId: 1 });
     expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: "The work items were not read again: the clock cannot be read." });
+    // A wait that measures time on purpose: a message beyond the error would have come within it.
     await pause(100);
     expect(c.messages.slice(from).map((m) => m.type)).toEqual(["error"]);
   });
@@ -1303,6 +1328,7 @@ describe("the decisions made without asking", () => {
     // A pass that reads the record as it read it last sends nothing.
     await settled(lc);
     lc.messages.length = 0;
+    // A wait that measures time on purpose: a pass that sent something would have sent it within it.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(lc.messages).toEqual([]);
   });
@@ -1818,6 +1844,7 @@ describe("what a work item's records say of its chain", () => {
     // A pass that reads the records as it read them last sends nothing.
     await settled(c);
     c.messages.length = 0;
+    // A wait that measures time on purpose: a pass that sent something would have sent it within it.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(c.messages).toEqual([]);
 

@@ -143,7 +143,7 @@ describe("the commit of a person's word", () => {
     expect(newest(a.worktree)).toEqual({ subject: "chore: name the renamed branch in the work item's routing", body: "IADD-Routing: 1795388700-renamed", by: WHO, paths: [routing] });
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
     expect(status(a.worktree)).toEqual(["?? agentory/README.md", "?? agentory/threads/1795388700-renamed/decisions.md"]);
-    // The record is read again at each interval, by the branch's new name.
+    // A wait that measures time on purpose: the record is read again at each interval within it, by the branch's new name.
     await new Promise((resolve) => setTimeout(resolve, 200));
     const later = (await (await client(url)).message("ready")).workItems[0];
     expect([later?.branch, later?.decisions.map((decision) => decision.says)]).toEqual(["owlery/second-name", ["Start from main."]]);
@@ -377,7 +377,7 @@ describe("the commit of a person's word", () => {
     const adds = watched.calls("add");
     d.agentEvent(pane, "Stop", {});
     await rests(c, a.id, null);
-    // Each turn of the pass in this wait would try a word still owed.
+    // A wait that measures time on purpose: each turn of the pass within it would try a word still owed.
     await new Promise((resolve) => setTimeout(resolve, 20 * QUICK.wordPassMs));
     expect(watched.calls("add")).toBe(adds);
     expect(git(a.worktree, "log", "--format=%s").trim().split("\n")).toEqual(["the session's commit", "first"]);
@@ -477,7 +477,7 @@ describe("the commit of a person's word", () => {
     const stood = status(a.worktree);
     await reversal(c, 1, a.id, 1);
     await rests(c, a.id, { waits: "retry", why: "the hook says no" });
-    // Two waits of the retry: each try in them fails as the first did.
+    // A wait that measures time on purpose: it holds two waits of the retry, and each try in them fails as the first did.
     await new Promise((resolve) => setTimeout(resolve, 3 * QUICK.wordRetryMs));
     expect(said).toHaveLength(1);
     expect(said[0]).toMatch(/^the person's word was not committed: /);
@@ -504,7 +504,7 @@ describe("the commit of a person's word", () => {
     await reversal(c, 1, a.id, 1);
     await rests(c, a.id, { waits: "retry", why: "the hook says no" });
     rmSync(refusing);
-    // The pass's turns while the record stands as it failed try nothing.
+    // A wait that measures time on purpose: the pass's turns within it, while the record stands as it failed, try nothing.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(commitsIn(a.worktree)).toBe(1);
     const file = join(directory, RECORD_FILE);
@@ -526,7 +526,7 @@ describe("the commit of a person's word", () => {
     await reversal(c, 1, a.id, 1);
     await rests(c, a.id, { waits: "retry", why: "the hook says no" });
     rmSync(refusing);
-    // The pass's turns while the head stands as it failed try nothing.
+    // A wait that measures time on purpose: the pass's turns within it, while the head stands as it failed, try nothing.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(commitsIn(a.worktree)).toBe(1);
     commitFile(a.worktree, "moved.ts");
@@ -640,7 +640,7 @@ describe("the commit of a person's word", () => {
     d.decided(a.id, DEFAULT);
     d.park(a.id, { by: "inspector", questions: [{ asks: "May the session push?", grounds: "A push needs the person's approval." }] });
     await c.message("inbox", (m) => inboxItem(m, a.id)?.questions.length === 1);
-    // Each interval in this wait reads the records, and each turn of the pass would try a word owed.
+    // A wait that measures time on purpose: each interval within it reads the records, and each turn of the pass would try a word owed.
     await new Promise((resolve) => setTimeout(resolve, 20 * QUICK.wordPassMs));
     expect(watched.noted().filter((line) => line.includes(RECORD))).toEqual([]);
     expect(watched.calls("add")).toBe(0);
@@ -709,6 +709,7 @@ describe("the watch of an open pull request", () => {
     expect(w.seen.held).toBe(0);
     // The checks passed at the pushed commit, so the next read waits a minute.
     const calls = w.gh.calls().length;
+    // A wait that measures time on purpose: a read that did not wait a minute would have called gh within it.
     await pause(500);
     expect(w.gh.calls()).toHaveLength(calls);
     // A second client's hello reads it again at once.
@@ -742,6 +743,7 @@ describe("the watch of an open pull request", () => {
       w.answer([run("inspection", "IN_PROGRESS")], { state, mergedAt: state === "MERGED" ? "2026-11-23T10:00:00Z" : null });
       const c = await client(w.url);
       await c.until(() => (pullRequestIn(c)?.state === as ? true : undefined));
+      // A wait that measures time on purpose: a second read of a pull request in that state would have called gh within it.
       await pause(500);
       expect(w.gh.calls(), state).toHaveLength(1);
     }
@@ -753,7 +755,7 @@ describe("the watch of an open pull request", () => {
     const c = await client(w.url);
     const failed = await c.until(() => (pullRequestIn(c)?.failure ? pullRequestIn(c) : undefined));
     expect(failed).toEqual({ ...w.stored, failure: "gh pr view exited with code 1: HTTP 502: Bad Gateway (https://api.github.com/graphql)" });
-    // Not after 100 milliseconds, as while checks run.
+    // A wait that measures time on purpose: gh is not called again within it, not after 100 milliseconds as while checks run.
     await pause(300);
     expect(w.gh.calls()).toHaveLength(1);
     w.answer([run("inspection", "IN_PROGRESS")]);
@@ -780,13 +782,16 @@ describe("the watch of an open pull request", () => {
   it("calls gh for no work item while no client is connected, nor once its client left, nor for an archived work item", async () => {
     const w = await watched();
     w.answer([run("inspection", "IN_PROGRESS")]);
+    // A wait that measures time on purpose: a read with no client connected would have called gh within it.
     await pause(400);
     expect(w.gh.calls()).toHaveLength(0);
     const c = await client(w.url);
     await c.until(() => (w.gh.calls().length >= 2 ? true : undefined));
     c.socket.close();
+    // A wait that measures time on purpose: a read under way when the client left ends within it.
     await pause(300);
     const calls = w.gh.calls().length;
+    // A wait that measures time on purpose: a read once the client left would have called gh within it.
     await pause(400);
     expect(w.gh.calls()).toHaveLength(calls);
     // Of two work items, the archived one's pull request is not read, and the other's is, in the same turn.
@@ -839,6 +844,7 @@ describe("the watch of an open pull request", () => {
     await c.message("ready");
     await c.until(() => (w.gh.calls().length === 1 ? true : undefined));
     c.send({ type: "readLists", requestId: 1 });
+    // A wait that measures time on purpose: the `readLists` arrives within it, while gh is still asked.
     await pause(50);
     w.answer([run("inspection", "COMPLETED", "SUCCESS")]);
     await c.message("done", (m) => m.requestId === 1);
@@ -1141,6 +1147,7 @@ describe("a Claude Code pane and the owl chain", () => {
     expect(inbox.sessions.find((listed) => listed.id === pane.id)).toEqual({ ...pane, accountId: 2, alive: true, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null });
     // The old process's session log is read no more: the interruption it gains now tells nobody, and the pane never ended for any client.
     appendFileSync(log, lines(SECOND_PROMPT, Infinity));
+    // A wait that measures time on purpose: an event read from the old log would have been told within it.
     await new Promise((r) => setTimeout(r, 400));
     expect(c.messages.slice(from).filter((m) => (m.type === "agent" || m.type === "exit") && m.id === pane.id)).toEqual([]);
     expect((await (await client(url)).message("ready")).sessions.find((listed) => listed.id === pane.id)?.state ?? null).toBeNull();
@@ -1270,6 +1277,7 @@ describe("a Claude Code pane and the owl chain", () => {
     c.send({ type: "changeAccount", requestId: 25, id: closed.id, accountId: 0 });
     c.send({ type: "close", id: closed.id });
     expect(await answer(25)).toEqual({ type: "error", requestId: 25, message: "The pane was closed before its account changed." });
+    // A wait that measures time on purpose: a closed pane started again would have launched within it.
     await new Promise((r) => setTimeout(r, 300));
     expect(await launches(closed.id, 2)).toEqual([expect.stringMatching(/^start /), "end"]);
     // Two changes of one pane sent together: the second is refused, and one process at a time runs the pane.
@@ -1280,6 +1288,7 @@ describe("a Claude Code pane and the owl chain", () => {
     c.send({ type: "changeAccount", requestId: 28, id: twice.id, accountId: 0 });
     expect(await answer(28)).toEqual({ type: "error", requestId: 28, message: "The pane's account is being changed already." });
     expect(await answer(27)).toEqual({ type: "done", requestId: 27 });
+    // A wait that measures time on purpose: a third launch, from the refused change, would have come within it.
     await new Promise((r) => setTimeout(r, 300));
     expect((await launches(twice.id, 3)).filter((line) => line.startsWith("start "))).toHaveLength(2);
     // A pane whose process ended has nothing to move.
@@ -1374,8 +1383,10 @@ describe("a Claude Code pane and the owl chain", () => {
     // The daemon closes while the old process ends.
     const last = await opened(11, kept.id);
     c.send({ type: "changeAccount", requestId: 12, id: last.id, accountId: 0 });
+    // A wait that measures time on purpose: within it the change begins to end the old process, so the daemon closes while it ends.
     await new Promise((r) => setTimeout(r, 50));
     await d.close();
+    // A wait that measures time on purpose: a launch after the close would have come within it.
     await new Promise((r) => setTimeout(r, 400));
     expect([await launches(lost.id, 2), await launches(pane.id, 2), await launches(last.id, 2)]).toEqual([ended, ended, ended]);
   });
@@ -1397,6 +1408,7 @@ describe("a Claude Code pane and the owl chain", () => {
     c.send({ type: "changeAccount", requestId: 4, id: pane.id, accountId: 0 });
     expect(await answer(4)).toEqual({ type: "error", requestId: 4, message: "The pane's process did not end in time, so its account was not changed. The pane ends once its process exits." });
     await c.message("exit", (m) => m.id === pane.id);
+    // A wait that measures time on purpose: a launch of the new account after the exit would have come within it.
     await new Promise((r) => setTimeout(r, 300));
     expect(await launches(pane.id, 2)).toEqual([expect.stringMatching(/^start /), "end"]);
   });

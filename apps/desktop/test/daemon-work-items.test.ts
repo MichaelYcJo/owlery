@@ -660,7 +660,7 @@ describe("the setup of a new worktree", () => {
     mkdirSync(runDir);
     const { d, answer } = await createdIn(made, { runDir });
     await d.close();
-    // The killed pane's exit has had time to arrive.
+    // A wait that measures time on purpose: the killed pane's exit has had time to arrive within it.
     await new Promise((resolve) => setTimeout(resolve, 500));
     const { url } = await daemon({ runDir, worktreesRoot: made.root, setupCommandFor });
     const ready = await (await client(url)).message("ready");
@@ -1423,7 +1423,7 @@ describe("repositories", () => {
     const made = await l.message("workItemCreated");
     await deaf(l, made.session.id);
     l.send({ type: "removeRepository", requestId: 2, id: 1, workItems: [made.workItem.id], running: { panes: [made.session.id], headless: [] } });
-    // The start arrives once the removal has read the sessions and waits: two messages sent together are read in one turn, the start before the removal's first read.
+    // A wait that measures time on purpose: within it the removal reads the sessions and waits, so the start arrives after that read: two messages sent together are read in one turn, the start before the removal's first read.
     await new Promise((r) => setTimeout(r, 150));
     expect(l.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 2)).toBe(false);
     l.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 3, workItemId: made.workItem.id });
@@ -1501,7 +1501,7 @@ describe("repositories", () => {
     await c.until(() => (c.messages.some((m) => m.type === "output" && m.id === session.id && m.data.includes("deaf")) ? true : undefined));
     const { stamp } = await readLoss(repo, workItem.branch, workItem.worktree);
     c.send({ type: "removeRepository", requestId: 2, id: 1, workItems: [workItem.id], running: { panes: [session.id], headless: [] }, delete: { stamps: { [workItem.id]: stamp }, force: false } });
-    // The start arrives once the removal's delete waits for the pane to end.
+    // A wait that measures time on purpose: within it the removal's delete comes to wait for the pane to end, so the start arrives during that wait.
     await new Promise((r) => setTimeout(r, 150));
     expect(c.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 2)).toBe(false);
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 3, workItemId: workItem.id });
@@ -2036,9 +2036,11 @@ describe("what a person sets on a work item", () => {
     await c.until(() => (held.waiting() ? true : undefined));
     // The rename waits in git's switch. A commit made now is one the reads find, and their turn to give the work item a branch waits behind the rename's.
     commitFile(worktree, "first.txt");
+    // A wait that measures time on purpose: the reads of several intervals find the commit within it, while the rename still waits.
     await new Promise((resolve) => setTimeout(resolve, 300));
     held.release();
     await c.message("done", (m) => m.requestId === 1);
+    // A wait that measures time on purpose: the reads' turns that waited behind the rename end within it.
     await new Promise((resolve) => setTimeout(resolve, 300));
     const listed = c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.filter((w) => w.branch !== null).map((w) => [w.branch, w.ownsBranch]) : []));
     expect(listed.length).toBeGreaterThan(0);
@@ -2053,11 +2055,13 @@ describe("what a person sets on a work item", () => {
     await c.until(() => (held.waiting() ? true : undefined));
     // The creation waits in `git worktree add`, and the reads' turns to give work item 1 a branch at this commit wait behind it.
     commitFile(worktree, "first.txt");
+    // A wait that measures time on purpose: the reads of several intervals find the commit within it, while the creation still waits.
     await new Promise((resolve) => setTimeout(resolve, 300));
     c.send({ type: "archiveWorkItem", requestId: 2, id: 1, running: NONE_RUNNING });
     await c.message("done", (m) => m.requestId === 2);
     held.release();
     await c.message("workItemCreated", (m) => m.requestId === 1);
+    // A wait that measures time on purpose: a branch made by a read's turn that waited behind the creation would stand within it.
     await new Promise((resolve) => setTimeout(resolve, 300));
     // The creation picked no branch, so it made none either.
     expect(branches()).toBe("main\n");
@@ -2100,6 +2104,7 @@ describe("what a person sets on a work item", () => {
     await c.message("done", (m) => m.requestId === 2);
     // Git's own rename takes the old name away a moment before the daemon hears that it ended. The case stretches that moment: the branch leaves its old name here, and the reads of several intervals pass.
     git(made.repo, "branch", "-M", branchOf(workItem), "owlery/elsewhere");
+    // A wait that measures time on purpose: the reads of several intervals pass within it while the branch has left its old name.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(c.messages).toEqual([{ type: "done", requestId: 2 }]);
     c.messages.length = 0;
@@ -2122,6 +2127,7 @@ describe("what a person sets on a work item", () => {
     expect((await c.message("inbox")).workItems).toMatchObject([{ branch: "owlery/second-name", newCommits: 1 }]);
     // The read that waited now asks git for the old name, which is gone.
     held.release();
+    // A wait that measures time on purpose: a list read from the old name would have been sent within it.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.map((w) => [w.branch, w.newCommits, w.commits?.length]) : []))).toEqual([["owlery/second-name", 1, 1]]);
   });
@@ -2287,7 +2293,7 @@ describe("what a person sets on a work item", () => {
     c.send({ type: "attach", id: session.id });
     await c.until(() => (c.messages.some((m) => (m.type === "output" || m.type === "replay") && m.id === session.id && m.data.includes("deaf")) ? true : undefined));
     c.send({ type: "archiveWorkItem", requestId: 1, id: workItem.id, running: { panes: [session.id], headless: [] } });
-    // The start arrives once the archive waits: two messages sent together are read in one turn, the start before the archive.
+    // A wait that measures time on purpose: within it the archive comes to wait, so the start arrives during that wait: two messages sent together are read in one turn, the start before the archive.
     await new Promise((r) => setTimeout(r, 100));
     expect(c.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 1)).toBe(false);
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 2, workItemId: workItem.id });
@@ -2563,7 +2569,7 @@ describe("what a person sets on a work item", () => {
     const loss = await lossOf(c, workItem.id);
     const told = { panes: [session.id], headless: [] };
     c.send({ type: "deleteWorkItem", requestId: 1, id: workItem.id, stamp: loss.stamp, force: false, running: told });
-    // The requests arrive once the delete waits: messages sent together are read in one turn, before the delete's first read.
+    // A wait that measures time on purpose: within it the delete comes to wait, so the requests arrive during that wait: messages sent together are read in one turn, before the delete's first read.
     await new Promise((r) => setTimeout(r, 150));
     expect(c.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 1)).toBe(false);
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 2, workItemId: workItem.id });
@@ -2588,6 +2594,7 @@ describe("what a person sets on a work item", () => {
     const loss = await lossOf(c, workItem.id);
     const told = { panes: [session.id], headless: [] };
     c.send({ type: "archiveWorkItem", requestId: 1, id: workItem.id, running: told });
+    // A wait that measures time on purpose: within it the archive comes to wait for the pane, so the delete and the removal arrive during that wait.
     await new Promise((r) => setTimeout(r, 100));
     expect(c.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 1)).toBe(false);
     c.send({ type: "deleteWorkItem", requestId: 2, id: workItem.id, stamp: loss.stamp, force: true, running: told });
@@ -2647,7 +2654,7 @@ describe("what a person sets on a work item", () => {
     c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Under way", kind: "shell", cols: 80, rows: 24 });
     await c.until(() => (held.waiting() ? true : undefined));
     c.send({ type: "deleteWorkItem", requestId: 2, id: workItem.id, stamp: loss.stamp, force: false, running: { panes: [session.id], headless: [] } });
-    // A delete that did not wait would have ended the pane and removed the folder well inside a second: it reads git, ends a `sleep` and runs two git commands.
+    // A wait that measures time on purpose: a delete that did not wait would have ended the pane and removed the folder well within it: it reads git, ends a `sleep` and runs two git commands.
     await new Promise((r) => setTimeout(r, 1000));
     expect([c.messages.flatMap((m) => (m.type === "done" || m.type === "error" ? [m.requestId] : [])), existsSync(join(workItem.worktree, "README.md"))]).toEqual([[], true]);
     held.release();
