@@ -9,4 +9,4 @@
 
 ## Not done
 
-- **A branch that is gone still costs the fallback at every read of its repository.** The one process fails while any open work item's branch is gone (`trail/phases/phase-1.md` *The frame, judged before the build*, the second bullet). Reading the refs first and then counting with atoms of commit ids alone would avoid it, at two processes for every read. `frame/plan.md` *Alternatives considered* rejects that read as the first one, so the phase built the design's read and leaves the choice to the orchestrator.
+- **A branch that is gone still costs the fallback at every read of its repository.** The one process fails while any open work item's branch is gone (`trail/phases/phase-1.md` *The frame, judged before the build*, the second bullet). Reading the refs first and then counting with atoms of commit ids alone would avoid it, at two processes for every read. `frame/plan.md` *Alternatives considered* rejects that read as the first one, so the phase built the design's read. The orchestrator kept it, since such a read starts no more than today's (`frame/plan.md` *Judgments of the run*, 2026-11-29).

@@ -77,3 +77,4 @@ The spawn names no other open work item of the release. On 2026-11-29 the releas
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-11-29 | The read keeps the design's one process where an open work item's branch is gone, and its fallback, rather than the two-process read *Alternatives considered* rejects. While a branch is gone a read of that repository costs the failed process, one `for-each-ref` and up to two `rev-list` for each work item, which is what today's read starts, so no read costs more than it does at `d181e877`, and every read where nothing is gone starts one process. No issue is filed | `trail/phases/phase-1.md` *The frame, judged before the build*; the counts of today in *Grounding* | `frame/design.md` *Scope* item 1; skills/core/SKILL.md *Asking a person is the most expensive step* |
