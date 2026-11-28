@@ -187,6 +187,15 @@ All stand in `apps/desktop/test/`. A helper two of them share moves to `chain-ru
 
 **A case is rewritten, never dropped.** A case whose fact is how the daemon reads an input, such as a role's answer, a record or an answer of `gh`, calls the reader with that input in the process, and its group keeps one case that runs the stage end to end for each arm: the input taken, and the input refused. A case whose fact is that the daemon and git agree keeps git. A case that fed several inputs through several whole chains becomes one call for each input and one end-to-end case. The phase record gives one verdict for each case that still takes over 1 s alone: it became calls, it starts from a stage world, or it kept its whole chain, and why.
 
+**What phase 3 found, folded by the orchestrator.**
+- The daemon's cases are bound by waits, not by git. One traced run of `daemon.test.ts` (212 s) started 14,266 git processes, with git's own time at 41 s (19%). The 43 cases of 1 s or more hold 86 s and only 7.5 s of git. Their time is deliberate waits, hooks and process lifetimes. So the note above, that the cost per case is the daemon's own git work, holds for the chain's files and not the daemon's.
+- None of the 108 fixed waits of the daemon's files, `setTimeout` and each group's `pause(N)` together, waits for a state a case can read. Each stays, with a comment.
+- *Scope* item 8's copy of a world holds for `daemonWithWorkItem` and `daemonWithoutBranch`. `withWorkItems`, the groups' `withWorkItem` and their local `repository()` still build per case, since each case names its own titles and several set the clock. Builds are about 9% of the git.
+- `runFolderWithWorkItem` now stands in `apps/desktop/test/daemon-run.ts`.
+- The `pty` layer: the peak was 9 open ptys with the nine chain and daemon files side by side, against `ptmx_max` 511, so no worker bound is set.
+- The baseline of phase 3's measurement is `daemon.test.ts` alone at `feccd409`, after phase 2 (212.3 s). No run after phase 1 alone exists.
+- The daemon's most counted git calls, for a later product change: 1,386 `for-each-ref … refs/heads/main` (`worktrees.ts#baseRef`, through `#baseDistance`), 866 `symbolic-ref HEAD`, 1,373 `rev-parse`, 475 `remote` and 443 `config --get init.defaultBranch` (`worktrees.ts#basesOf`, 4 processes a call), 434 `worktree add` and 276 `rev-list HEAD`. `Daemon#readBranch` starts 4 processes per work item at each commit read.
+
 ### The check's git
 
 `pr-check/skills/code-review/scripts/chain_check.py#git` answers a call whose `root` and arguments it already answered in this run from that answer. `main` starts each run with none. The check writes nothing git reads, so an answer given again is the answer git would give.
