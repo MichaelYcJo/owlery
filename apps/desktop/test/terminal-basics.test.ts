@@ -892,6 +892,8 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   it("types nothing, not an empty paste either, where the one file dropped has a control character in its name", async () => {
     const file = join(repository.base, "a\tb.png");
     writeFileSync(file, "");
+    // The case before closed the pane in front, and the first pane came back onto the stage, whose screen sends it nothing, a paste or the key after the drop, until the replay is drawn.
+    await untilReplayDrawn();
     await received.next(0);
     await drop(`document.querySelector("#stage .pane:not([hidden])")`, [file]);
     // The drop gave the pane the keyboard, so the key after it goes there.
@@ -1396,8 +1398,11 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.click("#side-by-side");
     await app.until(`document.getElementById("stage").dataset.tiles === "2"`, "two panes side by side");
     await app.until(`document.activeElement?.classList.contains("xterm-helper-textarea")`, "the keyboard in the pane in front");
+    // "Side by side" brought the first pane back onto the stage, in the tile without the keyboard. Its screen sends it nothing until the replay is drawn, so a key pressed in its menu, and the key after them, could reach it only after that.
+    const notInFront = `[...document.querySelectorAll("#stage .pane:not([hidden])")].find((tile) => !tile.contains(document.activeElement))`;
+    await untilReplayDrawn(notInFront);
     await app.evaluate(`void document.addEventListener("contextmenu", (event) => { window.__menuDefault = !event.defaultPrevented; })`);
-    const other = await app.evaluate<{ x: number; y: number }>(`(() => { const box = [...document.querySelectorAll("#stage .pane:not([hidden])")].find((tile) => !tile.contains(document.activeElement)).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
+    const other = await app.evaluate<{ x: number; y: number }>(`(() => { const box = (${notInFront}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
     await rightPress(other);
     await app.until(MENU_OPEN, "the menu of the pane that was not in front");
     expect(await app.evaluate<string>(TAB_IN_FRONT)).toBe("Shell 1");
