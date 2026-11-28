@@ -30,7 +30,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
 import { CARD_LEAVE_MS, CARD_SHOW_MS, deleteSays } from "../src/renderer/view";
-import { alive, atRestAfterFailure, BuiltApp, buildApp, formPlanOf, untilGone } from "./built-app";
+import { alive, atRestAfterFailure, BuiltApp, formPlanOf, untilGone } from "./built-app";
 import { openReceiverPane, Received } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -117,7 +117,6 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   const pidFile = (pane: number): string => `${receivedFile}-${pane}.pid`;
 
   beforeAll(async () => {
-    buildApp();
     repository = temporaryRepository("terminal-basics");
     receivedFile = join(repository.base, "received");
     // The program that stands for the system's opener: it adds each argument it was started with to a file, on a line of its own.

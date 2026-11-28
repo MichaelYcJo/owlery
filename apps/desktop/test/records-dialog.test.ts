@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { MARKER, moveSubject, SUBJECT, workflowText } from "../src/daemon/records-place";
-import { atRestAfterFailure, BuiltApp, buildApp } from "./built-app";
+import { atRestAfterFailure, BuiltApp } from "./built-app";
 import { git, temporaryRepository } from "./repositories";
 
 describe("the dialog of the records place in the built app", { timeout: 60_000 }, () => {
@@ -34,7 +34,6 @@ describe("the dialog of the records place in the built app", { timeout: 60_000 }
   const status = (): string => git(made.repo, "status", "--porcelain=v1", "--untracked-files=all");
 
   beforeAll(async () => {
-    buildApp();
     made = temporaryRepository();
     // The repository's own check, which the daemon reads as the command it proposes.
     writeFileSync(join(made.repo, "package.json"), '{ "scripts": { "check": "tsc" } }\n');

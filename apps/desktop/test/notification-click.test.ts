@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { ServerMessage, SessionInfo } from "../src/shared/protocol";
-import { atRestAfterFailure, BuiltApp, buildApp, formPlanOf } from "./built-app";
+import { atRestAfterFailure, BuiltApp, formPlanOf } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
 
@@ -72,7 +72,6 @@ describe("a click on a notification in the built app", { timeout: 30_000 }, () =
   const recorded = (): Promise<{ title: string; body: string }[]> => app.evaluate(`window.__notifications.map(({ title, body }) => ({ title, body }))`);
 
   beforeAll(async () => {
-    buildApp();
     made = temporaryRepository();
     // The pane's process is the receiver, so no shell of the person's and no agent starts.
     app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: made.root, OWLERY_RECEIVER_FILE: join(made.base, "received") });

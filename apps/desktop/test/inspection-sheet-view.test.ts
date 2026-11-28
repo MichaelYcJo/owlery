@@ -24,7 +24,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MARKER } from "../src/daemon/records-place";
 import type { ServerMessage, WorkItem } from "../src/shared/protocol";
-import { BuiltApp, buildApp } from "./built-app";
+import { BuiltApp } from "./built-app";
 import { chainEntry, commitInspection, commitClearedAfterAFix } from "./chain-run";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -75,7 +75,6 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     app.evaluate(`[...document.querySelectorAll("#tabs .tab")].map((tab) => ({ label: tab.querySelector(".label").textContent, active: tab.classList.contains("active"), closes: tab.querySelector(".close") !== null }))`);
 
   beforeAll(async () => {
-    buildApp();
     made = temporaryRepository();
     // The place for work records stands on the branch the work items are cut from.
     mkdirSync(join(made.repo, "agentory"));
