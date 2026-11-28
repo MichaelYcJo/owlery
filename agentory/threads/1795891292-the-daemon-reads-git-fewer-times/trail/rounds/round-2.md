@@ -29,6 +29,12 @@ So the records disagree about which commit closed phase 2. The inspector reads t
 | The traced counts of `daemon.test.ts`, `daemon-work-items.test.ts`, `daemon-inbox.test.ts`, `daemon-word.test.ts` and `chain-command.test.ts`, each command counted | at `d181e877`, before the build's first change | at `3e983ae4`, whose `apps/`, `pr-check/` and `scripts/` are those of `c7e907cf`, the commit that closed phase 2, and `chain-command.test.ts`'s at `4094c940`, where `traced` restores the trace's value | the crafter, with a traced run of each file alone as #200's phases 3 and 4 made one |
 ```
 
+```iadd
+verdict: fixed d5ab1baf
+location: `agentory/threads/1795891292-the-daemon-reads-git-fewer-times/frame/design.md:175`
+answer: The orchestrator's `d5ab1baf` rewrites the cell to name `3e983ae4` as the commit whose `apps/`, `pr-check/` and `scripts/` are those of `c7e907cf`, and `c7e907cf` as the commit that closed phase 2, which is what `frame/plan.md:56`, `trail/phases/phase-3.md:11`, `daemon-git.md:13` and `suite-times.md:34` say. Only the work item's records change, so the inspector is the first reader of this fix.
+```
+
 ## Confirmations
 
 ```iadd
