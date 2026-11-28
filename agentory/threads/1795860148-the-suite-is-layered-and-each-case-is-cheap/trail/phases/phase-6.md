@@ -22,65 +22,66 @@ The class is every `check:` line of `docs/*.md` that names `chain.test.ts` or `d
 
 Each rule was read against the titles of the nine files' cases, `<p6>/titles-*.txt`, by the rule's bold sentence and, where that did not settle it, its whole paragraph, and by a search of the files' text for the message or field the rule names. A line names, in place of the old name, each split file whose cases hold the rule, and keeps every other target in its order. It gains no file the old name did not hold: a case of `chain.test.ts` that holds a daemon rule, such as the hold on the Mac a chain keeps, was not added to the rule's line. `<p6>/repoint.py` made the changes with an assertion for each line that it stood as read and named the old file once, and `<p6>/repoint.log` holds each line before and after.
 
-| Line, the same in its twin | It named | It names now |
-|---|---|---|
-| `docs/architecture.md:37` | `daemon.test.ts` | `daemon-inbox.test.ts` |
-| `docs/architecture.md:39` | `daemon.test.ts` | `daemon.test.ts` |
-| `docs/architecture.md:43` | `daemon.test.ts` | `daemon-inbox.test.ts` |
-| `docs/architecture.md:45` | `daemon.test.ts` | `daemon-inbox.test.ts` |
-| `docs/architecture.md:48` | `daemon.test.ts` | `daemon-inbox.test.ts` |
-| `docs/architecture.md:65` | `daemon.test.ts` | `daemon.test.ts` |
-| `docs/architecture.md:90` | `daemon.test.ts` | `daemon.test.ts` |
-| `docs/architecture.md:93` | `daemon.test.ts` | `daemon.test.ts` |
-| `docs/architecture.md:96` | `daemon.test.ts` | `daemon.test.ts` |
-| `docs/architecture.md:99` | `daemon.test.ts` | `daemon.test.ts` |
-| `docs/architecture.md:102` | `daemon.test.ts` | `daemon.test.ts` |
-| `docs/architecture.md:118` | `daemon.test.ts` | `daemon.test.ts`, `daemon-word.test.ts` |
-| `docs/architecture.md:124` | `daemon.test.ts` | `daemon-word.test.ts` |
-| `docs/architecture.md:149` | `daemon.test.ts` | `daemon-work-items.test.ts` |
-| `docs/architecture.md:168` | `daemon.test.ts` | `daemon-word.test.ts` |
-| `docs/architecture.md:250` | `daemon.test.ts` | `daemon-work-items.test.ts` |
-| `docs/architecture.md:253` | `daemon.test.ts` | `daemon-work-items.test.ts` |
-| `docs/architecture.md:256` | `daemon.test.ts` | `daemon.test.ts` |
-| `docs/architecture.md:259` | `chain.test.ts` and `daemon.test.ts` | `chain-pull-request.test.ts` for `chain.test.ts`; `daemon.test.ts`, `daemon-inbox.test.ts` for `daemon.test.ts` |
-| `docs/architecture.md:265` | `daemon.test.ts` | `daemon-work-items.test.ts` |
-| `docs/architecture.md:274` | `daemon.test.ts` | `daemon-work-items.test.ts` |
-| `docs/architecture.md:276` | `daemon.test.ts` | `daemon-work-items.test.ts` |
-| `docs/architecture.md:290` | `chain.test.ts` | `chain.test.ts`, `chain-judgments.test.ts`, `chain-gate.test.ts`, `chain-inspection.test.ts` |
-| `docs/architecture.md:293` | `chain.test.ts` | `chain.test.ts`, `chain-inspection.test.ts` |
-| `docs/architecture.md:299` | `daemon.test.ts` | `daemon-inbox.test.ts` |
-| `docs/architecture.md:302` | `daemon.test.ts` | `daemon-word.test.ts` |
-| `docs/architecture.md:305` | `daemon.test.ts` | `daemon-work-items.test.ts` |
-| `docs/architecture.md:323` | `chain.test.ts` | `chain.test.ts`, `chain-judgments.test.ts` |
-| `docs/architecture.md:326` | `chain.test.ts` | `chain.test.ts` |
-| `docs/architecture.md:332` | `daemon.test.ts` | `daemon-inbox.test.ts` |
-| `docs/architecture.md:335` | `chain.test.ts` | `chain.test.ts`, `chain-judgments.test.ts` |
-| `docs/architecture.md:338` | `chain.test.ts` | `chain.test.ts`, `chain-pull-request.test.ts` |
-| `docs/architecture.md:341` | `chain.test.ts` | `chain.test.ts`, `chain-gate.test.ts`, `chain-inspection.test.ts` |
-| `docs/architecture.md:344` | `chain.test.ts` and `daemon.test.ts` | `chain-pull-request.test.ts` for `chain.test.ts`; `daemon-word.test.ts` for `daemon.test.ts` |
-| `docs/architecture.md:347` | `chain.test.ts` | `chain-gate.test.ts` |
-| `docs/architecture.md:350` | `daemon.test.ts` | `daemon-inbox.test.ts`, `daemon-word.test.ts` |
-| `docs/architecture.md:377` | `daemon.test.ts` | `daemon.test.ts` |
-| `docs/architecture.md:478` | `daemon.test.ts` | `daemon.test.ts` |
-| `docs/architecture.md:484` | `daemon.test.ts` | `daemon.test.ts` |
-| `docs/architecture.md:487` | `daemon.test.ts` and `chain.test.ts` | `daemon.test.ts` for `daemon.test.ts`; `chain.test.ts` for `chain.test.ts` |
-| `docs/architecture.md:490` | `daemon.test.ts` | `daemon.test.ts` |
-| `docs/architecture.md:519` | `daemon.test.ts` | `daemon.test.ts`, `daemon-inbox.test.ts`, `daemon-word.test.ts` |
-| `docs/iadd.md:144` | `chain.test.ts` | `chain-pull-request.test.ts` |
-| `docs/product.md:14` | `daemon.test.ts` | `daemon-inbox.test.ts` |
-| `docs/product.md:38` | `daemon.test.ts` | `daemon-inbox.test.ts` |
-| `docs/product.md:41` | `daemon.test.ts` | `daemon-work-items.test.ts` |
-| `docs/product.md:44` | `daemon.test.ts` | `daemon-inbox.test.ts` |
-| `docs/product.md:47` | `daemon.test.ts` | `daemon-inbox.test.ts` |
-| `docs/product.md:56` | `daemon.test.ts` | `daemon-inbox.test.ts` |
-| `docs/product.md:59` | `daemon.test.ts` | `daemon-work-items.test.ts`, `daemon-inbox.test.ts` |
-| `docs/product.md:76` | `daemon.test.ts` | `daemon-inbox.test.ts` |
-| `docs/product.md:78` | `chain.test.ts` | `chain.test.ts`, `chain-inspection.test.ts` |
-| `docs/product.md:176` | `daemon.test.ts` | `daemon-work-items.test.ts` |
+The fix pass of review round 1 read each of the 53 lines again, against the cases of the nine files and not their titles alone, since round 1's finding 1 found line 48 missing the one case of its rule (`trail/rounds/round-1.md`). A split file holds a case of a rule where the case asserts a fact the rule's paragraph states, as its outcome and not as a step towards another rule's outcome: `daemon-word.test.ts` "commits a word left while the work item's pane worked once the person interrupted the pane's turn" holds the rule on a person's word, not line 45's on an interrupted turn. Seven lines changed, at `48`, `124`, `149`, `259` and `293` of `docs/architecture.md`, `docs/iadd.md:144` and `docs/product.md:38`, each with its twin, and the other 46 name the files the read found. In the last column, `daemon:294` is the title line of a case in `apps/desktop/test/daemon.test.ts`, and so for each file's short name, at the fix pass's commit.
 
-Three verdicts rest on less than a case whose fact is the rule.
+| Line, the same in its twin | It named | It names now | The cases it rests on |
+|---|---|---|---|
+| `docs/architecture.md:37` | `daemon.test.ts` | `daemon-inbox.test.ts` | daemon-inbox:297 to :408, the pane silent after its start |
+| `docs/architecture.md:39` | `daemon.test.ts` | `daemon.test.ts` | daemon:1864 to :2158, *keeping the Mac awake* |
+| `docs/architecture.md:43` | `daemon.test.ts` | `daemon-inbox.test.ts` | daemon-inbox:252, :281 |
+| `docs/architecture.md:45` | `daemon.test.ts` | `daemon-inbox.test.ts` | daemon-inbox:429 to :581 |
+| `docs/architecture.md:48` | `daemon.test.ts` | `daemon.test.ts`, `daemon-inbox.test.ts` | daemon:294, `StopFailure` read as a failed turn and a subagent's dropped; daemon-inbox:154, :173, :187 |
+| `docs/architecture.md:65` | `daemon.test.ts` | `daemon.test.ts` | daemon:1497 to :1526, the lists a load reads |
+| `docs/architecture.md:90` | `daemon.test.ts` | `daemon.test.ts` | daemon:759, :775, :808 |
+| `docs/architecture.md:93` | `daemon.test.ts` | `daemon.test.ts` | daemon:739, :748 |
+| `docs/architecture.md:96` | `daemon.test.ts` | `daemon.test.ts` | daemon:1145 to :1313, *permission requests* |
+| `docs/architecture.md:99` | `daemon.test.ts` | `daemon.test.ts` | daemon:393, :434, :452, :477 |
+| `docs/architecture.md:102` | `daemon.test.ts` | `daemon.test.ts` | daemon:534, :631 |
+| `docs/architecture.md:118` | `daemon.test.ts` | `daemon.test.ts`, `daemon-word.test.ts` | daemon:2609; daemon-word:927 |
+| `docs/architecture.md:124` | `daemon.test.ts` | `daemon.test.ts`, `daemon-word.test.ts` | daemon:85, :254 and :368, the account a pane and a headless session say they run under, and :996, the account a ledger entry names; daemon-word:1113 to :1400 |
+| `docs/architecture.md:149` | `daemon.test.ts` | none of the four | No case of the four sends `refreshUsage`. `daemon-work-items:64` and `daemon:2145` list `refreshesUsage` among the keys of `ready`, which is the rule of the protocol's fields. `accounts.test.ts`, which the line names, holds the refresh |
+| `docs/architecture.md:168` | `daemon.test.ts` | `daemon-word.test.ts` | daemon-word:927 to :1026 |
+| `docs/architecture.md:250` | `daemon.test.ts` | `daemon-work-items.test.ts` | daemon-work-items:907 to :1496, *repositories* |
+| `docs/architecture.md:253` | `daemon.test.ts` | `daemon-work-items.test.ts` | daemon-work-items:541 to :776, *the setup of a new worktree* |
+| `docs/architecture.md:256` | `daemon.test.ts` | `daemon.test.ts` | daemon:968 to :1131, *the ledger* |
+| `docs/architecture.md:259` | `chain.test.ts` and `daemon.test.ts` | `chain.test.ts`, `chain-judgments.test.ts`, `chain-gate.test.ts`, `chain-pull-request.test.ts` for `chain.test.ts`; `daemon.test.ts`, `daemon-inbox.test.ts` for `daemon.test.ts` | chain:892, chain-judgments:379 and chain-gate:87, each entry's chain stage by its kind and round and a ruling's apart from a judgment's; chain-pull-request:146, :168; daemon:996, a session no chain started; daemon-inbox:2112 to :2136 |
+| `docs/architecture.md:265` | `daemon.test.ts` | `daemon-work-items.test.ts` | daemon-work-items:1012 |
+| `docs/architecture.md:274` | `daemon.test.ts` | `daemon-work-items.test.ts` | daemon-work-items:1538 to :1645 |
+| `docs/architecture.md:276` | `daemon.test.ts` | `daemon-work-items.test.ts` | daemon-work-items:1557 |
+| `docs/architecture.md:290` | `chain.test.ts` | `chain.test.ts`, `chain-judgments.test.ts`, `chain-gate.test.ts`, `chain-inspection.test.ts` | chain:195 to :349, :722, :892; chain-judgments:29 to :203, :533; chain-gate:87; chain-inspection:45, :177 |
+| `docs/architecture.md:293` | `chain.test.ts` | `chain.test.ts`, `chain-judgments.test.ts`, `chain-inspection.test.ts`, `chain-pull-request.test.ts` | chain:892; chain-judgments:494, both fix passes' sessions among the builders; chain-inspection:75, :134, :306, :324, :338; chain-pull-request:115, the block's lines on who built, who inspected and what produced it |
+| `docs/architecture.md:299` | `daemon.test.ts` | `daemon-inbox.test.ts` | daemon-inbox:1858 to :1923 |
+| `docs/architecture.md:302` | `daemon.test.ts` | `daemon-word.test.ts` | daemon-word:31 to :636, *the commit of a person's word* |
+| `docs/architecture.md:305` | `daemon.test.ts` | `daemon-work-items.test.ts` | daemon-work-items:1656 to :1740 |
+| `docs/architecture.md:323` | `chain.test.ts` | `chain.test.ts`, `chain-judgments.test.ts` | chain:516 to :628; chain-judgments:215 to :494 |
+| `docs/architecture.md:326` | `chain.test.ts` | `chain.test.ts` | chain:351 to :407, the stages' prompts |
+| `docs/architecture.md:332` | `daemon.test.ts` | `daemon-inbox.test.ts` | daemon-inbox:1220 to :1800 |
+| `docs/architecture.md:335` | `chain.test.ts` | `chain.test.ts`, `chain-judgments.test.ts` | chain:82 to :194, :408 to :473, :1091, :1366 to :1446, :1627 to :1719; chain-judgments:93 to :331 |
+| `docs/architecture.md:338` | `chain.test.ts` | `chain.test.ts`, `chain-pull-request.test.ts` | chain:90, :1237, :1253, :1591; chain-pull-request:96 |
+| `docs/architecture.md:341` | `chain.test.ts` | `chain.test.ts`, `chain-gate.test.ts`, `chain-inspection.test.ts` | chain:142 to :194; chain-gate:87 to :537; chain-inspection:45 to :306 |
+| `docs/architecture.md:344` | `chain.test.ts` and `daemon.test.ts` | `chain-pull-request.test.ts` for `chain.test.ts`; `daemon-word.test.ts` for `daemon.test.ts` | chain-pull-request:80 to :393; daemon-word:654 to :841 |
+| `docs/architecture.md:347` | `chain.test.ts` | `chain-gate.test.ts` | chain-gate:190 to :337, *the machine's turn* |
+| `docs/architecture.md:350` | `daemon.test.ts` | `daemon-inbox.test.ts`, `daemon-word.test.ts` | daemon-inbox:1949 to :2081; daemon-word:1169 |
+| `docs/architecture.md:377` | `daemon.test.ts` | `daemon.test.ts` | daemon:1330 to :1431, *the agent's notice* |
+| `docs/architecture.md:478` | `daemon.test.ts` | `daemon.test.ts` | daemon:834, :873 |
+| `docs/architecture.md:484` | `daemon.test.ts` | `daemon.test.ts` | daemon:2174 to :2345, :2666, :2706 |
+| `docs/architecture.md:487` | `daemon.test.ts` and `chain.test.ts` | `daemon.test.ts` for `daemon.test.ts`; `chain.test.ts` for `chain.test.ts` | daemon:2498 to :2590; chain:981, :1029 |
+| `docs/architecture.md:490` | `daemon.test.ts` | `daemon.test.ts` | daemon:2728, :2772, :2810 |
+| `docs/architecture.md:519` | `daemon.test.ts` | `daemon.test.ts`, `daemon-inbox.test.ts`, `daemon-word.test.ts` | daemon:1393; daemon-inbox:1100 to :1159; daemon-word:812 to :841 |
+| `docs/iadd.md:144` | `chain.test.ts` | `chain.test.ts`, `chain-judgments.test.ts`, `chain-gate.test.ts`, `chain-inspection.test.ts`, `chain-pull-request.test.ts` | the seven invariants: chain-inspection:75 for the first; chain-judgments:533 and chain-inspection:177 for the third; chain:82 to :194 for the fourth; chain-gate:87 for the fifth; chain-inspection:134, :306 for the sixth; chain-pull-request:241 for the seventh |
+| `docs/product.md:14` | `daemon.test.ts` | `daemon-inbox.test.ts` | daemon-inbox:1220 to :1800 |
+| `docs/product.md:38` | `daemon.test.ts` | `daemon-inbox.test.ts`, `daemon-word.test.ts` | daemon-inbox:1220 to :1565; daemon-word:306, :343, :469, a word no commit holds and the commit that failed, in the lists |
+| `docs/product.md:41` | `daemon.test.ts` | `daemon-work-items.test.ts` | daemon-work-items:541 to :776 |
+| `docs/product.md:44` | `daemon.test.ts` | `daemon-inbox.test.ts` | daemon-inbox:252, :281 |
+| `docs/product.md:47` | `daemon.test.ts` | `daemon-inbox.test.ts` | daemon-inbox:836 to :915 |
+| `docs/product.md:56` | `daemon.test.ts` | `daemon-inbox.test.ts` | daemon-inbox:1858 to :1923, :2156 to :2276 |
+| `docs/product.md:59` | `daemon.test.ts` | `daemon-work-items.test.ts`, `daemon-inbox.test.ts` | daemon-work-items:40, :215, :240, :290, :1948 to :2051; daemon-inbox:934 to :1005 |
+| `docs/product.md:76` | `daemon.test.ts` | `daemon-inbox.test.ts` | daemon-inbox:1801 to :1857, :1949 to :2081 |
+| `docs/product.md:78` | `chain.test.ts` | `chain.test.ts`, `chain-inspection.test.ts` | chain:126, :160, :175, :180, :670; chain-inspection:448, :488 |
+| `docs/product.md:176` | `daemon.test.ts` | `daemon-work-items.test.ts` | daemon-work-items:2326 to :2648 |
 
-- `docs/architecture.md:149`, a press that refreshes an account's usage. No case of the four daemon files sends `refreshUsage`. `daemon-work-items.test.ts` *work items* "carries only the fields the protocol names, none of them a vendor's" holds `refreshesUsage` among the fields of `ready`, which is the daemon's side of the rule. `daemon.test.ts` *keeping the Mac awake* lists the same fields in a case whose fact is the hold, and the line does not name it.
+Two verdicts rest on less than a case whose fact is the rule.
+
 - `docs/architecture.md:347`, the heavy commands. The daemon's chain asks for the gate's turn in `chain-gate.test.ts` *the machine's turn*. The case of `chain.test.ts` "starts the sessions that wait for the machine in their order" holds the cap on agents of line 487, which keeps `chain.test.ts`.
 - `docs/architecture.md:290`, the records Owlery writes and commits. `chain-pull-request.test.ts` is left out, since the pull request stage commits nothing (`docs/architecture.md:344`).
 

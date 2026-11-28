@@ -45,7 +45,7 @@ check: apps/desktop/test/agent-events.test.ts apps/desktop/test/daemon-inbox.tes
 check: apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/agent-events.test.ts apps/desktop/test/agent-state.test.ts apps/desktop/test/session-log.test.ts
 
 - **API 오류로 끝난 턴은 그 세션을 사람을 기다리는 상태로 둡니다.** Claude Code는 이런 턴에서 `Stop` 대신 `StopFailure` 훅을 실행하고, API 오류로 끝난 서브에이전트의 턴에서도 실행하며, 그때 입력에 서브에이전트의 `agent_id`가 들어 있습니다. 데몬은 세션 자신의 것만 읽고, 훅의 입력은 오류의 종류를 `error`에, 칸에 보이는 오류의 글을 `last_assistant_message`에 담습니다. 데몬은 이 이벤트를 실패한 턴으로 읽습니다. 세션은 사람을 기다리고, 작업함은 오류의 글을 보여 줍니다. 에이전트가 시킨 일을 끝내지 못했으므로 세션을 끝났다고 하지 않습니다. `apps/desktop/test/fixtures/claude-stop-failure.json`에 Claude Code의 훅 문서가 적은 대로의 이벤트가 들어 있고, 문서를 읽은 날짜와 입력 선언을 함께 읽은 Claude Code의 버전도 그 파일에 적혀 있습니다.
-check: apps/desktop/test/agent-state.test.ts apps/desktop/test/agent-events.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/daemon-inbox.test.ts
+check: apps/desktop/test/agent-state.test.ts apps/desktop/test/agent-events.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/daemon-inbox.test.ts
 
 - **끝난 칸의 프로세스도, 시작에 실패한 칸도 데몬에 의사 터미널을 하나도 열어 두지 않습니다.** macOS는 기기 전체에 의사 터미널을 기본 511개까지 줍니다(`kern.tty.ptmx_max`). 데몬은 사람이 열고 닫는 모든 칸보다 오래 삽니다. node-pty 1.1.0은 macOS에서 칸을 시작할 때마다 여분의 의사 터미널을 하나 열고, 그것도 칸의 slave도 데몬에서 닫지 않아서, 데몬은 시작한 칸마다 디스크립터를 두 개씩 쥐고 있었습니다. 사용자의 프로세스 한도에 걸릴 때처럼 master를 연 뒤에 spawn이 실패하면, 어느 프로세스도 쥐지 않은 그 master도 열어 둔 채였습니다. 저장소는 그 버전을 패치합니다(`patches/`). node-pty의 이후 소스가 닫는 방식과 같습니다.
 check: apps/desktop/test/pty.test.ts
@@ -121,7 +121,7 @@ check: apps/desktop/test/accounts.test.ts apps/desktop/test/daemon.test.ts apps/
 check: apps/desktop/test/accounts.test.ts
 
 **사람은 실행 중인 Claude Code 칸의 계정을 바꿀 수 있고, 칸은 새 계정으로 대화를 잇습니다.** 실행 중인 CLI는 설정 폴더를 바꾸지 못합니다. 그래서 데몬은 칸의 프로세스를 끝내고, 끝난 것을 확인한 뒤, 새 계정으로 같은 대화에서 CLI를 띄웁니다. Claude Code에서는 `claude --resume <세션 ID>`입니다. ID는 그 칸의 훅 이벤트가 마지막으로 실어 온 것이고, 데몬 안에만 둡니다. 진행 중이던 턴은 끊기고, 창은 바꾸기 전에 그렇게 알립니다. 두 계정의 폴더가 같은 대화를 갖지 않으면 대화를 찾지 못하므로 바꾸기를 거절하고, 시작할 때 환경이 정해지는 셸도 거절합니다. 그래서 창은 칸의 대화를 가진 다른 계정이 있을 때만 바꾸기를 내놓고, 그런 계정만 보여 줍니다. 역할 세션의 단계는 시작한 계정으로 끝나고, 다음 단계는 그때의 가장 가까운 설정을 따릅니다. 칸과 헤드리스 세션은 각각 어느 계정으로 도는지 밝히고, 작업함은 계정이 저장소가 주는 계정과 다른 줄에 그 계정의 이름을 적으며, 비용 장부의 항목마다 그 단계가 쓴 계정을 적습니다.
-check: apps/desktop/test/daemon-word.test.ts apps/desktop/test/view.test.ts
+check: apps/desktop/test/daemon.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/view.test.ts
 
 ### 사용량 읽기
 
@@ -146,7 +146,7 @@ Claude Code가 이 값을 직접 넘겨주는 길은 둘입니다. 둘 다 Claud
 이 길은 나중에도 쓰지 않고, 세션이 돌지 않는 계정에도 다른 계정과 같이 쓰지 않습니다. Claude Code의 Legal and compliance 문서는 개발자가 Claude.ai 자격 증명이나 세션 토큰을 모으거나 저장하거나 중개해서는 안 된다고 적고(2026-11-23에 읽음), 토큰을 읽는 것은 모으는 일입니다. 세션이 돌지 않는 계정은 그 계정의 세션이 마지막으로 넘겨준 값을 받은 시각과 함께 보여 주고, 세션이 돈 적이 없는 계정은 숫자를 보여 주지 않습니다. Codex가 비슷한 값을 넘겨주는지는 확인하지 않았습니다.
 
 **사람은 세션이 돌지 않는 계정의 사용량을 단추를 눌러 새로 받고, 그 밖의 어떤 것도 새로 받기를 시작하지 않습니다.** 그러면 데몬이 그 계정으로 CLI의 짧은 헤드리스 세션 하나를 도구도 대화 기록도 없이 띄우고, CLI가 출력으로 넘겨주는 한도 값을 받아 둔 뒤 세션을 끝냅니다. 값은 Claude Code가 준 것이고 Owlery가 다른 세션을 띄우듯 띄운 세션에서 읽으므로, Owlery는 여전히 토큰을 읽지 않고 Anthropic의 주소를 직접 부르지 않습니다. 새로 받기는 그 계정의 한도를 조금 쓰므로 타이머도 대화 상자를 여는 일도 새로 받기를 시작하지 않으며, 단추는 누르기 전에 그렇게 알립니다. CLI가 값을 넘겨주지 않으면 계정은 그렇게 알리고 숫자를 보여 주지 않습니다. 한도가 가깝지 않은 턴이 `rate_limit_event`를 넘겨준 실행 기록이 케이스에 둘 있고, 하나는 2026-11-22의 Claude Code 2.1.330입니다. 그 줄은 어느 한도의 것인지 밝히고, 나열한 구간마다 쓴 비율과 초기화 시각과 상태를 담으며, 두 기록 모두 7일 구간만 나열했습니다. 기록의 값은 보관하기 전에 다른 값으로 바꿨습니다. 그래서 한 턴이 어느 구간을 나열하는지, 쓴 비율이 1을 기준으로 한 값인지, 초기화 시각의 단위가 무엇인지, 새로 받기에 얼마가 드는지는 실제 실행에서 읽지 않았고, Owlery는 공개된 타입대로 읽히는 값만 보여 줍니다.
-check: apps/desktop/test/accounts.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/claude-adapter.test.ts
+check: apps/desktop/test/accounts.test.ts apps/desktop/test/claude-adapter.test.ts
 
 ### 세션마다 싣는 것
 
@@ -256,7 +256,7 @@ check: apps/desktop/test/worktree-setup.test.ts apps/desktop/test/daemon-work-it
 check: apps/desktop/test/ledger.test.ts apps/desktop/test/daemon.test.ts
 
 **검수 시트는 열 때마다 커밋된 기록과 장부로 짜고, 시트의 어떤 것도 저장하지 않습니다.** 장부의 항목은 자신이 체인의 어느 단계인지를 단계의 종류와 회차로 적습니다. 그래서 단계의 비용은 항목의 순서나 시각이 아니라 그 회차로 회차의 지적 옆에 놓이고, 질문에 대한 결정과 수렴 판단은 종류로 구별됩니다. 체인이 띄우지 않은 세션은 단계를 적지 않고, 어느 회차의 비용에도 들어가지 않습니다. 데몬은 회차 기록, `inspection.md`, 전체 검사 기록, 거절된 호출을 브랜치의 head 커밋에 담긴 대로 읽고, 커밋되지 않은 워크트리의 파일은 아무것도 말하지 않습니다. 함수 하나가 그렇게 읽은 것과 장부의 항목으로 시트를 짜고, 창과 PR 본문이 같은 함수를 쓰므로 둘은 같은 합계를 보입니다. 창은 시트가 앞에 올 때 두 가지를 묻고 시트가 물러나면 버리며, 데몬이 보내는 목록의 어떤 작업도 그것을 싣지 않습니다. 비용은 저장소의 어떤 기록에도 적지 않습니다.
-check: apps/desktop/test/inspection-sheet.test.ts apps/desktop/test/inspection-sheet-records.test.ts apps/desktop/test/ledger.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/daemon-inbox.test.ts
+check: apps/desktop/test/inspection-sheet.test.ts apps/desktop/test/inspection-sheet-records.test.ts apps/desktop/test/ledger.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/daemon.test.ts apps/desktop/test/daemon-inbox.test.ts
 
 **계정, 그리고 저장소와 작업마다 정한 계정은 데몬이 갖고, 사람의 저장소에는 아무것도 적지 않습니다.** 데몬의 실행 폴더에 있는 `accounts.json`이 계정마다의 이름, 설정 폴더, Owlery가 그 폴더를 만들었는지, 어느 계정이 기본인지, CLI가 로그인마다 마지막으로 알린 것, 그리고 System default를 포함해 계정마다 그 세션이 마지막으로 넘겨준 사용 한도 값을 갖습니다. 이 파일은 Owlery가 만든 폴더 가운데 첫 로그인이 아직 끝나지 않은 폴더의 id도 갖습니다. 데몬은 시작할 때 그런 폴더마다 CLI에 묻고, 로그인 칸이 끝났을 때와 같이 그 폴더를 계정으로 두거나 지웁니다. 저장소와 작업의 설정은 `repositories.json`에 그 저장소, 그 작업과 함께 있고, 세션의 설정은 세션이 사는 동안만 있습니다. 데몬이 갖고 있지 않은 계정을 가리키는 설정은 데몬이 시작할 때 지웁니다. Owlery가 만드는 폴더는 실행 폴더의 `accounts/`에 있고 그 사람만 읽을 수 있습니다. CLI는 그 폴더에 자기 상태를 두고, macOS에서는 로그인을 그 폴더에 맞춘 키체인 항목에 두므로, Owlery가 쓰는 어느 파일에도 토큰이 없습니다. Owlery가 만든 계정을 지울 때는 CLI의 명령으로 로그아웃한 다음 폴더를 지우고, 사람이 넘긴 폴더는 지우지 않습니다.
 check: apps/desktop/test/accounts.test.ts apps/desktop/test/repositories.test.ts
@@ -290,7 +290,7 @@ check: apps/desktop/test/decision-record.test.ts apps/desktop/test/settle.test.t
 check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-command.test.ts apps/desktop/test/round-record.test.ts apps/desktop/test/record-writer.test.ts apps/desktop/test/pr-check.test.ts
 
 **검수 기록은 `inspection.md`의 가장 새 판정 블록이고, 누가 만들었고 누가 검수했고 무엇이 검수를 냈는지를 밝힙니다.** 블록에는 검수한 커밋과 그 기준, 판정, 작업을 만든 세션 하나하나, 검수한 세션, 검수한 모델, 규칙의 버전, 워크플로, 검수자 모듈이 있습니다. 검수한 커밋은 `trail/gate.md`의 가장 새 실행이 가리키는 커밋이고, 그 커밋에 있는 회차 기록이 그 검수의 회차입니다. 누가 만들었고 누가 검수했고 무엇이 검수를 냈는지를 적는 줄은 Owlery가 쓰고, 판정은 검수자가 씁니다. 사람이 직접 몬 세션이 만든 부분은 작업의 `routing.md`가 부르는 대로 `the session`이라고 적고, 데몬이 그 세션의 id를 보관하게 되면 id로 적습니다. 수정 단계의 세션은 id로 적고, 그 id는 그 단계를 기록하는 커밋의 `IADD-Built-By` 트레일러에 있습니다. IADD로 이름을 바꾸기 전에 쓴 커밋에서는 `Seal-Built-By`에 있고, Owlery는 그것도 읽습니다. 칸에서 검수한 세션은 검수자의 서브에이전트이고, 세션의 서브에이전트 도구가 돌려준 id로 적습니다. 모델은 세션이 말한 모델이고, 규칙의 버전은 빌드가 체인 명령에 써 넣은 앱의 버전입니다. 검수한 세션이 만든 세션 가운데 하나이거나, 칸에서 검수한 세션이 `the session`이면 Owlery는 판정을 쓰지 않습니다. PR의 검사는 검수한 세션이 만든 세션 가운데 하나인 블록을 거절합니다. 검수한 커밋 뒤에는 마감 기록인 `trail/gate.md`, `inspection.md`, `trail/refusals.md`만 올 수 있습니다.
-check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-command.test.ts apps/desktop/test/inspection-records.test.ts apps/desktop/test/record-blocks.test.ts apps/desktop/test/pr-check.test.ts
+check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-command.test.ts apps/desktop/test/inspection-records.test.ts apps/desktop/test/record-blocks.test.ts apps/desktop/test/pr-check.test.ts
 
 **검사는 잡이 쓰는 check run으로 판정을 PR의 head 커밋에 올리고, PR의 본문은 기록에 있는 그대로 검수를 보입니다.** 잡은 `chain_check.py`를 `--post`와 함께 돌리고, 워크플로는 잡에 검사를 쓸 권한을 줍니다. 검사의 이름, 결과마다의 뜻, 관리자가 검사를 필수로 정하는 방법, 포크에서 온 PR이 받는 것은 `README.ko.md`의 「GitHub의 검수 검사」에 있고, Owlery는 GitHub에 있는 저장소의 설정을 바꾸지 않습니다. 올린 검사는 잡과 달리 중립으로 끝날 수 있고, 결과는 검사의 함수 하나가 정합니다. 본문의 검수 구역은 두 표시 줄 사이에 있고, head 커밋에 있는 `inspection.md`의 가장 새 판정 블록을 데몬이 그대로 옮겨 쓴 것입니다. 검사는 그 블록과 다른 구역을 거절하고, 본문의 다른 줄은 읽지 않습니다. 데몬은 검수 구역 아래에 검수 시트를 따로 둔 두 표시 줄 사이에 씁니다. 회차마다의 지적, 단계별 비용, 그 합계가 앱의 시트가 보이는 대로 들어갑니다. 검수가 합격해 이 단계가 열린 PR에 다시 올 때마다 데몬은 두 구역을 모두 다시 쓰므로, 어느 쪽도 기록보다 뒤처지지 않습니다. 칸에서는 체인 명령의 `body`가 같은 두 구역을 실행 폴더의 파일에 쓰고, 세션이 그 파일로 PR을 엽니다. 기록에 회차나 판정이 있는데 장부에 그 작업의 체인 단계가 하나도 없으면, 시트는 앱에서도 본문에서도 그 단계들이 데몬 밖에서, 곧 칸의 세션이나 다른 도구에서 돌았고 Owlery가 그 비용을 읽지 않았다고 말합니다. 본문의 나머지 줄은 사람이 고칠 수 있습니다.
 check: apps/desktop/test/pr-check.test.ts apps/desktop/test/records-place.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-command.test.ts apps/desktop/test/inspection-sheet.test.ts
