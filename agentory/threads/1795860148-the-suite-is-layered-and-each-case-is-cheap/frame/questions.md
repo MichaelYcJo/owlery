@@ -21,7 +21,7 @@ Whole run M2 and the owner's decisions of 2026-11-28 left these to the reframe, 
 - Whether each case that failed in M2 is a defect of the case, of the suite's parallelism or of the product: the same section, the row on the two cases. The stand-ins' first runs are the cause, the parallelism lengthened it past the cases' limits, and the product did what its limit says.
 - Which reading a file's budget means: `frame/design.md` *The targets*, and `frame/plan.md` *Alternatives considered*, the rows on the budget's reading and on a split.
 - What goes first on the suite's `PATH`: `frame/plan.md` *Alternatives considered*, the two rows on the real git.
-- Which of the daemon's git reads this work item cuts and which stay: `frame/design.md` *The daemon's reads of git* and *Out, and why*, and `frame/plan.md` *Alternatives considered*, the rows from the daemon's fewer processes to the read of refs from files.
+- Which of the daemon's git reads phase 8 would cut and which would stay: `frame/design.md` *The daemon's reads of git* and *Out, and why*, and `frame/plan.md` *Alternatives considered*, the rows from the daemon's fewer processes to the read of refs from files. Phase 8 left this work item for issue #377 (`frame/plan.md` *Judgments of the run*), and this item cuts none of the daemon's reads of git.
 - How many shards `check` runs and what sizes them: `frame/design.md` *The gate, the documents' leg and `check`*, and `frame/plan.md` *Alternatives considered*, the rows on the shards.
 - Which service of macOS checks a new executable, and whether a setting of the Mac turns it off: no row, since no answer changes what is built. The suite rests on no setting of a machine (`frame/plan.md` *Alternatives considered*, the row on turning the check off).
 
