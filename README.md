@@ -53,6 +53,7 @@ When a repository is connected, Owlery commits a workflow to it, `.github/workfl
 | Passed | "Cleared by the Owl Chain at" and the inspected commit, or "Cleared at" and the inspected commit for an inspection of no named workflow | A ready pull request whose head commit carries a cleared inspection, and a draft that would pass once ready |
 | Failed | "Inspection of the Owl Chain lapsed: a commit landed after" and the inspected commit, or "Inspection lapsed: a commit landed after" and the inspected commit for an inspection of no named workflow | A ready pull request whose head commit holds an inspection that a later commit lapsed, a merge of the base among them |
 | Failed | "Not cleared: no inspection at the head commit" | A ready pull request whose head commit holds no cleared inspection |
+| Failed | "Not cleared: the work item's route takes no inspection" | The same pull request, where each work item with no cleared inspection answers `Inspection` with `none` in its `routing.md` ([docs/iadd.md](docs/iadd.md#a-work-items-route)) |
 | Failed | "The records are refused" | A ready pull request whose records fail another part of the check |
 | Neutral | "Draft: judged when it is ready" | A draft that would be refused once ready |
 | Passed | "Not judged: no work item is declared" | A pull request that declares no work item |
@@ -62,7 +63,7 @@ When a repository is connected, Owlery commits a workflow to it, `.github/workfl
 
 **A repository connected by an earlier Owlery moves to IADD's forms in one commit.** Owlery reads no record of the earlier form and runs no chain on it, and the repository's row says that its records are in the earlier form. The dialog "Records and check" shows the commit that moves the records to `agentory/` in IADD's forms and replaces the earlier workflow with `owlery-inspection.yml`, and writes nothing until the person confirms. An inspection cleared before the move lapses at the move's commit. A rule that required the check the earlier workflow posted has to require `inspection` in its place, since no workflow posts that check after the move. [docs/architecture.md](docs/architecture.md#records-are-committed-to-the-repository) names the earlier forms. A work item's branch that held records before the move moves its own with the chain command's `migrate`.
 
-**The verdict is a check, and never an approving review.** Owlery writes no review and merges nothing. The person merges.
+**The verdict is a check, and never an approving review.** Owlery writes no review, and it merges a pull request only where the person chose the merge destination for its work item, only into a release branch, which is never the repository's default branch, and only while the inspection is cleared at the pull request's head and every check GitHub lists on that head has passed ([docs/iadd.md](docs/iadd.md#a-work-items-route)).
 
 ## Documents
 
