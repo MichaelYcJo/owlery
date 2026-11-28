@@ -115,5 +115,4 @@ At the reframe the spawn again named no other work item, and `gh pr list --state
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
 | 2026-11-28 | The frame is redrawn after phase 4: the daemon's own git work joins this work item as a phase, check runs the three layers in shards, and what whole run M2 found is designed for | The owner's words of 2026-11-28, "0.2.2에 같이 넣어", and the owner's question on sharding. M2 at 17597529 failed two cases and read files past their budget | docs/running/the-run.md *The run*, on a design change |
