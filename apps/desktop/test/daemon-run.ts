@@ -1,0 +1,336 @@
+// What the daemon's cases share: a daemon on the fake adapter and a client of
+// it, the cleanups each case pushes and the `afterEach` that runs them, the
+// stand-ins for git, and the work items a case starts from. A file of the
+// daemon's cases imports this module, so its `afterEach` stands in that file.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach } from "vitest";
+import WebSocket from "ws";
+import type { RoleStart } from "../src/daemon/adapters/adapter";
+import { fakeAdapter } from "../src/daemon/adapters/fake";
+import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
+import { PANE_KINDS } from "../src/daemon/pane-kinds";
+import { type DecisionRecord, RECORD_FILE, readDecisionRecord } from "../src/daemon/decision-record";
+import { MARKER } from "../src/daemon/records-place";
+import { createWorktree } from "../src/daemon/worktrees";
+import { type ServerMessage, type WorkItem } from "../src/shared/protocol";
+import { branchedWorktree, branchOf, commitFile, git, temporaryClone, temporaryRepository, writeStore } from "./repositories";
+
+export const TOKEN = "t".repeat(64);
+/** A session whose agent has sent no event and whose silent start is not over, whose session just started, or whose kind reports no state. */
+export const NO_STATE = { state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null };
+/** A pane whose tab no person named or coloured (`setPane`). */
+export const NO_MARKS = { name: null, colour: null };
+/** What a work item just made holds since its base. */
+export const NOTHING_NEW = { aheadOfBase: 0, behindBase: 0, newCommits: 0, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] } };
+export const SESSION_FIELDS = ["accountId", "alive", "colour", "id", "kind", "name", "signsIn", "state", "stateQuestions", "stateSince", "stateText", "stateTool", "workItemId"];
+export const WORK_ITEM_FIELDS = ["accountId", "aheadOfBase", "archivedAt", "baseBranch", "baseCommit", "behindBase", "branch", "chain", "changes", "commits", "createdAt", "decisions", "groupId", "id", "inspection", "machineWait", "muted", "newCommits", "ownsBranch", "paneStage", "pinned", "pullRequest", "questions", "recorded", "repo", "repoId", "repoName", "setup", "title", "unread", "wordOwed", "worktree"];
+export const SETUP_FIELDS = ["command", "copied", "copiedCount", "endedAt", "exitCode", "failedCopies", "failure", "paneId", "startedAt", "state"];
+/** What a work item holds of the fields set after its creation, by a person, by its setup, by its chain or by its pull request stage, before any is set. */
+export const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null };
+/** What a work item holds of its record of decisions and questions where its worktree holds none. */
+export const NO_RECORD = { decisions: [], questions: [], unread: [] };
+/** What a work item holds of its records of the chain where its worktree holds none of them. */
+export const NOTHING_RECORDED = { framed: false, rounds: 0, gate: null, verdict: null };
+/** What a repository holds of the fields a person sets, before any is set. */
+/** What a repository holds of the records place where its checkout holds none. */
+export const NO_RECORDS = { root: null, check: null, broadGate: null, olderCheck: null, earlier: null };
+/** Which chain a repository's Claude Code panes run where its checkout holds no workflow of Owlery's and no person answered. */
+export const NO_CHAIN = { owl: false };
+export const PLAIN = { customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: NO_RECORDS, chain: NO_CHAIN, accountId: null };
+export const cleanups: (() => Promise<void> | void)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+export async function daemon(options: Partial<DaemonOptions> = {}): Promise<{ daemon: Daemon; url: string }> {
+  const d = new Daemon({
+    token: TOKEN,
+    paneKinds: PANE_KINDS,
+    roleAdapter: fakeAdapter(),
+    // The fake command of a pane: prints, waits, prints again, and stays alive.
+    commandFor: () => ({ command: "/bin/sh", args: ["-c", "echo first; sleep 0.3; echo second; sleep 30"], env: {} }),
+    ...options,
+  });
+  const port = await d.listen(0);
+  cleanups.push(() => d.close());
+  return { daemon: d, url: `ws://127.0.0.1:${port}` };
+}
+
+/** A client that keeps every message it receives. */
+/** `null` sends no hello at all. */
+export async function client(url: string, token: string | null = TOKEN) {
+  const socket = new WebSocket(url);
+  const messages: ServerMessage[] = [];
+  let closed: { code: number } | undefined;
+  socket.on("message", (raw) => messages.push(JSON.parse(String(raw)) as ServerMessage));
+  socket.on("close", (code) => {
+    closed = { code };
+  });
+  await new Promise<void>((resolve, reject) => {
+    socket.once("open", () => resolve());
+    socket.once("error", reject);
+  });
+  if (token !== null) socket.send(JSON.stringify({ type: "hello", token }));
+  cleanups.push(() => socket.close());
+  // The 5 seconds is a give-up, not a wait: the poll returns as soon as what it looks for is there. On 2026-11-27, in
+  // three runs of the account-change group beside eight `yes` loops on a 12-core Mac (load average up to 15), the
+  // longest of the group's polls took 278 ms.
+  const until = async <T>(find: () => T | undefined, ms = 5000): Promise<T> => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const found = find();
+      if (found !== undefined) return found;
+      if (Date.now() > end) throw new Error(`timed out; got ${JSON.stringify(messages)}`);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  };
+  return {
+    socket,
+    messages,
+    send: (message: object) => socket.send(JSON.stringify(message)),
+    closed: () => closed,
+    until,
+    message: <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true) =>
+      until(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>))),
+  };
+}
+
+/**
+ * Puts a `git` before the real one on the path the daemon runs git from: it
+ * notes its arguments, waits `seconds`, and runs the real one. `calls` counts
+ * the runs whose first argument is the command, and `noted` gives each run's
+ * arguments, joined by spaces. The cases' own git goes through it too, until
+ * `stop`.
+ */
+export function watchedGit(base: string, seconds = 0): { calls: (command: string) => number; noted: () => string[]; stop: () => void } {
+  const bin = join(base, "bin");
+  const noted = join(base, "git-calls.txt");
+  const path = process.env.PATH ?? "";
+  mkdirSync(bin);
+  writeFileSync(join(bin, "git"), `#!/bin/sh\necho "$*" >> '${noted}'\nsleep ${seconds}\nPATH='${path}' exec git "$@"\n`, { mode: 0o755 });
+  process.env.PATH = `${bin}:${path}`;
+  const stop = (): void => {
+    process.env.PATH = path;
+  };
+  cleanups.push(stop);
+  const lines = (): string[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "") : []);
+  return {
+    calls: (command) => lines().filter((line) => line.split(" ")[0] === command).length,
+    noted: lines,
+    stop,
+  };
+}
+
+/**
+ * Puts a `git` before the real one on the path the daemon runs git from: its
+ * `git worktree add`, which makes a work item's folder, waits until
+ * `release`, and every other command runs at once, the commands that
+ * read a folder's repository among them. `when` names another command
+ * to hold, as a test of the shell over git's arguments. `waiting` says
+ * whether a held command has arrived.
+ */
+export function heldGit(base: string, when = '[ "$1" = worktree ] && [ "$2" = add ]'): { release: () => void; waiting: () => boolean } {
+  const bin = join(base, "held-bin");
+  const released = join(base, "git-released");
+  const arrived = join(base, "git-arrived");
+  const path = process.env.PATH ?? "";
+  mkdirSync(bin);
+  // A held command also ends its wait once this script is gone, with the temporary folder of a case that failed before its release.
+  writeFileSync(join(bin, "git"), `#!/bin/sh\nif ${when}; then touch '${arrived}'; while [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done; fi\nPATH='${path}' exec git "$@"\n`, { mode: 0o755 });
+  process.env.PATH = `${bin}:${path}`;
+  const release = (): void => {
+    writeFileSync(released, "");
+    process.env.PATH = path;
+  };
+  cleanups.push(release);
+  return { release, waiting: () => existsSync(arrived) };
+}
+
+/**
+ * Stands the suite's process, and so a daemon of the case and the git it
+ * runs, in a temporary repository's folder `src` until the case ends. A
+ * relative folder a case sends then names that repository, and never the one
+ * the suite itself runs in.
+ */
+export function standingIn(repo: string): void {
+  const before = process.cwd();
+  mkdirSync(join(repo, "src", "src"), { recursive: true });
+  process.chdir(join(repo, "src"));
+  cleanups.push(() => process.chdir(before));
+}
+
+/** A temporary clone, removed after the case. */
+export function clone(branch?: string) {
+  const made = temporaryClone(branch);
+  cleanups.push(made.remove);
+  return made;
+}
+
+/** A run folder that lists one work item, made before the daemon that reads it, whose branch, the one Owlery makes at a first commit (`branchedWorktree`), holds one new commit. */
+export async function runFolderWithWorkItem(made: { repo: string; root: string; base: string }, title: string) {
+  const runDir = join(made.base, "run");
+  mkdirSync(runDir);
+  // An entry of `work-items.json` says nothing of whether Owlery made its branch, as no build that wrote one did.
+  const { ownsBranch: _owns, ...place } = await branchedWorktree({ folder: made.repo, title, root: made.root });
+  git(place.worktree, "commit", "--quiet", "--allow-empty", "-m", "one");
+  const workItem = { id: 1, title, createdAt: 1, ...place };
+  writeFileSync(join(runDir, "work-items.json"), JSON.stringify([workItem]));
+  return { runDir, workItem };
+}
+
+/**
+ * A daemon whose store lists one work item with no branch yet, number 1,
+ * named `title`, written before the daemon that reads it: the worktree a
+ * creation made with no branch picked, its `HEAD` detached at a commit of
+ * its own that no branch holds. The tag `lone` holds that commit, so no read
+ * takes it for a commit made in the worktree and makes the work item's
+ * branch: a case makes one with a commit of its own. `branches` gives the
+ * repository's local branches as git names them.
+ */
+export async function daemonWithoutBranch(options: Partial<DaemonOptions> = {}, title = "No branch yet") {
+  const made = temporaryRepository();
+  cleanups.push(made.remove);
+  const runDir = join(made.base, "run");
+  mkdirSync(runDir);
+  const { repo: _repo, ...place } = await createWorktree({ folder: made.repo, title, root: made.root });
+  const lone = commitFile(place.worktree, "lone.txt");
+  git(made.repo, "tag", "lone", lone);
+  writeStore(runDir, made.repo, [{ id: 1, title, createdAt: 1, ...place }]);
+  const { url } = await daemon({ runDir, worktreesRoot: made.root, ...options });
+  const c = await client(url);
+  await c.message("ready");
+  return { made, runDir, c, worktree: place.worktree, lone, branches: () => git(made.repo, "for-each-ref", "--format=%(refname:short)", "refs/heads") };
+}
+
+/**
+ * A daemon whose one work item has no branch yet and a worktree detached at
+ * its base, the branch `feature`, one commit past `main`, with no commit made
+ * in the worktree. Where `deleted`, the base branch is deleted before the
+ * daemon starts, as after a squash merge, so no ref holds the base commit.
+ */
+export async function daemonAtBase(deleted: boolean) {
+  const made = temporaryRepository();
+  cleanups.push(made.remove);
+  const runDir = join(made.base, "run");
+  mkdirSync(runDir);
+  git(made.repo, "branch", "--quiet", "feature");
+  const tip = commitFile(made.repo, "feature.txt");
+  git(made.repo, "branch", "--quiet", "--force", "feature", tip);
+  git(made.repo, "reset", "--quiet", "--hard", "HEAD~1");
+  const { repo: _repo, ...place } = await createWorktree({ folder: made.repo, title: "No branch yet", root: made.root, base: "feature" });
+  if (deleted) git(made.repo, "branch", "--quiet", "-D", "feature");
+  writeStore(runDir, made.repo, [{ id: 1, title: "No branch yet", createdAt: 1, ...place }]);
+  const { url } = await daemon({ runDir, worktreesRoot: made.root, commitPollMs: 20 });
+  const c = await client(url);
+  await c.message("ready");
+  return { made, c, worktree: place.worktree, branches: () => git(made.repo, "for-each-ref", "--format=%(refname:short)", "refs/heads") };
+}
+
+export type Client = Awaited<ReturnType<typeof client>>;
+
+/**
+ * Gives a work item a creation made, with no branch picked, its branch as a
+ * rename gives it: a `renameWorkItem` of its own name with `branch: true`,
+ * which makes `owlery/<slug of the name>` at its worktree's `HEAD`. A case
+ * whose work item needs a branch after its creation takes it this way. The
+ * work item comes back as the lists carry it once it has the branch.
+ */
+export async function branchedByRename(c: Client, workItem: WorkItem, requestId: number): Promise<WorkItem> {
+  c.send({ type: "renameWorkItem", requestId, id: workItem.id, title: workItem.title, branch: true });
+  await c.message("done", (m) => m.requestId === requestId);
+  const inbox = await c.message("inbox", (m) => m.workItems.some((w) => w.id === workItem.id && w.branch !== null));
+  return inbox.workItems.find((w) => w.id === workItem.id)!;
+}
+
+/** A daemon whose run folder lists one work item, number 1, in which a pane starts. */
+export async function daemonWithWorkItem(options: Partial<DaemonOptions> = {}) {
+  const made = temporaryRepository();
+  cleanups.push(made.remove);
+  const { runDir, workItem } = await runFolderWithWorkItem(made, "Pane work");
+  return { ...(await daemon({ runDir, worktreesRoot: made.root, ...options })), workItem };
+}
+
+/** Every file under a folder with its bytes, and the repository's refs and worktrees as git prints them. */
+export function onDisk(repo: string, ...folders: string[]): unknown[] {
+  const files = (folder: string) =>
+    (readdirSync(folder, { recursive: true, withFileTypes: true }) as { name: string; parentPath: string; isFile(): boolean }[])
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name))
+      .sort()
+      .map((file) => [file, readFileSync(file, "base64")]);
+  return [git(repo, "for-each-ref"), git(repo, "worktree", "list", "--porcelain"), ...[repo, ...folders].map(files)];
+}
+/** What a request that ends sessions names where the person was told of none. */
+export const NONE_RUNNING = { panes: [], headless: [] };
+/** The role a case starts a headless session as, through `Daemon#startRoleSession`, where the role is not what it tests. */
+export const PROOFER = { role: "proofer", stage: "round" } as const;
+/** What the fake adapter answers a proofer's prompt with. */
+export const proofersAnswer = (prompt: string): string => `As the proofer at the stage round, you asked: "${prompt}"`;
+/** The prompt the adapter is given for a session whose commands write in the scratch folder `folder`: the session's prompt, then a paragraph that names the folder (scenario 7 of #127). */
+export const withScratch = (prompt: string, folder: string): string =>
+  `${prompt.replace(/\n+$/u, "")}\n\nYour scratch folder is \`${folder}\`, made new for this session. Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`;
+/** The prompt a session was started with, read from what its adapter was given: the paragraph `withScratch` adds taken off, for a case's adapter that picks what it does by the prompt. */
+export const startedWith = (given: RoleStart): string => (given.scratch === undefined ? given.prompt : given.prompt.replace(withScratch("", given.scratch), ""));
+
+// A pane that prints nothing, so a client's messages are the daemon's answers and its lists alone.
+export const silent = () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} });
+
+/** A daemon on a run folder of a temporary repository, a client of it, and a work item the client created under each title, each with the shell pane its creation opened and given its branch by a rename (`branchedByRename`). */
+export async function withWorkItems(titles: readonly string[], options: Partial<DaemonOptions> = {}) {
+  const made = temporaryRepository();
+  cleanups.push(made.remove);
+  const runDir = join(made.base, "run");
+  mkdirSync(runDir, { recursive: true });
+  const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent, ...options });
+  const c = await client(url);
+  await c.message("ready");
+  const created = [];
+  for (const [index, title] of titles.entries()) {
+    c.send({ type: "createWorkItem", requestId: 100 + index, repo: made.repo, title, kind: "shell", cols: 80, rows: 24 });
+    const answer = await c.message("workItemCreated", (m) => m.requestId === 100 + index);
+    created.push({ workItem: await branchedByRename(c, answer.workItem, 200 + index), session: answer.session });
+  }
+  c.messages.length = 0;
+  return { d, url, c, made, runDir, workItems: created.map((m) => m.workItem), sessions: created.map((m) => m.session) };
+}
+
+/** Sends a start the daemon refuses, and waits for the refusal: every message the daemon sent for what was asked before has then arrived. */
+let refused = 900;
+export async function settled(c: Awaited<ReturnType<typeof client>>): Promise<void> {
+  const requestId = refused++;
+  c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId, workItemId: 999 });
+  await c.message("error", (m) => m.requestId === requestId);
+}
+
+/** Makes a work item's directory in its worktree, uncommitted: the records root with its marker, and a `routing.md` under `threads/<name>` that names the work item's branch. Gives the directory. */
+export function withDirectory(workItem: { worktree: string; branch: string | null }, name = "1-item"): string {
+  const directory = join(workItem.worktree, "agentory", "threads", name);
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(workItem.worktree, "agentory", "README.md"), `${MARKER}\n`);
+  writeFileSync(join(directory, "routing.md"), `| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | ${branchOf(workItem)} |\n`);
+  return directory;
+}
+
+/** The record of a work item's directory as the reader reads its file, or null where no file stands. */
+export function recordIn(directory: string): DecisionRecord | null {
+  const file = join(directory, RECORD_FILE);
+  return existsSync(file) ? readDecisionRecord(readFileSync(file, "utf8")) : null;
+}
+
+/** The file of a work item's record as bytes, or null where none stands. */
+export const bytesIn = (directory: string): string | null => (existsSync(join(directory, RECORD_FILE)) ? readFileSync(join(directory, RECORD_FILE), "base64") : null);
+
+/** What the daemon writes to its log from here until the case ends, a line for each call. */
+export function logged(): string[] {
+  const said: string[] = [];
+  const error = console.error;
+  console.error = (...parts: unknown[]) => void said.push(parts.join(" "));
+  cleanups.push(() => {
+    console.error = error;
+  });
+  return said;
+}
+
+export type Lists = { workItems: WorkItem[]; archived: WorkItem[] };
+export const itemOf = (lists: Lists, id: number): WorkItem | undefined => [...lists.workItems, ...lists.archived].find((w) => w.id === id);
