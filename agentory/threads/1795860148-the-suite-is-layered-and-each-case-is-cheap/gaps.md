@@ -13,6 +13,9 @@
 | Phase 2: the typecheck of the whole app. The phase typechecked the files it changed with a configuration that names them | the orchestrator, at the broad gate |
 | Phase 3: each of the four daemon files at or under 60 s in a whole run. Alone at `0b4dfee3` they took 44.2, 47.6, 52.9 and 56.8 s, and `daemon-word.test.ts` is 3.2 s under the budget | the orchestrator, by whole run M2 |
 | Phase 3: the typecheck of the whole app. The phase typechecked the five files it changed with a configuration that names them | the orchestrator, at the broad gate |
+| Phase 4: `pr-check.test.ts` and `chain-command.test.ts` at or under the budget in a whole run. Alone at `67599736` they took 36.1 to 36.9 s and 26.1 to 26.6 s | the orchestrator, by whole run M2 |
+| Phase 4: the typecheck of the whole app. The phase typechecked the four TypeScript files it changed with a configuration that names them | the orchestrator, at the broad gate |
+| Phase 4: the kept answers of `chain_check.py#git` under the runner's Python 3.12 and its git. The parity probe and the cases ran here under Xcode's Python 3.9, which the suite's `PATH` gives first (`trail/phases/phase-4.md` *Where the time of the two files went*) | the pull request's first `check` run, which runs `pr-check.test.ts` under the Python 3.12 that `check.yml` sets up, read by the orchestrator |
 | Phase 3: why the nine files' run at `0b4dfee3` left the folder of `daemon-work-items.test.ts` *work items* "lists after a restart the work items made before it, …" half removed, though the case passed. No run alone left one (`trail/phases/phase-3.md` *The peak of open ptys*) | the orchestrator, at whole run M2, by `ls -ldT "$TMPDIR"owlery-*` after it |
 
 ## Not done
