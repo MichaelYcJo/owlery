@@ -31,6 +31,9 @@ function built() {
   const run = join(made.base, "run");
   mkdirSync(run);
   writeFileSync(join(run, "work-items.json"), JSON.stringify([{ id: 1, repo: made.repo, worktree }]));
+  // A folder the user alone reads, as the daemon makes the one of a broad gate's output.
+  mkdirSync(join(run, "own"), { mode: 0o700 });
+  writeFileSync(join(run, "own", "kept.txt"), "kept\n", { mode: 0o600 });
   writeFileSync(join(made.base, "names-the-world"), `#!/bin/sh\necho '${made.base}'\n`, { mode: 0o755 });
   symlinkSync(worktree, join(made.base, "linked"));
   return { base: made.base, repo: made.repo, worktree, remote, run, ids: [1] };
@@ -85,6 +88,7 @@ describe("a world", () => {
     expect(JSON.parse(readFileSync(join(copy.run, "work-items.json"), "utf8"))).toEqual([{ id: 1, repo: copy.repo, worktree: copy.worktree }]);
     expect([readFileSync(join(copy.base, "names-the-world"), "utf8"), statSync(join(copy.base, "names-the-world")).mode & 0o777]).toEqual([`#!/bin/sh\necho '${copy.base}'\n`, 0o755]);
     expect(readlinkSync(join(copy.base, "linked"))).toBe(copy.worktree);
+    expect([statSync(join(copy.run, "own")).mode & 0o777, statSync(join(copy.run, "own", "kept.txt")).mode & 0o777]).toEqual([0o700, 0o600]);
   });
 
   it("gives each case a copy that shares nothing: a commit and a push in one copy leave the build and another copy as they were", async () => {
