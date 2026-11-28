@@ -1587,7 +1587,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await pasteInto("owl text", true);
     expect((await received.next(Buffer.byteLength(pasted("owl text")))).toString("utf8")).toBe(pasted("owl text"));
     expect(await app.evaluateMain<number>("globalThis.__pasted")).toBe(1);
-    // A paste of nothing hands nothing, not an empty paste either. An empty paste is the terminal's own, so it would come before the key after it. A paste of nothing the main process were asked about counts in `__pasted`.
+    // A paste of nothing hands nothing, not an empty paste either. An empty paste is the terminal's own, so it would come before the key after it. Where the window asked the main process for an image's path, `__pasted` counts the request.
     await pasteInto(null, false);
     expect(await handedBeforeKey()).toBe("");
     expect(await app.evaluateMain<number>("globalThis.__pasted")).toBe(1);
