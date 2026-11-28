@@ -191,7 +191,7 @@ describe("the runner of heavy commands", { timeout: 60_000 }, () => {
   });
 
   it("runs a named command at once where no daemon answers, and says so in one sentence (scenario D)", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups);
     naming(on.repo, { test: `sh -c 'printf "%s|" "$@" > "$OUT/test.args"; exit 5' test` });
     const run = runner(on.repo, on.runDir, on.folder, ["test", "--", "one"]);
     expect(await run.end).toEqual({ code: 5, out: "", err: "" });
@@ -200,7 +200,7 @@ describe("the runner of heavy commands", { timeout: 60_000 }, () => {
   });
 
   it("runs the command without the variable its launcher sets for Electron's Node, as a pane gives the session's environment", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups);
     naming(on.repo, { test: 'printf "%s" "${ELECTRON_RUN_AS_NODE-unset}" > "$OUT/test.env"' });
     const run = runner(on.repo, on.runDir, on.folder, ["test"], { ELECTRON_RUN_AS_NODE: "1" });
     expect((await run.end).code).toBe(0);
@@ -226,7 +226,7 @@ describe("the runner of heavy commands", { timeout: 60_000 }, () => {
   });
 
   it("refuses with exit code 64 and runs nothing: a name the repository does not hold, with the names it holds, a repository whose key names none, a run with no name, and words not after `--`", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups);
     naming(on.repo, { test: 'touch "$OUT/ran"', install: 'touch "$OUT/ran"' });
     const refused = async (args: string[]): Promise<string> => {
       const run = runner(on.repo, on.runDir, on.folder, args);
@@ -275,7 +275,7 @@ describe("the stage lines of the turn socket", { timeout: 60_000 }, () => {
     });
 
   it("hands the handler a `stage` and a `stage-ended` line and closes the connection with no answer, and hands it nothing for a line with a field missing or of another kind, whose connection it closes as it closes one whose line is no ask (issue #223)", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups);
     const socketPath = join(on.runDir, TURN_SOCKET);
     const told: StageLine[] = [];
     const server = await TurnServer.listen(socketPath, turnGiver(new MachineTurns({ limit: 1 }), { cores: null, load: () => null }), (line) => told.push(line));
@@ -297,7 +297,7 @@ describe("the stage lines of the turn socket", { timeout: 60_000 }, () => {
   });
 
   it("settles a stage line's tell at its wait where the daemon accepts the connection and never reads, so a chain command ends within its bound (issue #223)", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups);
     const socketPath = join(on.runDir, TURN_SOCKET);
     const held: Socket[] = [];
     const deaf = createServer({ pauseOnConnect: true }, (socket) => held.push(socket));

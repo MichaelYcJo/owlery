@@ -18,10 +18,13 @@ import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { BACK_OPEN, SECTION_OPEN } from "../src/daemon/github";
 import { workItemInspection } from "../src/daemon/inspection-state";
 import { type Cleanups, VERSION, clean, closeFinding, commitAll, commitFix, commitsAfterMain, givenFix, givenRound, givenInspection, head, proofs, roundRecord, runSection, status, until, write } from "./chain-run";
-import { BRANCH, BUNDLE, type Owed, bundleCopy, commandOn, inspectThrough } from "./chain-command-run";
+import { BRANCH, BUNDLE, type Owed, bundleCopy, commandOn, commandWorld, inspectThrough } from "./chain-command-run";
+import { world } from "./worlds";
 import { git } from "./repositories";
 
 const cleanups: Cleanups = [];
+/** The repository on `BRANCH` every case starts from, built once, whose broad gate is `true`. A case that names a gate of its own builds its repository. */
+const greetWork = world(() => commandWorld());
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
@@ -51,7 +54,7 @@ const closesFixed = (repo: string, round: number): void => {
 };
 
 /** Runs the chain through the command to the record of round `last`, each round raising one finding and each fix pass before it, which `owed` hands with no word, closing that finding and recorded by the session. `start` takes `options`. */
-async function findingTo(on: ReturnType<typeof commandOn>, last: number, options: string[] = []): Promise<void> {
+async function findingTo(on: Awaited<ReturnType<typeof commandOn>>, last: number, options: string[] = []): Promise<void> {
   await on.said(["start", ...options]);
   for (let round = 1; ; round += 1) {
     const owed = await on.said(["owed"]);
@@ -64,7 +67,7 @@ async function findingTo(on: ReturnType<typeof commandOn>, last: number, options
 }
 
 /** A daemon's turn socket in the run folder of the command's repository, which gives each ask its turn and keeps each stage line the command tells it, in the order it read them; `count` waits until it has read that many. */
-async function stagesTold(on: ReturnType<typeof commandOn>): Promise<{ told: StageLine[]; count: (lines: number) => Promise<StageLine[]> }> {
+async function stagesTold(on: Awaited<ReturnType<typeof commandOn>>): Promise<{ told: StageLine[]; count: (lines: number) => Promise<StageLine[]> }> {
   const told: StageLine[] = [];
   const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(new MachineTurns({ limit: 1 }), { cores: null, load: () => null }), (line) => told.push(line));
   cleanups.push(() => server.close());
@@ -73,7 +76,7 @@ async function stagesTold(on: ReturnType<typeof commandOn>): Promise<{ told: Sta
 
 describe("the chain command", { timeout: 60_000 }, () => {
   it("runs a chain to an inspection in the order `owed` names: it declares the routing, hands each role its prompt and rules, commits the round's record, the gate's run and the verdict, and the daemon's reader then reads the head as cleared", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     expect(await on.said(["owed"])).toEqual({ step: "start" });
     expect(await on.said(["start"])).toMatchObject({ step: "start", directory: DIRECTORY, declared: true });
     expect(read(join(on.repo, DIRECTORY, "routing.md"))).toContain("| Implementation | the session |");
@@ -116,7 +119,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const workflow = JSON.parse(read(file)) as { stages: Record<string, Record<string, unknown>> };
     workflow.stages.round = { ...workflow.stages.round, model: "sonnet", documents: ["docs/forms/the-round-record.md"] };
     writeFileSync(file, JSON.stringify(workflow));
-    const on = commandOn(cleanups, { bundleDir: bundle });
+    const on = await commandOn(cleanups, { world: greetWork, bundleDir: bundle });
     await on.said(["start"]);
     const round = await on.said(["owed"]);
     expect(round).toMatchObject({ step: "round", round: 1, agent: "owlery:proofer", model: "sonnet" });
@@ -130,7 +133,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("names in a stage's prompt the worktree it is run in, by the top git gives, whatever folder the pane stands in: run below the top of a linked worktree while `PWD` and `OLDPWD` name the repository's other worktree, the round's prompt opens with the linked worktree's top and names no path of the other", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     // The pane stands in the repository's first worktree, and its session made a linked one for the branch.
     git(on.repo, "checkout", "--quiet", "main");
     const linked = join(on.folder, "linked");
@@ -147,7 +150,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("writes the pull request body's inspection section and the back's section into the run folder, the back saying that the stages ran outside the daemon, and refuses a branch with no verdict", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start"]);
     const none = await on.run(["body"]);
     expect(none).toMatchObject({ code: 1, out: "" });
@@ -164,7 +167,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("records a fix pass's close blocks with the pass's session in the `IADD-Built-By` trailer, owes the verifying round, and names that session among the builders of the verdict, which a judging id that is a builder's or `the session` is refused for", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start"]);
     const first = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", proofs(givenRound(read(first.prompt))))]);
@@ -197,7 +200,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("stops at the ceiling of rounds where a round leaves a finding open, in a run that answers `Automation` `yes` too: `owed` prints the step `ceiling`, writes no prompt and commits nothing, the person's word for that round hands its one fix pass, which `fix-pass` records on the same word, and a word for another round passes no stop (issue #246)", async () => {
-    const on = commandOn(cleanups, { roundsCeiling: 2 });
+    const on = await commandOn(cleanups, { world: greetWork, roundsCeiling: 2 });
     // Below the ceiling, `owed` hands round 1's fix pass with no word, and `fix-pass` records it.
     await findingTo(on, 2, ["--automation", "yes"]);
     const before = head(on.repo);
@@ -224,7 +227,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("refuses a fix pass the ceiling stops, with its sentence and with nothing committed, leaves the pass's commits and close blocks in the worktree, and records them with the person's word for that round (issue #246)", async () => {
-    const on = commandOn(cleanups, { roundsCeiling: 2 });
+    const on = await commandOn(cleanups, { world: greetWork, roundsCeiling: 2 });
     await findingTo(on, 2);
     closesFixed(on.repo, 2);
     const before = head(on.repo);
@@ -240,13 +243,13 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("stops at the daemon's ceiling of rounds where the command's context names none, as the built command runs, and hands each fix pass below it (issue #246)", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     await findingTo(on, ROUNDS_CEILING);
     expect(await on.said(["owed"])).toEqual({ step: "ceiling", round: ROUNDS_CEILING, ceiling: ROUNDS_CEILING, open: [1] });
   });
 
   it("refuses what the daemon's chain refuses, each with its sentence and with nothing committed: a record the reader refuses, a subcommand for a step the records do not owe, a head that moved after the prompt was handed, and a change outside the work item's directory", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start"]);
     const round = await on.said(["owed"]);
     const given = givenRound(read(round.prompt));
@@ -277,7 +280,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("refuses a broad gate that fails, with the gate's sentence and what the command printed, and commits no run", async () => {
-    const on = commandOn(cleanups, { gate: "echo the suite is red; exit 3" });
+    const on = await commandOn(cleanups, { gate: "echo the suite is red; exit 3" });
     await on.said(["start"]);
     const round = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
@@ -289,17 +292,17 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("asks the daemon for a turn on the machine before it runs the broad gate: it says it waits while another heavy command holds the turn and starts the command once that ends, and where no daemon answers it runs the gate at once and says so", async () => {
-    const owesGate = async (on: ReturnType<typeof commandOn>): Promise<void> => {
+    const owesGate = async (on: Awaited<ReturnType<typeof commandOn>>): Promise<void> => {
       await on.said(["start"]);
       const round = await on.said(["owed"]);
       await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
     };
-    const alone = commandOn(cleanups, { gate: 'touch "$HOME/gate.ran"' });
+    const alone = await commandOn(cleanups, { gate: 'touch "$HOME/gate.ran"' });
     await owesGate(alone);
     expect(await alone.said(["gate"])).toMatchObject({ recorded: "gate", round: 1 });
     expect(alone.told).toEqual([noDaemonSays(BROAD_GATE_NAME)]);
 
-    const on = commandOn(cleanups, { gate: 'touch "$HOME/gate.ran"' });
+    const on = await commandOn(cleanups, { gate: 'touch "$HOME/gate.ran"' });
     await owesGate(on);
     const turns = new MachineTurns({ limit: 1 });
     const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(turns, { cores: null, load: () => null }));
@@ -321,7 +324,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("tells the daemon on the turn socket the stage `owed` hands, with the pane's id, its kind and its round, and that the stage ended once `round`, `fix-pass` or `inspect` recorded the role's answer or `owed` handed no stage; a refused call tells nothing (issue #223)", async () => {
-    const on = commandOn(cleanups, { env: { OWLERY_PANE_ID: "7" } });
+    const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_PANE_ID: "7" } });
     const { told, count } = await stagesTold(on);
     const stage = (kind: string, round: number): StageLine => ({ is: "stage", folder: on.repo, pane: 7, kind, round }) as StageLine;
     const ended: StageLine = { is: "stage-ended", folder: on.repo };
@@ -357,7 +360,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("tells no stage where `OWLERY_PANE_ID` holds no whole number, and still tells that the stage ended, and an `owed` the ceiling of rounds stops tells that it ended (issue #223)", async () => {
-    const on = commandOn(cleanups, { roundsCeiling: 1 });
+    const on = await commandOn(cleanups, { world: greetWork, roundsCeiling: 1 });
     const { told, count } = await stagesTold(on);
     await on.said(["start"]);
     for (const pane of [undefined, "", "seven", "-1", "1.5", "7 "]) expect(await on.said(["owed"], { OWLERY_PANE_ID: pane })).toMatchObject({ step: "round", round: 1 });
@@ -371,7 +374,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("prints what it prints with no daemon where the turn socket closes each connection at once, as a daemon of an earlier build closes a line that is no ask, and where the socket's path holds a file that is no socket (issue #223)", async () => {
-    const on = commandOn(cleanups, { env: { OWLERY_PANE_ID: "7" } });
+    const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_PANE_ID: "7" } });
     await on.said(["start"]);
     const alone = await on.run(["owed"]);
     expect(alone).toMatchObject({ code: 0, err: "" });
@@ -386,7 +389,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
 
   it("runs a broad gate that failed while the machine was over its load once more, alone, and commits the pass with the earlier run's sentence, refuses one that failed twice with a sentence that names both runs, and runs one that failed with the machine calm once (scenarios F, G and H)", async () => {
     const load = { now: 9 };
-    const answering = async (on: ReturnType<typeof commandOn>, waitMs: number): Promise<MachineTurns> => {
+    const answering = async (on: Awaited<ReturnType<typeof commandOn>>, waitMs: number): Promise<MachineTurns> => {
       await on.said(["start"]);
       const round = await on.said(["owed"]);
       await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
@@ -396,7 +399,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
       return turns;
     };
     // The gate runs in this process with no daemon to stop it, so its wait for `go` also ends once the cleanup has removed `$HOME`.
-    const once = commandOn(cleanups, { gate: 'if [ -e "$HOME/gate.failed" ]; then exit 0; fi; touch "$HOME/gate.failed"; while [ -d "$HOME" ] && [ ! -e "$HOME/go" ]; do sleep 0.05; done; exit 3' });
+    const once = await commandOn(cleanups, { gate: 'if [ -e "$HOME/gate.failed" ]; then exit 0; fi; touch "$HOME/gate.failed"; while [ -d "$HOME" ] && [ ! -e "$HOME/go" ]; do sleep 0.05; done; exit 3' });
     const turns = await answering(once, 20_000);
     const gate = once.run(["gate"]);
     await until(() => (existsSync(join(once.folder, "gate.failed")) ? true : undefined));
@@ -420,7 +423,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(record).toContain(`${earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0 })}\n\n`);
 
     load.now = 9;
-    const twice = commandOn(cleanups, { gate: "echo the suite is red; exit 3" });
+    const twice = await commandOn(cleanups, { gate: "echo the suite is red; exit 3" });
     await answering(twice, 200);
     const before = head(twice.repo);
     expect(await twice.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, twiceFailedWhy("the command exited with code 3", "the command exited with code 3"))}\nthe suite is red\n` });
@@ -428,14 +431,14 @@ describe("the chain command", { timeout: 60_000 }, () => {
 
     // The machine calm, a load at the cores or under and nothing beside the run: a gate that failed runs once (scenario G).
     load.now = 1;
-    const calm = commandOn(cleanups, { gate: 'touch "$HOME/gate.$$"; echo the suite is red; exit 3' });
+    const calm = await commandOn(cleanups, { gate: 'touch "$HOME/gate.$$"; echo the suite is red; exit 3' });
     await answering(calm, 200);
     expect(await calm.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the command exited with code 3")}\nthe suite is red\n` });
     expect(readdirSync(calm.folder).filter((name) => name.startsWith("gate."))).toHaveLength(1);
   });
 
   it("refuses to start on a branch that left its base, naming the commit or the base and how another is named, and writes nothing: a branch reset onto a line that does not hold the commit it was read against, and a base that shares no commit with the branch", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     // The commit the branch was cut at, on a line of its own, and another line from `main` that does not hold it, which the branch is reset onto.
     git(on.repo, "checkout", "--quiet", "-b", "release", on.main);
     write(on.repo, "release.txt", "Release\n");
@@ -461,7 +464,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("refuses a branch that left the commit round 1's record names as its base, with the record's sentence, and commits nothing", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     git(on.repo, "checkout", "--quiet", "-b", "release", on.main);
     write(on.repo, "release.txt", "Release\n");
     const cut = commitAll(on.repo, "feat: release");
@@ -484,21 +487,21 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("refuses a start the daemon's chain refuses, each with the daemon's sentence and with no directory made: a records root that names no broad gate, a change no commit holds, a branch with no commit after its base, and a worktree whose HEAD names no branch yet, with what makes one", async () => {
-    const gateless = commandOn(cleanups, { gate: " " });
+    const gateless = await commandOn(cleanups, { gate: " " });
     expect(await gateless.run(["start"])).toEqual({ code: 1, out: "", err: 'agentory/config.json of the worktree names no command under "Broad gate", so no broad gate can run on this branch and no inspection can be given. Name the repository\'s check there, and commit it.\n' });
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     writeFileSync(join(on.repo, "loose.txt"), "loose\n");
     expect(await on.run(["start"])).toEqual({ code: 1, out: "", err: "The worktree holds a change no commit holds, at loose.txt. A round reads a committed tree: commit the change or remove it first.\n" });
     git(on.repo, "clean", "--quiet", "-f");
     expect(await on.run(["start", "--base", BRANCH])).toEqual({ code: 1, out: "", err: "The branch holds no commit after its base, so a round has nothing to read.\n" });
-    const detached = commandOn(cleanups);
+    const detached = await commandOn(cleanups, { world: greetWork });
     git(detached.repo, "checkout", "--quiet", "--detach");
     expect(await detached.run(["start"])).toEqual({ code: 1, out: "", err: "The worktree's HEAD names no branch yet. Owlery makes the work item's branch at its first commit, within a few seconds while Owlery's window is open; run the command again once it has.\n" });
     for (const { repo } of [gateless, on, detached]) expect(existsSync(join(repo, "agentory/threads"))).toBe(false);
   });
 
   it("follows the base round 1's record names, whatever the pane's environment names afterwards: the verifying round and the inspection are read against it, and the inspection's target names it", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     git(on.repo, "branch", "release/x", on.main);
     await on.said(["start", "--base", "release/x"]);
     const first = await on.said(["owed", "--base", "release/x"]);
@@ -521,7 +524,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("goes on where the base branch round 1's record names gained a commit the branch does not hold, reading the branch from the commit the two last shared", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     git(on.repo, "branch", "release/x", on.main);
     await on.said(["start", "--base", "release/x"]);
     const first = await on.said(["owed", "--base", "release/x"]);
@@ -539,7 +542,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("writes the routing's `Automation` row with the answer `start` is given and none where it is given none, and refuses an answer other than `yes` and `no` and an answer a standing routing does not hold", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     expect(await on.run(["start", "--automation", "maybe"])).toEqual({ code: 1, out: "", err: "`start` takes `--automation` with `yes` or `no`: whether the run goes on without stopping for a question.\n" });
     expect(existsSync(join(on.repo, "agentory/threads"))).toBe(false);
     expect(await on.said(["start", "--automation", "yes"])).toMatchObject({ step: "start", directory: DIRECTORY, declared: true });
@@ -552,12 +555,12 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.said(["start", "--automation", "yes"])).toMatchObject({ declared: false });
     expect(await on.run(["start", "--automation", "no"])).toEqual({ code: 1, out: "", err: `${DIRECTORY}/routing.md stands and answers \`Automation\` \`yes\`, and \`start\` writes a routing only where none names the branch. Change the row in that file and commit it.\n` });
 
-    const plain = commandOn(cleanups);
+    const plain = await commandOn(cleanups, { world: greetWork });
     await plain.said(["start"]);
     expect(routingAnswer(read(join(plain.repo, DIRECTORY, "routing.md")), "Automation")).toBeNull();
     expect(read(join(plain.repo, DIRECTORY, "routing.md"))).not.toContain("Automation");
     expect(await plain.run(["start", "--automation", "yes"])).toEqual({ code: 1, out: "", err: `${DIRECTORY}/routing.md stands and holds no \`Automation\` row, and \`start\` writes a routing only where none names the branch. Change the row in that file and commit it.\n` });
-    const no = commandOn(cleanups);
+    const no = await commandOn(cleanups, { world: greetWork });
     await no.said(["start", "--automation", "no"]);
     expect(routingAnswer(read(join(no.repo, DIRECTORY, "routing.md")), "Automation")).toBe("no");
     expect(head(on.repo)).toBe(before);
@@ -565,7 +568,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("refuses an `AskUserQuestion` call where the work item's routing answers `Automation` `yes`, with exit code 2 and the reason on its error output, lets a call through where one of its questions opens with `No default can be taken: ` and a reason, and decides nothing on an input it cannot read", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start", "--automation", "yes"]);
     const before = head(on.repo);
     const refused = {
@@ -591,16 +594,16 @@ describe("the chain command", { timeout: 60_000 }, () => {
 
   it("lets an `AskUserQuestion` call through where no directory names the branch, where the routing holds no `Automation` row, where the row reads `no`, where two directories name the branch, where the worktree's HEAD names no branch, and outside every worktree", async () => {
     const question = asked("Which base does the round read the branch against?");
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     expect(await on.run(["ask"], {}, question)).toEqual(LET_THROUGH);
     await on.said(["start"]);
     expect(await on.run(["ask"], {}, question)).toEqual(LET_THROUGH);
 
-    const no = commandOn(cleanups);
+    const no = await commandOn(cleanups, { world: greetWork });
     await no.said(["start", "--automation", "no"]);
     expect(await no.run(["ask"], {}, question)).toEqual(LET_THROUGH);
 
-    const yes = commandOn(cleanups);
+    const yes = await commandOn(cleanups, { world: greetWork });
     await yes.said(["start", "--automation", "yes"]);
     expect((await yes.run(["ask"], {}, question)).code).toBe(2);
     expect(await yes.run(["ask"], {}, question, yes.folder)).toEqual(LET_THROUGH);
@@ -612,7 +615,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("refuses every subcommand of the chain in a worktree whose own records stand under the earlier root beside IADD's, naming `migrate`, which moves them in one commit that `owed` then reads, and refuses a second `migrate` with nothing to move", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     const earlier = "seal/threads/1795388700-greet";
     write(on.repo, `${earlier}/routing.md`, ["# Routing: 1795388700-greet", "", "| Axis | Answer |", "|---|---|", "| Review | through the review chain |", "| Destination | open the pull request |", "| Implementation | the session |", `| Branch | ${BRANCH} |`, ""].join("\n"));
     commitAll(on.repo, "chore: declare the routing under the earlier root");
@@ -631,7 +634,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("refuses every subcommand of the chain in a worktree whose records root is in the earlier form alone, naming `migrate`, which moves the root to agentory/ in IADD's forms", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     git(on.repo, "rm", "--quiet", "-r", "agentory");
     write(on.repo, "seal/README.md", "# What AgenticSeal maintains in seal/\n");
     write(on.repo, "seal/config.json", `${JSON.stringify({ "Record language": "English", "Broad gate": "true" }, null, 2)}\n`);
@@ -644,7 +647,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   it("refuses a run with no subcommand, an unknown one, an option the subcommand does not take and a person's word that names no round, each with the usage, which names the word on `owed` and `fix-pass`", async () => {
-    const on = commandOn(cleanups);
+    const on = await commandOn(cleanups, { world: greetWork });
     expect(await on.run([])).toEqual({ code: 1, out: "", err: `The chain command takes a subcommand.\n${USAGE}` });
     expect(await on.run(["press"])).toEqual({ code: 1, out: "", err: `The chain command has no subcommand press.\n${USAGE}` });
     expect(await on.run(["gate", "--force", "yes"])).toEqual({ code: 1, out: "", err: `The subcommand takes no option --force.\n${USAGE}` });
