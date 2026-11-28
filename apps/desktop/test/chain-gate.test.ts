@@ -12,13 +12,17 @@ import { readHeavyRuns } from "../src/daemon/heavy-runs";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import type { Chain, ChainStage } from "../src/shared/protocol";
 import { untilGone } from "./built-app";
-import { type Cleanups, DIRECTORY, NAME, NOW, TRAILER, clean, client, commitAll, commitsAfterMain, fixes, gateRecord, head, heldGit, noted, roles, standing, status, write } from "./chain-run";
+import { type Cleanups, DIRECTORY, NAME, NOW, TRAILER, clean, client, commitAll, commitsAfterMain, fixes, gateRecord, head, heldGit, noted, roles, standing, status, write, stageWorld } from "./chain-run";
 import { git } from "./repositories";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
+
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
 
 // Each gate is a stand-in command the case names, never a repository's own check.
 describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
@@ -79,7 +83,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
   }
 
   it("runs the repository's command once the rounds settle and commits a passed run: the record names the head the command ran on against the work item's base commit, the inspector then clears that commit, the run has one entry of the ledger with no usage, which names the gate and its round, beside one for each session, a second start runs no stage, a later commit of the work item's directory that is no closing record owes the gate and the inspection again and no round, and a later change of a source file owes a round, then the gate and the inspection", async () => {
-    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
+    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     const base = a.baseCommit ?? "";
     expect(await c.startChain(a.id)).toBe("done");
@@ -404,7 +408,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
       git(cwd, "add", "agentory/config.json");
       git(cwd, "commit", "--quiet", "-m", "chore: name no gate");
     };
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ crafter }) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ crafter }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     const chain = await c.chain(a.id, "stopped");
@@ -483,7 +487,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
 
   it("stops where the reader refuses a line of the gate's record the head holds, with the file and the line, and leaves the file as it is, and runs the gate again where the newest run names a commit the repository does not hold", async () => {
     const { adapter, started } = noted(roles({ proofer: clean }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
     const base = a.baseCommit ?? "";
     expect(await c.startChain(a.id)).toBe("done");

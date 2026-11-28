@@ -13,13 +13,17 @@ import type { DaemonOptions } from "../src/daemon/daemon";
 import { BACK_CLOSE, BACK_OPEN, backSection } from "../src/daemon/github";
 import type { Chain, ChainStage, Usage } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
-import { type Cleanups, DIRECTORY, NAME, NOW, PULL_REQUEST_URL, TODAY, bareRemote, clean, client, commitAll, commitsAfterMain, head, heldGit, roles, roundRecord, runSection, standing, status, write } from "./chain-run";
+import { type Cleanups, DIRECTORY, NAME, NOW, PULL_REQUEST_URL, TODAY, bareRemote, clean, client, commitAll, commitsAfterMain, head, heldGit, roles, roundRecord, runSection, standing, status, write, stageWorld } from "./chain-run";
 import { branchOf, git } from "./repositories";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
+
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
 
 // Each chain is a round, a gate's command, a inspector's session and the pull request stage, against a bare remote and a stand-in for `gh`, beside the rest of the suite.
 describe("the pull request stage of a work item's chain", { timeout: 60_000 }, () => {
@@ -51,7 +55,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
    * the stage, so a case runs a few of them and not every failure at once.
    */
   const failing = async (options: Partial<DaemonOptions> & { gate?: string }, make: (stood: Awaited<ReturnType<typeof standing>>) => void, says: RegExp): Promise<Awaited<ReturnType<typeof standing>>> => {
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), ...options });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }), ...options });
     make(stood);
     const a = stood.workItems[0]!;
     expect(await stood.c.startChain(a.id)).toBe("done");
@@ -72,7 +76,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     cleanups.push(() => rmSync(shims, { recursive: true, force: true }));
     const real = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
     writeFileSync(join(shims, "git"), `#!/bin/sh\nif [ "$1" = push ]; then "${real}" commit --quiet --allow-empty -m "feat: a commit after the check"; fi\nexec "${real}" "$@"\n`, { mode: 0o755 });
-    const { c, workItems, remote } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), gateEnv: { PATH: `${shims}:${process.env.PATH ?? "/usr/bin:/bin"}` } });
+    const { c, workItems, remote } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }), gateEnv: { PATH: `${shims}:${process.env.PATH ?? "/usr/bin:/bin"}` } });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
@@ -102,7 +106,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   });
 
   it("pushes the cleared branch to its remote and opens its pull request through gh: a list, a create with the branch, the base, the title and a body that opens with the inspection section, then a view; the work item carries the pull request, the stage commits nothing, and the chain rests with the pull request's number", async () => {
-    const { c, workItems, remote, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
+    const { c, workItems, remote, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(c.workItem(a.id)?.pullRequest).toBeNull();
     expect(await c.startChain(a.id)).toBe("done");
@@ -134,7 +138,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
 
   it("writes the back of the inspection below the inspection section, composed from the records the head commit holds and the ledger's entries as the window composes it: each round's findings with their places and fixes, and each stage's cost with its sum", async () => {
     const usage: Usage = { costUsd: 0.25, converted: true, models: [{ model: "fake", inputTokens: 1000, outputTokens: 200, cacheReadTokens: 3000, cacheWriteTokens: 400, costUsd: 0.25 }] };
-    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({}, { usage: () => usage }) });
+    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({}, { usage: () => usage }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
@@ -155,7 +159,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   });
 
   it("updates the open pull request of a branch cleared again at a later head, and opens no second one: it replaces the inspection section and the back's section of the body gh listed and keeps a person's lines around them, and names the new cleared commit", async () => {
-    const { c, workItems, remote, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
+    const { c, workItems, remote, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
@@ -206,7 +210,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     await queued.c.chain(queued.workItems[0]!.id, "rested");
     expect(queued.c.workItem(queued.workItems[0]!.id)?.pullRequest).toMatchObject({ checks: "pending", list: [{ name: "inspection", state: "pending", link: "https://github.com/owner/project/runs/1" }], listCount: 1 });
     // The stand-in's own answer lists no check, at the head the stage pushed.
-    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), prPollMs: 300 });
+    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }), prPollMs: 300 });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
@@ -217,7 +221,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   });
 
   it("runs no stage and calls no gh where the stored pull request was pushed at the branch's head", async () => {
-    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
+    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     const chain = await c.chain(a.id, "rested");
@@ -231,13 +235,13 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     const failed = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), gate: "false" });
     expect(await failed.c.startChain(failed.workItems[0]!.id)).toBe("done");
     await failed.c.chain(failed.workItems[0]!.id, "stopped");
-    const withheld = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, "withheld reason: the changelog is missing") }) });
+    const withheld = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, "withheld reason: the changelog is missing") }) });
     expect(await withheld.c.startChain(withheld.workItems[0]!.id)).toBe("done");
     await withheld.c.chain(withheld.workItems[0]!.id, "stopped");
-    const parked = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, "undecided question: May the release wait?") }), undecidedCeiling: 0 });
+    const parked = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, "undecided question: May the release wait?") }), undecidedCeiling: 0 });
     expect(await parked.c.startChain(parked.workItems[0]!.id)).toBe("done");
     await parked.c.chain(parked.workItems[0]!.id, "parked");
-    const stops = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
+    const stops = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
     const a = stops.workItems[0]!;
     write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY).replace("| Destination | open the pull request |", "| Destination | stop before the pull request |"));
     commitAll(a.worktree, "chore: declare the work item's routing");
@@ -343,7 +347,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   });
 
   it("stops the stage, pushes nothing and calls no gh where the worktree's head moved after the records were read", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
     const a = stood.workItems[0]!;
     // The inspection's stage reads routing.md first, and the pull request stage second: the second read waits until the case has committed.
     const seen = join(stood.made.base, "routing-read");
@@ -360,7 +364,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   });
 
   it("finds gh on the PATH of the broad gate's environment where the daemon's options name none", async () => {
-    const made = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
+    const made = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
     await made.d.close();
     const late = await client(await made.start({ gh: undefined, gateEnv: { PATH: `${dirname(made.gh.gh[0])}:${process.env.PATH ?? "/usr/bin:/bin"}` } }), cleanups);
     await late.message("ready");

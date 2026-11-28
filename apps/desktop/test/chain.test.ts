@@ -55,14 +55,18 @@ import { declaredBranch, routingAnswer, withQuestion } from "../src/daemon/decis
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { Verdict } from "../src/daemon/inspection-records";
 import type { Chain, ChainStage } from "../src/shared/protocol";
-import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, noted, proofs, roles, roundRecord, rulingBlock, runSection, standing, status, withOwleryLines, write } from "./chain-run";
+import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, noted, proofs, roles, roundRecord, rulingBlock, runSection, standing, status, withOwleryLines, write, stageWorld } from "./chain-run";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { branchOf, git } from "./repositories";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
+
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
 
 const HEAD = "c".repeat(40);
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
@@ -909,7 +913,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       answers.push(proofs(given));
       return `I read the branch.\n\n${answers.at(-1) ?? ""}`;
     };
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer }) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer }) });
     const a = workItems[0]!;
     const built = head(a.worktree);
     expect(c.workItem(a.id)?.chain).toBeNull();
@@ -973,7 +977,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
   });
 
   it("reads the branch again once the chain rests, and the daemon's close waits for that read, so a case that removes its repository once the close has ended leaves no git at work there", async () => {
-    const { c, d, made, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), commitPollMs: 60_000 });
+    const { c, d, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }), commitPollMs: 60_000 });
     const a = workItems[0]!;
     await c.until(() => (c.workItem(a.id)?.newCommits === 1 ? true : undefined));
     // The read of the commits a branch holds after its base, which the read of a branch alone makes, waits until the release.
@@ -1216,7 +1220,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
 
   it("starts no stage where the worktree left the work item's branch between two stages, and none where a second directory came to name the branch", async () => {
     const { adapter, started } = noted(roles());
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = stood.workItems[0]!;
     write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
     commitAll(a.worktree, "chore: declare the routing by hand");
@@ -1230,7 +1234,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     expect(started.map(({ role }) => role?.role)).toEqual(["proofer"]);
 
     // A crafter that commits a second directory naming the branch leaves the work item's own untold.
-    const second = await standing(cleanups, ["Cleared work"], {
+    const second = await standing(cleanups, ["Cleared work"], { world: builtWork,
       roleAdapter: roles({
         crafter: (cwd, prompt) => {
           fixes(cwd, prompt);
@@ -1249,7 +1253,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
 
   it("reads round 1 against the commit the branch was cut at where the work item's base branch is gone", async () => {
     const { adapter, started } = noted(roles());
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = stood.workItems[0]!;
     // The run folder as it stands for a work item cut from a branch that was deleted since, read by a second daemon.
     await stood.d.close();
@@ -1265,7 +1269,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
 
   it("reads round 1 against the commit the branch was cut at where the round block's target line does not take the base branch's name, so the round's record is one the reader takes", async () => {
     const { adapter, started } = noted(roles());
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = stood.workItems[0]!;
     // The run folder as it stands for a work item cut from a branch git allows and the target line's shape does not, read by a second daemon.
     await stood.d.close();
@@ -1302,7 +1306,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
   });
 
   it("sends every client the lists that carry the chain as running once it has started, before the chain's own first read of the worktree has ended", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
     const { c, d } = stood;
     const a = stood.workItems[0]!;
     // The start reads whether the worktree can take a commit, and the chain reads it again before its first stage. That second read is held, so the chain itself has told no client anything yet.
@@ -1364,7 +1368,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
   });
 
   it("stops where the directory a first start would make stands already under another branch's routing, and writes nothing over it", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: roles() });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles() });
     const a = stood.workItems[0]!;
     const other = routingText(NAME, "owlery/another-branch", TODAY);
     write(a.worktree, `${DIRECTORY}/routing.md`, other);
@@ -1638,7 +1642,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
   describe("a chain that starts again from the records", () => {
     /** A work item whose branch holds its routing and round 1's record with finding 1, written by hand as a chain that ran elsewhere left them, and a daemon that holds no chain for it. */
     const withRoundOne = async (options: Parameters<typeof standing>[2], close: boolean) => {
-      const stood = await standing(cleanups, ["Cleared work"], options);
+      const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, ...options });
       const a = stood.workItems[0]!;
       write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
       const target = commitAll(a.worktree, "chore: declare the work item's routing");
@@ -1688,7 +1692,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
 
     it("runs the gate and the inspection, and no round, where the records hold a round that left nothing open and no commit after it changed a path outside the directory, reads the rounds in the order of their numbers, and stops where a round record the head holds does not read or names a target the repository does not hold", async () => {
       const { adapter, started } = noted(roles());
-      const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+      const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
       const a = stood.workItems[0]!;
       const record = (number: number): string => `${DIRECTORY}/trail/rounds/round-${String(number)}.md`;
       write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
@@ -1748,7 +1752,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
   });
 
   it("parks a running chain where the record holds an open question at its next step: no stage starts, and the chain says that it waits for the answers", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({}, { delayMs: 80 }) });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({}, { delayMs: 80 }) });
     const a = stood.workItems[0]!;
     write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
     commitAll(a.worktree, "chore: declare the work item's routing");
@@ -1764,7 +1768,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
 
   it("keeps the newest stages of a chain, as many as the bound: a stage that starts on a chain that holds that many takes the oldest one's place", async () => {
     // Round 3 answers no closed finding, so its record confirms none.
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: (given) => (given.round < 3 ? proofs(given) : roundRecord(given.heading, given.target)) }) });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: (given) => (given.round < 3 ? proofs(given) : roundRecord(given.heading, given.target)) }) });
     const a = stood.workItems[0]!;
     expect(await stood.c.startChain(a.id)).toBe("done");
     await stood.c.chain(a.id, "rested");

@@ -9,13 +9,17 @@ import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { UNDECIDED_CEILING, routingText } from "../src/daemon/chain";
 import { readDecisionRecord } from "../src/daemon/decision-record";
 import type { Chain } from "../src/shared/protocol";
-import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, PULL_REQUEST_URL, TODAY, TRAILER, clean, client, commitAll, commitFix, commitsAfterMain, gateRecord, givenInspection, givenQuestions, givenRound, head, inspectionRecord, noted, roles, roundRecord, rulingBlock, runSection, standing, status, withOwleryLines, write } from "./chain-run";
+import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, PULL_REQUEST_URL, TODAY, TRAILER, clean, client, commitAll, commitFix, commitsAfterMain, gateRecord, givenInspection, givenQuestions, givenRound, head, inspectionRecord, noted, roles, roundRecord, rulingBlock, runSection, standing, status, withOwleryLines, write, stageWorld } from "./chain-run";
 import { branchOf, git } from "./repositories";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
+
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
 
 // Each chain is a round, a gate's command and one inspector's session or more, beside the rest of the suite.
 describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
@@ -39,7 +43,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
     const REASON = "the changelog names `gone.ts`, which the tree does not hold";
     let withholds = true;
     const { adapter, started } = noted(roles({ proofer: clean, inspector: (given) => runSection(given, withholds ? `withheld reason: ${REASON}` : "cleared") }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     const stopped = await c.chain(a.id, "stopped");
@@ -68,7 +72,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
   it("writes no verdict where the inspecting session built the work: an inspector whose session names the id of the fix pass's session is given no verdict block and no commit, whatever its verdict reads, the chain says so, and an inspector of another id is named beside the builders", async () => {
     let judge = "s-1";
     const session = (_prompt: string, role?: { role: string }): { id: string; model: string | null } => ({ id: role?.role === "crafter" ? "s-1" : role?.role === "inspector" ? judge : "p-1", model: "owl-large" });
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({}, { session }) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({}, { session }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     const stopped = await c.chain(a.id, "stopped");
@@ -88,7 +92,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
   it("writes no verdict of an answer it cannot take, and says which: a target other than the prompt's, two verdict blocks, a line Owlery writes, a line the reader refuses, no section, and a section of another run", async () => {
     let answer: (given: Given) => string = (given) => runSection(given);
     const { adapter, started } = noted(roles({ proofer: clean, inspector: (given) => answer(given) }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
     const block = (target: string, ...more: string[]): string => ["```iadd", `target: ${target}`, "Verdict: cleared", ...more, "```", ""].join("\n");
     const refused: [(given: Given) => string, string][] = [
@@ -133,7 +137,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
       ],
     ];
     for (const [options, why, prepare] of cases) {
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], options);
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, ...options });
       const a = workItems[0]!;
       prepare?.(a.worktree, branchOf(a));
       expect(await c.startChain(a.id)).toBe("done");
@@ -143,7 +147,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
   });
 
   it("writes no verdict where the tree moved under the inspector: a commit that landed on the branch during the inspection, and a file the inspector's session left outside the work item's directory, each with a sentence that names the two commits or the path", async () => {
-    const landed = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }, { work: (cwd, _prompt, role) => (role?.role === "inspector" ? void commitFix(cwd) : undefined) }) });
+    const landed = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }, { work: (cwd, _prompt, role) => (role?.role === "inspector" ? void commitFix(cwd) : undefined) }) });
     const a = landed.workItems[0]!;
     expect(await landed.c.startChain(a.id)).toBe("done");
     const moved = await landed.c.chain(a.id, "stopped");
@@ -151,7 +155,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
     expect(moved.says).toBe(`The inspector's session failed: the worktree's head moved during the inspection, from ${before} to ${after}, so the broad gate no longer holds at the head the inspector read.`);
     expect([inspectionAt(a.worktree), existsSync(join(a.worktree, INSPECTION))]).toEqual([null, false]);
 
-    const left = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }, { work: (cwd, _prompt, role) => (role?.role === "inspector" ? write(cwd, "notes.txt", "a note\n") : undefined) }) });
+    const left = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }, { work: (cwd, _prompt, role) => (role?.role === "inspector" ? write(cwd, "notes.txt", "a note\n") : undefined) }) });
     const b = left.workItems[0]!;
     expect(await left.c.startChain(b.id)).toBe("done");
     expect((await left.c.chain(b.id, "stopped")).says).toBe("The inspector's session failed: the worktree holds a change no commit holds outside the work item's directory, at notes.txt.");
@@ -160,7 +164,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
 
   it("refuses an inspector's write by the inspector's grant and allows its command, which the sandbox bounds: the inspection's stage counts one refused call, trail/refusals.md holds its row in the commit that carries the inspection, and nothing is written (#127)", async () => {
     const asks = (_prompt: string, role?: { role: string }) => (role?.role === "inspector" ? [{ tool: "Write", action: "write" as const, path: "notes.md", text: "notes.md" }, { tool: "Bash", action: "run" as const, path: null, text: "pnpm -r run check" }] : []);
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }, { asks }) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }, { asks }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     const chain = await c.chain(a.id, "rested");
@@ -182,7 +186,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
       return rulingBlock(1, "answered", "Item 4 covers a renamed branch.", "Read in `frame/design.md`.");
     };
     const { adapter, started } = noted(roles({ proofer: clean, inspector, orchestrator }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     const chain = await c.chain(a.id, "rested");
@@ -213,7 +217,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
     const QUESTION = "May the run push the branch to `origin`?";
     const inspector = (given: Given): string => runSection(given, given.run === 1 ? `undecided question: ${QUESTION}` : "cleared");
     const { adapter, started } = noted(roles({ proofer: clean, inspector, orchestrator: () => rulingBlock(1, "park", null, "Only the person approves a push.") }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     const parked = await c.chain(a.id, "parked");
@@ -240,7 +244,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
   it("asks no ruling past the ceiling of undecided verdicts, and counts the undecided ones alone: a verdict that withheld is none of them, and where the inspection holds as many undecided verdicts as the ceiling, the next one's question parks the work item in the commit that carries the verdict, with no orchestrator started", async () => {
     const inspector = (given: Given): string => runSection(given, given.run === 1 ? "withheld reason: the changelog is missing" : `undecided question: Does run ${String(given.run)} read the frame as the build does?`);
     const { adapter, started } = noted(roles({ proofer: clean, inspector }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter, undecidedCeiling: 1 });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, undecidedCeiling: 1 });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "stopped");
@@ -258,7 +262,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
 
   it("counts no verdict but one a commit holds, and builds the inspection on the file as the head holds it: an inspection the worktree holds and no commit does leaves the inspection owed, and is not committed with the daemon's section", async () => {
     let withholds = true;
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, withholds ? "withheld reason: the changelog is missing" : "cleared") }) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, withholds ? "withheld reason: the changelog is missing" : "cleared") }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "stopped");
@@ -277,7 +281,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
   it("asks a ruling for the first two undecided verdicts of an inspection where the daemon's options name no ceiling, and parks the third's question with none", async () => {
     const inspector = (given: Given): string => runSection(given, `undecided question: Does run ${String(given.run)} read the frame as the build does?`);
     const { adapter, started } = noted(roles({ proofer: clean, inspector }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
     expect(UNDECIDED_CEILING).toBe(2);
     expect(await c.startChain(a.id)).toBe("done");
@@ -289,7 +293,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
   it("names no session a verdict block cannot name, and gives the inspector the frame, the phase records and the changelog where the directory holds them: a fix pass whose session named an id of two words is recorded with the routing's trailer alone, a trailer written by hand with such a value is passed over, and one with an id is taken", async () => {
     const session = (_prompt: string, role?: { role: string }): { id: string; model: string | null } => ({ id: role?.role === "crafter" ? "two words" : `${role?.role ?? "none"}-1`, model: "owl-large" });
     const { adapter, started } = noted(roles({}, { session }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
     write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
     write(a.worktree, `${DIRECTORY}/frame/design.md`, "# Design\n");
@@ -305,7 +309,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
   });
 
   it("names a fix pass's session that a commit written before the rename carries in the trailer `Seal-Built-By:`, which no commit can rewrite, beside one the trailer `IADD-Built-By:` names, in the order of their commits", async () => {
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({}) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({}) });
     const a = workItems[0]!;
     write(a.worktree, "earlier.txt", "A pass before the rename\n");
     git(a.worktree, "add", "--all");
@@ -319,7 +323,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
   });
 
   it("names no session of another work item whose fix pass's commit a rebase onto the base put on the branch's own line", async () => {
-    const { made, c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({}) });
+    const { made, c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({}) });
     const a = workItems[0]!;
     write(made.repo, "other.txt", "Another work item\n");
     git(made.repo, "add", "other.txt");
@@ -332,7 +336,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
 
   it("stops where the reader refuses a line of the inspection the head holds, with the file and the line, and leaves the file as it is", async () => {
     const { adapter, started } = noted(roles({ proofer: clean }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
@@ -407,7 +411,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
 
   it("sends the inspection its stages committed once the chain rests, with no wait of one interval of the read of the branches", async () => {
     // One read of the branches at the hello, and the next a minute later, three times the case's wait.
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), commitPollMs: 60_000 });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }), commitPollMs: 60_000 });
     const a = workItems[0]!;
     // The hello's read gives the head no inspection; a `ready` sent before that read ended carries no `inspection`, and the inbox after it carries the null.
     expect(await c.until(() => {
@@ -430,7 +434,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
 
   it("hands the inspector that follows a lapsed inspection the part that changed since the cleared commit: a commit after the inspection owes a verifying round on the commits after round 1's target, the gate and the inspection, whose prompt names run 1 and its cleared commit and holds the paths that differ since that commit and no other path of the source, and the second verdict names the new gate's commit against the base, where the inspection holds again and the pull request the first start opened carries it", async () => {
     const { adapter, started } = noted(roles({ proofer: clean }));
-    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter, commitPollMs: 100 });
+    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, commitPollMs: 100 });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     // The routing the daemon writes sends the work to a pull request, so the first start rests after the stage that opens it.
@@ -470,7 +474,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
 
   it("hands the inspector the whole branch since its base where the commit the newest inspection names is no ancestor of the gate's commit: a rebase onto a base that gained a commit leaves the cleared commit off the branch, in a work item whose routing stops before the pull request", async () => {
     const { adapter, started } = noted(roles({ proofer: clean }));
-    const { made, c, workItems, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+    const { made, c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
     // With the routing the daemon writes, the second start would stop at the pull request stage: the rebase replaced the head the first stage pushed, and the stage never forces a push.
     write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY).replace("| Destination | open the pull request |", "| Destination | stop before the pull request |"));
