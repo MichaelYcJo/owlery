@@ -11,9 +11,14 @@
 | Phase 1: the reporter's step summary and warning annotations on GitHub's runner | the pull request's first `check` run, read by the orchestrator (*Q3*) |
 | Phase 2: each of the five chain files at or under 60 s in a whole run. Alone at `ddd27b05` they took 58.3, 37.8, 34.2, 33.9 and 41.1 s, and `chain.test.ts` is 1.7 s under the budget | the orchestrator, by whole run M2 |
 | Phase 2: the typecheck of the whole app. The phase typechecked the files it changed with a configuration that names them | the orchestrator, at the broad gate |
+| Phase 3: each of the four daemon files at or under 60 s in a whole run. Alone at `0b4dfee3` they took 44.2, 47.6, 52.9 and 56.8 s, and `daemon-word.test.ts` is 3.2 s under the budget | the orchestrator, by whole run M2 |
+| Phase 3: the typecheck of the whole app. The phase typechecked the five files it changed with a configuration that names them | the orchestrator, at the broad gate |
+| Phase 3: why the nine files' run at `0b4dfee3` left the folder of `daemon-work-items.test.ts` *work items* "lists after a restart the work items made before it, …" half removed, though the case passed. No run alone left one (`trail/phases/phase-3.md` *The peak of open ptys*) | the orchestrator, at whole run M2, by `ls -ldT "$TMPDIR"owlery-*` after it |
 
 ## Not done
 
 The phase left the last bullet of `docs/architecture.md` *Measure before building* and its Korean twin as they stand. Since phase 1 they are false where they say the configuration tells a built-app file by its import of `buildApp`, and phase 6 (*Scope* item 14) moves the bullet to `docs/testing.md`. The phase also left the head comment of `.github/workflows/check.yml`, which phase 5 rewrites with the four jobs.
+
+Phase 3 left `withWorkItems`, the groups' `withWorkItem` and their own `repository()` building their work items in each case, though `frame/design.md` *Scope* item 8 says a case that needs a work item takes a copy of one. `withWorkItems` makes its work items through the daemon, and its cases each name their own titles, which their branches and records carry, and several give the daemon a clock whose time the work item's creation stores. A world for each list of titles would be built as often as the cases build now. The traced run of `trail/phases/phase-3.md` *Where the time of `daemon.test.ts` went* puts every build of the file at about 9 percent of its git, and the four files stand under the budget without those builds' copies.
 
 The launcher removes the folder of the run's git configuration when vitest exits, and keeps waiting for vitest at an interrupt from the terminal. A launcher killed by another signal leaves the folder under the system's temporary folder. The phase did not handle that case, because a signal sent to the launcher alone does not reach vitest, and the launcher would then remove a folder a running vitest still reads.
