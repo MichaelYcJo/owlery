@@ -1093,7 +1093,7 @@ describe("the records place", () => {
       expect(pinnedVersion(readFileSync(join(top, ".github/workflows/owlery-seal.yml"), "utf8"))).toBe(PIN_HELD_FOR_THE_PLUGIN);
     } else {
       // Once the root has moved, Owlery's own root and the workflow a setup writes, for the app's version.
-      expect(readFileSync(join(top, "agentory", "README.md"), "utf8").split("\n")[0]).toBe(MARKER);
+      expect(readFileSync(ownFile("agentory/README.md"), "utf8").split("\n")[0]).toBe(MARKER);
       expect(readFileSync(join(top, WORKFLOW), "utf8")).toBe(workflowText(version));
     }
   });
