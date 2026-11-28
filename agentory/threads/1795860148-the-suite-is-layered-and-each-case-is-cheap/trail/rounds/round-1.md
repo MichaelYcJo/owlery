@@ -30,6 +30,12 @@ check: apps/desktop/test/agent-state.test.ts apps/desktop/test/agent-events.test
 
 The line above replaces line 48 of `docs/architecture.md` and line 48 of `docs/architecture.ko.md`, and the row `docs/architecture.md:48` of `trail/phases/phase-6.md` *The check lines* then names both files.
 
+```iadd
+verdict: fixed 0286261c
+answer: The line at `docs/architecture.md:48` and its twin now names `daemon.test.ts` before `daemon-inbox.test.ts`, as the paste-ready fix gives it. The class is every `check:` line phase 6 judged, the 53 lines its table lists (the 39 the diff changes and the 14 it kept), which phase 6's `git grep -c -P '^\s*check: .*\b(chain|daemon)\.test\.ts' -- docs` at `9d7c6235` listed from what produced the defect; this pass read each against the cases of the nine files, by their bodies where a title did not settle it, and took a split file as holding a case of a rule where the case asserts a fact of the rule's paragraph as its outcome. Six more lines changed, each in both languages: `docs/architecture.md:124` gains `daemon.test.ts` (the account a pane, a headless session and a ledger entry name); `:149` loses `daemon-work-items.test.ts`, whose case lists the keys of `ready`, the protocol's rule, while no case of the four daemon files sends `refreshUsage`; `:259` gains `chain.test.ts`, `chain-judgments.test.ts` and `chain-gate.test.ts` (each ledger entry's chain stage, a ruling's apart from a judgment's); `:293` gains `chain-judgments.test.ts` and `chain-pull-request.test.ts` (both fix passes' sessions among the builders, the block's lines); `docs/iadd.md:144` gains `chain.test.ts`, `chain-judgments.test.ts`, `chain-gate.test.ts` and `chain-inspection.test.ts` (invariants 1, 3, 4, 5 and 6); `docs/product.md:38` gains `daemon-word.test.ts` (`wordOwed` and the failed commit in the lists). The other 46 lines stand as phase 6 left them. `trail/phases/phase-6.md` *The check lines* now holds the table of all 53 with the cases each line rests on, its row for line 48 naming both files, and `gaps.md`'s row of phase 6 says the fix pass read them. The evidence's commands, run again at `76b2a17d`: `git grep -n "StopFailure"` over the three files prints `agent-events.test.ts:18`, `:19`, `daemon-inbox.test.ts:180`, `:198` and `daemon.test.ts:303`, `:304`, and `git grep -l agentEventFor -- apps/desktop/test` prints `daemon.test.ts` alone, which the line now names. At `76b2a17d` `node scripts/documents-check.mjs` exited 0 with 8 documents, and the plan's `check:` listing exited 0 over 78 paths and 1 with `apps/desktop/test/daemon-nowhere.test.ts` added (executed).
+location: `docs/iadd.md:144`, `docs/iadd.ko.md:144`, `docs/product.md:38`, `docs/product.ko.md:38`, `agentory/threads/1795860148-the-suite-is-layered-and-each-case-is-cheap/trail/phases/phase-6.md`, `agentory/threads/1795860148-the-suite-is-layered-and-each-case-is-cheap/gaps.md`
+```
+
 ### 2. `docs/testing.md` says it restates neither what each layer may do nor the budgets, and its table restates what each layer may do
 
 ```iadd
@@ -62,6 +68,12 @@ This document holds how a case of `apps/desktop/test/` is written, what a run of
 
 The third block replaces lines 1 to 15 of `apps/desktop/scripts/layers.mjs`, the import lines after them unchanged. The fix pass may instead keep the list in `layers.mjs` and drop the table's column, which the frame's `frame/design.md:342` then states otherwise; either way one place states the permissions.
 
+```iadd
+verdict: fixed cf6bf721
+answer: Applied as the paste-ready fix gives it, its first option: `docs/testing.md:3` and its twin now say that each layer's file budget stands in `layers.mjs` and what a case of each layer may do in *The layers* (「레이어」 in the twin), and the head comment of `layers.mjs` drops its list and points at that section for what a case may do and for each guard, which the table states and `frame/design.md:187` leaves to the document. The same fact stood in a third place, the stop `filesByLayer` throws, "scripts/layers.mjs says what a case of each layer may do", which `apps/desktop/test/layers.test.ts:67` pins; the stop now names `docs/testing.md *The layers*`, and the case was seen red with the message changed and its pin not (1 failed, 5 passed), then green with the pin changed (6 passed). The comments of `test/process-guard.ts`, `test/pty-guard.ts`, `test/built-app.ts` and `vitest.config.mts` that cite `(scripts/layers.mjs)` stay: each names the file that holds the layer's name and states its own guard. At `76b2a17d` `layers.test.ts`, `test-times.test.ts`, which imports `layers.mjs`, and `themes.test.ts`, which phase 6's cell names, passed in one run, 3 files and 28 cases (executed).
+location: `apps/desktop/test/layers.test.ts:67`
+```
+
 ### 3. `suite-times.md` dates whole run M3 after phase 5, and M3 ran at the commit before phase 5's first
 
 ```iadd
@@ -79,6 +91,11 @@ Claimed: `suite-times.md:3` says "283 s at whole run M3, after its phases 1 to 5
 ```
 
 The block replaces the bold opening sentence of line 3, and the rest of the line stays.
+
+```iadd
+verdict: fixed 76b2a17d
+answer: `apps/desktop/measurements/suite-times.md:3` now says "after its phases 1 to 4 and 7", as the paste-ready fix gives it, and the rest of the line stands. The evidence's `git grep -n -F "1 to 5 and 7"`, run again at `76b2a17d`, prints `trail/rounds/round-1.md:70` and `:75` alone, this record's own evidence line and its quote of the old text, which stand as the proofer's.
+```
 
 ### 4. The frame states as this work's a change the target does not hold: phase 8's daemon reads, the step of `check`, the folder `<home>/bin` and Python in every macOS job
 
@@ -118,6 +135,11 @@ frame/design.md:205, the first bullet of *What phase 7 found*, removed.
 frame/design.md:330, the cell *Runs* of `check`: one step that succeeds where `changes` succeeded and either `changes` printed `suite` and `unit` and `app` both succeeded, or `changes` printed `documents` and both were skipped, and fails in every other state
 frame/design.md:332: `unit` sets up Python 3.12, as the one job did, for the pull request check's cases, and `app` sets up none, since no built-app file runs Python.
 frame/design.md:216, the first bullet of *What phase 5 found*, removed.
+```
+
+```iadd
+verdict: fixed c1d3bdb1
+answer: The orchestrator folded this finding in `c1d3bdb1`, before this pass, and this pass made no change for it. In that commit `frame/design.md:201` names `<home>/git/bin` with the real prefix's `etc`, `libexec` and `share` linked beside the link, the cell of `check` at `frame/design.md:330` passes the two states `check.yml` passes and fails every other, `frame/design.md:332` gives Python to the `unit` jobs alone, and the notice at `frame/design.md:78` also names as #377's the bullet *Start fewer git processes*, the plan's order of the phases and its bullet on phase 8, the paragraph on phase 8 under *Overlap with the release* and the bullet of *Operational impact* on fewer git processes. This pass's read of the range found places `c1d3bdb1` left as they stood that the notice does not name, for the orchestrator to weigh: `frame/plan.md:22`, the fourth way, of the daemon's kept counts; `frame/plan.md:47`, the row of *Alternatives considered* that chooses the daemon's fewer processes; `frame/design.md:3`, "a daemon that asks git less"; `frame/design.md:142`, "The owner took the second into this work item", with no word of the move; `frame/design.md:253` and `:280`, folds of phases 2 and 3 that hand the daemon's git to *Scope* item 17 and phase 8; and `frame/design.md:205` and `:216`, folds that now repeat what `:201` and `:332` state. The evidence's `grep`, run again at `76b2a17d`, prints in the frame `plan.md:22`, `:47`, `:79`, `:90`, `:92`, `:102`, `:110`, `:119` and `design.md:78`, `:93`, `:100`, `:136`, `:138`, `:145`, `:161`, `:162`, `:165`, `:280`, `:288` to `:312` and `:364`, each a part the notice names as #377's, a row that says the move, or one of the places above; and `gaps.md:12`, `:14` and `pr.md:6`, which state M4 and the move as such.
 ```
 
 ## Confirmations
