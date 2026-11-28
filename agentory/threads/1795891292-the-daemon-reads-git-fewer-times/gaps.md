@@ -9,6 +9,7 @@
 | Phase 2: the broad gate at the build's last commit. The phase ran its set file by file at `c7e907cf` and typechecked only the files it changed and what they import, with a `tsconfig.json` in its scratch folder | the orchestrator |
 | Phase 3: whether the reporter `scripts/test-times.mjs` reads `chain.test.ts` above the `pty` layer's 60 s in a whole run after the build. W1's span of the file in the JSON report is 59.5 s, and W1 printed no reporter's table, whose time of a file adds its collection and its setup to the span (`apps/desktop/measurements/suite-times.md` *Issue #379's two files in W1*) | the orchestrator, from the reporter's table of the broad gate's run |
 | Phase 3: the broad gate at the build's last commit. The phase changed documents and records alone, which no test file reads, and ran no suite after its commit | the orchestrator |
+| The fix pass of round 1: the broad gate at its last commit, and each test file that imports `test/repositories.ts` other than `chain-command.test.ts`, `chain.test.ts` and `worktrees.test.ts`. The pass changed `traced` alone in that file, which at `bcd9398b` only those three call (`git grep -n "traced(" -- apps/desktop/test`), ran those three in one command at `bcd9398b`, and typechecked only the two test files it changed, with a `tsconfig.json` in its scratch folder | the orchestrator |
 
 ## Not done
 
