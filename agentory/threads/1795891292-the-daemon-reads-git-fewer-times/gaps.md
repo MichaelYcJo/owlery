@@ -4,8 +4,8 @@
 
 | Item | Who must answer |
 |---|---|
-| The broad gate at the build's last commit: the whole suite, the repository's typecheck and the documents' leg. Phase 1 ran its set file by file and typechecked only the files it changed and what they import, with a `tsconfig.json` in its scratch folder | the orchestrator |
-| The read of the branches on a real git older than 2.41. The case puts a stand-in first on `PATH` that refuses the atom with git's sentence and exit 128, and no older git was run | the orchestrator, or a person with such a git |
+| Phase 1: the broad gate at the build's last commit: the whole suite, the repository's typecheck and the documents' leg. The phase ran its set file by file at `6105b963` and typechecked only the files it changed and what they import, with a `tsconfig.json` in its scratch folder | the orchestrator |
+| Phase 1: the read of the branches on a real git older than 2.41. The case puts a stand-in first on `PATH` that refuses the atom with git's sentence and exit 128, and no older git was run | the orchestrator, or a person with such a git |
 
 ## Not done
 

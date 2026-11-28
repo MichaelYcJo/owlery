@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase was built on `d622a1ca`, the committed frame, in two commits: `7425001a` holds the code and the cases, and `6105b963` adds one state to the comparison case after `agentic mutate` showed that a mutant survived without it. `<scratch>` is the scratchpad `frame/design.md` *Grounding* names, and `<p1>` is `<scratch>/1795891292-the-daemon-reads-git-fewer-times/phase-1`. Each run below ran alone on the owner's Mac, one command at a time.
+The phase was built on `d622a1ca`, the committed frame, in three commits. `7425001a` holds the code and the cases. `6105b963` adds one state to the comparison case after `agentic mutate` showed that a mutant survived without it. `582d1d1d`, made after this record's first commit `22272077`, corrects two comments of the cases that said no creation runs the held `for-each-ref`, which the read of the range found (`apps/desktop/src/daemon/daemon.ts`, the creation's call of `#readBranch`). It changes no code, and `daemon-inbox.test.ts` passed at it alone (executed, `<p1>/run-inbox-3.txt`). `<scratch>` is the scratchpad `frame/design.md` *Grounding* names, and `<p1>` is `<scratch>/1795891292-the-daemon-reads-git-fewer-times/phase-1`. Each run below ran alone on the owner's Mac, one command at a time.
 
 ### The frame, judged before the build
 
