@@ -77,21 +77,19 @@ export function commandWorld(gate = "true"): CommandWorld {
  * `world` names, which the case's file built once, or, where it names
  * none, one built for the case, whose `config.json` names `gate` as the
  * broad gate command, `true` where none is given. A case that takes a copy
- * gives no `gate`. The pane's environment names `main` as the base, and
- * `env` adds to it or replaces of it. `roundsCeiling` is the round the
- * command stops at, its own ceiling where none is given, and `bundleDir`
- * the role bundle beside the command, the tree's where none is given.
+ * gives no `gate`, which its type holds. The pane's environment names
+ * `main` as the base, and `env` adds to it or replaces of it.
+ * `roundsCeiling` is the round the command stops at, its own ceiling where
+ * none is given, and `bundleDir` the role bundle beside the command, the
+ * tree's where none is given.
  */
-export async function commandOn(cleanups: Cleanups, options: { gate?: string; env?: Record<string, string | undefined>; roundsCeiling?: number; bundleDir?: string; world?: { copy(cleanups: Cleanups): Promise<CommandWorld> } } = {}) {
+export async function commandOn(cleanups: Cleanups, options: { env?: Record<string, string | undefined>; roundsCeiling?: number; bundleDir?: string } & ({ gate?: string; world?: undefined } | { gate?: undefined; world: { copy(cleanups: Cleanups): Promise<CommandWorld> } }) = {}) {
   let made: CommandWorld;
   if (options.world === undefined) {
     made = commandWorld(options.gate);
     const at = made.base;
     cleanups.push(() => rmSync(at, { recursive: true, force: true }));
-  } else {
-    if (options.gate !== undefined) throw new Error("A case that takes a copy of a world gives no `gate`: the world's config.json names its broad gate.");
-    made = await options.world.copy(cleanups);
-  }
+  } else made = await options.world.copy(cleanups);
   const { repo, base: folder, main, built, runDir } = made;
   /** Each line a run of the command said on its error output while it ran, in the order said. */
   const told: string[] = [];
