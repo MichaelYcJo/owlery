@@ -233,7 +233,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     writeFileSync(other, "<title>not Owlery</title>");
     const opened = await app.evaluate<boolean>(`window.open(${JSON.stringify(pathToFileURL(other).href)}) !== null`);
     expect(opened).toBe(false);
-    // A window that opened is listed a moment after the call.
+    // A wait that measures time on purpose: its fact is that no window opens, and a window that opened is listed a moment after the call.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(await app.pages()).toHaveLength(1);
   });
@@ -243,7 +243,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     const other = join(repository.base, "other.html");
     writeFileSync(other, "<title>not Owlery</title>");
     await app.evaluate(`void (location.href = ${JSON.stringify(pathToFileURL(other).href)})`);
-    // A navigation that is let through has replaced the page by then.
+    // A wait that measures time on purpose: its fact is that the page stays, and a navigation that is let through has replaced the page by then.
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     expect(await app.evaluate<string>("location.href")).toBe(own);
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell"]);
@@ -264,6 +264,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(`document.getElementById("inbox-screen").hidden === false`, "the inbox screen");
     const pid = await pidOf(1);
     await command("W");
+    // A wait that measures time on purpose: its fact is that the key closes nothing, and a close it started would have reached the daemon and the window by then.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(await app.pages()).toHaveLength(1);
     expect(await app.evaluate<string | undefined>(SCREEN_IN_FRONT)).toBe("inbox-screen");
@@ -314,7 +315,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
 
     await app.click("#close-pane-cancel");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
-    // The daemon would have taken the pane off its lists by then.
+    // A wait that measures time on purpose: its fact is that Cancel closes nothing, and the daemon would have taken the pane off its lists by then.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell", "Claude Code"]);
     expect(await app.evaluate<boolean>(PANE_HAS_KEYBOARD)).toBe(true);
@@ -324,11 +325,13 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await hasKeyboard("close-pane-cancel")).toBe(true);
     // While the dialog is open the window reads none of its keys: N with the Command key would open the "New work item" form over it.
     await command("N");
+    // A wait that measures time on purpose: its fact is that the form does not open, and the window opens it within this moment where it reads the key.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(false);
     await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
     await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Escape");
+    // A wait that measures time on purpose: its fact is that Escape closes no pane, and the daemon would have taken the pane off its lists by then.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell", "Claude Code"]);
 
@@ -440,7 +443,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await hasKeyboard("close-pane-cancel")).toBe(true);
     await app.click("#close-pane-cancel");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
-    // The daemon would have taken the panes off its lists by then.
+    // A wait that measures time on purpose: its fact is that Cancel closes nothing, and the daemon would have taken the panes off its lists by then.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell 1", "Claude Code", "Shell 2"]);
     expect(alive(shell)).toBe(true);
@@ -468,7 +471,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await closeFromElsewhere(claude);
     await app.until(`${TABS}.length === 2`, "two tabs");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
-    // A close the dialog sent would have reached the daemon by then.
+    // A wait that measures time on purpose: its fact is that the dialog's close closes no other pane, and a close it sent would have reached the daemon by then.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell 1", "Shell 2"]);
     expect(alive(shell)).toBe(true);
@@ -655,10 +658,31 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await pointAway();
   }
 
-  /** Whether the terminal finds a link under the pointer at a cell of the pane in front. The pointer comes from a row with no link, and a link that asks the main process is there within the second this waits. */
-  async function linkAt(column: number, row: number): Promise<boolean> {
+  /**
+   * Whether the terminal finds a link under the pointer at a cell of the
+   * pane in front.
+   * Where `onLink` names a column of the same row that a path's link
+   * covers, the pointer comes onto that column until the link shows, as
+   * `comeOnto` brings it, and then moves along the row to the cell, and the
+   * answer is read at once. The terminal answers a move within a row from
+   * the replies its link providers gave for the row, and asks none of them
+   * again (xterm's `Linkifier`). The paths' provider is the last of them,
+   * registered after the terminal's own and the link add-on's
+   * (src/renderer/work-item-view.ts, `findsPaths`), and a provider's link
+   * shows only once every provider before it has replied. So once the
+   * path's link shows, every reply of the row is there.
+   * Without `onLink` the pointer comes from a row with no link, and a link
+   * that asks the main process is there within the second this waits.
+   */
+  async function linkAt(column: number, row: number, onLink?: number): Promise<boolean> {
+    if (onLink !== undefined) {
+      await comeOnto(onLink, row, OVER_LINK, `the path's link at column ${onLink + 1} of row ${row + 1}`);
+      await pointAt(column, row);
+      return app.evaluate<boolean>(OVER_LINK);
+    }
     await pointAway();
     await pointAt(column, row);
+    // A wait that measures time on purpose: on a row that holds no link, the terminal holds no reply that says so before the main process has answered for the row's paths, and it answers within this second.
     const deadline = Date.now() + 1_000;
     while (Date.now() < deadline) {
       if (await app.evaluate<boolean>(OVER_LINK)) return true;
@@ -748,19 +772,50 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(`document.getElementById("view-title").textContent === ${JSON.stringify(title)} && ${PANE_HAS_KEYBOARD}`, `the view of "${title}" with the keyboard in its pane`);
   }
 
-  /** The addresses the opener was handed so far: it waits until `count` of them are there, five seconds at most, and then a moment longer, in which one more would have arrived. A case that expects no address more gives the count there was. */
+  /** Each address and each path the opener was handed so far, a line each. */
+  const openedLines = (): string[] => (existsSync(openedFile) ? readFileSync(openedFile, "utf8").split("\n").filter(Boolean) : []);
+
+  /** The addresses the opener was handed so far, once `count` of them are there, five seconds at most. A case reads the list so where a later read of the same case asserts the whole list after the moment `openedNoMore` waits, so an address too many from this step fails there. */
   async function opened(count: number): Promise<string[]> {
-    const lines = (): string[] => (existsSync(openedFile) ? readFileSync(openedFile, "utf8").split("\n").filter(Boolean) : []);
     const deadline = Date.now() + 5_000;
-    while (lines().length < count && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    return lines();
+    while (openedLines().length < count && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    return openedLines();
   }
 
-  /** The bytes the first pane's process was handed, in hex, in the moment after something that should hand it none. A dropped path arrives in less. */
+  /** The addresses the opener was handed so far, once `count` of them are there and a moment longer, in which one more would have arrived. A case reads the list so at its last read of the list, and at a read whose fact is that a press opened nothing, which gives the count there was. */
+  async function openedNoMore(count: number): Promise<string[]> {
+    await opened(count);
+    // A wait that measures time on purpose: its fact is that no address more arrives within it.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return openedLines();
+  }
+
+  /** The bytes the first pane's process was handed, in hex, in the moment after something that should hand it none, where what it would hand comes through the main process, as the path of a pasted image does. A path the main process answers with arrives in less. */
   async function handedMeanwhile(): Promise<string> {
+    // A wait that measures time on purpose: its fact is that no byte arrives within it, and a byte that came through the main process has no order with a key the case sends.
     await new Promise((resolve) => setTimeout(resolve, 500));
     return (await received.next(0)).toString("hex");
+  }
+
+  /** The key a case types after an act that should hand a pane's process nothing: no path, paste or key of these cases sends it. */
+  const AFTER = "=";
+
+  /**
+   * The bytes the first pane's process was handed before a key the case
+   * types now, in hex. The key goes to whatever has the keyboard, which is
+   * to be that pane's terminal. A drop, a drag, a paste the terminal makes
+   * and a key in the page each reach the pane's process as the terminal's
+   * data, which the page sends the daemon on its one socket in the order it
+   * sent it (src/renderer/work-item-view.ts, `term.onData`). So whatever
+   * such an act sent arrives before the key, and nothing is waited for
+   * once the key's byte is there.
+   */
+  async function handedBeforeKey(): Promise<string> {
+    expect(await app.evaluate<boolean>(`document.activeElement?.classList.contains("xterm-helper-textarea") === true`), `the keyboard in a pane's terminal, for the key ${AFTER} after the act`).toBe(true);
+    await app.cdp("Input.insertText", { text: AFTER });
+    const bytes = await received.through(AFTER);
+    expect(bytes.subarray(-1).toString("utf8"), `the key ${AFTER} reached the pane's process`).toBe(AFTER);
+    return bytes.subarray(0, -1).toString("hex");
   }
 
   /** A press and a release of Enter in the pane in front, with the modifier keys held. */
@@ -839,7 +894,8 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     writeFileSync(file, "");
     await received.next(0);
     await drop(`document.querySelector("#stage .pane:not([hidden])")`, [file]);
-    expect(await handedMeanwhile()).toBe("");
+    // The drop gave the pane the keyboard, so the key after it goes there.
+    expect(await handedBeforeKey()).toBe("");
   });
 
   it("takes no drag that carries a text and no file", async () => {
@@ -848,11 +904,12 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector("#stage .pane:not([hidden])").getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
     const data = { items: [{ mimeType: "text/plain", data: "dragged text" }], dragOperationsMask: 1 };
     for (const type of ["dragEnter", "dragOver", "drop"]) await app.cdp("Input.dispatchDragEvent", { type, ...at, data });
-    expect(await handedMeanwhile()).toBe("");
     // A pane that took the drop would have taken the keyboard.
     expect(await app.evaluate<boolean>(PANE_HAS_KEYBOARD)).toBe(false);
     await app.click("#stage .pane:not([hidden])");
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane, at a click");
+    // The click hands the pane's process nothing, so a byte before the key after it is the drag's.
+    expect(await handedBeforeKey()).toBe("");
   });
 
   it("types nothing where a file is dropped outside a pane", async () => {
@@ -860,7 +917,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     writeFileSync(file, "");
     await received.next(0);
     await drop(`document.getElementById("view-title")`, [file]);
-    expect(await handedMeanwhile()).toBe("");
+    expect(await handedBeforeKey()).toBe("");
     expect(await app.pages()).toHaveLength(1);
   });
 
@@ -868,23 +925,23 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     const own = await app.evaluate<string>("location.href");
     expect(await opened(0)).toEqual([]);
     await clickLink(0, COMMAND);
-    expect(await opened(1)).toEqual([PRINTED]);
+    expect(await openedNoMore(1)).toEqual([PRINTED]);
     expect(await app.pages()).toEqual([own]);
   });
 
   it("opens nothing at a click on a link without the Command key", async () => {
     await clickLink(0, 0);
     await clickLink(0, SHIFT);
-    expect(await opened(1)).toEqual([PRINTED]);
+    expect(await openedNoMore(1)).toEqual([PRINTED]);
   });
 
   it("opens a link that a name carries under the same rule, and asks nothing", async () => {
     // The terminal's own way with such a link is the browser's question. Should it ask, the answer is no and the case says so.
     await app.evaluate(`void (window.confirm = () => { window.__asked = true; return false; })`);
     await clickLink(1, 0);
-    expect(await opened(1)).toEqual([PRINTED]);
+    expect(await openedNoMore(1)).toEqual([PRINTED]);
     await clickLink(1, COMMAND);
-    expect(await opened(2)).toEqual([PRINTED, NAMED]);
+    expect(await openedNoMore(2)).toEqual([PRINTED, NAMED]);
     expect(await app.evaluate<boolean>("window.__asked === undefined")).toBe(true);
     expect(await app.pages()).toHaveLength(1);
   });
@@ -933,16 +990,18 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await clipboard()).toBe(NAMED);
     // The press took nothing from the terminal, and opened nothing.
     expect(await app.evaluate<boolean>(PANE_HAS_KEYBOARD)).toBe(true);
-    expect(await opened(2)).toEqual(before);
+    expect(await openedNoMore(2)).toEqual(before);
 
     // The pointer goes from the link onto the card, and the card stays under it.
     await restOn(9, 0);
     const shownAt = await app.evaluate<number>(`document.getElementById("link-card").getBoundingClientRect().left`);
     await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...(await cardRow(0)) });
+    // A wait that measures time on purpose: its fact is that the card stays past `CARD_LEAVE_MS`, which a card the pointer left would not.
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(true);
     // Back on its link, at another cell, the card is the one that was there and stays where it was.
     await pointAt(14, 0);
+    // A wait that measures time on purpose: its fact is that the card stays past `CARD_LEAVE_MS` and `CARD_SHOW_MS`, so neither a leave nor a card shown again would pass unseen.
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(true);
     expect(await app.evaluate<number>(`document.getElementById("link-card").getBoundingClientRect().left`)).toBe(shownAt);
@@ -965,13 +1024,13 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
       expect(await app.evaluate<boolean>(CARD_SHOWN), `the card after a press of ${key} by itself`).toBe(true);
       await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: virtualKey, code, key });
     }
-    expect(await handedMeanwhile()).toBe("");
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(true);
     // Any other key pressed in the pane takes the card away at once, and the pane's process still receives it.
     await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: 65, code: "KeyA", key: "a", text: "a" });
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 65, code: "KeyA", key: "a" });
-    expect((await received.next(1)).toString("utf8")).toBe("a");
+    // Its byte is the first the process receives, so no modifier key pressed by itself sent one: a key's byte goes the way `handedBeforeKey` says, in the order the keys were pressed.
+    expect((await received.through("a")).toString("hex"), "the bytes up to the key A, after the modifier keys by themselves").toBe(Buffer.from("a").toString("hex"));
 
     // So does a press of the mouse outside the card, on the link itself too.
     const on = await restOn(9, 0);
@@ -979,7 +1038,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
     await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...on, button: "left", clickCount: 1 });
     await pointAway();
-    expect(await opened(2)).toEqual(before);
+    expect(await openedNoMore(2)).toEqual(before);
   });
 
   /** The worktree of the work item whose view is in front, as the strip says it. */
@@ -1012,21 +1071,23 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     const last = PRINTED_PATH.length - 1;
     expect(await linkAt(0, 2)).toBe(true);
     expect(await linkAt(last, 2)).toBe(true);
-    expect(await linkAt(last + 1, 2)).toBe(false);
+    // A cell with no link on a row that holds a path's link is read from the row's replies, after the pointer was on the link (`linkAt`).
+    expect(await linkAt(last + 1, 2, 9)).toBe(false);
     // The two syllables take four cells and the space after them the fifth, so the path starts at the sixth.
-    expect(await linkAt(4, 3)).toBe(false);
+    expect(await linkAt(4, 3, 9)).toBe(false);
     expect(await linkAt(5, 3)).toBe(true);
     expect(await linkAt(5 + last, 3)).toBe(true);
-    expect(await linkAt(5 + last + 1, 3)).toBe(false);
+    expect(await linkAt(5 + last + 1, 3, 9)).toBe(false);
     expect(await linkAt(0, 4)).toBe(true);
     expect(await linkAt(columns - 1, 4)).toBe(true);
     expect(await linkAt(0, 5)).toBe(true);
     expect(await linkAt(19, 5)).toBe(true);
-    expect(await linkAt(20, 5)).toBe(false);
+    expect(await linkAt(20, 5, 3)).toBe(false);
+    // The row of the path nothing stands at holds no link.
     expect(await linkAt(3, 6)).toBe(false);
     // The link ends with the second cell of its last syllable: six cells of `notes/`, and four of the two syllables.
     expect(await linkAt(9, 7)).toBe(true);
-    expect(await linkAt(10, 7)).toBe(false);
+    expect(await linkAt(10, 7, 3)).toBe(false);
     // The links of the first two rows are still found, beside the paths'.
     expect(await linkAt(9, 0)).toBe(true);
     expect(await linkAt(3, 1)).toBe(true);
@@ -1039,7 +1100,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await opened(3)).toEqual([...before, file]);
     await clickLink(2, 0);
     await clickLink(2, SHIFT);
-    expect(await opened(3)).toEqual([...before, file]);
+    expect(await openedNoMore(3)).toEqual([...before, file]);
     // The second row of the path that wraps is the same link.
     await clickLink(5, COMMAND | SHIFT, 3);
     expect(await opened(4)).toEqual([...before, file, wrapped]);
@@ -1049,11 +1110,11 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await pressCardRow(FILE_ROWS.length - 1);
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
     expect(await clipboard()).toBe(file);
-    expect(await opened(4)).toHaveLength(4);
+    expect(await openedNoMore(4)).toHaveLength(4);
     await restOn(9, 2);
     await pressCardRow(FILE_ROWS.length - 2);
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
-    expect(await opened(5)).toEqual([...before, file, wrapped, file]);
+    expect(await openedNoMore(5)).toEqual([...before, file, wrapped, file]);
     expect(await app.evaluate<boolean>(PANE_HAS_KEYBOARD)).toBe(true);
 
     // A card that would pass the window's right edge is moved to stand inside it.
@@ -1153,7 +1214,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     const before = await opened(5);
     await clickLink(2, COMMAND);
     await app.until(`document.getElementById("view-title").textContent === "Second item"`, "the second work item's view, at the click");
-    expect(await opened(before.length)).toEqual(before);
+    expect(await openedNoMore(before.length)).toEqual(before);
 
     await viewOf("Korean input");
     await clickLink(2, COMMAND | SHIFT);
@@ -1163,13 +1224,13 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await restOn(9, 2);
     await pressCardRow(0);
     await app.until(`document.getElementById("view-title").textContent === "Second item"`, "the second work item's view, at the card's row");
-    expect(await opened(before.length + 1)).toHaveLength(before.length + 1);
+    expect(await openedNoMore(before.length + 1)).toHaveLength(before.length + 1);
     await viewOf("Korean input");
     await restOn(9, 2);
     await pressCardRow(1);
     expect(await opened(before.length + 2)).toEqual([...before, second, second]);
     await clickLink(ownRow, COMMAND);
-    expect(await opened(before.length + 3)).toEqual([...before, second, second, first]);
+    expect(await openedNoMore(before.length + 3)).toEqual([...before, second, second, first]);
 
     await closeFromElsewhere(pane);
     await app.until(`${TABS}.length === 1`, "one tab");
@@ -1196,7 +1257,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await comeOnto(9, 2, OVER_LINK, "the link of the file the pane printed");
     // The link is the path, and the line and the column after it are not.
     expect(await linkAt(PRINTED_PATH.length - 1, 2)).toBe(true);
-    expect(await linkAt(PRINTED_PATH.length, 2)).toBe(false);
+    expect(await linkAt(PRINTED_PATH.length, 2, 9)).toBe(false);
     expect(keptEditor()).toBeNull();
     await restOn(9, 2);
     expect(await card()).toEqual({ title: file, rows: FILE_ROWS });
@@ -1211,7 +1272,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.click("#app-settings-cancel");
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Cancel");
     expect(keptEditor()).toBeNull();
-    expect(await opened(before.length)).toEqual(before);
+    expect(await openedNoMore(before.length)).toEqual(before);
 
     // A Save that names an editor keeps it and opens the file, at its line and its column, in the stand-in the start runs in the editor's place.
     const chosen = EDITORS.at(-1) ?? "";
@@ -1244,7 +1305,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await editorField()).toBe(chosen);
     await saveEditor("finder");
     expect(keptEditor()).toEqual({ editor: "finder" });
-    expect(await opened(before.length + 4)).toHaveLength(before.length + 4);
+    expect(await openedNoMore(before.length + 4)).toHaveLength(before.length + 4);
     await restOn(9, 2);
     expect(await card()).toEqual({
       title: file,
@@ -1255,7 +1316,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     });
     await pointAway();
     await clickLink(2, COMMAND);
-    expect(await opened(before.length + 5)).toEqual([...before, `${file}:12:5`, `${file}:12:5`, `${file}:12:5`, file, file]);
+    expect(await openedNoMore(before.length + 5)).toEqual([...before, `${file}:12:5`, `${file}:12:5`, `${file}:12:5`, file, file]);
 
     await closeFromElsewhere(pane);
     await app.until(`${TABS}.length === 1`, "one tab");
@@ -1354,6 +1415,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // While the menu is open the window reads none of its keys: W with the Command key would close the pane, and N would open the "New work item" form.
     await command("W");
     await command("N");
+    // A wait that measures time on purpose: its fact is that neither key does anything, and a close or the form would have come by then.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell 1", "Shell 2"]);
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(false);
@@ -1372,8 +1434,8 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await app.evaluate<boolean>(MENU_OPEN)).toBe(false);
     expect(await app.evaluate<boolean>(`document.activeElement?.classList.contains("xterm-helper-textarea") === true`)).toBe(true);
     expect(await app.evaluate<string>(TAB_IN_FRONT)).toBe("Shell 1");
-    // No key pressed in the menu reached the pane's process.
-    expect(await handedMeanwhile()).toBe("");
+    // No key pressed in the menu reached the pane's process. The keyboard is back in the first pane's terminal, so the key after them goes there.
+    expect(await handedBeforeKey()).toBe("");
     await app.click("#side-by-side");
     await app.click("#tabs .tab:nth-child(2) .label");
     await app.until(`${TAB_IN_FRONT} === "Shell 2" && ${PANE_HAS_KEYBOARD}`, "the new pane in front again");
@@ -1396,6 +1458,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // A press of the right button on the menu itself closes it, and presses no item.
     await rightPress(await menuItem("Close Pane"));
     expect(await app.evaluate<boolean>(MENU_OPEN)).toBe(false);
+    // A wait that measures time on purpose: its fact is that the press closes no pane, and a close the item started would have taken the tab away by then.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell 1", "Shell 2"]);
 
@@ -1519,9 +1582,9 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await pasteInto("owl text", true);
     expect((await received.next(Buffer.byteLength(pasted("owl text")))).toString("utf8")).toBe(pasted("owl text"));
     expect(await app.evaluateMain<number>("globalThis.__pasted")).toBe(1);
-    // A paste of nothing hands nothing, not an empty paste either.
+    // A paste of nothing hands nothing, not an empty paste either. An empty paste is the terminal's own, so it would come before the key after it. A paste of nothing the main process were asked about counts in `__pasted`.
     await pasteInto(null, false);
-    expect(await handedMeanwhile()).toBe("");
+    expect(await handedBeforeKey()).toBe("");
     expect(await app.evaluateMain<number>("globalThis.__pasted")).toBe(1);
     // A paste into the field of the find bar, which stands in the pane's screen, is the field's.
     await command("F");
@@ -1573,9 +1636,10 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     const thirdHanded = new Received(`${receivedFile}-${third}`);
     await thirdHanded.next(0);
     await app.evaluateMain("globalThis.__release()");
+    // A wait that measures time on purpose: its fact is that the path the main process now answers with reaches neither pane within it, and the path comes through the main process, so no key the case sends is ordered after it.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect((await thirdHanded.next(0)).toString("hex")).toBe("");
-    expect(await handedMeanwhile()).toBe("");
+    expect((await received.next(0)).toString("hex")).toBe("");
     await app.evaluate(`delete document.querySelector(".pane[data-pasted-into]").dataset.pastedInto`);
     await closeFromElsewhere(third);
     await app.until(`${TABS}.length === 1`, "one tab");
@@ -1851,13 +1915,14 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     writeFileSync(terminal, "owlprinted three\r\n");
     const printing = setInterval(() => writeFileSync(terminal, "-\r\n"), 50);
     try {
-      // The lines reach the terminal through the daemon, so each step waits for them to be drawn.
+      // A wait that measures time on purpose: the lines reach the terminal through the daemon, so each step waits for them to be drawn, and the page shows no sign of a line drawn that the case could read without a selection, which would move the match the step goes from.
       await new Promise((resolve) => setTimeout(resolve, 1_000));
       // A step onto the match printed since counts it.
       await enter(SHIFT);
       await app.until(`${FIND_COUNT} === "1 of 3"`, "the match printed after the search, counted with the others", 5_000);
       // A step onto a match counted before a fourth was printed counts the fourth too.
       writeFileSync(terminal, "owlprinted four\r\n");
+      // A wait that measures time on purpose, as the one above.
       await new Promise((resolve) => setTimeout(resolve, 1_000));
       await enter(0);
       await app.until(`${FIND_COUNT} === "3 of 4"`, "the next older match, counted with the match printed since", 5_000);
@@ -1889,6 +1954,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await findText("owlmany");
     await app.until(`${FIND_COUNT} === "More than 1,000 matches"`, "the count past the limit");
     await enter(0);
+    // A wait that measures time on purpose: its fact is that the step leaves the count as it is, and the bar writes a count it changes within this moment.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(await app.evaluate<string>(FIND_COUNT)).toBe("More than 1,000 matches");
     expect(await app.evaluate<string[]>("window.__findErrors")).toEqual([]);
@@ -1930,6 +1996,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(`${FIND_COUNT} === "1 of 1"`, "the one match");
     // A press of the right button on the bar opens no menu.
     await rightPress(await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.getElementById("find-count").getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`));
+    // A wait that measures time on purpose: its fact is that no menu opens, and a menu the press opened would stand by then.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(await app.evaluate<boolean>(MENU_OPEN)).toBe(false);
     // Side by side, a press in the bar's field over the pane not in front puts that pane in front, and the field keeps the keyboard.
