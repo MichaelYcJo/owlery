@@ -49,6 +49,12 @@ phase-7.md:162 becomes:
     // This run: no case can read the PATH the launcher was started with, so the case takes in its place the run's own, less the run's folder of git where that stands first.
 ```
 
+```iadd
+verdict: fixed d7a5f12f
+location: `agentory/threads/1795860148-the-suite-is-layered-and-each-case-is-cheap/gaps.md:26`
+answer: The finding holds, and the fix makes the case true in place of narrowing its words, so the paste-ready text was not applied. `b3f83d7d` replaces the third check at `suite-environment.test.ts:111-116` with a run of the launcher itself: the case spawns `scripts/test-in-electron.mjs` under the run's Electron as Node, with the starting `PATH` `<a folder of no git>:/usr/bin:/bin:/usr/sbin:/sbin`, whose first git is the shim, and with `ELECTRON_OVERRIDE_DIST_PATH` naming a folder of its own, where a stand-in at the path `require("electron")` gives writes the `PATH` it was given and the target of its first folder's `git`. The check holds that the `PATH` is the case's own behind a folder ending `git/bin` and that the link names the git `xcrun -f git` names, so it no longer reads the run's `PATH`, and it holds `xcrunGit` and `main`'s own `PATH` on any Mac where `xcrun -f git` names a git outside `/usr/bin`. The title's last clause (`:88`) and the comment (`:111`) now say that. The launcher is unchanged. `d7a5f12f` rewrites `phase-7.md:143` to the new check, adds to the row at `:162` that the mutant passed the old check on a `PATH` whose first git is another, adds the runs of this pass under `<scratch>/1795860148-the-suite-is-layered-and-each-case-is-cheap/fix-4`, and widens the row at `gaps.md:26` to name the new check's run on GitHub's runner. Shown red (executed): `agentic mutate scripts/test-in-electron.mjs` with the round's two mutants, `main` handing `() => null` for `xcrunGit` and `main` handing `suiteEnvironment` the `PATH` `/usr/bin:/bin:/usr/sbin:/sbin`, ran once on this Mac's `PATH` and once with `/Applications/Xcode.app/Contents/Developer/usr/bin` first, and each run printed `2 mutants, 2 red, 0 SURVIVED`, each mutant failing at `suite-environment.test.ts:123`, the new check. `node scripts/test-in-electron.mjs test/suite-environment.test.ts` passed 10 on both `PATH`s, and once more with a `path.txt` written into the worktree's `electron` package for that run and removed after it. `git grep -n -F "the launcher was started with"` at `d7a5f12f` prints lines of this record alone, which are the proofer's.
+```
+
 ### 2. Phase 7's record says every other run in it was at `304ccc32` and logged in `<p7>/meta.txt`, and the section the fix pass appended holds runs at other commits, logged elsewhere
 
 ```iadd
@@ -69,6 +75,11 @@ phase-7.md:5, from "Every other run below was at `304ccc32`." to the paragraph's
 Every other run below, up to *A departure the pull request's run found*, was at `304ccc32`, and that section names the commit and the log of each of its own runs. Every run below used `ELECTRON_OVERRIDE_DIST_PATH` naming the main checkout's Electron, with at most three files a command and one command at a time. `<p7>` is `<scratch>/1795860148-the-suite-is-layered-and-each-case-is-cheap/phase-7`. `<p7>/meta.txt` holds each run of the phase's build, with its command, commit, exit, wall time, the load before and after, and its count of cases, and `<p7>/read.py` reads the times, the census and the two cases of whole run M2 out of each run's reports.
 ```
 
+```iadd
+verdict: fixed d7a5f12f
+answer: The finding holds. `d7a5f12f` applies the paste-ready text to `phase-7.md:5` as written: the runs at `304ccc32` are scoped to the part above *A departure the pull request's run found*, which names the commit and the log of each of its own runs, and `<p7>/meta.txt` is scoped to the runs of the phase's build. The section's runs of this fix pass name `b3f83d7d` and `<scratch>/1795860148-the-suite-is-layered-and-each-case-is-cheap/fix-4`.
+```
+
 ### 3. `frame/plan.md` says the rounds end at round 3 and that no fourth round follows, and the target holds a change of a test after the inspection, with no judgment that sends it to a round
 
 ```iadd
@@ -87,6 +98,11 @@ The rounds before the inspection of `3d5a4e96` end at round 3.
 
 After frame/plan.md:120, add:
 | 2026-11-29 | The fix after run 46172049317 of `check` goes to round 4, then to the broad gate and the inspector again. That run failed one case of `suite-environment.test.ts` in job `unit (3)`, and `6fdd0548` rewrote the case | `6fdd0548` changes a test after the inspection of `3d5a4e96`, outside the work item's records | skills/core/SKILL.md *Judgment is not licence to skip a party*, the rows *No fix that no round reads* and *No inspection without the broad run* |
+```
+
+```iadd
+verdict: fixed 2d9dd78a
+answer: The orchestrator answered the finding in `2d9dd78a`, which adds after `frame/plan.md:120` a row of *Judgments of the run* that sends the fix after run 46172049317 to review round 4, the broad gate and the inspector again, and says round 3's end of the rounds holds for the records alone. That row stands in the orchestrator's words, not the paste-ready text, and the row at `:120` keeps its first sentence, which the new row qualifies. The crafter writes no row of *Judgments of the run* and closes the finding as the orchestrator's handoff directs.
 ```
 
 ## Confirmations
