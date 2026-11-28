@@ -16,10 +16,12 @@
 // before the app starts as a chain commits them. The daemon's first read of
 // that inspection, the `git show` of its `inspection.md` in the fourth's worktree, waits
 // until the first case releases it, so `ready` goes out without the fourth's
-// inspection and the inspection joins the summary at the lists that follow. The last case
+// inspection and the inspection joins the summary at the lists that follow. The second case
 // commits once more in its worktree, which lapses the inspection. The login shell is a script
-// that names no CLI, and the case opens no pane. The last case archives the
-// second work item as a second client of the daemon.
+// that names no CLI, and the case opens no pane. The second case archives the
+// second work item as a second client of the daemon. The last case sets the
+// words of the first work item's line to the widest its second row's rule
+// bounds and measures the row.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -65,6 +67,8 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
   const refusedAt = (name: string): number => readFileSync(join(directoryOf(name), RECORD_FILE), "utf8").split("\n").indexOf("decision: 9 scope");
   const text = (selector: string): Promise<string | null> => app.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? null`);
   const texts = (selector: string): Promise<string[]> => app.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map((element) => element.textContent)`);
+  /** What the element says to a pointer, or null where it says nothing. */
+  const titleOf = (selector: string): Promise<string | null> => app.evaluate(`document.querySelector(${JSON.stringify(selector)})?.getAttribute("title") ?? null`);
   /** Where the keyboard is: the element's id, or its name, class or tag, and for a radio button whether it is the one chosen. */
   const keyboardOn = (): Promise<{ on: string; value: string; checked: boolean; question: string | null }> =>
     app.evaluate(`(() => { const e = document.activeElement; return { on: e?.id || e?.name || e?.className || e?.tagName || "", value: e?.value ?? "", checked: e?.checked === true, question: e?.closest?.("[data-question]")?.dataset.question ?? null }; })()`);
@@ -177,9 +181,11 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     expect(await text("#inbox-summary")).toBe("1 needs you, 1 finished");
     expect(await text(`#inbox-lines button[data-work-item="2"] .second .says`)).toBe("Which base does the branch merge into? (and 1 more question)");
     expect(await text(`#inbox-lines button[data-work-item="2"] .second .decided`)).toBe("");
-    // Two decisions of the first stand as made, and the look holds one of them.
-    expect(await text(`#inbox-lines button[data-work-item="1"] .second .decided`)).toBe("1 decision without asking");
+    // Two decisions of the first stand as made, and the look holds one of them. The mark says it as a count, and its whole words to a pointer; a line with no mark says nothing to one.
+    expect(await text(`#inbox-lines button[data-work-item="1"] .second .decided`)).toBe("1 decided");
+    expect(await titleOf(`#inbox-lines button[data-work-item="1"] .second .decided`)).toBe("1 decision without asking");
     expect(await text(`#inbox-lines button[data-work-item="3"] .second .decided`)).toBe("");
+    expect(await titleOf(`#inbox-lines button[data-work-item="3"] .second .decided`)).toBeNull();
 
     // The filter's last choice leaves the work item with a decision the person may still act on.
     expect(await texts("#inbox-screen select option")).toEqual(["All", "Needs you", "Working", "Finished", "Asleep", "Decided without asking"]);
@@ -270,7 +276,8 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     await app.until(`document.getElementById("inbox-screen").hidden === false`, "the inbox");
     expect(await text("#inbox-summary")).toBe("1 finished");
     expect(await text(`#inbox-lines button[data-work-item="2"] .second .says`)).not.toContain("Which base");
-    expect(await text(`#inbox-lines button[data-work-item="1"] .second .decided`)).toBe("1 decision without asking, 1 reversed");
+    expect(await text(`#inbox-lines button[data-work-item="1"] .second .decided`)).toBe("1 decided, 1 reversed");
+    expect(await titleOf(`#inbox-lines button[data-work-item="1"] .second .decided`)).toBe("1 decision without asking, 1 reversed");
 
     // No session works in either work item, so the daemon committed each word: one commit on the work item's branch, of the record alone, with the trailer that names the work item's directory.
     for (const [name, subject] of [["alpha", "chore: record the person's reversal of decision 1"], ["beta", "chore: record the person's answers"]] as const) {
@@ -330,5 +337,56 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     expect(await text("#summary-sentence")).toBe("1 inspection lapsed. 1 decision made without asking.");
     expect(await text("#nav-summary-count")).toBe("2 new");
     expect(await app.evaluate(`document.activeElement === document.querySelector('${delta}')`)).toBe(true);
+  });
+
+  it("keeps at least the floor of a line's second row for the agent's words on a line crowded past it, cuts the decision mark alone, from its end and with its count in view, keeps the setup's words and the badge whole, and ends the line in the inspection's place", async () => {
+    const line = `#inbox-lines button[data-work-item="1"]`;
+    await app.click("#nav-inbox");
+    await app.until(`document.getElementById("inbox-screen").hidden === false && document.querySelector('${line} .second .decided') !== null`, "the inbox with the first work item's line");
+    // The widest the rule bounds, set on the parts of a line the inbox drew: the agent's words longer than the row, two counts of two figures and the word not committed, a failed setup and a badge of two figures. The words are set and the row measured in one turn of the page, so no list the daemon sends draws the line again in between. Each part's whole width is a copy of it set beside the row's flow, which takes no room of the row.
+    const drawn = await app.evaluate<{ floor: number; says: number; saysCut: boolean; decided: number; count: number; decidedWhole: number; setup: number; badge: number; markInside: boolean; markAtEnd: number }>(`(() => {
+      const second = document.querySelector('${line} .second');
+      const part = (name) => second.querySelector(name);
+      part(".says").textContent = "The crafter reads the frame, builds the phase against it and commits each case it has seen fail.";
+      part(".decided").textContent = "12 decided, 3 reversed, word not committed";
+      part(".setup").textContent = "Setup failed";
+      part(".setup").className = "setup failed";
+      part(".badge").textContent = "12 new";
+      const whole = (element, words) => {
+        const copy = element.cloneNode();
+        copy.textContent = words;
+        copy.style.position = "absolute";
+        copy.style.visibility = "hidden";
+        second.append(copy);
+        const width = copy.getBoundingClientRect().width;
+        copy.remove();
+        return width;
+      };
+      const width = (name) => part(name).getBoundingClientRect().width;
+      const row = second.getBoundingClientRect();
+      const mark = part(".mark").getBoundingClientRect();
+      return {
+        floor: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--line-says-least")),
+        says: width(".says"),
+        saysCut: part(".says").scrollWidth > part(".says").clientWidth,
+        decided: width(".decided"),
+        count: whole(part(".decided"), "12 decided"),
+        decidedWhole: whole(part(".decided"), part(".decided").textContent),
+        setup: width(".setup") - whole(part(".setup"), "Setup failed"),
+        badge: width(".badge") - whole(part(".badge"), "12 new"),
+        markInside: mark.left >= row.left && mark.right <= row.right + 0.5,
+        markAtEnd: row.right - mark.right,
+      };
+    })()`);
+    expect(drawn.floor).toBeGreaterThan(0);
+    expect(drawn.says).toBeGreaterThanOrEqual(drawn.floor);
+    expect(drawn.saysCut).toBe(true);
+    // The decision mark is cut, and keeps its count's words: "12 decided" stands whole before the cut.
+    expect(drawn.decided).toBeLessThan(drawn.decidedWhole);
+    expect(drawn.decided).toBeGreaterThanOrEqual(drawn.count);
+    expect(Math.abs(drawn.setup)).toBeLessThan(0.5);
+    expect(Math.abs(drawn.badge)).toBeLessThan(0.5);
+    expect(drawn.markInside).toBe(true);
+    expect(Math.abs(drawn.markAtEnd)).toBeLessThan(0.5);
   });
 });
