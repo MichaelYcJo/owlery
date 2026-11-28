@@ -23,6 +23,8 @@ afterEach(async () => {
 
 /** The work item `Cleared work` as `standing` builds it, built once for the file. */
 const builtWork = world(() => stageWorld("built"));
+/** The same work item once its rounds settled, so a chain started on it runs the broad gate first. */
+const settledWork = world(() => stageWorld("settled"));
 
 // Each gate is a stand-in command the case names, never a repository's own check.
 describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
@@ -83,7 +85,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
   }
 
   it("runs the repository's command once the rounds settle and commits a passed run: the record names the head the command ran on against the work item's base commit, the inspector then clears that commit, the run has one entry of the ledger with no usage, which names the gate and its round, beside one for each session, a second start runs no stage, a later commit of the work item's directory that is no closing record owes the gate and the inspection again and no round, and a later change of a source file owes a round, then the gate and the inspection", async () => {
-    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
+    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: settledWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     const base = a.baseCommit ?? "";
     expect(await c.startChain(a.id)).toBe("done");
@@ -95,10 +97,10 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [[read, base]]));
     expect(readFileSync(join(a.worktree, GATE_PATH), "utf8")).toBe(gateRecord(NAME, [[read, base]]));
     expect(status(a.worktree)).toEqual([]);
-    expect(chain).toEqual({ state: "rested", says: "Pull request #1 is open.", since: NOW, stages: [ended(1, 1), gateStage(), inspectionStage(2), { ...gateStage(), kind: "pull-request", gate: null }] });
-    // The ledger holds one entry for each stage: the proofer's session, the gate, and the inspector's session, which no call of the inspection's own made.
+    expect(chain).toEqual({ state: "rested", says: "Pull request #1 is open.", since: NOW, stages: [gateStage(), inspectionStage(1), { ...gateStage(), kind: "pull-request", gate: null }] });
+    // The ledger holds one entry for each stage: the gate, and the inspector's session, which no call of the inspection's own made.
     const ledger = await c.asked({ type: "readLedger", requestId: 20, workItemId: a.id });
-    expect(ledger.type === "ledger" ? ledger.entries.map(({ stage, state }) => [stage, state]) : ledger).toEqual([[{ role: "proofer", stage: "round" }, "finished"], [{ role: null, stage: "gate" }, "finished"], [{ role: "inspector", stage: "inspection" }, "finished"]]);
+    expect(ledger.type === "ledger" ? ledger.entries.map(({ stage, state }) => [stage, state]) : ledger).toEqual([[{ role: null, stage: "gate" }, "finished"], [{ role: "inspector", stage: "inspection" }, "finished"]]);
     expect(await gateEntries(c, a.id, 2)).toEqual([{ workItemId: a.id, repo: made.repo, branch: a.branch, stage: { role: null, stage: "gate" }, chain: { kind: "gate", round: 1 }, startedAt: NOW, endedAt: NOW, state: "finished", stopped: null, usage: null, account: null }]);
     // `true` printed nothing, so nothing is kept.
     expect(await output(c, a.id, 3)).toBe("Owlery keeps no output of a broad gate of work item 1.");
@@ -116,13 +118,13 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
 
     write(a.worktree, `${DIRECTORY}/notes.md`, "A note of the person's.\n");
     const noted = commitAll(a.worktree, "docs: note the work");
-    expect(kinds(await again(c, a.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"], ["pull-request", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(kinds(await again(c, a.id, "rested"))).toEqual([["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"], ["pull-request", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
     expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [[read, base], [noted, base]]));
 
     write(a.worktree, "feature.txt", "Another greeting\n");
     commitAll(a.worktree, "feat: greet again");
     const third = await again(c, a.id, "rested");
-    expect(third.stages.slice(8).map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 2, "finished"], ["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"]]);
+    expect(third.stages.slice(7).map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 2, "finished"], ["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"]]);
     const second = git(a.worktree, "rev-parse", "HEAD~2").trim();
     expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [[read, base], [noted, base], [second, base]]));
     expect(commitsAfterMain(a.worktree).slice(-3)).toEqual([{ subject: "chore: record review round 2", body: TRAILER, paths: [`${DIRECTORY}/trail/rounds/round-2.md`] }, GATE_COMMIT, INSPECTION_COMMIT]);
@@ -487,7 +489,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
 
   it("stops where the reader refuses a line of the gate's record the head holds, with the file and the line, and leaves the file as it is, and runs the gate again where the newest run names a commit the repository does not hold", async () => {
     const { adapter, started } = noted(roles({ proofer: clean }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: settledWork, roleAdapter: adapter });
     const a = workItems[0]!;
     const base = a.baseCommit ?? "";
     expect(await c.startChain(a.id)).toBe("done");
@@ -498,9 +500,9 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     commitAll(a.worktree, "docs: note the gate");
     const stopped = await again(c, a.id, "stopped");
     expect(stopped.says).toMatch(new RegExp(`^The chain stopped: the reader refuses line 7 of ${DIRECTORY}/trail/gate\\.md: the line begins with \`<!--\``, "u"));
-    expect(kinds(stopped)).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    // The first start's proofer and its inspector, and no session since.
-    expect(started).toHaveLength(2);
+    expect(kinds(stopped)).toEqual([["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    // The first start's inspector, and no session since.
+    expect(started).toHaveLength(1);
     expect(readFileSync(file, "utf8")).toBe(unread);
     expect(status(a.worktree)).toEqual([]);
 
@@ -509,7 +511,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     expect(kinds(await again(c, a.id, "rested")).slice(-3)).toEqual([["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
     expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [["f".repeat(40), base], [rewritten, base]]));
     // No round ran again: the one session more is the inspector's, on the commit the new run names.
-    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "inspector", "inspector"]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["inspector", "inspector"]);
   });
 
   it("ends a running command where the daemon closes: the close does not wait for the command's own end, the shell and the process it started have exited, nothing is committed or kept, the run's entry of the ledger says the daemon stopped it, and the next daemon reads the chain as stopped while the broad gate ran", async () => {

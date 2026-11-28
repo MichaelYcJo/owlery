@@ -4,16 +4,16 @@
 // on a temporary repository, with a bare remote and a stand-in for `gh`, and
 // no case starts an agent.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { routingText } from "../src/daemon/chain";
+import { routingText, stoppedSays } from "../src/daemon/chain";
 import type { DaemonOptions } from "../src/daemon/daemon";
-import { BACK_CLOSE, BACK_OPEN, backSection } from "../src/daemon/github";
+import { BACK_CLOSE, BACK_OPEN, backSection, createPullRequest, ghEnvironment, viewPullRequest } from "../src/daemon/github";
 import type { Chain, ChainStage, Usage } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
-import { type Cleanups, DIRECTORY, NAME, NOW, PULL_REQUEST_URL, TODAY, bareRemote, clean, client, commitAll, commitsAfterMain, head, heldGit, roles, roundRecord, runSection, standing, status, write, stageWorld } from "./chain-run";
+import { type Cleanups, DIRECTORY, NAME, NOW, PULL_REQUEST_URL, TODAY, bareRemote, clean, client, commitAll, commitsAfterMain, ghStandIn, head, heldGit, roles, roundRecord, runSection, standing, status, write, stageWorld } from "./chain-run";
 import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
 
@@ -338,9 +338,28 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   });
 
   it("stops the chain where an answer of gh does not read, with a sentence that names the stage and the call, commits nothing and keeps the pull request as it was: at the list, at the create and at the view", async () => {
+    // The list's answer stops the stage end to end: nothing is committed, and the work item holds no pull request.
     await failing({}, ({ gh }) => gh.answer("list", { out: "Showing 0 of 0 pull requests\n" }), /^The pull request stage failed: gh pr list printed no list Owlery reads\.$/u);
-    await failing({}, ({ gh }) => gh.answer("create", { out: "Creating pull request\n" }), /^The pull request stage failed: gh pr create printed no address of a pull request\.$/u);
-    await failing({}, ({ gh }) => gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "QUEUED", headRefOid: "a".repeat(40) }) }), /^The pull request stage failed: gh pr view printed no pull request Owlery reads\.$/u);
+    // The create's and the view's answers are read by the calls the stage makes (`github.ts#createPullRequest`, `#viewPullRequest`), of the stand-in for gh, with the sentence the stage stops with.
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-gh-call-")));
+    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    const gh = ghStandIn(cleanups, folder);
+    const cli = { gh: gh.gh, env: ghEnvironment({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), cwd: folder, limitMs: 10_000 };
+    const stops = async (call: () => Promise<unknown>): Promise<string> => {
+      try {
+        await call();
+      } catch (error) {
+        return stoppedSays("pull-request", 1, error instanceof Error ? error.message : String(error));
+      }
+      return "read";
+    };
+    const bodyFile = join(folder, "body.md");
+    writeFileSync(bodyFile, "A body.\n");
+    gh.answer("create", { out: "Creating pull request\n" });
+    expect(await stops(() => createPullRequest(cli, { branch: "owlery/cleared-work", base: "main", title: "Cleared work", bodyFile }))).toBe("The pull request stage failed: gh pr create printed no address of a pull request.");
+    gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "QUEUED", headRefOid: "a".repeat(40) }) });
+    expect(await stops(() => viewPullRequest(cli, PULL_REQUEST_URL))).toBe("The pull request stage failed: gh pr view printed no pull request Owlery reads.");
+    expect(gh.calls().map((call) => call[1])).toEqual(["create", "view"]);
   });
 
   it("stops the chain where gh never ends, with a sentence that names the stage and the bound, commits nothing and keeps the pull request as it was: gh that ends at the signal, and gh that ignores it", async () => {
