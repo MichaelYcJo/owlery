@@ -1,3 +1,4 @@
+// layer: app
 // The approval line in the built app. It starts the app once, in the
 // background, on a temporary repository that holds the place for work
 // records. The login shell is a script that names a script CLI, so no real
@@ -19,7 +20,7 @@
 // In the background the page raises nothing of the system's and keeps each
 // notification in `window.__notifications` (src/renderer/notifier.ts), which
 // the cases read.
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MARKER, workflowText } from "../src/daemon/records-place";
@@ -28,6 +29,7 @@ import type { ClientMessage, ServerMessage, SessionInfo, WorkItem } from "../src
 import { BuiltApp, buildApp } from "./built-app";
 import { commitInspection } from "./chain-run";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 
 /** What a place of the line shows, as a person and a screen reader read it. */
 interface Shown {
@@ -72,9 +74,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
 
   function script(name: string, body: string): string {
     const path = join(made.base, name);
-    writeFileSync(path, `#!/bin/sh\n${body}\n`);
-    chmodSync(path, 0o755);
-    return path;
+    return standIn(path, body);
   }
 
   /** The approval sections under a part of the page, each with its heading and its places. */

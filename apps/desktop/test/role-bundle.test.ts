@@ -1,9 +1,10 @@
+// layer: app
 // The role bundle: the plugin folder the app ships, which a role session of
 // the daemon and a Claude Code pane on the Owl Chain each load for that
 // session alone. Its files started from AgenticSeal and are Owlery's own, and
 // the bundle's README.md says where they started.
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -20,6 +21,7 @@ import { ROLE_STAGES, type ServerMessage } from "../src/shared/protocol";
 import { alive, buildApp, BuiltApp, untilGone } from "./built-app";
 import { parkedOnAQuestion } from "./chain-run";
 import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 
 const APP_DIR = join(__dirname, "..");
 const BUNDLE = join(APP_DIR, "role-bundle");
@@ -85,8 +87,7 @@ describe("the role bundle", () => {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-hook-")));
     try {
       const chain = join(folder, "chain command");
-      writeFileSync(chain, `#!/bin/sh\nprintf '%s\\n' "$@" > '${folder}/args'\ncat > '${folder}/input'\necho refused >&2\nexit 2\n`);
-      chmodSync(chain, 0o755);
+      standIn(chain, `printf '%s\\n' "$@" > '${folder}/args'\ncat > '${folder}/input'\necho refused >&2\nexit 2`);
       const run = (env: Record<string, string>) => spawnSync("/bin/sh", ["-c", command], { env: { PATH: "/usr/bin:/bin", ...env }, input: '{"tool_name":"AskUserQuestion"}', encoding: "utf8" });
       expect([run({}).status, existsSync(join(folder, "args"))]).toEqual([0, false]);
       expect([run({ OWLERY_CHAIN: "" }).status, existsSync(join(folder, "args"))]).toEqual([0, false]);
@@ -413,12 +414,9 @@ describe("the built app's role bundle", () => {
     expect(stageFor(loadWorkflow(built), { role: "inspector", stage: "inspection" }).model).toBe("opus");
   });
 
-  /** A script of the case's own, in the temporary repository's folder. */
+  /** A stand-in of the case's own (`stand-ins.ts#standIn`), in the temporary repository's folder. */
   const script = (made: { base: string }, name: string, body: string): string => {
-    const file = join(made.base, name);
-    writeFileSync(file, `#!/bin/sh\n${body}\n`);
-    chmodSync(file, 0o755);
-    return file;
+    return standIn(join(made.base, name), body);
   };
 
   /** Starts the built daemon with a run folder of the case's own, into which `writeRun` writes before the start where it is given, and `shell` as the person's shell, and gives the run folder, a way to send it a message, and a wait for one of its messages. */
@@ -566,10 +564,7 @@ describe("the built app's notice of an old CLI", { timeout: 120_000 }, () => {
     buildApp();
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-old-cli-")));
     const script = (name: string, body: string): string => {
-      const file = join(folder, name);
-      writeFileSync(file, `#!/bin/sh\n${body}\n`);
-      chmodSync(file, 0o755);
-      return file;
+      return standIn(join(folder, name), body);
     };
     const version = join(folder, "version");
     const hold = join(folder, "hold");

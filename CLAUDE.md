@@ -6,7 +6,8 @@ This file holds the rules for how work runs in this repository that every sessio
 
 - Releases, branches, merges, versions, milestones and labels: [docs/roadmap.md *Releases and the tracker*](docs/roadmap.md#releases-and-the-tracker).
 - What the orchestrator asks the owner and when, what it decides without asking, and how heavy commands take their turn on the machine: [docs/architecture.md *Code runs the order, the orchestrator judges*](docs/architecture.md#code-runs-the-order-the-orchestrator-judges), and `Heavy commands` in `agentory/config.json`.
-- How an agent starts the app and runs the built-app files: [docs/architecture.md *Measure before building*](docs/architecture.md#measure-before-building).
+- How an agent starts the app: [docs/architecture.md *Measure before building*](docs/architecture.md#measure-before-building).
+- How a case of the desktop app's suite is written, and which runs of the suite a work item takes, the built-app files' among them: [docs/testing.md](docs/testing.md).
 - What Owlery spends in memory: [docs/architecture.md *Memory design*](docs/architecture.md#memory-design).
 - The name, the icon and how a brand name is searched: [docs/name.md](docs/name.md).
 

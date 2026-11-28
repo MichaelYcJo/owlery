@@ -44,27 +44,53 @@ export interface Owed {
   rules?: string;
 }
 
+/** What `commandWorld` builds: a temporary folder holding the repository, checked out on `BRANCH`, with the commit on `main` and the commit after it, and an empty run folder. */
+export interface CommandWorld {
+  base: string;
+  repo: string;
+  main: string;
+  built: string;
+  runDir: string;
+}
+
 /**
- * A repository on the branch `BRANCH`, which holds one commit after `main`,
- * and the command in it. `gate` is the broad gate command its `config.json`
- * names, `true` where none is given. The pane's environment names `main` as
- * the base, and `env` adds to it or replaces of it. `roundsCeiling` is the
- * round the command stops at, its own ceiling where none is given, and
- * `bundleDir` the role bundle beside the command, the tree's where none is
- * given.
+ * Builds a repository on the branch `BRANCH`, which holds one commit after
+ * `main`, whose `config.json` names `gate` as the broad gate command, and a
+ * run folder beside it. A file builds it once as a world (`worlds.ts#world`)
+ * and `commandOn` takes a copy for each case.
  */
-export function commandOn(cleanups: Cleanups, options: { gate?: string; env?: Record<string, string | undefined>; roundsCeiling?: number; bundleDir?: string } = {}) {
-  const made = temporaryRepository();
-  cleanups.push(made.remove);
-  const { repo, base: folder } = made;
+export function commandWorld(gate = "true"): CommandWorld {
+  const { base, repo } = temporaryRepository();
   write(repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
-  write(repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": options.gate ?? "true" }, null, 2)}\n`);
+  write(repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": gate }, null, 2)}\n`);
   const main = commitAll(repo, "chore: add the place for work records");
   git(repo, "checkout", "--quiet", "-b", BRANCH);
   write(repo, "feature.txt", "A greeting\n");
   const built = commitAll(repo, "feat: greet");
-  const runDir = join(folder, "run");
+  const runDir = join(base, "run");
   mkdirSync(runDir);
+  return { base, repo, main, built, runDir };
+}
+
+/**
+ * The command in a repository of `commandWorld`: a copy of the world
+ * `world` names, which the case's file built once, or, where it names
+ * none, one built for the case, whose `config.json` names `gate` as the
+ * broad gate command, `true` where none is given. A case that takes a copy
+ * gives no `gate`, which its type holds. The pane's environment names
+ * `main` as the base, and `env` adds to it or replaces of it.
+ * `roundsCeiling` is the round the command stops at, its own ceiling where
+ * none is given, and `bundleDir` the role bundle beside the command, the
+ * tree's where none is given.
+ */
+export async function commandOn(cleanups: Cleanups, options: { env?: Record<string, string | undefined>; roundsCeiling?: number; bundleDir?: string } & ({ gate?: string; world?: undefined } | { gate?: undefined; world: { copy(cleanups: Cleanups): Promise<CommandWorld> } }) = {}) {
+  let made: CommandWorld;
+  if (options.world === undefined) {
+    made = commandWorld(options.gate);
+    const at = made.base;
+    cleanups.push(() => rmSync(at, { recursive: true, force: true }));
+  } else made = await options.world.copy(cleanups);
+  const { repo, base: folder, main, built, runDir } = made;
   /** Each line a run of the command said on its error output while it ran, in the order said. */
   const told: string[] = [];
   /** Runs the command in the repository. `input` is what its input holds, which `ask` alone reads, and `cwd` another folder to run it in. */
@@ -91,7 +117,7 @@ export function commandOn(cleanups: Cleanups, options: { gate?: string; env?: Re
  * answers a proofer and an inspector that find nothing give. Gives the cleared
  * commit.
  */
-export async function inspectThrough(on: ReturnType<typeof commandOn>, inspectedBy = "agent-inspector"): Promise<string> {
+export async function inspectThrough(on: Awaited<ReturnType<typeof commandOn>>, inspectedBy = "agent-inspector"): Promise<string> {
   await on.said(["start"]);
   const round = await on.said(["owed"]);
   await on.said(["round", on.answer("round-1.md", clean(givenRound(readFileSync(round.prompt ?? "", "utf8"))))]);

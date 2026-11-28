@@ -1,3 +1,4 @@
+// layer: app
 // Role sessions of the person's own `claude`, launched by the daemon as a
 // role at its stage with the built bundle. The suite runs neither case:
 // `pnpm run role:run` sets `OWLERY_ROLE_RUN` and takes the first, and
@@ -55,7 +56,7 @@
 // what the stand-in was told each call gave, and the files and the
 // worktree's commits for what was written.
 import { execFile } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -70,6 +71,7 @@ import type { HeadlessInfo, RoleStage, ServerMessage } from "../src/shared/proto
 import { buildApp } from "./built-app";
 import { type StandInCall, startModelStandIn, toolResults } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 
 /** The run, started by `pnpm run role:run`. */
 const RUN = process.env.OWLERY_ROLE_RUN === "1";
@@ -195,10 +197,7 @@ describe.skipIf(!RUN && !REFUSAL)("a role session of the person's own claude: a 
     const { path } = found!;
     const cli = process.env.OWLERY_ROLE_CLI ?? found!.cli;
     const script = (name: string, body: string): string => {
-      const file = join(kept, name);
-      writeFileSync(file, `#!/bin/sh\n${body}\n`);
-      chmodSync(file, 0o755);
-      return file;
+      return standIn(join(kept, name), body);
     };
     // The daemon's run folder, readable by the person alone as the daemon's start makes it.
     const run = runFolderIn(kept);

@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { StoredWorkItem } from "../src/daemon/repositories";
 import { branchName, createWorktree, makeBranch, type Worktree } from "../src/daemon/worktrees";
+import { standIn } from "./stand-ins";
 
 /** Runs git in a temporary repository, never in Owlery's own. */
 export function git(cwd: string, ...args: string[]): string {
@@ -45,11 +46,15 @@ export async function branchedWorktree(options: Parameters<typeof createWorktree
   return { ...place, branch, ownsBranch: true };
 }
 
-/** Gives the repository the name its commits are made under, and no signing. */
+/**
+ * Gives the repository the name its commits are made under, and no signing,
+ * in its own configuration file, written with no process. The suite's git is
+ * given the same in its global configuration (scripts/test-in-electron.mjs),
+ * and a case that hands a command an environment of its own still finds them here.
+ */
 function identify(repo: string): void {
-  git(repo, "config", "user.name", "Owlery Test");
-  git(repo, "config", "user.email", "test@owlery.invalid");
-  git(repo, "config", "commit.gpgsign", "false");
+  // The repository is one `git init` or `git clone` made, so its configuration file is `.git/config`.
+  appendFileSync(join(repo, ".git", "config"), "[user]\n\tname = Owlery Test\n\temail = test@owlery.invalid\n[commit]\n\tgpgsign = false\n");
 }
 
 /**
@@ -118,7 +123,7 @@ export function runs(pid: number): boolean {
 export function unansweringOrigin(made: { base: string; repo: string }): { started: () => number[]; stop: () => void } {
   const script = join(made.base, "ssh-stand-in");
   const noted = join(made.base, "ssh-stand-in-pids.txt");
-  writeFileSync(script, `#!/bin/sh\necho $$ >> '${noted}'\nexec sleep 60\n`, { mode: 0o755 });
+  standIn(script, `echo $$ >> '${noted}'\nexec sleep 60`);
   git(made.repo, "remote", "set-url", "origin", "ssh://owlery.invalid/x.git");
   git(made.repo, "config", "core.sshCommand", `'${script}'`);
   const started = (): number[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
@@ -147,7 +152,7 @@ export function lingeringOrigin(made: { base: string; repo: string }, served: st
   // The parent records the child's id before the stand-in goes on, so the id is there once the fetch has ended.
   const holder = `$p = fork; if ($p) { open(F, ">>", $ARGV[0]); print F "$p\\n"; close(F); exit 0 } setsid; exec "sleep", "60"`;
   // Git first asks the command, with `-G`, which options it takes, as it asks an `ssh`, and that call is answered and leaves nothing behind.
-  writeFileSync(script, `#!/bin/sh\n[ "$1" = -G ] && exit 0\nperl -MPOSIX -e '${holder}' '${noted}' </dev/null >/dev/null\nexec git upload-pack '${served}'\n`, { mode: 0o755 });
+  standIn(script, `[ "$1" = -G ] && exit 0\nperl -MPOSIX -e '${holder}' '${noted}' </dev/null >/dev/null\nexec git upload-pack '${served}'`);
   git(made.repo, "remote", "set-url", "origin", "ssh://owlery.invalid/x.git");
   git(made.repo, "config", "core.sshCommand", `'${script}'`);
   const started = (): number[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
