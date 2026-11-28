@@ -2350,7 +2350,8 @@ def retired(reader, root, fork, records):
 
 # What `judge` found, which `outcome` reads: whether the check ran, whether
 # it judged a work item, the refusals, whether a refusal fails the pull
-# request, whether the inspection arm refused, the newest verdict block of
+# request, for each judged work item whose inspection arm refused whether its
+# `routing.md` answers `Inspection` with `none`, the newest verdict block of
 # each judged work item whose inspection lapsed, the newest verdict block of each
 # judged work item as `newest_verdict` gives it, and the sentence that says
 # why nothing was judged or why the check stopped. An inspection lapsed where
@@ -2366,7 +2367,7 @@ COULD_NOT_RUN = Judged(
     False,
     [],
     True,
-    False,
+    [],
     [],
     [],
     "chain_check.py stopped before it judged the records, and the job's log "
@@ -2465,7 +2466,7 @@ def judge(args):
             print(CONSOLE.annotate("notice", rel, line, message))
         for rel, line, message in problems:
             print(CONSOLE.annotate(kind, rel, line, message))
-        return Judged(True, False, problems, strict, False, [], [], why)
+        return Judged(True, False, problems, strict, [], [], [], why)
 
     # A declared work item's commit can write another work item's section
     # without touching its `routing.md`, so the diff's designs are read too.
@@ -2484,9 +2485,10 @@ def judge(args):
     # The judged work items whose declaration reads, which the body arm
     # chooses its one work item from.
     bodied = []
-    # Whether the inspection arm refused, and the newest verdict block of each
-    # work item whose inspection lapsed, which `outcome` tells apart.
-    uncleared, lapsed = False, []
+    # For each work item whose inspection arm refused, whether its route takes
+    # no inspection, and the newest verdict block of each work item whose
+    # inspection lapsed, which `outcome` tells apart.
+    uncleared, lapsed = [], []
     for rel in declarations:
         item = os.path.dirname(rel)
         text = texts[rel]
@@ -2540,7 +2542,8 @@ def judge(args):
             )
         else:
             problems.extend(gate + inspecting)
-            uncleared = uncleared or bool(inspecting)
+            if inspecting:
+                uncleared.append(declared["inspection"] == routing.NO_INSPECTION)
             behind.extend(closing)
         newest = newest_verdict(root, item) if behind else None
         if newest and FIELDS.verdict_word(newest[1]) == FIELDS.CLEARED:
@@ -2585,6 +2588,10 @@ OWL_CHAIN_CLEARED_TITLE = "Cleared by the Owl Chain at {commits}"
 LAPSED_TITLE = "Inspection lapsed: a commit landed after {commits}"
 OWL_CHAIN_LAPSED_TITLE = "Inspection of the Owl Chain lapsed: a commit landed after {commits}"
 NOT_CLEARED_TITLE = "Not cleared: no inspection at the head commit"
+# The title of a pull request that holds no inspection because its work
+# item's route takes none (`docs/iadd.md` *A work item's route*): it still
+# fails, and only its words name the cause.
+ROUTE_NOT_CLEARED_TITLE = "Not cleared: the work item's route takes no inspection"
 REFUSED_TITLE = "The records are refused"
 DRAFT_TITLE = "Draft: judged when it is ready"
 # GitHub keeps a check's summary up to 65,535 characters, and the cut stays
@@ -2603,7 +2610,9 @@ def outcome(judged):
     refusal fails the pull request, and 0 otherwise. A refusal in a draft is
     `neutral`. One in a ready pull request is a `failure`, titled with each
     lapsed inspection's cleared commit where an inspection lapsed, and
-    otherwise by whether the inspection arm refused. With none the check
+    otherwise by whether the inspection arm refused, and, where it refused,
+    by whether every work item it refused takes no inspection by its route
+    (`ROUTE_NOT_CLEARED_TITLE`). With none the check
     passes, titled with each judged work item's cleared commit, or as not
     judged where it judged none. The title of a cleared and of a lapsed
     inspection names the Owl Chain where every verdict block it names says
@@ -2616,9 +2625,11 @@ def outcome(judged):
         commits = ", ".join(cleared_commits(judged.lapsed))
         title = OWL_CHAIN_LAPSED_TITLE if by_owl_chain(judged.lapsed) else LAPSED_TITLE
         return Outcome(1, FAILURE, title.format(commits=commits))
-    if judged.problems:
-        title = NOT_CLEARED_TITLE if judged.uncleared else REFUSED_TITLE
+    if judged.problems and judged.uncleared:
+        title = ROUTE_NOT_CLEARED_TITLE if all(judged.uncleared) else NOT_CLEARED_TITLE
         return Outcome(1, FAILURE, title)
+    if judged.problems:
+        return Outcome(1, FAILURE, REFUSED_TITLE)
     blocks = [block for _rel, block, _lines in judged.verdicts]
     cleared = cleared_commits(blocks)
     if not judged.judged or not cleared:
