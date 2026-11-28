@@ -101,7 +101,7 @@ describe("the launcher's PATH", () => {
     expect([first, readdirSync(first)]).toEqual([join(home, "git", "bin"), ["git"]]);
     expect(firstGit(shimFirst.PATH ?? "", "python3")).toBe(firstGit(rest, "python3"));
     expect(findsItsOwnPrograms(firstGit(shimFirst.PATH ?? ""), shimFirst)).toBe(true);
-    // Another git first, as on GitHub's runner, whose first git is Homebrew's.
+    // Another git first, as GitHub's runner had at run 46172049317 of `check`.
     const anotherFirst = `${join(real, "..")}:/usr/bin:/bin`;
     const asked = realGitGiving(real);
     const kept = folder();
