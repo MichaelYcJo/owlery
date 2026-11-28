@@ -20,8 +20,8 @@
 // commits once more in its worktree, which lapses the inspection. The login shell is a script
 // that names no CLI, and the case opens no pane. The second case archives the
 // second work item as a second client of the daemon. The last case sets the
-// words of the first work item's line to the widest its second row's rule
-// bounds and measures the row.
+// words of the first work item's line to the issue's, then to the widest its
+// second row's rule bounds, and measures the row each time.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -339,19 +339,15 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     expect(await app.evaluate(`document.activeElement === document.querySelector('${delta}')`)).toBe(true);
   });
 
-  it("keeps at least the floor of a line's second row for the agent's words on a line crowded past it, cuts the decision mark alone, from its end and with its count in view, keeps the setup's words and the badge whole, and ends the line in the inspection's place", async () => {
+  it("keeps the decision mark whole on the issue's line while the agent's words stand above the floor of a line's second row, and on a line crowded past it keeps that floor for the agent's words, cuts the decision mark alone, from its end with an ellipsis and its count in view, keeps the setup's words and the badge whole, and ends each line in the inspection's place", async () => {
     const line = `#inbox-lines button[data-work-item="1"]`;
     await app.click("#nav-inbox");
     await app.until(`document.getElementById("inbox-screen").hidden === false && document.querySelector('${line} .second .decided') !== null`, "the inbox with the first work item's line");
-    // The widest the rule bounds, set on the parts of a line the inbox drew: the agent's words longer than the row, two counts of two figures and the word not committed, a failed setup and a badge of two figures. The words are set and the row measured in one turn of the page, so no list the daemon sends draws the line again in between. Each part's whole width is a copy of it set beside the row's flow, which takes no room of the row.
-    const drawn = await app.evaluate<{ floor: number; says: number; saysCut: boolean; decided: number; count: number; decidedWhole: number; setup: number; badge: number; markInside: boolean; markAtEnd: number }>(`(() => {
+    // Two lines set on the parts of a line the inbox drew, each with the agent's words longer than the row and a failed setup: the issue's, with two decisions and a reversal and no badge, and the widest the rule bounds, with two counts of two figures, the word not committed and a badge of two figures. The words are set and the row measured in one turn of the page, so no list the daemon sends draws the line again in between. A part's whole width is a copy of it set beside the row's flow, which takes no room of the row.
+    type Drawn = { says: number; saysCut: boolean; decided: number; count: number; decidedWhole: number; ellipsis: boolean; setup: number; badge: number; markInside: boolean; markAtEnd: number };
+    const [floor, issue, crowded] = await app.evaluate<[number, Drawn, Drawn]>(`(() => {
       const second = document.querySelector('${line} .second');
       const part = (name) => second.querySelector(name);
-      part(".says").textContent = "The crafter reads the frame, builds the phase against it and commits each case it has seen fail.";
-      part(".decided").textContent = "12 decided, 3 reversed, word not committed";
-      part(".setup").textContent = "Setup failed";
-      part(".setup").className = "setup failed";
-      part(".badge").textContent = "12 new";
       const whole = (element, words) => {
         const copy = element.cloneNode();
         copy.textContent = words;
@@ -363,30 +359,46 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
         return width;
       };
       const width = (name) => part(name).getBoundingClientRect().width;
-      const row = second.getBoundingClientRect();
-      const mark = part(".mark").getBoundingClientRect();
-      return {
-        floor: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--line-says-least")),
-        says: width(".says"),
-        saysCut: part(".says").scrollWidth > part(".says").clientWidth,
-        decided: width(".decided"),
-        count: whole(part(".decided"), "12 decided"),
-        decidedWhole: whole(part(".decided"), part(".decided").textContent),
-        setup: width(".setup") - whole(part(".setup"), "Setup failed"),
-        badge: width(".badge") - whole(part(".badge"), "12 new"),
-        markInside: mark.left >= row.left && mark.right <= row.right + 0.5,
-        markAtEnd: row.right - mark.right,
+      const drawn = (decided, badge) => {
+        part(".says").textContent = "The crafter reads the frame, builds the phase against it and commits each case it has seen fail.";
+        part(".decided").textContent = decided;
+        part(".setup").textContent = "Setup failed";
+        part(".setup").className = "setup failed";
+        part(".badge").textContent = badge;
+        const row = second.getBoundingClientRect();
+        const mark = part(".mark").getBoundingClientRect();
+        const style = getComputedStyle(part(".decided"));
+        return {
+          says: width(".says"),
+          saysCut: part(".says").scrollWidth > part(".says").clientWidth,
+          decided: width(".decided"),
+          count: whole(part(".decided"), decided.split(", ")[0]),
+          decidedWhole: whole(part(".decided"), decided),
+          ellipsis: style.overflowX === "hidden" && style.textOverflow === "ellipsis",
+          setup: width(".setup") - whole(part(".setup"), "Setup failed"),
+          badge: width(".badge") - whole(part(".badge"), badge),
+          markInside: mark.left >= row.left && mark.right <= row.right + 0.5,
+          markAtEnd: row.right - mark.right,
+        };
       };
+      return [parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--line-says-least")), drawn("2 decided, 1 reversed", ""), drawn("12 decided, 3 reversed, word not committed", "12 new")];
     })()`);
-    expect(drawn.floor).toBeGreaterThan(0);
-    expect(drawn.says).toBeGreaterThanOrEqual(drawn.floor);
-    expect(drawn.saysCut).toBe(true);
-    // The decision mark is cut, and keeps its count's words: "12 decided" stands whole before the cut.
-    expect(drawn.decided).toBeLessThan(drawn.decidedWhole);
-    expect(drawn.decided).toBeGreaterThanOrEqual(drawn.count);
-    expect(Math.abs(drawn.setup)).toBeLessThan(0.5);
-    expect(Math.abs(drawn.badge)).toBeLessThan(0.5);
-    expect(drawn.markInside).toBe(true);
-    expect(Math.abs(drawn.markAtEnd)).toBeLessThan(0.5);
+    expect(floor).toBeGreaterThan(0);
+    // On the issue's line the agent's words take what the marks leave, more than the floor, and nothing else gives way.
+    expect(issue.says).toBeGreaterThan(floor);
+    expect(issue.saysCut).toBe(true);
+    expect(Math.abs(issue.decided - issue.decidedWhole)).toBeLessThan(0.5);
+    // On the crowded line the agent's words keep the floor, and the decision mark is cut with an ellipsis after its first count, which stands whole.
+    expect(crowded.says).toBeGreaterThanOrEqual(floor);
+    expect(crowded.saysCut).toBe(true);
+    expect(crowded.decided).toBeLessThan(crowded.decidedWhole);
+    expect(crowded.decided).toBeGreaterThanOrEqual(crowded.count);
+    expect(crowded.ellipsis).toBe(true);
+    for (const drawn of [issue, crowded]) {
+      expect(Math.abs(drawn.setup)).toBeLessThan(0.5);
+      expect(Math.abs(drawn.badge)).toBeLessThan(0.5);
+      expect(drawn.markInside).toBe(true);
+      expect(Math.abs(drawn.markAtEnd)).toBeLessThan(0.5);
+    }
   });
 });
