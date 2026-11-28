@@ -4281,6 +4281,25 @@ describe("the inbox", () => {
     expect([answer.type, answer.workItems[0]?.newCommits]).toEqual(["inbox", 2]);
   });
 
+  it("waits at its close for the read of git under way, so a case that removes its repository once the close has ended leaves no git at work there", async () => {
+    const made = repository();
+    const { runDir, workItem } = await runFolderWithWorkItem(made, "Read at the close");
+    const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, commitPollMs: 60_000 });
+    // The hello's read waits at the read of the branch's head until the release.
+    const held = heldGit(made.base, `[ "$1" = rev-parse ] && [ "$4" = "refs/heads/${workItem.branch}" ]`);
+    const c = await client(url);
+    await c.until(() => (held.waiting() ? true : undefined));
+    let closed = false;
+    const closing = d.close().then(() => {
+      closed = true;
+    });
+    // A wait that measures time on purpose: a close that does not wait for the read resolves well within it.
+    await pause(300);
+    expect(closed).toBe(false);
+    held.release();
+    await closing;
+  });
+
   it("answers a `readLists` whose read throws with an `error` that says why, and sends no inbox", async () => {
     const made = repository();
     const { runDir } = await runFolderWithWorkItem(made, "Unread");

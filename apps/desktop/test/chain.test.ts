@@ -985,6 +985,26 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     expect(c.messages.flatMap((m) => (m.type === "headless" ? [m.headless.id] : [])).every((id) => id <= 4)).toBe(true);
   });
 
+  it("reads the branch again once the chain rests, and the daemon's close waits for that read, so a case that removes its repository once the close has ended leaves no git at work there", async () => {
+    const { c, d, made, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), commitPollMs: 60_000 });
+    const a = workItems[0]!;
+    await c.until(() => (c.workItem(a.id)?.newCommits === 1 ? true : undefined));
+    // The read of the commits a branch holds after its base, which the read of a branch alone makes, waits until the release.
+    const held = heldGit(cleanups, made.base, '[ "$4" = --diff-merges=first-parent ]');
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    await c.until(() => (held.waiting() ? true : undefined));
+    let closed = false;
+    const closing = d.close().then(() => {
+      closed = true;
+    });
+    // A wait that measures time on purpose: a close that does not wait for the read resolves well within it.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(closed).toBe(false);
+    held.release();
+    await closing;
+  });
+
   it("starts the sessions that wait for the machine in their order, a stage of a chain that already ran one, then a chain's first stage and a session no chain started, each rank in the order they joined, and counts a stage's start and its entry in the ledger from its session's start (scenarios 6 and 7)", async () => {
     let clock = 1_000;
     // The first two runs are held at their start, so each counts as an agent that runs until the case lets it go.

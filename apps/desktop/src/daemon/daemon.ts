@@ -616,6 +616,8 @@ export class Daemon {
   private commitsReadAt = 0;
   // The read of the counts under way, which a hello that arrives meanwhile waits on, and after whose end a `readLists` that arrives meanwhile reads again.
   private readingCommits: Promise<void> | undefined;
+  // The reads of one work item's branch under way that a chain's end asked for (`readBranchNow`), which the close waits for.
+  private readonly branchReads = new Set<Promise<void>>();
   // When the watch next reads each work item's open pull request, by the work item's id, on the system's clock. A pull request with no time here is read at the watch's next turn.
   private readonly pullRequestDue = new Map<number, number>();
   // How many times `readOutside` made every watched pull request due at once. A read that began before the latest of them leaves its pull request due.
@@ -884,7 +886,8 @@ export class Daemon {
 
   /**
    * Closes the daemon: it ends its timers, its panes, its headless runs,
-   * its broad gates and its clients, and resolves once each has ended. It
+   * its broad gates and its clients, and resolves once each has ended and
+   * the reads of git under way, of the commits and of a branch, have. It
    * waits `commitCloseWaitMs` for the person's words being written and for
    * the commits under way in the worktrees, then ends each commit that still
    * runs (`commitBounds`), with its files left written, and waits for it to
@@ -933,7 +936,9 @@ export class Daemon {
     clearTimeout(waitTimer);
     this.ending.abort();
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped.
-    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values()]);
+    // A read of git under way, of the commits or of one branch, is waited for too, so the close leaves no git at work in a worktree; what it throws is the next read's to say.
+    const reads = [this.readingCommits, ...this.branchReads].map((read) => read?.catch(() => undefined));
+    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads]);
   }
 
   private accept(socket: WebSocket): void {
@@ -4937,11 +4942,14 @@ export class Daemon {
    */
   private readBranchNow(workItemId: number): void {
     const under = this.readingCommits ?? Promise.resolve();
-    void under.then(async () => {
+    const read = under.then(async () => {
       const held = this.store.workItem(workItemId);
       if (this.closed || !held || held.item.archivedAt !== null) return;
       if (await this.readBranch(held)) this.broadcastInbox();
     });
+    this.branchReads.add(read);
+    // The set lets the read go once it has ended.
+    void read.finally(() => this.branchReads.delete(read));
   }
 
   /**
