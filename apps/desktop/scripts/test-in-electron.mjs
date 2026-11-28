@@ -37,7 +37,7 @@ function xcrunGit() {
 /**
  * The environment vitest starts with: `env`, run as Node, with the git
  * configuration `writeGitHome` writes in `home`, no system configuration and
- * an empty template folder. On macOS, where the first git on PATH is
+ * the template folder it makes there. On macOS, where the first git on PATH is
  * /usr/bin/git, the folder of the binary `realGit` names is put first on
  * PATH, since every start of the shim costs about 10 ms more.
  */
@@ -55,10 +55,16 @@ export function suiteEnvironment(/** @type {NodeJS.ProcessEnv} */ env, /** @type
   };
 }
 
-/** Writes in `home` the configuration and the empty template folder `suiteEnvironment` names. */
+/**
+ * Writes in `home` the configuration and the template folder `suiteEnvironment`
+ * names. The template holds the empty folders `hooks` and `info`, the layout
+ * git's own template gives a new repository, so a case writes a hook or
+ * `info/exclude` where it would in a person's repository, and no sample hook
+ * is copied.
+ */
 export function writeGitHome(/** @type {string} */ home) {
   writeFileSync(join(home, "gitconfig"), GIT_CONFIG);
-  mkdirSync(join(home, "template"));
+  for (const folder of ["hooks", "info"]) mkdirSync(join(home, "template", folder), { recursive: true });
 }
 
 function main() {

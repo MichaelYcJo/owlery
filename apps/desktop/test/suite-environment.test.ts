@@ -80,18 +80,32 @@ describe("the launcher's PATH", () => {
 });
 
 describe("the suite's git", () => {
-  it("is given a global configuration of the run's own, no system configuration, and an empty template folder, beside the caller's environment", () => {
+  it("is given a global configuration of the run's own, no system configuration, and a template folder of the run's own, beside the caller's environment", () => {
     const home = folder();
     const env = suiteEnvironment({ PATH: "/bin", HOME: "/Users/someone", GIT_CONFIG_GLOBAL: "/Users/someone/.gitconfig" }, "linux", () => null, home);
     expect(env).toEqual({ PATH: "/bin", HOME: "/Users/someone", ELECTRON_RUN_AS_NODE: "1", GIT_CONFIG_GLOBAL: join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1", GIT_TEMPLATE_DIR: join(home, "template") });
   });
 
-  it("reads from that configuration the identity, no signing, `main` for a new repository and no maintenance, and from the template folder nothing", () => {
+  it("reads from that configuration the identity, no signing, `main` for a new repository and no maintenance", () => {
     const home = folder();
     writeGitHome(home);
     const listed = execFileSync("git", ["config", "--file", join(home, "gitconfig"), "--list"], { encoding: "utf8" });
     expect(listed.split("\n").filter((line) => line !== "")).toEqual(["user.name=Owlery Test", "user.email=test@owlery.invalid", "commit.gpgsign=false", "init.defaultbranch=main", "maintenance.auto=false", "gc.auto=0"]);
-    expect(readdirSync(join(home, "template"))).toEqual([]);
+  });
+
+  it("makes from the template folder a repository, and a bare one, with the folders `hooks` and `info` that git's own template gives, and no file in them", () => {
+    const home = folder();
+    writeGitHome(home);
+    const env = suiteEnvironment({ PATH: process.env.PATH ?? "", HOME: folder() }, process.platform, () => null, home);
+    const made = folder();
+    execFileSync("git", ["init", "--quiet", join(made, "work")], { env });
+    execFileSync("git", ["init", "--quiet", "--bare", join(made, "bare.git")], { env });
+    for (const gitDir of [join(made, "work", ".git"), join(made, "bare.git")]) {
+      expect(existsSync(join(gitDir, "hooks")), `${gitDir}/hooks`).toBe(true);
+      expect(readdirSync(join(gitDir, "hooks"))).toEqual([]);
+      expect(existsSync(join(gitDir, "info")), `${gitDir}/info`).toBe(true);
+      expect(readdirSync(join(gitDir, "info"))).toEqual([]);
+    }
   });
 
   it("is what this run's git reads", () => {
