@@ -1039,7 +1039,7 @@ describe("what a branch holds since its base", () => {
     return { ...made, start, one: grown(made.repo, "refs/heads/owlery/one", 2, start), two: grown(made.repo, "refs/heads/owlery/two", 1, start) };
   }
 
-  it("reads each work item's head, count and distance as branchHead, newCommits and baseDistance give them, for a local base, a remote's base, a base that is a remote's HEAD, is gone or only names refs under it, no base, two base commits and a branch that names another", async () => {
+  it("reads each work item's head, count and distance as branchHead, newCommits and baseDistance give them, for a local base, a remote's base beside a local branch under its name, a base that is a remote's HEAD, is gone or only names refs under it, no base, two base commits and a branch that names another", async () => {
     const { repo, origin } = clone();
     const start = commitOf(repo, "HEAD");
     commitFile(origin, "theirs.txt");
@@ -1048,6 +1048,8 @@ describe("what a branch holds since its base", () => {
     const one = grown(repo, "refs/heads/owlery/one", 2, start);
     const two = grown(repo, "refs/heads/owlery/two", 1, start);
     git(repo, "symbolic-ref", "refs/heads/alias", "refs/heads/owlery/one");
+    // A local branch under a remote's base's name, which the base's local pattern lists, though no local branch bears the name.
+    grown(repo, "refs/heads/origin/main/x", 1, start);
     const asks: BranchAsk[] = [
       { branch: "owlery/one", baseCommit: start, baseBranch: "trunk" },
       { branch: "owlery/two", baseCommit: start, baseBranch: "origin/main" },
