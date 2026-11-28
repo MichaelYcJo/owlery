@@ -11,8 +11,8 @@
 // `PATH`, so no case runs a repository's check or asks a login shell. The
 // repository's remote is a bare repository in the case's temporary folder,
 // and `gh` is a stand-in the case writes, so no case reaches GitHub.
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import WebSocket from "ws";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { type FakeAdapterOptions, fakeAdapter } from "../src/daemon/adapters/fake";
@@ -34,6 +34,22 @@ export const NOW = 1_795_388_700_000;
 
 /** The day of the daemon's clock in the cases, as the machine's own time zone has it, which a routing the daemon writes is answered on. */
 export const TODAY = ((at: Date): string => `${String(at.getFullYear())}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`)(new Date(NOW));
+
+/** The name of the directory the daemon makes for the work item `Cleared work` at the cases' clock. */
+export const NAME = "1795388700-cleared-work";
+
+/** That work item's directory, from the worktree's top. */
+export const DIRECTORY = `agentory/threads/${NAME}`;
+
+/** The trailer each commit of the daemon's in that work item carries. */
+export const TRAILER = `IADD-Routing: ${NAME}`;
+
+/** The heading of the record of a round of that work item. */
+export const HEADING = (round: number): string => `# Review round ${String(round)}: ${NAME}`;
+
+/** Two commits no repository of a case holds. */
+export const A = "a".repeat(40);
+export const B = "b".repeat(40);
 
 /** The version the cases' daemons are given, which a verdict block's `rules:` line names. */
 export const VERSION = "0.0.2";
@@ -183,6 +199,12 @@ export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
  */
 export function ghStandIn(cleanups: Cleanups, base: string): GhStandIn {
   const folder = join(base, `gh-${String(cleanups.length)}`);
+  writeGhStandIn(folder);
+  return ghStandInAt(folder, cleanups);
+}
+
+/** Writes the script of a stand-in for `gh` (`ghStandIn`) in a new folder, which no call has reached yet. */
+function writeGhStandIn(folder: string): void {
   mkdirSync(folder);
   const script = join(folder, "gh");
   const view = `{"number":1,"url":"${PULL_REQUEST_URL}","state":"OPEN","isDraft":false,"headRefOid":"%s","mergedAt":null,"statusCheckRollup":[]}`;
@@ -216,6 +238,11 @@ export function ghStandIn(cleanups: Cleanups, base: string): GhStandIn {
     ].join("\n"),
     { mode: 0o755 },
   );
+}
+
+/** The stand-in for `gh` whose script `writeGhStandIn` wrote in the folder, whose calls the case's cleanup checks. */
+function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
+  const script = join(folder, "gh");
   const count = (): number => (existsSync(join(folder, "count")) ? Number(readFileSync(join(folder, "count"), "utf8").trim()) : 0);
   const noted = (): string[][] => Array.from({ length: count() }, (_, index) => readFileSync(join(folder, `call-${String(index + 1)}`), "utf8").replace(/\n$/u, "").split("\n"));
   const calls = (): string[][] => {
@@ -304,39 +331,27 @@ export const status = (folder: string): string[] => git(folder, "status", "--por
  * reads holds no branch for it. Without it each work item's branch is the one
  * Owlery makes at a first commit or a rename (`branchedWorktree`), made
  * before the commit.
+ *
+ * `world` names a world of `standingWorld` or `stageWorld` that the case's
+ * file or group built once (`worlds.ts#world`): the daemon then starts on a
+ * copy of it, which the titles name, and no option of the build is given.
  */
-export async function standing(cleanups: Cleanups, titles: string[], options: Partial<DaemonOptions> & { root?: boolean; gate?: string | null; apart?: boolean; linked?: boolean; branchless?: boolean } = {}) {
-  const { root = true, gate = "true", apart = false, linked = false, branchless = false, ...daemonOptions } = options;
-  const repository = (): ReturnType<typeof temporaryRepository> => {
-    const repo = temporaryRepository();
-    cleanups.push(repo.remove);
-    if (root) {
-      write(repo.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
-      write(repo.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", ...(gate === null ? {} : { "Broad gate": gate }) }, null, 2)}\n`);
-      commitAll(repo.repo, "chore: add the place for work records");
-    }
-    return repo;
-  };
-  const made = repository();
-  const runDir = join(made.base, "run");
-  mkdirSync(runDir);
-  const workItems = [];
-  for (const [index, title] of titles.entries()) {
-    const own = apart && index > 0 ? repository() : made;
-    const place = branchless ? await createWorktree({ folder: own.repo, title, root: own.root }) : await branchedWorktree({ folder: own.repo, title, root: own.root });
-    write(place.worktree, "feature.txt", "A greeting\n");
-    commitAll(place.worktree, "feat: greet");
-    const link = join(own.base, `linked-${String(index + 1)}`);
-    if (linked) symlinkSync(place.worktree, link);
-    // The tag keeps a read from making the branch of a work item with no branch yet at its commit.
-    if (branchless) git(place.worktree, "tag", `held-${String(index + 1)}`);
-    workItems.push({ id: index + 1, title, createdAt: 1, ...place, worktree: linked ? link : place.worktree });
-    if (own !== made) bareRemote(own.base, own.repo);
+export async function standing(cleanups: Cleanups, titles: string[], options: Partial<DaemonOptions> & BuildOptions & { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> } } = {}) {
+  const { root, gate, apart, linked, branchless, world: from, ...daemonOptions } = options;
+  const building: BuildOptions = { root, gate, apart, linked, branchless };
+  let built: StandingWorld;
+  if (from === undefined) {
+    built = await standingWorld(titles, building);
+    cleanups.push(() => rmSync(built.base, { recursive: true, force: true }));
+  } else {
+    const given = Object.entries(building).filter(([, value]) => value !== undefined);
+    if (given.length > 0) throw new Error(`A case that takes a copy of a world gives none of the world's build, and this one gives ${given.map(([key]) => key).join(", ")}.`);
+    built = await from.copy(cleanups);
+    if (JSON.stringify(built.workItems.map(({ title }) => title)) !== JSON.stringify(titles)) throw new Error(`The world holds the work items ${JSON.stringify(built.workItems.map(({ title }) => title))}, and the case names ${JSON.stringify(titles)}.`);
   }
-  if (branchless) writeStore(runDir, made.repo, workItems);
-  else writeFileSync(join(runDir, "work-items.json"), JSON.stringify(workItems));
-  const remote = bareRemote(made.base, made.repo);
-  const gh = ghStandIn(cleanups, made.base);
+  const { runDir, workItems, remote } = built;
+  const made = { ...built.made, remove: () => rmSync(built.base, { recursive: true, force: true }) };
+  const gh = ghStandInAt(built.gh, cleanups);
   const start = async (more: Partial<DaemonOptions> = {}) => {
     const d = new Daemon({
       token: TOKEN,
@@ -360,6 +375,143 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
   const c = await client({ url, d }, cleanups);
   await c.message("ready");
   return { made, runDir, d, url, c, workItems, start, remote, gh };
+}
+
+/** The options of what `standing` builds before its daemon starts. */
+export interface BuildOptions {
+  root?: boolean;
+  gate?: string | null;
+  apart?: boolean;
+  linked?: boolean;
+  branchless?: boolean;
+}
+
+/** What `standingWorld` builds: everything under one temporary folder, `base`, and the folder of the stand-in for `gh`, which no call has reached. */
+export type StandingWorld = Awaited<ReturnType<typeof standingWorld>>;
+
+/**
+ * Builds what `standing` starts its daemon on, by the options it gives the
+ * build, with no daemon: the repositories, the work items' worktrees and the
+ * run folder that lists them, the remotes and the stand-in for `gh`, all
+ * under the first repository's temporary folder, so a world of it is that
+ * folder (`worlds.ts#world`). A repository of `apart: true` stands in a
+ * folder of its own inside it. It removes what it made where it throws.
+ */
+export async function standingWorld(titles: string[], options: BuildOptions = {}) {
+  const { root = true, gate = "true", apart = false, linked = false, branchless = false } = options;
+  let base: string | undefined;
+  try {
+    const repository = (at?: string): { base: string; repo: string; root: string } => {
+      const made = temporaryRepository();
+      // Moved before any worktree names it, so every path the world holds stands under the first repository's folder.
+      if (at !== undefined) renameSync(made.base, at);
+      const place = at === undefined ? { base: made.base, repo: made.repo, root: made.root } : { base: at, repo: join(at, basename(made.repo)), root: join(at, basename(made.root)) };
+      if (root) {
+        write(place.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+        write(place.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", ...(gate === null ? {} : { "Broad gate": gate }) }, null, 2)}\n`);
+        commitAll(place.repo, "chore: add the place for work records");
+      }
+      return place;
+    };
+    const made = repository();
+    base = made.base;
+    const runDir = join(made.base, "run");
+    mkdirSync(runDir);
+    const workItems = [];
+    for (const [index, title] of titles.entries()) {
+      const own = apart && index > 0 ? repository(join(made.base, `apart-${String(index + 1)}`)) : made;
+      const place = branchless ? await createWorktree({ folder: own.repo, title, root: own.root }) : await branchedWorktree({ folder: own.repo, title, root: own.root });
+      write(place.worktree, "feature.txt", "A greeting\n");
+      commitAll(place.worktree, "feat: greet");
+      const link = join(own.base, `linked-${String(index + 1)}`);
+      if (linked) symlinkSync(place.worktree, link);
+      // The tag keeps a read from making the branch of a work item with no branch yet at its commit.
+      if (branchless) git(place.worktree, "tag", `held-${String(index + 1)}`);
+      workItems.push({ id: index + 1, title, createdAt: 1, ...place, worktree: linked ? link : place.worktree });
+      if (own !== made) bareRemote(own.base, own.repo);
+    }
+    if (branchless) writeStore(runDir, made.repo, workItems);
+    else writeFileSync(join(runDir, "work-items.json"), JSON.stringify(workItems));
+    const remote = bareRemote(made.base, made.repo);
+    const gh = join(made.base, "gh");
+    writeGhStandIn(gh);
+    return { base: made.base, made, runDir, workItems, remote, gh };
+  } catch (error) {
+    if (base !== undefined) rmSync(base, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+/** The stages a world of a work item's chain stands at, `stageWorld`'s. */
+export type Stage = "built" | "settled" | "gated" | "cleared";
+
+/** The subject of the last commit of each worktree of a world at the stage. */
+const STAGE_SUBJECTS: Record<Stage, string> = { built: "feat: greet", settled: "chore: record review round 1", gated: "chore: record the broad gate's run", cleared: "chore: record the inspector's verdict" };
+
+/**
+ * The world `standingWorld` builds by default, with one work item for each
+ * title, at a stage of its chain. `built` is that world. `settled` also holds
+ * the routing and round 1's record, with no finding. `gated` also holds the
+ * broad gate's run on round 1's commit, and `cleared` the inspector's cleared
+ * verdict on that commit. The records are the ones the daemon's own chain
+ * writes, on the fake adapter with the proofer that finds nothing, which the
+ * build runs once and stops at the stage: at the gate, which waits for the
+ * machine's turn the build holds while it stops the gate; at the inspection,
+ * whose inspector answers with no section; or at the pull request stage,
+ * which finds no `gh` on its `PATH`, before anything is pushed. The run
+ * folder then holds what `standingWorld` wrote and nothing else, so a case's
+ * daemon starts with no chain and no ledger, and reads the chain's place
+ * from the records. It throws where a worktree's last commit is not the
+ * stage's or a worktree holds a change.
+ */
+export async function stageWorld(stage: Stage, titles = ["Cleared work"]): Promise<StandingWorld> {
+  const built = await standingWorld(titles);
+  try {
+    if (stage === "built") return built;
+    const kept = new Map(readdirSync(built.runDir).map((name) => [name, readFileSync(join(built.runDir, name))]));
+    const cleanups: Cleanups = [];
+    try {
+      const d = new Daemon({
+        token: TOKEN,
+        paneKinds: PANE_KINDS,
+        roleAdapter: roles({ proofer: clean, ...(stage === "gated" ? { inspector: () => "" } : {}) }),
+        commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }),
+        runDir: built.runDir,
+        worktreesRoot: built.made.root,
+        now: () => NOW,
+        version: VERSION,
+        // No `gh` stands on this PATH, so the pull request stage stops before it pushes.
+        gateEnv: { PATH: "/bin" },
+      });
+      const port = await d.listen(0);
+      cleanups.push(() => d.close());
+      const c = await client({ url: `ws://127.0.0.1:${String(port)}`, d }, cleanups);
+      await c.message("ready");
+      const turn = stage === "settled" ? await d.turnGiver().ask({ folder: built.base, name: "the build of a world", place: "build", alone: false }).turn : undefined;
+      for (const [index, { id }] of built.workItems.entries()) {
+        const started = await c.startChain(id);
+        if (started !== "done") throw new Error(`The chain of the world's work item ${String(id)} did not start: ${started}`);
+        if (stage === "settled") {
+          await c.until(() => (c.workItem(id)?.chain?.stages.at(-1)?.gate?.waits === true ? true : undefined));
+          await c.asked({ type: "stopGate", requestId: index + 1, workItemId: id });
+        }
+        await c.chain(id, "stopped");
+      }
+      turn?.end();
+    } finally {
+      for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+    }
+    for (const { id, worktree } of built.workItems) {
+      const subject = git(worktree, "log", "-1", "--format=%s").trim();
+      if (subject !== STAGE_SUBJECTS[stage] || git(worktree, "status", "--porcelain") !== "") throw new Error(`The world's work item ${String(id)} stands at the commit "${subject}" with the changes ${JSON.stringify(git(worktree, "status", "--porcelain"))}, and a world at the stage ${stage} stands at "${STAGE_SUBJECTS[stage]}" with none.`);
+    }
+    for (const name of readdirSync(built.runDir)) rmSync(join(built.runDir, name), { recursive: true, force: true });
+    for (const [name, bytes] of kept) writeFileSync(join(built.runDir, name), bytes);
+    return built;
+  } catch (error) {
+    rmSync(built.base, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 // ---------------------------------------------------------------------------
