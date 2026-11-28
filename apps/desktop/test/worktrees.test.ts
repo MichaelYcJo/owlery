@@ -3,9 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BaseFetches, type BranchAsk, type BranchRead, COMMIT_END_GRACE_MS, baseDistance, branchChanges, branchCommits, branchHead, branchName, commitNamed, commitPaths, createWorktree, diffBetween, fetchBase, fileAt, filesAt, headStands, holdsCommit, mainCheckout, makeBranch, newCommits, pathsBetween, pathsOfCommit, pathsOfCommits, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, removeBranch, removeWorktree, renameBranch, repositoryOf, repositoryOfSync, slugFor, trailerValues, uncommittedPaths, worktreeHead, worktreesRoot } from "../src/daemon/worktrees";
+import { BaseFetches, type BranchAsk, type BranchRead, COMMIT_END_GRACE_MS, baseDistance, branchChanges, branchCommits, branchHead, branchName, commitNamed, commitPaths, createWorktree, diffBetween, fetchBase, fileAt, filesAt, headStands, holdsCommit, mainCheckout, makeBranch, newCommits, pathsBetween, pathsOfCommit, pathsOfCommits, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, repositoryOfSync, slugFor, standsAt, trailerValues, uncommittedPaths, whyNoCommit, worktreeHead, worktreesRoot } from "../src/daemon/worktrees";
 import { generateName } from "../src/shared/names";
-import { branchedWorktree, commitFile, git, lingeringOrigin, runs, temporaryClone, temporaryRepository, unansweringOrigin } from "./repositories";
+import { branchedWorktree, commitFile, git, lingeringOrigin, runs, temporaryClone, temporaryRepository, traced, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
 
 const cleanups: (() => void)[] = [];
@@ -36,24 +36,6 @@ function grown(repo: string, ref: string, n: number, from: string): string {
   for (let i = 0; i < n; i++) tip = git(repo, "commit-tree", `${tip}^{tree}`, "-p", tip, "-m", `${ref} ${String(i)}`).trim();
   git(repo, "update-ref", ref, tip);
   return tip;
-}
-
-/** The arguments after `git` of each git process `work` started, from the events `GIT_TRACE2_EVENT` has each process write in a folder of its own, and none of a process git started. */
-async function traced(work: () => Promise<void>): Promise<string[][]> {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-trace-")));
-  cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
-  process.env.GIT_TRACE2_EVENT = folder;
-  try {
-    await work();
-  } finally {
-    delete process.env.GIT_TRACE2_EVENT;
-  }
-  return readdirSync(folder).flatMap((file) => {
-    const events = readFileSync(join(folder, file), "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as { event: string; sid?: string; argv?: string[] });
-    const start = events.find(({ event }) => event === "start");
-    // A process git started names its parent's id before a slash in its own.
-    return start?.argv === undefined || (start.sid ?? "").includes("/") ? [] : [start.argv.slice(1)];
-  });
 }
 
 /** The upstream of a local branch, or an empty string where it has none. */
@@ -1653,6 +1635,123 @@ describe("what a chain reads of a worktree", () => {
     expect(await worktreeHead(repo)).toBe(second);
     expect([await commitNamed(repo, second.slice(0, 7)), await commitNamed(repo, "main"), await commitNamed(repo, first)]).toEqual([second, second, first]);
     expect([await commitNamed(repo, "a".repeat(40)), await commitNamed(repo, "no-such-branch"), await commitNamed(repo, "--all")]).toEqual([null, null, null]);
+  });
+
+  /** What the commands of today print of where a worktree stands, one command each: its head, the ref HEAD names in full and in short, and the base's commit, each null where its command fails or was not asked. */
+  function standsToday(worktree: string, base?: string): { head: string | null; full: string | null; short: string | null; base: string | null } {
+    const printed = (...args: string[]): string | null => {
+      try {
+        return git(worktree, ...args).trim() || null;
+      } catch {
+        return null;
+      }
+    };
+    return { head: printed("rev-parse", "--verify", "HEAD^{commit}"), full: printed("symbolic-ref", "--quiet", "HEAD"), short: printed("symbolic-ref", "--quiet", "--short", "HEAD"), base: base === undefined ? null : printed("rev-parse", "--verify", "--quiet", `${base}^{commit}`) };
+  }
+
+  it("reads where a worktree stands as the commands of today read it: on a branch, on one that names another, beside a tag and a remote's HEAD of its name, on a remote's ref, detached, and with a base's commit", async () => {
+    const { repo } = repository();
+    const start = commitOf(repo, "HEAD");
+    const states: [name: string, bring: () => void, base?: string][] = [
+      ["on its branch", () => undefined, "main"],
+      ["on a branch that names another", () => {
+        git(repo, "symbolic-ref", "refs/heads/alias", "refs/heads/main");
+        git(repo, "symbolic-ref", "HEAD", "refs/heads/alias");
+      }],
+      ["on a branch that shares a tag's name", () => {
+        git(repo, "checkout", "--quiet", "-b", "feat");
+        git(repo, "tag", "feat");
+      }, "main"],
+      // The strict short name is `heads/feat` here, and `symbolic-ref --short` prints `feat`.
+      ["on a branch beside a remote's HEAD of its name", () => {
+        git(repo, "tag", "-d", "feat");
+        git(repo, "update-ref", "refs/remotes/feat/main", start);
+        git(repo, "symbolic-ref", "refs/remotes/feat/HEAD", "refs/remotes/feat/main");
+      }],
+      ["on a remote's ref", () => {
+        git(repo, "update-ref", "refs/remotes/origin/y", start);
+        git(repo, "symbolic-ref", "HEAD", "refs/remotes/origin/y");
+      }, "feat"],
+      ["detached", () => void git(repo, "checkout", "--quiet", "--detach", "main"), "feat"],
+    ];
+    for (const [name, bring, base] of states) {
+      bring();
+      expect(await standsAt(repo, base), name).toEqual({ ...standsToday(repo, base), under: null });
+    }
+    expect(await standsAt(repo)).toMatchObject({ full: null, short: null });
+    git(repo, "checkout", "--quiet", "feat");
+    expect(await standsAt(repo)).toMatchObject({ full: "refs/heads/feat", short: "feat" });
+    // A name git would read as a range, an option or another name is not asked, and the rest is read.
+    for (const base of ["main..feat", "-v", "main@{1}", "main~1"]) expect(await standsAt(repo, base), base).toEqual({ ...standsToday(repo), under: null });
+  });
+
+  it("reads what is under way in a linked worktree as its refusal names it, and why it takes no commit, as the commands of today say it, for each operation git keeps a mark of", async () => {
+    const made = repository();
+    const worktree = (await createWorktree({ folder: made.repo, title: "Under way", root: made.root })).worktree;
+    git(worktree, "switch", "--quiet", "-c", "owlery/under-way");
+    const marked = (name: string): string => git(worktree, "rev-parse", "--path-format=absolute", "--git-path", name).trim();
+    expect([(await standsAt(worktree))?.under, await whyNoCommit(worktree, "owlery/under-way"), await whyNoCommit(worktree, "main")]).toEqual([null, null, "the worktree is not on the branch main"]);
+    const marks: [mark: string, folder: boolean, words: string][] = [
+      ["rebase-merge", true, "a rebase"],
+      ["rebase-apply", true, "a rebase or a `git am`"],
+      ["MERGE_HEAD", false, "a merge"],
+      ["CHERRY_PICK_HEAD", false, "a cherry-pick"],
+      ["REVERT_HEAD", false, "a revert"],
+    ];
+    for (const [mark, folder, words] of marks) {
+      if (folder) mkdirSync(marked(mark));
+      else writeFileSync(marked(mark), `${commitOf(worktree, "HEAD")}\n`);
+      expect([(await standsAt(worktree))?.under, await whyNoCommit(worktree, "owlery/under-way")], mark).toEqual([words, `${words} is under way in the worktree`]);
+      rmSync(marked(mark), { recursive: true, force: true });
+    }
+    // The main checkout's own marks are not the linked worktree's.
+    writeFileSync(join(made.repo, ".git", "MERGE_HEAD"), `${commitOf(made.repo, "HEAD")}\n`);
+    expect([(await standsAt(worktree))?.under, (await standsAt(made.repo))?.under]).toEqual([null, "a merge"]);
+  });
+
+  it("asks the commands of today where one process cannot say where a worktree stands: a HEAD on a branch with no commit, a base's name that names nothing, and a folder that is gone", async () => {
+    const { base, repo } = repository();
+    git(repo, "checkout", "--quiet", "--orphan", "owlery/unborn");
+    expect(await standsAt(repo)).toBeNull();
+    // A branch with no commit yet takes the commit that makes it, as `symbolic-ref` says.
+    expect([await whyNoCommit(repo, "owlery/unborn"), await whyNoCommit(repo, "main")]).toEqual([null, "the worktree is not on the branch main"]);
+    git(repo, "checkout", "--quiet", "--force", "main");
+    expect(await standsAt(repo, "no-such-branch")).toBeNull();
+    expect(await standsAt(repo)).toEqual({ ...standsToday(repo), under: null });
+    const gone = join(base, "gone");
+    expect(await standsAt(gone)).toBeNull();
+    // Git cannot start in a folder that is gone, and the words are those `git rev-parse --git-path` gets there.
+    expect(await whyNoCommit(gone, "main")).toMatch(/ENOENT/u);
+  });
+
+  it("reads where a worktree stands, and why it takes no commit, with one git process", async () => {
+    const { repo } = repository();
+    const head = commitOf(repo, "HEAD");
+    const started = await traced(async () => {
+      expect(await whyNoCommit(repo, "main")).toBeNull();
+      expect(await standsAt(repo, "main")).toEqual({ head, full: "refs/heads/main", short: "main", under: null, base: head });
+    });
+    expect(started.map((args) => args[0])).toEqual(["rev-parse", "rev-parse"]);
+  });
+
+  it("asks git each question about a base once for one step, and gives the same answer or throws the same error again, and gives a known name's commit without asking", async () => {
+    const { repo } = repository();
+    const first = commitOf(repo, "HEAD");
+    const second = commitFile(repo, "a.txt");
+    const reads = readsAt(repo, { name: "main", commit: first });
+    const started = await traced(async () => {
+      for (let ask = 0; ask < 2; ask++) {
+        expect(await reads.commitNamed("main")).toBe(first);
+        expect(await reads.commitNamed("HEAD")).toBe(second);
+        expect(await reads.baseRef("main")).toBe("refs/heads/main");
+        expect(await reads.sharedCommit("main", first)).toBe(first);
+        expect(await reads.holdsCommit(second, first)).toBe(true);
+        await expect(reads.holdsCommit(second, "a".repeat(40))).rejects.toThrow(/a{40}/u);
+      }
+    });
+    expect(started.map((args) => args.slice(0, 2).join(" ")).sort()).toEqual(["for-each-ref --format=%(refname) %(symref)", "merge-base --is-ancestor", "merge-base --is-ancestor", "merge-base main", "rev-parse --verify"]);
+    // Another step's reads ask again.
+    expect(await readsAt(repo).commitNamed("main")).toBe(second);
   });
 
   it("says whether one commit holds another: itself and each of its ancestors, and no commit after it or beside it, and throws for a name that is no commit", async () => {

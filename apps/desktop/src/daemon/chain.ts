@@ -41,7 +41,7 @@ import { repositoryFileText } from "./repository-file";
 import { REFUSAL_RULES, type RefusalRule } from "./role-grants";
 import { type Close, type Finding, type Reference, type RoundRecord, type Target, readRoundRecord } from "./round-record";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, readGate, readInspection, runHeading } from "./inspection-records";
-import { baseRef, commitNamed, fileAt, filesAt, holdsCommit, pathsBetween, pathsOfCommit, pathsOfCommits, sharedCommit } from "./worktrees";
+import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, pathsBetween, pathsOfCommit, pathsOfCommits } from "./worktrees";
 
 /** How many of a chain's stages the daemon keeps with its work item, the newest. A chain of two rounds and one fix pass is three, and each round after them adds two or three. */
 export const CHAIN_STAGES_KEPT = 50;
@@ -320,13 +320,14 @@ export async function recordedBase(worktree: string, directory: string, head: st
  * stores. A base recorded as a branch's name is read from the commit it and
  * the head last shared, and a base recorded as a commit is that commit, so
  * `whyNoBase` refuses a branch that no longer holds it. It is a branch where
- * a base of that name stands (`worktrees.ts#baseRef`).
+ * a base of that name stands (`worktrees.ts#baseRef`). Git is asked through
+ * `reads`, the caller's reads at the head (`worktrees.ts#readsAt`).
  */
-export async function baseOf(worktree: string, head: string, recorded: string | null, stated: ChainBase): Promise<ChainBase> {
-  const commit = recorded === null ? null : await commitNamed(worktree, recorded);
+export async function baseOf(reads: BaseReads, head: string, recorded: string | null, stated: ChainBase): Promise<ChainBase> {
+  const commit = recorded === null ? null : await reads.commitNamed(recorded);
   if (recorded === null || commit === null) return stated;
-  const branch = (await baseRef(worktree, recorded)) === null ? null : recorded;
-  return { named: recorded, commit: branch === null ? commit : await sharedCommit(worktree, recorded, head), reads: recorded, branch: branch ?? stated.branch };
+  const branch = (await reads.baseRef(recorded)) === null ? null : recorded;
+  return { named: recorded, commit: branch === null ? commit : await reads.sharedCommit(recorded, head), reads: recorded, branch: branch ?? stated.branch };
 }
 
 /**
@@ -335,11 +336,11 @@ export async function baseOf(worktree: string, head: string, recorded: string | 
  * of the head, as after the branch was reset onto another line, or the base
  * and the head share no commit. `how` is the sentence that says how another
  * base is named, which ends the reason. A base with no commit is refused by
- * the stage that needs one.
+ * the stage that needs one. Git is asked through `reads`, as `baseOf` asks it.
  */
-export async function whyNoBase(worktree: string, head: string, base: ChainBase, how: string): Promise<string | null> {
-  if (base.commit !== null && !(await holdsCommit(worktree, head, base.commit))) return `The branch no longer holds ${base.commit.slice(0, 7)}, the commit its chain reads it against, so a round has no base to read the branch against. ${how}`;
-  if ((await commitNamed(worktree, base.reads)) !== null && (await sharedCommit(worktree, base.reads, head)) === null) return `The branch and its base ${base.named} share no commit, so a round has no base to read the branch against. ${how}`;
+export async function whyNoBase(reads: BaseReads, head: string, base: ChainBase, how: string): Promise<string | null> {
+  if (base.commit !== null && !(await reads.holdsCommit(head, base.commit))) return `The branch no longer holds ${base.commit.slice(0, 7)}, the commit its chain reads it against, so a round has no base to read the branch against. ${how}`;
+  if ((await reads.commitNamed(base.reads)) !== null && (await reads.sharedCommit(base.reads, head)) === null) return `The branch and its base ${base.named} share no commit, so a round has no base to read the branch against. ${how}`;
   return null;
 }
 

@@ -1,10 +1,28 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { StoredWorkItem } from "../src/daemon/repositories";
 import { branchName, createWorktree, makeBranch, type Worktree } from "../src/daemon/worktrees";
 import { standIn } from "./stand-ins";
+
+/** The arguments after `git` of each git process `work` started, from the events `GIT_TRACE2_EVENT` has each process write in a folder of its own, which is removed after, and none of a process git started. */
+export async function traced(work: () => Promise<void>): Promise<string[][]> {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-trace-")));
+  process.env.GIT_TRACE2_EVENT = folder;
+  try {
+    await work();
+    return readdirSync(folder).flatMap((file) => {
+      const events = readFileSync(join(folder, file), "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as { event: string; sid?: string; argv?: string[] });
+      const start = events.find(({ event }) => event === "start");
+      // A process git started names its parent's id before a slash in its own.
+      return start?.argv === undefined || (start.sid ?? "").includes("/") ? [] : [start.argv.slice(1)];
+    });
+  } finally {
+    delete process.env.GIT_TRACE2_EVENT;
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
 
 /** Runs git in a temporary repository, never in Owlery's own. */
 export function git(cwd: string, ...args: string[]): string {

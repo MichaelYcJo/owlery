@@ -104,7 +104,7 @@ import { refusedAt, workItemInspection } from "./inspection-state";
 import type { StopCounts } from "./stop-record";
 import { writeWholeFile } from "./whole-file";
 import { INCLUDE_FILE, PANE_ENDED, SETUP_FILE, beginSetup, endedSetup, readSetup, signalEnded } from "./worktree-setup";
-import { BaseFetches, baseDistance, branchChanges, branchCommits, branchHead, branchName, type BranchAsk, type BranchRead, type CommitBounds, commitNamed, commitPaths, createWorktree, fileAt, gitFolderOf, headCounts, headStands, makeBranch, newCommits, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, removeBranch, removeWorktree, renameBranch, repositoryOf, uncommittedPaths, whyNoCommit, worktreeHead, worktreesRoot } from "./worktrees";
+import { BaseFetches, type BaseReads, baseDistance, branchChanges, branchCommits, branchHead, branchName, type BranchAsk, type BranchRead, type CommitBounds, commitPaths, createWorktree, fileAt, gitFolderOf, headCounts, headStands, makeBranch, newCommits, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, type Stands, standsAt, uncommittedPaths, whyNoCommit, whyNoCommitFrom, worktreeHead, worktreesRoot } from "./worktrees";
 
 /** How much of a state's text the daemon keeps, of each text it writes into a work item's record, and of a lapsed inspection's sentence it sends. */
 const STATE_TEXT_CHARS = 2000;
@@ -127,6 +127,12 @@ function removedBranch(item: Pick<StoredWorkItem, "branch" | "ownsBranch">): str
 function chainBranch(item: Pick<StoredWorkItem, "branch">): string {
   if (item.branch === null) throw new ChainStop(NO_BRANCH_FOR_CHAIN);
   return item.branch;
+}
+
+/** The reads of a work item's chain's base at one head (`worktrees.ts#readsAt`), which take the commit of the stored base branch from where the worktree stands, where that read gave one. */
+function baseReads(item: Pick<StoredWorkItem, "worktree" | "baseBranch">, stands: Stands | null): BaseReads {
+  const { worktree, baseBranch } = item;
+  return readsAt(worktree, baseBranch === null || stands === null || stands.base === null ? undefined : { name: baseBranch, commit: stands.base });
 }
 
 /** The first `STATE_TEXT_CHARS` characters of a text, less a half of a character the cut would leave at its end. */
@@ -3703,7 +3709,8 @@ export class Daemon {
     if (this.chains.has(workItemId)) return `The chain of work item ${String(workItemId)} is already running.`;
     if (this.works(workItemId)) return `A session of work item ${String(workItemId)} is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.`;
     if (branch === null) return NO_BRANCH_FOR_CHAIN;
-    const why = await whyNoCommit(worktree, branch);
+    const stands = await standsAt(worktree, held.item.baseBranch ?? undefined);
+    const why = await whyNoCommitFrom(worktree, branch, stands);
     if (why !== null) return `Owlery cannot commit a record in the worktree now: ${why}.`;
     const earlier = earlierRecordsSays(worktree, branch);
     if (earlier !== null) return earlier;
@@ -3716,10 +3723,11 @@ export class Daemon {
     const inside = directory === undefined ? null : relative(worktree, directory);
     const loose = (await uncommittedPaths(worktree)).filter((path) => inside === null || !inFolder(path, inside));
     if (loose.length > 0) return `The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`;
-    const head = await worktreeHead(worktree);
+    const head = stands?.head ?? (await worktreeHead(worktree));
+    const reads = baseReads(held.item, stands);
     const recorded = directory === undefined ? null : await recordedBase(worktree, directory, head);
-    const base = await this.chainBase(held.item, directory ?? null, head);
-    const left = await whyNoBase(worktree, head, base, recorded === null ? BASE_NAMED_IN_A_PANE : BASE_RECORDED);
+    const base = await this.chainBase(held.item, directory ?? null, head, reads);
+    const left = await whyNoBase(reads, head, base, recorded === null ? BASE_NAMED_IN_A_PANE : BASE_RECORDED);
     if (left !== null) return left;
     if (base.commit === null) return "The work item records no commit its branch was cut at, so a round has no base to read the branch against.";
     const ahead = await newCommits(held.repository.folder, branch, base.commit);
@@ -3787,12 +3795,16 @@ export class Daemon {
         const held = this.store.workItem(workItemId);
         if (!held) return;
         const { worktree } = held.item;
-        const why = await whyNoCommit(worktree, chainBranch(held.item));
+        const branch = chainBranch(held.item);
+        const stands = await standsAt(worktree, held.item.baseBranch ?? undefined);
+        const why = await whyNoCommitFrom(worktree, branch, stands);
         if (why !== null) throw new ChainStop(why);
+        // A directory declared now is committed, and the commit moves the head the read above gave.
+        const declared = workItemDirectories(worktree, branch).length > 0;
         const directory = await this.chainDirectory(held);
-        const head = await worktreeHead(worktree);
+        const head = stands !== null && declared ? stands.head : await worktreeHead(worktree);
         // The base follows the records: round 1's record names it once it stands, and the work item's stored base before that.
-        const base = await this.chainBase(held.item, directory, head);
+        const base = await this.chainBase(held.item, directory, head, baseReads(held.item, stands));
         const standing = await standingOf(worktree, directory, head, base.named, "worktree");
         if (this.closed) return;
         const step = stepOwed(standing);
@@ -3866,11 +3878,12 @@ export class Daemon {
    * the work item stores, which git reads as the base branch where that
    * names a commit and as the commit the work starts from (`baseCommit`)
    * where it does not. `directory` is null for a work item with no directory yet.
+   * Git is asked through `reads`, the step's reads at the head (`baseReads`).
    */
-  private async chainBase(item: Held["item"], directory: string | null, head: string): Promise<ChainBase> {
+  private async chainBase(item: Held["item"], directory: string | null, head: string, reads: BaseReads): Promise<ChainBase> {
     const { worktree, baseBranch, baseCommit } = item;
-    const reads = (baseBranch !== null && (await commitNamed(worktree, baseBranch)) !== null ? baseBranch : baseCommit) ?? head;
-    return baseOf(worktree, head, directory === null ? null : await recordedBase(worktree, directory, head), { named: roundBase(baseBranch, baseCommit, head), commit: baseCommit, reads, branch: baseBranch });
+    const named = (baseBranch !== null && (await reads.commitNamed(baseBranch)) !== null ? baseBranch : baseCommit) ?? head;
+    return baseOf(reads, head, directory === null ? null : await recordedBase(worktree, directory, head), { named: roundBase(baseBranch, baseCommit, head), commit: baseCommit, reads: named, branch: baseBranch });
   }
 
   /**
