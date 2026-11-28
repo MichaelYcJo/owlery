@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase was built at `86de81e0` in three commits: `fe1c7c7f` gave `chain_check.py#git` its kept answers, started the pull request check's cases from copies of six worlds and kept the check's bytecode for the file's runs, `67599736` started the chain command's cases from a copy of one world, and `a7e3048b` let the type of `chain-command-run.ts#commandOn` refuse a world beside a gate. Every run below used `ELECTRON_OVERRIDE_DIST_PATH` naming the main checkout's Electron, and the commands of `frame/plan.md` *Phases*, one at a time. `<p4>` is `<scratch>/1795860148-the-suite-is-layered-and-each-case-is-cheap/phase-4`, and `<p4>/meta.txt` holds each run's command, commit, load and result lines.
+The phase was built at `86de81e0` in three commits: `fe1c7c7f` gave `chain_check.py#git` its kept answers, started the pull request check's cases from copies of six worlds and kept the check's bytecode for the file's runs, `67599736` started the chain command's cases from a copy of one world, and `a7e3048b` let the type of `chain-command-run.ts#commandOn` refuse a world beside a gate. After the read of the range, `f4f8219a` named in a comment of the new case the three functions of the check that read the inspection, and gave the plan's Status cell one border; the new case passed after it (executed). Every run below used `ELECTRON_OVERRIDE_DIST_PATH` naming the main checkout's Electron, and the commands of `frame/plan.md` *Phases*, one at a time. `<p4>` is `<scratch>/1795860148-the-suite-is-layered-and-each-case-is-cheap/phase-4`, and `<p4>/meta.txt` holds each run's command, commit, load and result lines.
 
 ### Where the time of the two files went
 
