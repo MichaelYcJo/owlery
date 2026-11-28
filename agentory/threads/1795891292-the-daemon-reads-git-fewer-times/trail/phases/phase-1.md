@@ -64,23 +64,23 @@ The orchestrator made W0 at `d622a1ca`, alone on the machine (executed by the or
 
 ### Seen red
 
-Each new case was seen red against the break its row of *User scenarios & acceptance* names, with `agentic mutate` over the committed file and the case's own file, and the failing line was read for that break (executed, `<p1>/mutate-*.txt`).
+Each new case was seen red against the break its row of *User scenarios & acceptance* names, with `agentic mutate` over the committed file and the case's own file, and the failing line was read for that break (executed, `<p1>/mutate-*.txt`). `<fix>` is `<scratch>/1795891292-the-daemon-reads-git-fewer-times/fix-inspection`, where the fix pass of the inspection's withheld verdict ran its mutants, each with `agentic mutate` over the committed `worktrees.ts` and the named cases alone by `-t`.
 
 | Break | Case | Its failing line |
 |---|---|---|
-| `readBranches` swaps ahead and behind | the comparison case | red in the batch run `<p1>/mutate-worktrees.txt`, mutant 1 |
-| `baseRefIn` compares a ref by prefix | the comparison case | at `7425001a` it survived (mutant 2): the exact lookup of the base's line held the same fact. With the local branch `origin/main/x` added in `6105b963` the remote base's distance is `null` where `{ ahead: 1, behind: 1 }` is expected (`<p1>/mutate-prefix.txt`) |
+| `readBranches` swaps ahead and behind | the comparison case | at `6105b963` the batch run's red (`<p1>/mutate-worktrees.txt`, mutant 1) came from the one-process case alone, since each distance the comparison case expected had ahead equal to behind. From `fa1d5007` each base stands one commit further from `start` than the branch read against it, and the case alone is red: `{ ahead: 3, behind: 2 }` where `{ ahead: 2, behind: 3 }` is expected for the local base and for the branch that names another, and `{ ahead: 2, behind: 1 }` where `{ ahead: 1, behind: 2 }` is expected for the remote's base (`<fix>/mutate-swap.txt`) |
+| `baseRefIn` compares a ref by prefix | the comparison case | at `7425001a` it survived (mutant 2): the exact lookup of the base's line held the same fact. With the local branch `origin/main/x` added in `6105b963` the remote base's distance is `null` where `{ ahead: 1, behind: 1 }` is expected (`<p1>/mutate-prefix.txt`), and at `fa1d5007` `null` where `{ ahead: 1, behind: 2 }` is expected, with `ref === name` made `ref.startsWith(name)` (`<fix>/mutate-prefix.txt`) |
 | the one process skipped | *reads the branches of a repository's work items with one git process* | `for-each-ref` and four `rev-list` where `["for-each-ref"]` is expected (`<p1>/mutate-one.txt`) |
 | the guard of `)` removed | *reads a branch whose name holds `)`* | the distance's `ahead` is `NaN`, since git reads the atom as `refs/heads/fix` and prints `b)` after its numbers (`<p1>/mutate-paren.txt`) |
 | the fallback removed | the cases of a branch that is gone, a pruned base commit and a git that knows no `ahead-behind` | all three fail (`<p1>/mutate-fallback.txt`) |
-| `%(HEAD)` not read | the cases of *the default base* | red in the batch run, mutant 6 |
-| `branchOfHead` put back in `basesOf` | *is read with three git processes* | red in the batch run, mutant 7 |
+| `%(HEAD)` not read | the cases of *the default base* | red in the batch run, mutant 6. At `fa1d5007`, with the line that sets `checkout` from a `* ` line removed and `-t "the default base"`, red on *is, where no remote holds one, the local branch of the name init.defaultBranch gives, then `main`, then `master`, then the branch the checkout stands on* and on *is the default base of a plan and the base of a creation without one* (`<fix>/mutate-head.txt`) |
+| `branchOfHead` put back in `basesOf` | *is read with three git processes* | red in the batch run, mutant 7. At `fa1d5007`, with `await branchOfHead(repo)` added before the refs' read and that case alone, red on a `symbolic-ref` the expected list does not hold (`<fix>/mutate-branchofhead.txt`) |
 | `#readCommits` passes no answer | *reads the branches of a repository's two work items with one git process at each read* | three `for-each-ref` lines where one is expected (`<p1>/mutate-daemon-one.txt`) |
 | `#readBranch` reads the branch from the work item | *drops a read of a branch's old name* | an inbox with the old name's `null` count (`<p1>/mutate-daemon-rename.txt`) |
 
 The daemon's case was also run against the daemon of `d622a1ca`, in `<p1>/before` with the case copied in and then taken out again. Each read started eight processes there: two `rev-parse --verify --quiet refs/heads/<branch>`, two `rev-list --count`, two `for-each-ref` of `main` and two `rev-list --left-right --count` (executed, `<p1>/red-daemon-before.txt`).
 
-The batch run prints no case's name. The batch mutants 1, 6 and 7 are read as red on their own cases, since no other case of `worktrees.test.ts` calls `readBranches` or counts a plan's processes, and the cases of *the default base* are the file's first to call `basesOf` (read).
+The batch run prints no case's name, and its mutants 1, 6 and 7 ran over the whole of `worktrees.test.ts`, where six cases call `readBranches` at `6105b963` (`git grep -n "readBranches(" 6105b963 -- apps/desktop/test/worktrees.test.ts`). So each of the three was run again at `fa1d5007` over its own cases alone, and the rows above give where each is red (executed, `<fix>/mutate-swap.txt`, `<fix>/mutate-head.txt`, `<fix>/mutate-branchofhead.txt`).
 
 ### The parity probe
 
