@@ -19,7 +19,7 @@ import { generateName } from "../src/shared/names";
 import { type ServerMessage, type WorkItemLoss } from "../src/shared/protocol";
 import { branchOf, commitFile, git, runs, temporaryClone, temporaryRepository, unansweringOrigin, writeStore } from "./repositories";
 import { commitInspection, roundRecord, standing } from "./chain-run";
-import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, SETUP_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, standingIn, clone, runFolderWithWorkItem, daemonWithoutBranch, branchedByRename, daemonWithWorkItem, onDisk, NONE_RUNNING, PROOFER, startedWith, withDirectory, paneWorkWorld, noBranchWorld } from "./daemon-run";
+import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, SETUP_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, READ_OF_THE_BRANCHES, standingIn, clone, runFolderWithWorkItem, daemonWithoutBranch, branchedByRename, daemonWithWorkItem, onDisk, NONE_RUNNING, PROOFER, startedWith, withDirectory, paneWorkWorld, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
@@ -2120,8 +2120,8 @@ describe("what a person sets on a work item", () => {
     commitFile(workItem.worktree, "work.txt");
     await c.message("inbox", (m) => m.workItems[0]?.newCommits === 1);
     c.messages.length = 0;
-    // A read of the commits opens by asking git for the branch's head, with this command, which nothing else of a read and nothing of a rename runs.
-    const held = heldGit(made.base, '[ "$1" = rev-parse ]');
+    // A read of the commits asks git for the branch's head and its counts with this one process, which no rename runs.
+    const held = heldGit(made.base, READ_OF_THE_BRANCHES);
     await c.until(() => (held.waiting() ? true : undefined));
     c.send({ type: "renameWorkItem", requestId: 1, id: workItem.id, title: "Second name", branch: true });
     expect((await c.message("inbox")).workItems).toMatchObject([{ branch: "owlery/second-name", newCommits: 1 }]);

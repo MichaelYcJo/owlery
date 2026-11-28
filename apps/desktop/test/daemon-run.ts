@@ -126,6 +126,9 @@ export function watchedGit(base: string, seconds = 0): { calls: (command: string
   };
 }
 
+/** The test `heldGit` is given to hold the read of a repository's work items' branches: the one `for-each-ref` whose format holds an `ahead-behind` atom (`worktrees.ts#readBranches`), which no rename, creation or other read runs. */
+export const READ_OF_THE_BRANCHES = '[ "$1" = for-each-ref ] && case "$2" in *ahead-behind*) true ;; *) false ;; esac';
+
 /**
  * Puts a `git` before the real one on the path the daemon runs git from: its
  * `git worktree add`, which makes a work item's folder, waits until

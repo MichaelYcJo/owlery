@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BaseFetches, COMMIT_END_GRACE_MS, baseDistance, branchChanges, branchCommits, branchHead, branchName, commitNamed, commitPaths, createWorktree, diffBetween, fetchBase, fileAt, filesAt, headStands, holdsCommit, mainCheckout, makeBranch, newCommits, pathsBetween, pathsOfCommit, pathsOfCommits, planBranchMaking, planBranchRename, planWorktree, readLoss, removeBranch, removeWorktree, renameBranch, repositoryOf, repositoryOfSync, slugFor, trailerValues, uncommittedPaths, worktreeHead, worktreesRoot } from "../src/daemon/worktrees";
+import { BaseFetches, type BranchAsk, type BranchRead, COMMIT_END_GRACE_MS, baseDistance, branchChanges, branchCommits, branchHead, branchName, commitNamed, commitPaths, createWorktree, diffBetween, fetchBase, fileAt, filesAt, headStands, holdsCommit, mainCheckout, makeBranch, newCommits, pathsBetween, pathsOfCommit, pathsOfCommits, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, removeBranch, removeWorktree, renameBranch, repositoryOf, repositoryOfSync, slugFor, trailerValues, uncommittedPaths, worktreeHead, worktreesRoot } from "../src/daemon/worktrees";
 import { generateName } from "../src/shared/names";
 import { branchedWorktree, commitFile, git, lingeringOrigin, runs, temporaryClone, temporaryRepository, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -28,6 +28,32 @@ function clone(branch?: string) {
 /** The commit a ref of the repository points at. */
 function commitOf(repo: string, ref: string): string {
   return git(repo, "rev-parse", "--verify", ref).trim();
+}
+
+/** Moves `ref` of the repository `n` commits on from `from`, each a commit of `from`'s files made with no checkout, and gives the last. */
+function grown(repo: string, ref: string, n: number, from: string): string {
+  let tip = from;
+  for (let i = 0; i < n; i++) tip = git(repo, "commit-tree", `${tip}^{tree}`, "-p", tip, "-m", `${ref} ${String(i)}`).trim();
+  git(repo, "update-ref", ref, tip);
+  return tip;
+}
+
+/** The arguments after `git` of each git process `work` started, from the events `GIT_TRACE2_EVENT` has each process write in a folder of its own, and none of a process git started. */
+async function traced(work: () => Promise<void>): Promise<string[][]> {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-trace-")));
+  cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+  process.env.GIT_TRACE2_EVENT = folder;
+  try {
+    await work();
+  } finally {
+    delete process.env.GIT_TRACE2_EVENT;
+  }
+  return readdirSync(folder).flatMap((file) => {
+    const events = readFileSync(join(folder, file), "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as { event: string; sid?: string; argv?: string[] });
+    const start = events.find(({ event }) => event === "start");
+    // A process git started names its parent's id before a slash in its own.
+    return start?.argv === undefined || (start.sid ?? "").includes("/") ? [] : [start.argv.slice(1)];
+  });
 }
 
 /** The upstream of a local branch, or an empty string where it has none. */
@@ -245,6 +271,17 @@ describe("createWorktree", () => {
       const plan = await planWorktree({ folder: made.repo, title: "Alias", root: made.root });
       expect([plan.localBases, plan.defaultBase]).toEqual([["master"], "master"]);
       expect((await createWorktree({ folder: made.repo, title: "Alias", root: made.root })).baseBranch).toBe("master");
+    });
+
+    it("is read with three git processes: the refs, whose list also marks the branch the checkout stands on, the configured name and the remotes", async () => {
+      const made = onFeature();
+      let plan: Awaited<ReturnType<typeof planWorktree>> | undefined;
+      const started = await traced(async () => {
+        plan = await planWorktree({ folder: made.repo, title: "Counted", root: made.root });
+      });
+      expect([plan?.localBases, plan?.defaultBase]).toEqual([["feature", "main"], "main"]);
+      const reads = ["for-each-ref", "config", "remote", "symbolic-ref"];
+      expect(started.map((args) => args[0] ?? "").filter((command) => reads.includes(command)).sort()).toEqual(["config", "for-each-ref", "remote"]);
     });
   });
 
@@ -983,6 +1020,137 @@ describe("what a branch holds since its base", () => {
     expect(await baseDistance(made.repo, "never-cut", head)).toBeNull();
     expect(await baseDistance(made.repo, "main", "0".repeat(40))).toBeNull();
     expect(await baseDistance(join(made.base, "missing"), "main", head)).toBeNull();
+  });
+
+  /** What `branchHead`, `newCommits` and `baseDistance` give of each ask now, which `readBranches` gives in one read. */
+  async function oneByOne(repo: string, asks: readonly BranchAsk[]): Promise<BranchRead[]> {
+    return Promise.all(
+      asks.map(async ({ branch, baseCommit, baseBranch }) => {
+        const head = await branchHead(repo, branch);
+        return { head, count: await newCommits(repo, branch, baseCommit), distance: baseBranch === null || head === null ? null : await baseDistance(repo, baseBranch, head) };
+      }),
+    );
+  }
+
+  /** A repository whose `main` stands at `start`, with the branch `owlery/one` two commits on from it and `owlery/two` one commit on, made with no checkout. */
+  function twoBranches() {
+    const made = repository();
+    const start = commitOf(made.repo, "HEAD");
+    return { ...made, start, one: grown(made.repo, "refs/heads/owlery/one", 2, start), two: grown(made.repo, "refs/heads/owlery/two", 1, start) };
+  }
+
+  it("reads each work item's head, count and distance as branchHead, newCommits and baseDistance give them, for a local base, a remote's base, a base that is a remote's HEAD, is gone or only names refs under it, no base, two base commits and a branch that names another", async () => {
+    const { repo, origin } = clone();
+    const start = commitOf(repo, "HEAD");
+    commitFile(origin, "theirs.txt");
+    git(repo, "fetch", "--quiet", "origin");
+    const trunk = grown(repo, "refs/heads/trunk", 2, start);
+    const one = grown(repo, "refs/heads/owlery/one", 2, start);
+    const two = grown(repo, "refs/heads/owlery/two", 1, start);
+    git(repo, "symbolic-ref", "refs/heads/alias", "refs/heads/owlery/one");
+    const asks: BranchAsk[] = [
+      { branch: "owlery/one", baseCommit: start, baseBranch: "trunk" },
+      { branch: "owlery/two", baseCommit: start, baseBranch: "origin/main" },
+      { branch: "owlery/two", baseCommit: start, baseBranch: "origin/HEAD" },
+      { branch: "owlery/one", baseCommit: start, baseBranch: "gone" },
+      // A base's name whose patterns list only the remote's branches under it.
+      { branch: "owlery/one", baseCommit: start, baseBranch: "origin" },
+      { branch: "owlery/two", baseCommit: start, baseBranch: null },
+      { branch: "alias", baseCommit: trunk, baseBranch: "trunk" },
+    ];
+    const read = await readBranches(repo, asks);
+    expect(read).toEqual([
+      { head: one, count: 2, distance: { ahead: 2, behind: 2 } },
+      { head: two, count: 1, distance: { ahead: 1, behind: 1 } },
+      { head: two, count: 1, distance: null },
+      { head: one, count: 2, distance: null },
+      { head: one, count: 2, distance: null },
+      { head: two, count: 1, distance: null },
+      { head: one, count: 2, distance: { ahead: 2, behind: 2 } },
+    ]);
+    expect(read).toEqual(await oneByOne(repo, asks));
+  });
+
+  it("reads a branch that is gone, beside one whose name it opens, and a repository that is gone as branchHead, newCommits and baseDistance give them", async () => {
+    const { repo, base, start, one } = twoBranches();
+    grown(repo, "refs/heads/feat/x", 1, start);
+    const asks: BranchAsk[] = [
+      { branch: "owlery/one", baseCommit: start, baseBranch: "main" },
+      { branch: "feat", baseCommit: start, baseBranch: "main" },
+    ];
+    const read = await readBranches(repo, asks);
+    expect(read).toEqual([
+      { head: one, count: 2, distance: { ahead: 2, behind: 0 } },
+      { head: null, count: null, distance: null },
+    ]);
+    expect(read).toEqual(await oneByOne(repo, asks));
+    expect(await readBranches(join(base, "missing"), asks)).toEqual(await oneByOne(join(base, "missing"), asks));
+    expect(await readBranches(join(base, "missing"), asks)).toEqual([{ head: null, count: null, distance: null }, { head: null, count: null, distance: null }]);
+  });
+
+  it("reads the branches of a repository's work items with one git process", async () => {
+    const { repo, start, one, two } = twoBranches();
+    const asks: BranchAsk[] = [
+      { branch: "owlery/one", baseCommit: start, baseBranch: "main" },
+      { branch: "owlery/two", baseCommit: one, baseBranch: "owlery/one" },
+    ];
+    let read: BranchRead[] = [];
+    const started = await traced(async () => {
+      read = await readBranches(repo, asks);
+    });
+    expect(read).toEqual([
+      { head: one, count: 2, distance: { ahead: 2, behind: 0 } },
+      { head: two, count: 1, distance: { ahead: 1, behind: 2 } },
+    ]);
+    expect(started.map((args) => args[0])).toEqual(["for-each-ref"]);
+  });
+
+  it("reads a count from the commands of today where the base commit was pruned, which git cannot count from", async () => {
+    const { repo, start, one } = twoBranches();
+    const pruned = git(repo, "commit-tree", `${start}^{tree}`, "-m", "never held").trim();
+    git(repo, "prune", "--expire=now");
+    const asks: BranchAsk[] = [{ branch: "owlery/one", baseCommit: pruned, baseBranch: "main" }];
+    const read = await readBranches(repo, asks);
+    expect(read).toEqual([{ head: one, count: null, distance: { ahead: 2, behind: 0 } }]);
+    expect(read).toEqual(await oneByOne(repo, asks));
+  });
+
+  it("reads a branch whose name holds `)`, beside the branch its name opens with, from the commands of today, and starts no process that names it in an atom", async () => {
+    const { repo, start } = twoBranches();
+    grown(repo, "refs/heads/fix", 1, start);
+    const odd = grown(repo, "refs/heads/fix)b", 2, start);
+    const asks: BranchAsk[] = [{ branch: "fix)b", baseCommit: start, baseBranch: "main" }];
+    let read: BranchRead[] = [];
+    const started = await traced(async () => {
+      read = await readBranches(repo, asks);
+    });
+    expect(read).toEqual([{ head: odd, count: 2, distance: { ahead: 2, behind: 0 } }]);
+    expect(read).toEqual(await oneByOne(repo, asks));
+    expect(started.filter((args) => args.some((arg) => arg.includes("ahead-behind")))).toEqual([]);
+  });
+
+  it("reads the same counts on a git that knows no `ahead-behind`, as git 2.40 does not", async () => {
+    const { repo, base, start, one, two } = twoBranches();
+    const asks: BranchAsk[] = [
+      { branch: "owlery/one", baseCommit: start, baseBranch: "main" },
+      { branch: "owlery/two", baseCommit: start, baseBranch: "owlery/one" },
+    ];
+    const today = await oneByOne(repo, asks);
+    const bin = join(base, "old-git");
+    mkdirSync(bin);
+    const path = process.env.PATH ?? "";
+    // What git 2.40 says of an atom it does not know, and its exit.
+    standIn(join(bin, "git"), `case "$*" in *ahead-behind*) echo "fatal: unknown field name: ahead-behind" >&2; exit 128 ;; esac\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
+    const read = await readBranches(repo, asks);
+    expect(read).toEqual([
+      { head: one, count: 2, distance: { ahead: 2, behind: 0 } },
+      { head: two, count: 1, distance: { ahead: 1, behind: 2 } },
+    ]);
+    expect(read).toEqual(today);
   });
 
   it("lists 50 files of a branch that changed more, beside the count and the lines of all of them", async () => {

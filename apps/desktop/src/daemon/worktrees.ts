@@ -244,19 +244,122 @@ async function branchOfHead(folder: string): Promise<string | null> {
  * only inside a full ref.
  */
 export async function baseRef(repo: string, base: string): Promise<string | null> {
-  const local = `refs/heads/${base}`;
-  const remote = `refs/remotes/${base}`;
-  let refs: string;
   try {
-    // A pattern also matches the refs under it, as `feat` matches `feat/login`, so each line's ref is compared whole.
-    refs = await git(repo, ["for-each-ref", "--format=%(refname) %(symref)", local, remote], BRANCH_OUTPUT_BYTES);
+    return baseRefIn(refLines(await git(repo, ["for-each-ref", "--format=%(refname) %(symref)", ...basePatterns(base)], BRANCH_OUTPUT_BYTES)), base);
   } catch {
     return null;
   }
-  const lines = refs.split("\n");
-  if (lines.includes(`${local} `)) return local;
-  // A ref that names another, as a remote's `HEAD` does, has that ref after its own name on its line, so neither comparison holds for one.
-  return lines.includes(`${remote} `) ? remote : null;
+}
+
+/** What `for-each-ref` prints of each ref before any count: its name, the ref it names or nothing, and its commit. */
+const REF_FIELDS = "%(refname) %(symref) %(objectname)";
+
+/** One ref as `REF_FIELDS`, or its first fields alone, printed it, with the numbers of the `ahead-behind` atoms that follow them, in their order. */
+interface RefLine {
+  ref: string;
+  symref: string;
+  commit: string;
+  counts: number[];
+}
+
+/** The lines `for-each-ref` printed with `REF_FIELDS`, or its first fields, and any atoms after them, one ref each. */
+function refLines(output: string): RefLine[] {
+  return output
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [ref = "", symref = "", commit = "", ...counts] = line.split(" ");
+      return { ref, symref, commit, counts: counts.map(Number) };
+    });
+}
+
+/** The patterns that list the refs a base's name can be read as: its local branch, then its remote's branch. A pattern also matches the refs under it, as `feat` matches `feat/login`, so a reader of what they list compares each line's ref whole. */
+function basePatterns(base: string): [local: string, remote: string] {
+  return [`refs/heads/${base}`, `refs/remotes/${base}`];
+}
+
+/**
+ * The ref a base's name is read as among the refs listed, by `baseRef`'s
+ * rule: the local branch of that name where one is listed, and the remote's
+ * branch of that name otherwise. A ref that names another ref, as a remote's
+ * `HEAD` does, is neither, and null is given where no line is either.
+ */
+function baseRefIn(lines: readonly RefLine[], base: string): string | null {
+  const [local, remote] = basePatterns(base);
+  const stands = (name: string): boolean => lines.some(({ ref, symref }) => ref === name && symref === "");
+  if (stands(local)) return local;
+  return stands(remote) ? remote : null;
+}
+
+/** What `readBranches` is asked of one work item: its branch, the commit its count starts after, and its base branch's name, or null where it has none. */
+export interface BranchAsk {
+  branch: string;
+  baseCommit: string;
+  baseBranch: string | null;
+}
+
+/** What `readBranches` gives of one work item: what `branchHead`, `newCommits` and `baseDistance` at that head give of it. */
+export interface BranchRead {
+  head: string | null;
+  count: number | null;
+  distance: { ahead: number; behind: number } | null;
+}
+
+/**
+ * Reads, for each work item of one repository that has a branch, the
+ * branch's head, how many commits it holds after its base commit
+ * (`newCommits`) and how far that head is from its base branch
+ * (`baseDistance`), with one `for-each-ref` whose `ahead-behind` atoms count
+ * each branch against each base commit and each base against each branch.
+ * The answers are in the order of the asks. The head is null where the
+ * branch is gone, and the distance where there is no head, no base branch
+ * or no ref the base's name is read as. Nothing is kept from one read to the
+ * next.
+ *
+ * Where that one process fails, as it does on a git older than 2.41, which
+ * knows no `ahead-behind`, and where a ref or a commit an atom names is not
+ * in the repository, and where a branch's name holds `)`, which would end
+ * its atom, the refs are read with `for-each-ref` alone, and each count with
+ * the command `newCommits` and `baseDistance` run, at the commits that read
+ * gave. A count git cannot give is then null, as theirs is.
+ */
+export async function readBranches(repo: string, asks: readonly BranchAsk[]): Promise<BranchRead[]> {
+  if (asks.length === 0) return [];
+  const commits = [...new Set(asks.map(({ baseCommit }) => baseCommit))];
+  const branches = [...new Set(asks.map(({ branch }) => branch))];
+  const patterns = [...new Set([...branches.map((branch) => `refs/heads/${branch}`), ...asks.flatMap(({ baseBranch }) => (baseBranch === null ? [] : basePatterns(baseBranch)))])];
+  if (!branches.some((branch) => branch.includes(")"))) {
+    const atoms = [...commits, ...branches.map((branch) => `refs/heads/${branch}`)].map((name) => ` %(ahead-behind:${name})`).join("");
+    const counted = await git(repo, ["for-each-ref", `--format=${REF_FIELDS}${atoms}`, ...patterns], BRANCH_OUTPUT_BYTES).then(refLines, () => null);
+    if (counted !== null) {
+      return asks.map(({ branch, baseCommit, baseBranch }) => {
+        const line = counted.find(({ ref }) => ref === `refs/heads/${branch}`);
+        if (line === undefined) return { head: null, count: null, distance: null };
+        const base = baseBranch === null ? null : baseRefIn(counted, baseBranch);
+        const baseLine = base === null ? undefined : counted.find(({ ref }) => ref === base);
+        // Against the branch, the base's line counts the base's own commits first and the branch's second.
+        const at = 2 * (commits.length + branches.indexOf(branch));
+        const distance = baseLine === undefined ? null : { ahead: baseLine.counts[at + 1]!, behind: baseLine.counts[at]! };
+        return { head: line.commit, count: line.counts[2 * commits.indexOf(baseCommit)]!, distance };
+      });
+    }
+  }
+  let lines: RefLine[];
+  try {
+    lines = refLines(await git(repo, ["for-each-ref", `--format=${REF_FIELDS}`, ...patterns], BRANCH_OUTPUT_BYTES));
+  } catch {
+    return asks.map(() => ({ head: null, count: null, distance: null }));
+  }
+  return Promise.all(
+    asks.map(async ({ branch, baseCommit, baseBranch }) => {
+      const head = lines.find(({ ref }) => ref === `refs/heads/${branch}`)?.commit ?? null;
+      if (head === null) return { head, count: null, distance: null };
+      const base = baseBranch === null ? null : baseRefIn(lines, baseBranch);
+      const baseAt = base === null ? undefined : lines.find(({ ref }) => ref === base)?.commit;
+      const [count, distance] = await Promise.all([commitsAfter(repo, baseCommit, head), baseAt === undefined ? null : distanceBetween(repo, baseAt, head)]);
+      return { head, count, distance };
+    }),
+  );
 }
 
 /** How long, in milliseconds, the result of a fetch of a remote's branch serves a creation from that branch, where the keeper of the fetches is given no other time. */
@@ -460,9 +563,9 @@ function firstIn(names: string[], held: Set<string>): string | undefined {
  * on.
  */
 async function basesOf(repo: string, chosenBase?: ChosenBase): Promise<Pick<WorktreePlan, "localBases" | "remoteBases" | "defaultBase">> {
-  const [refs, checkout, configured, remoteNames] = await Promise.all([
-    git(repo, ["for-each-ref", "--sort=-committerdate", "--format=%(refname) %(symref)", "refs/heads", "refs/remotes"], BRANCH_OUTPUT_BYTES),
-    branchOfHead(repo),
+  const [refs, configured, remoteNames] = await Promise.all([
+    // `%(HEAD)` is `*` on the line of the branch the checkout's `HEAD` names and a space on every other line, so this list also says which branch the checkout stands on.
+    git(repo, ["for-each-ref", "--sort=-committerdate", "--format=%(HEAD) %(refname) %(symref)", "refs/heads", "refs/remotes"], BRANCH_OUTPUT_BYTES),
     git(repo, ["config", "--get", "init.defaultBranch"]).then((value) => value.trim(), () => ""),
     git(repo, ["remote"]).then((names) => names.split("\n").filter((name) => name !== ""), () => []),
   ]);
@@ -470,8 +573,11 @@ async function basesOf(repo: string, chosenBase?: ChosenBase): Promise<Pick<Work
   const remote: string[] = [];
   // What each remote's `HEAD` names, by the entry's own name, such as `origin/HEAD`.
   const heads = new Map<string, string>();
+  // The branch the checkout stands on, which no line marks before its first commit.
+  let checkout: string | null = null;
   for (const line of refs.split("\n")) {
-    const [ref = "", symref = ""] = line.split(" ");
+    const [ref = "", symref = ""] = line.slice(2).split(" ");
+    if (line.startsWith("* ") && ref.startsWith("refs/heads/")) checkout = ref.slice("refs/heads/".length);
     if (ref.startsWith("refs/heads/")) {
       // A local branch that names another ref, as an alias `main` of `master` does, is no base: `baseRef` reads a base's name as a branch of its own, and the alias's target stands in the list.
       if (symref === "") local.push(ref.slice("refs/heads/".length));
@@ -805,7 +911,11 @@ export async function headCounts(repo: string, worktree: string, baseCommit: str
  */
 export async function baseDistance(repo: string, baseBranch: string, head: string): Promise<{ ahead: number; behind: number } | null> {
   const base = await baseRef(repo, baseBranch);
-  if (base === null) return null;
+  return base === null ? null : distanceBetween(repo, base, head);
+}
+
+/** How many commits `head` holds that `base`, a ref or a commit, does not, and how many `base` holds that `head` does not, by one `rev-list`, or null where git gives no two counts. */
+async function distanceBetween(repo: string, base: string, head: string): Promise<{ ahead: number; behind: number } | null> {
   try {
     // The symmetric difference counted by side: the base's side first, then the head's.
     const counts = /^(\d+)\t(\d+)\n?$/.exec(await git(repo, ["rev-list", "--left-right", "--count", `${base}...${head}`, "--"]));

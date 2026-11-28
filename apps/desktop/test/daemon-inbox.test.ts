@@ -18,7 +18,7 @@ import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from
 import { client as chainClient, commitAll, commitInspection, NOW, roundRecord, standing, write } from "./chain-run";
 import { routingText } from "../src/daemon/chain";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
-import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, watchedGit, heldGit, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, daemonWithWorkItem, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, paneWorkWorld, noBranchWorld } from "./daemon-run";
+import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, daemonWithWorkItem, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, paneWorkWorld, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
@@ -812,10 +812,11 @@ describe("the inbox", () => {
     // A rename gives the work item its branch, so each read is of the branch.
     const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
     const watched = watchedGit(base);
-    /** Waits until the daemon has read the counts three more times. A read runs `rev-list` twice: for the commits since the base commit, and for the commits ahead of the base branch and behind it. */
+    /** Waits until the daemon has read the counts three more times. A read of a repository's branches runs one `for-each-ref` with an `ahead-behind` atom (`worktrees.ts#readBranches`), which nothing else runs. */
+    const reads = (): number => watched.noted().filter((line) => line.startsWith("for-each-ref ") && line.includes("%(ahead-behind:")).length;
     const threeReads = async (): Promise<void> => {
-      const reads = watched.calls("rev-list");
-      await c.until(() => (watched.calls("rev-list") >= reads + 6 ? true : undefined));
+      const before = reads();
+      await c.until(() => (reads() >= before + 3 ? true : undefined));
     };
     // The branch was just made, and its head is where the creation left the worktree.
     await threeReads();
@@ -831,6 +832,36 @@ describe("the inbox", () => {
     expect([watched.calls("log"), watched.calls("diff")]).toEqual([2, 2]);
     // One for the creation, one for the rename, one for the commit and one for the amended one.
     expect(inboxes(c).map((m) => m.workItems[0]?.commits?.[0]?.subject)).toEqual([undefined, undefined, "add one.txt", "add one, said better"]);
+  });
+
+  it("reads the branches of a repository's two work items with one git process at each read where nothing moved, and every client keeps the counts it holds", async () => {
+    const { repo, root, base } = repository();
+    const runDir = join(base, "run");
+    mkdirSync(runDir);
+    const one = await branchedWorktree({ folder: repo, title: "One", root });
+    const two = await branchedWorktree({ folder: repo, title: "Two", root });
+    commit(one.worktree, "one.txt");
+    writeFileSync(join(runDir, "work-items.json"), JSON.stringify([{ id: 1, title: "One", createdAt: 1, ...one }, { id: 2, title: "Two", createdAt: 2, ...two }]));
+    // No interval passes in the case, so each read of the commits is a `readLists`'s.
+    const { url } = await daemon({ runDir, worktreesRoot: root, commitPollMs: 60_000, readyWaitMs: 5000 });
+    const c = await client(url);
+    const other = await client(url);
+    const counts = (m: { workItems: WorkItem[] }) => m.workItems.map((w) => [w.newCommits, w.aheadOfBase, w.behindBase]);
+    const held = [
+      [1, 1, 0],
+      [0, 0, 0],
+    ];
+    expect([counts(await c.message("ready")), counts(await other.message("ready"))]).toEqual([held, held]);
+    const watched = watchedGit(base);
+    const otherFrom = other.messages.length;
+    for (let requestId = 1; requestId <= 3; requestId++) {
+      const from = watched.noted().length;
+      c.send({ type: "readLists", requestId });
+      await c.message("done", (m) => m.requestId === requestId);
+      expect(watched.noted().slice(from)).toEqual([expect.stringMatching(/^for-each-ref --format=.*%\(ahead-behind:/)]);
+      expect(counts(c.messages.at(-2) as Inbox)).toEqual(held);
+    }
+    expect(other.messages.slice(otherFrom)).toEqual([]);
   });
 
   it("tells every client how far a work item's branch is ahead of its base branch and how far behind it: behind by a commit the base gained while the branch's head stayed, not ahead by the commits the base gained and the branch merged in, and by none either way once the base holds the branch", async () => {
@@ -1120,8 +1151,8 @@ describe("the inbox", () => {
     const made = repository();
     const { runDir, workItem } = await runFolderWithWorkItem(made, "Read again");
     const { url } = await daemon({ runDir, worktreesRoot: made.root, readyWaitMs: 50, commitPollMs: 60_000 });
-    // The hello's read counts the branch's commits at once and then waits, at the read of the branch's head, until the release.
-    const held = heldGit(made.base, `[ "$1" = rev-parse ] && [ "$4" = "refs/heads/${workItem.branch}" ]`);
+    // The hello's read waits, at the one process that reads the branch's head and its counts (`worktrees.ts#readBranches`), until the release.
+    const held = heldGit(made.base, READ_OF_THE_BRANCHES);
     const c = await client(url);
     expect((await c.message("ready")).workItems[0]?.newCommits).toBeNull();
     await c.until(() => (held.waiting() ? true : undefined));
@@ -1139,10 +1170,10 @@ describe("the inbox", () => {
 
   it("waits at its close for the read of git under way, so a case that removes its repository once the close has ended leaves no git at work there", async () => {
     const made = repository();
-    const { runDir, workItem } = await runFolderWithWorkItem(made, "Read at the close");
+    const { runDir } = await runFolderWithWorkItem(made, "Read at the close");
     const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, commitPollMs: 60_000 });
-    // The hello's read waits at the read of the branch's head until the release.
-    const held = heldGit(made.base, `[ "$1" = rev-parse ] && [ "$4" = "refs/heads/${workItem.branch}" ]`);
+    // The hello's read waits at the read of the branch's head and its counts until the release.
+    const held = heldGit(made.base, READ_OF_THE_BRANCHES);
     const c = await client(url);
     await c.until(() => (held.waiting() ? true : undefined));
     let closed = false;

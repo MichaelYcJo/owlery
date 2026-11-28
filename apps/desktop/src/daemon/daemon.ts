@@ -104,7 +104,7 @@ import { refusedAt, workItemInspection } from "./inspection-state";
 import type { StopCounts } from "./stop-record";
 import { writeWholeFile } from "./whole-file";
 import { INCLUDE_FILE, PANE_ENDED, SETUP_FILE, beginSetup, endedSetup, readSetup, signalEnded } from "./worktree-setup";
-import { BaseFetches, baseDistance, branchChanges, branchCommits, branchHead, branchName, type CommitBounds, commitNamed, commitPaths, createWorktree, fileAt, gitFolderOf, headCounts, headStands, makeBranch, newCommits, planBranchMaking, planBranchRename, planWorktree, readLoss, removeBranch, removeWorktree, renameBranch, repositoryOf, uncommittedPaths, whyNoCommit, worktreeHead, worktreesRoot } from "./worktrees";
+import { BaseFetches, baseDistance, branchChanges, branchCommits, branchHead, branchName, type BranchAsk, type BranchRead, type CommitBounds, commitNamed, commitPaths, createWorktree, fileAt, gitFolderOf, headCounts, headStands, makeBranch, newCommits, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, removeBranch, removeWorktree, renameBranch, repositoryOf, uncommittedPaths, whyNoCommit, worktreeHead, worktreesRoot } from "./worktrees";
 
 /** How much of a state's text the daemon keeps, of each text it writes into a work item's record, and of a lapsed inspection's sentence it sends. */
 const STATE_TEXT_CHARS = 2000;
@@ -494,6 +494,12 @@ interface RunningGate {
 
 /** The features an adapter declares to launch a role: without the first a role session would hold every tool, and without the second no call of it would be answered by its role's rule. */
 const ROLE_FEATURES: readonly RoleFeature[] = ["role-tools", "permission-requests"];
+
+/** What a read of a repository's branches (`worktrees.ts#readBranches`) asked of one work item, and what it gave. */
+interface BranchReadOf {
+  asked: BranchAsk;
+  read: BranchRead;
+}
 
 /**
  * Owns the terminal sessions and their output, and the headless sessions and
@@ -4829,7 +4835,21 @@ export class Daemon {
     // Every record is read, so `some` is not what gathers the answers: it would stop at the first that changed.
     const recorded = open.map((held) => this.readRecord(held));
     this.flushTimes();
-    const moved = [...recorded, ...(await Promise.all(open.map((held) => this.readBranch(held))))];
+    // The branches of one repository's work items are read together, by one process where git can (`worktrees.ts#readBranches`).
+    const reads = new Map<Held, BranchReadOf>();
+    const byRepository = new Map<string, { held: Held; asked: BranchAsk }[]>();
+    for (const held of open) {
+      const { baseCommit, branch, baseBranch } = held.item;
+      // What was asked is kept beside the answer, since a rename can give the work item another branch before the answer comes.
+      if (baseCommit !== null && branch !== null) byRepository.set(held.repository.folder, [...(byRepository.get(held.repository.folder) ?? []), { held, asked: { branch, baseCommit, baseBranch } }]);
+    }
+    await Promise.all(
+      [...byRepository].map(async ([repo, asks]) => {
+        const read = await readBranches(repo, asks.map(({ asked }) => asked));
+        asks.forEach(({ held, asked }, at) => reads.set(held, { asked, read: read[at]! }));
+      }),
+    );
+    const moved = [...recorded, ...(await Promise.all(open.map((held) => this.readBranch(held, reads.get(held)))))];
     // Every repository is read, so `some` is not what gathers the answers: it would stop at the first that changed.
     const placed = this.store.repositories().map((repository) => this.readRecords(repository));
     const owing = await Promise.all(open.map((held) => this.readOwedAt(held)));
@@ -4850,16 +4870,25 @@ export class Daemon {
    * its worktree's `HEAD` stands at, as its branch's head would be, and its
    * head holds no inspection, since no routing names its directory. Where that
    * `HEAD` names a branch or holds a commit made in the worktree, the work
-   * item is then given its branch (`branchUp`).
+   * item is then given its branch (`branchUp`). A work item with a branch is
+   * read through `worktrees.ts#readBranches`, and `given` is what a read of
+   * its repository's branches already asked and gave of it.
    */
-  private async readBranch({ repository, item }: Held): Promise<boolean> {
+  private async readBranch({ repository, item }: Held, given?: BranchReadOf): Promise<boolean> {
     // A work item from before the base commit was recorded has nothing to count from.
-    const { baseCommit, branch } = item;
+    const { baseCommit, branch } = given?.asked ?? item;
     if (baseCommit === null) return false;
     let changed = false;
     const repo = repository.folder;
-    // A work item with no branch yet is read at its worktree's `HEAD`, which is where its work is.
-    const [count, head] = branch === null ? await headCounts(repo, item.worktree, baseCommit) : await Promise.all([newCommits(repo, branch, baseCommit), branchHead(repo, branch)]);
+    let count: number | null;
+    let head: string | null;
+    let distance: BranchRead["distance"] = null;
+    if (branch === null) {
+      // A work item with no branch yet is read at its worktree's `HEAD`, which is where its work is.
+      [count, head] = await headCounts(repo, item.worktree, baseCommit);
+    } else {
+      ({ count, head, distance } = given?.read ?? (await readBranches(repo, [{ branch, baseCommit, baseBranch: item.baseBranch }]))[0]!);
+    }
     // A rename takes the old name away before the store holds the new one, and a read in between finds no branch. It is dropped, and the next read is of the new name.
     if (this.renaming.has(item.id) || item.branch !== branch) return false;
     // A `HEAD` at the base commit can still name a branch the worktree took up, so `headStands` is asked there too.
@@ -4868,7 +4897,7 @@ export class Daemon {
       this.commitCounts.set(item.id, count);
       changed = true;
     }
-    const distance = item.baseBranch === null || head === null ? null : await baseDistance(repo, item.baseBranch, head);
+    if (branch === null) distance = item.baseBranch === null || head === null ? null : await baseDistance(repo, item.baseBranch, head);
     const known = this.aheadCounts.get(item.id) ?? null;
     if (distance?.ahead !== known?.ahead || distance?.behind !== known?.behind) {
       this.aheadCounts.set(item.id, distance);
