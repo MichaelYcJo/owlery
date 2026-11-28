@@ -72,6 +72,12 @@ gaps.md:31, its first cell:
 | Phase 6 and the fix passes of rounds 1 and 2: each `check:` line it pointed at the split files names the files whose cases hold its rule. The phase chose them by reading each rule against the titles of the nine files' cases, the fix passes read the lines again against the cases and changed those `trail/phases/phase-6.md` *The check lines* names, and no command can tell a file that holds a case of the rule from one that holds none (`trail/phases/phase-6.md` *The check lines*, whose table gives the cases each line rests on) | the proofer, by reading each line of that table against its rule and its cases |
 ```
 
+```iadd
+verdict: fixed 5d266c1e
+location: `docs/architecture.md:90`, `docs/architecture.ko.md:90`
+answer: Applied the three lines in both editions as given, after reading `chain-gate.test.ts:87-133` and `chain-inspection.test.ts:193-228` against `docs/architecture.md:293`, `:323` and `docs/product.md:78`; rewrote `trail/phases/phase-6.md`'s cells of those lines, the cell of line 124 to rest on `daemon:996`, and the cell of `docs/iadd.md:144` with `chain:160`, `:175`, `:180` and `chain-gate:87` for the second invariant; and replaced the count of changed lines in `phase-6.md:25` and `gaps.md:31`. The read of the daemon side, every title of the four daemon files against each line that named `daemon.test.ts` before phase 6 and the bodies the paragraph after `phase-6.md:25` lists, found one more line short: `daemon-work-items:1361`, `:2214` and `:2492` assert line 90's `failed` with `stopped: "request"` for a run that a removal, an archive or a delete stopped at the person's word, so `docs/architecture.md:90` and its twin gain `daemon-work-items.test.ts`, at the location above, and the cells of lines 65, 102, 118, 250 and 478 and of `docs/product.md:59` and `:176` gain cases of files they already named; `daemon:2609` is added to the verdicts that rest on less than a case whose fact is the rule. The evidence's `git grep -n -i -w "seven\|46"` rerun at `5d266c1e` prints `phase-6.md:25`, whose "Seven lines changed in round 1's fix pass" counts that named pass, and `phase-6.md:81`, the seven invariants of `docs/iadd.md`, both standing, and lines of other subjects (`frame/design.md:52`, `:60`, `frame/plan.md:8`, `gaps.md:14`, `phase-2.md:208`, `phase-4.md:23`, `:31`, `phase-5.md:11`); `git grep -l agentEventFor -- apps/desktop/test` prints `apps/desktop/test/daemon.test.ts` alone. `node scripts/documents-check.mjs` and the plan's listing over the 78 targets each exit 0, and each twin's `check:` lines are the same.
+```
+
 ### 2. The widened notice of phase 8's move reads as #377's the note on the daemon's close, which this item builds
 
 ```iadd
@@ -89,6 +95,11 @@ The sentence of the notice from "So does every other sentence" to "*What breaks 
 
 ```markdown
 So does every other sentence of this frame and of `frame/plan.md` that gives the daemon's own reads of git to this item, its phase 8 or its *Scope* item 17, among them the opening paragraph's "a daemon that asks git less", the owner's taking it in under *What the daemon could do beyond the issue*, the row of *Alternatives considered* that chose it, the words of *What phase 2 found* that *Scope* item 17 cuts the daemon's own git work, the last bullet of *What phase 3 found*, and the kept counts in *What breaks in six months*. The bullet of *What phase 2 found* on the daemon's close is this item's: the close waits for the reads of git under way (`4ce7d630`, `src/daemon/daemon.ts#close`).
+```
+
+```iadd
+verdict: fixed 9489e9ec
+answer: The orchestrator's `9489e9ec` replaced the notice's sentence at `frame/design.md:78` with the one above: in place of "the notes after phases 2 and 3" it names the words of *What phase 2 found* that *Scope* item 17 cuts the daemon's own git work and the last bullet of *What phase 3 found*, and a new sentence says that the bullet of *What phase 2 found* on the daemon's close is this item's (`4ce7d630`, `src/daemon/daemon.ts#close`). This pass read the hunk in its `agentic range` file, and it stands so at `5d266c1e`.
 ```
 
 ### 3. `frame/questions.md` still says this work item cuts the daemon's reads of git, and `gaps.md` holds two budgets to whole run M4
@@ -118,6 +129,11 @@ The reframe held the budget to whole run M4, which left this work item for issue
 
 gaps.md:14, the last sentence of its second cell becomes:
 The reframe held the budget to whole run M4, which left this work item for issue #377 with phase 8. Whole run M3 at `76a3fcb1` read the four at 46.5 to 55.5 s, under the budget (`apps/desktop/measurements/suite-times.md`)
+```
+
+```iadd
+verdict: fixed 9489e9ec
+answer: The orchestrator's `9489e9ec` rewrote `frame/questions.md:24` to ask which of the daemon's reads phase 8 would cut and to say that phase 8 left for #377 and this item cuts none of them, and the last sentence of the second cell of `gaps.md:12` and `:14` to say that the budget was held to whole run M4, which left with phase 8, and what whole run M3 at `76a3fcb1` read: `chain.test.ts` at 66.2 s past the budget, which *Not done* names, and the four daemon files at 46.5 to 55.5 s. The evidence's `grep` rerun in the work item's directory at `5d266c1e` prints `frame/questions.md:24`, `gaps.md:12` and `:14`, each as rewritten; `pr.md:6`, which quotes the judgment that moved phase 8; `trail/phases/phase-2.md:12`, `:14`, `:160`, `:193` and `phase-3.md:25`, `:33`, `:41`, which state what those phases found at their commits; and `phase-6.md:11`, which records the departure from M4. Each stands.
 ```
 
 ## Confirmations
