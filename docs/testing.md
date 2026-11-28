@@ -18,7 +18,7 @@ check: apps/desktop/test/layers.test.ts
 
 **Every layer runs in Electron's Node, through `apps/desktop/scripts/test-in-electron.mjs`, because the daemon ships on it.** A case that passes in another Node can fail in the one a person's daemon runs. vitest's own start took 0.5 s of a 24 s run of one file in Electron's Node on 2026-11-28, so a lighter Node would save under a second a run. A test file run by any other means gets none of the environment the launcher gives, which the sections below name.
 
-**Each built-app file that starts the app launches one of its own.** Most built-app files start the app in every run, and some start it only where a variable of their own is set, as the measurements and the screenshots do. One app left open for every file was measured to save less than a second a file, and a reset between files would have to clear everything the app's main process holds, so the files share no app (`apps/desktop/measurements/built-app-launch.md`, measured with `pnpm run measure:launch`).
+**Each built-app file that starts the app launches one of its own.** A built-app file is a test file of the layer `app`. Most built-app files start the app in every run, and some start it only where a variable of their own is set, as the measurements and the screenshots do. One app left open for every file was measured to save less than a second a file, and a reset between files would have to clear everything the app's main process holds, so the files share no app (`apps/desktop/measurements/built-app-launch.md`, measured with `pnpm run measure:launch`).
 
 ## One world per file
 
