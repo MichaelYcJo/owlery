@@ -149,7 +149,7 @@ export function heldGit(cleanups: Cleanups, base: string, when: string): { relea
   const arrived = join(bin, "arrived");
   const path = process.env.PATH ?? "";
   mkdirSync(bin);
-  // A held command also ends its wait once this script is gone, with the temporary folder of a case that failed before its release.
+  // A held command also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release.
   standIn(join(bin, "git"), `if ${when}; then touch '${arrived}'; while [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done; fi\nPATH='${path}' exec git "$@"`);
   process.env.PATH = `${bin}:${path}`;
   const release = (): void => {
@@ -202,8 +202,9 @@ export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
 
 /**
  * A stand-in for the person's `gh`, in a folder under `base`: a stand-in
- * (`test/stand-ins.ts`) that notes each call's arguments and the text of the file its
- * `--body-file` names, and answers from the files `answer` writes. Where the
+ * (`test/stand-ins.ts`) that notes each call's arguments and the text of the
+ * file its `--body-file` names, and answers from the files `answer` writes,
+ * a call that a `held` answer holds once the case releases it. Where the
  * case set no answer, `pr list` lists no pull request, `pr create` and `pr
  * edit` print the address `PULL_REQUEST_URL`, and `pr view` answers that
  * pull request open, with the worktree's head as its head and no check. A

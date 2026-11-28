@@ -140,7 +140,7 @@ export function heldGit(base: string, when = '[ "$1" = worktree ] && [ "$2" = ad
   const arrived = join(base, "git-arrived");
   const path = process.env.PATH ?? "";
   mkdirSync(bin);
-  // A held command also ends its wait once this script is gone, with the temporary folder of a case that failed before its release.
+  // A held command also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release.
   standIn(join(bin, "git"), `if ${when}; then touch '${arrived}'; while [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done; fi\nPATH='${path}' exec git "$@"`);
   process.env.PATH = `${bin}:${path}`;
   const release = (): void => {

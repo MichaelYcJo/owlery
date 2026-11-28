@@ -1,7 +1,8 @@
 #!/bin/sh
 # A stand-in for the `claude` CLI's `auth` commands, run from a stand-in a
 # case makes of it in a folder of its own (`test/stand-ins.ts#standInFrom`).
-# It keeps its "login" as one file in the folder that CLAUDE_CONFIG_DIR names, as the CLI keeps a login per config folder, and
+# It keeps its "login" as one file in the folder that CLAUDE_CONFIG_DIR
+# names, as the CLI keeps a login per config folder, and
 # notes each call, with its arguments and that folder, in `calls` beside
 # itself. `auth login` writes the environment it was given into `login-env`
 # beside itself, and waits while `hold-login` stands beside the stand-in,
