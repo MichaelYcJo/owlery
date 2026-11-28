@@ -13,7 +13,7 @@ Answered 2026-11-29 by the orchestrator, before the first edit, under the routin
 
 ## Why this way
 
-Issue #157 is in milestone 3, *hand over an issue*. Its body was re-triaged on 2026-11-28; the section *Re-triaged on 2026-11-28* holds over the text above it. Under principle 1 the decision mark is how the person reads the questions the AIs decided, so the line must keep room for the agent's words.
+Issue #157 is in milestone 3, *hand over an issue*. The re-triage of 2026-11-28 kept its body as written, so the body and its comments are the work's. Under principle 1 the decision mark is how the person reads the questions the AIs decided, so the line must keep room for the agent's words.
 
 The owner's words that delegate the work:
 - "그럼 재조정하고 너가 결정내려서 분류및 갱신완료하고 지금하는 0.2.0? 이 끝나면 마일스톤3 알아서 이어서 계속 진행하는걸로 된거지? agentic모드로" and "그렇게하자" (2026-11-28), which hand milestone 3 to the orchestrator in agentic mode, with no 0.3.0 release;
