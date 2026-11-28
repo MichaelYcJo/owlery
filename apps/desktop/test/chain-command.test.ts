@@ -500,6 +500,16 @@ describe("the chain command", { timeout: 60_000 }, () => {
     for (const { repo } of [gateless, on, detached]) expect(existsSync(join(repo, "agentory/threads"))).toBe(false);
   });
 
+  it("reads the branch and the head with the commands of before where the one read of where the worktree stands fails, as on a branch with no commit: `owed` and `start` stop at git's own words for the head, and `migrate` finds nothing to move", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    git(on.repo, "checkout", "--quiet", "--orphan", "owlery/unborn");
+    const stopped = { code: 1, out: "", err: "The chain stopped: fatal: Needed a single revision.\n" };
+    expect(await on.run(["owed"])).toEqual(stopped);
+    expect(await on.run(["start"])).toEqual(stopped);
+    expect(await on.run(["migrate"])).toEqual({ code: 1, out: "", err: "No work record of the worktree stands in the earlier form, so `migrate` has nothing to move.\n" });
+    expect(existsSync(join(on.repo, "agentory/threads"))).toBe(false);
+  });
+
   it("follows the base round 1's record names, whatever the pane's environment names afterwards: the verifying round and the inspection are read against it, and the inspection's target names it", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     git(on.repo, "branch", "release/x", on.main);
