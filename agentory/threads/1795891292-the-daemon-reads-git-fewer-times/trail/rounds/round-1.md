@@ -52,6 +52,11 @@ export async function traced(work: () => Promise<void>): Promise<string[][]> {
 
 The figures of `daemon-git.md` are a measurement and no snippet can give them. The fix pass owes a traced run of `chain-command.test.ts` alone with the helper above, by the line of phase 3's `measure.sh`, at a commit whose `apps/desktop/src` is `3e983ae4`'s, and the three statements the `git grep` printed rewritten from it: the row at line 69, the sum of 13,027 at line 3, and the counts of `main^{commit}`, `merge-base <base> <head>` and `merge-base --is-ancestor` at line 71. `daemon-git.md` *The commands*, the bullet *A traced file*, then also says that a case which traces its own processes copies them into the file's folder.
 
+```iadd
+verdict: fixed bcd9398b
+answer: `4094c940` makes `test/repositories.ts#traced` keep the value of `GIT_TRACE2_EVENT` it found, give it back in its `finally`, and copy its own events into that folder where the value names one, as the paste-ready fix does, with the comment in the pass's words. `bcd9398b` retakes the traced run of `chain-command.test.ts` alone by the line of phase 3's `measure.sh`, at `4094c940`, whose `apps/desktop/src` is `3e983ae4`'s, in a `git clone --no-local` of the worktree, at a load of 1.45 before and 2.12 after (executed, `<scratch>/1795891292-the-daemon-reads-git-fewer-times/fix-1/measure.sh`, `fix-1/out/runs.txt`, `fix-1/out/trace-chain-command.count.txt`, `.fer.txt`, `.columns.txt`, where `<scratch>` is the one `frame/design.md` *Grounding* names): 28 cases passed, 3,351 processes, 3,348 top level, 7.7 s of git, 183 `for-each-ref`, 33 `rev-list`, 1,063 `rev-parse`, 25 `symbolic-ref`, 387 `merge-base`, 167 `main^{commit}`, 181 `merge-base <base> <head>` and 206 `merge-base --is-ancestor`. It rewrites the row at line 69, the sum at line 3 to 13,311, the counts at line 71 and that paragraph's sentence on the cases the work added, names `4094c940` and the load in *What was measured*, and adds the copy to the bullet *A traced file*. The figures hold the file's case of a branch with no commit, which finding 2's fix added: traced alone, that case started 6 `symbolic-ref` (executed, `fix-1/out/trace-unborn.count.txt`). The before was not retaken: `git show d622a1ca:apps/desktop/test/repositories.ts` holds no `traced` and no `GIT_TRACE2_EVENT`, so no case of the before's traced runs turned the tracing off. Of the five traced files only `chain-command.test.ts` calls `traced` (`git grep -n "traced(" -- apps/desktop/test` prints it, `chain.test.ts` and `worktrees.test.ts`), and the probes of the chain and of the branch read run with no outer value, so no other figure of `daemon-git.md` moves. `trail/phases/phase-3.md` states no figure the retake changes, and it is phase 3's record, which a fix pass does not write. The finding's `git grep`, run again at `34b8116e`, prints only this record's lines 16, 23 and 53, the finding's own text.
+```
+
 ### 2. The chain command's read of the branch where `standsAt` gives null is a new path no case holds, and removing it changes the sentence a person reads
 
 ```iadd
@@ -82,6 +87,11 @@ Claimed: phase 2's *Seen red* lists `here` given no read, and `whyNoCommit`'s fa
 
 The case above holds `here`'s branch and head and `migrate`'s branch, and is red with the fallback removed, which this round ran. The fatal line is git's own words, which the owner's git 2.54.0 printed. The snippet leaves the daemon's two readers: the fix pass owes a case of `chain.test.ts` that deletes the stored base branch before `startChain`, holds the sentence the start gives at `0805e8de`, and is seen red with `daemon.ts:3726` and `:3805` made to read `stands!.head`, or says in its answer why no case is owed.
 
+```iadd
+verdict: fixed 4094c940
+answer: `chain-command.test.ts` *reads the branch and the head with the commands of before where the one read of where the worktree stands fails, as on a branch with no commit* runs `owed`, `start` and `migrate` in one worktree on `git checkout --orphan owlery/unborn`, and holds the sentences the round's probe read at `0805e8de` and that no directory is made. It takes one worktree for the three commands where the snippet takes three, since each refuses with nothing written. It was seen red before its commit, by `agentic mutate` with each mutant alone and the case alone (executed, `<scratch>/1795891292-the-daemon-reads-git-fewer-times/fix-1/mutant-1.txt` to `mutant-3.txt`): `here`'s branch made `stands?.short ?? null` fails at `owed` with the sentence of a `HEAD` that names no branch; `here`'s head made `stands!.head` fails at `owed` with "The chain stopped: Cannot read properties of null (reading 'head')."; `migrate`'s branch made `stands?.short ?? null` fails at `migrate` with the no-branch sentence. The daemon's two readers owe no new case: `chain.test.ts` *reads round 1 against the commit the branch was cut at where the work item's base branch is gone* stores the base `gone-branch`, which names nothing, so `standsAt` gives null at the start and before each stage, and it is red against each daemon mutant alone (executed, `fix-1/daemon-1.txt` to `daemon-3.txt`). `daemon.ts:3726` made `stands!.head`, and `baseReads` at `daemon.ts:135` with its `stands === null ||` removed, each make `startChain` answer "Cannot read properties of null" where the case expects `done`. `daemon.ts:3805` made `declared ? stands!.head : await worktreeHead(worktree)` stops the chain after round 1 with "The chain stopped: Cannot read properties of null (reading 'head').", where the case waits for it to rest. The finding's first `grep`, run again at `34b8116e`, prints `chain-command.ts:183`, `:193` and `:756` and `daemon.ts:135`, `:3726` and `:3805`, each held by a case above, and `chain-command.ts:401` and `daemon.ts:4954`, which read a routing answer and `headStands`, not `standsAt`.
+```
+
 ### 3. The frame lists fewer names `ASKED_BASE` refuses than the code refuses
 
 ```iadd
@@ -94,6 +104,12 @@ Why it matters: the bullet *The base* states which names `standsAt` asks git for
 
 ```markdown
 - **The base.** `Daemon#whyNoChain` and the stage loop give the base, and `standsAt` asks git only for a name `ASKED_BASE` matches: none that opens with `-` or holds `..`, `@{`, white space, `~`, `^`, `:`, `?`, `*`, `[` or `\`. The commit it reads seeds that step's `readsAt`. The chain command's base is read by `readsAt`.
+```
+
+```iadd
+verdict: fixed c52efae9
+location: `agentory/threads/1795891292-the-daemon-reads-git-fewer-times/frame/design.md:152`
+answer: The orchestrator's `c52efae9` rewrote the bullet *The base* of `frame/design.md`. Read at `34b8116e`, it names a name that opens with `-`, or holds `..`, `@{`, white space, or any of `~`, `^`, `:`, `?`, `*`, `[` and `\`, which is what `worktrees.ts:1173` refuses. The finding's `git grep`, run again at `34b8116e`, prints `frame/design.md:152`, `trail/phases/phase-2.md:14` and `:35`, this record's own lines, and `worktrees.ts:1173`, `:1189` and `:1193`; none of them states a shorter list.
 ```
 
 ### 4. `routing.md` quotes the owner's words with no date
@@ -111,6 +127,12 @@ Issue #377 cuts the git processes Owlery's daemon starts to read where a worktre
 - "0.2.2에 같이 넣어", on 2026-11-28, which put the daemon's own git work into release 0.2.2;
 - "ㄴㄴㄴ 이슈단위로", on 2026-11-28, which made it this issue, split from #200;
 - "그렇게하자", on 2026-11-28, the run to the end of 0.2.2 and on into milestone 3.   # DATE NOT IN TREE: the orchestrator sets the date the conversation holds
+```
+
+```iadd
+verdict: fixed c52efae9
+location: `agentory/threads/1795891292-the-daemon-reads-git-fewer-times/routing.md:16-19`
+answer: The orchestrator's `c52efae9` dates each of the three quotes of `routing.md` *Why this way* 2026-11-28, and says what the third answered, read at `34b8116e`. `frame/design.md:59` gives 2026-11-28 for the first two. No other record of the tree dates the third, so its date is the orchestrator's from the conversation, which this pass cannot open.
 ```
 
 ## Confirmations
