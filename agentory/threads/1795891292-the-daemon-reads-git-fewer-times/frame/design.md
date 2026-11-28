@@ -171,10 +171,10 @@ export function readsAt(worktree: string, known?: { name: string; commit: string
 | What | Before | After | Who reads it |
 |---|---|---|---|
 | Git processes of one whole chain | 179 and 180 at `d181e877` (this frame) | the same probe at the build's last commit | the crafter, with `test_tmp_chain_git.test.ts` as `<probe>/clone` holds it |
-| Git processes of one read of the branches, one and twenty work items | four for each work item (read) | by `GIT_TRACE2_EVENT` | the crafter |
+| Git processes of one read of the branches, one and twenty work items | four for each work item, run by phase 3's probe at `3e983ae4` with the functions of today | by `GIT_TRACE2_EVENT` | the crafter |
 | The traced counts of `daemon.test.ts`, `daemon-work-items.test.ts`, `daemon-inbox.test.ts`, `daemon-word.test.ts` and `chain-command.test.ts`, each command counted | at `d181e877`, before the build's first change | at the build's last commit | the crafter, with a traced run of each file alone as #200's phases 3 and 4 made one |
 | The times alone of those four daemon files and the five chain files | at `d181e877` | at the build's last commit | the crafter, each file alone, one after the other |
-| A whole run | W0, at `d181e877`, before the build's first commit | W1, after the build's last phase | the orchestrator, as `docs/testing.md` *How a run is measured* states, with `OWLERY_TEST_TIMES` and the JSON report |
+| A whole run | W0, at `d622a1ca`, whose `apps/` is `d181e877`'s, before the build's first commit | W1, at `3e983ae4`, which holds phase 2's code, the build's last change of code | the orchestrator, alone on the machine, with the JSON report: each file's time is its span there, and the budget reporter printed nothing, since the command named `--reporter` (`docs/testing.md` *The budget*) |
 
 The gate runs at `26b631af` and `c8d1442b` kept no time for each file, so neither can be W0.
 
