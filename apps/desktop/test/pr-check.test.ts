@@ -740,7 +740,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
       const answer = await run(made, { body: null, env: { GIT_TRACE2_EVENT: trace } });
       expect(answer.exit, answer.output).toBe(exit);
       const asked = started(trace);
-      // The records arm and the inspection arm both read the inspection at HEAD.
+      // `chain_check.py#originals_of`, `#inspection` and `#newest_verdict` each read the inspection at HEAD.
       expect(asked.filter((args) => args.endsWith(" show HEAD:agentory/threads/1-x/inspection.md")), name).toHaveLength(1);
       expect(asked.filter((args, index) => asked.indexOf(args) !== index), name).toEqual([]);
     }
