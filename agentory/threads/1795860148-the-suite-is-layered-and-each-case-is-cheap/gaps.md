@@ -23,6 +23,11 @@
 | Phase 7: the two cases of `role-session.test.ts`, whose `script` is now a stand-in. They run a real `claude` on the owner's login and were skipped | the owner, by `pnpm run role:run` or a `role:refusal` command, which run that CLI |
 | Phase 7: the built-app cases of `screenshots.test.ts`, whose hook is now a stand-in. They run only with `OWLERY_SCREENSHOTS=1`, which writes the shots | the orchestrator, at the next run of `pnpm --filter @owlery/desktop run screenshots` |
 | Phase 7: `standIn`'s fallback for a file on another volume than the wrapper's, which no run here could reach | the proofer, by reading `apps/desktop/test/stand-ins.ts#standIn` |
+| Phase 5: the jobs of `check` on GitHub. That `changes` decides from `origin/<base>` of the pull request's merge checkout, that `check` reads `needs.unit.result` as one result over the three shards, that each file of the three layers runs in one shard, and the times against *The targets*. `actionlint` is not installed here, and the phase parsed the workflow and read it against GitHub's documentation (`trail/phases/phase-5.md` *The phase's set*) | the orchestrator, from the pull request's first `check` run for a code change and the first documents-only pull request after the merge (*Q3*) |
+| Phase 5: a rerun by `rerun-unstarted.mjs` of a shard no runner took, and the job `check` it reruns after it. The command names no job and reads each job of the attempt, so each shard is a job it can rerun (read) | the orchestrator, at the first attempt of `check` that leaves a shard unplaced (*Q7*) |
+| Phase 5: `node scripts/gate.mjs` with no argument on this branch, which runs the documents' leg and then the suite. The phase ran its `--decide` form, and the cases ran the gate with a stand-in `pnpm` | the orchestrator, at the broad gate |
+| Phase 5: `test:unit --shard=<n>/3` over the three layers. The phase ran the `logic` layer's three shards alone, since a shard of the three layers holds about 25 files, past the three files a command that this work's runs on the owner's Mac take | the pull request's first `check` run, read by the orchestrator |
+| Phase 5: the typecheck of the whole app. The phase typechecked the files it changed with a configuration that names them | the orchestrator, at the broad gate |
 
 ## Not done
 
