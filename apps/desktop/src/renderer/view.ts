@@ -409,9 +409,9 @@ function lookedAt(workItem: WorkItem, look: Look | null): WorkItem | undefined {
  * seen none. A reversal waits while its decision's state is `reversed`,
  * whatever the look holds. A decision that is `applied` or `carried` is in
  * neither count. No count where both are zero, and none for a work item
- * whose pull request merged, whose view still lists every decision; both
- * are empty where nothing follows either. No decision changes the line's
- * state or its group.
+ * whose pull request merged, whose view still lists every decision; `text`
+ * and `title` are empty where there is no count and no such words. No
+ * decision changes the line's state or its group.
  */
 export function decisionMark(workItem: WorkItem, look: Look | null): { text: string; title: string } {
   const owed = wordOwedMark(workItem);
