@@ -76,7 +76,7 @@ function decide(/** @type {string} */ ref, /** @type {string} */ sha) {
     if (!isDocument(path)) return { word: "suite", why: `${since} holds ${path}, which is no document` };
     if (SUITE_READS.includes(path)) return { word: "suite", why: `${since} holds ${path}, which the suite reads (scripts/suite-reads.mjs)` };
   }
-  return { word: "documents", why: `${since} is ${paths.length} ${paths.length === 1 ? "path" : "paths"}, each a document the suite does not read` };
+  return { word: "documents", why: `${since} is ${paths.length === 1 ? "1 path, a document" : `${paths.length} paths, each a document`} the suite does not read` };
 }
 
 /** The remote-tracking branch of `origin/main` and each `origin/release/*` that leaves the fewest commits to HEAD, with its commit, or null where none stands. */

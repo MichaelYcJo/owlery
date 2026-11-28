@@ -84,20 +84,35 @@ describe("a change of documents alone", () => {
     write(copy.repo, "docs/product.md", `${DOCUMENT}| 1 | 2 |\n`);
     write(copy.repo, "docs/product.ko.md", `${DOCUMENT}| 1 | 2 |\n`);
     write(copy.repo, "CLAUDE.md", "# Notes, changed\n");
+    write(copy.repo, "README.ko.md", `${DOCUMENT}A line.\n`);
     commitAll(copy.repo, "docs: a row");
     write(copy.repo, "agentory/threads/1-a/routing.md", "a work item's record, not committed\n");
     const ran = gate(copy);
     expect(ran).toEqual({
       status: 0,
-      stdout: `${LEG}The change since ${RELEASE} at ${copy.release.slice(0, 12)} is 4 paths, each a document the suite does not read, so the suite did not run.\n`,
+      stdout: `${LEG}The change since ${RELEASE} at ${copy.release.slice(0, 12)} is 5 paths, each a document the suite does not read, so the suite did not run.\n`,
       stderr: "",
       pnpm: [],
     });
-    expect(gate(copy, ["--decide", "--base", RELEASE])).toEqual({ status: 0, stdout: "documents\n", stderr: `The change since ${RELEASE} at ${copy.release.slice(0, 12)} is 4 paths, each a document the suite does not read.\n`, pnpm: [] });
+    expect(gate(copy, ["--decide", "--base", RELEASE])).toEqual({ status: 0, stdout: "documents\n", stderr: `The change since ${RELEASE} at ${copy.release.slice(0, 12)} is 5 paths, each a document the suite does not read.\n`, pnpm: [] });
     // Since main the change holds the release's code too.
     const main = gate(copy, ["--decide", "--base", "origin/main"]);
     expect([main.status, main.stdout]).toEqual([0, "suite\n"]);
     expect(main.stderr).toContain("holds apps/desktop/src/x.ts, which is no document.");
+  });
+
+  // The base reads the change from where the branch left it, so what the base gained since is no part of it.
+  it("reads the change from the merge base, so code the release branch gained after the branch was cut runs no suite", async () => {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "docs/product.md", `${DOCUMENT}\nA line.\n`);
+    commitAll(copy.repo, "docs: a line");
+    git(copy.repo, "checkout", "--quiet", "-b", "moved", RELEASE);
+    write(copy.repo, "apps/desktop/src/x.ts", "export const x = 4;\n");
+    commitAll(copy.repo, "the release's next code");
+    git(copy.repo, "update-ref", "refs/remotes/origin/release/v0.2.2", "HEAD");
+    git(copy.repo, "checkout", "--quiet", "topic");
+    const moved = git(copy.repo, "rev-parse", RELEASE).trim();
+    expect(gate(copy, ["--decide", "--base", RELEASE])).toEqual({ status: 0, stdout: "documents\n", stderr: `The change since ${RELEASE} at ${moved.slice(0, 12)} is 1 path, a document the suite does not read.\n`, pnpm: [] });
   });
 });
 
@@ -167,10 +182,11 @@ describe("the gate's refusals", () => {
     expect(gate(copy)).toEqual({ status: 1, stdout: "", stderr: "docs/product.md has no Korean twin docs/product.ko.md.\n", pnpm: [] });
   });
 
-  it("refuses with --decide a base that names no commit, and a --decide with no base", async () => {
+  it("refuses with --decide a base that names no commit, and a --decide with no base or with more arguments", async () => {
     const copy = await repository.copy(cleanups);
     expect(gate(copy, ["--decide", "--base", "origin/gone"])).toEqual({ status: 1, stdout: "", stderr: "--base origin/gone names no commit of this repository.\n", pnpm: [] });
     expect(gate(copy, ["--decide"])).toEqual({ status: 1, stdout: "", stderr: "The gate takes no argument, or --decide --base <ref>.\n", pnpm: [] });
+    expect(gate(copy, ["--decide", "--base", RELEASE, "--again"])).toEqual({ status: 1, stdout: "", stderr: "The gate takes no argument, or --decide --base <ref>.\n", pnpm: [] });
   });
 });
 
