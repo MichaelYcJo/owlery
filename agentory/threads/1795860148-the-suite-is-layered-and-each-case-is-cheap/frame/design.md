@@ -59,7 +59,7 @@ The tree as read at `928c7233`. `<scratch>` is `/private/tmp/claude-501/-Users-y
 2. **The configuration is `apps/desktop/vitest.config.mts`.** `apps/desktop/vitest.config.ts` goes. `apps/desktop/package.json` gets no `"type"` key. The sentence of `apps/desktop/measurements/built-app-launch.md` line 3 that names the old file and the import it read names the new file and the layer line.
 3. **Every run reports its times against the budget.** A reporter of the suite prints, after a run, each layer's file count, the sum and the longest file, and one line for each file past its layer's file budget. It writes the same as JSON to the file `OWLERY_TEST_TIMES` names, and on GitHub it writes the table to the step summary and one warning annotation for each such file. It never changes the run's exit.
 4. **The launcher puts the real git first.** On macOS, where the `git` on `PATH` is `/usr/bin/git`, `apps/desktop/scripts/test-in-electron.mjs` puts the folder of the binary `xcrun -f git` prints first on the `PATH` it gives vitest.
-5. **The suite's git reads no person's configuration, and a repository's identity costs no process.** The launcher gives vitest `GIT_CONFIG_GLOBAL`, a file it writes for the run with the identity, `commit.gpgsign=false`, `init.defaultBranch=main`, `maintenance.auto=false` and `gc.auto=0`, `GIT_CONFIG_NOSYSTEM=1`, and `GIT_TEMPLATE_DIR`, an empty folder. `apps/desktop/test/repositories.ts#identify` writes its three keys into the repository's `config` file itself, because a case that hands a command an environment of its own still needs them there.
+5. **The suite's git reads no person's configuration, and a repository's identity costs no process.** The launcher gives vitest `GIT_CONFIG_GLOBAL`, a file it writes for the run with the identity, `commit.gpgsign=false`, `init.defaultBranch=main`, `maintenance.auto=false` and `gc.auto=0`, `GIT_CONFIG_NOSYSTEM=1`, and `GIT_TEMPLATE_DIR`, a folder that holds the empty folders `hooks` and `info`, the layout git's own template gives, with no sample hook. `apps/desktop/test/repositories.ts#identify` writes its three keys into the repository's `config` file itself, because a case that hands a command an environment of its own still needs them there.
 6. **A file builds each world once and a case takes a copy.** A helper, `apps/desktop/test/worlds.ts`, builds a world in a `beforeAll`, copies it for a case with no process started, and removes it in an `afterAll`. *Data & interfaces* gives its shape.
 7. **The chain's cases stand in five files, each case starts from the world of its own stage, and a case that only checks how an input is read is a call.** *Data & interfaces* gives the files, the stage worlds and the rule. The fixed waits of these files that wait for a state wait on that state.
 8. **The daemon's cases stand in four files, and a case that needs a work item takes a copy of one.** The fixed waits of these files that wait for a state wait on that state.
@@ -135,6 +135,8 @@ Owlery is first a tool that makes development convenient, and its daemon sees ev
 | `pty` | also start a `Daemon`, a pane or a pty | beside the other files. Phase 3 reads the peak count of open ptys with the nine files of the chain and the daemon side by side, against `sysctl -n kern.tty.ptmx_max`, and sets `maxWorkers` for the project only where the peak passes half of it | `buildApp` and `BuiltApp.start` throw outside `app` |
 | `app` | also start the built app | one file at a time, after the other three layers | none |
 
+The guards add up: the `logic` project also resolves `node-pty` to the pty guard, and the check of `test/built-app.ts` throws in every layer but `app`. `apps/desktop/tsconfig.json` sets `allowJs`, since the cases import the scripts of `apps/desktop/scripts/`.
+
 - Every layer runs in Electron's Node, through `apps/desktop/scripts/test-in-electron.mjs`, because the daemon ships on it. The launcher's comment and the head of `check.yml` say so, and no longer that node-pty cannot load elsewhere.
 - `apps/desktop/scripts/layers.mjs` holds the four names, each one's file budget in milliseconds, and `layerOf(firstLine)`. The configuration and the reporter both read it. `docs/testing.md` cites it for the file budgets and states none.
 - `apps/desktop/package.json`: `test` runs every layer, `test:unit` is `node scripts/test-in-electron.mjs --project logic --project process --project pty`, `test:app` stays, and `check` stays `pnpm run typecheck && pnpm run test`.
@@ -146,7 +148,7 @@ Owlery is first a tool that makes development convenient, and its daemon sees ev
 
 ### The launcher's environment
 
-`apps/desktop/scripts/test-in-electron.mjs` exports `suiteEnvironment(env, platform, realGit)`, which gives the environment vitest starts with, and calls it. `realGit` runs `xcrun -f git` and is called only on `darwin` and only where the first `git` on `PATH` is `/usr/bin/git`. The folder that holds the configuration file and the empty template folder is made for the run under the system's temporary folder and removed when vitest exits.
+`apps/desktop/scripts/test-in-electron.mjs` exports `suiteEnvironment(env, platform, realGit, home)`, which gives the environment vitest starts with, and `writeGitHome(home)`, which writes the configuration and the template folder in `home`, and calls both. `realGit` runs `xcrun -f git` and is called only on `darwin` and only where the first `git` on `PATH` is `/usr/bin/git`. The folder that holds the configuration file and the empty template folder is made for the run under the system's temporary folder and removed when vitest exits.
 
 ### A world
 
@@ -223,6 +225,7 @@ Its sections, each a rule in one bold sentence with its grounds, and a `check:` 
 | The documents' leg written inside a JSON string | `agentory/config.json`, `Broad gate` | `scripts/documents-check.mjs`, which the gate and `check` both run |
 | The one job that runs `pnpm -r run check` for every pull request | `.github/workflows/check.yml`, job `check` | The four jobs. `check` stays the name of the job that reports |
 | The rule that every built-app file runs at each phase's and each fix pass's end, and the sentence that tells such a file by its import | `docs/architecture.md` *Measure before building*, last bullet, and `docs/architecture.ko.md` | `docs/testing.md` *The runs of a work item* and *The layers* |
+| The comments that name the `unit` project | `apps/desktop/src/renderer/press.ts`, `apps/desktop/src/renderer/refresh.ts` | They name the layer `logic` |
 
 What this work adds and takes nothing out for: the three guards, the reporter, `scripts/suite-reads.mjs` and the job `changes`. The guards are what makes the layer line exact, since a line alone can be wrong. The reporter replaces a reading by hand, as `<scratch>/200/ci-measure-1.md` was made. The list and the job are what lets a documents-only change skip the suite, and nothing held that before.
 
