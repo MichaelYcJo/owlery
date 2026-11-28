@@ -19,7 +19,13 @@ import { generateName } from "../src/shared/names";
 import { type ServerMessage, type WorkItemLoss } from "../src/shared/protocol";
 import { branchOf, commitFile, git, runs, temporaryClone, temporaryRepository, unansweringOrigin, writeStore } from "./repositories";
 import { commitInspection, roundRecord, standing } from "./chain-run";
-import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, SETUP_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, standingIn, clone, runFolderWithWorkItem, daemonWithoutBranch, branchedByRename, daemonWithWorkItem, onDisk, NONE_RUNNING, PROOFER, startedWith, withDirectory } from "./daemon-run";
+import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, SETUP_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, standingIn, clone, runFolderWithWorkItem, daemonWithoutBranch, branchedByRename, daemonWithWorkItem, onDisk, NONE_RUNNING, PROOFER, startedWith, withDirectory, paneWorkWorld, noBranchWorld } from "./daemon-run";
+import { world } from "./worlds";
+
+/** The world of `daemonWithWorkItem`, built once for this file. */
+const paneWork = world(paneWorkWorld);
+/** The world of `daemonWithoutBranch`, built once for this file. */
+const noBranch = world(() => noBranchWorld());
 
 describe("work items", () => {
   // A pane that prints the folder its process runs in, and stays alive.
@@ -480,7 +486,7 @@ describe("work items", () => {
 
   it("asks the command of a pane to continue nothing where the start does not ask it, and names the pane's folder and the work item's base", async () => {
     const asked: unknown[][] = [];
-    const { url, workItem } = await daemonWithWorkItem({
+    const { url, workItem } = await daemonWithWorkItem(paneWork, {
       commandFor: (...given) => {
         asked.push(given);
         return printsItsFolder();
@@ -495,7 +501,7 @@ describe("work items", () => {
 
   it("answers a start that asks a kind that does not continue to continue with an error, and starts nothing", async () => {
     const asked: unknown[][] = [];
-    const { url } = await daemonWithWorkItem({
+    const { url } = await daemonWithWorkItem(paneWork, {
       commandFor: (...given) => {
         asked.push(given);
         return printsItsFolder();
@@ -1997,7 +2003,7 @@ describe("what a person sets on a work item", () => {
 
   it("answers a `planRename` of a work item with no branch yet with the branch a rename makes, and the reason where its worktree's HEAD names a branch; a rename of its name alone makes none, and a rename of its branch makes it at the worktree's HEAD, puts the worktree on it, and keeps that Owlery made it", async () => {
     // A read a minute away, so the branch the worktree's HEAD names meanwhile is not taken up before the rename.
-    const { c, made, runDir, worktree, lone, branches } = await daemonWithoutBranch({ commitPollMs: 60_000 });
+    const { c, made, runDir, worktree, lone, branches } = await daemonWithoutBranch(noBranch, { commitPollMs: 60_000 });
     const before = branches();
     c.send({ type: "renameWorkItem", requestId: 1, id: 1, title: "Fix the login bug", branch: false });
     await c.message("done", (m) => m.requestId === 1);
@@ -2024,7 +2030,7 @@ describe("what a person sets on a work item", () => {
   });
 
   it("gives a work item with no branch yet one branch where a rename makes it while a read finds a commit in its worktree: the read's turn waits behind the rename's and then finds the branch made, as Owlery's", async () => {
-    const { c, made, worktree, branches } = await daemonWithoutBranch({ commitPollMs: 20 });
+    const { c, made, worktree, branches } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
     const held = heldGit(made.base, '[ "$1" = switch ]');
     c.send({ type: "renameWorkItem", requestId: 1, id: 1, title: "Fix the login bug", branch: true });
     await c.until(() => (held.waiting() ? true : undefined));
@@ -2041,7 +2047,7 @@ describe("what a person sets on a work item", () => {
   });
 
   it("makes no branch for a work item archived while a read's turn to give it one waited behind a creation", async () => {
-    const { c, made, worktree, branches } = await daemonWithoutBranch({ commitPollMs: 20 });
+    const { c, made, worktree, branches } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
     const held = heldGit(made.base);
     c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Beside it", kind: "shell", cols: 80, rows: 24 });
     await c.until(() => (held.waiting() ? true : undefined));

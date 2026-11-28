@@ -18,7 +18,15 @@ import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from
 import { client as chainClient, commitAll, commitInspection, NOW, roundRecord, standing, write } from "./chain-run";
 import { routingText } from "../src/daemon/chain";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
-import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, watchedGit, heldGit, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, daemonWithWorkItem, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf } from "./daemon-run";
+import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, watchedGit, heldGit, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, daemonWithWorkItem, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, paneWorkWorld, noBranchWorld } from "./daemon-run";
+import { world } from "./worlds";
+
+/** The world of `daemonWithWorkItem`, built once for this file. */
+const paneWork = world(paneWorkWorld);
+/** The world of `daemonWithoutBranch`, built once for this file. */
+const noBranch = world(() => noBranchWorld());
+/** The world of `daemonWithoutBranch` for the case whose work item's name holds no letter. */
+const oddTitle = world(() => noBranchWorld("?!"));
 
 describe("the inbox", () => {
   type Inbox = Extract<ServerMessage, { type: "inbox" }>;
@@ -71,7 +79,7 @@ describe("the inbox", () => {
   });
 
   it("sends an inbox when the state changes, and none for an event that leaves it as it was", async () => {
-    const { daemon: d, url } = await daemonWithWorkItem({ readyWaitMs: 5000 });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { readyWaitMs: 5000 });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -88,7 +96,7 @@ describe("the inbox", () => {
   });
 
   it("keeps a pane of a kind that reports no state at none, whatever arrives under its id", async () => {
-    const { daemon: d, url } = await daemonWithWorkItem();
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork);
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "shell", requestId: 1, workItemId: 1 });
@@ -102,7 +110,7 @@ describe("the inbox", () => {
   });
 
   it("lists a session that waits as waiting to a client that connects later", async () => {
-    const { daemon: d, url } = await daemonWithWorkItem();
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork);
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -116,7 +124,7 @@ describe("the inbox", () => {
 
   it("carries with a session's state the time it began, and the tool or the text the event that began it carried, until the state changes", async () => {
     let clock = 100;
-    const { daemon: d, url } = await daemonWithWorkItem({ now: () => clock });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { now: () => clock });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -145,7 +153,7 @@ describe("the inbox", () => {
 
   it("lists a Claude Code session whose turn ended on an API error as waiting with the error's text, from the event as the hooks reference gives it, and as working again from the next prompt", async () => {
     let clock = 100;
-    const { daemon: d, url } = await daemonWithWorkItem({ now: () => clock });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { now: () => clock });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -163,7 +171,7 @@ describe("the inbox", () => {
   });
 
   it("leaves a working Claude Code session working at the API error of one of its subagents, whose hook input names the subagent's agent_id", async () => {
-    const { daemon: d, url } = await daemonWithWorkItem();
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork);
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -176,7 +184,7 @@ describe("the inbox", () => {
   });
 
   it("reads no session log of a pane whose turn ended on an API error: an interruption entry the log gains afterwards tells nobody", async () => {
-    const { daemon: d, url } = await daemonWithWorkItem();
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork);
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -194,7 +202,7 @@ describe("the inbox", () => {
   });
 
   it("keeps 2000 characters of a state's text, and cuts inside no character", async () => {
-    const { daemon: d, url } = await daemonWithWorkItem();
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork);
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -216,7 +224,7 @@ describe("the inbox", () => {
 
   it("keeps what the event that began a state said: a later event that leaves the state as it was changes neither its time, its text nor its tool", async () => {
     let clock = 100;
-    const { daemon: d, url } = await daemonWithWorkItem({ now: () => clock, readyWaitMs: 5000 });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { now: () => clock, readyWaitMs: 5000 });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -241,7 +249,7 @@ describe("the inbox", () => {
 
   it("lists a session whose agent asks a question as waiting from the call that asks, with the question as its text and its questions, and keeps them through the events that follow until the call ends", async () => {
     let clock = 100;
-    const { daemon: d, url } = await daemonWithWorkItem({ now: () => clock, readyWaitMs: 5000 });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { now: () => clock, readyWaitMs: 5000 });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -269,7 +277,7 @@ describe("the inbox", () => {
   });
 
   it("keeps 2000 characters of a question's text, of an option's label and of what it implies", async () => {
-    const { daemon: d, url } = await daemonWithWorkItem();
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork);
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -286,7 +294,7 @@ describe("the inbox", () => {
 
   it("lists a pane that sent no event in the time after its start as waiting, from the clock's value then and with no text and no tool, and tells every client once", async () => {
     let clock = 100;
-    const { url } = await daemonWithWorkItem({ ...SILENT, silentStartMs: 60, now: () => clock, readyWaitMs: 5000 });
+    const { url } = await daemonWithWorkItem(paneWork, { ...SILENT, silentStartMs: 60, now: () => clock, readyWaitMs: 5000 });
     const c = await client(url);
     await c.message("ready");
     const bystander = await client(url);
@@ -305,7 +313,7 @@ describe("the inbox", () => {
   });
 
   it.each(["SessionStart", "SubagentStop"])("never calls a pane waiting by silence once an event arrived under its id: %s, though it leaves no state", async (hook) => {
-    const { daemon: d, url } = await daemonWithWorkItem({ ...SILENT, silentStartMs: 200, readyWaitMs: 5000 });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { ...SILENT, silentStartMs: 200, readyWaitMs: 5000 });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -319,7 +327,7 @@ describe("the inbox", () => {
 
   it("takes the waiting of a silent pane away at its session's start, and gives a prompt after it working with the prompt's time", async () => {
     let clock = 100;
-    const { daemon: d, url } = await daemonWithWorkItem({ ...SILENT, silentStartMs: 60, now: () => clock, readyWaitMs: 5000 });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { ...SILENT, silentStartMs: 60, now: () => clock, readyWaitMs: 5000 });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -338,7 +346,7 @@ describe("the inbox", () => {
 
   it("keeps the time of the silence, and neither a text nor a tool, where an event that maps to waiting arrives while the pane waits by silence", async () => {
     let clock = 100;
-    const { daemon: d, url } = await daemonWithWorkItem({ ...SILENT, silentStartMs: 60, now: () => clock, readyWaitMs: 5000 });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { ...SILENT, silentStartMs: 60, now: () => clock, readyWaitMs: 5000 });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -351,7 +359,7 @@ describe("the inbox", () => {
   });
 
   it("keeps a silent pane of a kind that reports no state at none, and sends no inbox for its silence", async () => {
-    const { url } = await daemonWithWorkItem({ ...SILENT, silentStartMs: 60, readyWaitMs: 5000 });
+    const { url } = await daemonWithWorkItem(paneWork, { ...SILENT, silentStartMs: 60, readyWaitMs: 5000 });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "shell", requestId: 1, workItemId: 1 });
@@ -362,7 +370,7 @@ describe("the inbox", () => {
   });
 
   it("never calls a pane waiting whose process exited before the time passed", async () => {
-    const { url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), silentStartMs: 300, readyWaitMs: 5000 });
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), silentStartMs: 300, readyWaitMs: 5000 });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -376,7 +384,7 @@ describe("the inbox", () => {
 
   it("sends nothing for the silence of a pane a client closed before the time passed", async () => {
     // The pane's shell ignores the signal a close sends, so its end does not come before the time passes.
-    const { url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; sleep 1"], env: {} }), silentStartMs: 200, readyWaitMs: 5000 });
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; sleep 1"], env: {} }), silentStartMs: 200, readyWaitMs: 5000 });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -392,7 +400,7 @@ describe("the inbox", () => {
   it("calls no pane waiting after the daemon closed, though the pane's process outlives the close", async () => {
     let read = 0;
     // The shell ignores the signal here too.
-    const { daemon: d, url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; sleep 1"], env: {} }), silentStartMs: 150, now: () => ++read });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; sleep 1"], env: {} }), silentStartMs: 150, now: () => ++read });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -411,7 +419,7 @@ describe("the inbox", () => {
 
   it("lists a Claude Code session whose tool call the person interrupted as waiting, from the entry its session log gained, and tells every client of the interruption", async () => {
     let clock = 100;
-    const { daemon: d, url } = await daemonWithWorkItem({ now: () => clock, readyWaitMs: 5000 });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { now: () => clock, readyWaitMs: 5000 });
     const c = await client(url);
     await c.message("ready");
     const bystander = await client(url);
@@ -439,7 +447,7 @@ describe("the inbox", () => {
   });
 
   it("lists a Claude Code session whose reply the person interrupted as waiting, though its session log did not stand yet when the prompt arrived", async () => {
-    const { daemon: d, url } = await daemonWithWorkItem();
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork);
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -454,7 +462,7 @@ describe("the inbox", () => {
 
   it("keeps an interrupted session waiting, from the interruption's time and with its text, at the end or the failure of a tool that arrives later, and lists it working from the next prompt as before", async () => {
     let clock = 100;
-    const { daemon: d, url } = await daemonWithWorkItem({ now: () => clock, readyWaitMs: 5000 });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { now: () => clock, readyWaitMs: 5000 });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -482,7 +490,7 @@ describe("the inbox", () => {
 
   it("leaves a session working where its session log never stands or is removed while it is read, throws nothing, says so once a pane in its log, and finishes the session at its turn's end", async () => {
     const said = logged();
-    const { daemon: d, url } = await daemonWithWorkItem({ sessionLogWaitMs: 100 });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { sessionLogWaitMs: 100 });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -511,7 +519,7 @@ describe("the inbox", () => {
 
   it("watches a session log again at the next working event that names it, where the last watch of it gave up because it did not stand", async () => {
     logged();
-    const { daemon: d, url } = await daemonWithWorkItem({ sessionLogWaitMs: 100 });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { sessionLogWaitMs: 100 });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -528,7 +536,7 @@ describe("the inbox", () => {
 
   it("reads no session log of a pane that is not working: one whose turn finished, one that was closed and one whose process exited, each while it worked", async () => {
     // The shell ignores the signal a close sends, so the closed pane's process outlives its close, and ends at a line.
-    const { daemon: d, url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; read line; exit 0"], env: {} }) });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; read line; exit 0"], env: {} }) });
     const c = await client(url);
     await c.message("ready");
     const panes = [];
@@ -557,7 +565,7 @@ describe("the inbox", () => {
   it("reads no session log after the daemon closed, though a working pane's process outlives the close", async () => {
     let read = 0;
     // The shell ignores the signal a close sends.
-    const { daemon: d, url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; sleep 1"], env: {} }), now: () => ++read });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; sleep 1"], env: {} }), now: () => ++read });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -610,7 +618,7 @@ describe("the inbox", () => {
 
   it("lists a session that has exited as not alive, with the state it last had, and tells every client", async () => {
     // The pane ends when its input closes or a line arrives, so the case decides when.
-    const { daemon: d, url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", "read line; exit 0"], env: {} }) });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "read line; exit 0"], env: {} }) });
     const c = await client(url);
     await c.message("ready");
     const bystander = await client(url);
@@ -625,7 +633,7 @@ describe("the inbox", () => {
   });
 
   it("closes a pane: its process ends, and the session is in no later list", async () => {
-    const { url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", 'echo "pid=$$."; sleep 30'], env: {} }) });
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", 'echo "pid=$$."; sleep 30'], env: {} }) });
     const c = await client(url);
     await c.message("ready");
     const bystander = await client(url);
@@ -663,7 +671,7 @@ describe("the inbox", () => {
   });
 
   it("closes a pane whose process has already ended, taking it off the lists", async () => {
-    const { url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }) });
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }) });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "shell", requestId: 1, workItemId: 1 });
@@ -678,7 +686,7 @@ describe("the inbox", () => {
   const answerTo = (c: { messages: ServerMessage[]; until: <T>(found: () => T | undefined) => Promise<T> }, requestId: number) => c.until(() => c.messages.find((m): m is Extract<ServerMessage, { type: "done" | "error" }> => (m.type === "done" || m.type === "error") && m.requestId === requestId));
 
   it("names and colours a pane's tab at `setPane`, answering `done` before the inbox that carries both to every client, leaves a field the message does not hold as it is, and keeps both through the end of the pane's process and in a later client's `ready`", async () => {
-    const { url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", "read line"], env: {} }) });
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "read line"], env: {} }) });
     const c = await client(url);
     await c.message("ready");
     const bystander = await client(url);
@@ -710,7 +718,7 @@ describe("the inbox", () => {
   });
 
   it("keeps a name at `setPane` without the white space at its ends, takes it off where it is empty, white space alone or null, and takes the colour off where it is null", async () => {
-    const { url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }) });
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }) });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "shell", requestId: 1, workItemId: 1 });
@@ -732,7 +740,7 @@ describe("the inbox", () => {
   });
 
   it("refuses at `setPane`, with its reason and setting nothing of the message, an id it lists no pane under, a name past 60 characters once trimmed, a colour that is none of the tabs' colours, and a name or a colour of another type", async () => {
-    const { url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }) });
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }) });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "shell", requestId: 1, workItemId: 1 });
@@ -906,7 +914,7 @@ describe("the inbox", () => {
   });
 
   it("reads a work item with no branch yet at its worktree's HEAD: its commit there, which a tag holds, is one new commit, ahead of the base by one, with the file it changed and no inspection, and no branch is made", async () => {
-    const { c, worktree, lone, branches } = await daemonWithoutBranch({ commitPollMs: 20 });
+    const { c, worktree, lone, branches } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
     const before = branches();
     const read = await c.until(() => c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems : [])).find((item) => item.newCommits === 1 && item.inspection !== undefined));
     expect(read).toMatchObject({
@@ -926,7 +934,7 @@ describe("the inbox", () => {
   const branched = (c: Awaited<ReturnType<typeof client>>) => c.message("inbox", (m) => typeof m.workItems.find((w) => w.id === 1)?.branch === "string").then((m) => m.workItems.find((w) => w.id === 1));
 
   it("makes the branch owlery/<slug of the title> at a commit made in the worktree of a work item with no branch yet, at the next read, puts the worktree on it, and keeps that Owlery made it", async () => {
-    const { c, made, runDir, worktree } = await daemonWithoutBranch({ commitPollMs: 20 });
+    const { c, made, runDir, worktree } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
     const first = commitFile(worktree, "first.txt");
     expect(await branched(c)).toMatchObject({ branch: "owlery/no-branch-yet", ownsBranch: true });
     expect(git(worktree, "symbolic-ref", "HEAD").trim()).toBe("refs/heads/owlery/no-branch-yet");
@@ -936,13 +944,13 @@ describe("the inbox", () => {
   });
 
   it("names the branch it makes after the worktree's folder where the work item's title leaves no slug", async () => {
-    const { c, worktree } = await daemonWithoutBranch({ commitPollMs: 20 }, "?!");
+    const { c, worktree } = await daemonWithoutBranch(oddTitle, { commitPollMs: 20 });
     commitFile(worktree, "first.txt");
     expect((await branched(c))?.branch).toBe(`owlery/${basename(worktree)}`);
   });
 
   it("numbers the branch it makes -2 where a local branch bears the name the title gives, and leaves that branch as it was", async () => {
-    const { c, made, worktree } = await daemonWithoutBranch({ commitPollMs: 20 });
+    const { c, made, worktree } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
     git(made.repo, "branch", "--quiet", "owlery/no-branch-yet", "main");
     const first = commitFile(worktree, "first.txt");
     expect((await branched(c))?.branch).toBe("owlery/no-branch-yet-2");
@@ -951,7 +959,7 @@ describe("the inbox", () => {
   });
 
   it("takes up the branch its worktree's HEAD names, as one Owlery did not make, and makes no branch of its own", async () => {
-    const { c, worktree, branches } = await daemonWithoutBranch({ commitPollMs: 20 });
+    const { c, worktree, branches } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
     git(worktree, "switch", "--quiet", "-c", "fix/x");
     expect(await branched(c)).toMatchObject({ branch: "fix/x", ownsBranch: false });
     expect(branches()).toBe("fix/x\nmain\n");
@@ -978,7 +986,7 @@ describe("the inbox", () => {
 
   it("makes no branch while a rebase is under way in the worktree and says why in the log, and makes it at a read after the rebase has ended", async () => {
     const said = logged();
-    const { c, worktree, branches } = await daemonWithoutBranch({ commitPollMs: 20 });
+    const { c, worktree, branches } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
     const before = branches();
     const marker = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "rebase-merge").trim();
     mkdirSync(marker);
@@ -2093,7 +2101,7 @@ describe("the records of the back of an inspection", { timeout: 60_000 }, () => 
   });
 
   it("answers a `readBackRecords` of a work item with no branch yet with the empty value, read at its worktree's HEAD", async () => {
-    const { c, lone } = await daemonWithoutBranch();
+    const { c, lone } = await daemonWithoutBranch(noBranch);
     c.send({ type: "readBackRecords", requestId: 1, workItemId: 1 });
     expect(await c.message("backRecords", (m) => m.requestId === 1)).toEqual({ type: "backRecords", requestId: 1, workItemId: 1, records: { head: lone, record: null, lapsedBy: null, rounds: [], refusals: [], unreadRefusals: 0 } });
   });
@@ -2171,7 +2179,7 @@ describe("the last look", () => {
 
   it("replaces the look with the one of a later `looked`, from whichever client", async () => {
     let clock = 100;
-    const { url } = await daemonWithWorkItem({ now: () => clock });
+    const { url } = await daemonWithWorkItem(paneWork, { now: () => clock });
     const one = await client(url);
     await one.message("ready");
     await looked(one);

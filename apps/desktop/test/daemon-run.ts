@@ -2,7 +2,10 @@
 // it, the cleanups each case pushes and the `afterEach` that runs them, the
 // stand-ins for git, and the work items a case starts from. A file of the
 // daemon's cases imports this module, so its `afterEach` stands in that file.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+// A work item that no case's options change at its build stands in a world
+// the file builds once (`paneWorkWorld`, `noBranchWorld`), and a case starts
+// its daemon on a copy of it (`worlds.ts#world`).
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach } from "vitest";
 import WebSocket from "ws";
@@ -179,28 +182,42 @@ export async function runFolderWithWorkItem(made: { repo: string; root: string; 
   return { runDir, workItem };
 }
 
+/** A world a file builds once and a case takes a copy of (`worlds.ts#world`). */
+export interface World<T> {
+  copy(cleanups: (() => Promise<void> | void)[]): Promise<T>;
+}
+
 /**
- * A daemon whose store lists one work item with no branch yet, number 1,
- * named `title`, written before the daemon that reads it: the worktree a
- * creation made with no branch picked, its `HEAD` detached at a commit of
- * its own that no branch holds. The tag `lone` holds that commit, so no read
- * takes it for a commit made in the worktree and makes the work item's
- * branch: a case makes one with a commit of its own. `branches` gives the
- * repository's local branches as git names them.
+ * The world `daemonWithoutBranch` starts its daemon on: a temporary
+ * repository whose store lists one work item with no branch yet, number 1,
+ * named `title`: the worktree a creation made with no branch picked, its
+ * `HEAD` detached at a commit of its own that no branch holds. The tag `lone`
+ * holds that commit, so no read takes it for a commit made in the worktree
+ * and makes the work item's branch: a case makes one with a commit of its own.
  */
-export async function daemonWithoutBranch(options: Partial<DaemonOptions> = {}, title = "No branch yet") {
+export async function noBranchWorld(title = "No branch yet") {
   const made = temporaryRepository();
-  cleanups.push(made.remove);
   const runDir = join(made.base, "run");
   mkdirSync(runDir);
   const { repo: _repo, ...place } = await createWorktree({ folder: made.repo, title, root: made.root });
   const lone = commitFile(place.worktree, "lone.txt");
   git(made.repo, "tag", "lone", lone);
   writeStore(runDir, made.repo, [{ id: 1, title, createdAt: 1, ...place }]);
-  const { url } = await daemon({ runDir, worktreesRoot: made.root, ...options });
+  return { base: made.base, repo: made.repo, root: made.root, runDir, worktree: place.worktree, lone };
+}
+
+/**
+ * A daemon on a copy of a world of `noBranchWorld`, and a client of it once
+ * its `ready` came. `made` is the copy's repository, removed at the case's
+ * cleanup, and `branches` gives its local branches as git names them.
+ */
+export async function daemonWithoutBranch(from: World<Awaited<ReturnType<typeof noBranchWorld>>>, options: Partial<DaemonOptions> = {}) {
+  const { base, repo, root, runDir, worktree, lone } = await from.copy(cleanups);
+  const made = { base, repo, root, remove: () => rmSync(base, { recursive: true, force: true }) };
+  const { url } = await daemon({ runDir, worktreesRoot: root, ...options });
   const c = await client(url);
   await c.message("ready");
-  return { made, runDir, c, worktree: place.worktree, lone, branches: () => git(made.repo, "for-each-ref", "--format=%(refname:short)", "refs/heads") };
+  return { made, runDir, c, worktree, lone, branches: () => git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads") };
 }
 
 /**
@@ -243,12 +260,17 @@ export async function branchedByRename(c: Client, workItem: WorkItem, requestId:
   return inbox.workItems.find((w) => w.id === workItem.id)!;
 }
 
-/** A daemon whose run folder lists one work item, number 1, in which a pane starts. */
-export async function daemonWithWorkItem(options: Partial<DaemonOptions> = {}) {
+/** The world `daemonWithWorkItem` starts its daemon on: a temporary repository and a run folder that lists one work item, number 1, `Pane work` (`runFolderWithWorkItem`). */
+export async function paneWorkWorld() {
   const made = temporaryRepository();
-  cleanups.push(made.remove);
   const { runDir, workItem } = await runFolderWithWorkItem(made, "Pane work");
-  return { ...(await daemon({ runDir, worktreesRoot: made.root, ...options })), workItem };
+  return { base: made.base, root: made.root, runDir, workItem };
+}
+
+/** A daemon on a copy of a world of `paneWorkWorld`, whose run folder lists one work item, number 1, in which a pane starts. */
+export async function daemonWithWorkItem(from: World<Awaited<ReturnType<typeof paneWorkWorld>>>, options: Partial<DaemonOptions> = {}) {
+  const { root, runDir, workItem } = await from.copy(cleanups);
+  return { ...(await daemon({ runDir, worktreesRoot: root, ...options })), workItem };
 }
 
 /** Every file under a folder with its bytes, and the repository's refs and worktrees as git prints them. */

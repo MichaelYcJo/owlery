@@ -23,7 +23,11 @@ import { endedLine, recordErrors, stopLine, stopRecord } from "../src/daemon/sto
 import { runsNothing } from "../src/main/daemon-client";
 import { branchedWorktree, git, temporaryRepository } from "./repositories";
 import { client as chainClient, clean, roles, standing } from "./chain-run";
-import { TOKEN, NO_STATE, NO_MARKS, cleanups, daemon, client, runFolderWithWorkItem, daemonWithWorkItem, NONE_RUNNING, PROOFER, proofersAnswer, withScratch, startedWith } from "./daemon-run";
+import { TOKEN, NO_STATE, NO_MARKS, cleanups, daemon, client, runFolderWithWorkItem, daemonWithWorkItem, NONE_RUNNING, PROOFER, proofersAnswer, withScratch, startedWith, paneWorkWorld } from "./daemon-run";
+import { world } from "./worlds";
+
+/** The world of `daemonWithWorkItem`, built once for this file. */
+const paneWork = world(paneWorkWorld);
 
 describe("the daemon's local server", () => {
   it("listens on the loopback address only", async () => {
@@ -40,7 +44,7 @@ describe("the daemon's local server", () => {
   });
 
   it("refuses a client that sends anything before the token", async () => {
-    const { url } = await daemonWithWorkItem();
+    const { url } = await daemonWithWorkItem(paneWork);
     const c = await client(url, null);
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
     await c.until(() => c.closed());
@@ -70,7 +74,7 @@ describe("the daemon's local server", () => {
 
 describe("sessions", () => {
   it("starts a session and streams its output", async () => {
-    const { url } = await daemonWithWorkItem();
+    const { url } = await daemonWithWorkItem(paneWork);
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 7, workItemId: 1 });
@@ -79,7 +83,7 @@ describe("sessions", () => {
   });
 
   it("keeps a session alive when its client leaves, and replays the output the client missed", async () => {
-    const { url } = await daemonWithWorkItem();
+    const { url } = await daemonWithWorkItem(paneWork);
     const first = await client(url);
     await first.message("ready");
     first.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
@@ -100,7 +104,7 @@ describe("sessions", () => {
 
   it("sends a reconnecting client each line once: what it missed in the replay, the rest live", async () => {
     // Prints forty numbered lines in five bursts of eight, 100 ms apart, so lines are printed between the client's ready and its attach. Each pause starts a `sleep` process, which takes about 45 ms on GitHub's macOS runner, so the lines come in bursts and not one pause each: forty starts there took the case past its five seconds.
-    const { url } = await daemonWithWorkItem({
+    const { url } = await daemonWithWorkItem(paneWork, {
       commandFor: () => ({ command: "/bin/sh", args: ["-c", "i=0; while [ $i -lt 40 ]; do echo line-$i; i=$((i+1)); [ $((i % 8)) -ne 0 ] || sleep 0.1; done; sleep 30"], env: {} }),
     });
     const first = await client(url);
@@ -119,7 +123,7 @@ describe("sessions", () => {
   });
 
   it("sends a session's output only to the clients that opened or attached it", async () => {
-    const { url } = await daemonWithWorkItem();
+    const { url } = await daemonWithWorkItem(paneWork);
     const opener = await client(url);
     await opener.message("ready");
     const bystander = await client(url);
@@ -131,7 +135,7 @@ describe("sessions", () => {
 
   it("sends a client that detached no further output of the session while the other client still receives it, and after its next attach a replay of what was printed meanwhile and the output after it", async () => {
     // The pane answers each line it is sent, so the case decides when it prints.
-    const { url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", 'while read line; do echo "got-$line."; done'], env: {} }) });
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", 'while read line; do echo "got-$line."; done'], env: {} }) });
     const stays = await client(url);
     await stays.message("ready");
     stays.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
@@ -160,7 +164,7 @@ describe("sessions", () => {
 
   it("forgets a session's kept output at a forget, so the next replay holds only what the session printed afterwards, and changes nothing for an id it does not list", async () => {
     // The pane answers each line it is sent, so the case decides when it prints.
-    const { url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", 'while read line; do echo "got-$line."; done'], env: {} }) });
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", 'while read line; do echo "got-$line."; done'], env: {} }) });
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
@@ -186,7 +190,7 @@ describe("sessions", () => {
 
   it("keeps the modes a session's program set at a forget that asks for them, first in the next replay, and keeps nothing at a forget that does not ask", async () => {
     // The pane asks for pastes in brackets, and then answers each line it is sent.
-    const { url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", 'printf "\\033[?2004h"; while read line; do echo "got-$line."; done'], env: {} }) });
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", 'printf "\\033[?2004h"; while read line; do echo "got-$line."; done'], env: {} }) });
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
@@ -211,7 +215,7 @@ describe("sessions", () => {
   });
 
   it("ends a session's output with the exit line, on a line of its own: sent to the clients that receive the session, and last in a later replay", async () => {
-    const { url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", "printf last; exit 3"], env: {} }) });
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "printf last; exit 3"], env: {} }) });
     const opener = await client(url);
     await opener.message("ready");
     const bystander = await client(url);
@@ -233,7 +237,7 @@ describe("sessions", () => {
   });
 
   it("takes a size sent for a session whose process exited, changes nothing, and goes on answering", async () => {
-    const { url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 3"], env: {} }) });
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 3"], env: {} }) });
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
@@ -246,7 +250,7 @@ describe("sessions", () => {
   });
 
   it("tells every client when a session ends, and lists it as ended", async () => {
-    const { url } = await daemonWithWorkItem({ commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 3"], env: {} }) });
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 3"], env: {} }) });
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
@@ -259,7 +263,7 @@ describe("sessions", () => {
 
   it("gives each session's process the pane's id and the hook socket", async () => {
     const seen: number[] = [];
-    const { url } = await daemonWithWorkItem({
+    const { url } = await daemonWithWorkItem(paneWork, {
       commandFor: (_kind, id) => {
         seen.push(id);
         return { command: "/bin/sh", args: ["-c", 'echo "pane=$OWLERY_PANE_ID"; sleep 30'], env: { OWLERY_PANE_ID: String(id) } };
@@ -1435,7 +1439,7 @@ describe("idle exit", () => {
 
   it("stays while a session is alive, though no client is connected", async () => {
     let idle = 0;
-    const { url } = await daemonWithWorkItem({ idleExitMs: 100, onIdle: () => idle++ });
+    const { url } = await daemonWithWorkItem(paneWork, { idleExitMs: 100, onIdle: () => idle++ });
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
@@ -1472,7 +1476,7 @@ describe("idle exit", () => {
 
   // The judgment of a load (src/main/daemon-client.ts, `runsNothing`) mirrors this exit over the lists a `ready` carries, so its cases read the lists the daemon really sends.
   it("sends in `ready` lists that a load reads as a daemon that runs something while a pane is alive", async () => {
-    const { url } = await daemonWithWorkItem();
+    const { url } = await daemonWithWorkItem(paneWork);
     expect(runsNothing(await (await client(url)).message("ready"))).toBe(true);
     const c = await client(url);
     await c.message("ready");
@@ -1568,7 +1572,7 @@ describe("the daemon's log of how a daemon ended", () => {
     const adapter: ReturnType<typeof fakeAdapter> = fakeAdapter({
       work: (_cwd, prompt) => (prompt === withScratch("Held", adapter.starts.at(-1)?.scratch ?? "") ? new Promise<void>(() => undefined) : undefined),
     });
-    const { daemon: d, url } = await daemonWithWorkItem({
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, {
       commandFor: (_kind, id) => ({ command: "/bin/sh", args: ["-c", id === 1 ? "exit 0" : "sleep 30"], env: {} }),
       roleAdapter: adapter,
     });
@@ -1866,7 +1870,7 @@ describe("keeping the Mac awake", () => {
   /** A daemon given a counting holder, with two clients, and panes whose process ends when a line arrives. */
   async function held(options: Partial<DaemonOptions> = {}) {
     const { holdAwake, wakeDisplay, seen } = holder();
-    const { daemon: d, url } = await daemonWithWorkItem({ holdAwake, wakeDisplay, commandFor: () => ({ command: "/bin/sh", args: ["-c", "read line; exit 0"], env: {} }), ...options });
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { holdAwake, wakeDisplay, commandFor: () => ({ command: "/bin/sh", args: ["-c", "read line; exit 0"], env: {} }), ...options });
     const c = await client(url);
     const ready = await c.message("ready");
     const bystander = await client(url);
@@ -2625,7 +2629,7 @@ describe("the caps on the machine", () => {
 
   it("queues nothing where it is given no reader of the machine", async () => {
     const { roleAdapter, starts } = noting();
-    const { d, c } = await daemonWithWorkItem({ roleAdapter }).then(async ({ daemon: d, url }) => ({ d, c: await client(url) }));
+    const { d, c } = await daemonWithWorkItem(paneWork, { roleAdapter }).then(async ({ daemon: d, url }) => ({ d, c: await client(url) }));
     await c.message("ready");
     for (const requestId of [1, 2, 3]) c.send({ ...START, kind: "claude", requestId, workItemId: 1 });
     await c.message("started", (m) => m.requestId === 3);

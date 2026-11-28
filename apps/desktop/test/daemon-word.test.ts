@@ -21,7 +21,11 @@ import { type PullRequest, type ServerMessage, type WorkItem } from "../src/shar
 import { branchedWorktree, branchOf, commitFile, git, runs, temporaryRepository } from "./repositories";
 import { ghStandIn, PULL_REQUEST_URL } from "./chain-run";
 import { VIEW_FIELDS } from "../src/daemon/github";
-import { NO_MARKS, cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, logged } from "./daemon-run";
+import { NO_MARKS, cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, logged, noBranchWorld } from "./daemon-run";
+import { world } from "./worlds";
+
+/** The world of `daemonWithoutBranch`, built once for this file. */
+const noBranch = world(() => noBranchWorld());
 
 describe("the commit of a person's word", () => {
   const DEFAULT = { kind: "default", says: "Start from main.", grounds: "The default base." } as const;
@@ -230,7 +234,7 @@ describe("the commit of a person's word", () => {
   });
 
   it("refuses a reversal and an answer for a work item with no branch yet before anything is written, says so, and moves no branch and no HEAD", async () => {
-    const { c, worktree, branches } = await daemonWithoutBranch();
+    const { c, worktree, branches } = await daemonWithoutBranch(noBranch);
     const stands = (): unknown[] => [branches(), git(worktree, "rev-parse", "HEAD"), status(worktree)];
     const stood = stands();
     c.send({ type: "reverseDecision", requestId: 1, workItemId: 1, decisionId: 1, message: "No." });
@@ -621,7 +625,8 @@ describe("the commit of a person's word", () => {
     await d.close();
     rmSync(refusing);
     expect(commitsIn(a.worktree)).toBe(1);
-    const { url } = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent });
+    // The new daemon's pass over the owed words comes as often as the other cases' (`QUICK`), so the case waits on the commit and not on the pass's interval.
+    const { url } = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent, wordPassMs: QUICK.wordPassMs });
     await (await client(url)).message("ready");
     await vi.waitFor(() => expect(commitsIn(a.worktree)).toBe(2), { timeout: 5000, interval: 50 });
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
