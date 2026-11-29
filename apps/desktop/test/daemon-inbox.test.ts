@@ -1387,7 +1387,7 @@ describe("the decisions made without asking", () => {
     writeFileSync(join(directory, RECORD_FILE), `${fence}iadd\n${fence}\n`);
     const inbox = await c.message("inbox", (m) => (itemOf(m, a.id)?.unread.length ?? 0) > 1);
     expect(itemOf(inbox, a.id)?.unread).toEqual([
-      { line: 1, why: "an empty `iadd` block: its first line opens with `decision:` or `question:`" },
+      { line: 1, why: "an empty `iadd` block: its first line opens with `decision:`, `question:` or `batch:`" },
       { line: 7, why: "the route block holds `judged:` and not `read:`, `by:` or `grounds:`: a judgment writes the four lines together, and a route not judged yet holds none of them", file: "routing.md" },
     ]);
   });
