@@ -9,6 +9,7 @@
 | closed phase 1: the scene of `screenshots.test.ts`, which runs only under `OWLERY_SCREENSHOTS` and was skipped, and so its waits on the view's approval line | phase 2's screenshot run at `3f8071ed` passed every wait in each theme and appearance, 150 shots (`trail/phases/phase-2.md`) |
 | Phase 2: every built-app file, `OWLERY_BACKGROUND=1 pnpm run test:app`, after the scene of the screenshot run changed. The run itself ran alone. | the orchestrator, at the broad gate |
 | Phase 2: the whole suite and the repository's typecheck. The typecheck ran over the two changed screenshot files and what they import. | the orchestrator, at the broad gate |
+| Round 1's fix pass: every built-app file, `OWLERY_BACKGROUND=1 pnpm run test:app`, the whole suite and the repository's typecheck after the fix of a work item with no route. `approval-line.test.ts` and the screenshot run ran alone, and the typecheck over the changed files. | the orchestrator, at the broad gate |
 
 ## Not done
 
