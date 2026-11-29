@@ -48,6 +48,12 @@ The fix also owes the following.
 
 Showing the sentence at the view's foot instead, in `chainSays`, also meets the issue. It would change a row of `docs/design.md` that this work does not touch now, so the fix pass weighs that cost.
 
+```iadd
+verdict: fixed 2ac60561
+location: `apps/desktop/src/renderer/shared.ts`, `apps/desktop/src/renderer/index.html`, `apps/desktop/test/view.test.ts`, `apps/desktop/test/screenshots.test.ts`, `apps/desktop/test/screenshots.ts`, `agentory/threads/1795962753-the-daemon-names-a-merge-of-an-unmerged-branch/changelog.md`, `agentory/threads/1795962753-the-daemon-names-a-merge-of-an-unmerged-branch/gaps.md`
+answer: Built to the framer's fold at `c7adacff` (*Scope* item 4, and *Alternatives considered* J and K, which reject the `title` this finding proposes and the view's foot), not to the paste-ready fix. `view.ts#tookUnmerged` is exported, and `shared.ts#detail` draws `took.says` as its own part `.took` after the approval line and before the steps, while `tookUnmerged` holds. `index.html` sets it whole, wrapped (`white-space: pre-wrap; overflow-wrap: anywhere`), selectable, in `--state-failed`, across the preview's grid. Both editions of `docs/design.md` now say this in the row *A line of the inbox*, the row *A row of a list of records*, the scene paragraph and the list of views of *A pull request that changes the window carries its screenshots*. `changelog.md`'s second bullet says it too. The screenshot run gains the view "took", whose wait requires `#view-detail .took` to equal `tookSays` and to follow `section.approval`. Its shots and the inbox's from the same run are committed in `83c1f3643c29aec570e23e22ca9b62eb7e169cab`, and `gaps.md` *Not done* links all four by that id (`a0706b6f`). Red first: the new `view.test.ts` case failed against the tree before the export (`TypeError: tookUnmerged is not a function`, executed). `agentic mutate` went red twice: once with the merged guard of `tookUnmerged` removed, on the new case, and once with the `.took` part removed from `detail`, on `pnpm run screenshots`, whose wait for the view timed out (executed). Ran under the machine lock (executed): `node scripts/test-in-electron.mjs test/view.test.ts test/refresh.test.ts`, 675 passed; `pnpm run screenshots`, exit 0. Also ran `node scripts/documents-check.mjs` and `npx tsc --noEmit -p .`, both exit 0 (executed). The evidence's `grep -rln` over `apps/desktop/src/renderer` now prints `view.ts`, `shared.ts` and `index.html`.
+```
+
 ### 2. The daemon's reading fails, and the line stays silent, where the stored base branch no longer names a commit, though the chain refuses the same head
 
 ```iadd
@@ -74,6 +80,12 @@ The fix pass also owes the following.
 - Change the same clause of `frame/design.md:36` *Scope* item 2.
 - Add a case in `apps/desktop/test/daemon-inbox.test.ts`, beside scenario 5's case. It deletes the work item's base branch after the merge and expects `took` to still name the merge, and it is shown red against the code as it stands.
 
+```iadd
+verdict: fixed 587556ee
+location: `apps/desktop/test/daemon-inbox.test.ts`
+answer: `Daemon#tookOf` now puts the stored base branch in `outside` only where `worktrees.ts#commitNamed` gives it a commit, as the folded *Scope* item 2 says (`c7adacff`). `commitNamed` joins the import from `./worktrees`. The docstring now says the reader leaves out a base branch that names no commit, as `#chainBase` does, so the line and the chain's refusal read the same range. A new case in `daemon-inbox.test.ts`, beside scenario 5's, renames `main` after the merge so the stored base branch names no commit, moves the head, and expects `took` to still name the merge. Renaming does the same to the stored name as deleting, and `main` is checked out in the case's repository. Red first: against `bee44bf5`'s `tookOf`, the case failed with `expected null to deeply equal { …(4) }` (executed). `agentic mutate` with the `commitNamed` guard removed also went red on it (executed). Ran under the machine lock (executed): `node scripts/test-in-electron.mjs test/daemon-inbox.test.ts`, 111 passed. `frame/design.md:36` was folded by the framer at `c7adacff`.
+```
+
 ### 3. `frame/design.md` states `takenWork` with four parameters in two places, and the code takes five
 
 ```iadd
@@ -90,6 +102,11 @@ export async function takenWork(worktree: string, outside: readonly string[], to
 ```
 
 At `frame/design.md:37`, replace `takenWork(worktree, [base.commit, base.reads], head, own)` with `takenWork(worktree, [base.commit, base.reads], head, own, [ROUTING_TRAILER, EARLIER_ROUTING_TRAILER])`.
+
+```iadd
+verdict: fixed c7adacff
+answer: The framer's fold at `c7adacff` rewrote both statements: `frame/design.md:37` (*Scope* item 3) and `:98` (*Data & interfaces*) now give the fifth parameter, `keys`. I ran the evidence's command again at `a0706b6f`: `grep -rn -F 'takenWork(' agentory/threads/1795962753-the-daemon-names-a-merge-of-an-unmerged-branch/` (executed). In the frame it prints `frame/design.md:35`, `:37` and `:98`, all with five parameters. Its other hits are this round record's own: the proofer's lines quoted at `7aca9744` as `:68`, `:82`, `:85`, `:89` and `:92`, which stay, and this close block.
+```
 
 ## Confirmations
 
