@@ -4,7 +4,7 @@
 import { KEEP_AWAKE_CHOICES } from "../shared/keep-awake";
 import type { DaemonEnd, InstalledApp } from "../shared/ipc";
 import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, PANES_WITHOUT_CAP, panesSays, planWarning, readingSays, SCROLLBACK_WITHOUT_DAEMON, scrollbackSays, worktreesSays } from "../shared/machine";
-import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, type KeepAwake, type KeepAwakeChoice, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type Unread, type WorkItem, type WorkItemLoss } from "../shared/protocol";
+import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, type KeepAwake, type KeepAwakeChoice, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss } from "../shared/protocol";
 import { type Back, composeBack, costWords } from "../shared/inspection-sheet";
 
 /**
@@ -2154,10 +2154,13 @@ export function fileLines(workItem: WorkItem): { sum: string; lines: { path: str
   };
 }
 
-/** The facts of a view's right column, in their order: the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base and its worktree. */
-export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now: number, account = ""): { label: string; value: string }[] {
+/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base and its worktree. */
+export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now: number, account = ""): { label: string; value: string; link?: { url: string; says: string } }[] {
   const kind = paneKinds.find((offered) => offered.kind === entry.session?.kind);
+  const { issue } = entry.workItem;
+  const mark = issueMark(entry.workItem);
   return [
+    ...(issue && mark ? [{ label: "Issue", value: `${mark.text} ${issue.title}`, link: { url: mark.url, says: mark.says } }] : []),
     { label: "Agent", value: kind ? kind.label : "None" },
     ...(account === "" ? [] : [{ label: "Account", value: account }]),
     { label: "Started", value: `${ageOf(entry.workItem.createdAt, now)} ago` },
@@ -2643,7 +2646,8 @@ export function menuTarget(on: { workItem?: number; repository?: number }, selec
  * What the press of a menu's item does. On a work item's menu: opens the
  * rename dialog, sets the work item's pin, its mute or the group it stands
  * in, where `groupId` null is none, archives it, opens
- * the dialog of its delete, or, on an archived one's, restores it. On a
+ * the dialog of its delete, opens the issue it was picked from on GitHub
+ * (`link`), or, on an archived one's, restores it. On a
  * repository's: opens its settings, its
  * icon's dialog or its removal's, hides it, opens the screen of its archived
  * work items, or, for `group`, opens the dialog of a new group. On both:
@@ -2657,6 +2661,7 @@ export function menuTarget(on: { workItem?: number; repository?: number }, selec
 export type MenuAction =
   | { do: "rename" | "account" | "archive" | "restore" | "delete"; id: number }
   | { do: "open"; folder: string; app: string | null }
+  | { do: "link"; url: string }
   | { do: "copy"; text: string }
   | { do: "set"; id: number; pinned?: boolean; muted?: boolean; groupId?: number | null }
   | { do: "settings" | "icon" | "records" | "archived" | "group" | "hide" | "remove"; id: number }
@@ -2734,17 +2739,19 @@ function openEntries(folder: string, whose: string, apps: readonly InstalledApp[
 
 /**
  * A work item's menu, in its order: Rename; "Open in", whose submenu lists
- * Finder and each installed editor and terminal; Copy path, and Copy
+ * Finder and each installed editor and terminal; "Open issue #<number> on
+ * GitHub", where the work item was picked from an issue; Copy path, and Copy
  * branch name where the work item has a branch; "Account…", after Rename, where `accounts` says the window offers a
  * choice of account (`offersAccounts`); Pin or Unpin, and Mute notifications or Unmute notifications; "Move
  * to" for each of `groups`, the groups of its repository, but the one it
  * stands in, and "Move out of" that one; Archive and Delete. The menu of an
- * archived work item holds Restore, "Open in", the two copies and Delete.
+ * archived work item holds Restore, "Open in", the issue's item, the two copies and Delete.
  * The folder that is opened and copied is the work item's worktree.
  */
 export function workItemMenu(workItem: WorkItem, apps: readonly InstalledApp[], groups: readonly Group[], accounts = false): MenuEntry[] {
   const { id, worktree: folder } = workItem;
-  const open = openEntries(folder, "the work item's", apps);
+  const mark = issueMark(workItem);
+  const open: MenuEntry[] = [openEntries(folder, "the work item's", apps), ...(mark === null ? [] : [{ label: mark.says, description: `Open ${mark.url} in the browser.`, action: { do: "link" as const, url: mark.url }, divides: false }])];
   const { branch } = workItem;
   const copies: MenuItem[] = [
     { label: "Copy path", description: "Put the worktree folder's whole path on the clipboard.", action: { do: "copy", text: folder }, divides: true },
@@ -2760,11 +2767,11 @@ export function workItemMenu(workItem: WorkItem, apps: readonly InstalledApp[], 
     ...groups.filter((group) => group !== own).map((group) => ({ label: `Move to ${group.name}`, description: `List the work item under the heading ${group.name} of its repository in the sidebar.`, action: { do: "set" as const, id, groupId: group.id }, divides: false })),
     ...(own ? [{ label: `Move out of ${own.name}`, description: "List the work item among its repository's ungrouped work items again.", action: { do: "set" as const, id, groupId: null }, divides: false }] : []),
   ].map((entry, at) => ({ ...entry, divides: at === 0 }));
-  if (workItem.archivedAt !== null) return [{ label: "Restore", description: "Put the work item back among the repository's work items, with the panes it had.", action: { do: "restore", id }, divides: false }, open, ...copies, remove(true)];
+  if (workItem.archivedAt !== null) return [{ label: "Restore", description: "Put the work item back among the repository's work items, with the panes it had.", action: { do: "restore", id }, divides: false }, ...open, ...copies, remove(true)];
   return [
     { label: "Rename", description: renames, action: { do: "rename", id }, divides: false },
     ...(accounts ? [{ label: "Account…", description: "Choose the account the work item's new sessions run under.", action: { do: "account" as const, id }, divides: false }] : []),
-    open,
+    ...open,
     ...copies,
     workItem.pinned
       ? { label: "Unpin", description: "Let the work item stand among the others of its list again.", action: { do: "set", id, pinned: false }, divides: true }
@@ -3349,13 +3356,15 @@ export function notificationOpens(session: Pick<SessionInfo, "id" | "workItemId"
  * the work item by `name`. `base` is the menu's choice, and null where the
  * menu holds none or the request is a plan. `branch` is the branch picked to
  * check out (`branchMenu`), and null where none is picked or the request is
- * a plan: the daemon then makes the worktree with no branch. An empty folder
+ * a plan: the daemon then makes the worktree with no branch. `issue` is the
+ * number of the issue picked in the "Issue" field, and null where none is
+ * picked or the request is a plan. An empty folder
  * is refused here, in the form's own words. The daemon refuses every folder
  * that is not absolute, since it would run git with one in the daemon's own
  * folder.
  */
-export function workItemFields(repo: string, title: string, name: string, base: string | null, branch: string | null): { repo: string; title: string; name: string; base?: string; branch?: string } | { error: string } {
-  const fields = { repo: repo.trim(), title: title.trim(), name, ...(base === null ? {} : { base }), ...(branch === null ? {} : { branch }) };
+export function workItemFields(repo: string, title: string, name: string, base: string | null, branch: string | null, issue: number | null = null): { repo: string; title: string; name: string; base?: string; branch?: string; issue?: number } | { error: string } {
+  const fields = { repo: repo.trim(), title: title.trim(), name, ...(base === null ? {} : { base }), ...(branch === null ? {} : { branch }), ...(issue === null ? {} : { issue }) };
   if (!fields.repo) return { error: "Choose the repository folder." };
   return fields;
 }
@@ -3417,15 +3426,17 @@ function localOf(remoteBranch: string): string {
  * What the place of the branch says of a creation (`planLine`), where the
  * plan names the branches worktrees hold, given the branch picked in the
  * form's "Branch" menu, or "" for none: that the first commit or a rename
- * makes the branch the plan names, that a local branch is checked out, and
+ * makes the branch the plan names, or, where `issue` says an issue is
+ * picked, that the creation makes it with the issue's record; that a local
+ * branch is checked out, and
  * that a remote's branch is checked out as a local branch of its name that
  * tracks it, or as the local branch of that name where one stands, as the
  * daemon does (../shared/protocol, `createWorkItem`).
  */
-function branchParts(plan: { branch: string; localBases: string[] }, picked: string): PlanPart[] {
+function branchParts(plan: { branch: string; localBases: string[] }, picked: string, issue: boolean): PlanPart[] {
   const words = (text: string): PlanPart => ({ text, fact: false });
   const name = (text: string): PlanPart => ({ text, fact: true });
-  if (picked === "") return [words("No branch yet. The first commit or a rename makes "), name(plan.branch), words(".")];
+  if (picked === "") return issue ? [words("Makes "), name(plan.branch), words(" with the issue's record.")] : [words("No branch yet. The first commit or a rename makes "), name(plan.branch), words(".")];
   if (plan.localBases.includes(picked)) return [words("Checks out "), name(picked), words(".")];
   const local = localOf(picked);
   if (plan.localBases.includes(local)) return [words("Checks out "), name(local), words(".")];
@@ -3435,7 +3446,7 @@ function branchParts(plan: { branch: string; localBases: string[] }, picked: str
 /**
  * What the form shows under the name: what the creation does of the branch,
  * as `branchParts` says it for `picked`, the branch the "Branch" menu holds
- * or "" for none, and the folder the work item will get, and the setup its
+ * or "" for none, and for `issue`, whether an issue is picked; the folder the work item will get, and the setup its
  * repository names, before the person creates it: the copy where
  * `.worktreeinclude` stands, and the command `.worktreesetup` holds; and the
  * warning of the room the worktree would take, where the daemon sent its
@@ -3446,12 +3457,12 @@ function branchParts(plan: { branch: string; localBases: string[] }, picked: str
  * place. Nothing where the form holds no answer for the repository field's
  * text.
  */
-export function planLine(plan: FormPlan | null, repo: string, picked: string): { branch: PlanPart[]; worktree: string; setup: string; warning: string; failed: boolean } {
+export function planLine(plan: FormPlan | null, repo: string, picked: string, issue = false): { branch: PlanPart[]; worktree: string; setup: string; warning: string; failed: boolean } {
   const shown = planOf(plan, repo);
   if (shown === null) return { branch: [], worktree: "", setup: "", warning: "", failed: false };
   if ("error" in shown) return { branch: [{ text: shown.error, fact: false }], worktree: "", setup: "", warning: "", failed: true };
   const setup = [shown.includes ? "Copies the ignored files .worktreeinclude names from the main checkout." : null, shown.setupCommand === null ? null : `Then runs: ${shown.setupCommand.trim()}`].filter((sentence) => sentence !== null).join(" ");
-  const branch = shown.held === null ? [{ text: shown.branch, fact: true }] : branchParts(shown, picked);
+  const branch = shown.held === null ? [{ text: shown.branch, fact: true }] : branchParts(shown, picked, issue);
   return { branch, worktree: shown.worktree, setup, warning: shown.disk === null ? "" : planWarning(shown.disk), failed: false };
 }
 
@@ -3495,6 +3506,189 @@ export function branchMenu(plan: FormPlan | null, choice: BranchChoice | null, r
   const remote = shown.remoteBases.map((branch) => option(branch, localOf(branch)));
   const kept = choice !== null && choice.repo === shown.repo && [...local, ...remote].some((offered) => offered.value === choice.branch && !offered.disabled) ? choice.branch : "";
   return { shown: true, local, remote, value: kept };
+}
+
+/** An issue as a read of one gives it (../shared/protocol, `readIssue`): what a list gives, and its state. */
+export type ReadIssue = ListedIssue & { state: "open" | "closed" };
+
+/** What the "Issue" field of the form holds of its list of the repository's open issues, at one opening: not asked yet, asked, the issues the daemon listed, the newest with whether it cut them and the ones assigned to the person, or the sentence of its refusal, with whether a list asked again could answer otherwise, which it cannot where the daemon is of a build that lists no issues. */
+export type IssueList = { state: "unasked" } | { state: "listing" } | { state: "listed"; issues: ListedIssue[]; assigned: ListedIssue[]; cut: boolean } | { state: "refused"; says: string; again: boolean };
+
+/** What the field holds of the read of one issue by its number: asked, the issue read, or the sentence of its refusal. */
+export type IssueRead = { state: "reading" } | { state: "read"; issue: ReadIssue } | { state: "refused"; says: string };
+
+/** A row of the field's list: the issue's number, its title and its address, its labels and its assignees' logins in one text, the name of the work item the window holds that carries the issue, or null, whether the issue is closed, which only a read reaches, and whether it is assigned to the person. */
+export interface IssueRow {
+  number: number;
+  title: string;
+  url: string;
+  facts: string;
+  carriedBy: string | null;
+  closed: boolean;
+  assigned: boolean;
+}
+
+/** What the field says where the daemon is of a build that lists no issues: its refusal says it does not know the request, or the window's wait ended the request unanswered (`answerWaits`). */
+export const ISSUES_OLDER_SAYS = `Owlery's background process is from another build and lists no issues. Choose "Restart Daemon…" from the menu to replace it.`;
+
+/** What the field says where the repository the form names lacks the records place, which the creation from an issue writes the issue's record into. */
+export const ISSUE_NEEDS_RECORDS = `A work item picked from an issue needs the records place, which this repository does not hold yet. "Records and check…" in its menu sets it up.`;
+
+/** The sentence a refusal of a list or a read of issues is shown with, and whether it says the daemon is of a build that lists no issues. */
+export function issueRefusal(refusal: { message: string; unknown?: true }): { says: string; older: boolean } {
+  const older = refusal.unknown === true || refusal.message === NOT_ANSWERED_SAYS;
+  return { says: older ? ISSUES_OLDER_SAYS : refusal.message, older };
+}
+
+/** The repository, as `owner/name`, and the number an issue's address on GitHub names, or null for a text that is no issue's address, such as a pull request's. */
+export function issueAddress(text: string): { repo: string; number: number } | null {
+  const found = /^https?:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)\/issues\/([0-9]+)\/?(?:[?#]\S*)?$/u.exec(text.trim());
+  if (!found) return null;
+  const number = Number(found[2]);
+  return Number.isSafeInteger(number) && number >= 1 ? { repo: found[1] ?? "", number } : null;
+}
+
+/** The issue a text typed in the field names by its number: `7` or `#7`, with no repository, or an issue's address, with the repository it names. Null where the text names none, so its words filter the list. */
+export function typedIssue(text: string): { number: number; repo: string | null } | null {
+  const typed = /^#?([0-9]+)$/u.exec(text.trim());
+  if (!typed) return issueAddress(text);
+  const number = Number(typed[1]);
+  return Number.isSafeInteger(number) && number >= 1 ? { number, repo: null } : null;
+}
+
+/** Whether an issue's address names the repository `repo`, as GitHub names one, whatever the case of its letters. */
+function ofRepository(url: string, repo: string): boolean {
+  return issueAddress(url)?.repo.toLowerCase() === repo.toLowerCase();
+}
+
+/** A row of the list for an issue, with the work item of `carriers` that carries the issue's address. */
+function issueRow(issue: ListedIssue, closed: boolean, carriers: readonly Pick<WorkItem, "title" | "issue">[], assigned = false): IssueRow {
+  const facts = [issue.labels.join(", "), issue.assignees.join(", ")].filter((part) => part !== "").join(" · ");
+  return { number: issue.number, title: issue.title, url: issue.url, facts, carriedBy: carriers.find((carrier) => carrier.issue?.url === issue.url)?.title ?? null, closed, assigned };
+}
+
+/** The listed issues in the order the list shows them, each once: the ones assigned to the person first, in the daemon's order, then the newest that are not among them. */
+function listedIssues(list: IssueList): { issue: ListedIssue; assigned: boolean }[] {
+  if (list.state !== "listed") return [];
+  const mine = new Set(list.assigned.map((issue) => issue.url));
+  return [...list.assigned.map((issue) => ({ issue, assigned: true })), ...list.issues.filter((issue) => !mine.has(issue.url)).map((issue) => ({ issue, assigned: false }))];
+}
+
+/**
+ * The rows of the field's list for the text typed in it, the issues
+ * assigned to the person first and then the newest, each issue once. A typed number or
+ * address names one issue: the listed one of that number, or else the one
+ * the read of that number gave, which may be closed, and none where the
+ * address names another repository than the issue's own. Otherwise every
+ * word typed filters the listed issues by the number, the title, a label or
+ * an assignee's login, whatever the case of its letters. Each row names the
+ * work item of `carriers`, the work items the window holds, that carries the
+ * issue's address, and the issue can still be picked.
+ */
+export function issueRows(list: IssueList, typed: string, reads: ReadonlyMap<number, IssueRead>, carriers: readonly Pick<WorkItem, "title" | "issue">[]): IssueRow[] {
+  const listed = listedIssues(list);
+  const asked = typedIssue(typed);
+  if (asked !== null) {
+    const fits = (url: string): boolean => asked.repo === null || ofRepository(url, asked.repo);
+    const held = listed.find(({ issue }) => issue.number === asked.number && fits(issue.url));
+    if (held) return [issueRow(held.issue, false, carriers, held.assigned)];
+    const read = reads.get(asked.number);
+    return read?.state === "read" && fits(read.issue.url) ? [issueRow(read.issue, read.issue.state === "closed", carriers)] : [];
+  }
+  const words = typed.trim().toLowerCase().split(/\s+/u).filter((word) => word !== "");
+  return listed.filter(({ issue }) => words.every((word) => [`#${String(issue.number)}`, issue.title, ...issue.labels, ...issue.assignees].some((text) => text.toLowerCase().includes(word)))).map(({ issue, assigned }) => issueRow(issue, false, carriers, assigned));
+}
+
+/** The words that stand above a row of the list, where the rows hold an issue assigned to the person: "Assigned to you" above the first row, an assigned one, and "Newest open issues" above the first row that is not assigned. Nothing above any row where none is assigned. */
+export function issueRowHead(rows: readonly IssueRow[], at: number): string {
+  if (!rows.some((row) => row.assigned)) return "";
+  const row = rows[at];
+  if (row === undefined) return "";
+  if (row.assigned) return at === 0 ? "Assigned to you" : "";
+  return at === 0 || rows[at - 1]?.assigned === true ? "Newest open issues" : "";
+}
+
+/** The repository the listed issues' addresses name, where the list holds one. */
+function listedRepository(list: IssueList): string | null {
+  const first = listedIssues(list)[0]?.issue;
+  return first === undefined ? null : (issueAddress(first.url)?.repo ?? null);
+}
+
+/** The number the field asks the daemon to read for the text typed: a typed number or address that no listed issue holds and that the field has not asked for at this opening, and not an address of another repository than the one the listed issues name. Null otherwise. */
+export function issueToRead(list: IssueList, typed: string, reads: ReadonlyMap<number, IssueRead>): number | null {
+  const asked = typedIssue(typed);
+  if (asked === null || reads.has(asked.number)) return null;
+  if (list.state !== "listed") return asked.number;
+  const listedRepo = listedRepository(list);
+  if (asked.repo !== null && listedRepo !== null && listedRepo.toLowerCase() !== asked.repo.toLowerCase()) return null;
+  return listedIssues(list).some(({ issue }) => issue.number === asked.number) ? null : asked.number;
+}
+
+/** The head of the list: the repository the listed issues' addresses name, where the list holds one. */
+export function issueListHead(list: IssueList): string {
+  const repo = listedRepository(list);
+  return repo === null ? "" : `Open issues of ${repo}`;
+}
+
+/** What stands under the list's last row: where the daemon cut the newest open issues and the person typed no number, how many of them the list holds and that a number reaches another. */
+export function issueListFoot(list: IssueList, typed: string): string {
+  return list.state === "listed" && list.cut && typedIssue(typed) === null ? `The ${String(list.issues.length)} newest open issues. Type a number for another.` : "";
+}
+
+/**
+ * What the field says under itself, and whether it offers "List again":
+ * with an issue picked, that a closed one is closed; otherwise why the list
+ * could not be read, with "List again" where the refusal says another list
+ * could answer otherwise; that it lists; for a typed number or address, that
+ * it is read, why the read was refused, as for a pull request's number, or
+ * that the address is of another repository than the issues the daemon
+ * reads; and that no listed issue matches the words typed, or that the
+ * repository has no open issue. Where `recordsLacking` says the
+ * repository lacks the records place, that sentence follows.
+ */
+export function issueSays(list: IssueList, typed: string, reads: ReadonlyMap<number, IssueRead>, rows: readonly IssueRow[], picked: IssueRow | null, recordsLacking: boolean): { text: string; again: boolean } {
+  const said = (first: string, again = false) => ({ text: [first, recordsLacking ? ISSUE_NEEDS_RECORDS : ""].filter((part) => part !== "").join(" "), again });
+  if (picked !== null) return said(picked.closed ? `#${String(picked.number)} is closed.` : "");
+  if (list.state === "refused") return said(list.says, list.again);
+  if (list.state === "listing") return said("Listing the open issues…");
+  const asked = typedIssue(typed);
+  if (asked !== null) {
+    if (rows.length > 0) return said("");
+    const read = reads.get(asked.number);
+    if (read?.state === "reading") return said(`Reading #${String(asked.number)}…`);
+    if (read?.state === "refused") return said(read.says);
+    const of = (read?.state === "read" ? issueAddress(read.issue.url)?.repo : undefined) ?? listedRepository(list);
+    return said(asked.repo !== null && of !== null && of.toLowerCase() !== asked.repo.toLowerCase() ? `${typed.trim()} is an issue of ${asked.repo}, and the issues read here are of ${of}.` : "");
+  }
+  if (list.state !== "listed") return said("");
+  if (typed.trim() === "") return said(listedIssues(list).length === 0 ? "The repository has no open issue. Type the number of a closed one." : "");
+  return said(rows.length > 0 ? "" : `No listed issue matches "${typed.trim()}". Type a number for another.`);
+}
+
+/** What a key in the "Issue" field does (`issueKey`): open the list, move its highlight to a row or to none, pick a row, or close the list. */
+export type IssueKeyAct = { act: "open" } | { act: "move"; to: number | null } | { act: "pick"; at: number } | { act: "close" };
+
+/** What a key in the field does: where the list is closed, ↓ opens it, and every other key is the dialog's, so Return presses "Create" and Escape closes the form. While it is open, ↓ and ↑ move the highlight among `count` rows from `active`, the highlighted row or null for none, Return picks the highlighted row or closes the list where none is, and Escape closes the list. Null for a key the field leaves to the dialog. */
+export function issueKey(key: string, open: boolean, count: number, active: number | null): IssueKeyAct | null {
+  if (!open) return key === "ArrowDown" ? { act: "open" } : null;
+  if (key === "ArrowDown") return { act: "move", to: count === 0 ? null : active === null ? 0 : Math.min(active + 1, count - 1) };
+  if (key === "ArrowUp") return { act: "move", to: count === 0 ? null : active === null ? count - 1 : Math.max(active - 1, 0) };
+  if (key === "Enter") return active !== null && active < count ? { act: "pick", at: active } : { act: "close" };
+  if (key === "Escape") return { act: "close" };
+  return null;
+}
+
+/** The row highlighted once the text typed changed: the first, where something is typed and a row matches, so Return picks it, and none for an empty field, where ↓ highlights the first. */
+export function issueActive(typed: string, count: number): number | null {
+  return typed.trim() !== "" && count > 0 ? 0 : null;
+}
+
+/** What a work item's line, its menu and its view show of the issue it was picked from: its number as `#50`, its address, and what a pointer over it is told. Null for a work item with none, and for one of a daemon of an earlier build, which sends no issue. */
+export function issueMark(workItem: Pick<WorkItem, "issue">): { text: string; url: string; says: string } | null {
+  const issue: WorkItemIssue | null | undefined = workItem.issue;
+  if (!issue) return null;
+  const text = `#${String(issue.number)}`;
+  return { text, url: issue.url, says: `Open issue ${text} on GitHub` };
 }
 
 /** What the form says where Create is pressed before it shows the plan of the repository field's text. */
