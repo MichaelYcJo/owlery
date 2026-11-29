@@ -411,7 +411,7 @@ async function start(context: CommandContext, args: readonly string[]): Promise<
   const automation = AUTOMATION_ANSWERS.find((answer) => answer === given) ?? null;
   if (given !== undefined && automation === null) throw new Refusal("`start` takes `--automation` with `yes` or `no`: whether the run goes on without stopping for a question.");
   const named = context.env.OWLERY_ROUTE ?? "";
-  const route = named === "" ? null : routeAnswerOf(named);
+  const route = routeAnswerOf(named);
   if (named !== "" && route === null) throw new Refusal(`OWLERY_ROUTE holds ${named}, which names no route of a work item, so \`start\` writes no routing. A pane Owlery opens for a work item names the route the person chose there.`);
   if (route === "direct") throw new Refusal(DIRECT_ROUTE_SAYS);
   if (route?.route === "left" && automation === "no") throw new Refusal("The person left this work item's route to the orchestrator, whose run goes on without stopping for a question, so `start` takes no `--automation no`.");

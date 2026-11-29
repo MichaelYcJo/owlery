@@ -616,6 +616,21 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(status(on.repo)).toEqual([]);
   });
 
+  it("follows the inspection alone that `OWLERY_ROUTE` names: `owed` prints the gate first, after round 0, and the inspection's prompt names no round record, and the head is then cleared after round 0", async () => {
+    const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: '{"route":"inspection","destination":"pull-request","answered":"2026-11-29"}' } });
+    await on.said(["start"]);
+    expect(read(join(on.repo, DIRECTORY, "routing.md"))).toContain("| Review | straight to the PR |\n| Destination | open the pull request |\n| Inspection | the inspector |\n| Merge | the person |\n");
+    const gate = await on.said(["owed"]);
+    expect(gate).toEqual({ step: "gate", round: 0, head: head(on.repo) });
+    expect(await on.said(["gate"])).toEqual({ recorded: "gate", round: 0, commit: gate.head });
+    const inspection = await on.said(["owed"]);
+    expect(inspection).toMatchObject({ step: "inspection", round: 0, run: 1, commit: gate.head });
+    expect(read(inspection.prompt)).toContain("\n- The round records: none, since the work item's route takes no review round\n");
+    await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    expect(await on.said(["owed"])).toEqual({ step: "cleared", round: 0, commit: gate.head });
+    expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
+  });
+
   it("refuses a start under the direct route, under a value of `OWLERY_ROUTE` that does not read, naming it, and under `--automation no` where the person left the route to the orchestrator, each with nothing written, and writes today's routing where the environment names no route", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     const direct = '{"route":"direct","destination":null,"answered":"2026-11-29"}';
