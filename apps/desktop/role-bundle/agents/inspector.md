@@ -43,16 +43,19 @@ passed on. Your prompt gives you the run's number, the heading and the target li
 the records to read, the paths the branch changed, and their diff. Where
 your prompt names the inspection this run follows, they are what changed since
 that inspection's commit, and otherwise what changed since the branch left its
-base. The work item names no issue, so no issue's text is among what you
-read: the routing, and the frame where one stands, say what was asked.
+base. Where your prompt names `issue.md`, the issue the work item was
+picked from, as `gh` gave it when the work item was made, it says what was
+asked, with the routing and the frame where one stands. Where your prompt
+says the work item names no issue, no issue's text is among what you read:
+the routing, and the frame where one stands, say what was asked.
 
 ## Order of work
 
 1. **Read, yourself.** Read the diff your prompt carries, and the files for
    what it cut. Read `routing.md`, every `trail/rounds/round-N.md` and
-   `trail/gate.md`, and where your prompt names them `decisions.md`,
-   `frame/design.md`, `frame/plan.md`, every `trail/phases/phase-N.md` and
-   `changelog.md`.
+   `trail/gate.md`, and where your prompt names them `issue.md`,
+   `decisions.md`, `frame/design.md`, `frame/plan.md`, every
+   `trail/phases/phase-N.md` and `changelog.md`.
 2. **A claim against the tree.** You check each claim by reading, and each
    is one row of your section's first table.
    - Each finding a round's record closes `fixed <commit>`: read the place

@@ -11,13 +11,15 @@ import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
+import { routingText } from "../src/daemon/chain";
 import { RECORD_FILE } from "../src/daemon/decision-record";
-import { SUBJECT, workflowText } from "../src/daemon/records-place";
+import { MARKER, SUBJECT, workflowText } from "../src/daemon/records-place";
 import { readSetup } from "../src/daemon/worktree-setup";
 import { createWorktree, readLoss } from "../src/daemon/worktrees";
 import { generateName } from "../src/shared/names";
 import { type ServerMessage, type WorkItemLoss } from "../src/shared/protocol";
 import { branchOf, commitFile, git, runs, temporaryClone, temporaryRepository, unansweringOrigin, writeStore } from "./repositories";
+import { standIn } from "./stand-ins";
 import { commitInspection, roundRecord, standing } from "./chain-run";
 import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, SETUP_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, READ_OF_THE_BRANCHES, standingIn, clone, runFolderWithWorkItem, daemonWithoutBranch, branchedByRename, daemonWithWorkItem, onDisk, NONE_RUNNING, PROOFER, startedWith, withDirectory, paneWorkWorld, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
@@ -105,8 +107,8 @@ describe("work items", () => {
       // The look keeps no account a pane was launched under, as it keeps none set on a work item, nor the name and the colour of a pane's tab.
       expect(Object.keys(lists.sessions[0]!).sort()).toEqual(lists === ready.lastLook ? SESSION_FIELDS.filter((key) => key !== "accountId" && key !== "signsIn" && key !== "name" && key !== "colour") : SESSION_FIELDS);
       const workItem = lists.workItems[0]!;
-      // The look keeps nothing of what the records say of the chain, nor the account set on the work item, nor what a heavy command or a word of the person's waits for, nor whether Owlery made its branch, nor the stage a pane's session runs, and keeps the inspection reading the lists carried.
-      expect(Object.keys(workItem).sort()).toEqual(lists === ready.lastLook ? WORK_ITEM_FIELDS.filter((key) => key !== "recorded" && key !== "accountId" && key !== "machineWait" && key !== "wordOwed" && key !== "ownsBranch" && key !== "paneStage") : WORK_ITEM_FIELDS);
+      // The look keeps nothing of what the records say of the chain or of the issue the work item was picked from, nor the account set on the work item, nor what a heavy command or a word of the person's waits for, nor whether Owlery made its branch, nor the stage a pane's session runs, and keeps the inspection reading the lists carried.
+      expect(Object.keys(workItem).sort()).toEqual(lists === ready.lastLook ? WORK_ITEM_FIELDS.filter((key) => key !== "recorded" && key !== "issue" && key !== "accountId" && key !== "machineWait" && key !== "wordOwed" && key !== "ownsBranch" && key !== "paneStage") : WORK_ITEM_FIELDS);
       if (lists !== ready.lastLook) {
         expect(Object.keys(workItem.recorded!).sort()).toEqual(["framed", "gate", "rounds", "verdict"]);
         expect(Object.keys(workItem.recorded!.verdict!).sort()).toEqual(["commit", "is", "says"]);
@@ -535,6 +537,177 @@ describe("work items", () => {
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 2, workItemId: workItem.id });
     expect(await c.message("error")).toEqual({ type: "error", requestId: 2, message: `the folder of work item ${workItem.id} is gone: ${workItem.worktree}` });
     expect((await (await client(url)).message("ready")).sessions.map((s) => s.id)).toEqual([session.id]);
+  });
+});
+
+describe("a work item made from an issue", () => {
+  const NOW = Date.UTC(2026, 10, 29, 10, 0, 0);
+  const URL = "https://github.com/owner/project/issues/7";
+  const LISTED = [{ number: 7, title: "Start from an issue", url: URL, labels: [{ name: "enhancement" }], assignees: [{ login: "owner" }], updatedAt: "2026-11-28T00:00:00Z" }];
+  const VIEWED = {
+    ...LISTED[0],
+    state: "OPEN",
+    author: { login: "owner" },
+    createdAt: "2026-11-20T09:00:00Z",
+    body: "Steps:\r\n```\r\nrun it\r\n```\r\n",
+    comments: [{ author: { login: "reviewer" }, authorAssociation: "MEMBER", createdAt: "2026-11-22T07:19:51Z", body: "Carried.", isMinimized: false }],
+  };
+
+  /**
+   * A stand-in for the person's `gh` in a folder under `base`, which notes
+   * each call's arguments and answers `issue list` and `issue view` from the
+   * files `answer` writes, `[]` and nothing where none stands, and exits 97
+   * for every other call.
+   */
+  function issueGh(base: string): { gh: [string]; calls: () => string[]; answer: (call: "list" | "view", answer: { out?: string; err?: string; exit?: number }) => void } {
+    const folder = join(base, "gh-issues");
+    mkdirSync(folder);
+    standIn(
+      join(folder, "gh"),
+      [
+        `d='${folder}'`,
+        'printf \'%s\\n\' "$*" >> "$d/calls"',
+        'case "$1 $2" in "issue list"|"issue view") ;; *) exit 97 ;; esac',
+        'if [ -e "$d/$2.err" ]; then cat "$d/$2.err" >&2; fi',
+        'if [ -e "$d/$2.out" ]; then cat "$d/$2.out"; elif [ "$2" = list ]; then echo "[]"; fi',
+        'exit "$(cat "$d/$2.exit" 2>/dev/null || echo 0)"',
+      ].join("\n"),
+    );
+    return {
+      gh: [join(folder, "gh")],
+      calls: () => (existsSync(join(folder, "calls")) ? readFileSync(join(folder, "calls"), "utf8").split("\n").filter((line) => line !== "") : []),
+      answer: (call, answer) => {
+        for (const end of ["out", "err", "exit"] as const) {
+          const value = answer[end];
+          if (value === undefined) rmSync(join(folder, `${call}.${end}`), { force: true });
+          else writeFileSync(join(folder, `${call}.${end}`), String(value));
+        }
+      },
+    };
+  }
+
+  /** A temporary repository whose `main` holds the records place where `place` is true, a stand-in for `gh` that answers issue 7, and a daemon that runs that `gh`, with a client that was told what it holds. */
+  async function picking(place = true) {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    mkdirSync(join(made.repo, "agentory"));
+    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+    if (place) {
+      git(made.repo, "add", "agentory");
+      git(made.repo, "commit", "--quiet", "-m", "chore: the records place");
+    }
+    const gh = issueGh(made.base);
+    gh.answer("list", { out: JSON.stringify(LISTED) });
+    gh.answer("view", { out: JSON.stringify(VIEWED) });
+    const { daemon: d, url } = await daemon({ worktreesRoot: made.root, gh: gh.gh, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, now: () => NOW, commitPollMs: 60_000 });
+    const c = await client(url);
+    await c.message("ready");
+    return { ...made, gh, d, url, c };
+  }
+
+  const create = (repo: string, requestId: number, more: Record<string, unknown> = {}) => ({ type: "createWorkItem", requestId, repo, title: "Start from an issue", kind: "shell", cols: 80, rows: 24, issue: 7, ...more });
+
+  it("lists the open issues and reads one, and makes a work item from one: it reads the issue again, makes the branch at once, commits routing.md and issue.md in one new directory with the routing trailer, and lists the work item with its issue; gh is called for issue list and issue view alone", async () => {
+    const { repo, root, gh, c, url } = await picking();
+    c.send({ type: "listIssues", requestId: 1, repo });
+    expect(await c.message("issues", (m) => m.requestId === 1)).toEqual({ type: "issues", requestId: 1, issues: [{ number: 7, title: "Start from an issue", url: URL, labels: ["enhancement"], assignees: ["owner"], updatedAt: "2026-11-28T00:00:00Z" }], cut: false });
+    c.send({ type: "readIssue", requestId: 2, repo, number: 7 });
+    expect((await c.message("issue", (m) => m.requestId === 2)).issue).toMatchObject({ number: 7, state: "open" });
+    c.send(create(repo, 3));
+    const created = await c.message("workItemCreated", (m) => m.requestId === 3);
+    const worktree = join(root, "project", "start-from-an-issue");
+    const branch = "owlery/start-from-an-issue";
+    const name = `${String(Math.floor(NOW / 1000))}-start-from-an-issue`;
+    expect(created.workItem).toMatchObject({ branch, ownsBranch: true, worktree, issue: { number: 7, title: "Start from an issue", url: URL } });
+    expect(git(worktree, "branch", "--show-current").trim()).toBe(branch);
+    // One commit on the base, holding the two files of the new directory and nothing else.
+    expect(git(repo, "rev-list", "--count", `main..${branch}`).trim()).toBe("1");
+    expect(git(repo, "show", "--name-only", "--format=", branch).trim().split("\n")).toEqual([`agentory/threads/${name}/issue.md`, `agentory/threads/${name}/routing.md`]);
+    expect(git(repo, "log", "-1", "--format=%B", branch)).toContain(`\n\nIADD-Routing: ${name}\n`);
+    const record = git(repo, "show", `${branch}:agentory/threads/${name}/issue.md`);
+    expect(record).toContain("\nissue: 7\n");
+    expect(record).toContain("\n````markdown\nSteps:\n```\nrun it\n```\n````\n");
+    expect(git(repo, "show", `${branch}:agentory/threads/${name}/routing.md`)).toContain(`| Branch | ${branch} |`);
+    expect(git(worktree, "status", "--porcelain").trim()).toBe("");
+    // A client that comes later reads the issue from the record.
+    const later = await client(url);
+    expect((await later.message("ready")).workItems.map((item) => item.issue)).toEqual([{ number: 7, title: "Start from an issue", url: URL }]);
+    expect(gh.calls()).toEqual(["issue list --state open --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt,body,author,createdAt,comments"]);
+  });
+
+  it("refuses an issue that is no whole number from 1, and a number gh answers with a pull request, before anything is made", async () => {
+    const { repo, root, gh, c } = await picking();
+    for (const [requestId, issue] of [[1, 0], [2, 1.5], [3, "7"]] as const) {
+      c.send(create(repo, requestId, { issue }));
+      expect((await c.message("error", (m) => m.requestId === requestId)).message).toBe(`a work item starts from an issue by its number, and ${JSON.stringify(issue)} is none`);
+    }
+    gh.answer("view", { out: JSON.stringify({ ...VIEWED, number: 7, url: "https://github.com/owner/project/pull/7", state: "MERGED" }) });
+    c.send(create(repo, 4));
+    expect((await c.message("error", (m) => m.requestId === 4)).message).toBe("#7 is a pull request's number, and a work item starts from an issue");
+    c.send({ type: "readIssue", requestId: 5, repo, number: 7 });
+    expect((await c.message("error", (m) => m.requestId === 5)).message).toBe("#7 is a pull request's number, and a work item starts from an issue");
+    expect(existsSync(root)).toBe(false);
+    expect(git(repo, "branch", "--list", "owlery/*").trim()).toBe("");
+  });
+
+  it("says that no gh stands on the login shell's PATH, naming what Owlery cannot do and where GitHub's CLI is", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const empty = join(made.base, "no-gh");
+    mkdirSync(empty);
+    const { url } = await daemon({ worktreesRoot: made.root, gateEnv: { PATH: empty } });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "listIssues", requestId: 1, repo: made.repo });
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe("no gh stands on the PATH of the login shell, so Owlery cannot list the issues; GitHub's CLI is at https://cli.github.com");
+  });
+
+  it("refuses a creation from an issue where the base holds no records place, saying so, and leaves no worktree, no branch and no work item", async () => {
+    const { repo, root, c, url } = await picking(false);
+    c.send(create(repo, 1));
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe("the base main holds no records place, and a work item made from an issue keeps the issue's record there: the records place has to stand on main first");
+    expect(existsSync(join(root, "project", "start-from-an-issue"))).toBe(false);
+    expect(git(repo, "branch", "--list", "owlery/*").trim()).toBe("");
+    expect(git(repo, "worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree "))).toHaveLength(1);
+    expect((await (await client(url)).message("ready")).workItems).toEqual([]);
+  });
+
+  it("undoes a creation from an issue whose commit a hook refuses: it says the hook's words, and the worktree's folder, the branch and the work item are gone", async () => {
+    const { repo, root, c, url } = await picking();
+    standIn(join(repo, ".git", "hooks", "pre-commit"), 'echo "lint refused the commit" >&2\nexit 1');
+    c.send(create(repo, 1));
+    const refused = (await c.message("error", (m) => m.requestId === 1)).message;
+    expect(refused).toMatch(/^the commit of the issue's record failed: /u);
+    expect(refused).toContain("lint refused the commit");
+    expect(existsSync(join(root, "project", "start-from-an-issue"))).toBe(false);
+    expect(git(repo, "branch", "--list", "owlery/*").trim()).toBe("");
+    expect((await (await client(url)).message("ready")).workItems).toEqual([]);
+  });
+
+  it("writes issue.md alone into the directory that names a branch the person picked, and refuses one whose directory holds an issue.md already, leaving that branch as it was", async () => {
+    const { repo, root, c } = await picking();
+    const declare = (branch: string, issue: boolean): void => {
+      git(repo, "switch", "--quiet", "-c", branch, "main");
+      const directory = join(repo, "agentory", "threads", `1-${branch}`);
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(join(directory, "routing.md"), routingText(`1-${branch}`, branch, "2026-11-29"));
+      if (issue) writeFileSync(join(directory, "issue.md"), "# Issue #3: earlier\n");
+      git(repo, "add", "agentory");
+      git(repo, "commit", "--quiet", "-m", `chore: declare ${branch}`);
+      git(repo, "switch", "--quiet", "main");
+    };
+    declare("picked", false);
+    declare("carried", true);
+    c.send(create(repo, 1, { branch: "picked" }));
+    const created = await c.message("workItemCreated", (m) => m.requestId === 1);
+    expect(created.workItem).toMatchObject({ branch: "picked", ownsBranch: false, issue: { number: 7 } });
+    expect(git(repo, "show", "--name-only", "--format=", "picked").trim()).toBe("agentory/threads/1-picked/issue.md");
+    expect(git(repo, "log", "-1", "--format=%B", "picked")).toContain("\n\nIADD-Routing: 1-picked\n");
+    const tip = git(repo, "rev-parse", "carried").trim();
+    c.send(create(repo, 2, { branch: "carried", title: "Carried" }));
+    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe("agentory/threads/1-carried/issue.md stands already, so the work item carries an issue, and it takes no second one");
+    expect(existsSync(join(root, "project", "carried"))).toBe(false);
+    expect(git(repo, "rev-parse", "carried").trim()).toBe(tip);
   });
 });
 

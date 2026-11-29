@@ -303,7 +303,8 @@ describe("the role bundle", () => {
     for (const named of [
       "You write no file of the worktree: your answer is your run's section of `inspection.md`",
       "the commit you audit is the one your prompt's target line names: the commit the broad gate passed on",
-      "The work item names no issue",
+      "Where your prompt names `issue.md`, the issue the work item was picked from, as `gh` gave it when the work item was made, it says what was asked",
+      "Where your prompt says the work item names no issue, no issue's text is among what you read",
       "You check each claim by reading",
       "Each finding a round's record closes `fixed <commit>`",
       "Each decision of `decisions.md` that stands `decided` or `applied`",

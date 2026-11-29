@@ -6,9 +6,10 @@
 // read into three states.
 // This module reads no stored state and writes none: `Daemon#runPullRequest`
 // and `Daemon#readPullRequest` store what it gives, and the daemon arranges
-// when the watch reads. Owlery reads and stores no token, and calls `gh` for
-// nothing else: it writes no review and merges nothing (docs/architecture.md,
-// "Code runs the order, the orchestrator judges").
+// when the watch reads. Owlery reads and stores no token, and calls `gh pr`
+// for nothing else: it writes no review and merges nothing (docs/architecture.md,
+// "Code runs the order, the orchestrator judges"). The calls of `gh` that
+// list and read a repository's issues are `issues.ts`'s.
 //
 // Every process starts with no shell and no terminal, as the leader of a
 // process group of its own, and is ended with that group where it passes its
@@ -93,7 +94,7 @@ export interface GitHubCli {
 }
 
 /** How a process ended: its code, the signal that ended it, why it did not start, what it printed on each stream, and whether its time limit ended it. */
-interface Ended {
+export interface Ended {
   code: number | null;
   signal: string | null;
   error: string | null;
@@ -102,8 +103,8 @@ interface Ended {
   stopped: boolean;
 }
 
-/** Runs one command with its arguments, with no shell and no terminal, and ends its process group where it passes `limitMs`. It never rejects. */
-function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number }): Promise<Ended> {
+/** Runs one command with its arguments, with no shell and no terminal, and ends its process group where it passes `limitMs`. It never rejects. The calls of `gh issue` run through it too (`issues.ts`). */
+export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number }): Promise<Ended> {
   return new Promise((resolve) => {
     const child = spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     const printed = { out: "", err: "" };
@@ -163,7 +164,7 @@ function firstLine(text: string): string | null {
 }
 
 /** Why a process did not end well, as the second half of a sentence that names it as `name`, or null where it exited with 0. */
-function whyFailed(name: string, ended: Ended, limitMs: number): string | null {
+export function whyFailed(name: string, ended: Ended, limitMs: number): string | null {
   if (ended.stopped) return `${name} did not end within ${String(limitMs / 1000)} seconds and was stopped`;
   if (ended.error !== null) return `${name} did not start: ${ended.error}`;
   if (ended.signal !== null) return `the signal ${ended.signal} ended ${name}`;

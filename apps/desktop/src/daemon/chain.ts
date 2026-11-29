@@ -36,6 +36,7 @@ import { CHAIN_STAGE_KINDS, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
 import { RECORD_FILE, readDecisionRecord } from "./decision-record";
 import { shellQuote } from "./hooks";
+import { ISSUE_FILE } from "./issue-record";
 import { ASK_BLOCK, CONVERGENCE_BLOCK, ROUND_BASE, RULING_BLOCK, type Block, type Kind, field, gfmLines, read, stripped } from "./record-blocks";
 import { repositoryFileText } from "./repository-file";
 import { REFUSAL_RULES, type RefusalRule } from "./role-grants";
@@ -580,6 +581,20 @@ export function routingText(workItem: string, branch: string, date: string, auto
   return [
     `# Routing: ${workItem}`,
     "",
+    ...routingRows(branch, automation),
+    "",
+    `Answered ${date} by Owlery, at the first start of the work item's chain.`,
+    "",
+    "## Why this way",
+    "",
+    `The branch was built in the person's own session, and its chain was started for an inspection of it.${automation === null ? "" : " The session that started the chain gave the answer on \`Automation\`."}`,
+    "",
+  ].join("\n");
+}
+
+/** The table of a routing the daemon writes: the planner and the implementer are `the session`, and the work goes through the review chain to a pull request, with the `Automation` row where an answer is given. */
+function routingRows(branch: string, automation: "yes" | "no" | null): string[] {
+  return [
     "| Axis | Answer |",
     "|---|---|",
     "| Review | through the review chain |",
@@ -588,12 +603,27 @@ export function routingText(workItem: string, branch: string, date: string, auto
     "| Implementation | the session |",
     ...(automation === null ? [] : [`| Automation | ${automation} |`]),
     `| Branch | ${branch} |`,
+  ];
+}
+
+/**
+ * The `routing.md` of a directory the daemon makes at the creation of a work
+ * item picked from an issue, which commits it with the issue's record
+ * (`stage-records.ts#recordIssue`): the rows `routingText` writes with no
+ * `Automation` row, and a line that says Owlery answered it at the work
+ * item's creation from the issue.
+ */
+export function issueRoutingText(workItem: string, branch: string, date: string, issue: number): string {
+  return [
+    `# Routing: ${workItem}`,
     "",
-    `Answered ${date} by Owlery, at the first start of the work item's chain.`,
+    ...routingRows(branch, null),
+    "",
+    `Answered ${date} by Owlery, at the work item's creation from issue #${String(issue)}.`,
     "",
     "## Why this way",
     "",
-    `The branch was built in the person's own session, and its chain was started for an inspection of it.${automation === null ? "" : " The session that started the chain gave the answer on \`Automation\`."}`,
+    `The work item was made from issue #${String(issue)}, which \`issue.md\` beside this file holds as it stood then. The person's own session plans and builds the work, and the work goes through the review chain to a pull request.`,
     "",
   ].join("\n");
 }
@@ -701,7 +731,9 @@ export const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
  * line its verdict carries, the paths of the routing, of every round record
  * and of the gate's record, the paths of the record of decisions, of the
  * frame, of the phase records and of the changelog fragment where each
- * stands, that the work item names no issue, the paths the branch changed,
+ * stands, the path of the issue's record where one stands
+ * (`issue-record.ts#ISSUE_FILE`), and that the work item names no issue
+ * where none does, the paths the branch changed,
  * and their diff, cut at `PROMPT_DIFF_CHARS` characters with a line that
  * says so. Every path but the worktree's is from the top of the worktree
  * the prompt names (`openingLine`). The form of the answer is named by the
@@ -715,7 +747,7 @@ export const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
  * left its base. The target line is the caller's either way, so the verdict
  * still names the gate's commit against the base.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; earlier: { run: number; commit: string } | null; paths: readonly string[]; diff: string }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; paths: readonly string[]; diff: string }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const since = given.earlier === null ? "since it left its base" : `since the commit run ${String(given.earlier.run)} cleared`;
   const shown = [
@@ -731,7 +763,7 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     ...(given.frame ? [`- The frame: \`${given.directory}/frame/\``] : []),
     ...(given.phases ? [`- The phase records: \`${given.directory}/trail/phases/\``] : []),
     ...(given.changelog ? [`- The changelog fragment: \`${given.directory}/changelog.md\``] : []),
-    "- The issue: the work item names none, so no issue's text is among what you read",
+    given.issue ? `- The issue the work item was picked from, as \`gh\` gave it at the work item's creation: \`${given.directory}/${ISSUE_FILE}\`` : "- The issue: the work item names none, so no issue's text is among what you read",
     ...(given.earlier === null ? [] : [`- The inspection this run follows: run ${String(given.earlier.run)} of \`${given.directory}/${INSPECTION_FILE}\` cleared \`${given.earlier.commit}\`, and a commit after it lapsed that inspection`]),
     "",
     `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above and one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${given.directory}/${INSPECTION_FILE}\` and commits it. Write no file of that worktree: read its files.`,
