@@ -60,3 +60,32 @@ The base moved after the block above: `origin/release/v0.3.0` resolves to `c6041
 target: 565438fe against c60416ab
 Verdict: withheld reason: trail/gate.md's run at 305030f6, which the orchestrator says still covers this head, ran before merge 565438fe brought #452's code into apps/desktop/src/daemon/main.ts, a file this work also changes, and the built-app helper apps/desktop/test/built-app.ts that role-bundle.test.ts and work-item-form.test.ts read; CLAUDE.md:20 at HEAD has the broad gate run at the head the inspection reads and again where code changed after it, so a broad gate is owed at 565438fe
 ```
+
+## The audit of `fcf3e04e` against `c60416ab`
+
+This audit reads only what followed the withheld block: `d35c2bd9` (the withheld block, two rows of `frame/plan.md` *Judgments of the run* and `pr.md`'s split line) and `fcf3e04e` (the gate's record). The base still resolves to `c60416ab`. No code changed after `565438fe`, so the claims of the blocks above that the code holds stand as re-run there.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate passed at a commit that only the work item's records follow | `trail/gate.md`, its last block `run: d35c2bd9 against c60416ab` | `git -C <root> log --ignore-submodules=none --no-merges --name-only d35c2bd9..HEAD ^c60416ab`; `git merge-base --is-ancestor d35c2bd9 HEAD` | holds (executed): `d35c2bd9` is an ancestor of HEAD, and the one commit after it, `fcf3e04e`, touches only `trail/gate.md`. `d35c2bd9` holds `565438fe`'s code with records alone after it, so the run covers the code the withheld block named. The run's output, the scratchpad's `gate-220c.log` and `gate-220c/suite.txt`, reads `BROAD GATE PASSED … @ d35c2bd9 against origin/release/v0.3.0 @ c60416ab` and `Tests  2931 passed \| 7 skipped (2938)` (read) |
+| `d35c2bd9` changes records alone, and keeps the earlier blocks of this file as they were | `d35c2bd9` | `git log --no-merges --name-only 565438fe..HEAD`; `diff` of `inspection.md` at `d35c2bd9` with the working tree | holds (executed): `d35c2bd9` touches `frame/plan.md`, `inspection.md` and `pr.md` of the work item, and its `inspection.md` is the file the withheld audit wrote, unchanged |
+| *Judgments of the run* row 7: Done when 5's finding is filed as MichaelYcJo/AgenticSeal#1685 | `frame/plan.md` *Judgments of the run* row 7 | `gh issue view 1685 --repo MichaelYcJo/AgenticSeal` (first audit) | holds (executed): #1685 is open and holds the plugin's branch sentence that `frame/design.md` *Done when 5: the AgenticSeal plugin, read* names |
+| *Judgments of the run* row 8: Q2's meeting is filed by its default, as #455 and MichaelYcJo/AgenticSeal#1691 | `frame/plan.md` *Judgments of the run* row 8 | `gh issue view 455 --repo MichaelYcJo/owlery`; `gh issue view 1691 --repo MichaelYcJo/AgenticSeal` | holds (executed): both are open, both state `frame/questions.md` Q2's meeting with its three options, and #1691 links #455, as Q2's default "files the meeting as an issue in both repositories" asks. The row's grounds cite "the inspection at `565438fe` found neither issue filed": the withheld block above does not state that. The inspector's hand-back of that run did, from a search of both trackers, so the fact holds and its coordinate is the hand-back, not this file |
+| `pr.md`'s lines are quotes of the records, each with its coordinate | `pr.md:6` and `:7` | `agentic pr-body agentory/threads/1795920314-an-owl-chain-pane-asks-the-route --body <scratchpad>/220-body.md --check` | holds (executed): exit 0, "matches", and no line is named as not read. Line 6 quotes `frame/design.md` *Scope* item 8 alone, and line 7 quotes row 7 word for word |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as in the blocks above | the tree at `fcf3e04e` | none |
+| the build | as in the blocks above, with the gate now run on the merged tree | `trail/gate.md` `run: d35c2bd9 against c60416ab` | none |
+| the last round | `trail/rounds/round-6.md`, as above. `d35c2bd9` adds two rows to `frame/plan.md` after it, which name filings and change no fact a round read, and this audit reads them | the tree; rows 3 to 5 above | none |
+| the changelog | as above | the tree | none |
+| the orchestrator's part of the pull request body | `Closes #220.`, the quotes of *Scope* items 1, 3, 4 and 8, and the quote of *Judgments of the run* row 7 | each quote stands at its coordinate; #1685 is open; *Done when* 1 to 5 hold as the first block reads them | none |
+
+```iadd
+target: fcf3e04e against c60416ab
+Verdict: cleared
+```
