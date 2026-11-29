@@ -5666,7 +5666,7 @@ describe("the Issue field of the New work item form", () => {
     expect(issueSays(LISTED, "", NO_READS, [], issueRows(LISTED, "", NO_READS, []).slice(0, 1), false).text).toBe("");
     // Each closed issue of several picked is said, before what the words typed after them say.
     const [open] = issueRows(LISTED, "", NO_READS, []);
-    expect(issueSays(LISTED, "nothing", NO_READS, [], [...closed, ...(open === undefined ? [] : [open])], false, new Map<string, IssueSearch>([["nothing", { state: "found", issues: [], cut: false }]])).text).toBe('#9 is closed. No open issue matches "nothing". Type a number for another.');
+    expect(issueSays(LISTED, "nothing", NO_READS, [], [...(open === undefined ? [] : [open]), ...closed], false, new Map<string, IssueSearch>([["nothing", { state: "found", issues: [], cut: false }]])).text).toBe('#9 is closed. No open issue matches "nothing". Type a number for another.');
   });
 
   it("says why the read of a number was refused, as for a pull request's number, and offers nothing for it", () => {
