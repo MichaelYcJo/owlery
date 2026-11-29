@@ -6,10 +6,11 @@
 |---|---|
 | Phase 1's `OWLERY_BACKGROUND=1 pnpm run test:app`, which `frame/plan.md` names once at the phase's end: the built-app files other than `test/role-bundle.test.ts` load the daemon this phase changed, and none of them ran | the orchestrator, by that run |
 | The broad gate over phase 1's tree: the whole suite of `apps/desktop` and the files of the unit suite that read a changed path and are not named in `trail/phases/phase-1.md` *Runs* | the orchestrator, by `node scripts/gate.mjs` |
-| That a creation from an issue commits the record before `worktree-setup.ts#beginSetup` copies a path, which `daemon.ts`'s `createWorkItem` case orders and no case watches with a `.worktreeinclude` | the proofer, by reading that case of `daemon.ts` |
+| closed That a creation from an issue commits the record before `worktree-setup.ts#beginSetup` copies a path, which `daemon.ts`'s `createWorkItem` case orders and no case watches with a `.worktreeinclude` | read by review round 1, `trail/rounds/round-1.md` *Confirmations*, the paragraph on the undo: the record is committed in `recordPicked` before `beginSetup` runs |
 | Phase 2's `OWLERY_BACKGROUND=1 pnpm run test:app`, which `frame/plan.md` names once at the phase's end: every built-app file loads the renderer phase 2 changed, and `test/daemon-restart.test.ts`, `test/korean-input.test.ts`, `test/notification-click.test.ts` and `test/theme-controls.test.ts` start `test/fixtures/receiver.sh`, which it changed; of them only `test/work-item-form.test.ts`, `test/work-item-menu.test.ts` and `test/screenshots.test.ts` ran | the orchestrator, by that run |
 | The broad gate over phase 2's tree | the orchestrator, by `node scripts/gate.mjs` |
 | The "Issue" field and its list in the themes Register and Desk: the screenshot run drew Night watch alone, and the list's ground, edge and selected row are the theme's tokens | the proofer, by `OWLERY_SCREENSHOT_THEMES=all pnpm run screenshots` or by reading `themes.css` for each token the list uses |
+| The fix pass of round 1 ran `test/role-bundle.test.ts` and `test/daemon-work-items.test.ts`, each alone. The typecheck, `OWLERY_BACKGROUND=1 pnpm run test:app` and the whole suite of `apps/desktop` did not run over its tree, which changes `daemon.ts`, the bundle's `agents/inspector.md` and `agents/proofer.md`, and those two test files | the orchestrator, by `node scripts/gate.mjs` and `test:app` |
 
 ## Not done
 
