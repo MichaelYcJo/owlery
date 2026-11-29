@@ -116,7 +116,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     const entry = own().find(({ workItem }) => workItem.id === selected);
     previewContent.hidden = !entry;
     if (!entry) return;
-    showState(previewState, entry.line.state, lineSince(entry.workItem, entry.session));
+    showState(previewState, entry.line.state, lineSince(entry.workItem, entry.session, entry.waits ?? null));
     previewTitle.textContent = entry.line.title;
     const branch = branchPlace(entry.line.branch);
     previewBranch.textContent = branch.text;
@@ -162,7 +162,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     return [number];
   }
 
-  function lineElement({ workItem, line, session }: Entry): HTMLElement {
+  function lineElement({ workItem, line, session, waits }: Entry): HTMLElement {
     const button = document.createElement("button");
     button.className = "line";
     button.title = workItem.worktree;
@@ -171,9 +171,9 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     // The issue's number, then a pin and a mute, each stand after the title.
     // The account stands after the age where the work item's, or a running session's, is another than the one its repository gives.
     const account = lineAccount(workItem, held.repositories.find((repository) => repository.id === workItem.repoId), held.sessions, held.headless, held.accounts);
-    first.append(stateIcon(line.state, changedSince(workItem.id)), marked(titleClass(workItem.id), line.title, markRanges(line.title, held.query)), ...issuePart(workItem), ...lineMarkIcons(workItem), part("age", ageOf(lineSince(workItem, session), Date.now())), ...(account === "" ? [] : [part("account", account)]));
+    first.append(stateIcon(line.state, changedSince(workItem.id)), marked(titleClass(workItem.id), line.title, markRanges(line.title, held.query)), ...issuePart(workItem), ...lineMarkIcons(workItem), part("age", ageOf(lineSince(workItem, session, waits ?? null), Date.now())), ...(account === "" ? [] : [part("account", account)]));
     // The second row's text is the branch while a search is typed, with the letters that match marked. A parked work item's is its first question, otherwise the sentence of its chain where the chain stopped, otherwise that a session of it waits for the machine, and otherwise the stage its chain runs, in short.
-    const said = lineText(workItem, session, held.query !== "", machineAhead(workItem, held.headless, held.machine));
+    const said = lineText(workItem, session, held.query !== "", machineAhead(workItem, held.headless, held.machine), waits ?? null);
     const second = part("second", "");
     // After the text, how many decisions made without asking the person has not seen, the look not holding them, how many reversals wait for a stage, and where the commit of a word of the person's failed, that it is not committed, in short, with its whole words to a pointer; then the setup's words while it runs and where it failed.
     const mark = decisionMark(workItem, held.lastLook);

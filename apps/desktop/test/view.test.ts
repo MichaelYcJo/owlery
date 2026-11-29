@@ -229,6 +229,14 @@ import {
   reviewedSays,
   routeFields,
   routeOf,
+  batchAnswers,
+  batchNotifications,
+  batchSection,
+  batchWait,
+  parkedWith,
+  questionKey,
+  questionScreen,
+  questionsCount,
 } from "../src/renderer/view";
 import { isRouteChoice, matchesBranch, mergesInto, ROUTE_OPTIONS, unreadPattern } from "../src/shared/protocol";
 import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type ListedIssue, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type RouteName, type Inspection, type BackRecords, type SessionInfo, type TabColour, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
@@ -6300,5 +6308,121 @@ describe("the batch of a request", () => {
     const { request: _request, ...unasked } = of(3, { questions: [earlier] });
     expect(requestBatch([unasked as WorkItem], 7).workItems).toEqual([]);
     expect(requestBatch([of(3, { questions: [earlier] })], 7)).toMatchObject({ framing: [{ id: 3 }], open: 0, ready: false });
+  });
+  /** A route question of the batch, and a framer's, each of the work item whose id is given. */
+  const routeOf7 = (id: number, fields: Partial<Question> = {}): Question => ({ ...ROUTE_QUESTION, id, ...fields });
+  const framersOf = (id: number, fields: Partial<Question> = {}): Question => ({ ...FRAMERS, id, options: [{ label: "Default", implies: "No draft is kept." }], default: "Default", ...fields });
+
+  it("reads no question of the batch as a park: the park's questions, its form, its notification and the approval line take the questions without `asked: batch` alone (scenario 7)", () => {
+    const both = of(1, { questions: [ROUTE_QUESTION, FRAMERS, PARK], recorded: { framed: true, rounds: 0, gate: null, verdict: null } });
+    expect(parkedWith(both)?.map(({ id }) => id)).toEqual([3]);
+    expect(parkedWith(of(2, { questions: [ROUTE_QUESTION, FRAMERS] }))).toBeNull();
+    expect(askedSection(both, 100, null)?.questions.map(({ id }) => id)).toEqual([3]);
+    // After the park's answer, the section lists the park's answered question and none of the batch's.
+    const answered = of(1, { questions: [{ ...ROUTE_QUESTION, answer: "Inspection only" }, { ...PARK, answer: "No" }] });
+    expect(askedSection(answered, 100, null)).toMatchObject({ head: "Answered", questions: [{ id: 3, answer: "No" }] });
+    expect(askedSection(of(1, { questions: [{ ...ROUTE_QUESTION, answer: "Inspection only" }] }), 100, null)).toBeNull();
+    expect(parkNotifications([], [of(2, { questions: [ROUTE_QUESTION] })], undefined)).toEqual([]);
+    expect(approvalPlaces(of(2, { questions: [{ ...FRAMERS, by: "framer" }], recorded: both.recorded }))?.some(({ label }) => label === "Needs you")).toBe(false);
+  });
+
+  it("gives a line of a ready request \"Waiting for answers\" with its own count, or that it waits for its request's answers, and makes it wait with the age of its own questions; a request not ready says that it is still being framed and leaves the state to the rest (scenario 7)", () => {
+    const one = of(1, { questions: [routeOf7(1, { since: 50 })] });
+    const two = of(2, { questions: [framersOf(1, { since: 40 }), routeOf7(2, { since: 60 })] });
+    const none = of(3, { noBatch: "The routing declares the work item's route, and the route runs no design stage." });
+    const all = [one, two, none];
+    expect(all.map((workItem) => batchWait(workItem, all))).toEqual([{ ready: true, open: 1 }, { ready: true, open: 2 }, { ready: true, open: 0 }]);
+    const said = (workItem: WorkItem, workItems: readonly WorkItem[]) => lineText(workItem, undefined, false, null, batchWait(workItem, workItems)).text;
+    expect(all.map((workItem) => said(workItem, all))).toEqual(["Waiting for answers (1 question)", "Waiting for answers (2 questions)", "Waiting for its request's answers"]);
+    const entries = workItemEntries(all, [], KINDS);
+    expect(entries.map(({ line }) => line.state)).toEqual(["waiting", "waiting", "waiting"]);
+    expect(entries.map(({ workItem, session, waits }) => lineSince(workItem, session, waits ?? null))).toEqual([50, 40, null]);
+    // A search shows the branch, as it does for a park.
+    expect(lineText(one, undefined, true, null, batchWait(one, all)).says).toBe("branch");
+    // A work item of the request still being framed holds the request back: each line says so, and the state is the rest's.
+    const framing = of(4, {});
+    const notReady = [one, none, framing];
+    expect(notReady.map((workItem) => said(workItem, notReady))).toEqual(["Its request is still being framed", "Its request is still being framed", "Its request is still being framed"]);
+    expect(workItemEntries(notReady, [], KINDS).map(({ line }) => line.state)).toEqual([null, null, null]);
+    // A request whose questions are all answered gives the line nothing, and neither does a work item of no request.
+    const done = [of(1, { questions: [routeOf7(1, { answer: "Whole Owl Chain" })] }), none];
+    expect(done.map((workItem) => batchWait(workItem, done))).toEqual([null, null]);
+    expect(batchWait(LOGIN, [LOGIN])).toBeNull();
+    expect(workItemEntries([LOGIN], [], KINDS)[0]).not.toHaveProperty("waits");
+  });
+
+  it("lists on the question screen each ready request, the first ready first, with each work item that holds an open question of its batch, its issue, and each question with its default chosen and a field for another answer but where it sets the route; the sidebar counts the ready requests (scenario 7)", () => {
+    const issue = { number: 7, title: "Start from an issue", url: "https://github.com/owner/project/issues/7" };
+    const later = [of(1, { questions: [routeOf7(1, { since: 9 * 60_000 })], issue }), of(2, { questions: [framersOf(1, { since: 8 * 60_000 })] })];
+    const earlier = [of(3, { questions: [framersOf(1, { since: 2 * 60_000 })] }, 8), of(4, { noBatch: "None." }, 8)];
+    const notReady = [of(5, { questions: [framersOf(1)] }, 9), of(6, {}, 9)];
+    const all = [...later, ...earlier, ...notReady, LOGIN];
+    const screen = questionScreen(all, 12 * 60_000);
+    expect(screen.head).toBe("3 questions for 3 work items");
+    expect(screen.requests.map(({ request, head }) => [request, head])).toEqual([[8, "Handed over 10 min ago"], [7, "Handed over 3 min ago"]]);
+    const [, seven] = screen.requests;
+    expect(seven?.workItems.map(({ id, title, issue: number }) => [id, title, number])).toEqual([[1, "Work item 1", "#7"], [2, "Work item 2", ""]]);
+    expect(seven?.workItems[0]?.questions).toEqual([
+      { id: 1, asks: "Which route does this work item take?", by: "Asked by orchestrator", grounds: "Grounds: The person left the route to the orchestrator.", options: [{ label: "Whole Owl Chain", implies: "", mark: "Default" }, { label: "Inspection only", implies: "", mark: "" }], chosen: 0, answer: null, other: false },
+    ]);
+    expect(seven?.workItems[1]?.questions).toMatchObject([{ id: 1, options: [{ label: "Default", implies: "No draft is kept.", mark: "Default" }], chosen: 0, other: true }]);
+    // The key differs with the request's questions, and not with the time.
+    expect(questionScreen(all, 20 * 60_000).requests.map(({ key }) => key)).toEqual(screen.requests.map(({ key }) => key));
+    expect(questionScreen([later[0]!, { ...later[1]!, questions: [framersOf(1, { answer: "Default" })] }], 0).requests.map(({ key }) => key)).not.toEqual([seven?.key]);
+    expect(questionsCount(all)).toBe("2");
+    expect([questionsCount(notReady), questionScreen(notReady, 0)]).toEqual(["", { head: "No question waits for you.", requests: [] }]);
+    expect(questionScreen([of(1, { questions: [routeOf7(1, { since: null })] })], 0).requests[0]?.head).toBe("Handed over");
+    expect(questionScreen([of(1, { questions: [routeOf7(1)] })], 0).head).toBe("1 question for 1 work item");
+  });
+
+  it("gives an answerBatch one answer for each open question of a request, from the options chosen and the words typed", () => {
+    const [request] = questionScreen([of(1, { questions: [routeOf7(1)] }), of(2, { questions: [framersOf(1), framersOf(2, { asks: "Is a draft kept for a day?" })] })], 0).requests;
+    expect(batchAnswers(request!, [[1], ["other", 0]], [[""], [" 날짜는 한국 시간으로 ", ""]])).toEqual([
+      { workItemId: 1, questionId: 1, answer: "Inspection only" },
+      { workItemId: 2, questionId: 1, answer: " 날짜는 한국 시간으로 " },
+      { workItemId: 2, questionId: 2, answer: "Default" },
+    ]);
+  });
+
+  it("raises one notification for a request when it becomes ready, titled with its first work item and how many more, and none for a request it already gave one for nor for one whose work items are all muted (scenario 7)", () => {
+    const framing = [of(1, { questions: [routeOf7(1)] }), of(2, {})];
+    const ready = [framing[0]!, of(2, { noBatch: "None." }), of(3, { questions: [framersOf(1)] })];
+    expect(batchNotifications(framing, ready)).toEqual([{ request: 7, title: "Work item 1 and 2 more", body: "Waiting for answers" }]);
+    expect(batchNotifications(ready, ready)).toEqual([]);
+    expect(batchNotifications([], [of(1, { questions: [routeOf7(1)] }, 8)])).toEqual([{ request: 8, title: "Work item 1", body: "Waiting for answers" }]);
+    expect(batchNotifications(framing, ready.map((workItem) => ({ ...workItem, muted: true })))).toEqual([]);
+    expect(batchNotifications(framing, ready.map((workItem) => ({ ...workItem, muted: workItem.id !== 3 })))).toHaveLength(1);
+  });
+
+  it("lists the questions of a work item's batch in its view without fields, with the request to open the screen at while the request is ready, then each with its answer until the look holds it, and says in its facts where the batch held none (scenario 7)", () => {
+    const asked = of(1, { questions: [routeOf7(1), PARK] });
+    const framing = of(2, {});
+    expect(batchSection(asked, [asked], null)).toEqual({ head: "Waiting for your answers", waiting: true, opens: 7, questions: [{ id: 1, asks: "Which route does this work item take?", answer: null }] });
+    expect(batchSection(asked, [asked, framing], null)?.opens).toBeNull();
+    const answered = of(1, { questions: [routeOf7(1, { answer: "Inspection only" }), PARK] });
+    expect(batchSection(answered, [answered], null)).toEqual({ head: "Answered in the batch", waiting: false, opens: null, questions: [{ id: 1, asks: "Which route does this work item take?", answer: "Inspection only" }] });
+    const look: Look = { at: 1, sessions: [], workItems: [answered] };
+    expect(batchSection(answered, [answered], look)).toBeNull();
+    expect(batchSection(of(3, { questions: [PARK] }), [], null)).toBeNull();
+    const none = of(4, { noBatch: "The routing declares the work item's route, and the route runs no design stage." });
+    const [entry] = workItemEntries([none], [], KINDS);
+    expect(viewFacts(entry!, KINDS, 2000).find(({ label }) => label === "Questions")).toEqual({ label: "Questions", value: "None needed you. The routing declares the work item's route, and the route runs no design stage." });
+    expect(viewFacts(workItemEntries([LOGIN], [], KINDS)[0]!, KINDS, 2000).some(({ label }) => label === "Questions")).toBe(false);
+  });
+
+  it("sends at ⌘Return, moves to the next question at Return in a field and at Tab on an option, leaves Tab on \"Another answer\" to the page, and reads no key during a composition (scenario 9)", () => {
+    const key = (fields: Partial<Parameters<typeof questionKey>[0]>): Parameters<typeof questionKey>[0] => ({ key: "Enter", shift: false, ctrl: false, alt: false, meta: false, isComposing: false, keyCode: 13, ...fields });
+    expect(questionKey(key({ meta: true }), "option", true)).toBe("send");
+    expect(questionKey(key({ meta: true }), null, true)).toBe("send");
+    expect(questionKey(key({ ctrl: true }), "field", false)).toBe("send");
+    expect(questionKey(key({ ctrl: true }), "field", true)).toBeNull();
+    expect(questionKey(key({ meta: true, shift: true }), "field", true)).toBeNull();
+    expect(questionKey(key({}), "field", true)).toBe("next");
+    expect(questionKey(key({}), "option", true)).toBeNull();
+    expect(questionKey(key({ key: "Tab", keyCode: 9 }), "option", true)).toBe("next");
+    expect(questionKey(key({ key: "Tab", keyCode: 9 }), "other", true)).toBeNull();
+    expect(questionKey(key({ key: "Tab", keyCode: 9, shift: true }), "option", true)).toBeNull();
+    // During a composition neither Return nor ⌘Return is the screen's, whichever of the two signs the event carries.
+    expect([key({ isComposing: true }), key({ keyCode: 229 }), key({ meta: true, isComposing: true }), key({ meta: true, keyCode: 229 })].map((pressed) => questionKey(pressed, "field", true))).toEqual([null, null, null, null]);
   });
 });

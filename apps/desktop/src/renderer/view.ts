@@ -6,6 +6,7 @@ import type { DaemonEnd, InstalledApp } from "../shared/ipc";
 import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, PANES_WITHOUT_CAP, panesSays, planWarning, readingSays, SCROLLBACK_WITHOUT_DAEMON, scrollbackSays, worktreesSays } from "../shared/machine";
 import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, type KeepAwake, type KeepAwakeChoice, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
 import { type Back, composeBack, costWords } from "../shared/inspection-sheet";
+import { inBatch, openInBatch, type RequestBatch, requestBatch } from "../shared/batch";
 
 /**
  * A tab's label among `tabs`, the open panes of its work item in the tabs'
@@ -143,6 +144,11 @@ function questionsOf(workItem: WorkItem): readonly Question[] {
   return (workItem.questions as Question[] | undefined) ?? [];
 }
 
+/** The questions of a work item's record that park it, in the order of the file: each that was not asked in the batch (`batch.ts#inBatch`), which the question screen holds. */
+function parkQuestions(workItem: WorkItem): Question[] {
+  return questionsOf(workItem).filter((question) => !inBatch(question));
+}
+
 /** A work item's chain: the one the daemon sends, null where no chain ran for the work item, and undefined for a daemon of an earlier build, which sends no such field. */
 function chainOf(workItem: WorkItem): Chain | null | undefined {
   return workItem.chain as Chain | null | undefined;
@@ -247,20 +253,51 @@ function branchLine(workItem: WorkItem, pane: AgentState | null): { says: "pull-
 
 /**
  * The questions a work item is parked with, while it is parked: the
- * questions of its record that have no answer, in the order of the file.
- * Null once the person answered every one, for a work item that never was
- * parked, and for a daemon of an earlier build, which sends no such field.
+ * questions of its record that park it and have no answer, in the order of
+ * the file. A question of the batch is none of them: the question screen
+ * holds it with its request's (`batchWait`). Null once the person answered
+ * every one, for a work item that never was parked, and for a daemon of an
+ * earlier build, which sends no such field.
  */
 export function parkedWith(workItem: WorkItem): Question[] | null {
-  const open = questionsOf(workItem).filter((question) => question.answer === null);
+  const open = parkQuestions(workItem).filter((question) => question.answer === null);
   return open.length > 0 ? open : null;
+}
+
+/** What a work item's request gives its line and its view (`batchWait`). */
+export interface BatchWait {
+  /** Whether the request is ready: each of its work items holds its batch, and a question of it stands open (`batch.ts#requestBatch`). While it is not, a work item of it is still being framed. */
+  ready: boolean;
+  /** How many questions of the work item's own batch stand open. */
+  open: number;
+}
+
+/**
+ * What a work item's request gives its line, read from `workItems`, the
+ * work items the window holds: where the work item is one of its request's
+ * (`batch.ts#requestBatch`), the request ready and how many questions of
+ * its own batch stand open, or the request not ready, while another of its
+ * work items, or this one, holds no batch yet. Null for a work item of no
+ * request, one that left its request, archived or stopped before its batch,
+ * and one whose request is not ready and holds no work item being framed,
+ * since every question of it is answered.
+ */
+export function batchWait(workItem: WorkItem, workItems: readonly WorkItem[]): BatchWait | null {
+  const request = workItem.request ?? null;
+  if (request === null) return null;
+  const batch = requestBatch(workItems, request);
+  if (!batch.workItems.some((member) => member.id === workItem.id)) return null;
+  if (batch.ready) return { ready: true, open: openInBatch(questionsOf(workItem)).length };
+  return batch.framing.length > 0 ? { ready: false, open: 0 } : null;
 }
 
 /**
  * One line of the inbox: the work item, its state, and its new commits. A
  * work item parked with questions for the person waits, whatever its panes
- * say, and so does one whose chain stopped, so each stands with the work
- * items that wait for the person. Otherwise the state is that of its most
+ * say, and so does one whose chain stopped, and one whose request is ready
+ * with questions of its batch open (`waits`, `batchWait`), so each stands
+ * with the work items that wait for the person. A work item whose request
+ * is not ready takes its state from what else the line reads. Otherwise the state is that of its most
  * recent live pane of a kind that reports state. An exited pane keeps its last
  * state and is passed over, because nothing will change that state again.
  * A work item whose chain is running is at work whatever that pane says,
@@ -270,7 +307,7 @@ export function parkedWith(workItem: WorkItem): Question[] | null {
  * state its pull request or its inspection gives (`branchLine`): a lapsed inspection
  * waits, as the work item needs a new inspection.
  */
-export function inboxLine(workItem: WorkItem, sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): InboxLine {
+export function inboxLine(workItem: WorkItem, sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[], waits: BatchWait | null = null): InboxLine {
   const reporting = lineSession(workItem, sessions, paneKinds);
   const count = workItem.newCommits ?? 0;
   const chain = chainOf(workItem)?.state;
@@ -278,16 +315,19 @@ export function inboxLine(workItem: WorkItem, sessions: readonly SessionInfo[], 
   return {
     title: workItem.title,
     branch: workItem.branch,
-    state: parkedWith(workItem) || chain === "stopped" ? "waiting" : chain === "running" && pane !== "waiting" ? "working" : (branchLine(workItem, pane)?.state ?? pane),
+    state: parkedWith(workItem) || chain === "stopped" || waits?.ready ? "waiting" : chain === "running" && pane !== "waiting" ? "working" : (branchLine(workItem, pane)?.state ?? pane),
     commits: count > 0 ? `${count} new ${count === 1 ? "commit" : "commits"}` : "",
   };
 }
 
 /**
  * Since when a line's state has lasted, which its age is counted from: for
- * a work item parked with questions and one whose chain stopped, the
- * earliest of the times the daemon first read one of its open questions at
- * and the time the chain stopped at, all of them the daemon's clock.
+ * a work item parked with questions, one whose chain stopped and one whose
+ * request is ready with questions of its own batch open (`waits`), the
+ * earliest of the times the daemon first read one of those open questions
+ * at and the time the chain stopped at, all of them the daemon's clock. A
+ * work item whose ready request waits on other work items' questions alone
+ * has none, since nothing of its own was read at a time.
  * Otherwise, where the work item's chain runs a stage and the pane the line
  * reads, `session`, does not wait for the person, the time that stage
  * started at. Otherwise the time of that pane's state. Null
@@ -298,10 +338,11 @@ export function inboxLine(workItem: WorkItem, sessions: readonly SessionInfo[], 
  * run, failed or passed, and it stores no state of the inspection, so nothing it
  * sends says when the inspection cleared or lapsed.
  */
-export function lineSince(workItem: WorkItem, session: SessionInfo | undefined): number | null {
-  const parked = parkedWith(workItem) ?? [];
+export function lineSince(workItem: WorkItem, session: SessionInfo | undefined, waits: BatchWait | null = null): number | null {
+  const parked = [...(parkedWith(workItem) ?? []), ...(waits?.ready ? openInBatch(questionsOf(workItem)) : [])];
   const chain = chainOf(workItem);
   if (parked.length === 0 && chain?.state !== "stopped") {
+    if (waits?.ready) return null;
     if (branchLine(workItem, session?.state ?? null)?.state) return null;
     if (chain?.state === "running" && session?.state !== "waiting") {
       const stage = runningStage(workItem);
@@ -315,16 +356,20 @@ export function lineSince(workItem: WorkItem, session: SessionInfo | undefined):
   return times.length > 0 ? Math.min(...times) : null;
 }
 
-/** A work item as the lists and the sidebar show it: with its line, and the pane whose state the line reads where the work item is not parked. */
+/** A work item as the lists and the sidebar show it: with its line, the pane whose state the line reads where the work item is not parked, and what its request gives the line where it gives anything. */
 export interface Entry {
   workItem: WorkItem;
   line: InboxLine;
   session: SessionInfo | undefined;
+  waits?: BatchWait;
 }
 
-/** Every work item with its line and that line's pane, in the order the daemon lists them. */
+/** Every work item with its line and that line's pane, in the order the daemon lists them, each request read from the work items given (`batchWait`). */
 export function workItemEntries(workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): Entry[] {
-  return workItems.map((workItem) => ({ workItem, line: inboxLine(workItem, sessions, paneKinds), session: lineSession(workItem, sessions, paneKinds) }));
+  return workItems.map((workItem) => {
+    const waits = batchWait(workItem, workItems);
+    return { workItem, line: inboxLine(workItem, sessions, paneKinds, waits), session: lineSession(workItem, sessions, paneKinds), ...(waits === null ? {} : { waits }) };
+  });
 }
 
 /** The agent states in the order a person must act on them, which is the order of the inbox's sentence and of its groups. */
@@ -849,8 +894,10 @@ export interface AskedSection {
 /**
  * The section of a work item's view that holds the questions it is parked
  * with and takes the person's answers, or after the answer lists each
- * question with its answer. While a question of the record is open, the
- * section holds the open questions and no other, whatever the look holds.
+ * question with its answer. It reads the questions that park alone: the
+ * batch's are the question screen's and `batchSection`'s. While a question
+ * that parks is open, the section holds the open ones and no other,
+ * whatever the look holds.
  * After the answer it holds each answered question until the look holds
  * that question as answered for the work item: `look` is the look the
  * window holds, and while it holds none every answered question is listed.
@@ -862,7 +909,7 @@ export function askedSection(workItem: WorkItem, now: number, look: Look | null)
   const open = parkedWith(workItem);
   const before = lookedAt(workItem, look);
   const seen = new Set(before ? questionsOf(before).flatMap(({ id, answer }) => (answer === null ? [] : [id])) : []);
-  const shown = open ?? questionsOf(workItem).filter(({ id }) => !seen.has(id));
+  const shown = open ?? parkQuestions(workItem).filter(({ id }) => !seen.has(id));
   if (shown.length === 0) return null;
   const parked = open !== null;
   const times = shown.flatMap(({ since }) => (since === null ? [] : [since]));
@@ -873,20 +920,171 @@ export function askedSection(workItem: WorkItem, now: number, look: Look | null)
     age,
     parked,
     key: `${workItem.id}:${parked ? "open" : "answered"}:${shown.map(({ id }) => id).join(",")}`,
-    questions: shown.map(({ id, asks, grounds, by, options, default: taken, answer }) => {
-      // A default that names no option of its question chooses none.
-      const fallback = options.findIndex(({ label }) => label === taken);
-      return {
-        id,
-        asks,
-        by: parked && by ? `Asked by ${by}` : "",
-        grounds: parked ? `Grounds: ${grounds}` : "",
-        options: parked ? options.map(({ label, implies }) => ({ label, implies, mark: label === taken ? "Default" : "" })) : [],
-        chosen: parked && fallback >= 0 ? fallback : null,
-        answer,
-      };
-    }),
+    questions: shown.map((question) => (parked ? openLine(question) : { id: question.id, asks: question.asks, by: "", grounds: "", options: [], chosen: null, answer: question.answer })),
   };
+}
+
+/** An open question as a form that takes its answer draws it: who asks where the record says, its grounds, each option with the mark "Default" on the question's default, and that default chosen. A default that names no option of its question chooses none. */
+function openLine({ id, asks, grounds, by, options, default: taken, answer }: Question): QuestionLine {
+  const fallback = options.findIndex(({ label }) => label === taken);
+  return {
+    id,
+    asks,
+    by: by ? `Asked by ${by}` : "",
+    grounds: `Grounds: ${grounds}`,
+    options: options.map(({ label, implies }) => ({ label, implies, mark: label === taken ? "Default" : "" })),
+    chosen: fallback >= 0 ? fallback : null,
+    answer,
+  };
+}
+
+/** A question of the batch as the question screen draws it: as a park's form draws an open question (`openLine`), and whether it takes the person's own words under "Another answer", which a question whose answer sets the route does not, since a route is an option's label. */
+export interface BatchQuestionLine extends QuestionLine {
+  other: boolean;
+}
+
+/** A ready request as the question screen lists it (`questionScreen`). */
+export interface ScreenRequest {
+  request: number;
+  /** When the request became ready, from the time the daemon first read the last of its open questions, as in "Handed over 12 min ago", or "Handed over" where the daemon sent no time. */
+  head: string;
+  /** What tells one drawing of the request from the next: it differs between two requests and two sets of their open questions. The screen draws a request again only where it differs, so a choice and a typed answer stay. */
+  key: string;
+  /** Each work item of the request that holds an open question of its batch, in the order they were made, with those questions in the order of its record. */
+  workItems: { id: number; title: string; issue: string; questions: BatchQuestionLine[] }[];
+}
+
+/** The question screen (`questionScreen`). */
+export interface QuestionScreen {
+  /** The sentence that counts, as in "3 questions for 2 work items", or "No question waits for you." where no request is listed. */
+  head: string;
+  requests: ScreenRequest[];
+}
+
+/** The latest time the daemon first read an open question of the batch of a request's work items at, or null where it sent none: when the request became ready. */
+function readyAt(workItems: readonly WorkItem[]): number | null {
+  const times = workItems.flatMap((workItem) => openInBatch(questionsOf(workItem)).flatMap(({ since }) => (since === null ? [] : [since])));
+  return times.length > 0 ? Math.max(...times) : null;
+}
+
+/** The ready requests of the work items given (`batch.ts#requestBatch`), the one that became ready first first (`readyAt`), and among those with no time the lower request first. */
+export function readyRequests(workItems: readonly WorkItem[]): RequestBatch<WorkItem>[] {
+  const requests = [...new Set(workItems.flatMap(({ request }) => (request === null || request === undefined ? [] : [request])))];
+  const at = (batch: RequestBatch<WorkItem>): number => readyAt(batch.workItems) ?? Number.POSITIVE_INFINITY;
+  return requests
+    .map((request) => requestBatch(workItems, request))
+    .filter((batch) => batch.ready)
+    .sort((a, b) => at(a) - at(b) || a.request - b.request);
+}
+
+/** What the sidebar says beside "Questions": how many requests are ready with an open question, or nothing where none is. */
+export function questionsCount(workItems: readonly WorkItem[]): string {
+  const ready = readyRequests(workItems).length;
+  return ready > 0 ? String(ready) : "";
+}
+
+/**
+ * The question screen, from the work items the window holds: each ready
+ * request (`readyRequests`) with each of its work items that holds an open
+ * question of its batch, its title, its issue's number where it has one, and
+ * each such question as a form draws an open one (`openLine`), its default
+ * chosen. The head counts the open questions and the work items that hold
+ * them across the requests listed. A request that is not ready is not
+ * listed.
+ */
+export function questionScreen(workItems: readonly WorkItem[], now: number): QuestionScreen {
+  const requests = readyRequests(workItems).map((batch): ScreenRequest => {
+    const asking = batch.workItems.flatMap((workItem) => {
+      const open = openInBatch(questionsOf(workItem));
+      return open.length === 0 ? [] : [{ id: workItem.id, title: workItem.title, issue: issueMark(workItem)?.text ?? "", questions: open.map((question) => ({ ...openLine(question), other: (question.sets ?? null) === null })) }];
+    });
+    const at = readyAt(batch.workItems);
+    return { request: batch.request, head: at === null ? "Handed over" : `Handed over ${ageOf(at, now)} ago`, key: `${String(batch.request)}:${asking.map(({ id, questions }) => `${String(id)}=${questions.map((question) => question.id).join(",")}`).join(";")}`, workItems: asking };
+  });
+  const questions = requests.reduce((count, { workItems: asking }) => count + asking.reduce((more, { questions: open }) => more + open.length, 0), 0);
+  const asking = requests.reduce((count, { workItems: listed }) => count + listed.length, 0);
+  return { head: questions === 0 ? "No question waits for you." : `${String(questions)} ${questions === 1 ? "question" : "questions"} for ${String(asking)} ${asking === 1 ? "work item" : "work items"}`, requests };
+}
+
+/**
+ * The answers an `answerBatch` carries for a request of the screen, one for
+ * each of its open questions: for the question at each place of each work
+ * item, `choices` holds the index of the option chosen, "other" where the
+ * person chose to give another answer, or null where they chose nothing,
+ * and `typed` the words in its field for another answer, each as
+ * `answersFor` reads them for one work item.
+ */
+export function batchAnswers(request: Pick<ScreenRequest, "workItems">, choices: readonly (readonly (number | "other" | null)[])[], typed: readonly (readonly string[])[]): { workItemId: number; questionId: number; answer: string }[] {
+  return request.workItems.flatMap(({ id, questions }, place) => answersFor(questions, choices[place] ?? [], typed[place] ?? []).map(({ questionId, answer }) => ({ workItemId: id, questionId, answer })));
+}
+
+/**
+ * The notifications for the requests that became ready since the window's
+ * lists were `before`: one for each request ready now with an open
+ * question (`readyRequests`) that `before`, the work items and the archived
+ * ones the window held, did not hold as ready. It is titled with the title
+ * of the request's first work item, followed by " and N more" where the
+ * request holds more, and says "Waiting for answers". None is given for a
+ * request every work item of which is muted.
+ */
+export function batchNotifications(before: readonly WorkItem[], workItems: readonly WorkItem[]): { request: number; title: string; body: string }[] {
+  const held = new Set(readyRequests(before).map(({ request }) => request));
+  return readyRequests(workItems)
+    .filter(({ request, workItems: members }) => !held.has(request) && members.some(({ muted }) => !muted))
+    .map(({ request, workItems: [first, ...more] }) => ({ request, title: `${first?.title ?? ""}${more.length > 0 ? ` and ${String(more.length)} more` : ""}`, body: "Waiting for answers" }));
+}
+
+/** The section of a work item's view that lists the questions of its batch (`batchSection`). */
+export interface BatchSection {
+  /** "Waiting for your answers" while a question of the work item's batch stands open, and "Answered in the batch" afterwards. */
+  head: string;
+  waiting: boolean;
+  /** The request "Answer the questions" opens the question screen at, or null where the section holds no such button: once the questions are answered, and while the request is not ready, which the screen does not list. */
+  opens: number | null;
+  /** Each question with its answer, or null while it stands open. The section holds no field: the screen takes the answers. */
+  questions: { id: number; asks: string; answer: string | null }[];
+}
+
+/**
+ * The section of a work item's view that lists the questions of its batch:
+ * while one of them stands open, the open ones, with no field, and the
+ * request to open the question screen at where the request is ready
+ * (`batchWait`, read from `workItems`, the work items the window holds);
+ * afterwards each answered question with its answer, until the look holds
+ * that question as answered for the work item, as a park's section lists
+ * its answers (`askedSection`). Null once the look holds each as answered,
+ * and for a work item that holds no question of the batch.
+ */
+export function batchSection(workItem: WorkItem, workItems: readonly WorkItem[], look: Look | null): BatchSection | null {
+  const asked = questionsOf(workItem).filter(inBatch);
+  const open = openInBatch(asked);
+  if (open.length > 0) return { head: "Waiting for your answers", waiting: true, opens: batchWait(workItem, workItems)?.ready ? (workItem.request ?? null) : null, questions: open.map(({ id, asks }) => ({ id, asks, answer: null })) };
+  const before = lookedAt(workItem, look);
+  const seen = new Set(before ? questionsOf(before).flatMap(({ id, answer }) => (answer === null ? [] : [id])) : []);
+  const shown = asked.filter(({ id }) => !seen.has(id));
+  return shown.length === 0 ? null : { head: "Answered in the batch", waiting: false, opens: null, questions: shown.map(({ id, asks, answer }) => ({ id, asks, answer })) };
+}
+
+/**
+ * What a key pressed on the question screen does: "send" sends the answers
+ * of the request the keyboard stands in, "next" moves the keyboard to the
+ * next question, and null leaves the key to the page. Return with the
+ * Command key, or with Control on a keyboard without it (`mac`), and no
+ * other modifier sends. Return with no modifier in a field for another
+ * answer (`on` `field`) moves on, and so does Tab with no modifier on an
+ * option (`on` `option`); Tab on "Another answer" (`on` `other`) is the
+ * page's, so it reaches that answer's field. During a composition no key is
+ * the screen's: the event says so, or its key code is 229, the code of a
+ * key the input source took, so the field keeps what was composed.
+ */
+export function questionKey(key: { key: string; shift: boolean; ctrl: boolean; alt: boolean; meta: boolean; isComposing: boolean; keyCode: number }, on: "option" | "other" | "field" | null, mac: boolean): "send" | "next" | null {
+  if (key.isComposing || key.keyCode === 229) return null;
+  const command = mac ? key.meta && !key.ctrl : key.ctrl && !key.meta;
+  if (key.key === "Enter" && command && !key.shift && !key.alt) return "send";
+  const plain = !key.meta && !key.ctrl && !key.alt && !key.shift;
+  if (!plain) return null;
+  if (key.key === "Enter" && on === "field") return "next";
+  return key.key === "Tab" && on === "option" ? "next" : null;
 }
 
 /**
@@ -1556,8 +1754,10 @@ export interface Change {
   workItem: WorkItem;
   /** The work item's line as the lists now give it. */
   line: InboxLine;
-  /** The pane whose state that line reads where the work item is not parked. The age the summary's line says is counted as `lineSince` gives it. */
+  /** The pane whose state that line reads where the work item is not parked. The age the summary's line says is counted as `lineSince` gives it, with `waits`. */
   session: SessionInfo | undefined;
+  /** What the work item's request gives its line (`batchWait`), where it gives anything. */
+  waits?: BatchWait;
   /** What changed, opening with the inspection where it cleared or lapsed since the look, and with the present state otherwise. */
   sentence: string;
   /** How many decisions made without asking the work item holds that the look does not hold for it. */
@@ -1624,7 +1824,8 @@ function inspectionSaid(workItem: WorkItem, since: InspectionSince): string {
  * with the present state otherwise, and ends with how many such decisions
  * the work item holds; a work item whose pull request merged holds none.
  * A count the daemon gave on one side alone says nothing of a change. Each
- * side is read through `inboxLine` with its own sessions, and no session of
+ * side is read through `inboxLine` with its own sessions and its own work
+ * items' requests (`batchWait`), and no session of
  * one is matched to a session of the other: a session's id starts again with
  * the daemon, and a work item's id does not. Where one side carries no
  * `inspection`, as a look written by a build before the look kept the inspection
@@ -1633,8 +1834,9 @@ function inspectionSaid(workItem: WorkItem, since: InspectionSince): string {
  * states are compared; the change's line is the present one as it stands.
  * A side that keeps an inspection reading, a null among them, is read with its own.
  */
-function changeOf(look: Look, workItem: WorkItem, sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): { change: Change; differs: boolean } {
-  const line = inboxLine(workItem, sessions, paneKinds);
+function changeOf(look: Look, workItem: WorkItem, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): { change: Change; differs: boolean } {
+  const waits = batchWait(workItem, workItems);
+  const line = inboxLine(workItem, sessions, paneKinds, waits);
   const before = look.workItems.find((item) => item.id === workItem.id);
   const inspectionSince = inspectionSinceLook(before, workItem);
   const said = [inspectionSince ? inspectionSaid(workItem, inspectionSince) : line.state === null ? "No agent is running." : STATE_IN_CHANGE[line.state]];
@@ -1648,11 +1850,11 @@ function changeOf(look: Look, workItem: WorkItem, sessions: readonly SessionInfo
     const rise = before.newCommits === null || workItem.newCommits === null ? 0 : workItem.newCommits - before.newCommits;
     const held = before.inspection === undefined ? { ...before, inspection: workItem.inspection } : before;
     const present = workItem.inspection === undefined ? { ...workItem, inspection: before.inspection } : workItem;
-    differs = inspectionSince !== null || rise !== 0 || decided !== 0 || inboxLine(held, look.sessions, paneKinds).state !== inboxLine(present, sessions, paneKinds).state;
+    differs = inspectionSince !== null || rise !== 0 || decided !== 0 || inboxLine(held, look.sessions, paneKinds, batchWait(held, look.workItems)).state !== inboxLine(present, sessions, paneKinds, waits).state;
     if (rise > 0) said.push(`${rise} new ${rise === 1 ? "commit" : "commits"} since you were last here.`);
   }
   if (decided > 0) said.push(madeWithoutAsking(decided));
-  return { change: { workItem, line, session: lineSession(workItem, sessions, paneKinds), sentence: said.join(" "), decided, inspectionSince }, differs };
+  return { change: { workItem, line, session: lineSession(workItem, sessions, paneKinds), ...(waits === null ? {} : { waits }), sentence: said.join(" "), decided, inspectionSince }, differs };
 }
 
 /**
@@ -1670,7 +1872,7 @@ function summaryOrder(changes: readonly Change[]): Change[] {
  * the order the summary lists them (`summaryOrder`).
  */
 export function changesSince(look: Look, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): Change[] {
-  return summaryOrder(workItems.map((workItem) => changeOf(look, workItem, sessions, paneKinds)).filter(({ differs }) => differs).map(({ change }) => change));
+  return summaryOrder(workItems.map((workItem) => changeOf(look, workItem, workItems, sessions, paneKinds)).filter(({ differs }) => differs).map(({ change }) => change));
 }
 
 /**
@@ -1682,7 +1884,7 @@ export function changesSince(look: Look, workItems: readonly WorkItem[], session
  * has none either.
  */
 export function changesOf(look: Look, ids: readonly number[], workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): Change[] {
-  return summaryOrder(workItems.filter((workItem) => ids.includes(workItem.id)).map((workItem) => changeOf(look, workItem, sessions, paneKinds).change));
+  return summaryOrder(workItems.filter((workItem) => ids.includes(workItem.id)).map((workItem) => changeOf(look, workItem, workItems, sessions, paneKinds).change));
 }
 
 /**
@@ -2030,7 +2232,11 @@ export function choiceNote(question: AskedQuestion): string {
 /**
  * The text of a line's second row, and which kind of text it is: for a work
  * item parked with questions the first question, followed by how many more
- * it waits on, as in " (and 2 more questions)"; otherwise, where the work
+ * it waits on, as in " (and 2 more questions)"; otherwise, where its
+ * request is ready (`waits`, `batchWait`), "Waiting for answers" with how
+ * many questions of its own batch stand open, as in "Waiting for answers (3
+ * questions)", or "Waiting for its request's answers" where none of its own
+ * does; otherwise, where the work
  * item's chain stopped, the chain's sentence, which says the stage and why, as the
  * daemon wrote it; otherwise, where `ahead` says a headless session or a
  * heavy command of the work item waits for the machine (`machineAhead`),
@@ -2039,7 +2245,8 @@ export function choiceNote(question: AskedQuestion): string {
  * otherwise, where the chain runs a stage and the line's
  * pane does not wait for the person, the stage in short, who runs it and
  * what it is, as in "Proofer, round 2" and "Inspector, verdict", and "Broad
- * gate" for the broad gate, which no role runs; otherwise, where the agent
+ * gate" for the broad gate, which no role runs; otherwise, where its
+ * request is not ready, "Its request is still being framed"; otherwise, where the agent
  * asks the person a question in its pane, the first question and the
  * labels of its choices, followed by how many more questions it asks, as
  * in "Which
@@ -2051,14 +2258,16 @@ export function choiceNote(question: AskedQuestion): string {
  * subject, otherwise the branch. While a search is typed it is the branch,
  * where the letters that match are marked.
  */
-export function lineText(workItem: WorkItem, session: SessionInfo | undefined, searching: boolean, ahead: number | null = null): { says: "question" | "chain" | "machine" | "stage" | "state" | "pull-request" | "inspection" | "commit" | "branch"; text: string } {
+export function lineText(workItem: WorkItem, session: SessionInfo | undefined, searching: boolean, ahead: number | null = null, waits: BatchWait | null = null): { says: "question" | "batch" | "chain" | "machine" | "stage" | "state" | "pull-request" | "inspection" | "commit" | "branch"; text: string } {
   const open = searching ? null : parkedWith(workItem);
   if (open) return { says: "question", text: `${open[0]?.asks ?? ""}${moreQuestions(open.length - 1)}` };
+  if (!searching && waits?.ready) return { says: "batch", text: waits.open > 0 ? `Waiting for answers (${String(waits.open)} ${waits.open === 1 ? "question" : "questions"})` : "Waiting for its request's answers" };
   const chain = searching ? null : chainOf(workItem);
   if (chain?.state === "stopped") return { says: "chain", text: chain.says };
   if (!searching && ahead !== null) return { says: "machine", text: machineWaits(ahead) };
   const stage = searching || session?.state === "waiting" ? null : runningStage(workItem);
   if (stage) return { says: "stage", text: STAGES[stage.kind].short(stage.round) };
+  if (!searching && waits?.ready === false) return { says: "batch", text: "Its request is still being framed" };
   const asked = searching ? [] : askedBy(session);
   const first = asked[0];
   if (first) return { says: "state", text: `${first.asks}${first.options.length > 0 ? ` ${first.options.map(({ label }) => label).join(" · ")}` : ""}${moreQuestions(asked.length - 1)}` };
@@ -2177,7 +2386,7 @@ export function routeFact(route: WorkItemRoute | null | undefined): string | nul
   return label(route.route);
 }
 
-/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), and its worktree. */
+/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), "Questions" where its batch held none for the person, with the grounds of its `batch: none` block, and its worktree. */
 export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now: number, account = ""): { label: string; value: string; link?: { url: string; says: string } }[] {
   const kind = paneKinds.find((offered) => offered.kind === entry.session?.kind);
   const { issue } = entry.workItem;
@@ -2190,6 +2399,7 @@ export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now:
     { label: "Started", value: `${ageOf(entry.workItem.createdAt, now)} ago` },
     { label: "Base", value: ahead(entry.workItem).fact },
     ...(route === null ? [] : [{ label: "Route", value: route }]),
+    ...((entry.workItem.noBatch ?? null) === null ? [] : [{ label: "Questions", value: `None needed you. ${entry.workItem.noBatch ?? ""}` }]),
     { label: "Worktree", value: entry.workItem.worktree },
   ];
 }

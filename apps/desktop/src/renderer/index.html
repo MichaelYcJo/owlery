@@ -497,29 +497,44 @@
       #view-facts .commit { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "subject hash age" "counts counts counts"; padding: var(--space-2) 0; }
       #view-facts .commit .gained { display: none; }
       /* The questions a work item is parked with, above the facts, in the form of what an agent says, with the edge of what needs the person while the work item is parked: every question at once, each with who asks, its grounds, its options, what each implies and a field for another answer, then "Send answers". After the answer, each question with its answer. Each text is plain, with its line breaks kept. */
-      #questions { display: flex; flex-direction: column; gap: var(--space-3); padding: 14px var(--space-6) var(--space-5); border-radius: var(--radius-said); background: var(--said-ground); box-shadow: var(--said-edge); font-size: var(--size-second); }
-      #questions.waiting { box-shadow: var(--said-edge-waiting); }
-      #questions[hidden] { display: none; }
+      #questions, #batch { display: flex; flex-direction: column; gap: var(--space-3); padding: 14px var(--space-6) var(--space-5); border-radius: var(--radius-said); background: var(--said-ground); box-shadow: var(--said-edge); font-size: var(--size-second); }
+      #questions.waiting, #batch.waiting { box-shadow: var(--said-edge-waiting); }
+      #questions[hidden], #batch[hidden] { display: none; }
       #questions-form, #questions-list { display: flex; flex-direction: column; gap: var(--space-5); }
       #questions-submit { align-self: flex-end; }
       #questions-submit[hidden] { display: none; }
-      #questions .question { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
-      #questions .asks { padding: 0; font-family: var(--font-said); font-size: var(--size-head); font-weight: var(--weight-said); color: var(--ink-strong); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      #questions .by { font-size: var(--size-caption); color: var(--ink-muted); }
-      #questions .by:empty { display: none; }
-      #questions .grounds { color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      #questions .grounds:empty { display: none; }
-      #questions .option { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: center; }
-      #questions .option .label { overflow-wrap: anywhere; }
-      #questions .option .default { font-size: var(--size-caption); color: var(--ink-faint); }
-      #questions .option .default:empty { display: none; }
-      #questions .option .implies { grid-column: 2 / -1; color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
-      #questions .option .implies:empty { display: none; }
+      :is(#questions, #batch, #questions-screen) .question { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+      :is(#questions, #batch, #questions-screen) .asks { padding: 0; font-family: var(--font-said); font-size: var(--size-head); font-weight: var(--weight-said); color: var(--ink-strong); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      :is(#questions, #batch, #questions-screen) .by { font-size: var(--size-caption); color: var(--ink-muted); }
+      :is(#questions, #batch, #questions-screen) .by:empty { display: none; }
+      :is(#questions, #batch, #questions-screen) .grounds { color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      :is(#questions, #batch, #questions-screen) .grounds:empty { display: none; }
+      :is(#questions, #batch, #questions-screen) .option { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: center; }
+      :is(#questions, #batch, #questions-screen) .option .label { overflow-wrap: anywhere; }
+      :is(#questions, #batch, #questions-screen) .option .default { font-size: var(--size-caption); color: var(--ink-faint); }
+      :is(#questions, #batch, #questions-screen) .option .default:empty { display: none; }
+      :is(#questions, #batch, #questions-screen) .option .implies { grid-column: 2 / -1; color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+      :is(#questions, #batch, #questions-screen) .option .implies:empty { display: none; }
       /* The chosen option is marked in the strong ink, and never in the system's own accent: a theme has one signal, and a choice is not it. */
-      #questions input[type="radio"] { flex: none; width: var(--icon); height: var(--icon); margin: 0; padding: 0; box-shadow: none; accent-color: var(--ink-strong); }
-      #questions .answer { color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      #questions .refusal { color: var(--state-failed); overflow-wrap: anywhere; }
-      #questions .refusal:empty { display: none; }
+      :is(#questions, #questions-screen) input[type="radio"] { flex: none; width: var(--icon); height: var(--icon); margin: 0; padding: 0; box-shadow: none; accent-color: var(--ink-strong); }
+      :is(#questions, #batch, #questions-screen) .answer { color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      :is(#questions, #batch, #questions-screen) .refusal { color: var(--state-failed); overflow-wrap: anywhere; }
+      :is(#questions, #batch, #questions-screen) .refusal:empty { display: none; }
+      /* The section of a work item's view that lists the questions of its batch, without fields, and "Answer the questions", which opens the question screen at its request. */
+      #batch-list { display: flex; flex-direction: column; gap: var(--space-3); }
+      #batch-open { align-self: flex-end; }
+      #batch-open[hidden] { display: none; }
+      /* The question screen: the batch of each ready request, in the form of the questions a work item is parked with, under the sentence that counts them, with the request's foot after its last question. */
+      #questions-screen { display: flex; flex-direction: column; box-sizing: border-box; overflow: auto; padding: var(--space-11) var(--space-10) var(--space-10); gap: var(--space-8); }
+      #questions-sentence { font-family: var(--font-said); font-size: var(--size-sentence); font-weight: var(--weight-said); line-height: 1.15; letter-spacing: var(--tracking-title); color: var(--ink-strong); }
+      #questions-requests { display: flex; flex-direction: column; gap: var(--space-8); }
+      #questions-empty[hidden] { display: none; }
+      #questions-screen .request { display: flex; flex-direction: column; gap: var(--space-5); padding: 14px var(--space-6) var(--space-5); border-radius: var(--radius-said); background: var(--said-ground); box-shadow: var(--said-edge-waiting); font-size: var(--size-second); }
+      #questions-screen .work-item { display: flex; flex-direction: column; gap: var(--space-5); }
+      #questions-screen .work-item-title { margin: 0; font-size: var(--size-head); font-weight: var(--weight-changed); color: var(--ink-strong); }
+      #questions-screen .work-item-title .issue { margin-left: var(--space-3); font-family: var(--font-fact); color: var(--ink-faint); }
+      #questions-screen .foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-4); }
+      #questions-screen .foot .refusal { flex: 1 0 100%; }
       #view-inspection { flex: none; display: flex; align-items: center; gap: 14px; padding: var(--space-5) var(--space-6); border-top: 1px solid var(--rule); }
       #view-inspection .words { display: flex; flex-direction: column; gap: var(--space-1); }
       #view-inspection .note { font-size: var(--size-second); line-height: 1.4; color: var(--ink-muted); }
@@ -718,6 +733,9 @@
           <button id="nav-inbox" class="side-item"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9.5l1.8-6h8.4l1.8 6v3H2z" /><path d="M2 9.5h3.5a2.5 2.5 0 0 0 5 0H14" /></svg><span class="word">Inbox</span><span id="nav-inbox-count" class="count"></span></button>
         </li>
         <li>
+          <button id="nav-questions" class="side-item"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" /><path d="M6.4 6.4a1.7 1.7 0 1 1 2.4 1.5c-.5.3-.8.6-.8 1.2v.3" /><path d="M8 11.2v.3" /></svg><span class="word">Questions</span><span id="nav-questions-count" class="count"></span></button>
+        </li>
+        <li>
           <button id="nav-summary" class="side-item"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" /></svg><span class="word">Summary</span><span id="nav-summary-count" class="count"></span></button>
         </li>
         <li>
@@ -776,6 +794,14 @@
         <button id="summary-main" class="primary"></button>
         <button id="summary-second" class="quiet" hidden></button>
         <span id="summary-hint" class="hint"></span>
+      </div>
+    </main>
+    <!-- The question screen: the batch of each ready request (./question-screen.ts). -->
+    <main id="questions-screen" class="screen" hidden>
+      <h1 id="questions-sentence"></h1>
+      <div id="questions-requests"></div>
+      <div id="questions-empty" hidden>
+        <button id="questions-inbox" class="primary" type="button">Go to the inbox</button>
       </div>
     </main>
     <!-- The inbox screen, the history screen and the screen of a repository's archived work items are each a copy of the list screen below, whose parts take the screen's name before their own as their ids. -->
@@ -868,6 +894,11 @@
               <p id="questions-error" class="refusal" role="alert"></p>
               <button type="submit" id="questions-submit" class="primary">Send answers</button>
             </form>
+          </section>
+          <section id="batch" aria-labelledby="batch-head" hidden>
+            <h3 id="batch-head" class="caption"></h3>
+            <div id="batch-list"></div>
+            <button type="button" id="batch-open" class="primary">Answer the questions</button>
           </section>
           <dl id="view-fact-list"></dl>
           <div id="view-detail" class="detail"></div>
