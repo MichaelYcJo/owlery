@@ -114,6 +114,12 @@ The `to` at `frame/design.md:115` keeps the rule's wording as its one home once 
 
 The fix pass of round 1 leaves this finding open. The `to`s it names are lines of `frame/design.md` `## Rule changes`, which only the orchestrator's fold writes, so the finding waits for that fold.
 
+```iadd
+verdict: fixed 85c47291
+location: `agentory/threads/1795946109-a-base-merge-keeps-the-inspection/frame/design.md`
+answer: the fold gives the merge rule one home, the `cleared` row of `docs/iadd.md` *The three states, as Owlery reads them* and its Korean twin, and the other `to`s of `docs/iadd.md`, `docs/architecture.md` and `docs/product.md` link it; the home's sentence holds round 1 finding 1's taken-back path.
+```
+
 ## Confirmations
 
 What matched: D1 answers the frame's histories in both readers, as the merge case pins them (`apps/desktop/test/pr-check.test.ts:886-939`, read). A base that brings another file or a line of `CLAUDE.md` keeps the inspection. A merge commit that edits `x` lapses it. A clean merge of two hunks into `shared.txt` lapses it. A `-s ours` merge over the base's change lapses it on the base's side. Same bytes and a commit with its revert keep it. The probe's P6, a `-X theirs` merge over a file both sides changed with a gate run after, kept the inspection in both readers (executed), which is the loss `frame/design.md` D5 and `frame/plan.md` A7 accept.
