@@ -47,7 +47,7 @@
 // question.
 import { join, relative } from "node:path";
 import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, LedgerEntry, LeftStep, PullRequest, RoleStage, RouteName } from "../shared/protocol";
-import { CHAIN_STAGE_KINDS, DESTINATION_LABELS, matchesBranch, mergesInto, ROUTE_OPTIONS, roleStageOf } from "../shared/protocol";
+import { CHAIN_STAGE_KINDS, DESTINATION_LABELS, JUDGED_LABEL, matchesBranch, mergesInto, ROUTE_OPTIONS, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
 import { type NewBatchQuestion, RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows, withRoute, withRouteJudgment } from "./decision-record";
 import { shellQuote } from "./hooks";
@@ -954,20 +954,21 @@ export function judgedRoutingText(text: string, judged: OrchestratorRoute, read:
   return withRouteJudgment(text, JUDGED_ROWS[judged.route], { day, read, by: "orchestrator", grounds: judged.grounds });
 }
 
-/** The routes a person's answer in the batch rewrites a routing to: the whole Owl Chain, the inspection alone and the review alone. */
-export type BatchRoute = Exclude<RouteName, "left" | "direct">;
+/** The routes a person's answer in the batch rewrites a routing to: the four the orchestrator judges among, the whole Owl Chain, the inspection alone, the review alone and direct. */
+export type BatchRoute = Exclude<RouteName, "left">;
 
 /**
  * The text of a routing with the route a person chose in the batch written
- * in (`decision-record.ts#withRoute`): the rows of the route as `ROUTES`
- * holds them, the line that says the change on the day given, and no
- * `route` block. It throws for a route that leaves the route to the
- * orchestrator and for the direct route, which a work item that holds
- * records cannot take, and what that writer throws.
+ * in (`decision-record.ts#withRoute`): the rows of the route as
+ * `JUDGED_ROWS` holds them, direct as `straight to the PR` with `none`, the
+ * line that says the change on the day given in the route's words of
+ * `shared/protocol.ts#JUDGED_LABEL`, and no `route` block. It throws for a
+ * route that leaves the route to the orchestrator, and what that writer
+ * throws.
  */
 export function rerouted(text: string, route: BatchRoute, day: string): string {
-  if (route !== "whole" && route !== "inspection" && route !== "review") throw new Error(`the batch rewrites a route to the whole Owl Chain, the inspection alone or the review alone, and ${String(route)} is none of them`);
-  return withRoute(text, ROUTES[route], day);
+  if (!Object.hasOwn(JUDGED_ROWS, route)) throw new Error(`the batch rewrites a route to one the orchestrator judges among, and ${String(route)} is none of them`);
+  return withRoute(text, { ...JUDGED_ROWS[route], words: JUDGED_LABEL[route] }, day);
 }
 
 /** What the route question of the batch asks. */
@@ -977,30 +978,35 @@ const ROUTE_ASKS = "Which route does this work item take?";
  * The question of the batch that asks the person the route the orchestrator
  * judged, where the routing holds a `route` block with its judgment
  * (`RouteRows.left`), and null where it holds none, or one with no
- * judgment yet. It offers the whole Owl Chain and the inspection alone, the
- * routes the orchestrator chooses among, and the review alone too where the
- * routing's destination stops before the pull request, the one that route
- * takes; each option is the route's words in the window with its hint as
- * what it implies (`shared/protocol.ts#ROUTE_OPTIONS`). Its default is the
- * route the rows declare (`routeChoiceOf`), or the one the `Review` row
- * reads as where that route is not offered; its grounds are the judgment's,
- * and it is asked by `orchestrator`. The answer is an option's label, which
- * rewrites the routing (`rerouted`).
+ * judgment yet. It offers the routes the "New work item" form offers under
+ * the routing's destination that keep the records, the whole Owl Chain and
+ * the inspection alone, and the review alone too where the destination
+ * stops before the pull request, and the judged route besides where it is
+ * none of them: the review alone under a destination that opens the pull
+ * request, or direct. Each option is the route's words of
+ * `shared/protocol.ts#JUDGED_LABEL`, with what it implies: its hint of
+ * `shared/protocol.ts#ROUTE_OPTIONS`, and for direct the sentence that the
+ * person's look decides and the work ends at the branch. Its default is
+ * always the judged route, read from the rows (`routeChoiceOf`), so a
+ * person who takes every default changes nothing the orchestrator judged.
+ * Its grounds are the judgment's, and it is asked by `orchestrator`. The
+ * answer is an option's label, which rewrites the routing (`rerouted`).
  */
 export function routeQuestion(routing: string): NewBatchQuestion | null {
   const rows = routeRows(routing);
   const judged = rows?.left?.judged ?? null;
   if (rows === null || judged === null) return null;
-  const offered: BatchRoute[] = rows.destination === "stop before the pull request" ? ["whole", "inspection", "review"] : ["whole", "inspection"];
-  const declared = routeChoiceOf(rows).route;
-  const taken: BatchRoute = offered.find((route) => route === declared) ?? (rows.review === "straight to the PR" ? "inspection" : "whole");
+  const taken = routeChoiceOf(rows).route;
+  const kept: BatchRoute[] = rows.destination === "stop before the pull request" ? ["whole", "inspection", "review"] : ["whole", "inspection"];
+  const offered = (["whole", "inspection", "review", "direct"] as const).filter((route) => kept.includes(route) || route === taken);
+  const implies = (route: BatchRoute): string => (route === "direct" ? "No review round, broad gate or inspection: your look decides that the work is done, and the work ends at the branch." : (ROUTE_OPTIONS.find(({ value }) => value === route)?.hint ?? ""));
   return {
     asks: ROUTE_ASKS,
     grounds: judged.grounds,
     by: "orchestrator",
     sets: "route",
-    options: offered.map((route) => ({ label: routeWords(route), implies: ROUTE_OPTIONS.find(({ value }) => value === route)?.hint ?? "" })),
-    default: routeWords(taken),
+    options: offered.map((route) => ({ label: JUDGED_LABEL[route], implies: implies(route) })),
+    default: JUDGED_LABEL[taken],
   };
 }
 

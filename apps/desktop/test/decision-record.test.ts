@@ -382,7 +382,7 @@ describe("the batch of a work item's record", () => {
   describe("the questions a step writes into the batch", () => {
     const LEFT = { route: "left", destination: "pull-request", answered: "2026-11-29" } as const;
     /** The routing a creation from an issue writes, with the route left to the orchestrator and the destination given, judged where `judged` names the route. */
-    const leftRouting = (judged: "whole" | "inspection" | null, destination: "pull-request" | "stop" = "pull-request"): string => {
+    const leftRouting = (judged: "whole" | "inspection" | "review" | "direct" | null, destination: "pull-request" | "stop" = "pull-request"): string => {
       const text = routingText("2-b", "feature", "2026-11-29", null, { ...LEFT, destination }, 7);
       return judged === null ? text : judgedRoutingText(text, { route: judged, grounds: "One heading's words change.", look: null }, null, "2026-11-29");
     };
@@ -390,6 +390,7 @@ describe("the batch of a work item's record", () => {
       whole: "Review rounds, the broad gate, and an inspection by an agent that built none of the work.",
       inspection: "The broad gate and an inspection, with no review round.",
       review: "Review rounds and nothing after them. The pull request's check fails, since no inspection clears it.",
+      direct: "No review round, broad gate or inspection: your look decides that the work is done, and the work ends at the branch.",
     };
 
     it("asks the route the orchestrator judged, with the judged route as its default, the judgment's grounds as its grounds, and the review alone among its options under a destination that stops at the branch alone", () => {
@@ -420,6 +421,27 @@ describe("the batch of a work item's record", () => {
       const question = routeQuestion(leftRouting("inspection"));
       expect(question).not.toBeNull();
       expect(readDecisionRecord(withBatchQuestion(HEAD, question!)).questions).toMatchObject([{ id: 1, asked: "batch", sets: "route", default: "Inspection only", state: { is: "open" } }]);
+    });
+
+    it("offers for each route the orchestrator judges, under each destination, the routes the form offers there that keep the records and the judged route besides, each in its judged words, with the judged route as its default (scenario 3)", () => {
+      const WHOLE = { label: "Whole Owl Chain", implies: HINTS.whole };
+      const ALONE = { label: "Inspection only", implies: HINTS.inspection };
+      const REVIEW = { label: "Review only", implies: HINTS.review };
+      const DIRECT = { label: "Direct, left to your look", implies: HINTS.direct };
+      const offered = (judged: "whole" | "inspection" | "review" | "direct", destination: "pull-request" | "stop") => {
+        const question = routeQuestion(leftRouting(judged, destination));
+        return [question?.options, question?.default];
+      };
+      expect(offered("whole", "stop")).toEqual([[WHOLE, ALONE, REVIEW], WHOLE.label]);
+      expect(offered("whole", "pull-request")).toEqual([[WHOLE, ALONE], WHOLE.label]);
+      expect(offered("inspection", "stop")).toEqual([[WHOLE, ALONE, REVIEW], ALONE.label]);
+      expect(offered("inspection", "pull-request")).toEqual([[WHOLE, ALONE], ALONE.label]);
+      expect(offered("review", "stop")).toEqual([[WHOLE, ALONE, REVIEW], REVIEW.label]);
+      expect(offered("review", "pull-request")).toEqual([[WHOLE, ALONE, REVIEW], REVIEW.label]);
+      expect(offered("direct", "stop")).toEqual([[WHOLE, ALONE, REVIEW, DIRECT], DIRECT.label]);
+      expect(offered("direct", "pull-request")).toEqual([[WHOLE, ALONE, DIRECT], DIRECT.label]);
+      // Each question reads back, its default among its options.
+      for (const judged of ["review", "direct"] as const) expect(readDecisionRecord(withBatchQuestion(HEAD, routeQuestion(leftRouting(judged))!)).questions[0]?.default).toBe(judged === "review" ? REVIEW.label : DIRECT.label);
     });
 
     /** A `frame/questions.md` whose table holds the rows given under the form's head. */
@@ -500,12 +522,22 @@ describe("the batch of a work item's record", () => {
       }
     });
 
-    it("refuses a route outside the batch's, the review alone under a destination that opens the pull request, and a routing that declares no branch, and changes nothing", () => {
+    it("writes direct as `straight to the PR` with `none`, and keeps the review alone or direct under a destination that opens the pull request where the rows hold that route already (scenario 1)", () => {
+      const direct = rerouted(routing([["Review", "through the review chain"], ["Destination", "stop before the pull request"], ["Inspection", "the inspector"]]), "direct", "2026-11-30");
+      expect(routeRows(direct)).toMatchObject({ review: "straight to the PR", inspection: "none", destination: "stop before the pull request", left: null });
+      expect(direct).toContain("Changed 2026-11-30 by the person, in the batch: Direct, left to your look.");
+      for (const [held, route] of [[["straight to the PR", "none"], "direct"], [["through the review chain", "none"], "review"]] as const) {
+        const kept = rerouted(routing([["Review", held[0]], ["Destination", "open the pull request"], ["Inspection", held[1]]], JUDGED), route, "2026-11-30");
+        expect(routeRows(kept), route).toMatchObject({ review: held[0], inspection: "none", destination: "open the pull request", left: null });
+      }
+    });
+
+    it("refuses a route left to the orchestrator, the review alone or direct under a destination that opens the pull request where the rows hold neither, and a routing that declares no branch, and changes nothing", () => {
       const open = routing([["Review", "through the review chain"], ["Destination", "open the pull request"]]);
       const loose = rerouted as (text: string, route: string, day: string) => string;
-      expect(() => loose(open, "left", "2026-11-30")).toThrow("the batch rewrites a route to the whole Owl Chain, the inspection alone or the review alone, and left is none of them");
-      expect(() => loose(open, "direct", "2026-11-30")).toThrow("and direct is none of them");
+      expect(() => loose(open, "left", "2026-11-30")).toThrow("the batch rewrites a route to one the orchestrator judges among, and left is none of them");
       expect(() => rerouted(open, "review", "2026-11-30")).toThrow("the review alone stops at the branch, and the routing's destination is `open the pull request`");
+      expect(() => rerouted(open, "direct", "2026-11-30")).toThrow("direct stops at the branch, and the routing's destination is `open the pull request`");
       expect(() => rerouted(open.replace("| Branch | feature |\n", ""), "inspection", "2026-11-30")).toThrow("the routing declares no branch");
     });
   });

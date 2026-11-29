@@ -16,7 +16,7 @@ import { lines, REPLY_ESC, replay, SECOND_PROMPT, sessionLog, TOOL_ESC } from ".
 import { type PaneStage, type ServerMessage, type WorkItem } from "../src/shared/protocol";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { client as chainClient, commitAll, commitInspection, NOW, roundRecord, standing, TODAY, write } from "./chain-run";
-import { dayOf, judgedRoutingText, routingText } from "../src/daemon/chain";
+import { dayOf, judgedRoutingText, routeQuestion, routingText } from "../src/daemon/chain";
 import { issueRecordText } from "../src/daemon/issue-record";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, daemonWithWorkItem, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, paneWorkWorld, noBranchWorld, handedOver } from "./daemon-run";
@@ -1956,6 +1956,24 @@ describe("the batch of a request", () => {
     // The message as the refusals above would have it taken, so the case is the one under test.
     c.send({ type: "answerBatch", requestId: 21, request: 1, answers: all });
     expect(await c.message("done", (m) => m.requestId === 21)).toEqual({ type: "done", requestId: 21 });
+  });
+
+  it("keeps a judged direct under a destination that opens the pull request where its route question is answered with its default, and takes the routing's `route` block out (scenario 6)", async () => {
+    const given = await withWorkItems(["Judged direct"], { now: () => CLOCK });
+    const [a] = given.workItems as [WorkItem];
+    const directory = withDirectory(a, "1-judged-direct");
+    const left = routingText("1-judged-direct", branchOf(a), dayOf(CLOCK), null, { route: "left", destination: "pull-request", answered: dayOf(CLOCK) });
+    const judged = judgedRoutingText(left, { route: "direct", grounds: "One line of the README changes.", look: null }, null, dayOf(CLOCK));
+    writeFileSync(join(directory, "routing.md"), judged);
+    const asked = routeQuestion(judged);
+    if (asked === null) throw new Error("the judged routing asks no route question");
+    writeFileSync(join(directory, RECORD_FILE), withBatchQuestion("", asked));
+    const { c } = await handedOver(given, [[a.id]], { now: () => CLOCK });
+    c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: asked.default ?? "" }] });
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    const routing = readFileSync(join(directory, "routing.md"), "utf8");
+    expect(routeRows(routing)).toMatchObject({ review: "straight to the PR", inspection: "none", destination: "open the pull request", left: null });
+    expect(routing).toContain(`\nChanged ${dayOf(CLOCK)} by the person, in the batch: Direct, left to your look.\n`);
   });
 
   it("answers the question that parks a work item of a request at an `answerQuestions`, and refuses there a question of the batch, which its request's answer takes", async () => {

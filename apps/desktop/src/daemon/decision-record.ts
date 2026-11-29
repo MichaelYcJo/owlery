@@ -542,13 +542,17 @@ export interface RouteChange {
  * line `Changed <day> by the person, in the batch: <the route's words>.`,
  * under a heading of that name written at the file's end where none stands.
  * Every other line stays as it is. It throws where the text declares no
- * route, and for the review alone under a destination other than `stop
- * before the pull request`, which is the one that route takes.
+ * route, and for the rows of a route with no inspection, the review alone
+ * or direct, under a destination other than `stop before the pull
+ * request`, the one such a route takes, unless the rows hold that route
+ * already: an answer can keep a review or a direct the orchestrator judged
+ * under the person's destination, and never moves another route to one.
  */
 export function withRoute(text: string, route: RouteChange, day: string): string {
   const rows = routeRows(text);
   if (rows === null) throw new Error("the routing declares no branch");
-  if (route.inspection === "none" && rows.destination !== "stop before the pull request") throw new Error(`the review alone stops at the branch, and the routing's destination is \`${rows.destination}\``);
+  const held = rows.review === route.review && rows.inspection === route.inspection;
+  if (route.inspection === "none" && rows.destination !== "stop before the pull request" && !held) throw new Error(`${route.review === "straight to the PR" ? "direct" : "the review alone"} stops at the branch, and the routing's destination is \`${rows.destination}\``);
   const reviewed = withRow(text, "Review", route.review);
   const inspected = routingRows(reviewed).has("Inspection") ? withRow(reviewed, "Inspection", route.inspection) : withRowAfter(reviewed, "Destination", "Inspection", route.inspection);
   const next = withWhyLine(withoutRouteBlocks(inspected), `Changed ${day} by the person, in the batch: ${oneLine(route.words)}.`);
