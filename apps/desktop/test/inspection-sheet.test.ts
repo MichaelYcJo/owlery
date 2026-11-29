@@ -194,7 +194,7 @@ describe("the inspection sheet, composed", () => {
     expect(composeBack(records([]), [], 0).before).toEqual([]);
   });
 
-  it("names a build stage's line by the phase it builds, \"Build of phase 2\", and counts its cost (scenario 6 of #54)", () => {
+  it("names a build stage's line by the phase it builds, \"Build of phase 2\", and counts its cost (scenario 13 of #54)", () => {
     const back = composeBack(records([]), [entry({ kind: "build", round: 2 })], 0);
     expect([...back.before, ...back.after].map(({ name, cost }) => [name, cost === null])).toEqual([["Build of phase 2", false]]);
     expect(back.rounds).toEqual([]);

@@ -553,7 +553,7 @@ describe("a stage's prompt", () => {
     expect(framedSays()).toBe("The frame is committed, and no stage of the chain builds from a frame: build it in a Claude Code pane of the work item, and start the chain once the build is committed.");
   });
 
-  it("names a build stage in a chain's sentences by the phase it builds, which its round holds (scenario 6 of #54)", () => {
+  it("names a build stage in a chain's sentences by the phase it builds, which its round holds (Scope item 1 of #54)", () => {
     expect(stageName("build", 2)).toBe("The build of phase 2");
     expect(stoppedSays("build", 1, "the build of phase 1 left no commit")).toBe("The build of phase 1 failed: the build of phase 1 left no commit.");
     expect(runningSays("build", 3)).toBe("The build of phase 3 is running.");
@@ -1039,7 +1039,7 @@ describe("the record of the calls a role's rule refused", () => {
     expect(refusalsText(second, NAME, { kind: "ruling", round: 2, role: "orchestrator", calls: [{ tool: "Bash", action: "run", rule: "no-command" }] }).split("\n")).toEqual([...HEAD_LINES, ...rows, "| ruling 2 | orchestrator | Bash | runs a command | no-command |", ""]);
   });
 
-  it("names a build stage's row by the phase it builds, `build 2`, and reads that row back as the stage of kind `build` and round 2 (scenario 6 of #54)", () => {
+  it("names a build stage's row by the phase it builds, `build 2`, and reads that row back as the stage of kind `build` and round 2 (Scope item 1 of #54)", () => {
     const text = refusalsText(null, NAME, { kind: "build", round: 2, role: "crafter", calls: [{ tool: "Write", action: "write", rule: "outside-worktree" }] });
     expect(text.split("\n")).toEqual([...HEAD_LINES, "| build 2 | crafter | Write | writes a file | outside-worktree |", ""]);
     expect(readRefusals(text)).toEqual({ refusals: [{ kind: "build", round: 2, rule: "outside-worktree" }], unread: 0 });

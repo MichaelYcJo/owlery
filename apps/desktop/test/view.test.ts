@@ -1142,7 +1142,7 @@ describe("runningSessions", () => {
     });
   });
 
-  it("names a session outside the chain's list by its pair, so the crafter at a build and at a fix pass read apart, and so do the framer at the frame (scenario 13 of #54)", () => {
+  it("names a session outside the chain's list by its pair, so the crafter at a build, the crafter at a fix pass and the framer at the frame each read apart (scenario 13 of #54)", () => {
     const pairs = [
       { role: "framer", stage: "frame" },
       { role: "crafter", stage: "build" },
