@@ -40,6 +40,12 @@ export function routeUnread(text: string): { line: number; why: string }[] {
 
 The same commit marks `gaps.md:22` with the commit that builds it, pins the sentence in `decision-record.test.ts` beside the case of row 2 and in `daemon-inbox.test.ts` for the window's `unread`, and shows each red as contract rule 15 asks. Where the orchestrator judges instead that the naming waits, the fix is a row of `frame/plan.md` *Judgments of the run* that defers it with its home, and `gaps.md:22` rewritten to name that home in place of phase 4.
 
+```iadd
+verdict: fixed 89a6ccb6
+answer: Built *Scope* item 2's naming as the paste-ready fix gives it: `decision-record.ts#routeUnread` gives each refused `route` block with the reader's reason and a second block that leaves the route to nobody, and `Daemon#routeUnreadOf` sends them in the work item's `unread` after the record's refusals, each opening `routing.md: `; `protocol.ts#Unread` and `WorkItem.unread` say so. Cases: `decision-record.test.ts` "names each `route` block it does not read ...", red before the fix on `routeUnread is not a function`, and `daemon-inbox.test.ts` "sends a `route` block of the routing that the reader refuses as unread, naming `routing.md` ...", red on a timeout whose inbox held the record's refusal alone; the mutants that drop the second-block arm, count a refused block of another kind, and leave the routing out of `unread` are each red at those cases. `gaps.md`'s item that named the naming as waiting left *Not done* in `b13bc1b5`, since `89a6ccb6` builds it.
+location: `apps/desktop/src/daemon/decision-record.ts`, `apps/desktop/src/daemon/daemon.ts`, `apps/desktop/src/shared/protocol.ts`, `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/gaps.md`
+```
+
 ### 2. In a pane, a judgment made with nothing built says the chain waits for the build, and the next `owed` hands round 1 or the broad gate on the records alone
 
 ```iadd
@@ -57,6 +63,12 @@ The search for the row's words printed `SKILL.md:41` alone. The search for "goes
 ```
 
 A case in `apps/desktop/test/chain-command.test.ts` holds the path: a branch whose one commit after its base is the routing, `owed` prints `route` with `built` false, `route` records the judgment, and the next `owed` prints what the row now says it prints. Where the orchestrator prefers the command to refuse instead, `stepHere` prints a step of its own for a judged route with nothing built, and the row names that step.
+
+```iadd
+verdict: fixed abd04a46
+answer: Chose the second way: `route` and `SKILL.md:41` say what `owed` gives. *Scope* item 3 gives the order a step `route` and otherwise what the judged rows owe, with no step that waits for a build, and *Scope* item 6 rests the daemon's chain with `routeJudgedSays`; a pane's `owed` reads the same order, so it hands round 1 or the gate, and the skill row now tells the session to build and commit before it runs `owed` again, as the paste-ready fix words it. `route` already prints `says`, "The chain goes on once the work is built." Cases: `role-bundle.test.ts` pins the row, red before the fix; `chain-command.test.ts` "records a judgment of the whole Owl Chain made with nothing built ... does not wait for the build" pins that the next `owed` prints round 1 on a branch of records alone, and was red with the order made to owe `route` again there.
+location: `apps/desktop/role-bundle/skills/inspection/SKILL.md`, `apps/desktop/test/chain-command.test.ts`, `apps/desktop/test/role-bundle.test.ts`
+```
 
 ### 3. A judgment the prompt told that nothing is built can be recorded as read on the built head, and is then never made again
 
@@ -83,6 +95,12 @@ export async function routeStage(place: Place, standing: Standing, base: ChainBa
 ```
 
 A case in `apps/desktop/test/chain-judgments.test.ts` holds it: a branch with a commit outside the directory and a second that sets it back, judged the inspection alone, records `read: nothing built`, and the order owes `route` again after a real build.
+
+```iadd
+verdict: fixed 60eae8f4
+answer: Fixed by one reading of the build rather than by writing `read:` from the prompt's paths: writing `read:` from the diff alone, with `Standing.built` left on the commits, would leave the arm of `stepOwed` owing `route` again at once on a branch whose commits set each other back, and the daemon's chain would judge in a loop. `Standing.built` now reads the head's tree against the commit it last shared with the base (`worktrees.ts#pathsSinceFork`), as the prompt's `changedOutside` does, and `routePrompt` takes the order's reading as `built`: where the order reads a build whose paths the diff gave none of, as against a base that names no commit, the prompt says "The branch holds a build, and Owlery read no path it changed outside the work item's directory against `<base>`: read its commits.", never that nothing is built, so `read:` never records a head the prompt called unbuilt. Cases: `chain-judgments.test.ts` "reads a branch whose commits outside the directory set each other back as holding no build ...", red on `built: true` before the fix, and `chain.test.ts`'s prompt case, red before the fix and with the new sentence's arm removed. The orchestrator folds (e7d949c3) *Scope* item 3's sentence on `built` in `frame/design.md`.
+location: `apps/desktop/src/daemon/chain.ts`, `apps/desktop/src/daemon/worktrees.ts`, `apps/desktop/src/daemon/stage-records.ts`
+```
 
 ### 4. The recorder's guard against a person's edit runs before the worktree's turn, so an edit that lands while the commit waits is written over
 
@@ -115,6 +133,12 @@ The fix compares again inside the turn, where `commitRecords` turns a throw of `
 
 Precondition: none beyond the current code's; `repositoryFileText` reads the file synchronously, as `write` requires. A commit of the person's edit while the commit waited also leaves the worktree's file unlike `stood`, so the same line refuses it.
 
+```iadd
+verdict: fixed 65edac60
+answer: Applied the paste-ready fix: `recordRouteJudgment`'s `write` reads `routing.md` again in the worktree's turn and throws where it differs from the head's, which `commitRecords` turns into a `ChainStop` with nothing committed. Case: `chain-judgments.test.ts` "is refused, with the routing as the person left it, ...", which now saves an edit inside the turn it passes; red before the fix with "promise resolved undefined instead of rejecting", and red with the re-read removed.
+location: `apps/desktop/src/daemon/stage-records.ts`
+```
+
 ### 5. The sentence of the step `route` says the orchestrator has not judged the route where it has, for the judgment of the inspection alone made before the build
 
 ```iadd
@@ -133,6 +157,12 @@ export const ROUTE_OWED_SAYS = "The route was left to the orchestrator, and its 
 ```
 
 `frame/design.md:149` takes the same words, and the case at `inspection-state.test.ts:144` pins them, with its name's "says that the orchestrator has not judged the route" reworded to "says that the orchestrator's judgment of the route is owed".
+
+```iadd
+verdict: fixed abd04a46
+answer: `ROUTE_OWED_SAYS` reads "The route was left to the orchestrator, and its judgment is owed on the branch as it stands.", true for both arms of the step; `SKILL.md:41` opens with the same words, and the case at `inspection-state.test.ts:144` pins them under its reworded name, red before the fix. The orchestrator folds (e7d949c3) `frame/design.md:149`. `git grep -n -F 'has not judged'` after the fix prints `frame/design.md:149`, the orchestrator's to fold, and this record's evidence lines, which state the round.
+location: `apps/desktop/src/daemon/chain.ts`, `apps/desktop/role-bundle/skills/inspection/SKILL.md`, `apps/desktop/test/inspection-state.test.ts`
+```
 
 ### 6. The frame and the closing memo state four things the target contradicts
 
@@ -155,6 +185,12 @@ frame/design.md:83, the last cell: `apps/desktop/test/chain.test.ts`, calls, in 
 frame/design.md:84, the last cell: `apps/desktop/test/chain.test.ts`, calls, in the groups "a judgment's prompt" and "a judgment"
 frame/plan.md:51: ... (executed). The three lines of `frame/keep-4.txt` are the kept kind of `frame/design.md` *Kept lines*. ...
 gaps.md:16, the first cell: Phase 4: the screenshots the pull request carries. The run of `67ace525` wrote them to the crafter's scratch, `<scratch>/phase-4/shots/`. closed: `7ce69c0a` commits the four shots of Night watch under `screenshots/`
+```
+
+```iadd
+verdict: fixed b13bc1b5
+answer: Closed `gaps.md:16`, the row of the screenshots, by the word `closed` and `7ce69c0a`, which commits them. The orchestrator folds (e7d949c3) `frame/design.md:83-84` and `frame/plan.md:51`. The read of the range: `agentic range agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route --from 7ce69c0a --out <scratch>/fix-1/range.txt` printed `agentic range: 7ce69c0af805de363b74381a5ff47f826b1bb02f..b13bc1b5a77774488bae0bda5640dbba9657c23d`, `wrote: <scratch>/fix-1/range.txt, 8764 lines` and `not printed: .../changelog.md, absent`. The pass read the lines its commits added and removed, not the 8764 lines whole, and searched them with `git diff 7ce69c0a HEAD -- apps | grep '^+' | grep -i -E '\b(two|three|four|every|none|only|always|never)\b'`, a sample that printed no statement the tree contradicts; `git grep -n -F "asks for the build's first step"` prints only this record.
+location: `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/gaps.md`
 ```
 
 ## Confirmations
