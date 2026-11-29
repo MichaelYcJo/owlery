@@ -770,7 +770,7 @@ describe("a work item made from an issue", () => {
     expect(git(repo, "rev-list", "--count", `main..${workItem.branch ?? ""}`).trim()).toBe("1");
   });
 
-  it("judges the route alone after a creation from an issue on a picked branch that holds a build, and rests with the judgment's sentence and no stage after it (*Scope* item 6)", async () => {
+  it("judges the route alone after a creation from an issue on a picked branch that holds a build, and rests parked with the judgment's sentence, which says that the route is asked in the batch, and no stage after it (*Scope* item 6)", async () => {
     const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```iadd\nroute: inspection\ngrounds: The issue names one heading's words.\n```\n" : judges(prompt));
     const { repo, c } = await picking(true, { roleAdapter: roles({ orchestrator }) }, { "Record language": "English", "Broad gate": "true" });
     git(repo, "switch", "--quiet", "-c", "built", "main");
@@ -782,7 +782,8 @@ describe("a work item made from an issue", () => {
     const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
     const ended = (await c.message("inbox", (m) => m.workItems.some((item) => item.id === workItem.id && item.chain !== null && item.chain !== undefined && item.chain.state !== "running"))).workItems.find((item) => item.id === workItem.id)?.chain;
     expect(ended?.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["route", 0, "finished"]]);
-    expect(ended?.says).toBe("The orchestrator judged the route: the inspection alone.");
+    // The judgment's commit wrote the route question, so the chain parks on it though the branch holds a build.
+    expect([ended?.state, ended?.says]).toEqual(["parked", "The orchestrator judged the route: the inspection alone. The route is asked in the work item's batch, on the question screen."]);
   });
 
   it("runs no stage after a creation from an issue left to the orchestrator on a picked branch whose own routing holds no `route` block, and rests saying that no judgment is owed", async () => {
