@@ -23,6 +23,7 @@ import {
   type Standing,
   asksOf,
   chainRead,
+  chainStoppedSays,
   convergenceOf,
   convergencePrompt,
   fixPassPrompt,
@@ -1430,6 +1431,24 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(await c.startChain(a.id)).toBe("done");
       await c.until(() => (started.length === 2 ? true : undefined));
       expect(started[1]?.prompt).toContain(["An earlier frame stage left these files uncommitted. They are a draft no party read: read it, and rewrite it.", ...drafts.map((file) => `- \`${file}\``)].join("\n"));
+    });
+
+    it("starts no framer where the worktree holds a change no commit holds in the work item's directory outside the frame/ folder that the frame's commit would refuse: the chain lists no stage, commits nothing, and stops with the commit's sentence (scenario 13)", async () => {
+      const { adapter, started } = framer(FRAME);
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+      const a = workItems[0]!;
+      unbuilt(a);
+      const at = head(a.worktree);
+      write(a.worktree, `${DIRECTORY}/gaps.md`, "# Closing memo\n");
+
+      expect(await c.startChain(a.id)).toBe("done");
+      const says = chainStoppedSays(`the worktree holds a change no commit holds outside the frame/ folder, at ${DIRECTORY}/gaps.md`);
+      expect(await c.chain(a.id, "stopped")).toMatchObject({ state: "stopped", says, stages: [] });
+      expect(started).toEqual([]);
+      expect(head(a.worktree)).toBe(at);
+      expect(status(a.worktree)).toEqual([`?? ${DIRECTORY}/gaps.md`]);
+      const ledger = await c.asked({ type: "readLedger", requestId: 3, workItemId: a.id });
+      expect(ledger.type === "ledger" ? ledger.entries : ledger).toEqual([]);
     });
 
     it("names in the frame stage's prompt the other work items of the repository with the work item's base branch: the branch, and the directory with whether its head holds a frame, where the branch's head holds that directory's routing (scenario 2, under Q1's default)", async () => {
