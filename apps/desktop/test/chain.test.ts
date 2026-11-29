@@ -2286,6 +2286,10 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     it("refuses a work item whose branch merged another work item's branch that the base does not hold, with the sentence that names the merge, the commit it took and its work item, and writes nothing (scenario 6 of #457)", async () => {
       const stood = await standing(cleanups, ["Took"]);
       const a = stood.workItems[0]!;
+      // The work item's routing, committed with its own trailer, which names no other work item.
+      write(a.worktree, `agentory/threads/1795388700-took/routing.md`, routingText("1795388700-took", branchOf(a), TODAY));
+      git(a.worktree, "add", "agentory");
+      git(a.worktree, "commit", "--quiet", "-m", "chore: declare the routing by hand", "-m", "IADD-Routing: 1795388700-took");
       // Another work item's branch from `main`, whose commit carries its routing trailer.
       git(stood.made.repo, "checkout", "--quiet", "-b", "other", "main");
       write(stood.made.repo, "other.txt", "Other\n");

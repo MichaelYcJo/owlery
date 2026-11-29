@@ -1681,7 +1681,7 @@ describe("the work a branch took from another work item's branch before its base
     await expect(takenWork(repo, ["nowhere"], merge, "2-b", KEYS)).rejects.toThrow();
   });
 
-  it("names nothing the check passes: a merge of the base alone, a commit that names no work item, one its author did not commit, and one that names the branch's own work item (scenario 2)", async () => {
+  it("names nothing the check passes: a merge of the base alone, a commit that names no work item, one its author did not commit, one that names the branch's own work item, and a merge that names another (scenario 2)", async () => {
     const { repo, commit, base, head } = two();
     git(repo, "checkout", "--quiet", "main");
     commit("main.txt", "fix: the base moves", "IADD-Routing: 9-landed");
@@ -1699,6 +1699,13 @@ describe("the work a branch took from another work item's branch before its base
     expect(await takenWork(repo, [base, "main"], merged("plain", "chore: no work item", "IADD-Routing: no work item"), "2-b", KEYS)).toBeNull();
     expect(await takenWork(repo, [base, "main"], merged("picked", "feat: a pick", "IADD-Routing: 1-a", "--author=Someone Else <else@owlery.invalid>"), "2-b", KEYS)).toBeNull();
     expect(await takenWork(repo, [base, "main"], merged("ours", "feat: b's second line", "IADD-Routing: 2-b"), "2-b", KEYS)).toBeNull();
+    // A branch whose one commit of its own is a merge of the base that carries its work item's trailer, which the check reads no merge for.
+    git(repo, "checkout", "--quiet", "-b", "merging", base);
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge main into merging", "-m", "IADD-Routing: 5-merging", "main");
+    git(repo, "checkout", "--quiet", "b");
+    git(repo, "reset", "--quiet", "--hard", "HEAD^1");
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge merging", "merging");
+    expect(await takenWork(repo, [base, "main"], head(), "2-b", KEYS)).toBeNull();
   });
 
   it("still names the merge after the other work squash-merges into the base and the branch merges the base (scenario 3)", async () => {

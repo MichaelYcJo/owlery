@@ -2054,7 +2054,9 @@ describe("the work a branch took from another work item's branch", { timeout: 60
     const a = workItems[0]!;
     const NAME = "1795396351-took-work";
     write(a.worktree, `agentory/threads/${NAME}/routing.md`, routingText(NAME, branchOf(a), TODAY));
-    const own = commitAll(a.worktree, "chore: declare the work item's routing");
+    git(a.worktree, "add", "agentory");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: declare the work item's routing", "-m", `IADD-Routing: ${NAME}`);
+    const own = git(a.worktree, "rev-parse", "HEAD").trim();
     // Another work item's branch from `main`, whose commit carries its routing trailer.
     git(made.repo, "checkout", "--quiet", "-b", "other", "main");
     write(made.repo, "other.txt", "Other\n");
