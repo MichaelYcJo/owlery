@@ -881,6 +881,18 @@ export class Daemon {
     return written;
   }
 
+  /** What the reader does not read of the `route` blocks of the routing in the work item's directory, each naming `routing.md` (`decision-record.ts#routeUnread`), and nothing where no directory or no routing stands or the routing cannot be read. */
+  private routeUnreadOf(directory: string | null): { line: number; why: string }[] {
+    if (directory === null) return [];
+    let text: string | null = null;
+    try {
+      text = repositoryFileText(join(directory, ROUTING_FILE));
+    } catch {
+      text = null;
+    }
+    return text === null ? [] : routeUnread(text).map(({ line, why }) => ({ line, why: `${ROUTING_FILE}: ${why}` }));
+  }
+
   /**
    * Reads a work item's record of decisions and questions from its worktree,
    * committed or not, and answers whether it reads otherwise than at the last
@@ -896,20 +908,10 @@ export class Daemon {
    * directory, what the work item's records say of its chain
    * (`chain-records.ts`), with a verdict's reason or question cut at
    * `STATE_TEXT_CHARS`; a work item with no directory of its own says
-   * nothing of it.
+   * nothing of it. After the record's unread lines it names each `route`
+   * block of the work item's routing that the reader does not read, as the
+   * worktree holds the routing (`routeUnreadOf`).
    */
-  /** What the reader does not read of the `route` blocks of the routing in the work item's directory, each naming `routing.md` (`decision-record.ts#routeUnread`), and nothing where no directory or no routing stands or the routing cannot be read. */
-  private routeUnreadOf(directory: string | null): { line: number; why: string }[] {
-    if (directory === null) return [];
-    let text: string | null = null;
-    try {
-      text = repositoryFileText(join(directory, ROUTING_FILE));
-    } catch {
-      text = null;
-    }
-    return text === null ? [] : routeUnread(text).map(({ line, why }) => ({ line, why: `${ROUTING_FILE}: ${why}` }));
-  }
-
   private readRecord({ item }: Held): boolean {
     const directory = workItemDirectory(item.worktree, item.branch);
     let record: Pick<DecisionRecord, "decisions" | "questions" | "refusals" | "notices"> = { decisions: [], questions: [], refusals: [], notices: [] };
