@@ -696,7 +696,8 @@ describe("a work item made from an issue", () => {
     cleanups.push(made.remove);
     const empty = join(made.base, "no-gh");
     mkdirSync(empty);
-    const { url } = await daemon({ worktreesRoot: made.root, gateEnv: { PATH: empty } });
+    // The harness's `gh` answers no call, so the case asks for the `PATH`'s.
+    const { url } = await daemon({ worktreesRoot: made.root, gh: undefined, gateEnv: { PATH: empty } });
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "listIssues", requestId: 1, repo: made.repo });
