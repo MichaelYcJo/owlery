@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { earlierRunSays, endedWith } from "../src/daemon/chain";
 import { gateText } from "../src/daemon/inspection-records";
-import { ASK_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, QUESTION_BLOCK, ROUND_RECORD, RULING_BLOCK, RUN_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read, type BlocksRead } from "../src/daemon/record-blocks";
+import { ASK_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, ISSUE_BLOCK, QUESTION_BLOCK, ROUND_RECORD, RULING_BLOCK, RUN_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read, type BlocksRead } from "../src/daemon/record-blocks";
 
 const PR_CHECK_LIB = join(__dirname, "..", "..", "..", "pr-check", "lib");
 
@@ -344,6 +344,22 @@ describe("the reader of an iadd block", () => {
         "2: `rules: 1 route` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered` and `park`",
       );
       expect(refusal(block("rules: 0 park", "grounds: A credential."), [RULING_BLOCK])).toContain("2: `rules: 0 park` does not read whole");
+    });
+  });
+
+  describe("the kind the record of a picked issue holds", () => {
+    const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, ""].join("\n");
+    const refusal = (text: string): string => read(text, [ISSUE_BLOCK]).refusals.map(({ line, why }) => `${String(line)}: ${why}`).join("; ");
+    const WHOLE = ["issue: 7", "url: https://github.com/owner/project/issues/7", "title: Start from an issue", "state: closed", "picked: 2026-11-29T10:00:00Z"];
+
+    it("reads the issue's number, address, title, state and time of the pick, and refuses another state, a time not written as GitHub writes one, an address that is not https and a block with no title", () => {
+      const got = read(block(...WHOLE), [ISSUE_BLOCK]);
+      expect(got.refusals).toEqual([]);
+      expect(got.blocks.map((each) => [each.kind.name, field(each, "issue:")?.groups.number, field(each, "state:")?.value])).toEqual([["issue", "7", "closed"]]);
+      expect(refusal(block(...WHOLE.slice(0, 3), "state: merged", WHOLE[4] ?? ""))).toBe("5: `state: merged` does not read whole as `state: <value>`: it is `open` or `closed`");
+      expect(refusal(block(...WHOLE.slice(0, 4), "picked: 2026-11-29 10:00"))).toBe("6: `picked: 2026-11-29 10:00` does not read whole as `picked: <value>`: it is the time the issue was picked, written as `2026-11-29T10:00:00Z`");
+      expect(refusal(block(WHOLE[0] ?? "", "url: http://github.com/owner/project/issues/7", ...WHOLE.slice(2)))).toBe("3: `url: http://github.com/owner/project/issues/7` does not read whole as `url: <value>`: it is the issue's address, `https://` and no white space after it");
+      expect(refusal(block(...WHOLE.slice(0, 2), ...WHOLE.slice(3)))).toBe("1: the issue block holds no `title:` line, and it holds one");
     });
   });
 

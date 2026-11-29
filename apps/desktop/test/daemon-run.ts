@@ -30,12 +30,12 @@ export const NO_MARKS = { name: null, colour: null };
 /** What a work item just made holds since its base. */
 export const NOTHING_NEW = { aheadOfBase: 0, behindBase: 0, newCommits: 0, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] } };
 export const SESSION_FIELDS = ["accountId", "alive", "colour", "id", "kind", "name", "signsIn", "state", "stateQuestions", "stateSince", "stateText", "stateTool", "workItemId"];
-export const WORK_ITEM_FIELDS = ["accountId", "aheadOfBase", "archivedAt", "baseBranch", "baseCommit", "behindBase", "branch", "chain", "changes", "commits", "createdAt", "decisions", "groupId", "id", "inspection", "machineWait", "muted", "newCommits", "ownsBranch", "paneStage", "pinned", "pullRequest", "questions", "recorded", "repo", "repoId", "repoName", "setup", "title", "unread", "wordOwed", "worktree"];
+export const WORK_ITEM_FIELDS = ["accountId", "aheadOfBase", "archivedAt", "baseBranch", "baseCommit", "behindBase", "branch", "chain", "changes", "commits", "createdAt", "decisions", "groupId", "id", "inspection", "issue", "machineWait", "muted", "newCommits", "ownsBranch", "paneStage", "pinned", "pullRequest", "questions", "recorded", "repo", "repoId", "repoName", "setup", "title", "unread", "wordOwed", "worktree"];
 export const SETUP_FIELDS = ["command", "copied", "copiedCount", "endedAt", "exitCode", "failedCopies", "failure", "paneId", "startedAt", "state"];
 /** What a work item holds of the fields set after its creation, by a person, by its setup, by its chain or by its pull request stage, before any is set. */
 export const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null };
-/** What a work item holds of its record of decisions and questions where its worktree holds none. */
-export const NO_RECORD = { decisions: [], questions: [], unread: [] };
+/** What a work item holds of its record of decisions and questions, and of the issue it was picked from, where its worktree holds none of them. */
+export const NO_RECORD = { decisions: [], questions: [], unread: [], issue: null };
 /** What a work item holds of its records of the chain where its worktree holds none of them. */
 export const NOTHING_RECORDED = { framed: false, rounds: 0, gate: null, verdict: null };
 /** What a repository holds of the fields a person sets, before any is set. */

@@ -111,6 +111,7 @@ import {
   type SessionsNamed,
   type StateFilter,
 } from "./view";
+import { issueField } from "./issue-field";
 import { closeFront, detachUnshown, dropClosed, dropHeadless, enterView, findable, finding, initView, leaveView, onStage, openFind, requestRefused, showPaneButtons, showScrollback, showTerminalColours, showView, startSize, stepFind, takeAccountChange, takeAnswers, takeBackRefusal, takeGateOutput, takeHeadless, takeLedger, takePaneName, takeBackRecords, takeStarted, write } from "./work-item-view";
 
 declare global {
@@ -221,6 +222,22 @@ const renamePlanPlace = byId("rename-plan");
 const renameError = byId("rename-error");
 const renameButton = byId<HTMLButtonElement>("rename-submit");
 const registerOnly = byId<HTMLInputElement>("work-item-register-only");
+// The form's "Issue" field (./issue-field): a pick fills the name, and the place under the name says that the creation makes the branch with the issue's record.
+const issues = issueField({
+  repo: () => repoField.value,
+  recordsLacking: () => {
+    const repository = held.repositories.find((listed) => listed.folder === repoField.value.trim());
+    return repository !== undefined && recordsOf(repository)?.root === null;
+  },
+  carriers: () => [...held.workItems, ...held.archived],
+  picked: (row) => {
+    if (row !== null) {
+      titleField.value = row.title;
+      askPlanSoon();
+    }
+    showPlan();
+  },
+});
 const settingsDialog = byId<HTMLDialogElement>("settings-dialog");
 const settingsName = byId<HTMLInputElement>("settings-name");
 const settingsBase = byId<HTMLSelectElement>("settings-base");
@@ -623,6 +640,10 @@ function pressMenu(action: MenuAction): void {
       return;
     case "copy":
       void window.owlery.copyText(action.text);
+      return;
+    case "link":
+      // The main process opens an `http` or `https` address alone, and none in an app started in the background.
+      void window.owlery.openLink(action.url);
       return;
     case "set":
       send({ type: "setWorkItem", requestId: request(), id: action.id, pinned: action.pinned, muted: action.muted, groupId: action.groupId });
@@ -1673,6 +1694,7 @@ function showFormMode(): void {
   const only = registerOnly.checked;
   titleField.disabled = only;
   kindField.disabled = only;
+  issues.disable(only);
   createButton.textContent = only ? "Register" : "Create";
   showPlan();
 }
@@ -1694,6 +1716,8 @@ function openWorkItemForm(folder?: string): void {
   createButton.disabled = false;
   forget(workItemDialog);
   registerOnly.checked = false;
+  // Each opening lists the issues again, once the field has the focus.
+  issues.reset();
   // Each opening starts from the whole Owl Chain and the pull request.
   routeChoice = "whole";
   destinationChoice = "pull-request";
@@ -1727,7 +1751,7 @@ function showPlan(): void {
     return;
   }
   const branches = branchMenu(formPlan, branchChoice, repoField.value);
-  const line = planLine(formPlan, repoField.value, branches.value);
+  const line = planLine(formPlan, repoField.value, branches.value, issues.picked() !== null);
   // A branch's name is set apart from the words around it.
   branchPlace.replaceChildren(
     ...line.branch.map(({ text, fact }) => {
@@ -1854,7 +1878,7 @@ function takePlan(requestId: number, answered: PlanAnswered): boolean {
 }
 
 function createWorkItem(): void {
-  const fields = workItemFields(repoField.value, titleField.value, formName, baseMenu(formPlan, baseChoice, repoField.value).value, branchMenu(formPlan, branchChoice, repoField.value).value || null);
+  const fields = workItemFields(repoField.value, titleField.value, formName, baseMenu(formPlan, baseChoice, repoField.value).value, branchMenu(formPlan, branchChoice, repoField.value).value || null, issues.picked()?.number ?? null);
   if ("error" in fields) {
     formError.textContent = fields.error;
     return;
@@ -2013,6 +2037,10 @@ function onMessage(message: ServerMessage): void {
       if (!takeSettingsPlan(message.requestId, plan)) takePlan(message.requestId, plan);
       return;
     }
+    case "issues":
+    case "issue":
+      issues.take(message);
+      return;
     case "baseFetched":
       takeBase(message.requestId, { base: message.base, commit: message.commit, fetch: message.fetch, failure: message.failure, since: message.since });
       return;
@@ -2077,6 +2105,8 @@ function onMessage(message: ServerMessage): void {
       // Nothing was created or started. Where the daemon does not know the request, each place below shows the window's sentence, which names "Restart Daemon…", in place of the daemon's (./view, `refusalSays`).
       const said = refusalSays(message);
       requestRefused(message.requestId);
+      // The refusal of a list or a read of issues is the "Issue" field's to show, under it, with its own sentence for a daemon that lists none.
+      if (issues.refused(message)) return;
       // A refresh's refusal is said in the status line, and the lists stand as they were.
       if (refreshing.refused(message.requestId, said)) return;
       // A plan's refusal is the form's to show, under the name, and an earlier plan's is shown nowhere.
@@ -2228,6 +2258,8 @@ byId("work-item-browse").addEventListener("click", () => {
   });
 });
 repoField.addEventListener("input", () => {
+  // The issues listed and picked are of the repository the field named before.
+  issues.reset();
   askPlanSoon();
   // The plan the form holds is of the text the field held before, so its branch and its bases leave the form now.
   showPlan();

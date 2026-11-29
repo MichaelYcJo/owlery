@@ -666,7 +666,7 @@ describe("a judgment's prompt", () => {
 });
 
 describe("the inspection's prompt", () => {
-  const given = { run: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${A} against main`, rounds: [1, 2], decisions: true, frame: true, phases: true, changelog: true, earlier: null, paths: ["feature.txt", `${DIRECTORY}/routing.md`], diff: "diff --git a/feature.txt b/feature.txt\n" };
+  const given = { run: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${A} against main`, rounds: [1, 2], decisions: true, frame: true, phases: true, changelog: true, issue: false, earlier: null, paths: ["feature.txt", `${DIRECTORY}/routing.md`], diff: "diff --git a/feature.txt b/feature.txt\n" };
 
   it("gives an inspector its run, the directory, the heading and the target line its verdict carries, the routing, every round record, the gate's record, the decisions, the frame, the phase records and the changelog where each stands, that no issue is named, the paths the branch changed and their diff", () => {
     const prompt = inspectionPrompt(given);
@@ -696,9 +696,16 @@ describe("the inspection's prompt", () => {
     expect(givenInspection(promptText(prompt))).toEqual({ run: 2, heading: "## Run 2", target: `${A} against main` });
   });
 
+  it("names the record of the issue the work item was picked from where it stands, in place of the line that the work item names none", () => {
+    const lines = inspectionPrompt({ ...given, issue: true }).shown.split("\n");
+    expect(lines).toContain(`- The issue the work item was picked from, as \`gh\` gave it at the work item's creation: \`${DIRECTORY}/issue.md\``);
+    expect(lines.filter((line) => line.startsWith("- The issue"))).toHaveLength(1);
+    expect(lines.indexOf(`- The changelog fragment: \`${DIRECTORY}/changelog.md\``) + 1).toBe(lines.findIndex((line) => line.startsWith("- The issue")));
+  });
+
   it("names no record that does not stand, says where the branch changed no path, and cuts a diff longer than the bound at the bound", () => {
     const bare = inspectionPrompt({ ...given, run: 1, decisions: false, frame: false, phases: false, changelog: false, paths: [], diff: "" });
-    for (const absent of ["decisions.md", "/frame/", "/trail/phases/", "changelog.md"]) expect(bare.shown, absent).not.toContain(absent);
+    for (const absent of ["decisions.md", "/frame/", "/trail/phases/", "changelog.md", "issue.md"]) expect(bare.shown, absent).not.toContain(absent);
     // A route with no review round, the inspection alone, has no round record to name.
     expect(inspectionPrompt({ ...given, rounds: [] }).shown).toContain("\n- The round records: none, since the work item's route takes no review round\n");
     expect(bare.shown).toContain("- Your section's heading: `## Run 1`\n");
@@ -791,6 +798,21 @@ describe("the routing a first start writes", () => {
     expect(routingAnswer(text, "Automation")).toBeNull();
   });
 
+  it("declares the branch of a work item made from an issue with no route given with the rows a first start writes, no Automation row, and a line that says Owlery answered it at the creation from that issue", () => {
+    const text = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, null, 7);
+    expect(declaredBranch(text)).toBe("owlery/cleared-work");
+    expect(text.split("\n").slice(0, 10)).toEqual(routingText(NAME, "owlery/cleared-work", "2026-11-23").split("\n").slice(0, 10));
+    expect(text.split("\n").slice(10)).toEqual([
+      "Answered 2026-11-23 by Owlery, at the work item's creation from issue #7.",
+      "",
+      "## Why this way",
+      "",
+      "The work item was made from issue #7, which `issue.md` beside this file holds as it stood then. The person's own session plans and builds the work, and the work goes through the review chain to a pull request.",
+      "",
+    ]);
+    expect(routingAnswer(text, "Automation")).toBeNull();
+  });
+
   it("answers who implemented as the routing's row says it, which a verdict names as a builder: the session of a routing the daemon wrote, another answer as it stands, and none where no such row stands, where the row is written twice, and where a renderer hides it", () => {
     const text = routingText(NAME, "owlery/cleared-work", "2026-11-23");
     expect(routingAnswer(text, "Implementation")).toBe("the session");
@@ -878,6 +900,15 @@ describe("the routing a first start writes", () => {
     for (const by of ['"window"', '"Pane"', "null", "1", '["pane"]'])
       for (const route of ['"route":"inspection","destination":"stop"', '"route":"direct","destination":null'])
         expect(routeAnswerOf(`{${route},"answered":"2026-11-29","in":${by}}`), `${route} ${by}`).toBeNull();
+  });
+
+  it("writes, for a work item made from an issue, the rows and the answer of the route the person chose, and closes its Why this way with the issue that issue.md holds", () => {
+    const ISSUE = " The work item was made from issue #7, which `issue.md` beside this file holds as it stood then.";
+    for (const [route, destination] of [["whole", "pull-request"], ["whole", "merge"], ["left", "stop"], ["inspection", "pull-request"], ["review", "stop"]] as const) {
+      const lines = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination)).split("\n");
+      const why = lines.length - 2;
+      expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination), 7).split("\n"), `${route} ${destination}`).toEqual([...lines.slice(0, why), `${lines[why] ?? ""}${ISSUE}`, ""]);
+    }
   });
 
   it("reads the route a pane's environment names in `OWLERY_ROUTE`: a route with its destination and the day, the direct route, and none for a value that does not read", () => {
