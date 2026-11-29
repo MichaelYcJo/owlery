@@ -196,6 +196,8 @@ export interface GhStandIn {
   answer: (call: (typeof GH_CALLS)[number], answer: GhAnswer) => void;
   /** Lets the call of the kind that a `held` answer holds go on, or the next one to be held where none is held yet. */
   release: (call: (typeof GH_CALLS)[number]) => void;
+  /** The process id of the call of this number, counted from 1 as `calls` lists them, where a `held` answer held it, and null where none held it. */
+  heldBy: (call: number) => number | null;
 }
 
 /** The address the stand-in for `gh` gives the pull request it opens or views where the case set no answer. */
@@ -239,8 +241,8 @@ function writeGhStandIn(folder: string): void {
       'n=$(($(cat "$d/count" 2>/dev/null || echo 0) + 1))',
       'printf \'%s\\n\' "$@" > "$d/call-$n"',
       'printf \'%s %s\' "$GH_PROMPT_DISABLED" "$NO_COLOR" > "$d/env-$n"',
-      // One call takes a held answer, before the count lets the case see the call.
-      'if [ -e "$a.held" ]; then mv "$a.held" "$d/held-$n"; fi',
+      // One call takes a held answer, and notes its process id, before the count lets the case see the call.
+      'if [ -e "$a.held" ]; then rm "$a.held"; echo $$ > "$d/held-$n"; fi',
       'echo "$n" > "$d/count"',
       'rmdir "$d/lock"',
       'prev=""',
@@ -296,6 +298,10 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
       }
     },
     release: (call) => writeFileSync(join(folder, `released-${call}`), ""),
+    heldBy: (call) => {
+      const held = join(folder, `held-${String(call)}`);
+      return existsSync(held) ? Number(readFileSync(held, "utf8").trim()) : null;
+    },
   };
 }
 

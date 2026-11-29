@@ -6,7 +6,7 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { AccountLogins } from "../src/daemon/adapters/adapter";
 import { claudeLogins } from "../src/daemon/adapters/claude-accounts";
@@ -20,11 +20,13 @@ import { COMMIT_END_GRACE_MS } from "../src/daemon/worktrees";
 import { interruptToolCall, lines, SECOND_PROMPT, sessionLog } from "./interrupted-turn";
 import { type PullRequest, type ServerMessage, type WorkItem } from "../src/shared/protocol";
 import { branchedWorktree, branchOf, commitFile, git, runs, temporaryRepository } from "./repositories";
-import { ghStandIn, PULL_REQUEST_URL } from "./chain-run";
+import { ghStandIn, heldGit, PULL_REQUEST_URL } from "./chain-run";
 import { VIEW_FIELDS } from "../src/daemon/github";
 import { NO_MARKS, cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, logged, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
+import { untilGone } from "./built-app";
+import { removeFolder } from "./remove-folder";
 import { leastSpan } from "./timer-bounds";
 
 /** The world of `daemonWithoutBranch`, built once for this file. */
@@ -177,6 +179,25 @@ describe("the commit of a person's word", () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     const later = (await (await client(url)).message("ready")).workItems[0];
     expect([later?.branch, later?.decisions.map((decision) => decision.says)]).toEqual(["owlery/second-name", ["Start from main."]]);
+  });
+
+  it("waits at its close for a rename of the branch under way, a step of the queue of what takes a folder or a branch: the close resolves once the rename's git has ended, and the branch stands renamed", async () => {
+    const { d, c, made, workItems } = await withWorkItems(["First name"]);
+    const a = workItems[0]!;
+    // The rename is held at git's own rename of the branch.
+    const held = heldGit(cleanups, made.base, '[ "$1" = branch ] && [ "$2" = -m ]');
+    c.send({ type: "renameWorkItem", requestId: 1, id: a.id, title: "Second name", branch: true });
+    await c.until(() => (held.waiting() ? true : undefined));
+    let closed = false;
+    const closing = d.close().then(() => {
+      closed = true;
+    });
+    // A wait that measures time on purpose: a close that did not wait for the rename would resolve within it.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(closed).toBe(false);
+    held.release();
+    await closing;
+    expect(git(a.worktree, "symbolic-ref", "--short", "HEAD").trim()).toBe("owlery/second-name");
   });
 
   it("refuses a rename of the branch while the work item's chain is running, with the branch, the routing and the name as they were, takes a rename of the name alone meanwhile, and renames the branch once the chain rests", async () => {
@@ -888,6 +909,25 @@ describe("the watch of an open pull request", () => {
     expect(w.gh.calls()).toHaveLength(2);
     expect(answered(c)).toMatchObject({ before: { checks: "passed", failure: null }, last: { type: "done", requestId: 1 } });
   });
+
+  it("ends at its close the watch's call of gh under way and waits for it: the close resolves once the call's process is gone, and nothing comes into the stand-in's folder after it", async () => {
+    const w = await watched();
+    // The call is held until the case lets it go, which it never does, so only the close can end it.
+    w.gh.answer("view", { held: true });
+    const c = await client(w.url);
+    await c.message("ready");
+    await c.until(() => (w.gh.calls().length === 1 ? true : undefined));
+    const pid = w.gh.heldBy(1);
+    expect(pid === null ? null : runs(pid)).toBe(true);
+    await w.d.close();
+    expect(runs(pid!)).toBe(false);
+    // A call that outlived the close would take its release, removing the file the release writes, and answer.
+    w.gh.release("view");
+    // A wait that measures time on purpose: such a call polls for its release every 20 ms, and would take it within it.
+    await pause(300);
+    expect(existsSync(join(dirname(w.gh.gh[0]), "released-view"))).toBe(true);
+    expect(w.gh.calls()).toHaveLength(1);
+  });
 });
 
 describe("a Claude Code pane and the owl chain", () => {
@@ -1084,10 +1124,21 @@ describe("a Claude Code pane and the owl chain", () => {
   /** The id of the conversation the recorded session's hook events carry (`fixtures/claude-interrupted-turn.json`). */
   const CONVERSATION = "a99099b6-accd-47d0-853b-547820b31e6d";
 
-  /** A stand-in for the person's shell that stays: once it listens for its end and has written its size, it writes `start` and the command it was given into a file named for the pane, and its process id into another, runs until it is ended, and then writes `end`. No `claude` runs. Its files stand in a folder of their own, removed after the daemon closed, since a process ended at the close still writes. */
+  /**
+   * A stand-in for the person's shell that stays: once it listens for its end and has written its size, it writes `start` and the command it was given into a file named for the pane, and its process id into another, runs until it is ended, and then writes `end`. No `claude` runs.
+   * Its files stand in a folder of their own, removed once, after the daemon closed and each shell's process is gone: the close signals a pane's process and does not wait for it (`Daemon#close`), and the shell writes `end` 200 ms after the signal.
+   */
   function holdingShell(at: string): { shell: string; launches: (pane: number, count: number) => Promise<string[]>; pid: (pane: number) => number; size: (pane: number) => string } {
     const base = mkdtempSync(join(tmpdir(), "owlery-holding-shell-"));
-    cleanups.push(() => rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
+    cleanups.push(async () => {
+      const pids = readdirSync(base)
+        .filter((name) => /^pid-\d+\.txt$/u.test(name))
+        .map((name) => Number(readFileSync(join(base, name), "utf8")));
+      // The 5 seconds is a give-up, not a wait: the poll returns once every shell is gone.
+      const left = await untilGone(pids, 5000);
+      if (left.length > 0) throw new Error(`the shells ${left.join(", ")} of the holding shell's panes still run after the daemon closed`);
+      removeFolder(base);
+    });
     const shell = join(at, "holding-shell");
     standIn(shell, `log='${base}'/launches-$OWLERY_PANE_ID.txt\nprintf '%s\\n' $$ > '${base}'/pid-$OWLERY_PANE_ID.txt\ntrap 'sleep 0.2; printf "end\\n" >> "$log"; exit 0' HUP TERM\nstty size > '${base}'/size-$OWLERY_PANE_ID.txt\nprintf 'start %s\\n' "$4" >> "$log"\nwhile :; do sleep 0.05; done`);
     const read = (pane: number): string[] => {

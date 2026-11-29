@@ -3011,6 +3011,31 @@ describe("the caps on the machine", () => {
     expect((await c.message("machine", (m) => m.machine.worktrees.perWorktreeBytes === 3000 * 1024)).machine.worktrees.standing).toBe(4);
   });
 
+  it("waits at its close for the measure of a worktree under way, keeps no size it gives after the close, and starts no measure queued behind it (scenario 13)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const runDir = join(made.base, "run");
+    mkdirSync(runDir);
+    const first = await branchedWorktree({ folder: made.repo, title: "First", root: made.root });
+    const second = await branchedWorktree({ folder: made.repo, title: "Second", root: made.root });
+    writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 3, nextRepositoryId: 2, nextGroupId: 1, repositories: [storedIn(1, made.repo, [storedAt(1, "First", first, null), storedAt(2, "Second", second, null)])] }));
+    const asked: { folder: string; answer: (kilobytes: number | null) => void }[] = [];
+    const machine: MachineReader = { ...reader().machine, sizeOf: (folder) => new Promise((answer) => asked.push({ folder, answer })) };
+    const { daemon: d } = await daemon({ runDir, worktreesRoot: made.root, machine });
+    await vi.waitFor(() => expect(asked).toHaveLength(1), { timeout: 5000, interval: 20 });
+    let closed = false;
+    const closing = d.close().then(() => {
+      closed = true;
+    });
+    // A wait that measures time on purpose: a close that did not wait for the measure would resolve within it.
+    await pause(300);
+    expect(closed).toBe(false);
+    asked[0]!.answer(1000);
+    await closing;
+    expect(asked.map((each) => each.folder)).toEqual([first.worktree]);
+    expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0].workItems.map((item: { worktreeSize: unknown }) => item.worktreeSize)).toEqual([null, null]);
+  });
+
   it("answers a plan with the free disk it reads then, the 10 GB kept free, the largest worktree measured in the plan's repository, the worktrees that stand and the cap (scenario 11)", async () => {
     const made = temporaryRepository();
     const other = temporaryRepository("other");

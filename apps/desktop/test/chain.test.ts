@@ -2060,17 +2060,22 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
   });
 
   it("reads where the worktree stands with one git process at its start and before each stage, the base branch's commit among it: no `symbolic-ref` and no read of the base's commit of its own", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
+    // The reads of the counts come once, at the hello, so the one read of the branch the trace holds is the one the chain's rest asks for.
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }), commitPollMs: 600_000 });
     const a = stood.workItems[0]!;
     const started = await traced(async () => {
       expect(await stood.c.startChain(a.id)).toBe("done");
       await stood.c.chain(a.id, "rested");
+      // The daemon reads the branch once the chain rests, and the watch reads the pull request the chain stored, so it is closed here: its close waits for each git and gh it started, and the trace folder is read and removed after them.
+      await stood.d.close();
     });
     const stands = started.filter((args) => args[0] === "rev-parse" && args[1] === "--git-path");
     // The start, the stages and each commit of a record read where the worktree stands, and each read is one process.
     expect(stands.length).toBeGreaterThan(3);
     expect(stands.filter((args) => !args.includes("--symbolic-full-name"))).toEqual([]);
-    expect(started.filter((args) => args[0] === "symbolic-ref" || args.join(" ") === "rev-parse --verify --quiet main^{commit}")).toEqual([]);
+    expect(started.filter((args) => args[0] === "symbolic-ref")).toEqual([]);
+    // The base's commit is read once, by the read of the branch once the chain rests (`Daemon#tookOf`), which the close waits for; the chain reads it through the reads above.
+    expect(started.filter((args) => args.join(" ") === "rev-parse --verify --quiet main^{commit}")).toHaveLength(1);
   });
 
   it("starts only once a rename of the branch that is under way has ended, so the chain runs on the branch's new name", async () => {

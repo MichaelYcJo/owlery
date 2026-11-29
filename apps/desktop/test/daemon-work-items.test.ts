@@ -421,12 +421,17 @@ describe("work items", () => {
     expect(statSync(join(runDir, "repositories.json")).mode & 0o777).toBe(0o600);
 
     const { url } = await daemon({ runDir, worktreesRoot: root });
-    const ready = await (await client(url)).message("ready");
-    // The daemon that starts holds no count, and reads each before it answers its first hello.
-    expect(ready.workItems).toEqual([{ ...workItem, aheadOfBase: 2, newCommits: 2, commits: [expect.objectContaining({ subject: "two" }), expect.objectContaining({ subject: "one" })] }]);
-    expect(ready.workItems[0]).toMatchObject({ repoName: "project", baseBranch: "main" });
+    const second = await client(url);
+    const ready = await second.message("ready");
+    const read = { aheadOfBase: 2, newCommits: 2, commits: [expect.objectContaining({ subject: "two" }), expect.objectContaining({ subject: "one" })] };
+    // The daemon that starts holds no count, and reads each before it answers its first hello. A read of the two commits, the first daemon's or this one's, finds them in a worktree with no branch and queues the making of its branch (`Daemon#branchUp`), which can end before this `ready` or after it, so the branch is not read here.
+    expect(ready.workItems.map(({ aheadOfBase, newCommits, commits }) => ({ aheadOfBase, newCommits, commits }))).toEqual([read]);
+    expect(ready.workItems[0]).toMatchObject({ id: workItem.id, repoName: "project", baseBranch: "main" });
     // Sessions do not outlive the daemon.
     expect(ready.sessions).toEqual([]);
+    // Either order comes to the work item on the branch made at the two commits, which a message lists once it is made.
+    const listed = (): unknown => second.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems : [])).find((item) => item.branch === "owlery/outlives-the-daemon");
+    expect(await second.until(listed)).toEqual({ ...workItem, branch: "owlery/outlives-the-daemon", ownsBranch: true, ...read });
   });
 
   it("starts a pane in the worktree of the work item the start message names", async () => {
