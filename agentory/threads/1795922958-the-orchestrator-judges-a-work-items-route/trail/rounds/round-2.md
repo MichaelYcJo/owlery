@@ -45,6 +45,12 @@ The fix moves the docstring back to `readRecord` and gives it the routing's part
   private readRecord({ item }: Held): boolean {
 ```
 
+```iadd
+verdict: fixed 3fd10c2a
+answer: Moved `readRecord`'s docstring back from above `routeUnreadOf` onto `readRecord`, and ended it with the paste-ready fix's sentence: after the record's unread lines it names each `route` block of the work item's routing that the reader does not read, as the worktree holds the routing (`routeUnreadOf`). `routeUnreadOf` keeps its own one-line docstring. The same commit names in `worktrees.ts#pathsSinceFork`'s docstring that git refuses, with exit code 128, a base and a head that share no commit: the chain and the chain command never reach that, since `chain.ts#whyNoBase` refuses such a base first, and the reader of an inspection at a head gives git's words to its caller, which logs them. A comment's change: the typecheck of the changed files passed at `3fd10c2a`, and `test/daemon-inbox.test.ts` alone passed there, 108 cases.
+location: `apps/desktop/src/daemon/daemon.ts`
+```
+
 ### 2. No case holds that the judgment's prompt takes the order's reading of the build, so the guard of finding 3's fix can be undone with every case green
 
 ```iadd
@@ -71,6 +77,12 @@ A case beside the case of the set-back branch in `chain-judgments.test.ts`, whic
 
 The case is shown red with the probe's change at `stage-records.ts:175`, and its failing line is the `toContain`.
 
+```iadd
+verdict: fixed d4a1fd29
+answer: Added the case the record gives, beside the case of the set-back branch: `routed()`, `standingOf` with the base `gone`, whose `built` is true, and `routeStage` with `reads: main`, whose prompt says "The branch holds a build, and Owlery read no path it changed outside the work item's directory against `gone`: read its commits." `routeStage` joined the file's import from `stage-records.ts`. Shown red by `agentic mutate src/daemon/stage-records.ts --replace 'built: standing.built, paths: changed.paths,' 'built: changed.paths.length > 0, paths: changed.paths,'` against `test/chain-judgments.test.ts -t 'order.s reading of the build'`: red, exit 1, its failing line the `toContain`. `test/chain-judgments.test.ts` alone passed at `3fd10c2a`, 31 cases.
+location: `apps/desktop/test/chain-judgments.test.ts`
+```
+
 ### 3. `frame/plan.md` *Judgments of the run* still says `built` reads the commits the base lacks, and no row records the fold that changed it
 
 ```iadd
@@ -86,6 +98,12 @@ The fix rewrites the clause of row 72 in place so it states no mechanism. It add
 ```md
 | 2026-11-29 | The frame is folded after phase 1: the block's lines are replaced on a second judgment, `built` reads whether the branch changed a path outside the work item's directory against its base, `recordRouteJudgment` refuses over ... (the rest of the row as it stands) |
 | 2026-11-29 | Round 1's finding 3 is taken by one reading of the build: `Standing.built` and the judgment's prompt both read the head's tree against the commit it last shared with the base, and the prompt takes the order's `built`, in place of the finding's write of `read:` from the prompt's paths. | With `Standing.built` left on the commits, a `read:` written from the prompt's paths would leave the second arm of `stepOwed` owing `route` again at once on a branch whose commits set each other back, and the daemon's chain would judge in a loop (`trail/rounds/round-1.md` finding 3, its `answer:`). | `frame/design.md` *Scope* item 3; `skills/implement/orchestration.md` *fold* |
+```
+
+```iadd
+verdict: fixed b9bc0c59
+answer: The orchestrator folded row 72 of *Judgments of the run* in place, so that it states no mechanism, and added beside it the row that records round 1's finding 3 taken by one reading of the build, in `b9bc0c59`, which `git log -1 --format=%h -- agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/frame/plan.md` prints. `git grep -n -F "commits the base lacks"` after the fold prints only this record. The read of the pass's range: `agentic range agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route --from fb5def9f --out <scratch>/fix-2/range.txt` printed `agentic range: fb5def9fca3516710bc12fe28b7871937772a3d8..3fd10c2a76d591617a8d6100ed2c2027f788b285`, `wrote: <scratch>/fix-2/range.txt, 6075 lines` and `not printed: .../changelog.md, absent`. The pass read the lines its two commits added and removed, a docstring moved with one sentence added, a docstring's sentence on `pathsSinceFork`, and one case, and not the 6075 lines whole.
+location: `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/frame/plan.md`
 ```
 
 ## Confirmations
