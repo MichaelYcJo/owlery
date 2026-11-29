@@ -43,6 +43,12 @@ Part of #51. This pull request closes no issue: its *Done when* 5, two judgments
 
 The fix sets beside the frame: *User scenarios* row 13 asks for the measurement after the last phase, and `frame/plan.md:53` set it before the first round. The fix moved it after the merge in one new row and in `pr.md:1`. The defect came from adding the decision as a new row without rewriting the sentences that stated the old one.
 
+```iadd
+verdict: fixed 2b18fbe7
+location: `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/frame/plan.md:53`, `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/frame/questions.md:16`, `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/gaps.md:17`, `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/pr.md:1`
+answer: the orchestrator writes the record's four lines in place: Q1 is measured after the merge, in every record that names its time, and `pr.md` says the pull request closes no issue, with no word on a state outside the branch.
+```
+
 ### 2. `changelog.md:5` sets review only apart from the routes outside IADD and gives only review only to the person, while `docs/iadd.md:71` counts review alone among the routes outside IADD and both are the person's
 
 ```iadd
@@ -62,6 +68,12 @@ the orchestrator judges the route before the first stage it changes: the whole O
 ```
 
 The fix sets beside the frame: *Scope* item 4 refuses review alone and the direct route as the orchestrator's answer, and *Grounding* row 1 calls both a route that leaves IADD. The fix named review only as refused beside the routes outside IADD instead of as one of them.
+
+```iadd
+verdict: fixed 2b18fbe7
+location: `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/changelog.md:5`
+answer: the orchestrator writes the record's sentence: the orchestrator never chooses a route outside IADD, review only or the direct route, which stay the person's.
+```
 
 ## Confirmations
 
