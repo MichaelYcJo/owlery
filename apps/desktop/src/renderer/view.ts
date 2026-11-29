@@ -399,23 +399,33 @@ function lookedAt(workItem: WorkItem, look: Look | null): WorkItem | undefined {
 /**
  * The mark a work item's line carries for the decisions made for it in place
  * of asking: how many the person has not seen, and how many reversals wait
- * for a stage, as in "2 decisions without asking, 1 reversed". A decision
- * the person has not seen is one that stands as made, its state `decided`,
- * and that the look does not hold for the work item, told by its id; where
- * no look is recorded the person has seen none. A reversal waits while its
- * decision's state is `reversed`, whatever the look holds. A decision that
- * is `applied` or `carried` is in neither count. Nothing where both counts
- * are zero, and nothing for a work item whose pull request merged, whose
- * view still lists every decision. No decision changes the line's state or
- * its group.
+ * for a stage, with the words of `wordOwedMark` after them. `text` is what
+ * the line shows, a count with one word after it as the window counts, "2
+ * decided, 1 reversed", and `title` is what it says to a pointer, "2
+ * decisions without asking, 1 reversed": on a crowded line the shown words
+ * are cut from their end. A decision the person has not seen is one that
+ * stands as made, its state `decided`, and that the look does not hold for
+ * the work item, told by its id; where no look is recorded the person has
+ * seen none. A reversal waits while its decision's state is `reversed`,
+ * whatever the look holds. A decision that is `applied` or `carried` is in
+ * neither count. No count where both are zero, and none for a work item
+ * whose pull request merged, whose view still lists every decision; `text`
+ * and `title` are empty where there is no count and no such words. No
+ * decision changes the line's state or its group.
  */
-export function decisionMark(workItem: WorkItem, look: Look | null): string {
-  if (mergedWorkItem(workItem)) return "";
+export function decisionMark(workItem: WorkItem, look: Look | null): { text: string; title: string } {
+  const owed = wordOwedMark(workItem);
+  const joined = (...words: string[]): string => [...words, owed].filter((word) => word !== "").join(", ");
+  if (mergedWorkItem(workItem)) return { text: owed, title: owed };
   const before = lookedAt(workItem, look);
   const seen = new Set(before ? decisionsOf(before).map((decision) => decision.id) : []);
   const unseen = decisionsOf(workItem).filter((decision) => decision.state === "decided" && !seen.has(decision.id)).length;
   const reversed = decisionsOf(workItem).filter((decision) => decision.state === "reversed").length;
-  return [unseen === 0 ? "" : `${unseen} ${unseen === 1 ? "decision" : "decisions"} without asking`, reversed === 0 ? "" : `${reversed} reversed`].filter((words) => words !== "").join(", ");
+  const waits = reversed === 0 ? "" : `${reversed} reversed`;
+  return {
+    text: joined(unseen === 0 ? "" : `${unseen} decided`, waits),
+    title: joined(unseen === 0 ? "" : `${unseen} ${unseen === 1 ? "decision" : "decisions"} without asking`, waits),
+  };
 }
 
 /** The head the preview and a work item's view list the decisions under. */

@@ -53,6 +53,7 @@
         --menu-width: 208px;
         --menu-width-most: 340px;
         --line-mark: 12px;
+        --line-says-least: 96px;
         --link-card-width: 480px;
         --tab-width: 240px;
         --dot: 6px;
@@ -97,8 +98,8 @@
       /* How many commits a branch gained since the person last looked. */
       .badge { flex: none; display: inline-flex; align-items: center; height: var(--space-6); padding: 0 5px; border-radius: var(--radius-chip); background: var(--badge); color: var(--badge-ink); font-size: var(--size-caption); font-weight: 600; }
       .badge:empty { display: none; }
-      /* On a line, how many decisions made without asking the person has not seen, how many reversals wait for a stage, and that a word of the person's was not committed where its commit failed. The words are set in the face of the line's own text: in a fixed-width face they leave that text no room. */
-      .line .decided { flex: none; font-size: var(--size-caption); color: var(--ink-faint); white-space: nowrap; }
+      /* On a line, how many decisions made without asking the person has not seen, how many reversals wait for a stage, and that a word of the person's was not committed where its commit failed. Once the line's text is at its floor, this is the one part of the row that gives way, cut from its end so its count stays in view; its whole words stand in its title. The words are set in the face of the line's own text: in a fixed-width face they leave that text less room. */
+      .line .decided { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; font-size: var(--size-caption); color: var(--ink-faint); white-space: nowrap; }
       .line .decided:empty { display: none; }
       /* On a selected line the count is in the muted ink, as the line's age is: the faint ink does not stand apart from a selected ground. */
       .line.selected .decided { color: var(--ink-muted); }
@@ -309,7 +310,7 @@
       .lines h2 .word { color: var(--ink-muted); }
       .lines h2 .count { font-weight: 500; }
       .lines ul { display: flex; flex-direction: column; padding: 0 var(--space-4); }
-      /* A line is two rows: the state's icon, the title and the state's age, and under them one text, the badge and the inspection's place. Its edge is the theme's, a whole shadow at rest and another where it is selected. */
+      /* A line is two rows: the state's icon, the title and the state's age, and under them one text, the count of the decisions, the setup's words, the badge and the inspection's place. Its edge is the theme's, a whole shadow at rest and another where it is selected. */
       .line { display: flex; flex-direction: column; justify-content: center; gap: 1px; box-sizing: border-box; width: 100%; height: var(--line-height); padding: 0 10px; border-radius: var(--radius-line); box-shadow: var(--line-edge); text-align: left; }
       /* The pointer over a line gives it a ground and selects nothing. */
       .line:hover { background: var(--hover); transition: background-color var(--motion); }
@@ -351,8 +352,8 @@
       .line .first { height: 18px; }
       .line .second { height: 17px; padding-left: calc(var(--icon) + var(--space-4)); }
       .line .title { flex: 1; }
-      /* The second row's text is a question the work item is parked with, the sentence of a chain that stopped, the agent's, a commit's subject or, in the fixed-width typeface, the branch. */
-      .line .says { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink-muted); }
+      /* The second row's text is a question the work item is parked with, the sentence of a chain that stopped, the agent's, a commit's subject or, in the fixed-width typeface, the branch. It takes what the marks after it leave and never less than its floor; with a basis of 0 it never shrinks, so a row that overflows takes the whole overflow from the decision mark. */
+      .line .says { flex: 1 1 0; min-width: var(--line-says-least); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink-muted); }
       .line .says.branch { font-size: var(--size-caption); }
       /* The setup's words after the text, in the failure's colour where it failed. */
       .line .setup { flex: none; font-size: var(--size-caption); color: var(--ink-muted); }
