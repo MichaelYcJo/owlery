@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase was built on `2bd57ed6`, the merge of `release/v0.3.0` at `5467eda3`, which holds #372 (pull request #423). Its build is in `98ad8d0f`, `6dd6739f`, `677fc246` and `78977cc3`. Its record was committed at `511b8f61`. The read of the range after it corrected two head comments of `src/daemon/` and of two test files, rewrapped a paragraph of `skills/inspection/SKILL.md` and one of `stage-records.ts`, and named in `gaps.md` the run of `test/chain.test.ts`, at `7f73ebeb`.
+The phase was built on `2bd57ed6`, the merge of `release/v0.3.0` at `5467eda3`, which holds #372 (pull request #423). Its build is in `98ad8d0f`, `6dd6739f`, `677fc246` and `78977cc3`. Its record was committed at `511b8f61`. The read of the range after it made its corrections at `7f73ebeb`. It wrote the `Models` row into the head comment of `decision-record.ts` and the record into the head comments of `test/decision-record.test.ts` and `test/stage-models.test.ts`. It rewrapped a paragraph of `stage-records.ts` and one of `skills/inspection/SKILL.md`, and gave a sentence of that skill its verb. It also named in `gaps.md` the run of `test/chain.test.ts`.
 
 ### The merge that took #372
 
