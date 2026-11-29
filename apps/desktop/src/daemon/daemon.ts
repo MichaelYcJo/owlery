@@ -2463,8 +2463,9 @@ export class Daemon {
       let { branch } = place;
       if (branch === null) {
         branch = await branchName(place.repo, title, place.worktree);
-        await makeBranch(place.worktree, branch);
+        // The name was free a moment ago, inside the queue of changes, and git makes the branch before a post-checkout hook can refuse the switch, so a branch at this name after a failure is the creation's.
         made = branch;
+        await makeBranch(place.worktree, branch);
       }
       if (rootOf(place.worktree) === null) {
         const [holder, on] = place.branch !== null ? [`the branch ${place.branch}`, place.branch] : place.baseBranch !== null ? [`the base ${place.baseBranch}`, place.baseBranch] : ["the commit the work item starts from", "that commit"];

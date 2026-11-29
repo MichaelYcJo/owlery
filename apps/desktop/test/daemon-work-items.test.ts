@@ -693,6 +693,17 @@ describe("a work item made from an issue", () => {
     expect((await (await client(url)).message("ready")).workItems).toEqual([]);
   });
 
+  it("undoes a creation from an issue whose branch's switch a post-checkout hook refuses after git made the branch: it says the hook's words, and the worktree's folder, the branch and the work item are gone", async () => {
+    const { repo, root, c, url } = await picking();
+    // The worktree's detached checkout hands the hook an old head of zeros and passes; the switch to the new branch hands it one commit twice and fails, after git wrote the branch.
+    standIn(join(repo, ".git", "hooks", "post-checkout"), '[ "$1" = "$2" ] && { echo "post-checkout refused" >&2; exit 1; }\nexit 0');
+    c.send(create(repo, 1));
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toContain("post-checkout refused");
+    expect(existsSync(join(root, "project", "start-from-an-issue"))).toBe(false);
+    expect(git(repo, "branch", "--list", "owlery/*").trim()).toBe("");
+    expect((await (await client(url)).message("ready")).workItems).toEqual([]);
+  });
+
   it("writes issue.md alone into the directory that names a branch the person picked, and refuses one whose directory holds an issue.md already, leaving that branch as it was", async () => {
     const { repo, root, c } = await picking();
     const declare = (branch: string, issue: boolean): void => {
