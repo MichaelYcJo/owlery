@@ -119,8 +119,9 @@ back to the framer; build to the part that holds.
 directory (rule 17) is `<scratchpad>/<work-item-id>/phase-<n>/`, where
 `<n>` is the phase, and in a fix pass
 `<scratchpad>/<work-item-id>/fix-<n>/`, where `<n>` is the round the pass
-fixes. In a role session of the daemon your scratch directory of rule 17
-is the scratch folder your prompt names.
+fixes. In a pane's session it stands there. In a role session of the
+daemon your scratch directory of rule 17 is the scratch folder your prompt
+names.
 
 **A handoff's claim is measured where the handoff says.** Rule 5 has you
 open each coordinate your prompt carries, in the shape
