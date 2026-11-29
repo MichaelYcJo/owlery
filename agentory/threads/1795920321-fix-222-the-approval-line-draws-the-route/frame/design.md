@@ -84,6 +84,8 @@ The rule reads `NOT_STARTED` by identity, the one object `byRecords` gives where
 
 `shared.ts#approvalSection`: `heading(APPROVAL_HEAD, ...(route === null ? [] : [part("route", route)]))`, and the joining rule `part("join", "")` after each place but the last, the inspector's place keeping `markPlace("line", …)`. `index.html`: `.detail h3 .route` takes the rule of `.detail h3 .sum`, and `.approval .places` lays its places as `grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr)`.
 
+The window's forms this work changes are written into `docs/design.md` and `docs/design.ko.md` in this pull request (*Scope* items 4 and 6), since `docs/design.md` principle 8 leaves none to the settle.
+
 ## Rule changes
 
 - change
@@ -98,8 +100,6 @@ The rule reads `NOT_STARTED` by identity, the one object `byRecords` gives where
   from: 역할마다 자리가 있고
   to: 작업의 경로가 거치는 역할마다 자리가 있고, 경로가 빼는 역할은 무언가 그 역할을 말할 때만 자리가 서며
     check: apps/desktop/test/view.test.ts apps/desktop/test/approval-line.test.ts
-
-The window's forms this work changes are written into `docs/design.md` and `docs/design.ko.md` in this pull request (*Scope* items 4 and 6), since `docs/design.md` principle 8 leaves none to the settle.
 
 ## Removes
 
