@@ -984,6 +984,10 @@ describe("the pull request check", { timeout: 30_000 }, () => {
       ["a narrow declaration, and a commit of config.json (S4)", ["src/"], (repo) => committed(repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Heavy commands": { test: "true" }, "Check inputs": { "Broad gate": ["src/"] } }, null, 2)}\n`, "chore: name a heavy command"), false, (_, gate) => `\`agentory/config.json\` changed after the commit it names, \`${gate.slice(0, 7)}\`, which holds the broad gate's command and its input`],
       ["a declaration of the records root, and a commit of a closing record alone (S7)", ["agentory/"], (repo) => committed(repo, "agentory/threads/1-x/trail/refusals.md", REFUSED_CALLS, "chore: record the refusals"), true, null],
       ["a declaration of the records root, and a commit of decisions.md", ["agentory/"], (repo) => committed(repo, DECISIONS_AT, "# Decisions and questions: 1-x\n", "chore: record a decision"), false, (made) => `commit ${made.slice(0, 8)} after it touches \`${DECISIONS_AT}\`, ${DECLARED}`],
+      ["a narrow declaration, and a merge that keeps the cleared content of a file it does not name over the base's change of it", ["src/"], (repo) => {
+        mergeMain(repo, (at) => write(at, "shared.txt", nine("one", "nine, on the base")), ["-s", "ours"]);
+        return git(repo, "rev-parse", "HEAD").trim();
+      }, true, null],
       ["no declaration, and a commit of decisions.md (S5)", undefined, (repo) => committed(repo, DECISIONS_AT, "# Decisions and questions: 1-x\n", "chore: record a decision"), true, null],
       ["no declaration, and a commit of a source file (S5)", undefined, (repo) => committed(repo, "x", "x, changed\n", "fix: x"), false, (made) => `commit ${made.slice(0, 8)} after it touches \`x\`, ${UNDECLARED}`],
       ["a declaration that does not read, and a commit of decisions.md (S6)", "src/", (repo) => committed(repo, DECISIONS_AT, "# Decisions and questions: 1-x\n", "chore: record a decision"), true, null],
