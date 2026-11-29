@@ -390,7 +390,7 @@ describe("headless sessions", () => {
     expect(seen.started).toEqual([expect.objectContaining({ prompt: withScratch("Where am I?", seen.started[0]?.scratch ?? ""), cwd: workItem.worktree, role: PROOFER })]);
   });
 
-  it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree and the git folder less its hooks and config, a proofer and an inspector a new scratch folder of their own under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder (scenarios 1 to 4 of #127)", async () => {
+  it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree, the git folder less its hooks and config, and a new scratch folder of its own, a proofer and an inspector a new scratch folder of their own alone, each under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder (scenarios 1 to 4 of #127, scenario 4 of #310)", async () => {
     // The system's temporary folder is reached through a link on macOS, so the run folder's path is not its real one either.
     const runDir = mkdtempSync(join(tmpdir(), "owlery-scratch-run-"));
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
@@ -414,26 +414,31 @@ describe("headless sessions", () => {
     const scratches = join(realpathSync(runDir), "scratch");
     expect(scratches.startsWith(runDir)).toBe(false);
     const proofers = byRole.get("proofer")?.scratch ?? "";
+    const crafters = byRole.get("crafter")?.scratch ?? "";
     const inspectors = byRole.get("inspector")?.scratch ?? "";
-    expect([dirname(proofers), dirname(inspectors)]).toEqual([scratches, scratches]);
+    expect([dirname(proofers), dirname(crafters), dirname(inspectors)]).toEqual([scratches, scratches, scratches]);
     expect(basename(proofers)).toMatch(/^1-[A-Za-z0-9]{6}$/u);
+    expect(basename(crafters)).toMatch(/^2-[A-Za-z0-9]{6}$/u);
     expect(basename(inspectors)).toMatch(/^3-[A-Za-z0-9]{6}$/u);
     expect(byRole.get("proofer")).toEqual({ prompt: withScratch("Q", proofers), cwd: workItem.worktree, role: PROOFER, commands: { write: [proofers], refuse: [worktree, common], unread }, scratch: proofers });
-    expect(byRole.get("crafter")).toEqual({ prompt: "Q", cwd: workItem.worktree, role: { role: "crafter", stage: "fix-pass" }, commands: { write: [worktree, common], refuse: [join(common, "hooks"), join(common, "config")], unread } });
+    expect(byRole.get("crafter")).toEqual({ prompt: withScratch("Q", crafters, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "fix-pass" }, commands: { write: [worktree, common, crafters], refuse: [join(common, "hooks"), join(common, "config")], unread }, scratch: crafters });
     expect(byRole.get("inspector")).toEqual({ prompt: withScratch("Q", inspectors), cwd: workItem.worktree, role: { role: "inspector", stage: "inspection" }, commands: { write: [inspectors], refuse: [worktree, common], unread }, scratch: inspectors });
     expect(byRole.get("orchestrator")).toEqual({ prompt: "Q", cwd: workItem.worktree, role: { role: "orchestrator", stage: "judgment" }, commands: { write: [], refuse: [worktree, common], unread } });
     // A scratch folder for each session that writes in one, and for none other, each empty; the earlier daemon's is left as it was.
-    expect(readdirSync(scratches).sort()).toEqual(["1-before", basename(proofers), basename(inspectors)].sort());
+    expect(readdirSync(scratches).sort()).toEqual(["1-before", basename(proofers), basename(crafters), basename(inspectors)].sort());
     expect(readFileSync(join(scratches, "1-before", "clone.txt"), "utf8")).toBe("left");
-    for (const folder of [proofers, inspectors]) {
+    for (const folder of [proofers, crafters, inspectors]) {
       expect(readdirSync(folder)).toEqual([]);
       expect(statSync(folder).mode & 0o777).toBe(0o700);
     }
   });
 
-  it("ends the prompt a proofer's and a inspector's session give the adapter with one paragraph that names the session's scratch folder, says that a clone, a probe and what they print go there and that the system refuses a write to the worktree, and that the folder goes once the process has ended; a crafter's and the orchestrator's prompt hold none, and every session lists the prompt it was started with (scenario 7 of #127)", async () => {
+  it("ends the prompt a proofer's, a crafter's and an inspector's session give the adapter with one paragraph that names the session's scratch folder, says by the grant's place what goes there, that the system refuses a proofer's and an inspector's write to the worktree, that a command binds a Unix socket in that folder alone and runs a test that binds one with `TMPDIR` quoted to it, and that the folder goes once the process has ended; the orchestrator's prompt holds none, and every session lists the prompt it was started with (scenario 7 of #127, scenarios 4 and 5 of #310)", async () => {
     const { adapter, seen } = watched(fakeAdapter({ delayMs: 60_000 }));
-    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+    // A run folder whose path holds a space, as the daemon's under `Application Support` does, so the `TMPDIR` form quotes the folder.
+    const runDir = mkdtempSync(join(tmpdir(), "owlery scratch run-"));
+    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter, runDir });
     const prompt = "Review it.\n\nThe paths:\n- `a.ts`\n";
     const listed: string[] = [];
     for (const pair of ROLE_STAGES) listed.push((await d.startRoleSession(workItem.id, prompt, pair)).prompt);
@@ -442,11 +447,16 @@ describe("headless sessions", () => {
     const given = new Map(seen.started.map((started) => [started.role?.role, started]));
     for (const role of ["proofer", "inspector"] as const) {
       const scratch = given.get(role)?.scratch ?? "";
+      expect(scratch, role).toContain(" ");
       expect(given.get(role)?.prompt, role).toBe(
-        `Review it.\n\nThe paths:\n- \`a.ts\`\n\nYour scratch folder is \`${scratch}\`, made new for this session. Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`,
+        `Review it.\n\nThe paths:\n- \`a.ts\`\n\nYour scratch folder is \`${scratch}\`, made new for this session. Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree. A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR='${scratch}' <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`,
       );
     }
-    for (const role of ["crafter", "orchestrator"] as const) expect(given.get(role)?.prompt, role).toBe(prompt);
+    const crafters = given.get("crafter")?.scratch ?? "";
+    expect(given.get("crafter")?.prompt).toBe(
+      `Review it.\n\nThe paths:\n- \`a.ts\`\n\nYour scratch folder is \`${crafters}\`, made new for this session. Your commands write there as well as in the worktree and its repository's git folder: put a probe and what it prints in it. A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR='${crafters}' <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`,
+    );
+    expect(given.get("orchestrator")?.prompt).toBe(prompt);
   });
 
   it("removes a session's scratch folder once the session's process has ended: one that finished, one whose result failed, one that exited without a result, one whose start the adapter refused, and one stopped; and makes it under the system's temporary folder where it has no run folder (scenario 4 of #127)", async () => {
@@ -494,10 +504,10 @@ describe("headless sessions", () => {
     expect(await d.startRoleSession(workItem.id, "Which owl?", role)).toEqual({ id: 1, workItemId: workItem.id, prompt: "Which owl?", state: "working", answer: "", error: null, usage: null, startedAt: 1234, errorOutput: "", stopped: null, role, accountId: 0 });
     for (const c of clients) {
       const { headless } = await c.message("headless", (m) => m.headless.state === "finished");
-      expect(headless.answer).toBe('As the crafter at the stage fix-pass, you asked: "Which owl?"');
+      expect(headless.answer).toBe(`As the crafter at the stage fix-pass, you asked: "${withScratch("Which owl?", seen.started[0]?.scratch ?? "", "worktree")}"`);
       expect(told(c).map((h) => h.role)).toEqual([role, role, role]);
     }
-    expect(seen.started).toEqual([expect.objectContaining({ prompt: "Which owl?", cwd: workItem.worktree, role })]);
+    expect(seen.started).toEqual([expect.objectContaining({ prompt: withScratch("Which owl?", seen.started[0]?.scratch ?? "", "worktree"), cwd: workItem.worktree, role })]);
     expect((await (await client(url)).message("ready")).headless.map((h) => h.role)).toEqual([role]);
   });
 
@@ -1307,7 +1317,7 @@ describe("headless sessions", () => {
       const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
       const headless = await d.startRoleSession(workItem.id, "Q", CRAFTER);
       const finished = await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state !== "working");
-      expect([finished.headless.state, finished.headless.answer]).toEqual(["finished", 'As the crafter at the stage fix-pass, you asked: "Q"']);
+      expect([finished.headless.state, finished.headless.answer]).toEqual(["finished", `As the crafter at the stage fix-pass, you asked: "${withScratch("Q", adapter.starts[0]?.scratch ?? "", "worktree")}"`]);
     });
 
     it("starts a session only through an adapter that declares both features of a role: it refuses with a sentence that names the adapter and what it lacks, and starts nothing", async () => {

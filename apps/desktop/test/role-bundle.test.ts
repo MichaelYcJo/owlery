@@ -360,6 +360,34 @@ describe("the role bundle", () => {
     }
   });
 
+  it("tells the crafter which tests it leaves to the broad gate: in a role session of the daemon its commands run in the sandbox, which refuses them a terminal device, every host but the loopback, a Unix socket outside the scratch folder and the reading of other processes; it runs each file of its narrow set in the prompt's `TMPDIR` form, which is the prompt's own and reaches past nothing, and runs a file again in that form where a run without it met a socket refusal; only a file whose run in that form is still refused goes to the broad gate, and is not worked around; each file it leaves is a row of `gaps.md` *Not verified* with the file, the line of its run in that form that shows the refusal and the broad gate as who answers it; the tests a repository's testing document names are left without a run; and a pane's session is not bound by it (scenario 6 of #310)", () => {
+    // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
+    const crafter = read("agents/crafter.md").replace(/\s+/gu, " ");
+    const opening = "**A test the sandbox refuses is left to the broad gate, and named.**";
+    for (const named of [
+      `${opening} In a role session of the daemon your commands run in the operating system's sandbox.`,
+      "The system refuses them a terminal device, every host but the loopback, a Unix socket outside the scratch folder your prompt names, and the reading of other processes, such as `ps` and `sysctl`.",
+      "Your prompt says how a test that binds a socket in that folder runs, with `TMPDIR` set to the folder: run each file of your narrow set in that form.",
+      "The form is your prompt's own and reaches past nothing, since the folder it names is the one place the sandbox lets a socket through.",
+      "A socket refused to a run made without that form is no reason to leave its test: run the file again in that form.",
+      "A test whose run in that form still meets one of those refusals is not worked around: no code or test is bent to pass it, and no other command is changed to reach past the sandbox.",
+      "Of the files you run, only a file the sandbox refuses in that form goes to the broad gate.",
+      "Run the rest of your narrow set, and write each file you leave as one row of `gaps.md` *Not verified*: the Item cell names the file and quotes the line of its run in that form that shows the refusal, and the Who must answer cell names the broad gate, which the daemon runs outside any role session.",
+      "Where the repository's testing document names the tests a role session leaves, leave those without running them, and the Item cell of each quotes that document's sentence in place of a line of a run.",
+      "In a pane's session your commands run under the person's own settings, and this paragraph does not apply.",
+    ]) expect(crafter, named).toContain(named);
+    // The sentence that let any refused run leave its test, the prompt's form unrun, is gone (round 1 of #310, finding 1).
+    expect(crafter).not.toContain("A test whose run meets one of those refusals is not worked around");
+    // The paragraph stands among the definition's rules, where the proofer's paragraph on where its commands run stands in its own.
+    expect(crafter.slice(crafter.indexOf("## Rules "))).toContain(opening);
+  });
+
+  it("names the crafter's scratch directory of rule 17, in a role session of the daemon, as the scratch folder its prompt names, as the proofer's and the inspector's definitions name theirs (round 1 of #310, finding 2)", () => {
+    // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
+    const crafter = read("agents/crafter.md").replace(/\s+/gu, " ");
+    expect(crafter).toContain("In a role session of the daemon your scratch directory of rule 17 is the scratch folder your prompt names.");
+  });
+
   it("tells the inspector how a run that follows a lapsed inspection judges: its prompt hands it what changed since that inspection's commit, it reads the earlier run's section as that run's claim, checks the records written since and the changed part against the tree, names the run it stands on, and still judges the whole branch against its base", () => {
     // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
