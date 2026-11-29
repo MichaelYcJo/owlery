@@ -13,14 +13,34 @@
 // on a repository on the owl chain, and the folder the Browse button
 // asks for, which a background start answers with none. Its remote is a
 // folder beside the clone, and then a stand-in that never answers, so nothing
-// reaches the network.
-import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+// reaches the network. The "Issue" field lists the issues a stand-in for
+// `gh` answers with, first on the PATH the login shell gives, and a program
+// that notes each address stands for the system's opener: the pick by the
+// keyboard and the creation from it, with the line's number, the view's
+// row and the menu's item that open the issue; the pick of a number the list
+// does not hold, closed, by the pointer, a pull request's number, a pasted
+// address and Escape; and a `gh` that is not logged in, with List again. No
+// call of the stand-in reaches GitHub, and each is a list or a read.
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { MARKER } from "../src/daemon/records-place";
+import { slugFor } from "../src/daemon/worktrees";
 import { FIRST_WORDS, SECOND_WORDS } from "../src/shared/names";
 import { atRestAfterFailure, BuiltApp } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { commitFile, git, temporaryClone, unansweringOrigin } from "./repositories";
+import { standIn } from "./stand-ins";
+
+/** The address of an issue of the stand-in's repository, an invented one. */
+const ISSUE_URL = (number: number): string => `https://github.com/owner/project/issues/${String(number)}`;
+/** The two open issues the stand-in for `gh` lists, and the closed one and the pull request it reads by number. They are invented examples. */
+const REDIRECT = { number: 41, title: "The login redirect drops the query string", url: ISSUE_URL(41), labels: [{ name: "bug" }], assignees: [{ login: "dana" }], updatedAt: "2026-11-28T09:00:00Z" };
+const EXPORT = { number: 43, title: "Export the history as CSV", url: ISSUE_URL(43), labels: [{ name: "enhancement" }], assignees: [], updatedAt: "2026-11-27T09:00:00Z" };
+const CLOSED = { number: 9, title: "Drop the INI reader", url: ISSUE_URL(9), state: "CLOSED", labels: [], assignees: [{ login: "sam" }], updatedAt: "2026-10-01T09:00:00Z" };
+const PULL = { number: 12, title: "Read the settings from JSON", url: "https://github.com/owner/project/pull/12", state: "MERGED", labels: [], assignees: [], updatedAt: "2026-11-01T09:00:00Z" };
+/** What a read of an open issue adds to its list's fields, which the creation's read asks for. */
+const PICKED = { state: "OPEN", body: "Steps:\n1. Sign in from /history?sort=date\n2. Land on /history", author: { login: "dana" }, createdAt: "2026-11-20T09:00:00Z", comments: [] };
 
 describe("the new work item form in the built app", { timeout: 30_000 }, () => {
   let app: BuiltApp;
@@ -35,6 +55,9 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
   let generated: string;
   /** The remote that never answers, once a case made `origin` one. */
   let unanswering: ReturnType<typeof unansweringOrigin> | undefined;
+  /** The folder of the stand-in for `gh`, which holds the answers it gives and the file of its calls, and the file the opener notes each address in. */
+  let ghFolder = "";
+  let openedFile = "";
 
   const text = (id: string): Promise<string> => app.evaluate<string>(`document.getElementById(${JSON.stringify(id)}).textContent`);
   const shows = (branch: string): Promise<void> => app.until(`document.getElementById("work-item-branch").textContent === ${JSON.stringify(branch)}`, `the branch ${branch} in the form`);
@@ -79,8 +102,30 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
     git(clone.repo, "checkout", "--quiet", "-b", "feature");
     featureCommit = commitFile(clone.repo, "feature.txt");
     remoteCommit = commitFile(clone.origin, "moved.txt");
-    // The pane's process is the receiver, so no shell of the person's and no agent starts. The main process's inspector is open for the case of the folder dialog.
-    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: clone.root, OWLERY_RECEIVER_FILE: join(clone.base, "received") }, { inspectMain: true });
+    // The stand-in for `gh`: it notes each call, lists the two open issues, and the one assigned to the person for a list of those, unless `list.exit` names the code a list exits with, and reads an issue by the file of its number, or says that the number names nothing. Every other call exits 97.
+    ghFolder = join(clone.base, "gh-bin");
+    mkdirSync(ghFolder);
+    writeFileSync(join(ghFolder, "list.json"), JSON.stringify([REDIRECT, EXPORT]));
+    // The issues assigned to the person `gh` is logged in as, dana.
+    writeFileSync(join(ghFolder, "list-mine.json"), JSON.stringify([REDIRECT]));
+    for (const issue of [{ ...REDIRECT, ...PICKED }, { ...EXPORT, ...PICKED }, { ...CLOSED, ...PICKED, state: "CLOSED" }, PULL]) writeFileSync(join(ghFolder, `view-${String(issue.number)}.json`), JSON.stringify(issue));
+    standIn(
+      join(ghFolder, "gh"),
+      [
+        `d='${ghFolder}'`,
+        'printf \'%s\\n\' "$*" >> "$d/calls"',
+        'case "$1 $2" in',
+        '  "issue list") if [ -e "$d/list.exit" ]; then echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit "$(cat "$d/list.exit")"; fi; case "$*" in *"--assignee @me"*) cat "$d/list-mine.json" ;; *) cat "$d/list.json" ;; esac ;;',
+        '  "issue view") if [ -e "$d/view-$3.json" ]; then cat "$d/view-$3.json"; else echo "GraphQL: Could not resolve to an issue or pull request with the number of $3. (repository.issue)" >&2; exit 1; fi ;;',
+        "  *) exit 97 ;;",
+        "esac",
+      ].join("\n"),
+    );
+    // The program that stands for the system's opener: it adds each address it is handed to a file, on a line of its own.
+    openedFile = join(clone.base, "opened");
+    const opener = standIn(join(clone.base, "opener.sh"), `printf '%s\\n' "$@" >> '${openedFile}'`);
+    // The pane's process is the receiver, so no shell of the person's and no agent starts, and the lookup of the login shell's PATH answers with the stand-in's folder first. The main process's inspector is open for the case of the folder dialog.
+    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: clone.root, OWLERY_RECEIVER_FILE: join(clone.base, "received"), OWLERY_RECEIVER_PATH: `${ghFolder}:/usr/bin:/bin`, OWLERY_OPENER: opener }, { inspectMain: true });
     // The app starts in the background, and the page of a window without the system's focus reports none.
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
@@ -243,6 +288,138 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
     expect(await text("work-item-worktree")).toBe(join(clone.root, "project", "late-close"));
     await app.click("#work-item-cancel");
     await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
+  });
+
+  /** The rows of the "Issue" field's list, each as its number, its title, its labels and assignees, and its words of the work item that carries it and of a closed issue, those it holds, with bars between them. */
+  const ROWS = `[...document.querySelectorAll('#work-item-issues li[role="option"]')]`;
+  /** The words above the list's groups, in order. */
+  const GROUPS = `[...document.querySelectorAll("#work-item-issues li.group")].map((group) => group.textContent)`;
+  const rows = (): Promise<string[]> => app.evaluate<string[]>(`${ROWS}.map((row) => [".number", ".title", ".labels", ".closed", ".carried"].map((part) => row.querySelector(part)?.textContent ?? "").filter((text) => text !== "").join(" | "))`);
+  /** What the field says under itself. */
+  const issueSays = `document.querySelector("#work-item-issue-says .says").textContent`;
+  /** A key pressed in the page, as a person's arrives. */
+  const press = async (key: "ArrowDown" | "Enter" | "Escape"): Promise<void> => {
+    const code = { ArrowDown: 40, Enter: 13, Escape: 27 }[key];
+    await app.cdp("Input.dispatchKeyEvent", { type: key === "Enter" ? "keyDown" : "rawKeyDown", key, code: key, windowsVirtualKeyCode: code, ...(key === "Enter" ? { text: "\r" } : {}) });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: code });
+  };
+  /** The addresses the opener was handed, in order, once it was handed `count`, five seconds at most. */
+  const opened = async (count: number): Promise<string[]> => {
+    const lines = (): string[] => (existsSync(openedFile) ? readFileSync(openedFile, "utf8").split("\n").filter((line) => line !== "") : []);
+    for (const deadline = Date.now() + 5_000; lines().length < count && Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 100)));
+    return lines();
+  };
+  /** The calls the stand-in for `gh` noted, each its arguments. */
+  const ghCalls = (): string[] => (existsSync(join(ghFolder, "calls")) ? readFileSync(join(ghFolder, "calls"), "utf8").split("\n").filter((line) => line !== "") : []);
+
+  it("lists the open issues once the Issue field has the focus and picks one at ↓ and Return, which fills the name and keeps the form open; creates the work item on its own branch with the issue's record committed; and its line's number, its view's row Issue and its menu's item each open the issue, the number selecting no line (scenarios: pick from the list by keyboard; pick by pointer, and the line and the view)", async () => {
+    // The base the creation starts from holds the records place, which the issue's record is written into.
+    mkdirSync(join(clone.repo, "agentory"));
+    writeFileSync(join(clone.repo, "agentory", "README.md"), `${MARKER}\n`);
+    git(clone.repo, "add", "agentory");
+    git(clone.repo, "commit", "--quiet", "-m", "chore: the records place");
+    const branch = `owlery/${slugFor(REDIRECT.title)}`;
+    await openForm();
+    await app.evaluate(`(() => { const menu = document.getElementById("work-item-base"); menu.value = "feature"; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    // The field stands above the name, and nothing was listed before it had the focus.
+    expect(await app.evaluate<string>(`document.getElementById("work-item-issue").labels[0].firstChild.textContent.trim()`)).toBe("Issue");
+    expect(await app.evaluate<boolean>(`Boolean(document.getElementById("work-item-issue").compareDocumentPosition(document.getElementById("work-item-title")) & Node.DOCUMENT_POSITION_FOLLOWING)`)).toBe(true);
+    expect(ghCalls()).toEqual([]);
+    await app.click("#work-item-issue");
+    await app.until(`${ROWS}.length === 2 && document.getElementById("work-item-issues-head").textContent === "Open issues of owner/project"`, "the two open issues under the field, headed by their repository");
+    expect(await rows()).toEqual([`#41 | ${REDIRECT.title} | bug · dana`, `#43 | ${EXPORT.title} | enhancement`]);
+    // Issue 41 is assigned to the person, so it stands first under its group's words, once.
+    expect(await app.evaluate<string[]>(GROUPS)).toEqual(["Assigned to you", "Newest open issues"]);
+    expect(await app.evaluate<string>(`document.getElementById("work-item-issue").getAttribute("aria-expanded")`)).toBe("true");
+    await press("ArrowDown");
+    await app.until(`${ROWS}[0].getAttribute("aria-selected") === "true" && document.getElementById("work-item-issue").getAttribute("aria-activedescendant") === "work-item-issue-41"`, "the first issue highlighted, as the active option");
+    await press("Enter");
+    await app.until(`document.getElementById("work-item-issue").value === ${JSON.stringify(`#41 ${REDIRECT.title}`)} && document.getElementById("work-item-issue-list").hidden && !document.getElementById("work-item-issue-clear").hidden`, "the issue picked, in the field, with Clear after it");
+    // Return picked the issue and did not press Create.
+    expect(await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(true);
+    expect(await app.evaluate<string>(`document.getElementById("work-item-title").value`)).toBe(REDIRECT.title);
+    await shows(`Makes ${branch} with the issue's record.`);
+    await create(REDIRECT.title);
+    const worktree = join(clone.root, "project", slugFor(REDIRECT.title));
+    expect(git(worktree, "branch", "--show-current").trim()).toBe(branch);
+    const committed = git(worktree, "show", "--name-only", "--format=", "HEAD").trim().split("\n");
+    expect(committed.map((path) => path.replace(/^agentory\/threads\/[0-9]+-[a-z0-9-]+\//u, ""))).toEqual(["issue.md", "routing.md"]);
+    expect(git(worktree, "show", `HEAD:${committed[0] ?? ""}`)).toContain(`\nissue: 41\nurl: ${REDIRECT.url}\n`);
+
+    // The view's row Issue opens the issue.
+    await app.until(`document.querySelector("#view-fact-list .fact-link")?.textContent === ${JSON.stringify(`#41 ${REDIRECT.title}`)}`, "the view's row Issue");
+    expect(await app.evaluate<string>(`document.querySelector("#view-fact-list .fact-link").closest("dd").previousElementSibling.textContent`)).toBe("Issue");
+    await app.click("#view-fact-list .fact-link");
+    expect(await opened(1)).toEqual([REDIRECT.url]);
+
+    // The line's number opens the issue, and the line that was selected stays so, with the inbox in front.
+    await app.click("#nav-inbox");
+    await app.until(`!document.getElementById("inbox-screen").hidden && [...document.querySelectorAll("#inbox-lines button.line .title")].some((title) => title.textContent === ${JSON.stringify(REDIRECT.title)})`, "the inbox with the work item's line");
+    const id = await app.evaluate<string>(`[...document.querySelectorAll("#inbox-lines button.line")].find((line) => line.querySelector(".title")?.textContent === ${JSON.stringify(REDIRECT.title)}).dataset.workItem`);
+    const NUMBER = `#inbox-lines button.line[data-work-item="${id}"] .issue`;
+    await app.until(`document.querySelector(${JSON.stringify(NUMBER)})?.textContent === "#41"`, "the issue's number on the line");
+    expect(await app.evaluate<string>(`document.querySelector(${JSON.stringify(NUMBER)}).title`)).toBe("Open issue #41 on GitHub");
+    await app.evaluate(`document.querySelector('#inbox-lines button.line:not([data-work-item="${id}"])').focus()`);
+    const selected = `document.querySelector("#inbox-lines button.line[aria-current]")?.dataset.workItem`;
+    const before = await app.evaluate<string>(selected);
+    expect(before).not.toBe(id);
+    await app.click(NUMBER);
+    expect(await opened(2)).toEqual([REDIRECT.url, REDIRECT.url]);
+    expect(await app.evaluate<[string, boolean]>(`[${selected}, document.getElementById("inbox-screen").hidden]`)).toEqual([before, false]);
+
+    // The line's menu holds the same opening.
+    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector('#inbox-lines button.line[data-work-item="${id}"] .title').getBoundingClientRect(); return { x: box.x + 4, y: box.y + box.height / 2 }; })()`);
+    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
+    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+    await app.until(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].some((item) => item.textContent === "Open issue #41 on GitHub")`, "the menu's item that opens the issue");
+    await app.evaluate(`(() => { for (const item of document.querySelectorAll('[role="menu"] [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Open issue #41 on GitHub"); })()`);
+    await app.click(`[role="menu"] [role="menuitem"][data-pressed-here]`);
+    expect(await opened(3)).toEqual([REDIRECT.url, REDIRECT.url, REDIRECT.url]);
+    await app.until(`!document.querySelector('[role="menu"]')`, "the menu closed");
+  });
+
+  it("reads a number the list does not hold and offers it, closed, picked by the pointer, and says it is closed; offers nothing for a pull request's number, and says so; offers a listed issue for its pasted address, naming the work item that carries it; and at Escape closes the list before the form (scenarios: a number or an address the list does not hold; an issue another work item carries)", async () => {
+    await openForm();
+    await app.click("#work-item-issue");
+    await app.until(`${ROWS}.length === 2`, "the two open issues");
+    // The case before made a work item from issue 41, and the issue can still be picked.
+    expect(await rows()).toEqual([`#41 | ${REDIRECT.title} | bug · dana | Work item ${REDIRECT.title} carries it`, `#43 | ${EXPORT.title} | enhancement`]);
+    await app.cdp("Input.insertText", { text: "9" });
+    await app.until(`${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#9"`, "the closed issue 9, read by its number");
+    expect(await rows()).toEqual([`#9 | ${CLOSED.title} | sam | closed`]);
+    await app.click('#work-item-issues li[role="option"]');
+    await app.until(`document.getElementById("work-item-issue").value === ${JSON.stringify(`#9 ${CLOSED.title}`)} && ${issueSays} === "#9 is closed."`, "the closed issue picked, which the field says is closed");
+    expect(await app.evaluate<string>(`document.getElementById("work-item-title").value`)).toBe(CLOSED.title);
+    await app.click("#work-item-issue-clear");
+    await app.until(`document.getElementById("work-item-issue").value === "" && !document.getElementById("work-item-issue-list").hidden && ${ROWS}.length === 2 && document.activeElement === document.getElementById("work-item-issue")`, "the pick cleared, and the list open again");
+    await app.cdp("Input.insertText", { text: "#12" });
+    await app.until(`${ROWS}.length === 0 && ${issueSays} === "#12 is a pull request's number, and a work item starts from an issue"`, "that 12 is a pull request's number");
+    await app.evaluate(`document.getElementById("work-item-issue").select()`);
+    await app.cdp("Input.insertText", { text: EXPORT.url });
+    await app.until(`${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#43" && ${ROWS}[0].getAttribute("aria-selected") === "true"`, "the listed issue 43 for its pasted address, highlighted");
+    // Escape closes the list and leaves the form open, and the next Escape closes the form.
+    await press("Escape");
+    await app.until(`document.getElementById("work-item-issue-list").hidden && document.getElementById("work-item-dialog").open`, "the list closed and the form open");
+    await press("Escape");
+    await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
+  });
+
+  it("says under the field that gh is not logged in, with List again, which lists once gh answers, and every call of gh was a list or a read of issues (scenarios: gh cannot list; Owlery writes nothing to the issue)", async () => {
+    writeFileSync(join(ghFolder, "list.exit"), "4");
+    try {
+      await openForm();
+      await app.click("#work-item-issue");
+      await app.until(`${issueSays} === "gh is not logged in to GitHub, so Owlery cannot list the issues: run \`gh auth login\` in a terminal, then list again" && !document.getElementById("work-item-issue-again").hidden && ${ROWS}.length === 0`, "that gh is not logged in, with List again");
+    } finally {
+      rmSync(join(ghFolder, "list.exit"));
+    }
+    await app.click("#work-item-issue-again");
+    await app.until(`${ROWS}.length === 2 && document.getElementById("work-item-issue-again").hidden && ${issueSays} === ""`, "the two open issues, listed again");
+    await app.click("#work-item-cancel");
+    await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
+    const calls = ghCalls();
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.filter((call) => !call.startsWith("issue list ") && !call.startsWith("issue view "))).toEqual([]);
   });
 
   it("names the repository's setup before the creation and creates nothing before it does, and shows its pane's tab, its words on the line and its section in the view, which names the command and runs it again", async () => {

@@ -193,6 +193,22 @@ import {
   workItemEntries,
   workItemFields,
   workItemMenu,
+  ISSUE_NEEDS_RECORDS,
+  ISSUES_OLDER_SAYS,
+  issueActive,
+  issueAddress,
+  issueKey,
+  issueListFoot,
+  issueListHead,
+  issueMark,
+  issueRefusal,
+  issueRowHead,
+  issueRows,
+  issueSays,
+  issueToRead,
+  typedIssue,
+  type IssueList,
+  type IssueRead,
   type FormPlan,
   type HeldAccounts,
   type InboxLine,
@@ -663,6 +679,16 @@ describe("workItemMenu", () => {
       owned,
       owned,
     ]);
+  });
+
+  it("holds, after Open in, the item that opens the issue a work item was picked from on GitHub, on an archived work item's menu too, and none for a work item with no issue", () => {
+    const picked: WorkItem = { ...LOGIN, issue: { number: 50, title: "A work item cannot start from a GitHub issue", url: "https://github.com/owner/project/issues/50" } };
+    const item = { label: "Open issue #50 on GitHub", action: { do: "link", url: "https://github.com/owner/project/issues/50" }, divides: false };
+    expect(plain(workItemMenu(picked, APPS, [])).slice(1, 3)).toEqual([openIn("/w/project/fix-the-login-bug"), item]);
+    expect(workItemMenu(picked, [], []).find((entry) => entry.label === "Open issue #50 on GitHub")?.description).toBe("Open https://github.com/owner/project/issues/50 in the browser.");
+    expect(plain(workItemMenu({ ...picked, archivedAt: 50 }, APPS, [])).slice(1, 3)).toEqual([openIn("/w/project/fix-the-login-bug"), item]);
+    expect(workItemMenu({ ...LOGIN, issue: null }, [], []).map((entry) => entry.label)).toEqual(workItemMenu(LOGIN, [], []).map((entry) => entry.label));
+    expect(workItemMenu(LOGIN, [], []).some((entry) => entry.label.startsWith("Open issue"))).toBe(false);
   });
 
   it("holds for an archived work item, in this order, Restore, Open in with its submenu of Finder and each installed app, the two copies and Delete: no rename, no pin, no mute, no group and no archive", () => {
@@ -3016,6 +3042,12 @@ describe("workItemFields", () => {
     expect(workItemFields("/r/project", "", "amber-heron", "main", "feature")).toEqual({ repo: "/r/project", title: "", name: "amber-heron", base: "main", branch: "feature" });
     expect(workItemFields("/r/project", "", "amber-heron", "main", null)).toEqual({ repo: "/r/project", title: "", name: "amber-heron", base: "main" });
   });
+
+  it("gives the number of the issue picked, and none where no issue is picked, so a plan and a creation by hand carry no issue", () => {
+    expect(workItemFields("/r/project", "Start from an issue", "amber-heron", "main", null, 7)).toEqual({ repo: "/r/project", title: "Start from an issue", name: "amber-heron", base: "main", issue: 7 });
+    expect(workItemFields("/r/project", "", "amber-heron", "main", null, null)).not.toHaveProperty("issue");
+    expect(workItemFields("/r/project", "", "amber-heron", "main", null)).not.toHaveProperty("issue");
+  });
 });
 
 // A plan's answer as the form holds it: a clone whose checkout stands on `feature`.
@@ -3211,6 +3243,13 @@ describe("planLine", () => {
     expect(words("owlery/fix-the-login-bug")).toBe("Checks out [owlery/fix-the-login-bug].");
     expect(words("origin/release")).toBe("Checks out [release], tracking [origin/release].");
     expect(words("origin/main")).toBe("Checks out [main].");
+  });
+
+  it("says, where an issue is picked and no branch, that the creation makes the branch with the issue's record, and checks out a branch picked beside the issue as without one", () => {
+    const words = (picked: string, issue: boolean) => planLine(PLAN, "/r/project", picked, issue).branch.map(({ text, fact }) => (fact ? `[${text}]` : text)).join("");
+    expect(words("", true)).toBe("Makes [owlery/amber-heron] with the issue's record.");
+    expect(words("", false)).toBe("No branch yet. The first commit or a rename makes [owlery/amber-heron].");
+    expect(words("main", true)).toBe("Checks out [main].");
   });
 
   it("shows the plan's branch as a name alone where the plan names no held branches, as a daemon of an earlier build's does, which cuts that branch at the creation", () => {
@@ -5277,6 +5316,176 @@ describe("viewFacts", () => {
       { label: "Account", value: "Work" },
     ]);
     expect(viewFacts(entry!, KINDS, NOW, "").map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Worktree"]);
+  });
+
+  it("gives first the issue a work item was picked from, as its number and its title, with the address its press opens, and no such row for a work item with none", () => {
+    const [entry] = workItemEntries([{ ...item, issue: { number: 50, title: "A work item cannot start from a GitHub issue", url: "https://github.com/owner/project/issues/50" } }], [], KINDS);
+    expect(viewFacts(entry!, KINDS, NOW)[0]).toEqual({ label: "Issue", value: "#50 A work item cannot start from a GitHub issue", link: { url: "https://github.com/owner/project/issues/50", says: "Open issue #50 on GitHub" } });
+    const [none] = workItemEntries([{ ...item, issue: null }], [], KINDS);
+    expect(viewFacts(none!, KINDS, NOW).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Worktree"]);
+  });
+});
+
+describe("the Issue field of the New work item form", () => {
+  const URL = (number: number) => `https://github.com/owner/project/issues/${String(number)}`;
+  const REDIRECT = { number: 41, title: "The login redirect drops the query string", url: URL(41), labels: ["bug"], assignees: ["dana"], updatedAt: "2026-11-28T00:00:00Z" };
+  const EXPORT = { number: 43, title: "Export the history as CSV", url: URL(43), labels: ["enhancement", "history"], assignees: [], updatedAt: "2026-11-27T00:00:00Z" };
+  const LISTED: IssueList = { state: "listed", issues: [REDIRECT, EXPORT], assigned: [], cut: false };
+  const NO_READS = new Map<number, IssueRead>();
+  const CLOSED = { number: 9, title: "Drop the INI reader", url: URL(9), labels: [], assignees: ["sam"], updatedAt: "2026-10-01T00:00:00Z", state: "closed" as const };
+  const numbers = (rows: { number: number }[]) => rows.map((row) => row.number);
+
+  it("reads a number typed as 7 or #7, and an issue's address with the repository it names, and no number in words, a pull request's address or 0", () => {
+    expect(typedIssue(" 7 ")).toEqual({ number: 7, repo: null });
+    expect(typedIssue("#7")).toEqual({ number: 7, repo: null });
+    expect(typedIssue("https://github.com/owner/project/issues/7")).toEqual({ number: 7, repo: "owner/project" });
+    expect(typedIssue("https://github.com/owner/project/issues/7#issuecomment-1")).toEqual({ number: 7, repo: "owner/project" });
+    expect(typedIssue("https://github.com/owner/project/pull/7")).toBeNull();
+    expect(typedIssue("#0")).toBeNull();
+    expect(typedIssue("login 7")).toBeNull();
+    expect(issueAddress("https://github.com/owner/project/issues/41")).toEqual({ repo: "owner/project", number: 41 });
+  });
+
+  it("lists the issues assigned to the person first, under Assigned to you, then the newest under Newest open issues, each issue once, and the newest alone under no head where none is assigned (Q1)", () => {
+    // Issue 43 is assigned to the person and older than 41, and the newest list holds it too.
+    const mine: IssueList = { state: "listed", issues: [REDIRECT, EXPORT], assigned: [EXPORT], cut: false };
+    const rows = issueRows(mine, "", NO_READS, []);
+    expect(rows.map((row) => [row.number, row.assigned])).toEqual([[43, true], [41, false]]);
+    expect(rows.map((_, at) => issueRowHead(rows, at))).toEqual(["Assigned to you", "Newest open issues"]);
+    // An assigned issue the newest do not hold, past the newest 100, stands first too.
+    const older = { ...CLOSED, number: 3, url: URL(3), title: "Name the settings file" };
+    expect(numbers(issueRows({ state: "listed", issues: [REDIRECT, EXPORT], assigned: [older, EXPORT], cut: true }, "", NO_READS, []))).toEqual([3, 43, 41]);
+    // None assigned: the newest, as the daemon gave them, under no head.
+    const none = issueRows(LISTED, "", NO_READS, []);
+    expect(numbers(none)).toEqual([41, 43]);
+    expect(none.map((_, at) => issueRowHead(none, at))).toEqual(["", ""]);
+    // Words filter both groups, and a head stands above the first row of each group that is left.
+    const left = issueRows(mine, "the", NO_READS, []);
+    expect(left.map((_, at) => issueRowHead(left, at))).toEqual(["Assigned to you", "Newest open issues"]);
+    const newestOnly = issueRows(mine, "login", NO_READS, []);
+    expect(newestOnly.map((_, at) => issueRowHead(newestOnly, at))).toEqual([""]);
+    // A typed number reaches an assigned issue the newest do not hold, and the list names its repository from it.
+    expect(issueRows({ state: "listed", issues: [], assigned: [older], cut: false }, "#3", NO_READS, [])).toEqual([{ number: 3, title: "Name the settings file", url: URL(3), facts: "sam", carriedBy: null, closed: false, assigned: true }]);
+    expect(issueToRead({ state: "listed", issues: [], assigned: [older], cut: false }, "#3", NO_READS)).toBeNull();
+    expect(issueListHead({ state: "listed", issues: [], assigned: [older], cut: false })).toBe("Open issues of owner/project");
+    expect(issueSays({ state: "listed", issues: [], assigned: [older], cut: false }, "", NO_READS, [], null, false).text).toBe("");
+  });
+
+  it("filters the listed issues by every word typed, in the number, the title, a label or an assignee's login, whatever the case, and lists every one for no word", () => {
+    expect(numbers(issueRows(LISTED, "", NO_READS, []))).toEqual([41, 43]);
+    expect(numbers(issueRows(LISTED, "LOGIN query", NO_READS, []))).toEqual([41]);
+    expect(numbers(issueRows(LISTED, "history", NO_READS, []))).toEqual([43]);
+    expect(numbers(issueRows(LISTED, "dana", NO_READS, []))).toEqual([41]);
+    // A number among words is a word, matched in the issue's number as `#41`.
+    expect(numbers(issueRows(LISTED, "#4 export", NO_READS, []))).toEqual([43]);
+    expect(numbers(issueRows(LISTED, "nothing matches", NO_READS, []))).toEqual([]);
+    expect(issueRows(LISTED, "", NO_READS, [])[1]).toEqual({ number: 43, title: "Export the history as CSV", url: URL(43), facts: "enhancement, history", carriedBy: null, closed: false, assigned: false });
+    expect(issueRows(LISTED, "", NO_READS, [])[0]?.facts).toBe("bug · dana");
+  });
+
+  it("offers for a typed number or a pasted address the listed issue of that number, and asks to read a number the list does not hold, once, which it then offers, closed or open", () => {
+    expect(numbers(issueRows(LISTED, "#41", NO_READS, []))).toEqual([41]);
+    expect(issueToRead(LISTED, "#41", NO_READS)).toBeNull();
+    expect(issueToRead(LISTED, "9", NO_READS)).toBe(9);
+    expect(issueToRead(LISTED, URL(9), NO_READS)).toBe(9);
+    expect(issueToRead(LISTED, "export", NO_READS)).toBeNull();
+    const reading = new Map<number, IssueRead>([[9, { state: "reading" }]]);
+    expect(issueToRead(LISTED, "9", reading)).toBeNull();
+    expect(issueRows(LISTED, "9", reading, [])).toEqual([]);
+    expect(issueSays(LISTED, "9", reading, [], null, false)).toEqual({ text: "Reading #9…", again: false });
+    const read = new Map<number, IssueRead>([[9, { state: "read", issue: CLOSED }]]);
+    expect(issueRows(LISTED, URL(9), read, [])).toEqual([{ number: 9, title: "Drop the INI reader", url: URL(9), facts: "sam", carriedBy: null, closed: true, assigned: false }]);
+    // A number the list does not hold is read before the list answers too.
+    expect(issueToRead({ state: "listing" }, "9", NO_READS)).toBe(9);
+  });
+
+  it("offers no issue for an address of another repository than the one the issues are read of, and says so", () => {
+    const read = new Map<number, IssueRead>([[41, { state: "read", issue: { ...REDIRECT, state: "open" } }]]);
+    const typed = "https://github.com/other/tool/issues/41";
+    expect(issueRows(LISTED, typed, read, [])).toEqual([]);
+    expect(issueToRead(LISTED, typed, NO_READS)).toBeNull();
+    // Nor is a read asked for a number the list does not hold, since the read is of the listed issues' repository.
+    expect(issueToRead(LISTED, "https://github.com/other/tool/issues/9", NO_READS)).toBeNull();
+    expect(issueSays(LISTED, typed, read, [], null, false).text).toBe(`${typed} is an issue of other/tool, and the issues read here are of owner/project.`);
+    // The list names its repository, so no read is asked for the address.
+    expect(issueSays(LISTED, typed, NO_READS, [], null, false).text).toBe(`${typed} is an issue of other/tool, and the issues read here are of owner/project.`);
+    expect(issueSays(LISTED, URL(41), NO_READS, issueRows(LISTED, URL(41), NO_READS, []), null, false).text).toBe("");
+  });
+
+  it("names in an issue's row the work item the window holds that carries the issue's address, and the row can still be picked", () => {
+    const carrier = { ...LOGIN, title: "Fix the login redirect", issue: { number: 41, title: REDIRECT.title, url: URL(41) } };
+    const rows = issueRows(LISTED, "", NO_READS, [LOGIN, carrier]);
+    expect(rows.map((row) => row.carriedBy)).toEqual(["Fix the login redirect", null]);
+    expect(issueKey("Enter", true, rows.length, 0)).toEqual({ act: "pick", at: 0 });
+  });
+
+  it("heads the list with the repository its issues' addresses name, and says under a cut list how many it holds and that a number reaches another", () => {
+    expect(issueListHead(LISTED)).toBe("Open issues of owner/project");
+    expect(issueListHead({ state: "listed", issues: [], assigned: [], cut: false })).toBe("");
+    expect(issueListHead({ state: "listing" })).toBe("");
+    const cut: IssueList = { state: "listed", issues: [REDIRECT, EXPORT], assigned: [], cut: true };
+    expect(issueListFoot(cut, "")).toBe("The 2 newest open issues. Type a number for another.");
+    expect(issueListFoot(cut, "#9")).toBe("");
+    expect(issueListFoot(LISTED, "")).toBe("");
+  });
+
+  it("says that the list is read, why it was refused with List again, that no listed issue matches the words, that the repository has no open issue, and that a closed issue picked is closed", () => {
+    expect(issueSays({ state: "listing" }, "", NO_READS, [], null, false)).toEqual({ text: "Listing the open issues…", again: false });
+    const refusal = "gh is not logged in to GitHub, so Owlery cannot list the issues: run `gh auth login` in a terminal, then list again";
+    expect(issueSays({ state: "refused", says: refusal, again: true }, "", NO_READS, [], null, false)).toEqual({ text: refusal, again: true });
+    expect(issueSays(LISTED, "nothing", NO_READS, [], null, false).text).toBe('No listed issue matches "nothing". Type a number for another.');
+    expect(issueSays({ state: "listed", issues: [], assigned: [], cut: false }, "", NO_READS, [], null, false).text).toBe("The repository has no open issue. Type the number of a closed one.");
+    expect(issueSays(LISTED, "", NO_READS, issueRows(LISTED, "", NO_READS, []), null, false)).toEqual({ text: "", again: false });
+    const closed = issueRows(LISTED, "9", new Map([[9, { state: "read", issue: CLOSED }]]), [])[0] ?? null;
+    expect(issueSays(LISTED, "9", NO_READS, [], closed, false).text).toBe("#9 is closed.");
+    expect(issueSays(LISTED, "", NO_READS, [], issueRows(LISTED, "", NO_READS, [])[0] ?? null, false).text).toBe("");
+  });
+
+  it("says why the read of a number was refused, as for a pull request's number, and offers nothing for it", () => {
+    const why = "#12 is a pull request's number, and a work item starts from an issue";
+    const reads = new Map<number, IssueRead>([[12, { state: "refused", says: why }]]);
+    expect(issueRows(LISTED, "#12", reads, [])).toEqual([]);
+    expect(issueSays(LISTED, "#12", reads, [], null, false)).toEqual({ text: why, again: false });
+  });
+
+  it("says after its sentence that a pick needs the records place where the repository lacks it", () => {
+    expect(issueSays(LISTED, "", NO_READS, [], null, true).text).toBe(ISSUE_NEEDS_RECORDS);
+    expect(issueSays({ state: "listing" }, "", NO_READS, [], null, true).text).toBe(`Listing the open issues… ${ISSUE_NEEDS_RECORDS}`);
+  });
+
+  it("says that a daemon of an earlier build lists no issues, where it does not know the request or the window's wait ended it, and offers no List again", () => {
+    expect(issueRefusal({ message: "unknown request listIssues", unknown: true })).toEqual({ says: ISSUES_OLDER_SAYS, older: true });
+    expect(issueRefusal({ message: NOT_ANSWERED_SAYS })).toEqual({ says: ISSUES_OLDER_SAYS, older: true });
+    expect(issueRefusal({ message: "the repository has no remote, so it has no issue on GitHub to pick" })).toEqual({ says: "the repository has no remote, so it has no issue on GitHub to pick", older: false });
+    expect(ISSUES_OLDER_SAYS).toBe(`Owlery's background process is from another build and lists no issues. Choose "Restart Daemon…" from the menu to replace it.`);
+  });
+
+  it("opens the list with ↓, moves the highlight with ↓ and ↑ within the rows, picks with Return, closes with Return where no row is highlighted and with Escape, and leaves every key to the dialog while the list is closed (Q3)", () => {
+    expect(issueKey("ArrowDown", false, 2, null)).toEqual({ act: "open" });
+    expect(issueKey("Enter", false, 2, null)).toBeNull();
+    expect(issueKey("Escape", false, 2, null)).toBeNull();
+    expect(issueKey("ArrowDown", true, 2, null)).toEqual({ act: "move", to: 0 });
+    expect(issueKey("ArrowDown", true, 2, 0)).toEqual({ act: "move", to: 1 });
+    expect(issueKey("ArrowDown", true, 2, 1)).toEqual({ act: "move", to: 1 });
+    expect(issueKey("ArrowUp", true, 2, null)).toEqual({ act: "move", to: 1 });
+    expect(issueKey("ArrowUp", true, 2, 0)).toEqual({ act: "move", to: 0 });
+    expect(issueKey("ArrowDown", true, 0, null)).toEqual({ act: "move", to: null });
+    expect(issueKey("Enter", true, 2, 1)).toEqual({ act: "pick", at: 1 });
+    expect(issueKey("Enter", true, 2, null)).toEqual({ act: "close" });
+    expect(issueKey("Escape", true, 2, 1)).toEqual({ act: "close" });
+    expect(issueKey("a", true, 2, 1)).toBeNull();
+  });
+
+  it("highlights the first row once something is typed and a row matches, so Return picks it, and none for an empty field", () => {
+    expect(issueActive("#41", 1)).toBe(0);
+    expect(issueActive("", 2)).toBeNull();
+    expect(issueActive("nothing", 0)).toBeNull();
+  });
+
+  it("marks a line with the issue's number, its address and what a pointer over it is told, and nothing for a work item with no issue or of a daemon of an earlier build", () => {
+    expect(issueMark({ issue: { number: 50, title: "A title", url: URL(50) } })).toEqual({ text: "#50", url: URL(50), says: "Open issue #50 on GitHub" });
+    expect(issueMark({ issue: null })).toBeNull();
+    expect(issueMark(LOGIN)).toBeNull();
   });
 });
 

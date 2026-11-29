@@ -1,11 +1,12 @@
 // What turns a stage's answer into a committed record of a work item, and
-// what a stage is handed before it runs. Two callers share it: the daemon's
-// chain (`Daemon#runChain`), whose stages are headless sessions, and the
-// chain command (`chain-command.ts`), which a pane's session calls with each
-// role's answer. So a record is written under one set of checks whoever ran
+// what a stage is handed before it runs. The daemon's chain
+// (`Daemon#runChain`), whose stages are headless sessions, and the chain
+// command (`chain-command.ts`), which a pane's session calls with each role's
+// answer, share it. So a record is written under one set of checks whoever ran
 // the stage, and the daemon's reader of an inspection and the pull request check
 // read the same records from both (docs/architecture.md, "Records are
-// committed to the repository").
+// committed to the repository"). The daemon's creation of a work item from an
+// issue calls it too, for the issue's record and its routing (`recordIssue`).
 //
 // The module runs no session and no command, keeps no stage and no ledger,
 // and reads no stored work item: it is given a worktree, the work item's
@@ -44,6 +45,8 @@ import {
   inspectionPrompt,
 } from "./chain";
 import { RECORD_FILE, ROUTING_FILE, routingAnswer, withApplied, workItemDirectories, writeRecord } from "./decision-record";
+import { ISSUE_FILE, issueRecordText } from "./issue-record";
+import type { PickedIssue } from "./issues";
 import { THE_SESSION, isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { readRecordsPlace, rootOf } from "./records-place";
@@ -142,13 +145,66 @@ export async function declaredDirectory(worktree: string, branch: string, now: n
   if (found !== undefined) return found;
   const root = rootOf(worktree);
   if (root === null) throw new ChainStop("the worktree holds no place for work records");
-  const name = `${String(Math.floor(now / 1000))}-${slugFor(branch.slice(branch.lastIndexOf("/") + 1)) || "work-item"}`;
-  const directory = join(worktree, root, "threads", name);
+  const { name, directory } = newDirectory(worktree, root, branch, now);
   const file = join(directory, ROUTING_FILE);
-  if (existsSync(directory)) throw new ChainStop(`${relative(worktree, directory)} stands already, and its routing names another branch`);
   // The day as the person's own clock has it, which is the day the chain first started.
   const text = routingText(name, branch, dayOf(now), automation, route);
   await commitRecords({ worktree, branch, directory, bounds }, [file], "chore: declare the work item's routing", { write: () => writeRecordFile(worktree, file, text) }, inTurn);
+  return directory;
+}
+
+/** A new directory of the root's `threads/` for the branch, `<seconds>-<slug>` from the clock given and the slug of the branch's last part. It throws a `ChainStop` where the name is taken. */
+function newDirectory(worktree: string, root: string, branch: string, now: number): { name: string; directory: string } {
+  const name = `${String(Math.floor(now / 1000))}-${slugFor(branch.slice(branch.lastIndexOf("/") + 1)) || "work-item"}`;
+  const directory = join(worktree, root, "threads", name);
+  if (existsSync(directory)) throw new ChainStop(`${relative(worktree, directory)} stands already, and its routing names another branch`);
+  return { name, directory };
+}
+
+/**
+ * Writes the record of the issue a work item is made from into the work
+ * item's directory in its worktree, and commits it, at the work item's
+ * creation (`Daemon`'s `createWorkItem`). Where no directory names the
+ * branch, it makes one, `<root>/threads/<seconds>-<slug>/` as
+ * `declaredDirectory` names one, with a `routing.md` (`chain.ts#routingText`)
+ * of the person's answer on the route where `route` gives one, and of the
+ * issue, beside the `issue.md` (`issue-record.ts#issueRecordText`). Where one
+ * names it, as for a branch the person picked, it writes `issue.md` there
+ * alone, and the routing that stands there holds the route.
+ * It commits the files it wrote together and nothing else, on the branch,
+ * with the trailer `IADD-Routing:` that names the directory, under the bounds
+ * given (`worktrees.ts#commitPaths`), and gives the directory. It throws,
+ * with a sentence, where the worktree holds no records root, where two
+ * directories name the branch, where the directory holds an `issue.md`
+ * already, where the new directory's name is taken, where a write is
+ * refused, and where the commit fails, with git's first words, a hook's
+ * among them: the files then stand written and not committed, and the
+ * caller removes the worktree.
+ */
+export async function recordIssue(worktree: string, branch: string, issue: PickedIssue, now: number, bounds: CommitBounds = {}, route: RouteAnswer | null = null): Promise<string> {
+  const root = rootOf(worktree);
+  if (root === null) throw new ChainStop("the worktree holds no place for work records");
+  const directories = workItemDirectories(worktree, branch);
+  if (directories.length > 1) throw new ChainStop(`two directories of the worktree's records name the branch ${branch}`);
+  const [found] = directories;
+  const made = found === undefined ? newDirectory(worktree, root, branch, now) : null;
+  const directory = found ?? made?.directory ?? "";
+  const record = join(directory, ISSUE_FILE);
+  if (existsSync(record)) throw new ChainStop(`${relative(worktree, record)} stands already, so the work item carries an issue, and it takes no second one`);
+  const files: [string, string][] = [...(made === null ? [] : [[join(directory, ROUTING_FILE), routingText(made.name, branch, dayOf(now), null, route, issue.number)] as [string, string]]), [record, issueRecordText(issue, now)]];
+  try {
+    for (const [file, text] of files) writeRecordFile(worktree, file, text);
+  } catch (error) {
+    throw new ChainStop(error instanceof Error ? error.message : String(error));
+  }
+  const [first, ...others] = files.map(([file]) => relative(worktree, file));
+  const subject = made === null ? `chore: record issue #${String(issue.number)}, which the work item is made from` : `chore: declare the routing of the work item made from issue #${String(issue.number)}, and record the issue`;
+  try {
+    await commitPaths(worktree, branch, [first ?? "", ...others], subject, [`${ROUTING_TRAILER}: ${basename(directory)}`], bounds);
+  } catch (error) {
+    const [said] = (error instanceof Error ? error.message : String(error)).split("\n");
+    throw new ChainStop(`the commit of the issue's record failed: ${said ?? ""}`);
+  }
   return directory;
 }
 
@@ -310,7 +366,7 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   const earlier = cleared !== null && (await holdsCommit(worktree, step.commit, cleared)) ? { run: step.run - 1, commit: cleared } : null;
   const { paths, text: diff } = earlier === null ? await diffBetween(worktree, base.reads, step.commit, true) : await diffBetween(worktree, earlier.commit, step.commit, false);
   const stands = (...path: string[]): boolean => existsSync(join(directory, ...path));
-  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), earlier, paths, diff });
+  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, paths, diff });
   return { prompt, target };
 }
 
