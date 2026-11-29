@@ -52,4 +52,4 @@ None. The work adds no migration, environment variable or dependency, and it doe
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-11-30 | The pull request's title takes `fix:`: a crafter's file tools could write a `.git` or a `.gitattributes` inside the worktree, which runs commands outside the sandbox. | Issue #460 names a hole in the crafter's grant, which predates #52, and no capability the window lacked. | `skills/commit-pr-convention/SKILL.md`; issue #460 *Done when* |
