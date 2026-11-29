@@ -13,4 +13,4 @@
 
 Phase 2 took the four refusals of `daemon.ts#mergeBase` that phase 1 left quoting "Open the pull request" by hand, as `frame/plan.md` *Judgments of the run* row 2 asks (`trail/phases/phase-2.md` item 8).
 
-Phase 3 leaves the docstring of `view.ts#routeFields` quoting "Open the pull request" and "Stop at the branch" in prose, at lines 3564, 3565 and 3571 of `a22df1c2`. It describes what the form offers, no case and no search reads it, and #222 changes `view.ts`, so the merge that brings #222 here is the place to reword it if the orchestrator wants it gone.
+Phase 3 leaves the docstring of `view.ts#routeFields` quoting "Open the pull request" and "Stop at the branch" in prose, at lines 3564, 3565 and 3571 of `a22df1c2`. It describes what the form offers, and no case and no search reads it. So this work leaves it, and a later change of `routeFields` rewords it where the orchestrator wants the quotes gone.
