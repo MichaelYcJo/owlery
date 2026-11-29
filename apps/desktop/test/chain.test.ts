@@ -1023,6 +1023,13 @@ describe("the routing a first start writes", () => {
     for (const route of ["whole", "inspection", "review"] as const) expect(routeRows(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, "stop")))?.left, route).toBeNull();
   });
 
+  it("writes for a creation from an issue whose route is left to the orchestrator the issue it was made from, then who judges the route, then the `route` block that waits for the judgment (*Scope* item 1)", () => {
+    const left = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("left", "pull-request"), 7);
+    expect(left).toContain("\nAnswered 2026-11-29 by the person, who left the route to the orchestrator.\n");
+    expect(left.endsWith("The person's own session plans and builds the work. The work item was made from issue #7, which `issue.md` beside this file holds as it stood then. The orchestrator judges the route, and the block below holds its judgment once it is made. Until then the rows hold the whole Owl Chain.\n\n```iadd\nroute: left to the orchestrator\n```\n")).toBe(true);
+    expect(routeRows(left)?.left).toEqual({ judged: null });
+  });
+
   it("writes the orchestrator's judgment into a routing left to it: the `Review` row of the route judged, `Inspection` `the inspector`, and the block's four lines, with every other line as it was", () => {
     const left = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("left", "merge"));
     const grounds = { route: "inspection" as const, grounds: "One heading's words change,\nand nothing a check reads." };

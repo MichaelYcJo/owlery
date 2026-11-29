@@ -28,6 +28,7 @@ import {
   ORCHESTRATOR,
   PARKED_SAYS,
   READING_SAYS,
+  ROUTE_NOT_OWED_SAYS,
   ROUNDS_CEILING,
   INSPECTOR,
   INSPECTION_RULING_SUBJECT,
@@ -1222,6 +1223,8 @@ export class Daemon {
             const session = this.startSession(socket, message, workItem.worktree, workItem.id);
             this.send(socket, { type: "workItemCreated", requestId: message.requestId, workItem, session });
             this.broadcastInbox();
+            // The route the person left to the orchestrator is judged from the issue once its records stand (`judgeRoute`).
+            if (picked !== null && route?.route === "left") this.judgeRoute(stored.item.id);
           } catch (error) {
             this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
           }
@@ -3868,7 +3871,7 @@ export class Daemon {
    * made the start, which a chain stopped by the orchestrator's judgment or
    * at the ceiling of its rounds takes as the answer (`chain.ts#gateBefore`).
    */
-  private async beginChain(workItemId: number, worktree: string, byPerson: boolean): Promise<void> {
+  private async beginChain(workItemId: number, worktree: string, byPerson: boolean, routeOnly = false): Promise<void> {
     await this.words.get(worktree);
     await this.wordCommits.get(worktree);
     const why = await this.whyNoChain(workItemId);
@@ -3876,7 +3879,36 @@ export class Daemon {
     const held = this.store.workItem(workItemId);
     if (!held) throw new Error(`no work item ${String(workItemId)}`);
     this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: held.item.chain?.stages ?? [], since: (this.options.now ?? Date.now)() } });
-    this.chains.set(workItemId, Promise.resolve().then(() => this.runChain(workItemId, byPerson)));
+    this.chains.set(workItemId, Promise.resolve().then(() => this.runChain(workItemId, byPerson, routeOnly)));
+  }
+
+  /**
+   * Runs the orchestrator's judgment of the route alone, right after a
+   * creation from an issue whose route the person left to the orchestrator
+   * committed its records: the chain's one stage of the kind `route`
+   * (`runChain` with `routeOnly`), which rests with
+   * `chain.ts#routeJudgedSays` and runs no round, since the branch holds no
+   * build yet. It waits behind the creations, as a start does. Where the start
+   * is refused (`whyNoChain`) or the stage fails, the routing keeps the
+   * whole Owl Chain's rows and the block with no judgment, the step stays
+   * owed at the chain's next start, and the chain is `stopped` with a
+   * sentence that says why. Nothing else of the work item is stopped.
+   */
+  private judgeRoute(workItemId: number): void {
+    const judging = this.changing.then(async () => {
+      try {
+        const gone = this.whyNoRun(workItemId);
+        if (gone !== null) throw new Error(gone);
+        const held = this.store.workItem(workItemId);
+        if (!held) return;
+        await this.beginChain(workItemId, held.item.worktree, false, true);
+      } catch (error) {
+        const chain = this.store.workItem(workItemId)?.item.chain;
+        this.chainSet(workItemId, { state: "stopped", says: chainStoppedSays(error instanceof Error ? error.message : String(error)), stages: chain?.stages ?? [], since: (this.options.now ?? Date.now)() });
+      }
+      this.broadcastInbox();
+    });
+    this.changing = judging.catch(() => undefined);
   }
 
   /**
@@ -3990,7 +4022,10 @@ export class Daemon {
    * well. Where the records owe the step `route`, it runs the orchestrator's
    * judgment of the route (`runRoute`) and goes on with the step the judged
    * rows owe, and it rests `rested` with `chain.ts#routeJudgedSays` where the
-   * judgment was made with nothing built. No state of the chain says whether an inspection holds: `WorkItem.inspection`
+   * judgment was made with nothing built. A run for the judgment alone
+   * (`judgeRoute`, `routeOnly`) runs that stage and rests after it, and
+   * rests with `chain.ts#ROUTE_NOT_OWED_SAYS` where the records owe another
+   * step. No state of the chain says whether an inspection holds: `WorkItem.inspection`
    * does, read from the branch's head. An inspector's `withheld` verdict stops
    * the chain with its reason.
    * Before a fix pass it reads what the chain owes first
@@ -4008,7 +4043,7 @@ export class Daemon {
    * without a wait of one interval.
    * `byPerson` says that a person's word started the run.
    */
-  private async runChain(workItemId: number, byPerson: boolean): Promise<void> {
+  private async runChain(workItemId: number, byPerson: boolean, routeOnly = false): Promise<void> {
     const rest = (state: Chain["state"], says: string): void => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       // The chain rests in a state it was not in while it ran, from now on.
@@ -4041,10 +4076,12 @@ export class Daemon {
         if (this.closed) return;
         const step = stepOwed(standing);
         if (step.is === "parked") return rest("parked", PARKED_SAYS);
+        // A run for the judgment of the route alone runs no other stage, as where a person's edit of the routing took the block away before it began.
+        if (routeOnly && step.is !== "route") return rest("rested", ROUTE_NOT_OWED_SAYS);
         if (step.is === "route") {
           const judged = await this.runRoute(held, directory, standing, base);
           // With nothing built, a round or a gate would read records alone, so the chain waits for the build.
-          if (!step.built) return rest("rested", routeJudgedSays(judged, false));
+          if (!step.built || routeOnly) return rest("rested", routeJudgedSays(judged, step.built));
           first = false;
           continue;
         }

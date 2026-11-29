@@ -22,7 +22,7 @@ import { generateName } from "../src/shared/names";
 import { type ClientMessage, type ServerMessage, type WorkItemLoss } from "../src/shared/protocol";
 import { branchOf, commitFile, git, runs, temporaryClone, temporaryRepository, unansweringOrigin, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
-import { commitInspection, roundRecord, standing } from "./chain-run";
+import { commitInspection, judges, roles, roundRecord, standing } from "./chain-run";
 import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, SETUP_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, READ_OF_THE_BRANCHES, standingIn, clone, runFolderWithWorkItem, daemonWithoutBranch, branchedByRename, daemonWithWorkItem, onDisk, NONE_RUNNING, PROOFER, startedWith, withDirectory, paneWorkWorld, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
 
@@ -592,11 +592,12 @@ describe("a work item made from an issue", () => {
   }
 
   /** A temporary repository whose `main` holds the records place where `place` is true, a stand-in for `gh` that answers issue 7, and a daemon that runs that `gh`, with a client that was told what it holds. */
-  async function picking(place = true) {
+  async function picking(place = true, more: Partial<DaemonOptions> = {}, config: Record<string, string> | null = null) {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     mkdirSync(join(made.repo, "agentory"));
     writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+    if (config !== null) writeFileSync(join(made.repo, "agentory", "config.json"), `${JSON.stringify(config, null, 2)}\n`);
     if (place) {
       git(made.repo, "add", "agentory");
       git(made.repo, "commit", "--quiet", "-m", "chore: the records place");
@@ -604,7 +605,7 @@ describe("a work item made from an issue", () => {
     const gh = issueGh(made.base);
     gh.answer("list", { out: JSON.stringify(LISTED) });
     gh.answer("view", { out: JSON.stringify(VIEWED) });
-    const { daemon: d, url } = await daemon({ worktreesRoot: made.root, gh: gh.gh, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, now: () => NOW, commitPollMs: 60_000 });
+    const { daemon: d, url } = await daemon({ worktreesRoot: made.root, gh: gh.gh, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, now: () => NOW, commitPollMs: 60_000, ...more });
     const c = await client(url);
     await c.message("ready");
     return { ...made, gh, d, url, c };
@@ -641,6 +642,33 @@ describe("a work item made from an issue", () => {
     expect((await later.message("ready")).workItems.map((item) => item.issue)).toEqual([{ number: 7, title: "Start from an issue", url: URL }]);
     // The list's two calls run at once, so they are noted in either order, before the reads.
     expect([...gh.calls().slice(0, 2).sort(), ...gh.calls().slice(2)]).toEqual(["issue list --state open --assignee @me --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue list --state open --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt,body,author,createdAt,comments"]);
+  });
+
+  it("judges, right after a creation from an issue whose route is left to the orchestrator, that route alone: the routing's block reads nothing built, no round runs, and the chain rests saying that it goes on once the work is built; an answer the stage refuses leaves the work item and the unjudged block, and its line says why (scenario 7)", async () => {
+    const answers = ["inspection", "review"];
+    const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `\`\`\`iadd\nroute: ${answers.shift() ?? "whole"}\ngrounds: The issue names one heading's words.\n\`\`\`\n` : judges(prompt));
+    const { repo, c } = await picking(true, { roleAdapter: roles({ orchestrator }) }, { "Record language": "English", "Broad gate": "true" });
+    const left = { route: "left", destination: "pull-request" } as const;
+    const chainOf = async (id: number, state: string) => (await c.message("inbox", (m) => m.workItems.some((item) => item.id === id && item.chain?.state === state))).workItems.find((item) => item.id === id)?.chain;
+    c.send(create(repo, 1, { title: "Judged at its creation", route: left }));
+    const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
+    const rested = await chainOf(workItem.id, "rested");
+    expect(rested?.says).toBe("The orchestrator judged the route: the inspection alone. The chain goes on once the work is built.");
+    expect(rested?.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["route", 0, "finished"]]);
+    const branch = workItem.branch ?? "";
+    const name = `${String(Math.floor(NOW / 1000))}-judged-at-its-creation`;
+    const judged = git(repo, "show", `${branch}:agentory/threads/${name}/routing.md`);
+    expect(judged).toContain("| Review | straight to the PR |");
+    expect(judged).toContain("\nread: nothing built\nby: orchestrator\ngrounds: The issue names one heading's words.\n");
+    expect(git(repo, "log", "--format=%s", `main..${branch}`).trim().split("\n")).toEqual(["chore: record the orchestrator's judgment of the work item's route", "chore: declare the routing of the work item made from issue #7, and record the issue"]);
+
+    c.send(create(repo, 2, { title: "Refused at its creation", route: left }));
+    const refused = (await c.message("workItemCreated", (m) => m.requestId === 2)).workItem;
+    const stopped = await chainOf(refused.id, "stopped");
+    expect(stopped?.says).toBe("The orchestrator's judgment of the route failed: the orchestrator chooses the whole Owl Chain or the inspection alone, and the answer named `review`.");
+    const other = `${String(Math.floor(NOW / 1000))}-refused-at-its-creation`;
+    expect(git(repo, "show", `${refused.branch ?? ""}:agentory/threads/${other}/routing.md`)).toContain("\n```iadd\nroute: left to the orchestrator\n```\n");
+    expect(git(repo, "rev-list", "--count", `main..${refused.branch ?? ""}`).trim()).toBe("1");
   });
 
   it("commits, for a creation from an issue, the routing of the route the person chose in the form, with each route the form offers that keeps records, and refuses the direct route, which makes no records, before anything is made", async () => {
