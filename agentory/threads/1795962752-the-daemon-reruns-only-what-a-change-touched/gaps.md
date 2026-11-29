@@ -11,6 +11,6 @@
 
 ## Not done
 
-A `Check inputs` key, or a `Broad gate` entry in it, written twice reads differently in the two readers. The check refuses it as unread and takes the wider default input, as `pr-check/lib/config.py` refuses every key written twice. The daemon reads it through `JSON.parse`, which keeps the last value. A daemon that clears a head on a narrower input than the check reads then meets a check that refuses the gate arm, which errs toward a run and never skips one. Making the daemon see a doubled key needs a JSON reader that keeps every member, which the daemon does not hold. That is a change of its own, and no scenario of the frame asks for it.
+A `Check inputs` key, or a `Broad gate` entry in it, written twice reads differently in the two readers. The check reads it as not read and takes the wider default input, with the sentence `pr-check/lib/config.py#doubled_row` gives every key written twice. The daemon reads it through `JSON.parse`, which keeps the last value. A daemon that clears a head on a narrower input than the check reads then meets a check that refuses the gate arm, which errs toward a run and never skips one. Making the daemon see a doubled key needs a JSON reader that keeps every member, which the daemon does not hold. That is a change of its own, and no scenario of the frame asks for it.
 
 The daemon names a declaration it did not read in the gate stage's sentence alone (`chain.ts#withGateInput`), as `frame/questions.md` Q4's default (a) puts it. The inspection's sentence and the chain command's printed step name nothing of it.
