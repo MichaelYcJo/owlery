@@ -992,6 +992,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
       ["no declaration, and a commit of a source file (S5)", undefined, (repo) => committed(repo, "x", "x, changed\n", "fix: x"), false, (made) => `commit ${made.slice(0, 8)} after it touches \`x\`, ${UNDECLARED}`],
       ["a declaration that does not read, and a commit of decisions.md (S6)", "src/", (repo) => committed(repo, DECISIONS_AT, "# Decisions and questions: 1-x\n", "chore: record a decision"), true, null],
       ["a declaration git refuses, and a commit of a source file (S6)", [":(nomagic)src/"], (repo) => committed(repo, "x", "x, changed\n", "fix: x"), false, (made) => `commit ${made.slice(0, 8)} after it touches \`x\`, ${UNDECLARED}`],
+      ["a declaration git refuses, and a commit of decisions.md (S6)", [":(nomagic)src/"], (repo) => committed(repo, DECISIONS_AT, "# Decisions and questions: 1-x\n", "chore: record a decision"), true, null],
     ];
     const answers = [];
     const owed = [];
