@@ -545,7 +545,7 @@ export const GATE_HEAD = "Broad gate";
  * Each kind of stage a chain runs: the stage in short, as a line of the
  * inbox names it while it runs, who runs it and what it is, and the place
  * it marks on the approval line, with the note under the role's name and
- * the mark's words while it works. The orchestrator's two kinds belong to
+ * the mark's words while it works. The orchestrator's kinds belong to
  * none of the four roles and mark no place, and neither does the pull
  * request stage, which the daemon runs after the inspection. The broad gate is no role's
  * session, so its words name no role, and it marks the inspector's place,
@@ -558,6 +558,7 @@ export const GATE_HEAD = "Broad gate";
  */
 const STAGES: Record<ChainStageKind, { short: (round: number) => string; marks: { role: Role; note: (round: number) => string; label: (round: number) => string; failed?: Pick<ApprovalPlace, "state" | "note" | "label"> } | null }> = {
   route: { short: () => "Orchestrator, route", marks: null },
+  frame: { short: () => "Framer, frame", marks: { role: "framer", note: () => "Framing", label: () => "Framing" } },
   round: { short: (round) => `Proofer, round ${round}`, marks: { role: "proofer", note: (round) => `Round ${round}`, label: (round) => `Round ${round}` } },
   "fix-pass": { short: () => "Crafter, fix pass", marks: { role: "crafter", note: () => "Fix pass", label: (round) => `Fix pass on round ${round}` } },
   judgment: { short: () => "Orchestrator, judgment", marks: null },
@@ -1218,7 +1219,7 @@ function headlessRuns(session: HeadlessInfo): boolean {
 }
 
 /** How a session of a role is named where no stage of its chain names it: the role and the stage `ROLE_STAGES` pairs it with. */
-const ROLE_STAGE_SAYS: Record<NonNullable<HeadlessInfo["role"]>["role"], string> = { proofer: "Proofer, round", crafter: "Crafter, fix pass", inspector: "Inspector, verdict", orchestrator: "Orchestrator, judgment" };
+const ROLE_STAGE_SAYS: Record<NonNullable<HeadlessInfo["role"]>["role"], string> = { framer: "Framer, frame", proofer: "Proofer, round", crafter: "Crafter, fix pass", inspector: "Inspector, verdict", orchestrator: "Orchestrator, judgment" };
 
 /**
  * The words that name a headless session of `workItem` where the window

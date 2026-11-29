@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { planRecords, setUpRecords } from "../src/daemon/records-place";
+import { recordFrame } from "../src/daemon/stage-records";
 import { migrateRecords, planMigration } from "../src/daemon/records-migration";
 import { workItemInspection } from "../src/daemon/inspection-state";
 import { gateText } from "../src/daemon/inspection-records";
@@ -769,6 +770,23 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(sent.map((request) => request.body)).toMatchObject([{ conclusion: "success", output: { title: `Cleared at ${gate}` } }]);
   }, 60_000);
 
+  it("reads a frame Owlery's frame stage committed as its arms `frame` and `rule changes` read one: a routing that names a framer, and the stage's one commit of the three files whose design ends with the framer's mark and holds a block of rule changes, leave neither arm a problem, where the routing alone leaves the frame arm one (scenario 4 of #52)", async () => {
+    const made = await rootedRepository();
+    git(made.repo, "checkout", "--quiet", "-b", "feature");
+    write(made.repo, "agentory/threads/1-x/routing.md", routing("1-x", "feature", "framer", "crafter"));
+    commitAll(made.repo, "chore: declare the routing of the work item", "1-x");
+    const unframed = check(made, "draft");
+    expect(unframed.output).toContain("declares `Planning | framer` and git carries no agentory/threads/1-x/frame/design.md");
+    const design = ["# Design: x (#1)", "", "## Scope", "", "1. **x holds one line.**", "", "## Rule changes", "", "- change", "  file: docs/x.md", "  section: X", "  from: x holds no line.", "  to: **x holds one line.** Its reader reads one.", "", "## Removes", "", "| Removes | Coordinate | Where it lands, or why it can go |", "|---|---|---|", "| nothing | | |", "", "Framed 2026-11-29 by framer, before the build.", ""].join("\n");
+    for (const [file, text] of [["design.md", design], ["plan.md", "# Implementation Plan: x (#1)\n"], ["questions.md", "# Questions for the planner: x (#1)\n"]] as const) write(made.repo, `agentory/threads/1-x/frame/${file}`, text);
+    const at = git(made.repo, "rev-parse", "HEAD").trim();
+    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], directory: "agentory/threads/1-x", gateCommit: null, sinceGate: [], droppedSinceGate: [], verdicts: [], clearedCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", framed: false, built: false });
+    expect(git(made.repo, "log", "-1", "--format=%s%n%b").trim()).toBe("chore: record the frame of the work item\nIADD-Routing: 1-x");
+    const framed = check(made, "draft");
+    for (const line of framed.output.split("\n").filter((said) => said.includes("frame/") || /rule changes|Rule changes/u.test(said))) expect(line).toBe("");
+    expect(framed.output).not.toContain("declares `Planning | framer`");
+  });
+
   it("starts no git command twice in one run, on a cleared branch and on one whose inspection a later commit lapsed, where several arms read the same records and the same commits: a read the run made before is given its first answer", async () => {
     /** The arguments of each git process a run started, from the events git wrote in `trace`, one file a process. */
     const started = (trace: string): string[] =>
@@ -1137,5 +1155,39 @@ describe("the pr-check folder", () => {
     expect(licence).toContain("The above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.");
     const notice = read("README.md");
     for (const named of ["AgenticSeal", "https://github.com/MichaelYcJo/AgenticSeal", "0.38.4", "MIT License", "`LICENSE`"]) expect(notice, named).toContain(named);
+  });
+
+  it("reads each example block of the role bundle's form of `## Rule changes` with the reader the check parses a design's section with, and refuses none: the framer writes the section from that form (scenario 12 of #52)", () => {
+    const form = readFileSync(join(__dirname, "..", "role-bundle", "docs", "forms", "the-rule-changes.md"), "utf8");
+    const section = form.slice(form.indexOf("\n## Rule changes\n"));
+    const blocks = [...section.matchAll(/^```\n([\s\S]*?)^```$/gmu)].map(([, block = ""]) => block);
+    // The form's blocks: the change its opening paragraph shows, an add and a remove, and the no-change block.
+    expect(blocks.map((block) => block.split("\n")[0])).toEqual(["- change", "- add", "- nothing"]);
+    const script = [
+      "import json, sys",
+      "sys.path.insert(0, sys.argv[1])",
+      "sys.path.insert(0, sys.argv[2])",
+      "import rule_changes",
+      "out = []",
+      "for block in json.load(sys.stdin):",
+      "    parsed = rule_changes.parse('# Design\\n\\n## Rule changes\\n\\n' + block, 'docs')",
+      "    out.append({'ops': [[op.kind, op.file, op.section] for op in parsed.ops or []], 'errors': parsed.errors, 'unread': parsed.unread})",
+      "sys.stdout.write(json.dumps(out))",
+    ].join("\n");
+    const run = spawnSync("python3", ["-c", script, join(PR_CHECK, "lib"), join(PR_CHECK, "skills", "settle", "scripts")], { input: JSON.stringify(blocks), encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", PYTHONPYCACHEPREFIX: bytecode } });
+    if (run.error) throw run.error;
+    expect(run.status, run.stderr).toBe(0);
+    expect(JSON.parse(run.stdout)).toEqual([
+      { ops: [["change", "docs/forms/the-round-record.md", "The round record"]], errors: [], unread: [] },
+      {
+        ops: [
+          ["add", "docs/architecture.md", "Code runs the order, the orchestrator judges"],
+          ["remove", "docs/roadmap.md", "Releases and the tracker"],
+        ],
+        errors: [],
+        unread: [],
+      },
+      { ops: [], errors: [], unread: [] },
+    ]);
   });
 });
