@@ -419,15 +419,16 @@ function withRow(text: string, label: string, value: string): string {
  * owed is the order's (`chain.ts#stepOwed`). Every other line stays as it
  * is, and so do the block's opener and closer. It throws where the text
  * declares no route, where it holds no `route` block that reads
- * (`RouteRows.left` is null), and where the text would not read back as that
- * route and that judgment.
+ * (`RouteRows.left` is null), and with the block reader's refusal for a
+ * value the block does not take, such as a commit of another length than 40
+ * hex digits.
  */
 export function withRouteJudgment(text: string, review: RouteRows["review"], judgment: RouteJudgment): string {
   if (!routeRows(text)?.left) throw new Error("the routing holds no `route` block that leaves the route to the orchestrator");
   const rowed = withRow(withRow(text, "Review", review), "Inspection", "the inspector");
   const [block] = routeBlocks(rowed).blocks;
   if (block === undefined) throw new Error("the routing holds no `route` block that leaves the route to the orchestrator");
-  const next = rewritten(
+  return rewritten(
     rowed,
     block,
     [
@@ -439,10 +440,6 @@ export function withRouteJudgment(text: string, review: RouteRows["review"], jud
     ],
     [ROUTE_BLOCK],
   );
-  const rows = routeRows(next);
-  const judged = rows?.left?.judged;
-  if (rows?.review !== review || rows.inspection !== "the inspector" || judged?.day !== judgment.day || judged.read !== judgment.read || judged.grounds !== oneLine(judgment.grounds)) throw new Error("the routing does not read back as the judged route");
-  return next;
 }
 
 /** A value as a block's line holds it: the white space at its two ends taken off, and each run of line breaks inside it written as one space. */

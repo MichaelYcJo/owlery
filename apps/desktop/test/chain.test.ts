@@ -985,8 +985,10 @@ describe("the routing a first start writes", () => {
     // A judgment made again, on the built diff, takes the earlier one's place in the block.
     const again = judgedRoutingText(judged, { route: "whole", grounds: "The build reaches the protocol." }, HEAD, "2026-12-01");
     expect(again.split("\n")).toEqual([...before.slice(0, -3), "route: left to the orchestrator", "judged: 2026-12-01", `read: ${HEAD}`, "by: orchestrator", "grounds: The build reaches the protocol.", "```", ""]);
-    // A routing with no block that leaves the route to the orchestrator takes no judgment: the person's.
-    expect(() => judgedRoutingText(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("inspection", "merge")), grounds, null, "2026-11-30")).toThrow("the routing holds no `route` block that leaves the route to the orchestrator");
+    // A routing with no block that leaves the route to the orchestrator takes no judgment: the person's, and one whose two blocks leave it to nobody.
+    for (const taken of [routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("inspection", "merge")), `${left}\n\`\`\`iadd\nroute: left to the orchestrator\n\`\`\`\n`]) expect(() => judgedRoutingText(taken, grounds, null, "2026-11-30")).toThrow("the routing holds no `route` block that leaves the route to the orchestrator");
+    // A commit the block does not take is the block reader's refusal.
+    expect(() => judgedRoutingText(left, grounds, "c".repeat(64), "2026-11-30")).toThrow("does not read whole as `read: <value>`");
   });
 
   it("reads the route a pane's environment names in `OWLERY_ROUTE`: a route with its destination and the day, the direct route, and none for a value that does not read", () => {

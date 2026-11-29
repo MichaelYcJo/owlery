@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ChainStop, ROUTE_SUBJECT, roundRecordOf, routingText, standingOf, stepOwed, stoppedSays } from "../src/daemon/chain";
+import { ChainStop, roundRecordOf, routingText, standingOf, stepOwed, stoppedSays } from "../src/daemon/chain";
 import { readDecisionRecord, routeRows } from "../src/daemon/decision-record";
 import { MARKER } from "../src/daemon/records-place";
 import { recordRouteJudgment } from "../src/daemon/stage-records";
@@ -594,8 +594,10 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       write(repo, "draft.txt", "Not committed.\n");
       const first = await read();
       expect(stepOwed(first)).toEqual({ is: "route", built: false });
+      // A base that names no commit leaves the build unknown, which reads as built.
+      expect((await standingOf(repo, place.directory, head(repo), "gone", "worktree")).built).toBe(true);
       await recordRouteJudgment(place, first, SMALL, NOW);
-      expect(commitsAfterMain(repo).slice(1)).toEqual([{ subject: ROUTE_SUBJECT, body: TRAILER, paths: [ROUTING] }]);
+      expect(commitsAfterMain(repo).slice(1)).toEqual([{ subject: "chore: record the orchestrator's judgment of the work item's route", body: TRAILER, paths: [ROUTING] }]);
       expect(judgedAt(repo)).toMatchObject({ review: "straight to the PR", inspection: "the inspector", left: { judged: { day: TODAY, read: null, by: "orchestrator", grounds: SMALL.grounds } } });
       expect(stepOwed(await read())).toEqual({ is: "gate", round: 0, head: head(repo) });
 
@@ -622,6 +624,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(judgedAt(repo)?.left?.judged?.grounds).toBe(SMALL.grounds);
 
       const person = routed(null);
+      expect(await person.read()).toMatchObject({ left: null, built: false });
       await expect(recordRouteJudgment(person.place, await person.read(), SMALL, NOW)).rejects.toThrow(new ChainStop("the records owe no judgment of the route, so the orchestrator's answer is not written"));
       expect(git(person.repo, "status", "--porcelain").trim()).toBe("");
     });
