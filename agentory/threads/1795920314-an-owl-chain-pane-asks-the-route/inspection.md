@@ -32,3 +32,31 @@ Audited `51bff5b0` on `feat/220-an-owl-chain-pane-asks-the-route` against `origi
 target: 51bff5b0 against 84985880
 Verdict: cleared
 ```
+
+## The audit of `565438fe` against `c60416ab`
+
+The base moved after the block above: `origin/release/v0.3.0` resolves to `c60416ab`. Two merges took it in after the cleared block, `e26fc0a4` (#450) and `565438fe` (#452). This audit re-runs only the claims whose coordinates a commit since `51bff5b0` touched, and reads the parties again. The re-runs used the same clone, moved to `565438fe`.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate's run stands for this head | `trail/gate.md`, `run: 305030f6 against 84985880`; the orchestrator's message: "The code is unchanged, and so is the gate's coverage of it" | `git -C <root> log --ignore-submodules=none --no-merges --name-only 305030f6..HEAD ^c60416ab`; `git diff e26fc0a4 565438fe --name-only`; `git diff e26fc0a4 565438fe -- apps/desktop/src/daemon/main.ts`; `CLAUDE.md:20` at HEAD, read | does not hold (executed and read). The listing names only `e7746c9d` (`inspection.md`) and `51bff5b0` (`trail/gate.md`), so step 1's rule goes on. But `565438fe` brings code that no broad run has read beside this work: `src/daemon/main.ts`, which this work's diff also changes (line 106, the route keeper's wiring; #452's hunk at lines 114 to 122 sets the signal handlers before `writeDiscovery`), and the built-app layer's helper `test/built-app.ts`, its bounds and `test/work-item-form.test.ts`. `test/role-bundle.test.ts`, which pins this work's skill, and `work-item-form.test.ts`, which holds *User scenarios* row 1, read that helper. #450's line, now `CLAUDE.md:20` on this branch, says the broad gate "runs once at the head the inspection reads and again only where code changed after it". This head is the one the inspection reads, and `main.ts` changed after `305030f6`. So by this repository's rule a broad gate is owed at `565438fe` |
+| The merge leaves this work's code as it was, and the merged `main.ts` typechecks | `git diff e26fc0a4 565438fe` | the narrow set at `565438fe`: `node scripts/test-in-electron.mjs test/chain-command.test.ts test/pane-chain.test.ts test/repositories.test.ts`; `tsc -p` over a scratch `tsconfig.json` that extends `apps/desktop/tsconfig.json`, its `files` set to `src/daemon/main.ts`, `test/work-item-form.test.ts` and `test/role-bundle.test.ts` | holds (executed): exit 0, `Tests  100 passed (100)`; `tsc` exit 0. The merge changes no file of this work's diff but `main.ts`, and there in a hunk apart from this work's line (read). The two built-app files are of the layer `app`, which the spawn excludes, so their runs at this head are `unverified` and answered by the orchestrator's broad gate |
+| No commit of `base..HEAD` carries another work item's trailer | the prompt of the first audit | `git log --format='%h\|%(trailers:key=IADD-Routing,valueonly)' c60416ab..HEAD` | holds (executed): every commit that carries no `1795920314-an-owl-chain-pane-asks-the-route` is one of the six merges, `565438fe`, `e26fc0a4`, `1f0b1117`, `07550058`, `de16792a` and `58a8fd78`, each with `no work item` |
+| The body is `pr.md` and the records | the body file `220-body.md` | `agentic pr-body … --check` | holds (executed): exit 0, "matches". It again names `pr.md` line 6 as not read as a quote (*The parties*, last row) |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as in the block above; the merges add no sentence to it | the tree at `565438fe` (the narrow set and the typecheck above) | none |
+| the build | as in the block above; `e26fc0a4` adds one line of `CLAUDE.md`, and `565438fe` adds #452's code and cases, neither on a path of this work's account but `main.ts` | the diff of the two merges | none of its account; the gate that stands for it ran before `main.ts` took #452's hunk (row 1) |
+| the last round | `trail/rounds/round-6.md`, as above | the tree | none |
+| the changelog | as above | the tree; #450's line and #452's change make none of its sentences false (read) | none |
+| the orchestrator's part of the pull request body | as above, and the orchestrator's message says the gate's coverage is unchanged | `Closes #220.` still holds; #1685 is open | `pr.md:6`, ": filed as MichaelYcJo/AgenticSeal#1685", is true but is a clause of the orchestrator's own, which `skills/code-review/orchestration.md` *Orchestrator: the pull request opens once the work item is cleared* keeps out of `pr.md`, and no record of the work item names #1685 (`git grep -n 1685` prints `pr.md:6` and this file alone). The message's claim on the gate does not hold at this head (row 1) |
+
+```iadd
+target: 565438fe against c60416ab
+Verdict: withheld reason: trail/gate.md's run at 305030f6, which the orchestrator says still covers this head, ran before merge 565438fe brought #452's code into apps/desktop/src/daemon/main.ts, a file this work also changes, and the built-app helper apps/desktop/test/built-app.ts that role-bundle.test.ts and work-item-form.test.ts read; CLAUDE.md:20 at HEAD has the broad gate run at the head the inspection reads and again where code changed after it, so a broad gate is owed at 565438fe
+```
