@@ -546,9 +546,11 @@ export async function recordGate(place: Place, run: { head: string; base: string
 
 /**
  * The inspection's prompt (`chain.ts#inspectionPrompt`) and the `target:`
- * line its verdict carries, `<gate's commit> against <base>`. The paths and
+ * line its verdict carries, `<inspected commit> against <base>`: the step's
+ * commit (`Standing.inspected`), the prompt naming the gate's commit where
+ * it is an earlier one. The paths and
  * the diff are what changed since the commit the newest verdict block
- * clears, where it clears and is an ancestor of the gate's commit, which a
+ * clears, where it clears and is an ancestor of the inspected commit, which a
  * later commit lapsed, and otherwise since the branch left its base, as round 1 reads it.
  */
 export async function inspectionStage(place: Place, standing: Standing, step: Extract<Step, { is: "inspection" }>, base: ChainBase): Promise<{ prompt: StagePrompt; target: string }> {
@@ -559,7 +561,7 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   const earlier = cleared !== null && (await holdsCommit(worktree, step.commit, cleared)) ? { run: step.run - 1, commit: cleared } : null;
   const { paths, text: diff } = earlier === null ? await diffBetween(worktree, base.reads, step.commit, true) : await diffBetween(worktree, earlier.commit, step.commit, false);
   const stands = (...path: string[]): boolean => existsSync(join(directory, ...path));
-  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, paths, diff });
+  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, paths, diff });
   return { prompt, target };
 }
 
@@ -585,7 +587,7 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
  * `Implementation` row of the `routing.md` the head holds reads so, then the
  * id of each fix pass's session, read from the trailer `IADD-Built-By:`, and
  * from `Seal-Built-By:` of a commit written before the rename, of
- * the commits on the gate's commit's own line that neither the base's commit
+ * the commits on the inspected commit's own line that neither the base's commit
  * nor the base the branch left holds, so of none of the base's commits,
  * whether a merge, a fast-forward or a rebase put it on the branch.
  *
