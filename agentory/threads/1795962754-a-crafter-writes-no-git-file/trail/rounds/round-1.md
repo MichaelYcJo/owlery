@@ -42,6 +42,12 @@ The case of `daemon.test.ts` gains the name in its `.gitattributes` slice, and i
       expect(answers.slice(8)).toEqual(["allowed: Write", "allowed: Write", "allowed: Write", "allowed: Write", "allowed: Write"]);
 ```
 
+```iadd
+verdict: fixed 19f4fbe1
+location: `agentory/threads/1795962754-a-crafter-writes-no-git-file/changelog.md:7`
+answer: The finding holds: `"ſ".toLowerCase()` keeps U+017F, and the fold *Scope* item 1 now states, default-ignorable code points dropped and then `toUpperCase()` and `toLowerCase()`, folds it to `s`. `gitOwn` at `role-grants.ts:183` now applies that fold, and both grants' tests read the part through this one fold, as *Scope* item 2 states. The comment at line 181 is rewritten in my own words, not the snippet's. The snippet's sentence put the case-folding reason ("a volume that folds case reads `.GIT` as `.git`") after the dropping of the ignorable code points, so the comment now gives each step its own reason. The case of `daemon.test.ts` takes the paste-ready change, with the long s written as the escape `ſ`, as the file writes `‌`. It was seen red before the code at `daemon.test.ts:1351`, the `.gitattributes` slice, which received `allowed: Write` for the new name (executed, `node scripts/test-in-electron.mjs test/daemon.test.ts -t 'whose path holds a part named .git or .gitattributes'`). After the commit it was seen red again with `.toUpperCase()` removed: `agentic mutate src/daemon/role-grants.ts --replace '"").toUpperCase().toLowerCase()' '"").toLowerCase()'` with the same `--tests` gave `red`, failing at `daemon.test.ts:1351` (executed). `node scripts/test-in-electron.mjs test/daemon.test.ts` passed 176 of 176 at `7b16b50d`, the framer's case among them (executed). The evidence's `git grep -n -F 'toLowerCase' -- apps/desktop/src/daemon/role-grants.ts` still prints line 183 alone, which now holds the fold. The changelog's sentence on the test of a name now says it folds case as a volume that ignores case does, the long s among it, which is why this block carries a `location:` line.
+```
+
 ### 2. The frame's account of the crafter's commands leaves out the worktree's `.gitattributes`, which the policy in force lets a command write, and no filed issue carries it
 
 ```iadd
@@ -66,6 +72,11 @@ The refusal holds the crafter's file tools alone: its commands write the worktre
 
 <!-- frame/design.md:76, the same sentence added after "... 그 파일을 따로 커밋해 씁니다." -->
 이 거절은 crafter의 파일 도구만 묶습니다. crafter의 명령은 샌드박스가 묶는 대로 워크트리에 쓰고, 그 가운데 `.gitattributes`도 있습니다.
+```
+
+```iadd
+verdict: fixed 28ff038a
+answer: The framer's fold, committed by the orchestrator at `28ff038a`, rewrote the four lines the location names. `frame/design.md:46` names a worktree `.gitattributes` that a command writes as the third member of #470's commands arm. `frame/design.md:71` and `frame/design.md:76` add to each rule change's `to:` that the refusal holds the crafter's file tools alone. `frame/design.md:93` widens item 1's walk to a `.gitattributes` the stage made or changed. `frame/plan.md:13` and `frame/plan.md:27` say the same. The orchestrator's row of `frame/plan.md` *Judgments of the run* records that #470 carries the worktree `.gitattributes`. This pass wrote no line of the fix. The evidence's `git grep -n -F '.gitattributes' -- agentory/threads/1795962754-a-crafter-writes-no-git-file`, run again at `7b16b50d`, now prints those lines of the frame among its places. Its other places, `changelog.md:7`, `routing.md:16`, `pr.md:6` and the round's own lines, state the file tools' refusal or quote this finding, and each stands (executed).
 ```
 
 ### 3. The real CLI's case fails at a diagnostic `git status` where the daemon lets the file tool's `.git` write through, before every assertion and before its log is printed
@@ -97,6 +108,11 @@ A fix pass shows the case red with the worktree's `.git` test removed, failing a
       // ... lines 553-557 as they stand ...
       // The system refused both writes of the command that would point git at a folder of the command's, and git still names the repository's folder: `temporaryRepository` names the case's repository `project` under `base`.
       // ... lines 559-560 and 562 as they stand, line 561 removed ...
+```
+
+```iadd
+verdict: fixed 7b16b50d
+answer: The finding holds, and the fix is the paste-ready one. The diagnostic `git status` in the log now returns `git status failed: <error>` in place of throwing, with a comment saying why. The assertion of the crafter's sentence stands first in the crafter's branch, before the `git log` and every other git call. The comment it left behind now says that git still names the repository's folder after the command's writes and the file tool's. With the worktree's `.git` test removed, `agentic mutate src/daemon/role-grants.ts --replace 'name === ".git" || name === ".gitattributes"' 'name === ".gitattributes"' --tests "pnpm run role:refusal:crafter"` gave `red`, failing at `role-session.test.ts:560`, the moved assertion of the crafter's sentence, and no longer at the log's `git status` (executed). Its baseline, `pnpm run role:refusal:crafter` at `7b16b50d`, passed. The change to the log reaches every pair, so `pnpm run role:refusal`, `pnpm run role:refusal:inspector` and `pnpm run role:refusal:framer` each ran at `7b16b50d` and passed 1, with 2 skipped (executed). Each of these runs, and those of finding 1, ran under the machine lock.
 ```
 
 ## Confirmations
