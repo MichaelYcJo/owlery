@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase was built on `9775f704`, the reframe on the merge `84c9d624`. Its build is in `05abf60f`, `2f4e4eb9`, `896d88e8` and `5a16ad42`, and `ae36b0e3` holds the screenshot run's two fixes and the shots. The changelog fragment, the closing memo and this record follow in a commit of their own.
+The phase was built on `9775f704`, the reframe on the merge `84c9d624`. Its build is in `05abf60f`, `2f4e4eb9`, `896d88e8` and `5a16ad42`, and `ae36b0e3` holds the screenshot run's two fixes and the shots. The changelog fragment, the closing memo and this record were committed at `8e091f1d`. The read of the range after it made its corrections at `85ca3136`: the comments of `view.ts`, `decision-record.ts#withBatchQuestion` and the protocol's `answerBatch` named the route question alone, and those of `chain.ts#routePrompt` and `stage-records.ts#routeStage` said that the chain command reads no ledger, which it now reads for the record of the models. After them, `test/decision-record.test.ts` and `test/view.test.ts` ran in one command at `85ca3136`, and 819 passed.
 
 ### The frame, judged before the build
 
