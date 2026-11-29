@@ -2296,7 +2296,7 @@ export class Daemon {
       session.interrupted = false;
       session.logUnread = false;
       try {
-        const launch = this.options.commandFor(info.kind, id, { continueLatest: false, folder: session.cwd, base: this.paneBase(held.item.id), route: this.paneRoute(held.item.id), accountDir: this.foldersOf(to).accountDir, ...(session.conversation === undefined ? {} : { resume: session.conversation }), ...this.paneIssue(held.item.id) });
+        const launch = this.options.commandFor(info.kind, id, { ...this.paneStart(held.item.id, session.cwd, false, this.foldersOf(to).accountDir), ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
         session.terminal = this.spawnPane(launch, session.cwd, session.size);
       } catch (error) {
         this.standsEnded(session, `\r\n[the pane could not start under "${this.accountNamed(to)}": ${error instanceof Error ? error.message : String(error)}]\r\n`);
@@ -2973,8 +2973,14 @@ export class Daemon {
   private paneIssue(workItemId: number): Pick<PaneStart, "issueRecord"> {
     const item = this.store.workItem(workItemId)?.item;
     const issue = this.recordsRead.get(workItemId)?.issue ?? null;
-    const directory = item === undefined || issue === null ? null : workItemDirectory(item.worktree, item.branch);
-    return item === undefined || issue === null || directory === null ? {} : { issueRecord: { number: issue.number, path: relative(item.worktree, join(directory, ISSUE_FILE)) } };
+    if (item === undefined || issue === null) return {};
+    const directory = workItemDirectory(item.worktree, item.branch);
+    return directory === null ? {} : { issueRecord: { number: issue.number, path: relative(item.worktree, join(directory, ISSUE_FILE)) } };
+  }
+
+  /** What a launch of a pane of the work item in `folder` is made from (`PaneStart`), at its start and at a change of its account alike. */
+  private paneStart(workItemId: number, folder: string, continueLatest: boolean, accountDir: string | null): PaneStart {
+    return { continueLatest, folder, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir, ...this.paneIssue(workItemId) };
   }
 
   /**
@@ -2996,7 +3002,7 @@ export class Daemon {
     const held = workItemId === null ? undefined : this.store.workItem(workItemId);
     const accountId = signsIn ?? (commandOf || !held || !this.options.paneKinds.some((offered) => offered.kind === pane.kind && offered.accounts === true) ? null : accountFor(own, held.item, held.repository, this.accounts.defaultId()));
     this.furnish(accountId);
-    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, { continueLatest, folder: cwd, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir: this.foldersOf(accountId).accountDir, ...this.paneIssue(workItemId) });
+    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, this.paneStart(workItemId, cwd, continueLatest, this.foldersOf(accountId).accountDir));
     // Only a pane that runs a command of its own opens in no work item.
     if (launch === undefined) throw new Error("a pane opens in a work item");
     const size = { cols: pane.cols, rows: pane.rows };
