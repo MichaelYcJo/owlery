@@ -5189,6 +5189,8 @@ describe("the Issue field of the New work item form", () => {
     const typed = "https://github.com/other/tool/issues/41";
     expect(issueRows(LISTED, typed, read, [])).toEqual([]);
     expect(issueToRead(LISTED, typed, NO_READS)).toBeNull();
+    // Nor is a read asked for a number the list does not hold, since the read is of the listed issues' repository.
+    expect(issueToRead(LISTED, "https://github.com/other/tool/issues/9", NO_READS)).toBeNull();
     expect(issueSays(LISTED, typed, read, [], null, false).text).toBe(`${typed} is an issue of other/tool, and the issues read here are of owner/project.`);
     // The list names its repository, so no read is asked for the address.
     expect(issueSays(LISTED, typed, NO_READS, [], null, false).text).toBe(`${typed} is an issue of other/tool, and the issues read here are of owner/project.`);
