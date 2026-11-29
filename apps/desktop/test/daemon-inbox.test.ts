@@ -15,7 +15,7 @@ import { RECORD_FILE, withApplied, withCarried, withDecision, withReversal } fro
 import { lines, REPLY_ESC, replay, SECOND_PROMPT, sessionLog, TOOL_ESC } from "./interrupted-turn";
 import { type PaneStage, type ServerMessage, type WorkItem } from "../src/shared/protocol";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
-import { client as chainClient, commitAll, commitInspection, NOW, roundRecord, standing, write } from "./chain-run";
+import { client as chainClient, commitAll, commitInspection, NOW, roundRecord, standing, TODAY, write } from "./chain-run";
 import { routingText } from "../src/daemon/chain";
 import { issueRecordText } from "../src/daemon/issue-record";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
@@ -1924,6 +1924,22 @@ describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
     return { made, c, a, gate };
   }
   const lapsed = (c: Awaited<ReturnType<typeof cleared>>["c"], id: number) => c.until(() => (c.workItem(id)?.inspection?.state === "lapsed" ? c.workItem(id)?.inspection : undefined));
+
+  it("sends the head as reviewed, with the route the routing at the head names, where the route takes no inspection and the rounds hold, and stops once a commit after the round owes another (scenario 8)", async () => {
+    const { c, workItems } = await standing(cleanups, ["Reviewed work"], { commitPollMs: 50 });
+    const a = workItems[0]!;
+    const directory = `agentory/threads/${NAME}`;
+    write(a.worktree, `${directory}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "review", destination: "stop", answered: TODAY }));
+    const routed = commitAll(a.worktree, "chore: declare the work item's routing");
+    write(a.worktree, `${directory}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${NAME}`, `${routed} against main`));
+    const settledAt = commitAll(a.worktree, "chore: record review round 1");
+    const reviewed = await c.until(() => (c.workItem(a.id)?.reviewed === settledAt ? c.workItem(a.id) : undefined));
+    expect([reviewed.route, reviewed.inspection]).toEqual([{ route: "review", destination: "stop" }, null]);
+    write(a.worktree, "feature.txt", "A greeting, changed after the round\n");
+    const moved = commitAll(a.worktree, "fix: change the greeting");
+    const owed = await c.until(() => (moved.startsWith(c.workItem(a.id)?.commits?.[0]?.hash ?? "-") ? c.workItem(a.id) : undefined));
+    expect(["reviewed" in owed, owed.route]).toEqual([false, { route: "review", destination: "stop" }]);
+  });
 
   it("lapses a cleared work item within the read interval after a commit made with git in its worktree, and no message of a client asks for it", async () => {
     const { c, a, gate } = await cleared();

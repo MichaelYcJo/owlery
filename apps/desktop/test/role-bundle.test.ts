@@ -7,7 +7,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { claudeArgs, versionNotice } from "../src/daemon/adapters/claude";
 import { PLUGIN_NAME, roleDocuments, rulesText, toolsOf } from "../src/daemon/adapters/claude-roles";
@@ -18,7 +18,7 @@ import { MARKER } from "../src/daemon/records-place";
 import { sectionOf } from "../src/daemon/inspection-records";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { ROLE_STAGES, type ServerMessage } from "../src/shared/protocol";
-import { alive, buildApp, BuiltApp, untilGone } from "./built-app";
+import { alive, buildInto, BuiltApp, untilGone } from "./built-app";
 import { parkedOnAQuestion } from "./chain-run";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -178,6 +178,17 @@ describe("the role bundle", () => {
       "Before a fix pass on the record of round 2 or a later round below the ceiling of rounds, judge whether the review rounds are converging",
       "A fix pass that `owed` handed on the person's word follows no judgment, since the person's word is the answer.",
       "**The step `ceiling` is no question, and takes no default.** Under `Automation` `yes` the run stops there as well, and waits for the person's word.",
+    ])
+      expect(flat, said).toContain(said);
+  });
+
+  it("tells a pane's session what the step `reviewed` means: the rounds hold and the route takes no inspection, so the loop ends there, and a pull request opens only where the person asks for one in this run, which then fails the check under the route's title (issue #372)", () => {
+    const flat = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
+    for (const said of [
+      "3. Run `owed` again after each step, until it prints `cleared` or `reviewed`.",
+      "| `reviewed` | Round `round` left nothing open, and the work item's route takes no inspection, so the chain ends here.",
+      "Open no pull request unless the person asks for one in this run. Such a pull request fails the check `inspection`, titled `Not cleared: the work item's route takes no inspection`. |",
+      "| `cleared` | The branch is cleared at the commit `commit` names. Where the work goes to a pull request,",
     ])
       expect(flat, said).toContain(said);
   });
@@ -372,6 +383,34 @@ describe("the role bundle", () => {
     }
   });
 
+  it("tells the crafter which tests it leaves to the broad gate: in a role session of the daemon its commands run in the sandbox, which refuses them a terminal device, every host but the loopback, a Unix socket outside the scratch folder and the reading of other processes; it runs each file of its narrow set in the prompt's `TMPDIR` form, which is the prompt's own and reaches past nothing, and runs a file again in that form where a run without it met a socket refusal; only a file whose run in that form is still refused goes to the broad gate, and is not worked around; each file it leaves is a row of `gaps.md` *Not verified* with the file, the line of its run in that form that shows the refusal and the broad gate as who answers it; the tests a repository's testing document names are left without a run; and a pane's session is not bound by it (scenario 6 of #310)", () => {
+    // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
+    const crafter = read("agents/crafter.md").replace(/\s+/gu, " ");
+    const opening = "**A test the sandbox refuses is left to the broad gate, and named.**";
+    for (const named of [
+      `${opening} In a role session of the daemon your commands run in the operating system's sandbox.`,
+      "The system refuses them a terminal device, every host but the loopback, a Unix socket outside the scratch folder your prompt names, and the reading of other processes, such as `ps` and `sysctl`.",
+      "Your prompt says how a test that binds a socket in that folder runs, with `TMPDIR` set to the folder: run each file of your narrow set in that form.",
+      "The form is your prompt's own and reaches past nothing, since the folder it names is the one place the sandbox lets a socket through.",
+      "A socket refused to a run made without that form is no reason to leave its test: run the file again in that form.",
+      "A test whose run in that form still meets one of those refusals is not worked around: no code or test is bent to pass it, and no other command is changed to reach past the sandbox.",
+      "Of the files you run, only a file the sandbox refuses in that form goes to the broad gate.",
+      "Run the rest of your narrow set, and write each file you leave as one row of `gaps.md` *Not verified*: the Item cell names the file and quotes the line of its run in that form that shows the refusal, and the Who must answer cell names the broad gate, which the daemon runs outside any role session.",
+      "Where the repository's testing document names the tests a role session leaves, leave those without running them, and the Item cell of each quotes that document's sentence in place of a line of a run.",
+      "In a pane's session your commands run under the person's own settings, and this paragraph does not apply.",
+    ]) expect(crafter, named).toContain(named);
+    // The sentence that let any refused run leave its test, the prompt's form unrun, is gone (round 1 of #310, finding 1).
+    expect(crafter).not.toContain("A test whose run meets one of those refusals is not worked around");
+    // The paragraph stands among the definition's rules, where the proofer's paragraph on where its commands run stands in its own.
+    expect(crafter.slice(crafter.indexOf("## Rules "))).toContain(opening);
+  });
+
+  it("names the crafter's scratch directory of rule 17, in a role session of the daemon, as the scratch folder its prompt names, as the proofer's and the inspector's definitions name theirs (round 1 of #310, finding 2)", () => {
+    // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
+    const crafter = read("agents/crafter.md").replace(/\s+/gu, " ");
+    expect(crafter).toContain("In a role session of the daemon your scratch directory of rule 17 is the scratch folder your prompt names.");
+  });
+
   it("tells the inspector how a run that follows a lapsed inspection judges: its prompt hands it what changed since that inspection's commit, it reads the earlier run's section as that run's claim, checks the records written since and the changed part against the tree, names the run it stands on, and still judges the whole branch against its base", () => {
     // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
@@ -396,19 +435,22 @@ describe("the role bundle", () => {
 });
 
 describe("the built app's role bundle", () => {
-  beforeAll(() => buildApp(), 60_000);
-
   const cleanups: (() => Promise<void> | void)[] = [];
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
 
-  it("is the bundle of the tree at dist/bundle, each file with the same bytes and no file more, a file an earlier build left there among them, but the definition of each stage that names a model, whose frontmatter ends with that model", () => {
-    const built = join(APP_DIR, "dist", "bundle");
+  it("is the bundle of the tree at dist/bundle, each file with the same bytes and no file more, a file an earlier build left there among them, but the definition of each stage that names a model, whose frontmatter ends with that model", { timeout: 30_000 }, () => {
+    // The build of a folder of the case's own, as `node build.mjs <folder>` names it: every app the run starts loads `dist/`, and a build rewrites the folder it writes.
+    // The case makes two whole builds, so it carries a bound of its own: on GitHub's macOS runner beside two other built-app files, run 46213275662, the two and the case's reads took 5.3 s, where the median build of `measure:launch` alone on a Mac was 180 ms (issue #376's phase 1).
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-build-")));
+    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    buildInto(folder);
+    const built = join(folder, "bundle");
     // A file the tree's bundle holds no more: a build replaces the folder whole, so a session never loads it.
     mkdirSync(join(built, "hooks"), { recursive: true });
     writeFileSync(join(built, "hooks", "session-start.json"), "{}\n");
-    buildApp();
+    buildInto(folder);
     const files = filesOf(BUNDLE);
     expect(filesOf(built)).toEqual(files);
     // A pane's session may start a stage's subagent with no model, so the built definition names the stage's model.
@@ -573,7 +615,6 @@ describe("the built app's role bundle", () => {
 // The window's status line against the daemon the app starts, whose adapter finds a stand-in for the CLI through a stand-in for the login shell.
 describe("the built app's notice of an old CLI", { timeout: 120_000 }, () => {
   it("says in the status line that the CLI the daemon found is older than the oldest version checked, says it again in a page loaded anew, and shows the daemon's state once the CLI is a checked version", async () => {
-    buildApp();
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-old-cli-")));
     const script = (name: string, body: string): string => {
       return standIn(join(folder, name), body);
@@ -626,7 +667,6 @@ describe("the built app's notice of an old CLI", { timeout: 120_000 }, () => {
 // The window's status line against the daemon the app starts on a run folder whose `repositories.json` holds no JSON.
 describe("the built app's notice of a kept repositories file", { timeout: 120_000 }, () => {
   it("says in the status line, drawn as a notice, where the daemon kept a `repositories.json` it could not read", async () => {
-    buildApp();
     // The login shell names no CLI, so the person's own Claude Code is not read.
     const app = await BuiltApp.start({ SHELL: "/usr/bin/true" }, { writeRun: (runDir) => writeFileSync(join(runDir, "repositories.json"), "{ not json", { mode: 0o600 }) });
     let left: number[];

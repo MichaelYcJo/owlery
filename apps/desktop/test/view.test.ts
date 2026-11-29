@@ -219,7 +219,14 @@ import {
   unreadLines,
   wordOwedMark,
   wordOwedSays,
+  mergePatterns,
+  mergesHint,
+  REVIEWED_LINE,
+  reviewedSays,
+  routeFields,
+  routeOf,
 } from "../src/renderer/view";
+import { isRouteChoice, matchesBranch, mergesInto, unreadPattern } from "../src/shared/protocol";
 import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type Inspection, type BackRecords, type SessionInfo, type TabColour, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
 
@@ -1141,7 +1148,7 @@ describe("archivedHead", () => {
 });
 
 describe("settingsBases", () => {
-  const PLAN = { branch: "owlery/x", worktree: "/w/project/x", localBases: ["main", "develop"], remoteBases: ["origin/main"], held: [], defaultBase: "develop", setupCommand: null, includes: false, disk: null };
+  const PLAN = { branch: "owlery/x", worktree: "/w/project/x", localBases: ["main", "develop"], remoteBases: ["origin/main"], held: [], defaultBase: "develop", setupCommand: null, includes: false, disk: null, owl: false, defaultBranch: "main", personMerges: ["~DEFAULT_BRANCH"] };
 
   it("lists the repository's local and remote bases whole, under a first choice that stores none, and chooses the base the repository has where the plan lists it", () => {
     expect(settingsBases(PLAN, "develop")).toEqual({ local: ["main", "develop"], remote: ["origin/main"], value: "develop" });
@@ -1181,6 +1188,27 @@ describe("settingsFields", () => {
     expect(settingsFields(SET, "", "", "2")).toEqual({});
     expect(settingsFields(SET, "", "", "")).toEqual({ accountId: null });
     expect(settingsFields(SET, "Named", "")).toEqual({ name: "Named" });
+  });
+
+  it("sends the patterns of the branches the person merges where they are other than the repository's, null for an empty field, and nothing where they are the same (scenario 6)", () => {
+    const SET: Repository = { ...PROJECT, personMerges: ["~DEFAULT_BRANCH", "production"] };
+    expect(settingsFields(PROJECT, "", "", "", "main, release/*")).toEqual({ personMerges: ["main", "release/*"] });
+    expect(settingsFields(PROJECT, "", "", "", "  ")).toEqual({});
+    expect(settingsFields(SET, "", "", "", "~DEFAULT_BRANCH production")).toEqual({});
+    expect(settingsFields(SET, "", "", "", "")).toEqual({ personMerges: null });
+    expect(settingsFields(SET, "", "")).toEqual({});
+  });
+});
+
+describe("mergePatterns", () => {
+  it("reads the patterns separated by commas or white space, once each, and none from an empty field (scenario 6)", () => {
+    expect(mergePatterns(" main,release/* ,, hotfix/**  main ")).toEqual(["main", "release/*", "hotfix/**"]);
+    expect(mergePatterns(" , ")).toBeNull();
+  });
+
+  it("says in the field's hint that the default branch is never merged into whatever the patterns hold, naming the one the plan gave (scenario 9)", () => {
+    expect(mergesHint("main")).toBe("Owlery never merges a pull request into the default branch, main, nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.");
+    expect(mergesHint(null)).toBe("Owlery never merges a pull request into the default branch, nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.");
   });
 });
 
@@ -1231,26 +1259,27 @@ describe("the decisions made without asking", () => {
   const { decisions: _decisions, ...BEFORE } = LOGIN;
   const EARLIER = BEFORE as WorkItem;
 
-  it("marks a line with how many decisions made without asking the person has not seen, the look not holding them, and with how many reversals wait for a stage, an applied and a carried decision in neither count, and with nothing where both are zero", () => {
+  it("marks a line with how many decisions made without asking the person has not seen, the look not holding them, and with how many reversals wait for a stage, as a count with one word after it and its whole words to a pointer, an applied and a carried decision in neither count, and with nothing where both are zero", () => {
     const APPLIED = { ...REVERSAL, state: "applied", landed: "abc1234" } as const;
     const four = { ...LOGIN, decisions: [decision(1), decision(2, REVERSAL), decision(3), decision(4, APPLIED)] };
+    const NONE = { text: "", title: "" };
     // No look is recorded, so the person has seen none.
-    expect(decisionMark(four, null)).toBe("2 decisions without asking, 1 reversed");
-    expect(decisionMark({ ...LOGIN, decisions: [decision(1)] }, null)).toBe("1 decision without asking");
-    expect(decisionMark({ ...LOGIN, decisions: [decision(2, REVERSAL)] }, null)).toBe("1 reversed");
-    expect(decisionMark({ ...LOGIN, decisions: [decision(2, REVERSAL), decision(5, REVERSAL)] }, null)).toBe("2 reversed");
-    expect(decisionMark({ ...LOGIN, decisions: [decision(4, APPLIED), decision(3, { ...REVERSAL, state: "carried", landed: "#53" })] }, null)).toBe("");
-    expect(decisionMark(LOGIN, null)).toBe("");
+    expect(decisionMark(four, null)).toEqual({ text: "2 decided, 1 reversed", title: "2 decisions without asking, 1 reversed" });
+    expect(decisionMark({ ...LOGIN, decisions: [decision(1)] }, null)).toEqual({ text: "1 decided", title: "1 decision without asking" });
+    expect(decisionMark({ ...LOGIN, decisions: [decision(2, REVERSAL)] }, null)).toEqual({ text: "1 reversed", title: "1 reversed" });
+    expect(decisionMark({ ...LOGIN, decisions: [decision(2, REVERSAL), decision(5, REVERSAL)] }, null)).toEqual({ text: "2 reversed", title: "2 reversed" });
+    expect(decisionMark({ ...LOGIN, decisions: [decision(4, APPLIED), decision(3, { ...REVERSAL, state: "carried", landed: "#53" })] }, null)).toEqual(NONE);
+    expect(decisionMark(LOGIN, null)).toEqual(NONE);
     // A decision the look holds for the work item is one the person has seen, and a reversal waits whether or not the look holds it.
     const seen = (decisions: Decision[], other: WorkItem[] = []): Look => ({ at: 1000, sessions: [], workItems: [...other, { ...LOGIN, decisions }] });
-    expect(decisionMark(four, seen([decision(1)]))).toBe("1 decision without asking, 1 reversed");
-    expect(decisionMark(four, seen([decision(1), decision(2), decision(3)]))).toBe("1 reversed");
-    expect(decisionMark({ ...LOGIN, decisions: [decision(1), decision(3)] }, seen([decision(1), decision(3)]))).toBe("");
+    expect(decisionMark(four, seen([decision(1)]))).toEqual({ text: "1 decided, 1 reversed", title: "1 decision without asking, 1 reversed" });
+    expect(decisionMark(four, seen([decision(1), decision(2), decision(3)]))).toEqual({ text: "1 reversed", title: "1 reversed" });
+    expect(decisionMark({ ...LOGIN, decisions: [decision(1), decision(3)] }, seen([decision(1), decision(3)]))).toEqual(NONE);
     // The look holds a decision under its work item's id: another work item's decision of the same id is not this one's, and a look that does not hold the work item holds none of its decisions.
-    expect(decisionMark(four, seen([], [{ ...SEARCH, decisions: [decision(1), decision(3)] }]))).toBe("2 decisions without asking, 1 reversed");
-    expect(decisionMark(four, { at: 1000, sessions: [], workItems: [{ ...SEARCH, decisions: [decision(1), decision(3)] }] })).toBe("2 decisions without asking, 1 reversed");
+    expect(decisionMark(four, seen([], [{ ...SEARCH, decisions: [decision(1), decision(3)] }]))).toEqual({ text: "2 decided, 1 reversed", title: "2 decisions without asking, 1 reversed" });
+    expect(decisionMark(four, { at: 1000, sessions: [], workItems: [{ ...SEARCH, decisions: [decision(1), decision(3)] }] })).toEqual({ text: "2 decided, 1 reversed", title: "2 decisions without asking, 1 reversed" });
     // An archived work item's line carries the mark its line carried before the archive.
-    expect(decisionMark({ ...four, archivedAt: 50 }, seen([decision(1)]))).toBe(decisionMark(four, seen([decision(1)])));
+    expect(decisionMark({ ...four, archivedAt: 50 }, seen([decision(1)]))).toEqual(decisionMark(four, seen([decision(1)])));
   });
 
   it("leaves a line's state and its group as its panes give them, whatever was decided for the work item", () => {
@@ -1295,10 +1324,10 @@ describe("the decisions made without asking", () => {
   it("reads a work item of a daemon of an earlier build, which sends no decisions and no unread line, as one with none, in the lists and in the look, and throws at none", () => {
     const { decisions: _d, questions: _q, unread: _u, ...bare } = LOGIN;
     const BARE = bare as WorkItem;
-    expect(decisionMark(EARLIER, null)).toBe("");
-    expect(decisionMark(BARE, { at: 1000, sessions: [], workItems: [BARE] })).toBe("");
+    expect(decisionMark(EARLIER, null)).toEqual({ text: "", title: "" });
+    expect(decisionMark(BARE, { at: 1000, sessions: [], workItems: [BARE] })).toEqual({ text: "", title: "" });
     // A look written before the decisions holds none, so each decision is one the person has not seen.
-    expect(decisionMark({ ...LOGIN, decisions: [decision(1)] }, { at: 1000, sessions: [], workItems: [BARE] })).toBe("1 decision without asking");
+    expect(decisionMark({ ...LOGIN, decisions: [decision(1)] }, { at: 1000, sessions: [], workItems: [BARE] })).toEqual({ text: "1 decided", title: "1 decision without asking" });
     expect(unreadLines(BARE)).toEqual([]);
     expect(matchWorkItems(workItemEntries([BARE], [], KINDS), "", "decided")).toEqual([]);
     expect(decisionLines(EARLIER, NOW)).toEqual([]);
@@ -1326,6 +1355,14 @@ describe("a word of the person's that no commit holds", () => {
   it("marks the line with the words after the count of the decisions where the commit failed, and with nothing while the word waits for a session", () => {
     expect(wordOwedMark({ ...LOGIN, wordOwed: { waits: "retry", why: "the hook says no" } })).toBe("word not committed");
     expect(wordOwedMark({ ...LOGIN, wordOwed: { waits: "session", why: "a session of the work item is working" } })).toBe("");
+    // The line's mark joins those words after its count, to the eye and to a pointer alike, and says them alone where nothing is counted.
+    const retry = { waits: "retry", why: "the hook says no" } as const;
+    const decided: Decision = { id: 1, kind: "default", says: "Start from main.", grounds: "frame/questions.md Q1.", by: null, state: "decided", reversal: null, landed: null, since: null };
+    const reversed: Decision = { ...decided, id: 2, state: "reversed", reversal: "main에서 시작해 주세요" };
+    expect(decisionMark({ ...LOGIN, decisions: [decided, { ...decided, id: 3 }, reversed], wordOwed: retry }, null)).toEqual({ text: "2 decided, 1 reversed, word not committed", title: "2 decisions without asking, 1 reversed, word not committed" });
+    expect(decisionMark({ ...LOGIN, decisions: [reversed], wordOwed: retry }, null)).toEqual({ text: "1 reversed, word not committed", title: "1 reversed, word not committed" });
+    expect(decisionMark({ ...LOGIN, wordOwed: retry }, null)).toEqual({ text: "word not committed", title: "word not committed" });
+    expect(decisionMark({ ...LOGIN, decisions: [decided], wordOwed: { waits: "session", why: "a session of the work item is working" } }, null)).toEqual({ text: "1 decided", title: "1 decision without asking" });
   });
 
   it("says nothing and marks nothing where nothing is owed, and reads a work item of a daemon of an earlier build, which sends no such field, as one that owes nothing", () => {
@@ -3025,7 +3062,148 @@ const PLAN: FormPlan = {
   setupCommand: null,
   includes: false,
   disk: null,
+  owl: false,
+  defaultBranch: "main",
+  personMerges: ["~DEFAULT_BRANCH"],
 };
+
+describe("matchesBranch", () => {
+  it("matches a name to itself alone, a dot among its characters (scenario 6)", () => {
+    expect(matchesBranch("main", "main", "main")).toBe(true);
+    expect(matchesBranch("mainline", "main", "main")).toBe(false);
+    expect(matchesBranch("v1.2", "v1.2", "main")).toBe(true);
+    expect(matchesBranch("v1x2", "v1.2", "main")).toBe(false);
+  });
+
+  it("matches * within one part of a name and ** across / (scenario 6)", () => {
+    expect(matchesBranch("release/v1", "release/*", "main")).toBe(true);
+    expect(matchesBranch("release/v1/x", "release/*", "main")).toBe(false);
+    expect(matchesBranch("hotfix/a", "hotfix/**", "main")).toBe(true);
+    expect(matchesBranch("hotfix/a/b", "hotfix/**", "main")).toBe(true);
+    expect(matchesBranch("hotfixes/a", "hotfix/**", "main")).toBe(false);
+  });
+
+  it("matches **/ across zero or more parts of a name, as GitHub's reading does (scenario 11)", () => {
+    expect(matchesBranch("qa/foo", "qa/**/*", "main")).toBe(true);
+    expect(matchesBranch("qa/a/b/foo", "qa/**/*", "main")).toBe(true);
+    expect(matchesBranch("main", "**/main", "main")).toBe(true);
+    expect(matchesBranch("x/y/main", "**/main", "main")).toBe(true);
+    expect(matchesBranch("main", "**/*", "main")).toBe(true);
+    expect(matchesBranch("qafoo", "qa/**/*", "main")).toBe(false);
+  });
+
+  it("reads a brace and a lone ] as themselves, as GitHub's reading without FNM_EXTGLOB does (scenario 11)", () => {
+    expect(matchesBranch("release/a", "release/{a,b}", "main")).toBe(false);
+    expect(matchesBranch("release/{a,b}", "release/{a,b}", "main")).toBe(true);
+    expect(matchesBranch("a]b", "a]b", "main")).toBe(true);
+  });
+
+  it("matches every name to a pattern with a part of the ruleset syntax Owlery does not read, so it never lets a merge through (scenario 11)", () => {
+    for (const pattern of ["release/v?", "release/v[0-9]", "release\\v1", "~ALL", "~OTHER", "refs/heads/release/*"]) {
+      for (const name of ["main", "release/v1", "feature/x/y"]) expect(matchesBranch(name, pattern, "main"), `${pattern} ${name}`).toBe(true);
+    }
+  });
+
+  it("matches ~DEFAULT_BRANCH to the default branch alone, and to every name where the default branch is not known (scenario 6)", () => {
+    expect(matchesBranch("main", "~DEFAULT_BRANCH", "main")).toBe(true);
+    expect(matchesBranch("trunk", "~DEFAULT_BRANCH", "main")).toBe(false);
+    expect(matchesBranch("trunk", "~DEFAULT_BRANCH", null)).toBe(true);
+  });
+});
+
+describe("mergesInto", () => {
+  it("merges into a base, without its remote's name, that matches none of the patterns, and into none that matches one (scenario 6)", () => {
+    expect(mergesInto("release/v0.3.0", false, ["~DEFAULT_BRANCH"], "main")).toBe(true);
+    expect(mergesInto("feature/x", false, ["~DEFAULT_BRANCH"], "main")).toBe(true);
+    expect(mergesInto("origin/main", true, ["~DEFAULT_BRANCH"], "main")).toBe(false);
+    expect(mergesInto("main", false, ["~DEFAULT_BRANCH"], "main")).toBe(false);
+    expect(mergesInto("origin/production", true, ["~DEFAULT_BRANCH", "production"], "main")).toBe(false);
+    // A local branch whose name holds a slash keeps it whole.
+    expect(mergesInto("origin/main", false, ["~DEFAULT_BRANCH"], "main")).toBe(true);
+  });
+
+  it("merges into the default branch under no list of patterns, one without ~DEFAULT_BRANCH and an empty one among them, and into no base where the default branch is not known (scenario 9)", () => {
+    for (const patterns of [["release/*"], ["production"], []]) {
+      expect(mergesInto("main", false, patterns, "main"), patterns.join(",")).toBe(false);
+      expect(mergesInto("origin/main", true, patterns, "main"), patterns.join(",")).toBe(false);
+      expect(mergesInto("feature/x", false, patterns, null), patterns.join(",")).toBe(false);
+    }
+    expect(mergesInto("feature/x", false, ["release/*"], "main")).toBe(true);
+  });
+
+  it("merges into no base where a pattern holds a part of the ruleset syntax Owlery does not read, the four of round 1's probe among them (scenario 11)", () => {
+    for (const pattern of ["~ALL", "refs/heads/release/*", "release/v?", "release/v[0-9]"]) expect(mergesInto("release/v1", false, ["~DEFAULT_BRANCH", pattern], "main"), pattern).toBe(false);
+    expect(mergesInto("release/v1", false, ["~DEFAULT_BRANCH", "release/{a,b}"], "main")).toBe(true);
+  });
+});
+
+describe("unreadPattern", () => {
+  it("names a pattern with ?, a bracket class, a backslash, a ~ name other than ~DEFAULT_BRANCH or the prefix refs/heads/, and none of the syntax Owlery reads (scenario 11)", () => {
+    for (const pattern of ["~ALL", "refs/heads/release/*", "release/v?", "release/v[0-9]", "release\\v1", "~OTHER", "a~b"]) expect(unreadPattern(pattern), pattern).toBe(true);
+    for (const pattern of ["~DEFAULT_BRANCH", "release/*", "hotfix/**", "release/{a,b}", "a]b", "qa/**/*", "main"]) expect(unreadPattern(pattern), pattern).toBe(false);
+  });
+});
+
+describe("isRouteChoice", () => {
+  it("reads each route with a destination it takes, and refuses every other (scenario 6)", () => {
+    for (const route of ["whole", "left", "inspection"]) for (const destination of ["stop", "pull-request", "merge"]) expect(isRouteChoice({ route, destination }), `${route} ${destination}`).toBe(true);
+    expect(isRouteChoice({ route: "review", destination: "stop" })).toBe(true);
+    expect(isRouteChoice({ route: "direct", destination: null })).toBe(true);
+    for (const wrong of [null, "whole", [], { route: "review", destination: "pull-request" }, { route: "direct", destination: "stop" }, { route: "whole", destination: null }, { route: "whole" }, { route: "toString", destination: "stop" }]) expect(isRouteChoice(wrong), JSON.stringify(wrong)).toBe(false);
+  });
+});
+
+describe("routeFields", () => {
+  const OWL: FormPlan = { ...PLAN, owl: true, localBases: [...PLAN.localBases, "release/v0.3.0"] };
+
+  it("stands on the whole Owl Chain and the pull request, with their hints, on a repository on the owl chain, and sends them (scenario 6)", () => {
+    const fields = routeFields(OWL, "/r/project", false, "whole", "pull-request", "origin/main");
+    expect(fields).toEqual({
+      shown: true,
+      route: "whole",
+      routeHint: "Review rounds, the broad gate, and an inspection by an agent that built none of the work.",
+      destinationShown: true,
+      destinations: [
+        { value: "pull-request", label: "Open the pull request" },
+        { value: "stop", label: "Stop at the branch" },
+      ],
+      destination: "pull-request",
+      destinationHint: "Owlery opens the pull request once the inspection is cleared.",
+    });
+    expect(routeOf(fields)).toEqual({ route: "whole", destination: "pull-request" });
+  });
+
+  it("offers a merge into the base, without its remote's name, where the base matches no pattern of the branches the person merges, and names them in the hint (scenario 6)", () => {
+    const fields = routeFields({ ...OWL, personMerges: ["~DEFAULT_BRANCH", "production"] }, "/r/project", false, "inspection", "merge", "origin/release");
+    expect(fields.destinations.at(-1)).toEqual({ value: "merge", label: "Merge into release" });
+    expect(fields.destination).toBe("merge");
+    expect(fields.destinationHint).toBe("Owlery merges the pull request into release once its inspection is cleared at its head and every check has passed. It never merges into a branch you merge: main, production.");
+    expect(routeFields(OWL, "/r/project", false, "whole", "merge", "release/v0.3.0").destinations.at(-1)?.label).toBe("Merge into release/v0.3.0");
+    // Patterns that leave out the default branch keep it among the branches the hint names, first.
+    expect(routeFields({ ...OWL, personMerges: ["production"] }, "/r/project", false, "whole", "merge", "release/v0.3.0").destinationHint).toBe("Owlery merges the pull request into release/v0.3.0 once its inspection is cleared at its head and every check has passed. It never merges into a branch you merge: main, production.");
+    const leftOut = routeFields({ ...OWL, personMerges: ["production"] }, "/r/project", false, "whole", "merge", "origin/main");
+    expect(leftOut.destinations.map(({ value }) => value)).toEqual(["pull-request", "stop"]);
+    // A base the patterns match offers no merge, and a merge chosen gives way to the pull request.
+    const intoMain = routeFields(OWL, "/r/project", false, "whole", "merge", "origin/main");
+    expect([intoMain.destinations.map(({ value }) => value), intoMain.destination]).toEqual([["pull-request", "stop"], "pull-request"]);
+  });
+
+  it("leaves Stop at the branch alone under the review alone, hides When it is done under the direct route, and sends that route with no destination (scenario 6)", () => {
+    const review = routeFields(OWL, "/r/project", false, "review", "pull-request", "release/v0.3.0");
+    expect([review.destinations, review.destination, review.routeHint]).toEqual([[{ value: "stop", label: "Stop at the branch" }], "stop", "Review rounds and nothing after them. The pull request's check fails, since no inspection clears it."]);
+    expect(routeOf(review)).toEqual({ route: "review", destination: "stop" });
+    const direct = routeFields(OWL, "/r/project", false, "direct", "stop", "main");
+    expect([direct.destinationShown, direct.routeHint]).toEqual([false, "One agent makes the change in this pane, with no records. Its pull request is not judged, and the pane's agent opens it."]);
+    expect(routeOf(direct)).toEqual({ route: "direct", destination: null });
+  });
+
+  it("hides both fields and sends no route where the form registers a repository alone, where the repository is not on the owl chain, and before the plan of the folder answers (scenario 6)", () => {
+    for (const [plan, repo, only] of [[OWL, "/r/project", true], [PLAN, "/r/project", false], [OWL, "/r/other", false], [null, "/r/project", false]] as const) {
+      const fields = routeFields(plan, repo, only, "review", "stop", "main");
+      expect([fields.shown, routeOf(fields)], `${repo} ${String(only)}`).toEqual([false, undefined]);
+    }
+  });
+});
 
 describe("planAnswer", () => {
   it("tells the answer to the form's latest plan from the answer to an earlier one, which is not shown", () => {
@@ -4893,6 +5071,17 @@ describe("stateSays", () => {
 describe("lineText", () => {
   const two = { ...LOGIN, newCommits: 2, commits: [commit("b2b2b2b", "Check the token"), commit("a1a1a1a", "Add the form")] };
 
+  it("says that the route took no inspection where the head owes the step reviewed, before a commit's subject, keeps the line's state from its pane, and says it at the view's foot (scenario 8)", () => {
+    const reviewed = { ...two, inspection: null, reviewed: "c".repeat(40) };
+    expect(lineText(reviewed, undefined, false)).toEqual({ says: "inspection", text: "Reviewed: the route takes no inspection" });
+    expect(REVIEWED_LINE).toBe("Reviewed: the route takes no inspection");
+    expect(inboxLine(reviewed, [], KINDS).state).toBeNull();
+    // The line's age is its pane's, since the words give it no state of its own.
+    expect(lineSince(reviewed, session(3, { state: "finished", stateSince: 5 }))).toBe(5);
+    expect(reviewedSays(reviewed)).toBe(REVIEWED_LINE);
+    expect([lineText(two, undefined, false).says, reviewedSays(two), reviewedSays({ ...reviewed, inspection: { state: "cleared", commit: "c".repeat(40), why: null } })]).toEqual(["commit", "", ""]);
+  });
+
   it("says the question a waiting agent asks and the labels of its choices, with how many more questions it asks", () => {
     const asking = (stateQuestions: AskedQuestion[]) => session(3, { state: "waiting", stateText: stateQuestions[0]?.asks ?? null, stateQuestions });
     expect(lineText(two, asking([DATES]), false)).toEqual({ says: "state", text: "Which library formats the dates? date-fns · dayjs" });
@@ -5782,10 +5971,10 @@ describe("a work item's pull request", () => {
     expect(lineText({ ...LOGIN, chain: RESTS }, undefined, false)).toEqual({ says: "branch", text: LOGIN.branch });
   });
 
-  it("lists in the view the pull request's number with its address, its state, the result of its checks, each check with its mark, its state's word and its address, how many more checks there are, and why the last read failed", () => {
+  it("lists in the view the pull request's number with its address, its state, the result of its checks, each check with its mark, its state's word and its address, how many more checks there are, why Owlery held a merge it was delegated, and why the last read failed", () => {
     const passed = { name: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link };
-    expect(pullRequestFacts(PASSED)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks passed", rows: [passed], foot: "", failure: "" });
-    expect(pullRequestFacts(PENDING)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks running", rows: [{ name: "inspection", mark: "working", words: "Running", link: null }], foot: "", failure: "" });
+    expect(pullRequestFacts(PASSED)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks passed", rows: [passed], foot: "", held: "", failure: "" });
+    expect(pullRequestFacts(PENDING)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks running", rows: [{ name: "inspection", mark: "working", words: "Running", link: null }], foot: "", held: "", failure: "" });
     // The checks in the order the daemon keeps them, the failed ones first.
     expect(pullRequestFacts(FAILED)).toMatchObject({ checks: "2 checks failed", rows: [{ name: "build", mark: "failed", words: "Failed", link: BUILD_FAILED.link }, { name: "lint", mark: "failed", words: "Failed", link: null }, passed] });
     expect(pullRequestFacts(with_({ checks: "failed", list: [BUILD_FAILED, INSPECTION_PASSED], listCount: 2 }))?.checks).toBe("1 check failed");
@@ -5797,6 +5986,8 @@ describe("a work item's pull request", () => {
     // A read that failed keeps the facts of the read before it, and the view says so under the rows.
     expect(pullRequestFacts(with_({ checks: "passed", list: [INSPECTION_PASSED], listCount: 1, failure: "gh pr view exited with code 1: HTTP 502" }))?.failure).toBe("The last read failed, so the facts above are from the read before it: gh pr view exited with code 1: HTTP 502.");
     expect(pullRequestFacts(with_({ failure: "gh pr view printed no pull request Owlery reads." }))?.failure).toBe("The last read failed, so the facts above are from the read before it: gh pr view printed no pull request Owlery reads.");
+    // Why Owlery held a merge it was delegated stands under the rows as the daemon said it.
+    expect(pullRequestFacts(with_({ checks: "passed", list: [INSPECTION_PASSED], listCount: 1, held: "Owlery never merges into main, the repository's default branch." }))?.held).toBe("Owlery never merges into main, the repository's default branch.");
     // A work item without a pull request, and one of a daemon of an earlier build, which sends no such field, list none.
     expect(pullRequestFacts(LOGIN)).toBeNull();
     const { pullRequest: _, ...earlier } = LOGIN;
@@ -5865,8 +6056,10 @@ describe("a work item's pull request", () => {
     const decisions = [decision(1), decision(2, { state: "reversed", reversal: "main에서 시작해 주세요", since: 3000 })];
     const merged = { ...MERGED, decisions };
     const open = { ...PASSED, decisions };
-    expect(decisionMark(merged, null)).toBe("");
-    expect(decisionMark(open, null)).toBe("1 decision without asking, 1 reversed");
+    expect(decisionMark(merged, null)).toEqual({ text: "", title: "" });
+    expect(decisionMark(open, null)).toEqual({ text: "1 decided, 1 reversed", title: "1 decision without asking, 1 reversed" });
+    // A word of the person's whose commit failed is marked on a merged work item's line as on any other.
+    expect(decisionMark({ ...merged, wordOwed: { waits: "retry", why: "the hook says no" } }, null)).toEqual({ text: "word not committed", title: "word not committed" });
     const look: Look = { at: 1000, sessions: [], workItems: [MERGED] };
     expect(changesSince(look, [merged], [], KINDS)).toEqual([]);
     expect(changesSince({ ...look, workItems: [PASSED] }, [open], [], KINDS).map((change) => change.decided)).toEqual([2]);
@@ -5875,6 +6068,6 @@ describe("a work item's pull request", () => {
     expect(filtered(open)).toEqual([1]);
     expect(decisionLines(merged, 4000).map((line) => line.id)).toEqual([2, 1]);
     // A closed pull request takes nothing off.
-    expect(decisionMark({ ...CLOSED, decisions }, null)).toBe("1 decision without asking, 1 reversed");
+    expect(decisionMark({ ...CLOSED, decisions }, null)).toEqual({ text: "1 decided, 1 reversed", title: "1 decision without asking, 1 reversed" });
   });
 });

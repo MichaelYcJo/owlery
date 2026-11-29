@@ -59,12 +59,13 @@ export type Launch = "session" | "pane";
  * What a role session's head says of where its commands write, by the place
  * the grant gives them (`RoleGrant.commands`). It names the places the
  * daemon refuses them by name (`Daemon#commandsOf`) and the bundle's root,
- * which the adapter adds, and leaves the rest to the sandbox.
+ * which the adapter adds, and the terminal device, which the launch grants
+ * no role (`claude.ts#sandboxOf`), and leaves the rest to the sandbox.
  */
 const COMMANDS_WRITE: Record<RoleGrant["commands"], string> = {
-  worktree: "Write with them only in the worktree your prompt names and in its repository's git folder: the system refuses their writes to that git folder's hooks and config and to the bundle's root.",
-  scratch: "Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root.",
-  nowhere: "Write nothing with them: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root.",
+  worktree: "Write with them only in the worktree your prompt names, in its repository's git folder and in the scratch folder your prompt names: the system refuses their writes to that git folder's hooks and config and to the bundle's root, and refuses them a terminal device.",
+  scratch: "Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
+  nowhere: "Write nothing with them: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
 };
 
 /**

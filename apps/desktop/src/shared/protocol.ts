@@ -141,6 +141,8 @@ export interface Repository {
   records: RecordsPlace;
   /** Which chain the repository's Claude Code panes run. A daemon of an earlier build sends none. */
   chain: RepositoryChain;
+  /** The patterns of the branches the person merges, in a GitHub ruleset's syntax (`matchesBranch`), into which Owlery never merges a pull request (`mergesInto`), nor into the repository's default branch whatever they hold, or null where the person set none: `PERSON_MERGES_DEFAULT`, the repository's default branch alone, then stands. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  personMerges?: string[] | null;
   /** The id of the account set on the repository, or null where none is set there. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   accountId?: number | null;
 }
@@ -265,6 +267,101 @@ export interface WorktreeSetup {
   endedAt: number | null;
 }
 
+/** A work item's route as the person names it (`docs/iadd.md` *A work item's route*): the whole Owl Chain, a route left to the orchestrator, the inspection alone, the review alone, and the direct route, which makes no records. */
+export type RouteName = "whole" | "left" | "inspection" | "review" | "direct";
+
+/** Where a work item's run ends, as the person names it: at the branch, at an open pull request, or at a merge into the work item's base. */
+export type DestinationChoice = "stop" | "pull-request" | "merge";
+
+/** The person's answer in the "New work item" form: the route, and where its run ends, which is null for the direct route alone. */
+export interface RouteChoice {
+  route: RouteName;
+  destination: DestinationChoice | null;
+}
+
+const ROUTE_NAMES: readonly RouteName[] = ["whole", "left", "inspection", "review", "direct"];
+const DESTINATION_CHOICES: readonly DestinationChoice[] = ["stop", "pull-request", "merge"];
+
+/**
+ * Whether a value is a route the form can send (`docs/iadd.md` *A work
+ * item's route*): one of the routes, with a destination that route takes.
+ * The direct route takes none, the review alone takes "stop" alone, and
+ * every other route takes any of the three. Other fields are not read.
+ */
+export function isRouteChoice(value: unknown): value is RouteChoice {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const { route, destination } = value as Record<string, unknown>;
+  if (!ROUTE_NAMES.some((name) => name === route)) return false;
+  if (route === "direct") return destination === null;
+  if (route === "review") return destination === "stop";
+  return DESTINATION_CHOICES.some((choice) => choice === destination);
+}
+
+/** The pattern that names the repository's default branch, as a GitHub ruleset names it. */
+export const DEFAULT_BRANCH_PATTERN = "~DEFAULT_BRANCH";
+
+/** The branches the person merges where the repository's settings name none: its default branch alone. */
+export const PERSON_MERGES_DEFAULT: readonly string[] = [DEFAULT_BRANCH_PATTERN];
+
+/**
+ * Whether a pattern of the branches the person merges holds a part of a
+ * GitHub ruleset's `ref_name` syntax that `matchesBranch` does not read: `?`,
+ * `[`, a backslash, a `~` name other than `~DEFAULT_BRANCH` itself, `~ALL`
+ * among them, or the prefix `refs/heads/`. The settings refuse such a
+ * pattern, and `matchesBranch` reads it as matching every name.
+ */
+export function unreadPattern(pattern: string): boolean {
+  return pattern !== DEFAULT_BRANCH_PATTERN && (/[?[\\~]/u.test(pattern) || pattern.startsWith("refs/heads/"));
+}
+
+/**
+ * Whether a branch's name matches a pattern of the branches the person
+ * merges, in the syntax of a GitHub ruleset's `ref_name` written without
+ * `refs/heads/`: `*` matches any characters within one segment, so no `/`,
+ * `**` matches any characters across segments, `/` among them, `**` followed
+ * by `/` matches zero or more whole segments, each with its `/`, as GitHub's
+ * reading does, and every other character matches itself, a dot, a brace and
+ * a lone `]` among them. `~DEFAULT_BRANCH` matches the repository's
+ * default branch, `defaultBranch`, and every name where that branch is not
+ * known, so that no merge is offered into a branch that may be it. A pattern
+ * `unreadPattern` names matches every name, so that a part of the syntax
+ * Owlery does not read never lets a merge through.
+ */
+export function matchesBranch(name: string, pattern: string, defaultBranch: string | null): boolean {
+  if (pattern === DEFAULT_BRANCH_PATTERN) return defaultBranch === null || name === defaultBranch;
+  if (unreadPattern(pattern)) return true;
+  let expression = "";
+  for (let at = 0; at < pattern.length; at += 1) {
+    if (pattern.startsWith("**/", at)) {
+      expression += "(?:.*/)?";
+      at += 2;
+    } else if (pattern.startsWith("**", at)) {
+      expression += ".*";
+      at += 1;
+    } else if (pattern[at] === "*") expression += "[^/]*";
+    else expression += (pattern[at] ?? "").replace(/[\\^$.|?+()\[\]{}]/gu, "\\$&");
+  }
+  return new RegExp(`^${expression}$`, "u").test(name);
+}
+
+/**
+ * Whether Owlery may merge a pull request into a base (`docs/iadd.md` *A
+ * work item's route*): where the base's name, without a remote's name, is
+ * not the repository's default branch, `defaultBranch`, and matches none of
+ * `personMerges`, the patterns of the branches the person merges
+ * (`matchesBranch`). The default branch is the person's to merge whatever
+ * the patterns hold, so a list without `~DEFAULT_BRANCH` adds branches to
+ * it and takes none away, and where the default branch is not known no base
+ * is merged into, since any may be it. `remote` says that the base is a
+ * remote's branch, named `<remote>/<branch>`, whose first slash ends the
+ * remote's name.
+ */
+export function mergesInto(base: string, remote: boolean, personMerges: readonly string[], defaultBranch: string | null): boolean {
+  const name = remote ? base.slice(base.indexOf("/") + 1) : base;
+  if (defaultBranch === null || name === defaultBranch) return false;
+  return !personMerges.some((pattern) => matchesBranch(name, pattern, defaultBranch));
+}
+
 /**
  * One piece of work, in a worktree of its own, of one repository: `repoId` is
  * that repository's id and `repo` its main checkout's top-level folder, `branch` the work
@@ -339,6 +436,10 @@ export interface WorkItem {
   wordOwed?: WordOwed | null;
   /** The stage a pane's session runs, or null where none runs. The daemon stores none, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   paneStage?: PaneStage | null;
+  /** The route the window shows for the work item: the one `routing.md` at its branch's head names, as the whole Owl Chain, the inspection alone or the review alone, where the daemon read a directory of the branch there, and otherwise the person's answer in the "New work item" form. Absent where neither stands, as for a work item made before routes were offered, and from a daemon of an earlier build: a client reads its absence as no route. */
+  route?: RouteChoice | null;
+  /** The branch's head commit, where the work item's route takes no inspection and the order owes the step `reviewed` there (`chain.ts#stepOwed`), read with the inspection at each read of the branch. Absent otherwise, and from a daemon of an earlier build: a client reads its absence as null. */
+  reviewed?: string | null;
 }
 
 /** A stage of the work item's chain that a pane's session runs through the chain command, as the daemon holds it: the kind and the round `owed` handed, from the daemon's time of its word, or the broad gate the command's `gate` waits for or runs, from its ask. */
@@ -473,7 +574,7 @@ export interface PullRequest {
   state: "open" | "merged" | "closed";
   /** The commit GitHub held as the pull request's head at the last read. */
   head: string;
-  /** The commit the pull request stage last pushed. */
+  /** The commit the pull request stage last pushed, or, for a pull request the watch found open for a work item that owes a merge and the daemon pushed none of, its head when it was found. */
   pushed: string;
   /** The result of its checks: `none` where GitHub lists no check, `failed` where one failed, `pending` where none failed and one is pending, and `passed` otherwise. */
   checks: "none" | "pending" | "passed" | "failed";
@@ -485,6 +586,12 @@ export interface PullRequest {
   readAt: number;
   /** Why the last read failed, as one sentence with `gh`'s first line, or null where it succeeded. */
   failure: string | null;
+  /** The branch the pull request merges into, as GitHub names it, at the last read. A daemon of an earlier build, and a store it wrote, hold none. */
+  base?: string;
+  /** Whether GitHub held the pull request as a draft at the last read. A daemon of an earlier build, and a store it wrote, hold none. */
+  draft?: boolean;
+  /** Why Owlery did not merge a pull request whose work item delegated the merge to it (`daemon/chain.ts#mergeOwed`), or why GitHub refused the merge, as a sentence the work item's view shows under the pull request. It stands only where it holds a sentence, and a client reads its absence as none. */
+  held?: string | null;
 }
 
 /**
@@ -919,8 +1026,8 @@ export type ClientMessage =
   | { type: "hello"; token: string }
   // A pane opens in a work item's worktree, and the daemon answers a start whose `workItemId` is no number with an `error`. `continueLatest` starts the pane on the latest conversation of that folder. The daemon answers it with an `error` for a kind that does not declare `continues`. `accountId` is the pane's own account, the id of one the daemon keeps, and an id it keeps none under is refused, starting nothing. Without it the pane takes the account `accountFor` gives from the work item, its repository and the default. A pane of a kind that declares `accounts` is launched with that account's config folder where the account has one.
   | { type: "start"; kind: PaneKind; cols: number; rows: number; requestId: number; workItemId: number; continueLatest?: true; accountId?: number }
-  // `title` may be empty. The work item's folder is named by the title, by `name` where the title leaves no letter or digit of a-z0-9, and by a name the daemon generates where neither does. `base` is the name of the branch the work item starts from, as `WorkItem.baseBranch` names one, and the repository's default base where it is absent. A remote's branch is fetched first, that one branch from that one remote, unless a fetch of it ended in the last minute, and where the fetch fails the work item starts at the commit the clone holds. A local branch is read where it stands, and no remote is asked. Where `branch` is absent, the worktree stands detached at the base, the repository gains no branch, and the work item has none: the daemon makes it at the first commit in the worktree or at a rename, named from the work item's title. `branch` names one of the repository's branches to check out, as `WorkItem.baseBranch` names one: a local branch is checked out as it stands, and the work item's `ownsBranch` is false; a remote's branch is fetched as a base is and checked out as a local branch of its name that tracks it, which is Owlery's, where no local branch bears that name, and the local branch of that name otherwise. A branch a worktree has checked out, the main checkout among them, is refused with a sentence that names that worktree's folder, and nothing is created. `repo` is a folder's absolute path, here and in a plan: the daemon refuses any other. Once the worktree is checked out, the daemon reads `.worktreeinclude` and `.worktreesetup` at the top of the repository's main checkout, copies the ignored paths the first names from the main checkout into the worktree, and starts a pane of the kind `shell` that runs the command the second holds, before the pane of `kind`. It runs that command only where it is `setupCommand`, whole, the command a `workItemPlan` named and the client showed the person: where the file holds another, or one where `setupCommand` is null or absent, or none where it is a command, no command runs and the setup fails with a sentence that says so. A repository that holds neither file gets its worktree as git checks it out. A setup that fails refuses nothing: the work item is created either way. `issue` is the number of an issue of the repository on GitHub, a whole number from 1, and any other value is refused before anything is created. With it, the daemon reads the issue again through the person's `gh`, refusing a number that names a pull request, makes the worktree, makes the work item's branch at once where `branch` is absent, writes the work item's directory with its `routing.md` and its `issue.md`, or the `issue.md` alone into the directory that names a picked branch, and commits them, all before the setup runs. Where the base holds no records place, where that directory holds an `issue.md` already, or where the commit fails, it removes the worktree and the branch the creation made and answers with an `error` that says why, and no work item is created.
-  | { type: "createWorkItem"; requestId: number; repo: string; title: string; name?: string; base?: string; branch?: string; kind: PaneKind; cols: number; rows: number; setupCommand?: string | null; issue?: number }
+  // `title` may be empty. The work item's folder is named by the title, by `name` where the title leaves no letter or digit of a-z0-9, and by a name the daemon generates where neither does. `base` is the name of the branch the work item starts from, as `WorkItem.baseBranch` names one, and the repository's default base where it is absent. A remote's branch is fetched first, that one branch from that one remote, unless a fetch of it ended in the last minute, and where the fetch fails the work item starts at the commit the clone holds. A local branch is read where it stands, and no remote is asked. Where `branch` is absent, the worktree stands detached at the base, the repository gains no branch, and the work item has none: the daemon makes it at the first commit in the worktree or at a rename, named from the work item's title. `branch` names one of the repository's branches to check out, as `WorkItem.baseBranch` names one: a local branch is checked out as it stands, and the work item's `ownsBranch` is false; a remote's branch is fetched as a base is and checked out as a local branch of its name that tracks it, which is Owlery's, where no local branch bears that name, and the local branch of that name otherwise. A branch a worktree has checked out, the main checkout among them, is refused with a sentence that names that worktree's folder, and nothing is created. `repo` is a folder's absolute path, here and in a plan: the daemon refuses any other. Once the worktree is checked out, the daemon reads `.worktreeinclude` and `.worktreesetup` at the top of the repository's main checkout, copies the ignored paths the first names from the main checkout into the worktree, and starts a pane of the kind `shell` that runs the command the second holds, before the pane of `kind`. It runs that command only where it is `setupCommand`, whole, the command a `workItemPlan` named and the client showed the person: where the file holds another, or one where `setupCommand` is null or absent, or none where it is a command, no command runs and the setup fails with a sentence that says so. A repository that holds neither file gets its worktree as git checks it out. A setup that fails refuses nothing: the work item is created either way. `route` is the person's answer on the route and where its run ends (`isRouteChoice`), which the daemon stores with the time of the creation; a route that does not read, and a merge into a base that is one of the branches the person merges (`mergesInto`, as the plan's `personMerges` lists them), are refused with a sentence, and nothing is created. Without it the work item stores no route, and runs as one made before routes were offered. `issue` is the number of an issue of the repository on GitHub, a whole number from 1, and any other value is refused before anything is created. With it, the daemon reads the issue again through the person's `gh`, refusing a number that names a pull request, makes the worktree, makes the work item's branch at once where `branch` is absent, writes the work item's directory with its `routing.md` and its `issue.md`, or the `issue.md` alone into the directory that names a picked branch, and commits them, all before the setup runs. Where the base holds no records place, where that directory holds an `issue.md` already, or where the commit fails, it removes the worktree and the branch the creation made and answers with an `error` that says why, and no work item is created.
+  | { type: "createWorkItem"; requestId: number; repo: string; title: string; name?: string; base?: string; branch?: string; kind: PaneKind; cols: number; rows: number; setupCommand?: string | null; route?: RouteChoice; issue?: number }
   // Asks for the open issues of the repository `repo` is inside, as the person's `gh` lists them in its main checkout: the newest first, and the ones assigned to the person `gh` is logged in as, `ISSUES_LISTED` of `src/daemon/issues.ts` at most in each. The daemon answers with an `issues`, and with an `error` whose sentence says why where `gh` is missing, is not logged in, finds no remote, ran past its time limit or failed otherwise.
   | { type: "listIssues"; requestId: number; repo: string }
   // Asks for one issue of the repository `repo` is inside by its number, open or closed, as the person's `gh` reads it. The daemon answers with an `issue`, and with an `error` where the number names a pull request, names nothing, or `gh` failed as for `listIssues`.
@@ -931,8 +1038,8 @@ export type ClientMessage =
   | { type: "fetchBase"; requestId: number; repo: string; base: string }
   // Adds the repository `folder` is inside, with no work item. `folder` is an absolute path, and the daemon refuses any other. The repository is the one the folder's main checkout names, so a folder inside a linked worktree adds the repository the worktree belongs to, and a folder of a bare repository's worktree is refused, as is a linked worktree of a submodule or of a repository whose git directory stands apart from its checkout. One the daemon already keeps is not added twice, and is shown again where it was hidden. The daemon answers with `done`.
   | { type: "addRepository"; requestId: number; folder: string }
-  // Sets on a repository what a person sets: a field that is absent is left as it is. `name` is stored without the white space at its ends, and null or an empty one gives the repository the last part of its folder as its name. `icon` is one character or, null or empty, none, and more than one is refused. `defaultBase` names the base of the repository's new work items, as `WorkItem.baseBranch` names one, and null gives it its default base again. `accountId` is the id of an account the daemon keeps, `SYSTEM_DEFAULT_ID` among them, or null, which leaves the repository's sessions to the default; an id the daemon keeps no account under is refused, and nothing of the message is then set. The daemon answers with `done`.
-  | { type: "setRepository"; requestId: number; id: number; name?: string | null; icon?: string | null; defaultBase?: string | null; hidden?: boolean; accountId?: number | null }
+  // Sets on a repository what a person sets: a field that is absent is left as it is. `name` is stored without the white space at its ends, and null or an empty one gives the repository the last part of its folder as its name. `icon` is one character or, null or empty, none, and more than one is refused. `defaultBase` names the base of the repository's new work items, as `WorkItem.baseBranch` names one, and null gives it its default base again. `accountId` is the id of an account the daemon keeps, `SYSTEM_DEFAULT_ID` among them, or null, which leaves the repository's sessions to the default; an id the daemon keeps no account under is refused, and nothing of the message is then set. `personMerges` is the patterns of the branches the person merges (`Repository.personMerges`), each without the white space at its ends, the blank ones and a repeat left out; null, or a list that leaves none, gives the repository its default again, and anything other than a list of texts is refused. The daemon answers with `done`.
+  | { type: "setRepository"; requestId: number; id: number; name?: string | null; icon?: string | null; defaultBase?: string | null; hidden?: boolean; accountId?: number | null; personMerges?: string[] | null }
   // Adds an account, and no name is typed. With `folder` the person hands over a config folder: an absolute path to a folder that exists and is no account's yet, and the daemon makes nothing in the folder and reads of it only, through the adapter, whether a login stands in it, the name the agent gives that login and the real path of the folder it keeps its conversations in (`Account.conversations`). The account is named by that login's name, or by the folder's last name where no login stands, the agent names none or could not say, or the role adapter signs no account in, and it is answered with `done`, before the `accounts` that carries the account. Without `folder` the request names the size of a sign-in pane, `cols` by `rows`: the daemon makes the folder `accounts/<id>` of its run folder, readable by the user alone, gives it the person's own names as the adapter lends them, which it gives again before each launch under the account, and starts the sign-in pane of that folder at once, as `signIn` starts one, answered with `started`. The folder is no account until the pane's process ends: the daemon then asks the agent whether a login stands, keeps the folder as an account named by the login's name, or `Account <id>` where the agent names none, and closes the pane; it removes the folder where no login stands, and keeps it as `Account <id>`, its sign-in not read, where the agent could not say. It then sends this client `addEnded`. Any other folder is refused with a sentence, and so is an add without a folder where the role adapter signs no account in or cannot find its agent, which then keeps no folder. A name another account holds takes a number in brackets.
   | { type: "addAccount"; requestId: number; folder?: string; cols?: number; rows?: number }
   // Names the account new sessions take where nothing nearer is set: the id of an account the daemon keeps, `SYSTEM_DEFAULT_ID` among them. Another id is refused. The daemon answers with `done`, before the `accounts` that carries the change.
@@ -1020,8 +1127,8 @@ export type ServerMessage =
   | { type: "started"; requestId: number; session: SessionInfo }
   // Answers a creation and carries the pane the creation named, whose output the creating client receives. The setup pane, where the repository names a command, is listed in the inbox and named by `workItem.setup`, and the creating client receives its output too.
   | { type: "workItemCreated"; requestId: number; workItem: WorkItem; session: SessionInfo }
-  // Answers a `planWorkItem`: the folder a creation would get, the branch the daemon would make for the work item if its first commit or a rename made one now, which the creation itself does not make, and the branches a work item of the repository can start from. `held` names each local branch a worktree of the repository has checked out, the main checkout among them, with that worktree's folder: a creation that names one as its `branch` is refused. A daemon of an earlier build sends no `held`, and cuts the plan's `branch` at the creation: a client reads its absence as that. `localBases` holds the branch the checkout stands on first, then the other local branches, the newest commit first, without a local branch that names another ref, such as an alias `main` of `master`. `remoteBases` holds the remotes' branches, such as `origin/main`, the newest commit first. `defaultBase` is the one of them a creation without a `base` starts from, or null where the repository has none. `setupCommand` is the command the main checkout's `.worktreesetup` holds, whole, or null where it names none, and `includes` whether its `.worktreeinclude` stands. A daemon of an earlier build sends neither, and a client reads their absence as null and false. `disk` is what the form warns from, read as the plan is asked; a daemon given no reader of the machine, one whose reading holds no disk, and one of an earlier build send none.
-  | { type: "workItemPlan"; requestId: number; branch: string; worktree: string; held?: { branch: string; folder: string }[]; localBases: string[]; remoteBases: string[]; defaultBase: string | null; setupCommand: string | null; includes: boolean; disk?: PlanDisk }
+  // Answers a `planWorkItem`: the folder a creation would get, the branch the daemon would make for the work item if its first commit or a rename made one now, which the creation itself does not make, and the branches a work item of the repository can start from. `held` names each local branch a worktree of the repository has checked out, the main checkout among them, with that worktree's folder: a creation that names one as its `branch` is refused. A daemon of an earlier build sends no `held`, and cuts the plan's `branch` at the creation: a client reads its absence as that. `localBases` holds the branch the checkout stands on first, then the other local branches, the newest commit first, without a local branch that names another ref, such as an alias `main` of `master`. `remoteBases` holds the remotes' branches, such as `origin/main`, the newest commit first. `defaultBase` is the one of them a creation without a `base` starts from, or null where the repository has none. `setupCommand` is the command the main checkout's `.worktreesetup` holds, whole, or null where it names none, and `includes` whether its `.worktreeinclude` stands. A daemon of an earlier build sends neither, and a client reads their absence as null and false. `disk` is what the form warns from, read as the plan is asked; a daemon given no reader of the machine, one whose reading holds no disk, and one of an earlier build send none. `owl` says whether the main checkout is on the owl chain, so the form offers a route. `defaultBranch` is the repository's default branch as the clone holds it, without a remote's name (`worktrees.ts#WorktreePlan`), or null where it holds none. `personMerges` is the patterns of the branches the person merges that the settings of the folder's repository hold, and `PERSON_MERGES_DEFAULT` where the daemon keeps no such repository or its settings hold none; the form offers a merge only into a base that matches none of them (`mergesInto`). A daemon of an earlier build sends none of the three, and a client reads their absence as false, null and `PERSON_MERGES_DEFAULT`.
+  | { type: "workItemPlan"; requestId: number; branch: string; worktree: string; held?: { branch: string; folder: string }[]; localBases: string[]; remoteBases: string[]; defaultBase: string | null; setupCommand: string | null; includes: boolean; disk?: PlanDisk; owl?: boolean; defaultBranch?: string | null; personMerges?: string[] }
   // Answers a `fetchBase` with what the fetch gave.
   | ({ type: "baseFetched"; requestId: number } & BaseFetch)
   // Answers a `listIssues`: the open issues, the newest first, and apart from them the open issues assigned to the person the person's `gh` is logged in as, which the form lists first. `cut` says that the newest hold as many issues as the daemon asks for, so the repository may hold more. A daemon of an earlier build answers a `listIssues` with nothing, or with an `error` that carries `unknown`.

@@ -192,9 +192,11 @@ function laps(): () => number {
 }
 
 /**
- * One launch as each built-app file makes one: it builds `dist/`, starts the
- * app, waits for ready and stops it, timing each. Where `sample` is true it
- * measures the app itself between ready and the stop, which is not timed.
+ * One launch with its build: it builds `dist/`, starts the app, waits for
+ * ready and stops it, timing each. A built-app file's launch is the same
+ * without the build, which the run makes once before its first built-app
+ * file. Where `sample` is true it measures the app itself between ready and
+ * the stop, which is not timed.
  */
 export async function launchOnce(env: Record<string, string>, sample: boolean): Promise<{ parts: Launch; footprint?: number; left: number[] }> {
   let app: BuiltApp | undefined;

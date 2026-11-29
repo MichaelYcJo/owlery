@@ -1,7 +1,8 @@
 // What the daemon's cases share: a daemon on the fake adapter and a client of
 // it, the cleanups each case pushes and the `afterEach` that runs them, the
-// stand-ins for git, and the work items a case starts from. A file of the
-// daemon's cases imports this module, so its `afterEach` stands in that file.
+// stand-ins for git, the `gh` of a daemon whose case names none (`NO_GH`),
+// and the work items a case starts from. A file of the daemon's cases
+// imports this module, so its `afterEach` stands in that file.
 // A work item that no case's options change at its build stands in a world
 // the file builds once (`paneWorkWorld`, `noBranchWorld`), and a case starts
 // its daemon on a copy of it (`worlds.ts#world`).
@@ -12,6 +13,7 @@ import WebSocket from "ws";
 import type { RoleStart } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
+import { shellQuote } from "../src/daemon/hooks";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { type DecisionRecord, RECORD_FILE, readDecisionRecord } from "../src/daemon/decision-record";
 import { MARKER } from "../src/daemon/records-place";
@@ -41,11 +43,19 @@ export const NOTHING_RECORDED = { framed: false, rounds: 0, gate: null, verdict:
 export const NO_RECORDS = { root: null, check: null, broadGate: null, olderCheck: null, earlier: null };
 /** Which chain a repository's Claude Code panes run where its checkout holds no workflow of Owlery's and no person answered. */
 export const NO_CHAIN = { owl: false };
-export const PLAIN = { customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: NO_RECORDS, chain: NO_CHAIN, accountId: null };
+export const PLAIN = { customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: NO_RECORDS, chain: NO_CHAIN, accountId: null, personMerges: null };
 export const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
+
+/**
+ * The `gh` of a daemon whose case names none: it answers no call, says so
+ * and exits 97, so no case reaches the person's own `gh` on the `PATH`. A
+ * case that gives `gh: undefined` asks for the `PATH`'s, and names that
+ * `PATH` in `gateEnv`.
+ */
+export const NO_GH: readonly [string, ...string[]] = ["/bin/sh", "-c", 'echo "the daemon cases\' stand-in for gh answers no call: gh $*" >&2; exit 97', "gh"];
 
 export async function daemon(options: Partial<DaemonOptions> = {}): Promise<{ daemon: Daemon; url: string }> {
   const d = new Daemon({
@@ -54,6 +64,7 @@ export async function daemon(options: Partial<DaemonOptions> = {}): Promise<{ da
     roleAdapter: fakeAdapter(),
     // The fake command of a pane: prints, waits, prints again, and stays alive.
     commandFor: () => ({ command: "/bin/sh", args: ["-c", "echo first; sleep 0.3; echo second; sleep 30"], env: {} }),
+    gh: NO_GH,
     ...options,
   });
   const port = await d.listen(0);
@@ -293,11 +304,16 @@ export const NONE_RUNNING = { panes: [], headless: [] };
 export const PROOFER = { role: "proofer", stage: "round" } as const;
 /** What the fake adapter answers a proofer's prompt with. */
 export const proofersAnswer = (prompt: string): string => `As the proofer at the stage round, you asked: "${prompt}"`;
-/** The prompt the adapter is given for a session whose commands write in the scratch folder `folder`: the session's prompt, then a paragraph that names the folder (scenario 7 of #127). */
-export const withScratch = (prompt: string, folder: string): string =>
-  `${prompt.replace(/\n+$/u, "")}\n\nYour scratch folder is \`${folder}\`, made new for this session. Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`;
+/**
+ * The prompt the adapter is given for a session whose commands write in the scratch folder `folder`: the session's
+ * prompt, then a paragraph that names the folder by the place the role's grant gives its commands, a proofer's and an
+ * inspector's `scratch` and a crafter's `worktree`, and says where a command binds a Unix socket (scenario 7 of #127,
+ * scenarios 4 and 5 of #310).
+ */
+export const withScratch = (prompt: string, folder: string, place: "worktree" | "scratch" = "scratch"): string =>
+  `${prompt.replace(/\n+$/u, "")}\n\nYour scratch folder is \`${folder}\`, made new for this session. ${place === "worktree" ? "Your commands write there as well as in the worktree and its repository's git folder: put a probe and what it prints in it." : "Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree."} A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR=${shellQuote(folder)} <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`;
 /** The prompt a session was started with, read from what its adapter was given: the paragraph `withScratch` adds taken off, for a case's adapter that picks what it does by the prompt. */
-export const startedWith = (given: RoleStart): string => (given.scratch === undefined ? given.prompt : given.prompt.replace(withScratch("", given.scratch), ""));
+export const startedWith = (given: RoleStart): string => (given.scratch === undefined ? given.prompt : given.prompt.replace(withScratch("", given.scratch, given.role?.role === "crafter" ? "worktree" : "scratch"), ""));
 
 // A pane that prints nothing, so a client's messages are the daemon's answers and its lists alone.
 export const silent = () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} });

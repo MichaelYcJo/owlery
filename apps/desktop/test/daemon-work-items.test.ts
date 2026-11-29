@@ -1,5 +1,6 @@
 // layer: pty
-// The daemon's work items and repositories: a work item's creation, the setup
+// The daemon's work items and repositories: a work item's creation, the route
+// it stores and the branches its repository's person merges, the setup
 // of its worktree, the fetch of its base, the repositories and their records
 // place, and what a person sets on a work item. Every daemon runs on the fake
 // adapter, on a temporary repository, and no case starts an agent.
@@ -10,14 +11,15 @@ import { describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
+import { dayOf, routingText } from "../src/daemon/chain";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { routingText } from "../src/daemon/chain";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { MARKER, SUBJECT, workflowText } from "../src/daemon/records-place";
+import { DIRECT_NO_CHAIN, type PaneStart } from "../src/daemon/daemon";
 import { readSetup } from "../src/daemon/worktree-setup";
 import { createWorktree, readLoss } from "../src/daemon/worktrees";
 import { generateName } from "../src/shared/names";
-import { type ServerMessage, type WorkItemLoss } from "../src/shared/protocol";
+import { type ClientMessage, type ServerMessage, type WorkItemLoss } from "../src/shared/protocol";
 import { branchOf, commitFile, git, runs, temporaryClone, temporaryRepository, unansweringOrigin, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 import { commitInspection, roundRecord, standing } from "./chain-run";
@@ -97,7 +99,7 @@ describe("work items", () => {
     await c.message("replay");
     const ready = await (await client(url)).message("ready");
     expect(Object.keys(ready).sort()).toEqual(["accounts", "agentNotice", "answersUnknown", "archived", "defaultAccountId", "headless", "lastLook", "paneKinds", "refreshesUsage", "repositories", "sessions", "type", "workItems"]);
-    expect(Object.keys(ready.repositories[0]!).sort()).toEqual(["accountId", "chain", "customName", "defaultBase", "folder", "groups", "hidden", "icon", "id", "name", "records"]);
+    expect(Object.keys(ready.repositories[0]!).sort()).toEqual(["accountId", "chain", "customName", "defaultBase", "folder", "groups", "hidden", "icon", "id", "name", "personMerges", "records"]);
     expect(Object.keys(ready.repositories[0]!.records).sort()).toEqual(["broadGate", "check", "earlier", "olderCheck", "root"]);
     expect(Object.keys(ready.repositories[0]!.chain).sort()).toEqual(["owl"]);
     expect(Object.keys(ready.lastLook!).sort()).toEqual(["at", "sessions", "workItems"]);
@@ -278,8 +280,8 @@ describe("work items", () => {
     };
     // The work item made first has no branch yet, so the branch a making of this title gives is free, and the folder is taken.
     const planned = await plan(2, { title: "Fix the login bug" });
-    expect(planned).toEqual({ type: "workItemPlan", requestId: 2, branch: "owlery/fix-the-login-bug", worktree: join(root, "project", "fix-the-login-bug-2"), held: [{ branch: "main", folder: repo }], localBases: ["main"], remoteBases: [], defaultBase: "main", setupCommand: null, includes: false });
-    expect(Object.keys(planned).sort()).toEqual(["branch", "defaultBase", "held", "includes", "localBases", "remoteBases", "requestId", "setupCommand", "type", "worktree"]);
+    expect(planned).toEqual({ type: "workItemPlan", requestId: 2, branch: "owlery/fix-the-login-bug", worktree: join(root, "project", "fix-the-login-bug-2"), held: [{ branch: "main", folder: repo }], localBases: ["main"], remoteBases: [], defaultBase: "main", setupCommand: null, includes: false, defaultBranch: null, owl: false, personMerges: ["~DEFAULT_BRANCH"] });
+    expect(Object.keys(planned).sort()).toEqual(["branch", "defaultBase", "defaultBranch", "held", "includes", "localBases", "owl", "personMerges", "remoteBases", "requestId", "setupCommand", "type", "worktree"]);
     // The name sent names the branch where the title leaves no slug, and a generated name where neither does.
     expect(await plan(3, { title: "로그인 버그", name: "amber-heron" })).toMatchObject({ branch: "owlery/amber-heron", worktree: join(root, "project", "amber-heron") });
     const name = generateName(() => 0.5);
@@ -320,6 +322,9 @@ describe("work items", () => {
       defaultBase: "origin/main",
       setupCommand: null,
       includes: false,
+      defaultBranch: "main",
+      owl: false,
+      personMerges: ["~DEFAULT_BRANCH"],
     });
     expect(existsSync(root)).toBe(false);
   });
@@ -476,8 +481,8 @@ describe("work items", () => {
     const { session } = await c.message("started", (m) => m.requestId === 2);
     // The pane a work item is created with is asked nothing, and the continuing pane is the one asked.
     expect(asked).toEqual([
-      ["shell", first.id, { continueLatest: false, folder: workItem.worktree, base: "main", accountDir: null }],
-      ["claude", session.id, { continueLatest: true, folder: workItem.worktree, base: "main", accountDir: null }],
+      ["shell", first.id, { continueLatest: false, folder: workItem.worktree, base: "main", route: null, accountDir: null }],
+      ["claude", session.id, { continueLatest: true, folder: workItem.worktree, base: "main", route: null, accountDir: null }],
     ]);
     expect(session).toEqual({ id: session.id, kind: "claude", alive: true, workItemId: workItem.id, accountId: 0, signsIn: null, ...NO_MARKS, ...NO_STATE });
     await c.until(() => (c.messages.some((m) => m.type === "output" && m.id === session.id && m.data.includes(`cwd=${workItem.worktree}\r`)) ? true : undefined));
@@ -498,7 +503,7 @@ describe("work items", () => {
     await c.message("ready");
     c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
     const { session } = await c.message("started");
-    expect(asked).toEqual([["claude", session.id, { continueLatest: false, folder: workItem.worktree, base: workItem.baseBranch, accountDir: null }]]);
+    expect(asked).toEqual([["claude", session.id, { continueLatest: false, folder: workItem.worktree, base: workItem.baseBranch, route: null, accountDir: null }]]);
   });
 
   it("answers a start that asks a kind that does not continue to continue with an error, and starts nothing", async () => {
@@ -728,6 +733,163 @@ describe("a work item made from an issue", () => {
     expect((await c.message("error", (m) => m.requestId === 2)).message).toBe("agentory/threads/1-carried/issue.md stands already, so the work item carries an issue, and it takes no second one");
     expect(existsSync(join(root, "project", "carried"))).toBe(false);
     expect(git(repo, "rev-parse", "carried").trim()).toBe(tip);
+  });
+});
+
+describe("the route of a work item", () => {
+  const WORKFLOW = ".github/workflows/owlery-inspection.yml";
+
+  it("stores the route a creation carries, sends it on the work item, and starts each pane of it with the route and the day it was given (scenarios 6 and 7)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const starts: PaneStart[] = [];
+    const { url } = await daemon({ worktreesRoot: made.root, now: () => Date.UTC(2026, 10, 29, 12), commandFor: (_kind, _id, start) => (starts.push(start), { command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }) });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Review it", kind: "claude", cols: 80, rows: 24, route: { route: "review", destination: "stop" } });
+    const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
+    expect(workItem.route).toEqual({ route: "review", destination: "stop" });
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 2, workItemId: workItem.id });
+    await c.message("started", (m) => m.requestId === 2);
+    const day = dayOf(Date.UTC(2026, 10, 29, 12));
+    expect(starts.map(({ route }) => route)).toEqual([{ route: "review", destination: "stop", answered: day }, { route: "review", destination: "stop", answered: day }]);
+    // A creation with no route stores none, and its work item and panes carry none.
+    c.send({ type: "createWorkItem", requestId: 3, repo: made.repo, title: "As before", kind: "claude", cols: 80, rows: 24 });
+    const before = (await c.message("workItemCreated", (m) => m.requestId === 3)).workItem;
+    expect(["route" in before, starts.at(-1)?.route]).toEqual([false, null]);
+    // A daemon started again reads the stored route.
+    const later = await client(url);
+    expect((await later.message("ready")).workItems.find((item) => item.id === workItem.id)?.route).toEqual({ route: "review", destination: "stop" });
+  });
+
+  it("refuses a route that does not read, a merge into a base the branches the person merges match and a merge into the default branch, and creates nothing; takes a merge into any other base (scenario 6)", async () => {
+    const made = clone();
+    git(made.repo, "branch", "release/v1", "main");
+    git(made.repo, "branch", "feature/y", "main");
+    const { url } = await daemon({ worktreesRoot: made.root });
+    const c = await client(url);
+    await c.message("ready");
+    const create = async (requestId: number, fields: object): Promise<ServerMessage> => {
+      c.send({ type: "createWorkItem", requestId, repo: made.repo, title: `Work ${String(requestId)}`, kind: "shell", cols: 80, rows: 24, ...fields });
+      return await c.until(() => c.messages.find((m) => (m.type === "error" || m.type === "workItemCreated") && m.requestId === requestId));
+    };
+    const folders = () => (existsSync(join(made.root, "project")) ? readdirSync(join(made.root, "project")) : []);
+    for (const [at, route] of [{ route: "review", destination: "pull-request" }, { route: "direct", destination: "stop" }, { route: "chain", destination: "stop" }, "whole"].entries()) {
+      expect(await create(10 + at, { route })).toEqual({ type: "error", requestId: 10 + at, message: `${JSON.stringify(route)} names no route of a work item, so no work item was created.` });
+    }
+    // The clone's default branch is `main`, which the default pattern names, read with and without its remote's name.
+    for (const [at, base] of ["origin/main", "main"].entries()) {
+      expect(await create(20 + at, { base, route: { route: "whole", destination: "merge" } })).toEqual({ type: "error", requestId: 20 + at, message: `${base} matches the branches you merge (~DEFAULT_BRANCH) in the repository's settings, so Owlery does not merge into it. Choose "Open the pull request" or another base.` });
+    }
+    expect(folders()).toEqual([]);
+    const merged = await create(30, { base: "release/v1", route: { route: "inspection", destination: "merge" } });
+    expect(merged.type === "workItemCreated" && merged.workItem.route).toEqual({ route: "inspection", destination: "merge" });
+    // The settings name the branches the person merges as patterns, and a base they match is refused.
+    const repoId = merged.type === "workItemCreated" ? merged.workItem.repoId : 0;
+    c.send({ type: "setRepository", requestId: 40, id: repoId, personMerges: ["release/*"] });
+    await c.message("done", (m) => m.requestId === 40);
+    expect(await create(41, { base: "release/v1", route: { route: "whole", destination: "merge" } })).toMatchObject({ type: "error", message: `release/v1 matches the branches you merge (release/*) in the repository's settings, so Owlery does not merge into it. Choose "Open the pull request" or another base.` });
+    // The default branch stays the person's to merge though the patterns leave it out.
+    for (const [at, base] of ["main", "origin/main"].entries()) {
+      expect(await create(42 + at, { base, route: { route: "whole", destination: "merge" } })).toMatchObject({ type: "error", message: `${base} is the repository's default branch, which Owlery never merges into, whatever the branches you merge hold. Choose "Open the pull request" or another base.` });
+    }
+    expect(await create(44, { base: "feature/y", route: { route: "whole", destination: "merge" } })).toMatchObject({ type: "workItemCreated" });
+  });
+
+  it("keeps the patterns of the branches the person merges a setting sets, sends them on the repository and in a plan, reads none and an empty list as the default, and refuses one that is no list of texts (scenario 6)", async () => {
+    const made = clone();
+    const { url } = await daemon({ worktreesRoot: made.root });
+    const c = await client(url);
+    await c.message("ready");
+    const plan = async (requestId: number) => {
+      c.send({ type: "planWorkItem", requestId, repo: made.repo, title: "Planned" });
+      return await c.message("workItemPlan", (m) => m.requestId === requestId);
+    };
+    // A folder the daemon keeps no repository of plans with the default, and the clone's default branch.
+    expect(await plan(1)).toMatchObject({ owl: false, defaultBranch: "main", personMerges: ["~DEFAULT_BRANCH"] });
+    c.send({ type: "addRepository", requestId: 2, folder: made.repo });
+    await c.message("done", (m) => m.requestId === 2);
+    const set = async (requestId: number, personMerges: unknown) => {
+      c.send({ type: "setRepository", requestId, id: 1, personMerges } as ClientMessage);
+      return await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === requestId));
+    };
+    expect(await set(3, [" main ", "release/*", "", "main"])).toMatchObject({ type: "done" });
+    await c.until(() => (c.messages.some((m) => m.type === "inbox" && m.repositories[0]?.personMerges?.join() === "main,release/*") ? true : undefined));
+    expect((await plan(4)).personMerges).toEqual(["main", "release/*"]);
+    expect(await set(5, [])).toMatchObject({ type: "done" });
+    expect((await plan(6)).personMerges).toEqual(["~DEFAULT_BRANCH"]);
+    expect(await set(7, "main")).toEqual({ type: "error", requestId: 7, message: "the branches you merge are a list of patterns, each a text" });
+    // The plan says whether the main checkout is on the owl chain.
+    mkdirSync(join(made.repo, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(made.repo, WORKFLOW), "name: inspection\n");
+    expect((await plan(8)).owl).toBe(true);
+  });
+
+  it("refuses a setting whose patterns hold a part of the ruleset syntax Owlery does not read, naming each such pattern, and keeps the patterns the repository held (scenario 11)", async () => {
+    const made = clone();
+    const { url } = await daemon({ worktreesRoot: made.root });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "addRepository", requestId: 1, folder: made.repo });
+    await c.message("done", (m) => m.requestId === 1);
+    const set = async (requestId: number, personMerges: unknown) => {
+      c.send({ type: "setRepository", requestId, id: 1, personMerges } as ClientMessage);
+      return await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === requestId));
+    };
+    expect(await set(2, ["hotfix/**"])).toMatchObject({ type: "done" });
+    expect(await set(3, ["release/*", "release/v?", "~ALL"])).toEqual({ type: "error", requestId: 3, message: "Owlery does not read release/v?, ~ALL: of a GitHub ruleset's syntax it reads *, ** and ~DEFAULT_BRANCH, and no ?, no [ ], no backslash, no other ~ name and no refs/heads/. The settings were not changed." });
+    c.send({ type: "planWorkItem", requestId: 4, repo: made.repo, title: "Planned" });
+    expect((await c.message("workItemPlan", (m) => m.requestId === 4)).personMerges).toEqual(["hotfix/**"]);
+  });
+
+  it("starts no chain for a work item on the direct route where no directory names its branch, and passes over the route where one does (scenario 6)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    git(made.repo, "branch", "feat/direct");
+    const { daemon: d, url } = await daemon({ worktreesRoot: made.root });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Direct", kind: "shell", cols: 80, rows: 24, branch: "feat/direct", route: { route: "direct", destination: null } });
+    const { workItem } = await c.message("workItemCreated");
+    await expect(d.startChain(workItem.id, true)).rejects.toThrow(DIRECT_NO_CHAIN);
+    // A routing that names the branch stands over the person's answer, so the next reason is another one.
+    writeFileSync(join(workItem.worktree, "README.md"), "a change\n");
+    mkdirSync(join(workItem.worktree, "agentory", "threads", "1-direct"), { recursive: true });
+    writeFileSync(join(workItem.worktree, "agentory", "README.md"), `${MARKER}\n`);
+    writeFileSync(join(workItem.worktree, "agentory", "threads", "1-direct", "routing.md"), routingText("1-direct", "feat/direct", "2026-11-29"));
+    git(workItem.worktree, "add", "--all");
+    git(workItem.worktree, "commit", "--quiet", "-m", "chore: route it");
+    const why = await d.startChain(workItem.id, true).then(() => "started", (error: Error) => error.message);
+    expect(why).not.toBe(DIRECT_NO_CHAIN);
+  });
+
+  it("writes the routing of a first chain start from the route the person chose in the form (scenario 6)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    mkdirSync(join(made.repo, "agentory"));
+    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+    writeFileSync(join(made.repo, "agentory", "config.json"), `${JSON.stringify({ "Broad gate": "true" })}\n`);
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "chore: records");
+    git(made.repo, "branch", "feat/routed");
+    const now = Date.UTC(2026, 10, 29, 12);
+    const { daemon: d, url } = await daemon({ worktreesRoot: made.root, now: () => now });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Routed", kind: "shell", cols: 80, rows: 24, base: "main", branch: "feat/routed", route: { route: "review", destination: "stop" } });
+    const { workItem } = await c.message("workItemCreated");
+    writeFileSync(join(workItem.worktree, "feature.txt"), "a change\n");
+    git(workItem.worktree, "add", "--all");
+    git(workItem.worktree, "commit", "--quiet", "-m", "feat: a change");
+    await d.startChain(workItem.id, true);
+    // The routing's commit is the chain's first; the later ones of the fake adapter's stages may follow it.
+    const routing = (): string | undefined => {
+      const paths = git(workItem.worktree, "log", "--format=", "--name-only", "--diff-filter=A", "--", "agentory/threads").split("\n").filter((path) => path.endsWith("/routing.md"));
+      return paths[0] === undefined ? undefined : git(workItem.worktree, "show", `HEAD:${paths[0]}`);
+    };
+    const text = await c.until(routing, 15_000);
+    expect(text).toContain("| Review | through the review chain |\n| Destination | stop before the pull request |\n| Inspection | none |\n");
+    expect(text).toContain(`Answered ${dayOf(now)} by the person, in the "New work item" form of Owlery's window.`);
   });
 });
 
@@ -1155,7 +1317,7 @@ describe("repositories", () => {
     const ready = await c.message("ready");
     expect(ready.repositories).toEqual([
       { id: 1, folder: "/r/project", name: "The project", ...PLAIN, customName: "The project" },
-      { id: 4, folder: "/r/docs", name: "docs", customName: null, icon: "D", defaultBase: "origin/main", hidden: true, groups: [{ id: 3, name: "Later" }], records: NO_RECORDS, chain: NO_CHAIN, accountId: null },
+      { id: 4, folder: "/r/docs", name: "docs", customName: null, icon: "D", defaultBase: "origin/main", hidden: true, groups: [{ id: 3, name: "Later" }], records: NO_RECORDS, chain: NO_CHAIN, accountId: null, personMerges: null },
     ]);
     expect(ready.workItems.map((w) => [w.id, w.repoId, w.repo, w.repoName, w.pinned, w.muted, w.groupId, w.archivedAt])).toEqual([
       [1, 1, "/r/project", "The project", false, false, null, null],
