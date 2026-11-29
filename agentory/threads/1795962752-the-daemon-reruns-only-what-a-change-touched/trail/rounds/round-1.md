@@ -43,6 +43,11 @@ The fix adds four operations to `## Rule changes`, after the operation that chan
   to: | 검수 기록 | 어느 커밋을 어느 기준에 대해 판정했는지, 전체 검사가 통과한 커밋과 그 실행이 판정한 커밋에서 성립하는지, 리뷰 회차 수, 판정. 그리고 누가(어느 모델, 어느 규칙 버전) 판정했는지 | 제품. 사용자의 저장소에 파일로 남음 |
 ```
 
+```iadd
+verdict: fixed b2e80f9e
+answer: The framer's fold at b2e80f9e adds the four operations of the fix to `frame/design.md` `## Rule changes`, after the operation that changes *Records are committed to the repository*. The fix pass changed nothing of this finding. After the last fix commit, b0469567, the four searches of `evidence:` print `docs/architecture.md:292`, `docs/architecture.ko.md:292`, `docs/product.md:92` and `docs/product.ko.md:92`. Those lines stand until the settle, which rewrites them from the `from:` lines at `frame/design.md:180`, `:185`, `:190` and `:195`. The searches also print those `from:` lines and this record's own lines.
+```
+
 ### 2. The inspector's definition, two refusals of the check and a docstring still say the gate passed on the branch's head
 
 ```iadd
@@ -99,6 +104,11 @@ This is also a finding on the method. `phase-1.md:17` says "The read of the rang
   */
 ```
 
+```iadd
+verdict: fixed 12d8894c
+answer: 12d8894c rewrites the four sentences in place, in the words of the paste-ready fix. The `description` of `apps/desktop/role-bundle/agents/inspector.md` now reads "while the broad gate's newest run holds at the branch's head", rewrapped. `NO_VERDICT_BLOCK` and the missing-`inspection.md` sentence of `chain_check.py` now read "once the broad gate's newest run holds at the branch's head". `CLOSING_RECORDS`' docstring in `chain.ts` reads "the files that may follow the commit an inspection names, and that are never input of the broad gate, whatever `Check inputs` names". The pins at `pr-check.test.ts:1254` and `:1265` (`:1216` and `:1227` at the target) now carry the new text. The case "says of a missing gate record, of one with no run, of a missing `inspection.md` and of one with no verdict..." was seen red against the old sentences, before the check changed: the received line held "once the broad gate has passed on the branch's head". It is green after the commit. After b0469567, `git grep -n -F "broad gate has passed on the"` and `git grep -n -F "may change with the gate still holding"` print this record's own lines alone. No case pins the inspector's `description` (`git grep -n -e "audits every party" -e "independent guarantor" -- apps/desktop/test apps/desktop/src` prints none). `role-bundle.test.ts`, a built-app file that reads the bundle, did not run, by the spawn's rule. `trail/phases/phase-1.md:17` stays as phase 1's record: a fix pass writes no phase record (`skills/implement/fix-pass.md` *The close blocks, last*), and this block, beside the finding, records the miss.
+```
+
 ### 3. The check's gate arm passes a run behind HEAD where git refuses the default input's pathspec, since it never asks git of it
 
 ```iadd
@@ -136,6 +146,12 @@ def since_run(root, sha, item, pathspecs, config):
         if path not in closing and (pathspecs is not None or not under(path, item)):
             return ("moved", sha, path)
     # ... the config.json comparison as it stands ...
+```
+
+```iadd
+verdict: fixed 12d8894c
+answer: 12d8894c applies the paste-ready fix as the fold at b2e80f9e states it (`frame/design.md` *Data & interfaces*, `frame/questions.md` Q1 option (b)). `gate_input_read` now asks git about every list it reads, the default among them. Where git refuses the default, it returns None as the pathspecs. `follows` already reads None by the work item's path. `since_run` now reads None as a diff with no pathspec, and leaves out every path under the work item's directory as well as the closing records. So a run behind HEAD fails the gate arm as it did before `Check inputs`, and a record's commit leaves the arm holding. The new case in `apps/desktop/test/pr-check.test.ts` is "reads the change with no pathspec and leaves the work item's directory out by its path where git refuses a list of exclusions alone ... (Q1 (b))". Its stand-in `git` refuses with exit 128 every call whose pathspecs after `--` are all exclusions, and runs the real git otherwise. The case has three rows: no declaration with a source file's commit, no declaration with `decisions.md`'s commit, and a declared `[":(exclude)docs/"]` with a source file's commit. It was seen red against the check at the target, before 12d8894c: the first row received no line where the arm's refusal was owed, which is the silent pass this finding names, and the third row received its notice and no refusal. After the commit, `agentic mutate` turned the case red with each guard removed in turn: replacing `specs = None` with `pass` turned the first and third rows red, and replacing `(pathspecs is not None or not under(path, item))` with `True` turned the second row red on `decisions.md`. `pr-check.test.ts` ran whole after b0469567, and 35 cases passed. The daemon's half was not changed: there `standingOf` already throws git's words, as the finding reads. The line of `frame/questions.md:14` is the fold's, at b2e80f9e, and `changelog.md:9` now says what the check does where git refuses the default (b0469567). The new case stands at `apps/desktop/test/pr-check.test.ts:1017`, a path the finding's `location:` does not name.
+location: `apps/desktop/test/pr-check.test.ts:1017`
 ```
 
 ### 4. The check's refusal says `Check inputs` "names none" where it names a declaration that does not read
@@ -178,6 +194,11 @@ def gate_input_read(root, home, item, notices=None):
   const UNREAD_INPUT = "outside the work item's records, the broad gate's input where `Check inputs` of `agentory/config.json` does not read";
 ```
 
+```iadd
+verdict: fixed 12d8894c
+answer: 12d8894c applies the fix in its own form. `gate_input_read` returns `(pathspecs, declared, unread)`, and `broad_gate` picks the clause from those values: "names" where the declaration was read, "names none" where no declaration stands, and "does not read" where one stands that does not read or that git refuses. The row "a declaration git refuses, and a commit of a source file (S6)" of the agreement case now expects `UNREAD_INPUT` in place of `UNDECLARED`. A new row, "a declaration that does not read, and a commit of a source file (S6)", pins the other unread branch. The third row of finding 3's case pins the clause where git refuses a declared list of exclusions alone. Against the check at the target, before 12d8894c, both rows of the agreement case were seen red, each receiving "names none". After the commit, `agentic mutate` replaced `("names none" if unread is None else "does not read")` with `"names none"` and turned the same two rows red. `pr-check.test.ts` ran whole after b0469567, and 35 cases passed.
+```
+
 ### 5. The rule change that adds the key's paragraph repeats `CLAUDE.md`, and `CLAUDE.md` restates the paragraph's mechanism
 
 ```iadd
@@ -201,6 +222,11 @@ design.md:115, the Korean twin, ends at: "... 데몬과 검사가 경로를 서�
   (the sentence "주인은 2026-11-29에 ... 데몬에 옮겼습니다." goes)
 CLAUDE.md:20: "For the broad gate, code is each path the `Broad gate` entry of `Check inputs` in `agentory/config.json` selects, and that file itself."
   (", and the daemon and the pull request check each ask git which paths changed" goes, and changelog.md:20's Change cell drops the same clause)
+```
+
+```iadd
+verdict: fixed b0469567
+answer: The design side, `frame/design.md:100` and `:115`, is the framer's fold at b2e80f9e: each `add` now ends at "... cannot match a path differently", and its Korean twin at "... 맞춰 볼 수 없습니다". b0469567 removes ", and the daemon and the pull request check each ask git which paths changed" from `CLAUDE.md:20`, and the same clause from the Change cell of `changelog.md:20`. The bullet now ends its new sentence at "and that file itself". The process row still links a1dbbf7c, the commit that made the change. The chain check's notice was not run again: it is the plugin's script, which this fix pass does not run, and the next round reads the `to:` lines.
 ```
 
 ### 6. Two policy documents state after the settle that a merge of the base owes the gate where it changed the gate's input
@@ -227,6 +253,11 @@ design.md:191 to: Wherever the work happens, a commit that lands after the inspe
 design.md:196 to: 베이스의 내용만 들여오는 베이스 머지는 예외로, 검수를 그대로 두고 [Owlery가 IADD를 돌리는 방식](iadd.ko.md#owlery가-iadd를-돌리는-방식)이 말하는 대로 전체 검사를 빚집니다.
 ```
 
+```iadd
+verdict: fixed b2e80f9e
+answer: The framer's fold at b2e80f9e takes the fix as written. The `to:` lines at `frame/design.md:201`, `:206`, `:211` and `:216` cite the row of a merge in *How Owlery runs IADD* and its Korean twin, and the `docs/iadd.md` row and its twin keep the rule's words. The fix pass changed nothing of this finding. After b0469567, `grep -n -F "changed a path of the gate's input"` over `frame/design.md` prints line 161 alone, the `to:` of that `docs/iadd.md` row, which is the rule's one home.
+```
+
 ### 7. The changelog and the closing memo say the check refuses a key written twice, where it prints a notice that refuses nothing
 
 ```iadd
@@ -240,6 +271,11 @@ Why it matters: `config.gate_input` answers a doubled `Check inputs` or `Broad g
 ```markdown
 changelog.md:9, the last sentence: A key written twice reads differently in the two: the check reads it as not read, prints its notice and takes the wider input, and the daemon keeps the last value.
 gaps.md:14, the second sentence: The check reads it as not read and takes the wider default input, with the sentence `pr-check/lib/config.py#doubled_row` gives every key written twice.
+```
+
+```iadd
+verdict: fixed b0469567
+answer: b0469567 writes both sentences as the paste-ready fix gives them. The fix was read against `pr-check/lib/config.py#doubled_row`, a sentence `config_value` refuses with and `gate_input` hands on as `unread`, which `gate_input_read` prints as a notice. The same commit also adds to `changelog.md:9` the sentence on a default git refuses (finding 3), and to `changelog.md:11` that the refusal says whether the key names the input, names none, or names one that does not read (finding 4).
 ```
 
 ## Confirmations
