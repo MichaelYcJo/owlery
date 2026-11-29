@@ -4,9 +4,9 @@
 
 | Item | Who must answer |
 |---|---|
-| Phase 1's built-app layer, `OWLERY_BACKGROUND=1 pnpm --filter @owlery/desktop run test:app`, which runs `test/role-bundle.test.ts` and the S10 pins of the bundle's rewritten sentences among its files: the spawn left it to the broad gate, and no built-app file ran in phase 1 | the orchestrator, by the broad gate |
-| The whole suite, the typecheck of every package and the documents' leg, `node scripts/gate.mjs` | the orchestrator, by the broad gate |
-| The `pty` files that import a module phase 1 changed and are none of the *Verified by* cell's: `chain-pull-request.test.ts`, `chain-judgments.test.ts`, `daemon.test.ts`, `daemon-inbox.test.ts`, `daemon-word.test.ts`, `daemon-work-items.test.ts`, `heavy-run.test.ts` and `gate.test.ts` | the orchestrator, by the broad gate |
+| closed Phase 1's built-app layer, `OWLERY_BACKGROUND=1 pnpm --filter @owlery/desktop run test:app`, which runs `test/role-bundle.test.ts` and the S10 pins of the bundle's rewritten sentences among its files: the spawn left it to the broad gate, and no built-app file ran in phase 1 | answered by the orchestrator's broad gate, `trail/gate.md` `run: 6ca9222d against 42c82dcf`, whose suite `pnpm -r run check` runs every layer, the app and `pty` layers among them |
+| closed The whole suite, the typecheck of every package and the documents' leg, `node scripts/gate.mjs` | answered by the orchestrator's broad gate, `trail/gate.md` `run: 6ca9222d against 42c82dcf`, whose suite `pnpm -r run check` runs every layer, the app and `pty` layers among them |
+| closed The `pty` files that import a module phase 1 changed and are none of the *Verified by* cell's: `chain-pull-request.test.ts`, `chain-judgments.test.ts`, `daemon.test.ts`, `daemon-inbox.test.ts`, `daemon-word.test.ts`, `daemon-work-items.test.ts`, `heavy-run.test.ts` and `gate.test.ts` | answered by the orchestrator's broad gate, `trail/gate.md` `run: 6ca9222d against 42c82dcf`, whose suite `pnpm -r run check` runs every layer, the app and `pty` layers among them |
 | Whether the git of GitHub's `ubuntu-latest` runner takes a list of pathspecs that holds exclusions alone, which the check's default input, `:(top,exclude,literal)<directory>`, is, and Owlery's own declaration in `agentory/config.json` is too (`frame/questions.md` Q1) | a measurement: the run log of the first pull request's `inspection` check after this work merges |
 
 ## Not done
