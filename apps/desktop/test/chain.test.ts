@@ -8,6 +8,7 @@
 // and `chain-pull-request.test.ts`. Every session runs on the fake adapter,
 // on a temporary repository, the gate's command is a stand-in the case
 // names, and no case starts an agent.
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -2294,7 +2295,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       git(stood.made.repo, "checkout", "--quiet", "-b", "other", "main");
       write(stood.made.repo, "other.txt", "Other\n");
       git(stood.made.repo, "add", "other.txt");
-      git(stood.made.repo, "commit", "--quiet", "-m", "feat: other", "-m", "IADD-Routing: 1795388800-other");
+      // Committed a minute after the work item's own commit, so that commit is the oldest the reading lists, as it is where a branch is merged after it was made.
+      execFileSync("git", ["commit", "--quiet", "-m", "feat: other", "-m", "IADD-Routing: 1795388800-other"], { cwd: stood.made.repo, env: { ...process.env, GIT_COMMITTER_DATE: new Date(Date.now() + 60_000).toISOString() } });
       const taken = head(stood.made.repo);
       git(stood.made.repo, "checkout", "--quiet", "main");
       git(a.worktree, "merge", "--quiet", "--no-ff", "-m", "merge other", "other");

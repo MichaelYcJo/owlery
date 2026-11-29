@@ -2061,7 +2061,8 @@ describe("the work a branch took from another work item's branch", { timeout: 60
     git(made.repo, "checkout", "--quiet", "-b", "other", "main");
     write(made.repo, "other.txt", "Other\n");
     git(made.repo, "add", "other.txt");
-    git(made.repo, "commit", "--quiet", "-m", "feat: other", "-m", "IADD-Routing: 1795388800-other");
+    // Committed a minute after the work item's own commit, so that commit is the oldest the reading lists, as it is where a branch is merged after it was made.
+    expect(spawnSync("git", ["commit", "--quiet", "-m", "feat: other", "-m", "IADD-Routing: 1795388800-other"], { cwd: made.repo, env: { ...process.env, GIT_COMMITTER_DATE: new Date(Date.now() + 60_000).toISOString() } }).status).toBe(0);
     const taken = git(made.repo, "rev-parse", "HEAD").trim();
     git(made.repo, "checkout", "--quiet", "main");
     await c.until(() => (c.workItem(a.id)?.took === null ? true : undefined));
