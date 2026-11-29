@@ -55,7 +55,7 @@ A developer reads a pull request's checks on GitHub as a list of the jobs that r
 |---|---|---|
 | 1. No route keeps four places | Given a work item that carries `recorded` and no `route`, when the line is drawn, then it holds framer, crafter, proofer and inspector, each as at `cd4d93e5`, and its head holds no route's words. | `apps/desktop/test/view.test.ts`, the group of `approvalPlaces`; `apps/desktop/test/approval-line.test.ts`, its first case |
 | 2. The whole Owl Chain | Given `route` `whole`, or `left`, and records that hold no frame, when the line is drawn, then it holds crafter, proofer and inspector, and its head says "Whole Owl Chain", or "Leave it to the orchestrator". | `view.test.ts` |
-| 3. The inspection alone | Given `route` `inspection`, when the line is drawn, then it holds crafter and inspector, and its head says "Inspection only". | `view.test.ts` |
+| 3. The inspection alone | Given `route` `inspection` and records that hold no round, when the line is drawn, then it holds crafter and inspector, and its head says "Inspection only". | `view.test.ts` |
 | 4. The review alone | Given `route` `review`, when the line is drawn, then it holds crafter and proofer, its head says "Review only", and no place holds the inspection's place. In the built app the last place holds no joining rule and nothing runs past the column in any theme or appearance. | `view.test.ts`; `approval-line.test.ts`, the new case of a committed routing that answers `Inspection` `none` |
 | 5. The direct route | Given `route` `direct`, when the work item is drawn, then `approvalPlaces` gives null and neither the view nor the preview holds an approval section. | `view.test.ts`; `approval-line.test.ts`, the new case of a work item created on the direct route |
 | 6. A place out of the route that something fills | Given `route` `whole` and records that hold a frame, then the framer's place stands first, "Framed". Given `route` `review` and an inspection cleared at the head, then the inspector's place stands, "Cleared". Given a route and an open question asked by a role out of it, then that role's place stands, "Needs you". | `view.test.ts` |
@@ -86,8 +86,20 @@ The rule reads `NOT_STARTED` by identity, the one object `byRecords` gives where
 
 ## Rule changes
 
-- nothing
-  why: the rules this work changes are the window's forms, and `docs/design.md` principle 8 has the pull request that draws a form write its row in both editions and leave none to the settle. *Scope* items 4 and 6 write them into `docs/design.md` and `docs/design.ko.md` in this pull request.
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: Each role has a place, with a mark, the role's name and a short note
+  to: Each role the work item's route takes has a place, and a role the route leaves out stands only where something says of it, with a mark, the role's name and a short note
+    check: apps/desktop/test/view.test.ts apps/desktop/test/approval-line.test.ts
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: 역할마다 자리가 있고
+  to: 작업의 경로가 거치는 역할마다 자리가 있고, 경로가 빼는 역할은 무언가 그 역할을 말할 때만 자리가 서며
+    check: apps/desktop/test/view.test.ts apps/desktop/test/approval-line.test.ts
+
+The window's forms this work changes are written into `docs/design.md` and `docs/design.ko.md` in this pull request (*Scope* items 4 and 6), since `docs/design.md` principle 8 leaves none to the settle.
 
 ## Removes
 

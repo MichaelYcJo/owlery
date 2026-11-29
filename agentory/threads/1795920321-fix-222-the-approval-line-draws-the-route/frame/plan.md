@@ -58,4 +58,4 @@ None. No migration, no environment variable and no dependency. A daemon of an ea
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-11-29 | The frame is folded after phase 1: scenario 3 gains "records that hold no round", and `docs/product.md` item 1's "Each role has a place" becomes a rule change in both editions. Phase 2, the screenshots, waits for #50 to merge, which changes the screenshot scene. | The crafter's hand-back named both; `product.md` is a policy document the settle writes, and `design.md` is the window's, written here. | `docs/design.md` principle 8; `skills/settle/rule-changes.md` |
