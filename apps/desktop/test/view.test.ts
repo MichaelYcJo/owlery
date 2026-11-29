@@ -1233,26 +1233,27 @@ describe("the decisions made without asking", () => {
   const { decisions: _decisions, ...BEFORE } = LOGIN;
   const EARLIER = BEFORE as WorkItem;
 
-  it("marks a line with how many decisions made without asking the person has not seen, the look not holding them, and with how many reversals wait for a stage, an applied and a carried decision in neither count, and with nothing where both are zero", () => {
+  it("marks a line with how many decisions made without asking the person has not seen, the look not holding them, and with how many reversals wait for a stage, as a count with one word after it and its whole words to a pointer, an applied and a carried decision in neither count, and with nothing where both are zero", () => {
     const APPLIED = { ...REVERSAL, state: "applied", landed: "abc1234" } as const;
     const four = { ...LOGIN, decisions: [decision(1), decision(2, REVERSAL), decision(3), decision(4, APPLIED)] };
+    const NONE = { text: "", title: "" };
     // No look is recorded, so the person has seen none.
-    expect(decisionMark(four, null)).toBe("2 decisions without asking, 1 reversed");
-    expect(decisionMark({ ...LOGIN, decisions: [decision(1)] }, null)).toBe("1 decision without asking");
-    expect(decisionMark({ ...LOGIN, decisions: [decision(2, REVERSAL)] }, null)).toBe("1 reversed");
-    expect(decisionMark({ ...LOGIN, decisions: [decision(2, REVERSAL), decision(5, REVERSAL)] }, null)).toBe("2 reversed");
-    expect(decisionMark({ ...LOGIN, decisions: [decision(4, APPLIED), decision(3, { ...REVERSAL, state: "carried", landed: "#53" })] }, null)).toBe("");
-    expect(decisionMark(LOGIN, null)).toBe("");
+    expect(decisionMark(four, null)).toEqual({ text: "2 decided, 1 reversed", title: "2 decisions without asking, 1 reversed" });
+    expect(decisionMark({ ...LOGIN, decisions: [decision(1)] }, null)).toEqual({ text: "1 decided", title: "1 decision without asking" });
+    expect(decisionMark({ ...LOGIN, decisions: [decision(2, REVERSAL)] }, null)).toEqual({ text: "1 reversed", title: "1 reversed" });
+    expect(decisionMark({ ...LOGIN, decisions: [decision(2, REVERSAL), decision(5, REVERSAL)] }, null)).toEqual({ text: "2 reversed", title: "2 reversed" });
+    expect(decisionMark({ ...LOGIN, decisions: [decision(4, APPLIED), decision(3, { ...REVERSAL, state: "carried", landed: "#53" })] }, null)).toEqual(NONE);
+    expect(decisionMark(LOGIN, null)).toEqual(NONE);
     // A decision the look holds for the work item is one the person has seen, and a reversal waits whether or not the look holds it.
     const seen = (decisions: Decision[], other: WorkItem[] = []): Look => ({ at: 1000, sessions: [], workItems: [...other, { ...LOGIN, decisions }] });
-    expect(decisionMark(four, seen([decision(1)]))).toBe("1 decision without asking, 1 reversed");
-    expect(decisionMark(four, seen([decision(1), decision(2), decision(3)]))).toBe("1 reversed");
-    expect(decisionMark({ ...LOGIN, decisions: [decision(1), decision(3)] }, seen([decision(1), decision(3)]))).toBe("");
+    expect(decisionMark(four, seen([decision(1)]))).toEqual({ text: "1 decided, 1 reversed", title: "1 decision without asking, 1 reversed" });
+    expect(decisionMark(four, seen([decision(1), decision(2), decision(3)]))).toEqual({ text: "1 reversed", title: "1 reversed" });
+    expect(decisionMark({ ...LOGIN, decisions: [decision(1), decision(3)] }, seen([decision(1), decision(3)]))).toEqual(NONE);
     // The look holds a decision under its work item's id: another work item's decision of the same id is not this one's, and a look that does not hold the work item holds none of its decisions.
-    expect(decisionMark(four, seen([], [{ ...SEARCH, decisions: [decision(1), decision(3)] }]))).toBe("2 decisions without asking, 1 reversed");
-    expect(decisionMark(four, { at: 1000, sessions: [], workItems: [{ ...SEARCH, decisions: [decision(1), decision(3)] }] })).toBe("2 decisions without asking, 1 reversed");
+    expect(decisionMark(four, seen([], [{ ...SEARCH, decisions: [decision(1), decision(3)] }]))).toEqual({ text: "2 decided, 1 reversed", title: "2 decisions without asking, 1 reversed" });
+    expect(decisionMark(four, { at: 1000, sessions: [], workItems: [{ ...SEARCH, decisions: [decision(1), decision(3)] }] })).toEqual({ text: "2 decided, 1 reversed", title: "2 decisions without asking, 1 reversed" });
     // An archived work item's line carries the mark its line carried before the archive.
-    expect(decisionMark({ ...four, archivedAt: 50 }, seen([decision(1)]))).toBe(decisionMark(four, seen([decision(1)])));
+    expect(decisionMark({ ...four, archivedAt: 50 }, seen([decision(1)]))).toEqual(decisionMark(four, seen([decision(1)])));
   });
 
   it("leaves a line's state and its group as its panes give them, whatever was decided for the work item", () => {
@@ -1297,10 +1298,10 @@ describe("the decisions made without asking", () => {
   it("reads a work item of a daemon of an earlier build, which sends no decisions and no unread line, as one with none, in the lists and in the look, and throws at none", () => {
     const { decisions: _d, questions: _q, unread: _u, ...bare } = LOGIN;
     const BARE = bare as WorkItem;
-    expect(decisionMark(EARLIER, null)).toBe("");
-    expect(decisionMark(BARE, { at: 1000, sessions: [], workItems: [BARE] })).toBe("");
+    expect(decisionMark(EARLIER, null)).toEqual({ text: "", title: "" });
+    expect(decisionMark(BARE, { at: 1000, sessions: [], workItems: [BARE] })).toEqual({ text: "", title: "" });
     // A look written before the decisions holds none, so each decision is one the person has not seen.
-    expect(decisionMark({ ...LOGIN, decisions: [decision(1)] }, { at: 1000, sessions: [], workItems: [BARE] })).toBe("1 decision without asking");
+    expect(decisionMark({ ...LOGIN, decisions: [decision(1)] }, { at: 1000, sessions: [], workItems: [BARE] })).toEqual({ text: "1 decided", title: "1 decision without asking" });
     expect(unreadLines(BARE)).toEqual([]);
     expect(matchWorkItems(workItemEntries([BARE], [], KINDS), "", "decided")).toEqual([]);
     expect(decisionLines(EARLIER, NOW)).toEqual([]);
@@ -1328,6 +1329,14 @@ describe("a word of the person's that no commit holds", () => {
   it("marks the line with the words after the count of the decisions where the commit failed, and with nothing while the word waits for a session", () => {
     expect(wordOwedMark({ ...LOGIN, wordOwed: { waits: "retry", why: "the hook says no" } })).toBe("word not committed");
     expect(wordOwedMark({ ...LOGIN, wordOwed: { waits: "session", why: "a session of the work item is working" } })).toBe("");
+    // The line's mark joins those words after its count, to the eye and to a pointer alike, and says them alone where nothing is counted.
+    const retry = { waits: "retry", why: "the hook says no" } as const;
+    const decided: Decision = { id: 1, kind: "default", says: "Start from main.", grounds: "frame/questions.md Q1.", by: null, state: "decided", reversal: null, landed: null, since: null };
+    const reversed: Decision = { ...decided, id: 2, state: "reversed", reversal: "main에서 시작해 주세요" };
+    expect(decisionMark({ ...LOGIN, decisions: [decided, { ...decided, id: 3 }, reversed], wordOwed: retry }, null)).toEqual({ text: "2 decided, 1 reversed, word not committed", title: "2 decisions without asking, 1 reversed, word not committed" });
+    expect(decisionMark({ ...LOGIN, decisions: [reversed], wordOwed: retry }, null)).toEqual({ text: "1 reversed, word not committed", title: "1 reversed, word not committed" });
+    expect(decisionMark({ ...LOGIN, wordOwed: retry }, null)).toEqual({ text: "word not committed", title: "word not committed" });
+    expect(decisionMark({ ...LOGIN, decisions: [decided], wordOwed: { waits: "session", why: "a session of the work item is working" } }, null)).toEqual({ text: "1 decided", title: "1 decision without asking" });
   });
 
   it("says nothing and marks nothing where nothing is owed, and reads a work item of a daemon of an earlier build, which sends no such field, as one that owes nothing", () => {
@@ -5838,8 +5847,10 @@ describe("a work item's pull request", () => {
     const decisions = [decision(1), decision(2, { state: "reversed", reversal: "main에서 시작해 주세요", since: 3000 })];
     const merged = { ...MERGED, decisions };
     const open = { ...PASSED, decisions };
-    expect(decisionMark(merged, null)).toBe("");
-    expect(decisionMark(open, null)).toBe("1 decision without asking, 1 reversed");
+    expect(decisionMark(merged, null)).toEqual({ text: "", title: "" });
+    expect(decisionMark(open, null)).toEqual({ text: "1 decided, 1 reversed", title: "1 decision without asking, 1 reversed" });
+    // A word of the person's whose commit failed is marked on a merged work item's line as on any other.
+    expect(decisionMark({ ...merged, wordOwed: { waits: "retry", why: "the hook says no" } }, null)).toEqual({ text: "word not committed", title: "word not committed" });
     const look: Look = { at: 1000, sessions: [], workItems: [MERGED] };
     expect(changesSince(look, [merged], [], KINDS)).toEqual([]);
     expect(changesSince({ ...look, workItems: [PASSED] }, [open], [], KINDS).map((change) => change.decided)).toEqual([2]);
@@ -5848,6 +5859,6 @@ describe("a work item's pull request", () => {
     expect(filtered(open)).toEqual([1]);
     expect(decisionLines(merged, 4000).map((line) => line.id)).toEqual([2, 1]);
     // A closed pull request takes nothing off.
-    expect(decisionMark({ ...CLOSED, decisions }, null)).toBe("1 decision without asking, 1 reversed");
+    expect(decisionMark({ ...CLOSED, decisions }, null)).toEqual({ text: "1 decided, 1 reversed", title: "1 decision without asking, 1 reversed" });
   });
 });

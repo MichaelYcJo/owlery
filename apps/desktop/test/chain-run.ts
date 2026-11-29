@@ -849,9 +849,9 @@ export function roles(given: Roles = {}, options: FakeAdapterOptions = {}): Role
 }
 
 /** An adapter that notes each start, each stop and each exit of the runs of another, in the order they happen, each with its role. */
-export function noted(inner: RoleAdapter): { adapter: RoleAdapter; events: string[]; started: { prompt: string; cwd: string; role?: RoleStage }[] } {
+export function noted(inner: RoleAdapter): { adapter: RoleAdapter; events: string[]; started: { prompt: string; cwd: string; role?: RoleStage; scratch?: string }[] } {
   const events: string[] = [];
-  const started: { prompt: string; cwd: string; role?: RoleStage }[] = [];
+  const started: { prompt: string; cwd: string; role?: RoleStage; scratch?: string }[] = [];
   const adapter: RoleAdapter = {
     name: inner.name,
     features: inner.features,

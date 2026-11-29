@@ -1271,7 +1271,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     // Round 2 is given the commits after round 1's target: the record's two commits and the fix.
     expect(started[2]?.prompt).toContain("+A greeting.\n");
     expect(started[2]?.prompt).toContain("- Earlier round records: `agentory/threads/1795388700-listed/trail/rounds/round-1.md`\n");
-    expect(started[1]?.prompt).toBe(sessions[1]?.prompt);
+    // The fix pass's agent was given the listed prompt and the paragraph that names its scratch folder (#310).
+    expect(started[1]?.prompt.startsWith(`${(sessions[1]?.prompt ?? "none").replace(/\n+$/u, "")}\n\nYour scratch folder is \`${started[1]?.scratch ?? "none"}\`, made new for this session. Your commands write there as well as in the worktree`)).toBe(true);
     // The proofer's write was refused by its grant in each round, and nothing was written.
     expect(chain.stages.map(({ kind, refusals }) => [kind, refusals])).toEqual([["round", 1], ["fix-pass", 0], ["round", 1], ["gate", 0], ["inspection", 0], ["pull-request", 0]]);
     expect(existsSync(join(a.worktree, "notes.md"))).toBe(false);

@@ -5,7 +5,6 @@
 // the cases of the measurement's own functions, and starts no app.
 import { execFileSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildApp } from "./built-app";
 import { versions } from "./korean-pane";
 import {
   footprints,
@@ -288,10 +287,6 @@ describe.runIf(MEASURE)("the memory measurement", () => {
   const plan: ReturnType<typeof planOf> = MEASURE ? planOf(process.env) : { scenarios: [], runs: 0 };
   const start = startOf(process.env);
   const runs: Run[] = [];
-
-  beforeAll(() => {
-    buildApp();
-  }, 120_000);
 
   // The tree as the build read it, so the line over the tables names what was measured though the tree changes during the run.
   let tree = { commit: "", changed: false };

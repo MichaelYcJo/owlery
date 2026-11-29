@@ -12,9 +12,9 @@ import type { PermissionAction } from "./adapters/adapter";
  * What a role may do at a stage: where it may write a file, whether a
  * command of its session that asks permission is allowed, and where the
  * session's commands may write, which the operating system's sandbox holds
- * them to: the worktree, a scratch folder of the session's own, or nowhere.
- * The daemon resolves the folders each of the three names
- * (`Daemon#commandsOf`).
+ * them to: the worktree, which comes with a scratch folder of the session's
+ * own, that scratch folder alone, or nowhere. The daemon resolves the
+ * folders each of the three names (`Daemon#commandsOf`).
  */
 export interface RoleGrant {
   writes: "worktree" | "nowhere";
@@ -36,7 +36,9 @@ export function pairKey(role: RoleStage): PairKey {
  * proofer at a round, an inspector at the inspection and the orchestrator at
  * a judgment judge a tree or its records, and change nothing of it: the
  * proofer's and the inspector's commands run and write in a scratch folder of
- * the session's own, and the orchestrator runs no command that asks.
+ * the session's own, and the orchestrator runs no command that asks. The
+ * crafter's commands write in a scratch folder of its session's own as well
+ * as in the worktree.
  */
 const GRANTS: Record<PairKey, RoleGrant> = {
   "proofer at round": { writes: "nowhere", runs: true, commands: "scratch" },

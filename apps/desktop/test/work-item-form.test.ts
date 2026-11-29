@@ -18,7 +18,7 @@ import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSyn
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { FIRST_WORDS, SECOND_WORDS } from "../src/shared/names";
-import { atRestAfterFailure, BuiltApp, buildApp } from "./built-app";
+import { atRestAfterFailure, BuiltApp } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { commitFile, git, temporaryClone, unansweringOrigin } from "./repositories";
 
@@ -75,7 +75,6 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
   };
 
   beforeAll(async () => {
-    buildApp();
     clone = temporaryClone();
     git(clone.repo, "checkout", "--quiet", "-b", "feature");
     featureCommit = commitFile(clone.repo, "feature.txt");

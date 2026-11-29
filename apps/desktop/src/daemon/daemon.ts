@@ -82,7 +82,7 @@ import {
 import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, withAnswer, withBranch, withDecision, withQuestion, withReversal, workItemDirectories, workItemDirectory, writeRecord } from "./decision-record";
 import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, gateEnvironment, loginPath, outputCut, startGate } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
-import { setupPaneCommand, withoutPaneVariables } from "./hooks";
+import { setupPaneCommand, shellQuote, withoutPaneVariables } from "./hooks";
 import { type HoldAwake, KeepAwakeStore, type WakeDisplay, wantsAwake } from "./keep-awake";
 import { LastLook } from "./last-look";
 import { addHeavyRun, heavyRan, readHeavyRuns, watchMemory } from "./heavy-runs";
@@ -221,13 +221,21 @@ const SCRATCH_FOLDER = "scratch";
 /**
  * The prompt the adapter is given for a session whose commands write in the
  * scratch folder `folder`: the session's own, then one paragraph that names
- * the folder, what goes there, that the system refuses a write to the
- * worktree, and that the folder goes with the session. The chain's prompts
- * name no such place, because the folder is made only when the session
- * starts, after the prompt was built.
+ * the folder and says, by the place the role's grant gives its commands,
+ * what goes there: for `scratch`, that the system refuses a write to the
+ * worktree, and for `worktree`, that the commands also write the worktree
+ * and its repository's git folder. The paragraph then says that a command
+ * binds a Unix socket in that folder alone, and that a test that binds one
+ * runs with `TMPDIR` set to it, quoted for a POSIX shell
+ * (`hooks.ts#shellQuote`), because Claude Code sets each command's
+ * `TMPDIR` to its own temporary folder whatever the launch's environment
+ * holds; and last that the folder goes with the session. The chain's
+ * prompts name no such place, because the folder is made only when the
+ * session starts, after the prompt was built.
  */
-function withScratch(prompt: string, folder: string): string {
-  return `${prompt.replace(/\n+$/u, "")}\n\nYour scratch folder is \`${folder}\`, made new for this session. Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`;
+function withScratch(prompt: string, folder: string, place: "worktree" | "scratch"): string {
+  const what = place === "worktree" ? "Your commands write there as well as in the worktree and its repository's git folder: put a probe and what it prints in it." : "Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree.";
+  return `${prompt.replace(/\n+$/u, "")}\n\nYour scratch folder is \`${folder}\`, made new for this session. ${what} A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR=${shellQuote(folder)} <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`;
 }
 
 /** How long the daemon's close waits for the commits under way in the worktrees before it ends each one that still runs, where the options name no time. */
@@ -2505,11 +2513,12 @@ export class Daemon {
    * the role's grant, as real paths, and the scratch folder made for it, or
    * null where the grant names none. A crafter's commands write in the
    * worktree and the repository's git folder, which a commit in a linked
-   * worktree writes, and are refused that folder's `hooks` and `config`, so
-   * a command plants no hook through either. A proofer's and an
-   * inspector's are given the scratch folder alone, and the orchestrator's no
-   * folder; each of those is refused the worktree and the repository's git
-   * folder, which Claude Code 2.1.332's sandbox let a command write by
+   * worktree writes, and in a scratch folder of the session's own, and are
+   * refused the git folder's `hooks` and `config`, so a command plants no
+   * hook through either. A proofer's and an inspector's are given the
+   * scratch folder alone, and the orchestrator's no folder; each of those
+   * is refused the worktree and the repository's git folder, which Claude
+   * Code 2.1.332's sandbox let a command write by
    * default in a session of a linked worktree, and through which a command
    * would move the branch under judgment. Each refused folder is
    * named, so the bound holds whatever the sandbox lets a command write by
@@ -2533,9 +2542,9 @@ export class Daemon {
       const bound = commands === "worktree" ? "have no place to write" : "cannot be refused the repository's git folder";
       throw new Error(`git named no repository's folder for the worktree, so the ${session.role.role}'s commands ${bound}: ${error instanceof Error ? error.message : String(error)}`);
     }
-    if (commands === "worktree") return { commands: { write: [worktree, gitFolder], refuse: [join(gitFolder, "hooks"), join(gitFolder, "config")], unread }, scratch: null };
     if (commands === "nowhere") return { commands: { write: [], refuse: [worktree, gitFolder], unread }, scratch: null };
     session.scratch = this.makeScratch(session.info.id);
+    if (commands === "worktree") return { commands: { write: [worktree, gitFolder, session.scratch], refuse: [join(gitFolder, "hooks"), join(gitFolder, "config")], unread }, scratch: session.scratch };
     return { commands: { write: [session.scratch], refuse: [worktree, gitFolder], unread }, scratch: session.scratch };
   }
 
@@ -2624,7 +2633,7 @@ export class Daemon {
       this.headlessChanged(session);
     };
     const given = this.commandsOf(session, cwd).then(({ commands, scratch }) =>
-      this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }) }, onEvent),
+      this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }) }, onEvent),
     );
     session.started = given.then(
       (adapted) => {
