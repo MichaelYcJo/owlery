@@ -4,7 +4,7 @@
 // on GitHub. Each case runs the check as that workflow does, with `python3`
 // in a temporary repository and a pull request's payload in
 // `GITHUB_EVENT_PATH`.
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -15,10 +15,12 @@ import { planRecords, setUpRecords } from "../src/daemon/records-place";
 import { recordFrame } from "../src/daemon/stage-records";
 import { migrateRecords, planMigration } from "../src/daemon/records-migration";
 import { workItemInspection } from "../src/daemon/inspection-state";
+import { gateHolds, standingOf, stepOwed } from "../src/daemon/chain";
 import { gateText } from "../src/daemon/inspection-records";
 import { type Cleanups, commitInspection, inspectionWith, proofs, roles, roundRecord, standing } from "./chain-run";
 import { commandOn, inspectThrough } from "./chain-command-run";
 import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
 const PR_CHECK = join(__dirname, "..", "..", "..", "pr-check");
@@ -780,7 +782,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const design = ["# Design: x (#1)", "", "## Scope", "", "1. **x holds one line.**", "", "## Rule changes", "", "- change", "  file: docs/x.md", "  section: X", "  from: x holds no line.", "  to: **x holds one line.** Its reader reads one.", "", "## Removes", "", "| Removes | Coordinate | Where it lands, or why it can go |", "|---|---|---|", "| nothing | | |", "", "Framed 2026-11-29 by framer, before the build.", ""].join("\n");
     for (const [file, text] of [["design.md", design], ["plan.md", "# Implementation Plan: x (#1)\n"], ["questions.md", "# Questions for the planner: x (#1)\n"]] as const) write(made.repo, `agentory/threads/1-x/frame/${file}`, text);
     const at = git(made.repo, "rev-parse", "HEAD").trim();
-    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], directory: "agentory/threads/1-x", gateCommit: null, sinceGate: [], droppedSinceGate: [], verdicts: [], clearedCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", framed: false, built: false });
+    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], directory: "agentory/threads/1-x", gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", framed: false, built: false });
     expect(git(made.repo, "log", "-1", "--format=%s%n%b").trim()).toBe("chore: record the frame of the work item\nIADD-Routing: 1-x");
     const framed = check(made, "draft");
     for (const line of framed.output.split("\n").filter((said) => said.includes("frame/") || /rule changes|Rule changes/u.test(said))) expect(line).toBe("");
@@ -867,7 +869,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
   };
 
   /** The check's line for a newest gate run, at the cleared commit `gate`, that a merge left behind HEAD at `path`. */
-  const GATE_BEHIND = (path: string, gate: string): string => `${GATE_AT}:0  the newest gate run is behind HEAD: \`${path}\` changed after the commit it names, \`${gate.slice(0, 7)}\`, outside the work item's records\n`;
+  const GATE_BEHIND = (path: string, gate: string): string => `${GATE_AT}:0  the newest gate run is behind HEAD: \`${path}\` changed after the commit it names, \`${gate.slice(0, 7)}\`, ${UNDECLARED}\n`;
   /** The check's line for a cleared inspection that lapsed where the head's content of `path` moved since the cleared commit. */
   const LAPSED_AT = (path: string, gate: string): string => `agentory/threads/1-x/inspection.md:0  the inspection lapsed: \`${path}\` changed after the cleared commit \`${gate.slice(0, 7)}\`, outside the closing records; a new inspection is owed at HEAD\n`;
   /** The check's line for a cleared inspection that lapsed where the base's content of `path` moved and the head does not hold it. */
@@ -946,6 +948,144 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     }
     expect(answers).toEqual(owed);
   }, 120_000);
+
+  /** What the check's gate arm says of a path outside the work item's records where `Check inputs` names no input, where it names one that does not read or that git refuses, and of a path of a declared input. */
+  const UNDECLARED = "outside the work item's records, the broad gate's input where `Check inputs` of `agentory/config.json` names none";
+  const UNREAD_INPUT = "outside the work item's records, the broad gate's input where `Check inputs` of `agentory/config.json` does not read";
+  const DECLARED = "a path of the broad gate's input, which `Check inputs` of `agentory/config.json` names";
+
+  /**
+   * A branch `feature` as `featureBuild` builds it, with `config.json`
+   * declaring the broad gate's input `inputs` where it is given, in a commit
+   * before the routing's, then the records of a chain that cleared it, as
+   * `clearedHistory` commits them.
+   */
+  const declaredHistory = async (inputs: unknown) => {
+    const { baseCommit: base, ...made } = await featureWork.copy(cleanups);
+    if (inputs !== undefined) {
+      write(made.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Check inputs": { "Broad gate": inputs } }, null, 2)}\n`);
+      commitAll(made.repo, "chore: name the broad gate's input");
+    }
+    const gate = commitInspection(made.repo, { workItem: "1-x", branch: "feature", base });
+    return { ...made, gate };
+  };
+
+  /** Commits a file and gives the commit. */
+  const committed = (repo: string, path: string, text: string, subject: string): string => {
+    write(repo, path, text);
+    commitAll(repo, subject);
+    return git(repo, "rev-parse", "HEAD").trim();
+  };
+
+  it("gives one answer, in the check's gate arm and in the daemon, for each declaration of the broad gate's input and each commit after the gate's run, and names in the check's refusal the path and the key (S3, S4, S5, S6)", async () => {
+    const DECISIONS_AT = "agentory/threads/1-x/decisions.md";
+    // Each: the declaration, the commit after the gate's run, whether the gate holds at the head, and the check's line of the gate's arm, given the commit made and the gate's.
+    const histories: [string, unknown, (repo: string) => string, boolean, ((made: string, gate: string) => string) | null][] = [
+      ["a narrow declaration, and a commit of README.md", ["src/"], (repo) => committed(repo, "README.md", "# Read me\n", "docs: read me"), true, null],
+      ["a narrow declaration, and a commit of a file it names", ["src/"], (repo) => committed(repo, "src/a.ts", "export {};\n", "feat: a"), false, (made) => `commit ${made.slice(0, 8)} after it touches \`src/a.ts\`, ${DECLARED}`],
+      ["a narrow declaration, and a commit of config.json (S4)", ["src/"], (repo) => committed(repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Heavy commands": { test: "true" }, "Check inputs": { "Broad gate": ["src/"] } }, null, 2)}\n`, "chore: name a heavy command"), false, (_, gate) => `\`agentory/config.json\` changed after the commit it names, \`${gate.slice(0, 7)}\`, which holds the broad gate's command and its input, \`Check inputs\``],
+      ["a declaration of the records root, and a commit of a closing record alone (S7)", ["agentory/"], (repo) => committed(repo, "agentory/threads/1-x/trail/refusals.md", REFUSED_CALLS, "chore: record the refusals"), true, null],
+      ["a declaration of the records root, and a commit of decisions.md", ["agentory/"], (repo) => committed(repo, DECISIONS_AT, "# Decisions and questions: 1-x\n", "chore: record a decision"), false, (made) => `commit ${made.slice(0, 8)} after it touches \`${DECISIONS_AT}\`, ${DECLARED}`],
+      ["a narrow declaration, and a merge that keeps the cleared content of a file it does not name over the base's change of it", ["src/"], (repo) => {
+        mergeMain(repo, (at) => write(at, "shared.txt", nine("one", "nine, on the base")), ["-s", "ours"]);
+        return git(repo, "rev-parse", "HEAD").trim();
+      }, true, null],
+      ["no declaration, and a commit of decisions.md (S5)", undefined, (repo) => committed(repo, DECISIONS_AT, "# Decisions and questions: 1-x\n", "chore: record a decision"), true, null],
+      ["no declaration, and a commit of a source file (S5)", undefined, (repo) => committed(repo, "x", "x, changed\n", "fix: x"), false, (made) => `commit ${made.slice(0, 8)} after it touches \`x\`, ${UNDECLARED}`],
+      ["a declaration that does not read, and a commit of decisions.md (S6)", "src/", (repo) => committed(repo, DECISIONS_AT, "# Decisions and questions: 1-x\n", "chore: record a decision"), true, null],
+      ["a declaration that does not read, and a commit of a source file (S6)", "src/", (repo) => committed(repo, "x", "x, changed\n", "fix: x"), false, (made) => `commit ${made.slice(0, 8)} after it touches \`x\`, ${UNREAD_INPUT}`],
+      ["a declaration git refuses, and a commit of a source file (S6)", [":(nomagic)src/"], (repo) => committed(repo, "x", "x, changed\n", "fix: x"), false, (made) => `commit ${made.slice(0, 8)} after it touches \`x\`, ${UNREAD_INPUT}`],
+      ["a declaration git refuses, and a commit of decisions.md (S6)", [":(nomagic)src/"], (repo) => committed(repo, DECISIONS_AT, "# Decisions and questions: 1-x\n", "chore: record a decision"), true, null],
+    ];
+    const answers = [];
+    const owed = [];
+    for (const [name, inputs, make, holds, line] of histories) {
+      const made = await declaredHistory(inputs);
+      const after = make(made.repo);
+      const standing = await standingOf(made.repo, join(made.repo, "agentory/threads/1-x"), after, "main", "head");
+      const checked = check(made, "ready", false, false);
+      const printed = checked.output.split("\n").filter((said) => said.startsWith(`${GATE_AT}:`) || said.startsWith("agentory/config.json:"));
+      answers.push([name, gateHolds(standing), printed]);
+      const unread = typeof inputs === "string" ? ["agentory/config.json:0  the broad gate's input was not read: `Broad gate` of `Check inputs` holds no list of git pathspecs, each a text that is not white space alone, so it is every path outside the work item's directory"] : Array.isArray(inputs) && String(inputs[0]).startsWith(":(nomagic)") ? ["agentory/config.json:0  the broad gate's input was not read: git refuses a pathspec of `Broad gate` of `Check inputs`, so it is every path outside the work item's directory"] : [];
+      owed.push([name, holds, [...unread, ...(line === null ? [] : [`${GATE_AT}:0  the newest gate run is behind HEAD: ${line(after, made.gate)}`])]]);
+      // The daemon names the declaration it did not read, git's words with it where git refused it.
+      expect(standing.gateInputUnread === null, name).toBe(unread.length === 0);
+    }
+    expect(answers).toEqual(owed);
+  }, 120_000);
+
+  it("reads the change with no pathspec and leaves the work item's directory out by its path where git refuses a list of exclusions alone, so a run behind HEAD fails the gate arm as before `Check inputs` and a record's commit leaves it holding (Q1 (b))", async () => {
+    const DECISIONS_AT = "agentory/threads/1-x/decisions.md";
+    const REFUSED_NOTICE = "agentory/config.json:0  the broad gate's input was not read: git refuses a pathspec of `Broad gate` of `Check inputs`, so it is every path outside the work item's directory";
+    // A git that refuses every list of pathspecs holding exclusions alone, the input of a repository that declares nothing among them, as Q1 (b) supposes a runner's git might.
+    const real = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    const refusing = [
+      "seen=0; any=0; positive=0",
+      'for a in "$@"; do',
+      '  if [ "$seen" = 1 ]; then any=1; case "$a" in \':(\'*exclude*) ;; *) positive=1 ;; esac',
+      '  elif [ "$a" = "--" ]; then seen=1; fi',
+      "done",
+      'if [ "$any" = 1 ] && [ "$positive" = 0 ]; then echo "fatal: a list of exclusions alone" >&2; exit 128; fi',
+      `exec '${real}' "$@"`,
+    ].join("\n");
+    // Each: the declaration, the path a commit after the gate's run changes and its text, and the check's line of the gate's arm, given that commit.
+    const histories: [string, unknown, string, string, ((made: string) => string) | null][] = [
+      ["no declaration, and a commit of a source file", undefined, "x", "x, changed\n", (made) => `commit ${made.slice(0, 8)} after it touches \`x\`, ${UNDECLARED}`],
+      ["no declaration, and a commit of decisions.md", undefined, DECISIONS_AT, "# Decisions and questions: 1-x\n", null],
+      ["a declaration of exclusions alone, and a commit of a source file", [":(exclude)docs/"], "x", "x, changed\n", (made) => `commit ${made.slice(0, 8)} after it touches \`x\`, ${UNREAD_INPUT}`],
+    ];
+    const answers = [];
+    const owed = [];
+    for (const [name, inputs, path, text, line] of histories) {
+      const made = await declaredHistory(inputs);
+      const bin = join(made.base, "refusing-git");
+      mkdirSync(bin);
+      standIn(join(bin, "git"), refusing);
+      const after = committed(made.repo, path, text, "fix: a change after the gate's run");
+      const checked = await run(made, { body: null, env: { PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}` } });
+      answers.push([name, checked.output.split("\n").filter((said) => said.startsWith(`${GATE_AT}:`) || said.startsWith("agentory/config.json:"))]);
+      owed.push([name, [...(inputs === undefined ? [] : [REFUSED_NOTICE]), ...(line === null ? [] : [`${GATE_AT}:0  the newest gate run is behind HEAD: ${line(after)}`])]]);
+    }
+    expect(answers).toEqual(owed);
+  }, 120_000);
+
+  it("names as the commit the inspection is owed on the gate's where the head's tree differs from it in the closing records alone, a change taken back among them, and otherwise the newest commit on the head's own line that changed a path that is no closing record, a merge of the base among them (Q2)", async () => {
+    const made = await declaredHistory(undefined);
+    const directory = join(made.repo, "agentory/threads/1-x");
+    const inspected = async (): Promise<string | null> => (await standingOf(made.repo, directory, git(made.repo, "rev-parse", "HEAD").trim(), "main", "head")).inspected;
+    expect(await inspected()).toBe(made.gate);
+    committed(made.repo, "agentory/threads/1-x/scratch.md", "A note the person takes back.\n", "docs: note the work");
+    git(made.repo, "rm", "--quiet", "agentory/threads/1-x/scratch.md");
+    commitAll(made.repo, "docs: take the note back");
+    expect(await inspected()).toBe(made.gate);
+    const decided = committed(made.repo, "agentory/threads/1-x/decisions.md", "# Decisions and questions: 1-x\n", "chore: record a decision");
+    committed(made.repo, "agentory/threads/1-x/trail/refusals.md", REFUSED_CALLS, "chore: record the refusals");
+    expect(await inspected()).toBe(decided);
+    mergeMain(made.repo, (at) => write(at, "other.txt", "Another file\n"));
+    const merged = git(made.repo, "rev-parse", "HEAD").trim();
+    committed(made.repo, "agentory/threads/1-x/trail/refusals.md", `${REFUSED_CALLS}\n`, "chore: record the refusals again");
+    expect(await inspected()).toBe(merged);
+  });
+
+  it("passes its gate arm and its inspection arm where a narrow declaration's gate holds across a commit of a document that a verifying round read and the inspector cleared, and the daemon reads that head as cleared at that round's commit and no gate (S3)", async () => {
+    const made = await declaredHistory(["src/"]);
+    const routed = git(made.repo, "rev-parse", `${made.gate}~1`).trim();
+    const readme = committed(made.repo, "README.md", "# Read me\n", "docs: read me");
+    write(made.repo, "agentory/threads/1-x/trail/rounds/round-2.md", roundRecord("# Review round 2: 1-x", `${readme}, fixes ${routed}..${readme}`));
+    commitAll(made.repo, "chore: record review round 2", "1-x");
+    const read = git(made.repo, "rev-parse", "HEAD").trim();
+    const directory = join(made.repo, "agentory/threads/1-x");
+    // Before the verdict: the gate holds, and the inspection is owed on the round's commit.
+    expect(stepOwed(await standingOf(made.repo, directory, read, "main", "head"))).toEqual({ is: "inspection", round: 2, commit: read, run: 2 });
+    write(made.repo, "agentory/threads/1-x/inspection.md", inspectionWith(git(made.repo, "show", "HEAD:agentory/threads/1-x/inspection.md"), "1-x", 2, `${read} against main`));
+    commitAll(made.repo, "chore: record the inspector's verdict", "1-x");
+    const head = git(made.repo, "rev-parse", "HEAD").trim();
+    expect(stepOwed(await standingOf(made.repo, directory, head, "main", "head"))).toEqual({ is: "cleared", round: 2, at: read });
+    const checked = check(made, "ready", false, false);
+    expect(checked.output).not.toContain(`${GATE_AT}:`);
+    expect(checked.output).not.toContain("inspection.md:");
+    expect(checked.exit, checked.output).toBe(0);
+  });
 
   it("compares the trees of the cleared commit and HEAD where the cleared commit shares no commit with the base, as a line of another history that a merge took in leaves it, and names the first path that differs", async () => {
     const made = await rootedRepository();
@@ -1111,7 +1251,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(none.output).toContain(
       "agentory/threads/1-x/trail/gate.md:0  git carries no gate record: once the review rounds settle, Owlery's daemon runs the repository's broad gate on the branch's head and commits this record where the run passes",
     );
-    expect(none.output).toContain("agentory/threads/1-x/inspection.md:0  git carries no inspection file: the inspector's stage of Owlery's daemon writes it once the broad gate has passed on the branch's head");
+    expect(none.output).toContain("agentory/threads/1-x/inspection.md:0  git carries no inspection file: the inspector's stage of Owlery's daemon writes it once the broad gate's newest run holds at the branch's head");
 
     write(made.repo, "agentory/threads/1-x/trail/gate.md", "# Broad gate: 1-x\n\nThe run passed.\n");
     write(made.repo, "agentory/threads/1-x/inspection.md", "# Inspection: 1-x\n\nVerdict: cleared\n");
@@ -1122,7 +1262,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
       "agentory/threads/1-x/trail/gate.md:0  no run block: a passed run of the broad gate stands in an `iadd` block holding `run: <tree> against <base commit>`, which Owlery's daemon appends below the text already there",
     );
     expect(empty.output).toContain(
-      "agentory/threads/1-x/inspection.md:0  no verdict block: the inspector's verdict stands in an `iadd` block holding `target: <sha> against <base>`, the `original:` line where one is owed and `Verdict:`, which the inspector's stage of Owlery's daemon appends below the text already there once the broad gate has passed on the branch's head",
+      "agentory/threads/1-x/inspection.md:0  no verdict block: the inspector's verdict stands in an `iadd` block holding `target: <sha> against <base>`, the `original:` line where one is owed and `Verdict:`, which the inspector's stage of Owlery's daemon appends below the text already there once the broad gate's newest run holds at the branch's head",
     );
     for (const said of [none.output, empty.output]) for (const word of ["seal gate", "orchestrator", "templates/", "#1198"]) expect(said, word).not.toContain(word);
   });

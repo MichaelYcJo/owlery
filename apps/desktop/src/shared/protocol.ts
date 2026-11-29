@@ -654,7 +654,8 @@ export interface PullRequest {
  * review round, a fix pass, the orchestrator's judgment of whether the
  * rounds are converging, its ruling on the questions a stage asked, and the
  * inspection, an inspector's session that gives its verdict on the
- * commit the broad gate passed on. Two are no session: the broad gate, where
+ * newest commit that only the closing records follow, at whose input the
+ * broad gate's newest run holds. Two are no session: the broad gate, where
  * the daemon runs the repository's broad gate command, and the pull request
  * stage, where the daemon pushes the cleared branch and opens or updates its pull
  * request through the person's `gh`.

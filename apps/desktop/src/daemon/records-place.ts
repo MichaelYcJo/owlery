@@ -247,6 +247,61 @@ export function heavyCommandsIn(folder: string, root: string): Record<string, st
   return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].trim() !== ""));
 }
 
+/** The key of a records root's `config.json` that names each check's input, and its entry that names the broad gate's. The pull request check reads the same two (`pr-check/lib/config.py#CHECK_INPUTS_KEY`). */
+export const CHECK_INPUTS_KEY = "Check inputs";
+export const GATE_INPUT_KEY = "Broad gate";
+
+/** The broad gate's input as a reader takes it: the git pathspecs it hands git after `--`, and why the declaration was not read, or null where it was read or none stands. */
+export interface GateInput {
+  pathspecs: string[];
+  unread: string | null;
+}
+
+/** The broad gate's input where the records root declares none, or declares one that does not read: every path outside the work item's directory, a folder from the repository's top. */
+export function defaultGateInput(directory: string): string[] {
+  return [`:(top,exclude,literal)${directory.split("\\").join("/").replace(/\/+$/u, "")}`];
+}
+
+/** The JSON name of a parsed value's type, as a sentence of `gateInputOf` names it. */
+function jsonType(value: unknown): string {
+  if (Array.isArray(value)) return "array";
+  if (value === null) return "null";
+  return typeof value === "object" ? "object" : typeof value === "number" ? "number" : typeof value === "boolean" ? "boolean" : "string";
+}
+
+/**
+ * The broad gate's input that the text of a records root's `config.json`
+ * names for the work item whose directory is `directory`, from the
+ * repository's top: the list of git pathspecs that the entry `Broad gate` of
+ * `Check inputs` holds, as written. Where the text is null, the key is
+ * absent or its object holds no `Broad gate` entry, the input is
+ * `defaultGateInput`'s, with nothing unread. Where the text is no JSON
+ * object, `Check inputs` holds no object, or the entry holds no list of
+ * pathspecs each a text that is not white space alone, it is
+ * `defaultGateInput`'s too, and `unread` says which value was not read, as
+ * the pull request check says it (`pr-check/lib/config.py#gate_input`). It
+ * matches no path itself: the caller hands the pathspecs to git, and takes
+ * `defaultGateInput`'s where git refuses one.
+ */
+export function gateInputOf(configText: string | null, directory: string): GateInput {
+  const fallback = (unread: string | null): GateInput => ({ pathspecs: defaultGateInput(directory), unread });
+  if (configText === null) return fallback(null);
+  let config: unknown;
+  try {
+    config = JSON.parse(configText.replace(/^\uFEFF/u, "")) as unknown;
+  } catch {
+    return fallback("config.json does not read as one JSON object");
+  }
+  if (typeof config !== "object" || config === null || Array.isArray(config)) return fallback("config.json does not read as one JSON object");
+  if (!(CHECK_INPUTS_KEY in config)) return fallback(null);
+  const inputs = (config as Record<string, unknown>)[CHECK_INPUTS_KEY];
+  if (typeof inputs !== "object" || inputs === null || Array.isArray(inputs)) return fallback(`\`${CHECK_INPUTS_KEY}\` holds a JSON ${jsonType(inputs)}, and its value is an object`);
+  if (!(GATE_INPUT_KEY in inputs)) return fallback(null);
+  const listed = (inputs as Record<string, unknown>)[GATE_INPUT_KEY];
+  if (!Array.isArray(listed) || listed.length === 0 || !listed.every((spec): spec is string => typeof spec === "string" && spec.trim() !== "")) return fallback(`\`${GATE_INPUT_KEY}\` of \`${CHECK_INPUTS_KEY}\` holds no list of git pathspecs, each a text that is not white space alone`);
+  return { pathspecs: [...listed], unread: null };
+}
+
 /**
  * A command the repository's own `package.json` names as its likely broad
  * gate: its `check` script, or its `test` script where it has no `check`,
