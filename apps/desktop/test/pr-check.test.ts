@@ -920,6 +920,27 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(answers).toEqual(owed);
   }, 120_000);
 
+  it("compares the trees of the cleared commit and HEAD where the cleared commit shares no commit with the base, as a line of another history that a merge took in leaves it, and names the first path that differs", async () => {
+    const made = await rootedRepository();
+    git(made.repo, "checkout", "--quiet", "--orphan", "feature");
+    git(made.repo, "rm", "--quiet", "-r", "-f", ".");
+    write(made.repo, "agentory/threads/1-x/routing.md", routing("1-x", "feature"));
+    write(made.repo, "x", "x\n");
+    commitAll(made.repo, "feat: x on a line of its own", "1-x");
+    const target = git(made.repo, "rev-parse", "HEAD").trim();
+    write(made.repo, "agentory/threads/1-x/trail/rounds/round-1.md", ["# Review round 1: 1-x", "", "```iadd", `target: ${target} against main`, "```", "", "## Findings", "", "## Confirmations", ""].join("\n"));
+    commitAll(made.repo, "chore: record review round 1", "1-x");
+    const gate = git(made.repo, "rev-parse", "HEAD").trim();
+    gated({ repo: made.repo, gate });
+    inspected(made, section(1, gate, ...DAEMONS_LINES));
+    git(made.repo, "merge", "--quiet", "--no-edit", "--allow-unrelated-histories", "main");
+    // Git names no commit the cleared one shares with the base.
+    expect(() => git(made.repo, "merge-base", gate, "main")).toThrow();
+    const merged = check(made, "ready", false, false);
+    expect(merged.output).toContain(LAPSED_AT("README.md", gate));
+    expect(merged.exit).toBe(1);
+  });
+
   it("gives the daemon's answer for each history of a work item's head: it passes where the daemon reads the inspection as cleared, and fails where the daemon reads it as lapsed or reads none", async () => {
     const INSPECTION_AT = "agentory/threads/1-x/inspection.md";
     // The merges of the base are the case above's, which holds the two readers' sentences too.

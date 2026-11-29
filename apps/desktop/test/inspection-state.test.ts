@@ -7,7 +7,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type RouteAnswer, roundBase, routingText, standingOf } from "../src/daemon/chain";
+import { type RouteAnswer, roundBase, routingText, standingOf, stepOwed } from "../src/daemon/chain";
 import { withQuestion } from "../src/daemon/decision-record";
 import { MARKER } from "../src/daemon/records-place";
 import { gateText } from "../src/daemon/inspection-records";
@@ -71,13 +71,20 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     expect(await inspection()).toEqual({ state: "cleared", commit: gate, why: null });
   });
 
-  it("reads the order against the base round 1's record names, whatever base the work item stores, and the inspection holds", async () => {
+  it("reads the order against the base round 1's record names, whatever base the work item stores, and the inspection holds, and reads a merge of that base after the inspection against it too", async () => {
     const { repo, gate, base } = clearedBranch();
     // The work item stores another base than the one its first round read the branch against, as after the branch was moved.
     git(repo, "branch", "develop", base);
     const item = { worktree: repo, branch: BRANCH, baseBranch: "develop", baseCommit: base };
     expect((await standingOf(repo, join(repo, DIRECTORY), head(repo), roundBase(item.baseBranch, item.baseCommit, head(repo)), "head")).base).toBe("main");
     expect(await workItemInspection(item, head(repo))).toEqual({ state: "cleared", commit: gate, why: null });
+    // `main` gains a file and the branch merges it: read against `main`, the head holds the file as the base holds it, and the gate is owed; read against `develop`, the file would be the branch's own change.
+    git(repo, "checkout", "--quiet", "main");
+    write(repo, "other.txt", "Another file\n");
+    commitAll(repo, "feat: another file");
+    git(repo, "checkout", "--quiet", BRANCH);
+    git(repo, "merge", "--quiet", "--no-edit", "main");
+    expect(await workItemInspection(item, head(repo))).toEqual({ state: "lapsed", commit: gate, why: `The broad gate is owed after the cleared commit \`${gate.slice(0, 7)}\`.` });
   });
 
   it("is lapsed, with the cleared commit and the first path that differs, after a commit that changes a source file, one that changes decisions.md, and one that adds a round record", async () => {
@@ -222,6 +229,9 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     write(made.repo, INSPECTION, inspectionWith(null, NAME, 1, `${aside} against main`));
     commitAll(made.repo, "chore: record the inspector's verdict");
     expect(await made.inspection()).toEqual({ state: "lapsed", commit: aside, why: `The branch no longer holds the cleared commit \`${aside.slice(0, 7)}\`.` });
+    // The order reads no path of an inspection the head does not hold, and owes the inspection on the gate's commit.
+    const read = await standingOf(made.repo, join(made.repo, DIRECTORY), head(made.repo), "main", "head");
+    expect([read.clearedCommit, read.sinceCleared, stepOwed(read)]).toEqual([aside, null, { is: "inspection", round: 1, commit: made.gate, run: 2 }]);
 
     const none = "d".repeat(40);
     const nowhere = clearedBranch({ target: none });
