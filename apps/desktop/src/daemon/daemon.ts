@@ -3851,7 +3851,8 @@ export class Daemon {
    * inspection (`chain.ts#reviewedSays`). Before it rests `rested` at
    * `cleared` it runs the pull request stage where that is owed
    * (`runPullRequest`), and rests with that stage's sentence once it ended
-   * well. No state of the chain says whether an inspection holds: `WorkItem.inspection`
+   * well. It stops where the records owe the step `route`, whose stage this
+   * build does not run (`chain.ts#ROUTE_OWED_SAYS`). No state of the chain says whether an inspection holds: `WorkItem.inspection`
    * does, read from the branch's head. An inspector's `withheld` verdict stops
    * the chain with its reason.
    * Before a fix pass it reads what the chain owes first

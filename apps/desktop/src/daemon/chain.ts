@@ -28,10 +28,12 @@
 // delegates the merge, the watch (`Daemon#readPullRequest`) then merges the
 // open pull request where `mergeOwed` owes it, from values alone as well.
 //
-// The route (`docs/iadd.md` *A work item's route*) takes parts of that
-// order away and adds none: under the inspection alone no round is owed and
+// The route's rows (`docs/iadd.md` *A work item's route*) take parts of that
+// order away and add none: under the inspection alone no round is owed and
 // the gate comes first, and under the review alone the chain ends at the
-// step `reviewed` where the gate would be owed.
+// step `reviewed` where the gate would be owed. A route left to the
+// orchestrator adds one step before them, the orchestrator's judgment,
+// which writes those rows.
 //
 // The order is code and three things are the orchestrator agent's: which
 // route a work item takes where the person left it to the orchestrator,
