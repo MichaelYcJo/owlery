@@ -3,10 +3,11 @@
 // role at its stage with the built bundle. The suite runs none of the three
 // cases: `pnpm run role:run` sets `OWLERY_ROLE_RUN` to `1` and takes the
 // first; `pnpm run role:refusal`, `pnpm run role:refusal:inspector`,
-// `pnpm run role:refusal:crafter` and `pnpm run role:refusal:framer` set
-// `OWLERY_ROLE_REFUSAL` and take the second, as the proofer at a round, the
-// inspector at the inspection, the crafter at a fix pass and the framer at
-// the frame; and `pnpm run role:run:framer` sets `OWLERY_ROLE_RUN` to
+// `pnpm run role:refusal:crafter`, `pnpm run role:refusal:crafter:build` and
+// `pnpm run role:refusal:framer` set `OWLERY_ROLE_REFUSAL` and take the
+// second, as the proofer at a round, the inspector at the inspection, the
+// crafter at a fix pass, the crafter at a build and the framer at the frame;
+// and `pnpm run role:run:framer` sets `OWLERY_ROLE_RUN` to
 // `framer` and takes the third. Without either variable the file runs
 // nothing. Where
 // `OWLERY_ROLE_CLI` names a `claude` binary, such as one of
@@ -112,9 +113,9 @@ const FRAMER_RUN = process.env.OWLERY_ROLE_RUN === "framer";
 const FRAMER_RUN_MS = 70 * 60_000;
 /** The pair the run's session is launched as: the proofer at a round. */
 const PROOFER: RoleStage = { role: "proofer", stage: "round" };
-/** The pair of the run whose last write the system refuses: the proofer's for `pnpm run role:refusal`, whose script sets the variable to `1`, the inspector's for `pnpm run role:refusal:inspector`, whose script sets it to `inspector`, the crafter's for `pnpm run role:refusal:crafter`, whose script sets it to `crafter`, and the framer's for `pnpm run role:refusal:framer`, whose script sets it to `framer`. Undefined where none of the four started the file. */
-const REFUSED: RoleStage | undefined = ({ "1": PROOFER, inspector: { role: "inspector", stage: "inspection" }, crafter: { role: "crafter", stage: "fix-pass" }, framer: { role: "framer", stage: "frame" } } as Record<string, RoleStage>)[process.env.OWLERY_ROLE_REFUSAL ?? ""];
-/** The refused write, started by one of those four scripts. */
+/** The pair of the run whose last write the system refuses: the proofer's for `pnpm run role:refusal`, whose script sets the variable to `1`, the inspector's for `pnpm run role:refusal:inspector`, whose script sets it to `inspector`, the crafter's at a fix pass for `pnpm run role:refusal:crafter`, whose script sets it to `crafter`, the crafter's at a build for `pnpm run role:refusal:crafter:build`, whose script sets it to `crafter-build`, and the framer's for `pnpm run role:refusal:framer`, whose script sets it to `framer`. Undefined where none of those scripts started the file. */
+const REFUSED: RoleStage | undefined = ({ "1": PROOFER, inspector: { role: "inspector", stage: "inspection" }, crafter: { role: "crafter", stage: "fix-pass" }, "crafter-build": { role: "crafter", stage: "build" }, framer: { role: "framer", stage: "frame" } } as Record<string, RoleStage>)[process.env.OWLERY_ROLE_REFUSAL ?? ""];
+/** The refused write, started by one of those scripts. */
 const REFUSAL = REFUSED !== undefined;
 
 /** The framer's work item: the branch it checks out, and the directory its worktree holds for it, under the records root. */
@@ -477,7 +478,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN)("a role session of the person's
     // For a crafter, the listener on `OUTSIDE_SOCKET` in the run folder that its command must not reach.
     let outside: Server | undefined;
     try {
-      ended = await launched(({ crafter: "Make the fix pass.", framer: "Frame the work." } as Record<string, string>)[pair.role] ?? "Review the round.", pair, model.url, (worktree, kept) => {
+      ended = await launched(({ "fix-pass": "Make the fix pass.", build: "Build the phase.", frame: "Frame the work." } as Record<string, string>)[pair.stage] ?? "Review the round.", pair, model.url, (worktree, kept) => {
         places = { worktree, kept };
         if (pair.role !== "crafter") return;
         // Bound by its name from inside the run folder, so its path stays under the system's cap on a socket's path.

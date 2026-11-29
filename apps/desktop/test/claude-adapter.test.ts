@@ -98,7 +98,7 @@ describe("the Claude adapter's launch", () => {
 
   it("turns no permission check off, for a refresh and for each role: the mode is default, and no other mode and no option that skips a check is named", () => {
     const launches = [claudeArgs("/work/tree", "refresh"), ...ROLE_STAGES.map((pair) => claudeArgs("/work/tree", { bundleDir: "/bundle", agent: agentOf(stageOf(pair)), model: stageOf(pair).model, rulesFile: "/rules.md", tools: toolsOf(pair), sandbox: { allowWrite: [], denyWrite: ["/bundle"], denyRead: [], allowRead: [] }, scratch: null }))];
-    expect(launches).toHaveLength(6);
+    expect(launches).toHaveLength(7);
     for (const args of launches) {
       expect(args.filter((arg) => arg === "--permission-mode")).toHaveLength(1);
       expect(args[args.indexOf("--permission-mode") + 1]).toBe("default");
@@ -668,17 +668,19 @@ describe("a role's rules file", () => {
   const PROOFER: RoleStage = { role: "proofer", stage: "round" };
 
   it("names each role's agent as the bundle's plugin names it, and its file by the role and the stage", () => {
-    expect(ROLE_STAGES.map((pair) => agentOf(stageOf(pair)))).toEqual(["owlery:framer", "owlery:proofer", "owlery:crafter", "owlery:inspector", "owlery:orchestrator"]);
+    expect(ROLE_STAGES.map((pair) => agentOf(stageOf(pair)))).toEqual(["owlery:framer", "owlery:crafter", "owlery:proofer", "owlery:crafter", "owlery:inspector", "owlery:orchestrator"]);
     // The agent is the one the stage's definition names, and the head names that definition, whatever the role.
     expect(agentOf({ ...stageOf(PROOFER), agentName: "reviewer" })).toBe("owlery:reviewer");
     expect(rulesHead("/b", { ...stageOf(PROOFER), agent: "agents/reviewer.md" })).toContain("You are the proofer of the Owlery role bundle, at the stage `round`. Your definition is `agents/reviewer.md` of the bundle.\n");
-    expect(ROLE_STAGES.map(rulesFileName)).toEqual(["framer-frame.md", "proofer-round.md", "crafter-fix-pass.md", "inspector-inspection.md", "orchestrator-judgment.md"]);
+    expect(ROLE_STAGES.map(rulesFileName)).toEqual(["framer-frame.md", "crafter-build.md", "proofer-round.md", "crafter-fix-pass.md", "inspector-inspection.md", "orchestrator-judgment.md"]);
   });
 
   it("holds the core and the agent contract for every pair, then the documents the role opens first at its stage", () => {
     expect(ROLE_STAGES.map((pair) => [pair.role, roleDocuments(stageOf(pair))])).toEqual([
       // The framer writes the design's rule changes, so their form follows the implement skill.
       ["framer", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "docs/forms/the-rule-changes.md"]],
+      // The crafter's build cites the verify skill's sections in every phase, so it follows the implement skill; its fix pass keeps its own pair (scenario 1 of #54).
+      ["crafter", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "skills/verify/SKILL.md"]],
       ["proofer", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/code-review/SKILL.md"]],
       ["crafter", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "skills/implement/fix-pass.md"]],
       ["inspector", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md"]],
@@ -710,6 +712,9 @@ describe("a role's rules file", () => {
     );
     const head = rulesHead("/elsewhere", stageOf({ role: "crafter", stage: "fix-pass" }));
     for (const named of ["# Owlery role session: crafter, fix-pass\n", "the crafter of the Owlery role bundle, at the stage `fix-pass`", "`agents/crafter.md`", "`/elsewhere`", "- `skills/implement/fix-pass.md`\n"]) expect(head, named).toContain(named);
+    const build = rulesHead("/elsewhere", stageOf({ role: "crafter", stage: "build" }));
+    for (const named of ["# Owlery role session: crafter, build\n", "the crafter of the Owlery role bundle, at the stage `build`", "`agents/crafter.md`", "- `skills/verify/SKILL.md`\n"]) expect(build, named).toContain(named);
+    expect(build).not.toContain("fix-pass.md");
     // Each pair's head names the tools of its own launch, in the launch's order, where its grant lets its file tools write where that is one folder, and where it lets its commands write.
     const files: Record<RoleStage["role"], string> = {
       framer: " Your file tools write only in the `frame/` folder of the work item's directory that your prompt names: the daemon refuses their writes anywhere else, a source file of the worktree among them.",
@@ -900,6 +905,7 @@ describe("the Claude adapter's role launch", () => {
     }
     expect(launched).toEqual([
       ["framer", "Read,Glob,Grep,Bash,Edit,Write"],
+      ["crafter", "Read,Glob,Grep,Bash,Edit,Write"],
       ["proofer", "Read,Glob,Grep,Bash"],
       ["crafter", "Read,Glob,Grep,Bash,Edit,Write"],
       ["inspector", "Read,Glob,Grep,Bash"],
@@ -983,6 +989,7 @@ describe("the Claude adapter's role launch", () => {
     }
     expect(models).toEqual([
       ["framer", null],
+      ["crafter", null],
       ["proofer", null],
       ["crafter", null],
       ["inspector", "opus"],
@@ -1310,7 +1317,12 @@ describe("the output stream of a role launch, as one real run of Claude Code 2.1
   it("passes the check of the role it was launched as, and of no role the bundle does not hold", () => {
     // The run was recorded before the bundle held the orchestrator's and the framer's definitions, so its session lists the three agents of that day.
     const recorded = ROLE_STAGES.filter((pair) => pair.role !== "orchestrator" && pair.role !== "framer");
-    expect(recorded.map(({ role }) => role)).toEqual(["proofer", "crafter", "inspector"]);
+    expect(recorded).toEqual([
+      { role: "crafter", stage: "build" },
+      { role: "proofer", stage: "round" },
+      { role: "crafter", stage: "fix-pass" },
+      { role: "inspector", stage: "inspection" },
+    ]);
     for (const pair of recorded) expect(roleCheck(lines[0]!, agentOf(stageOf(pair))), pair.role).toEqual({ seen: true, failure: null });
     for (const agent of ["owlery:orchestrator", "owlery:framer", "owlery:tracer"]) expect(roleCheck(lines[0]!, agent), agent).toEqual({ seen: true, failure: `the session does not hold the agent ${agent}` });
     expect(roleCheck(lines[0]!, "proofer")).toEqual({ seen: true, failure: "the session does not hold the agent proofer" });

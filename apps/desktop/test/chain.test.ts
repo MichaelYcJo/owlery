@@ -37,6 +37,7 @@ import {
   promptText,
   pullRequestCarriesSays,
   pullRequestOpenSays,
+  readRefusals,
   refusalsText,
   roundPrompt,
   roundBase,
@@ -552,6 +553,12 @@ describe("a stage's prompt", () => {
     expect(framedSays()).toBe("The frame is committed, and no stage of the chain builds from a frame: build it in a Claude Code pane of the work item, and start the chain once the build is committed.");
   });
 
+  it("names a build stage in a chain's sentences by the phase it builds, which its round holds (scenario 6 of #54)", () => {
+    expect(stageName("build", 2)).toBe("The build of phase 2");
+    expect(stoppedSays("build", 1, "the build of phase 1 left no commit")).toBe("The build of phase 1 failed: the build of phase 1 left no commit.");
+    expect(runningSays("build", 3)).toBe("The build of phase 3 is running.");
+  });
+
   it("says of a branch that took another work item's commit the commit that took it, or that the branch holds it where it stands on the branch's line, its work item and how the branch is rebuilt, each commit cut to 7 characters (scenario 4 of #457)", () => {
     const [merge, taken] = ["a".repeat(40), "b".repeat(40)];
     expect(takenWorkSays({ at: merge, commit: taken, workItem: "1-a" })).toBe("Commit aaaaaaa took bbbbbbb, a commit of the work item 1-a that the base does not hold, and the pull request check refuses its trailer. Rebuild the branch without aaaaaaa: read that work with `git show <branch>:<path>`, and merge the base once that work has squash-merged.");
@@ -1030,6 +1037,12 @@ describe("the record of the calls a role's rule refused", () => {
     expect(second.split("\n")).toEqual([...HEAD_LINES, ...rows, ""]);
     expect(refusalsText(first.trimEnd(), NAME, { kind: "judgment", round: 2, role: "orchestrator", calls: [{ tool: "WebFetch", action: "other", rule: "other" }, { tool: "Read", action: "read", rule: "other" }] })).toBe(second);
     expect(refusalsText(second, NAME, { kind: "ruling", round: 2, role: "orchestrator", calls: [{ tool: "Bash", action: "run", rule: "no-command" }] }).split("\n")).toEqual([...HEAD_LINES, ...rows, "| ruling 2 | orchestrator | Bash | runs a command | no-command |", ""]);
+  });
+
+  it("names a build stage's row by the phase it builds, `build 2`, and reads that row back as the stage of kind `build` and round 2 (scenario 6 of #54)", () => {
+    const text = refusalsText(null, NAME, { kind: "build", round: 2, role: "crafter", calls: [{ tool: "Write", action: "write", rule: "outside-worktree" }] });
+    expect(text.split("\n")).toEqual([...HEAD_LINES, "| build 2 | crafter | Write | writes a file | outside-worktree |", ""]);
+    expect(readRefusals(text)).toEqual({ refusals: [{ kind: "build", round: 2, rule: "outside-worktree" }], unread: 0 });
   });
 
   it("writes a tool's name on one line of one cell, 100 characters of it at most", () => {

@@ -65,12 +65,18 @@ found", which is a different sentence from "not there". Never promote one to
 a document: a policy or a rule built on a search nobody could repeat is the
 same defect as a `read` reported as passing, with a longer fuse.
 
-#### A unit: AgenticSeal's `seal mutate`
+#### A unit: a break by hand
 
-AgenticSeal's `seal mutate` asks condition 2 of one unit, one break at a time, and
-AgenticSeal's `skills/verify/seal-mutate.md` holds the command, its verdicts and their
-exit codes. A party that proves condition 2 of a unit opens that file
-before it runs the command.
+A party proves condition 2 of one unit by breaking it by hand, one break at
+a time, since the bundle ships no command that breaks one. Commit first.
+Run the cases that cover the unit on the committed file, and go on only
+where they pass: a case that already fails would read as a case that
+noticed the break. Break the unit with one `Edit`, in whatever way makes it
+wrong: a constant, a flipped comparison or a sentence a case pins. Run the
+same cases and see one fail on the break. Undo the break with one `Edit`,
+and run `git -C <worktree> diff --quiet -- <file>`, which exits 0 once the
+file is the committed one again. A unit that stays green while broken has
+nothing behind it.
 
 ### 3. Bound to the tree
 
@@ -141,7 +147,7 @@ them measures a tree that is going to change.
 | When | What runs | Label |
 |---|---|---|
 | Each slice | the tests for what the slice just wrote | `executed`, narrow |
-| Phase boundary | in one command, the cases the phase's plan row names, each test file the phase changed, each test file that reads a path the phase changed, and the repository's tree-wide test files | `executed`, scoped |
+| Phase boundary | the cases the phase's plan row names, each test file the phase changed, each test file that reads a path the phase changed, and the repository's tree-wide test files, with one command for each suite that owns a file of the set: the commands the phase's *Verified by* cell names | `executed`, scoped |
 | Handoff to review | nothing broad | the suite is `unverified`, and says so |
 | Review rounds 1..n | the *Phase boundary* set, drawn over the paths the fix changed | `executed`, scoped |
 | **After the rounds settle** | full suite, lint, typecheck, **once**, by the orchestrator | `executed`, broad, once |
@@ -163,6 +169,14 @@ names as reading its whole tree**, so a rule the tree is held to runs at
 every phase boundary and every fix pass, whatever path the change touched.
 Where the guide names none, they are the test files that glob the
 directory holding a changed path.
+
+**A suite is a command the repository runs test files with**: a unit
+runner, a built-app or end-to-end runner, an eval harness. A test file
+belongs to the suite whose command runs it. A file named to a runner it
+does not belong to is not run as its suite runs it: the runner can collect
+nothing from it, or skip it, and still come back green. So the *Phase
+boundary* set runs under each suite that owns one of its files, and
+`frame/plan.md`'s *Verified by* cell for the phase names those commands.
 
 Narrowing is not permission to go quiet. A suite the party making the claim did
 not run is `unverified` with who answers it, never omitted: condition 4 is what makes
@@ -194,7 +208,7 @@ command from:
 | Prose only: docs, comments, docstrings | Whatever actually parses those files. Often nothing does, and then there is no inspection to earn here. |
 | A comment or docstring inside source | That the module still imports. |
 | Logic | The tests covering that file. |
-| Names or places only: a unit, file or directory renamed or moved, with its body, signature and output unchanged | Every file that named the old name or path. The existing cases, run at the new name or path, prove it, with a census showing the old spelling is gone from the files no case imports: an entry in the census of old spellings where the repository keeps one, and otherwise the search for the old spelling and its empty result in the phase record. It owes no case written new and no AgenticSeal's `seal mutate` run, because it adds no behaviour. A unit whose body, signature or output changes beside its name is the *Logic* row. |
+| Names or places only: a unit, file or directory renamed or moved, with its body, signature and output unchanged | Every file that named the old name or path. The existing cases, run at the new name or path, prove it, with a census showing the old spelling is gone from the files no case imports: an entry in the census of old spellings where the repository keeps one, and otherwise the search for the old spelling and its empty result in the phase record. It owes no case written new and no break of a unit, because it adds no behaviour. A unit whose body, signature or output changes beside its name is the *Logic* row. |
 | A merge, or a dependency bump | The broad gate. What breaks is outside what was edited, so a scope drawn around the edit cannot see it. |
 
 check: evals/behaviour/crafter/rule-crafter-rename/

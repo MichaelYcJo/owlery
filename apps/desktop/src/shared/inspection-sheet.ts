@@ -87,6 +87,7 @@ const NO_TURN: readonly ChainStageKind[] = ["gate", "pull-request"];
 const STAGE_NAMES: Record<ChainStageKind, (round: number) => string> = {
   route: () => "The orchestrator's judgment of the route",
   frame: () => "Framer",
+  build: (phase) => `Build of phase ${String(phase)}`,
   round: (round) => `Round ${String(round)}`,
   "fix-pass": (round) => `Fix pass on round ${String(round)}`,
   judgment: (round) => `Judgment after round ${String(round)}`,

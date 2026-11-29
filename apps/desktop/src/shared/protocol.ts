@@ -648,10 +648,10 @@ export interface PullRequest {
 }
 
 /**
- * The kinds of stage a work item's chain runs. Seven are one role session
- * each: the orchestrator's judgment of a route the person left to it, the
- * framer's frame of the work, a
- * review round, a fix pass, the orchestrator's judgment of whether the
+ * The kinds of stage a work item's chain runs. Each of these is one role
+ * session: the orchestrator's judgment of a route the person left to it, the
+ * framer's frame of the work, the crafter's build of one phase of the
+ * frame's plan, a review round, a fix pass, the orchestrator's judgment of whether the
  * rounds are converging, its ruling on the questions a stage asked, and the
  * inspection, an inspector's session that gives its verdict on the
  * newest commit that only the closing records follow, at whose input the
@@ -660,7 +660,7 @@ export interface PullRequest {
  * stage, where the daemon pushes the cleared branch and opens or updates its pull
  * request through the person's `gh`.
  */
-export const CHAIN_STAGE_KINDS = ["route", "frame", "round", "fix-pass", "judgment", "ruling", "gate", "inspection", "pull-request"] as const;
+export const CHAIN_STAGE_KINDS = ["route", "frame", "build", "round", "fix-pass", "judgment", "ruling", "gate", "inspection", "pull-request"] as const;
 
 /** One of `CHAIN_STAGE_KINDS`. */
 export type ChainStageKind = (typeof CHAIN_STAGE_KINDS)[number];
@@ -680,7 +680,7 @@ export interface GateRun {
 /** One stage a chain ran or is running. */
 export interface ChainStage {
   kind: ChainStageKind;
-  /** The round a round is, the round a fix pass answers, the round a judgment or a ruling follows, or the last round recorded before a broad gate, an inspection or a pull request stage. A frame stage's is 0: the frame is owed before any round. */
+  /** The round a round is, the round a fix pass answers, the round a judgment or a ruling follows, or the last round recorded before a broad gate, an inspection or a pull request stage. A frame stage's is 0: the frame is owed before any round. A build stage's is the number of the phase it builds, which runs before any round too. */
   round: number;
   /** `working` until the stage ends, then `finished` where the daemon took and committed what it left, and `failed` where its session failed or was stopped, or the daemon refused what it left. A broad gate is `finished` where its command exited with 0 on a tree that stood still and the run's record was committed, and `failed` at every other end. An inspection is `finished` where the daemon wrote and committed the inspector's verdict, whichever of the three it reads. A pull request stage is `finished` where the branch was pushed and its pull request opened or updated and read again, and `failed` at every other end. */
   state: "working" | "finished" | "failed";
@@ -815,6 +815,7 @@ export interface Look {
  */
 export const ROLE_STAGES = [
   { role: "framer", stage: "frame" },
+  { role: "crafter", stage: "build" },
   { role: "proofer", stage: "round" },
   { role: "crafter", stage: "fix-pass" },
   { role: "inspector", stage: "inspection" },
@@ -823,6 +824,15 @@ export const ROLE_STAGES = [
 
 /** One pair of `ROLE_STAGES`. */
 export type RoleStage = (typeof ROLE_STAGES)[number];
+
+/** A pair of `ROLE_STAGES` as one key of a table that holds a row for each pair, as in "crafter at build". */
+export type PairKey = RoleStage extends infer Pair ? (Pair extends { role: infer Role extends string; stage: infer Stage extends string } ? `${Role} at ${Stage}` : never) : never;
+
+/** The key of a pair. */
+export function pairKey(role: RoleStage): PairKey {
+  // A pair's role and stage are one of the keys together, which the type of their two unions joined cannot say.
+  return `${role.role} at ${role.stage}` as PairKey;
+}
 
 /** The pair of `ROLE_STAGES` a value names by its `role` and its `stage`; nothing where it names none. */
 export function roleStageOf(value: unknown): RoleStage | undefined {

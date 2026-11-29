@@ -139,10 +139,11 @@ export class ChainStop extends Error {}
 /** A stage that failed: its message is the chain's whole sentence, which names the stage and says why. */
 export class StageStopped extends Error {}
 
-/** What a stage is called in a sentence. The broad gate, the inspection and the pull request stage are named without their round: a chain runs each after its rounds. The judgment of the route and the frame stage are named without their round too: each is owed before any round. */
+/** What a stage is called in a sentence. The broad gate, the inspection and the pull request stage are named without their round: a chain runs each after its rounds. The judgment of the route and the frame stage are named without their round too: each is owed before any round. A build stage is named by the phase it builds, which its round holds. */
 export function stageName(kind: ChainStageKind, round: number): string {
   if (kind === "route") return "The orchestrator's judgment of the route";
   if (kind === "frame") return "The frame stage";
+  if (kind === "build") return `The build of phase ${String(round)}`;
   if (kind === "gate") return "The broad gate";
   if (kind === "inspection") return "The inspector's session";
   if (kind === "pull-request") return "The pull request stage";

@@ -167,7 +167,8 @@ describe("Ledger", () => {
       { ...good, stage: "gate" },
       { ...good, chain: "round" },
       { ...good, chain: [] },
-      { ...good, chain: { kind: "build", round: 1 } },
+      // A kind the protocol does not list: `build` is one since #54, so the case names another.
+      { ...good, chain: { kind: "deploy", round: 1 } },
       { ...good, chain: { kind: "constructor", round: 2 } },
       { ...good, chain: { round: 1 } },
       { ...good, chain: { kind: "round" } },
@@ -196,6 +197,8 @@ describe("Ledger", () => {
     ];
     const right = [
       entry(1001, { stage: { role: "crafter", stage: "fix-pass" }, chain: { kind: "fix-pass", round: 1 } }),
+      // The crafter's build of a phase, whose chain stage holds the phase in its round (scenario 6 of #54).
+      entry(1013, { stage: { role: "crafter", stage: "build" }, chain: { kind: "build", round: 2 } }),
       entry(1002, { stage: { role: "inspector", stage: "inspection" }, chain: { kind: "inspection", round: 2 } }),
       entry(1003, { stage: null, chain: null, usage: null }),
       entry(1004, { usage: { costUsd: null, converted: false, models: [] } }),
