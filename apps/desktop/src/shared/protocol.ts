@@ -234,10 +234,12 @@ export interface Question {
   since: number | null;
 }
 
-/** One block or line of a work item's record that the reader did not read, at its 1-based line of `decisions.md`, with the reader's reason. Nothing is decided on it. */
+/** One block or line of a work item's record that the reader did not read, at its 1-based line of `decisions.md`, with the reader's reason, or a `route` block of its `routing.md` that the reader did not read, at its line of that file, with `file` naming that file. Nothing is decided on it. */
 export interface Unread {
   line: number;
   why: string;
+  /** The file of the work item's directory the line is of, `routing.md` for a `route` block, and absent for a line of `decisions.md`, as a daemon of an earlier build sends every line. */
+  file?: "routing.md";
 }
 
 /**
@@ -282,7 +284,7 @@ export interface RouteChoice {
 /** The routes the form's "Route" field and a pane's route question (`daemon/chain.ts#routeQuestions`) offer, in order, each with its words and the hint under the field while it is chosen (`docs/iadd.md` *A work item's route*). The first is chosen when the form opens. */
 export const ROUTE_OPTIONS: readonly { value: RouteName; label: string; hint: string }[] = [
   { value: "whole", label: "Whole Owl Chain", hint: "Review rounds, the broad gate, and an inspection by an agent that built none of the work." },
-  { value: "left", label: "Leave it to the orchestrator", hint: "The orchestrator chooses the whole chain or the inspection only, and writes why. Until it can judge, it takes the whole chain." },
+  { value: "left", label: "Leave it to the orchestrator", hint: "The orchestrator chooses the whole chain or the inspection only from the issue, the change and this repository's earlier work, and writes why." },
   { value: "inspection", label: "Inspection only", hint: "The broad gate and an inspection, with no review round." },
   { value: "review", label: "Review only", hint: "Review rounds and nothing after them. The pull request's check fails, since no inspection clears it." },
   { value: "direct", label: "Direct, no records", hint: "One agent makes the change in this pane, with no records. Its pull request is not judged, and the pane's agent opens it." },
@@ -290,6 +292,19 @@ export const ROUTE_OPTIONS: readonly { value: RouteName; label: string; hint: st
 
 /** The words of the two destinations whose words take no base, as the form's "When it is done" and a pane's route question offer them. The merge's words name the base, so each place that offers it builds them. */
 export const DESTINATION_LABELS: Readonly<Record<"pull-request" | "stop", string>> = { "pull-request": "Open the pull request", stop: "Stop at the branch" };
+
+/** The orchestrator's judgment of a route the person left to it, as the routing's `route` block holds it: the day, `YYYY-MM-DD`, the commit whose diff it read, or null where nothing was built, who judged, and the grounds. */
+export interface RouteJudgment {
+  day: string;
+  read: string | null;
+  by: "orchestrator";
+  grounds: string;
+}
+
+/** The route the window shows for a work item: the person's answer, or the route the routing names, with `left` where the routing leaves the route to the orchestrator, holding its judgment or null for none yet. A routing with no `route` block, and a daemon of an earlier build, send no `left`, and a client reads its absence as null. */
+export interface WorkItemRoute extends RouteChoice {
+  left?: { judged: RouteJudgment | null } | null;
+}
 
 const ROUTE_NAMES: readonly RouteName[] = ["whole", "left", "inspection", "review", "direct"];
 const DESTINATION_CHOICES: readonly DestinationChoice[] = ["stop", "pull-request", "merge"];
@@ -426,7 +441,7 @@ export interface WorkItem {
   decisions: Decision[];
   /** The questions it is or was parked with, as the daemon read them in the work item's record, in the order of the file. It is parked while one of them has no answer. A daemon of an earlier build sends no such field, and a client reads its absence as no question. */
   questions: Question[];
-  /** What the reader did not read of the work item's record. A daemon of an earlier build sends no such field, and a client reads its absence as nothing unread. */
+  /** What the reader did not read of the work item's record, and then of the `route` blocks of its routing. A daemon of an earlier build sends no such field, and a client reads its absence as nothing unread. */
   unread: Unread[];
   /** The issue it was picked from, as the daemon read it from the `issue.md` of its directory in its worktree, committed or not, or null where its directory holds none or one the reader does not read. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   issue?: WorkItemIssue | null;
@@ -448,8 +463,8 @@ export interface WorkItem {
   wordOwed?: WordOwed | null;
   /** The stage a pane's session runs, or null where none runs. The daemon stores none, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   paneStage?: PaneStage | null;
-  /** The route the daemon sends for the work item: the one `routing.md` at its branch's head names, as the whole Owl Chain, the inspection alone or the review alone, where the daemon read a directory of the branch there, and otherwise the route the work item stores: the person's answer in the "New work item" form, or in a Claude Code pane of the work item before routing stood. Absent where neither stands, as for a work item made before routes were offered, and from a daemon of an earlier build: a client reads its absence as no route. */
-  route?: RouteChoice | null;
+  /** The route the window shows for the work item: the one `routing.md` at its branch's head names, as the whole Owl Chain, the inspection alone or the review alone, with `left` where its `route` block leaves the route to the orchestrator, where the daemon read a directory of the branch there, and otherwise the route the work item stores: the person's answer in the "New work item" form, or in a Claude Code pane of the work item before routing stood. Absent where neither stands, as for a work item made before routes were offered, and from a daemon of an earlier build: a client reads its absence as no route. */
+  route?: WorkItemRoute | null;
   /** The branch's head commit, where the work item's route takes no inspection and the order owes the step `reviewed` there (`chain.ts#stepOwed`), read with the inspection at each read of the branch. Absent otherwise, and from a daemon of an earlier build: a client reads its absence as null. */
   reviewed?: string | null;
 }
@@ -607,16 +622,17 @@ export interface PullRequest {
 }
 
 /**
- * The kinds of stage a work item's chain runs. Five are one role session
- * each: a review round, a fix pass, the orchestrator's judgment of whether
- * the rounds are converging, its ruling on the questions a stage asked, and
- * the inspection, an inspector's session that gives its verdict on the
+ * The kinds of stage a work item's chain runs. Six are one role session
+ * each: the orchestrator's judgment of a route the person left to it, a
+ * review round, a fix pass, the orchestrator's judgment of whether the
+ * rounds are converging, its ruling on the questions a stage asked, and the
+ * inspection, an inspector's session that gives its verdict on the
  * commit the broad gate passed on. Two are no session: the broad gate, where
  * the daemon runs the repository's broad gate command, and the pull request
  * stage, where the daemon pushes the cleared branch and opens or updates its pull
  * request through the person's `gh`.
  */
-export const CHAIN_STAGE_KINDS = ["round", "fix-pass", "judgment", "ruling", "gate", "inspection", "pull-request"] as const;
+export const CHAIN_STAGE_KINDS = ["route", "round", "fix-pass", "judgment", "ruling", "gate", "inspection", "pull-request"] as const;
 
 /** One of `CHAIN_STAGE_KINDS`. */
 export type ChainStageKind = (typeof CHAIN_STAGE_KINDS)[number];
@@ -663,7 +679,7 @@ export interface ChainStage {
  * window shows of the run.
  */
 export interface Chain {
-  /** `running` from the start until the chain rests. `parked` where the work item's record holds an open question. `stopped` where a stage failed, was stopped or left what the daemon refused, where the broad gate's command did not exit with 0 or the tree moved under it, where the orchestrator judged that the rounds are not converging, where a round at the ceiling of the rounds left a finding open, where an inspector's verdict reads `withheld`, with its reason as the sentence, where a parked chain could not start again after its answers, and where the daemon ended while a stage ran. `rested` where the run ended and owes no stage: the last round left nothing open, no commit after it is unread, the broad gate passed on a commit that differs from the branch's head in the closing records alone, `trail/gate.md`, `inspection.md` and `trail/refusals.md` of the work item's directory, and the newest verdict block of `inspection.md` reads `cleared` and names that commit; where the work item's `routing.md` sends the work to a pull request, the chain is `running` while the pull request stage runs on such a commit, `rested` once it ended well, and `stopped` where it failed. No state says whether an inspection holds, since a commit after the run can lapse it while the chain rests: `WorkItem.inspection` says that, read from the branch's head. */
+  /** `running` from the start until the chain rests. `parked` where the work item's record holds an open question. `stopped` where a stage failed, was stopped or left what the daemon refused, where the broad gate's command did not exit with 0 or the tree moved under it, where the orchestrator judged that the rounds are not converging, where a round at the ceiling of the rounds left a finding open, where an inspector's verdict reads `withheld`, with its reason as the sentence, where a parked chain could not start again after its answers, and where the daemon ended while a stage ran. `rested` where the orchestrator judged a route left to it with nothing built yet, which the next start goes on from once the work is built, where the judgment run right after a creation from an issue ended, and where that run found no judgment owed, and where the run ended and owes no stage: the last round left nothing open, no commit after it is unread, the broad gate passed on a commit that differs from the branch's head in the closing records alone, `trail/gate.md`, `inspection.md` and `trail/refusals.md` of the work item's directory, and the newest verdict block of `inspection.md` reads `cleared` and names that commit; where the work item's `routing.md` sends the work to a pull request, the chain is `running` while the pull request stage runs on such a commit, `rested` once it ended well, and `stopped` where it failed. No state says whether an inspection holds, since a commit after the run can lapse it while the chain rests: `WorkItem.inspection` says that, read from the branch's head. */
   state: "running" | "parked" | "stopped" | "rested";
   /** Where the chain stands, as a sentence the window shows as it is. */
   says: string;

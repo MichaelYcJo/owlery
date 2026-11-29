@@ -1,5 +1,5 @@
 apps/desktop/src/shared/protocol.ts:  { value: "direct", label: "Direct, no records", hint: "One agent makes the change in this pane, with no records. Its pull request is not judged, and the pane's agent opens it." },
 apps/desktop/src/shared/protocol.ts:  { value: "inspection", label: "Inspection only", hint: "The broad gate and an inspection, with no review round." },
-apps/desktop/src/shared/protocol.ts:  { value: "left", label: "Leave it to the orchestrator", hint: "The orchestrator chooses the whole chain or the inspection only, and writes why. Until it can judge, it takes the whole chain." },
+apps/desktop/src/shared/protocol.ts:  { value: "left", label: "Leave it to the orchestrator", hint: "The orchestrator chooses the whole chain or the inspection only from the issue, the change and this repository's earlier work, and writes why." },
 apps/desktop/src/shared/protocol.ts:  { value: "review", label: "Review only", hint: "Review rounds and nothing after them. The pull request's check fails, since no inspection clears it." },
 apps/desktop/src/shared/protocol.ts:  { value: "whole", label: "Whole Owl Chain", hint: "Review rounds, the broad gate, and an inspection by an agent that built none of the work." },

@@ -101,7 +101,7 @@ async function routesKept(on: Awaited<ReturnType<typeof commandOn>>, stored: Sto
 }
 
 /** The `--answer` options of `route` for the labels a person chose. */
-const answers = (...labels: string[]): string[] => ["route", ...labels.flatMap((label) => ["--answer", label])];
+const answers = (...labels: string[]): string[] => ["choose-route", ...labels.flatMap((label) => ["--answer", label])];
 
 describe("the chain command", { timeout: 60_000 }, () => {
   it("runs a chain to an inspection in the order `owed` names: it declares the routing, hands each role its prompt and rules, commits the round's record, the gate's run and the verdict, and the daemon's reader then reads the head as cleared", async () => {
@@ -660,6 +660,42 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
   });
 
+  it("hands the judgment of a route left to the orchestrator to the orchestrator's subagent: `start` writes the block, `owed` prints the step `route` with its prompt and rules, `route` commits the judged routing, and `owed` then prints the gate; `route` refuses an answer outside IADD and records that owe another step", async () => {
+    const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: '{"route":"left","destination":"pull-request","answered":"2026-11-29"}' } });
+    await on.said(["start"]);
+    expect(read(join(on.repo, DIRECTORY, "routing.md"))).toContain("\n```iadd\nroute: left to the orchestrator\n```\n");
+    const owed = await on.said(["owed"]);
+    expect(owed).toMatchObject({ step: "route", built: true, agent: "owlery:orchestrator", model: null });
+    const prompt = read(owed.prompt);
+    expect(prompt.split("\n")[0]).toBe(`The judgment of the route of the work item \`${basename(DIRECTORY)}\`, in its worktree \`${on.repo}\`. Every path below is from that worktree's top.`);
+    expect(prompt).toContain("\nOwlery read no cost of this repository's earlier work items: the chain runs in a pane.\n");
+    expect(prompt).toContain("- `feature.txt`: 1 added, 0 removed\n");
+    expect(read(owed.rules).length).toBeGreaterThan(0);
+    const at = head(on.repo);
+    const refused = on.answer("route-review.md", "```iadd\nroute: review\ngrounds: The rounds alone.\n```\n");
+    expect(await on.run(["route", refused])).toEqual({ code: 1, out: "", err: "The orchestrator's judgment of the route failed: the orchestrator chooses the whole Owl Chain or the inspection alone, and the answer named `review`.\n" });
+    expect(head(on.repo)).toBe(at);
+    const judged = await on.said<{ recorded: string; route: string; commit: string; says: string }>(["route", on.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n")]);
+    expect(judged).toEqual({ recorded: "route", route: "inspection", commit: head(on.repo), says: "The orchestrator judged the route: the inspection alone." });
+    expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record the orchestrator's judgment of the work item's route"]);
+    expect(read(join(on.repo, DIRECTORY, "routing.md"))).toContain(`| Review | straight to the PR |`);
+    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 0, head: head(on.repo) });
+    expect(await on.run(["route", refused])).toEqual({ code: 1, out: "", err: "The records owe the broad gate, and `route` records the orchestrator's judgment of the route. Ask `owed` for the step.\n" });
+    expect(status(on.repo)).toEqual([]);
+  });
+
+  it("records a judgment of the whole Owl Chain made with nothing built as read on nothing built, says that the chain goes on once the work is built, and does not wait for the build: the next `owed` prints round 1, which the pane's skill tells the session to build before", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    git(on.repo, "reset", "--quiet", "--hard", "HEAD~1");
+    write(on.repo, `${DIRECTORY}/routing.md`, routingText(basename(DIRECTORY), BRANCH, TODAY, null, { route: "left", destination: "pull-request", answered: "2026-11-29" }));
+    commitAll(on.repo, "chore: declare the work item's routing");
+    expect(await on.said(["owed"])).toMatchObject({ step: "route", built: false });
+    const judged = await on.said<{ says: string }>(["route", on.answer("route.md", "```iadd\nroute: whole\ngrounds: The issue names a change of the protocol.\n```\n")]);
+    expect(judged.says).toBe("The orchestrator judged the route: the whole Owl Chain. The chain goes on once the work is built.");
+    expect(read(join(on.repo, DIRECTORY, "routing.md"))).toContain("\nread: nothing built\n");
+    expect(await on.said(["owed"])).toMatchObject({ step: "round", round: 1 });
+  });
+
   it("refuses a start under the direct route, under a value of `OWLERY_ROUTE` that does not read, naming it, and under `--automation no` where the person left the route to the orchestrator, each with nothing written, and writes today's routing where the environment names no route", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     const direct = '{"route":"direct","destination":null,"answered":"2026-11-29"}';
@@ -682,27 +718,27 @@ describe("the chain command", { timeout: 60_000 }, () => {
 
   it("prints the pane's question where no route stands, no routing, no `OWLERY_ROUTE` and a daemon that stores none, in a worktree on its branch and in one whose HEAD names no branch, and refuses where no daemon answers, before any question (scenario 2)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
-    expect(await on.run(["route"])).toEqual({ code: 1, out: "", err: `${NO_DAEMON_ROUTE_SAYS}\n` });
+    expect(await on.run(["choose-route"])).toEqual({ code: 1, out: "", err: `${NO_DAEMON_ROUTE_SAYS}\n` });
     await routesKept(on);
-    const question = { step: "route", stands: null, ...routeQuestions() };
-    expect(await on.said(["route"])).toEqual(question);
+    const question = { step: "choose-route", stands: null, ...routeQuestions() };
+    expect(await on.said(["choose-route"])).toEqual(question);
     git(on.repo, "checkout", "--quiet", "--detach");
-    expect(await on.said(["route"])).toEqual(question);
-    expect(await on.run(["route", "--answer"])).toEqual({ code: 1, out: "", err: `The option --answer names nothing.\n${USAGE}` });
-    expect(await on.run(["route", "--automation", "yes"])).toEqual({ code: 1, out: "", err: `The subcommand takes no option --automation.\n${USAGE}` });
-    expect(USAGE).toContain("\n  route [--answer <label>]...  ");
+    expect(await on.said(["choose-route"])).toEqual(question);
+    expect(await on.run(["choose-route", "--answer"])).toEqual({ code: 1, out: "", err: `The option --answer names nothing.\n${USAGE}` });
+    expect(await on.run(["choose-route", "--automation", "yes"])).toEqual({ code: 1, out: "", err: `The subcommand takes no option --automation.\n${USAGE}` });
+    expect(USAGE).toContain("\n  choose-route [--answer <label>]...  ");
   });
 
   it("prints the route that stands and asks nothing: the route the daemon stores with where it was answered, the route `OWLERY_ROUTE` names, and the routing that names the branch over both (scenario 3)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     const { keeper } = await routesKept(on, { route: "review", destination: "stop", answered: "2026-11-29", in: "pane" });
-    expect(await on.said(["route"])).toEqual({ step: "route", stands: { route: "review", destination: "stop", from: "pane" } });
+    expect(await on.said(["choose-route"])).toEqual({ step: "choose-route", stands: { route: "review", destination: "stop", from: "pane" } });
     keeper.stored = { route: "direct", destination: null, answered: "2026-11-29", in: "form" };
-    expect(await on.said(["route"])).toEqual({ step: "route", stands: { route: "direct", destination: null, from: "form" } });
-    expect(await on.said(["route"], { OWLERY_ROUTE: '{"route":"inspection","destination":"pull-request","answered":"2026-11-29"}' })).toEqual({ step: "route", stands: { route: "inspection", destination: "pull-request", from: "form" } });
-    expect(await on.said(["route"], { OWLERY_ROUTE: '{"route":"left","destination":"stop","answered":"2026-11-29","in":"pane"}' })).toEqual({ step: "route", stands: { route: "left", destination: "stop", from: "pane" } });
+    expect(await on.said(["choose-route"])).toEqual({ step: "choose-route", stands: { route: "direct", destination: null, from: "form" } });
+    expect(await on.said(["choose-route"], { OWLERY_ROUTE: '{"route":"inspection","destination":"pull-request","answered":"2026-11-29"}' })).toEqual({ step: "choose-route", stands: { route: "inspection", destination: "pull-request", from: "form" } });
+    expect(await on.said(["choose-route"], { OWLERY_ROUTE: '{"route":"left","destination":"stop","answered":"2026-11-29","in":"pane"}' })).toEqual({ step: "choose-route", stands: { route: "left", destination: "stop", from: "pane" } });
     await on.said(["start"], { OWLERY_ROUTE: '{"route":"inspection","destination":"stop","answered":"2026-11-29"}' });
-    expect(await on.said(["route"], { OWLERY_ROUTE: '{"route":"whole","destination":"pull-request","answered":"2026-11-29"}' })).toEqual({ step: "route", stands: { route: "inspection", destination: "stop", from: "routing" } });
+    expect(await on.said(["choose-route"], { OWLERY_ROUTE: '{"route":"whole","destination":"pull-request","answered":"2026-11-29"}' })).toEqual({ step: "choose-route", stands: { route: "inspection", destination: "stop", from: "routing" } });
   });
 
   it("keeps the labels the person chose as the work item's route through the daemon and prints the route kept: a route and where its run ends in either order, the form's default where none is chosen, the branch under the review alone, and the direct route with the direct head's sentence (scenario 4)", async () => {
@@ -723,7 +759,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     for (const [labels, choice] of cases) {
       keeper.stored = null;
       kept.splice(0);
-      expect(await on.said(answers(...labels)), labels.join(" ")).toEqual({ step: "route", stands: { ...choice, from: "pane" }, ...(choice.route === "direct" ? { direct: DIRECT_SAYS } : {}) });
+      expect(await on.said(answers(...labels)), labels.join(" ")).toEqual({ step: "choose-route", stands: { ...choice, from: "pane" }, ...(choice.route === "direct" ? { direct: DIRECT_SAYS } : {}) });
       expect(kept, labels.join(" ")).toEqual([{ is: "keep-route", folder: on.repo, ...choice }]);
     }
   });
@@ -736,10 +772,10 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.run(answers("Review only, or direct"))).toEqual(refused('"Review only, or direct" names two routes. Put the call `apart` names, and pass the label the person chose there.'));
     // Beside a destination's label and no label of `apart`, the group's label is refused the same way.
     expect(await on.run(answers("Review only, or direct", "Stop at the branch"))).toEqual(refused('"Review only, or direct" names two routes. Put the call `apart` names, and pass the label the person chose there.'));
-    expect(await on.run(answers("Merge into main"))).toEqual(refused('"Merge into main" is none of the labels `route` printed: "Whole Owl Chain", "Leave it to the orchestrator", "Inspection only", "Review only, or direct", "Open the pull request", "Stop at the branch", "Review only", "Direct, no records". Pass the label the person chose, as it was printed.'));
-    expect(await on.run(answers("Whole Owl Chain", "Review only"))).toEqual(refused('`route --answer` takes one route\'s label and at most one label of where the run ends, as `route` printed them, and was given "Whole Owl Chain", "Review only".'));
-    expect(await on.run(answers("Inspection only", "Stop at the branch", "Open the pull request"))).toEqual(refused('`route --answer` takes one route\'s label and at most one label of where the run ends, as `route` printed them, and was given "Inspection only", "Stop at the branch", "Open the pull request".'));
-    expect(await on.run(answers("Stop at the branch"))).toEqual(refused('`route --answer` takes one route\'s label and at most one label of where the run ends, as `route` printed them, and was given "Stop at the branch".'));
+    expect(await on.run(answers("Merge into main"))).toEqual(refused('"Merge into main" is none of the labels `choose-route` printed: "Whole Owl Chain", "Leave it to the orchestrator", "Inspection only", "Review only, or direct", "Open the pull request", "Stop at the branch", "Review only", "Direct, no records". Pass the label the person chose, as it was printed.'));
+    expect(await on.run(answers("Whole Owl Chain", "Review only"))).toEqual(refused('`choose-route --answer` takes one route\'s label and at most one label of where the run ends, as `choose-route` printed them, and was given "Whole Owl Chain", "Review only".'));
+    expect(await on.run(answers("Inspection only", "Stop at the branch", "Open the pull request"))).toEqual(refused('`choose-route --answer` takes one route\'s label and at most one label of where the run ends, as `choose-route` printed them, and was given "Inspection only", "Stop at the branch", "Open the pull request".'));
+    expect(await on.run(answers("Stop at the branch"))).toEqual(refused('`choose-route --answer` takes one route\'s label and at most one label of where the run ends, as `choose-route` printed them, and was given "Stop at the branch".'));
     expect(await on.run(answers("Inspection only"), { OWLERY_ROUTE: '{"route":"review","destination":"merge","answered":"2026-11-29"}' })).toEqual(refused('OWLERY_ROUTE holds {"route":"review","destination":"merge","answered":"2026-11-29"}, which names no route of a work item. A pane Owlery opens for a work item names the route the person chose there.'));
     expect(await on.run(answers("Inspection only"), { OWLERY_ROUTE: '{"route":"whole","destination":"merge","answered":"2026-11-29"}' })).toEqual(refused('The work item\'s route stands: "Whole Owl Chain". A later change is an edit of its routing.md, which the next step owed follows.'));
     keeper.stored = { route: "review", destination: "stop", answered: "2026-11-29", in: "form" };
@@ -747,7 +783,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(kept).toEqual([]);
     keeper.stored = null;
     keeper.refuses = "The daemon's own sentence.";
-    expect(await on.run(["route"])).toEqual(refused("The daemon's own sentence."));
+    expect(await on.run(["choose-route"])).toEqual(refused("The daemon's own sentence."));
     expect(await on.run(answers("Inspection only"))).toEqual(refused("The daemon's own sentence."));
     expect(kept).toEqual([{ is: "keep-route", folder: on.repo, route: "inspection", destination: "pull-request" }]);
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet"]);
@@ -757,7 +793,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   it("passes on the refusal of a daemon that keeps no route on its socket", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await stagesTold(on);
-    expect(await on.run(["route"])).toEqual({ code: 1, out: "", err: `${NO_ROUTES_SAYS}\n` });
+    expect(await on.run(["choose-route"])).toEqual({ code: 1, out: "", err: `${NO_ROUTES_SAYS}\n` });
   });
 
   it("reads as no daemon a socket that closes with no answer, as a daemon of an earlier build does, and an answer that does not read, and `start` then writes today's routing (scenario 2)", async () => {
@@ -771,7 +807,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     });
     for (const reply of ["", '{"is":"route","stands":{"route":"whole","destination":"stop","answered":"2026-11-29","in":"window"}}\n', '{"is":"route","stands":{"route":"review","destination":"pull-request","answered":"2026-11-29","in":"pane"}}\n', '{"is":"refused","why":""}\n']) {
       answered.reply = reply;
-      expect(await on.run(["route"]), reply).toEqual({ code: 1, out: "", err: `${NO_DAEMON_ROUTE_SAYS}\n` });
+      expect(await on.run(["choose-route"]), reply).toEqual({ code: 1, out: "", err: `${NO_DAEMON_ROUTE_SAYS}\n` });
       expect(await on.run(answers("Inspection only")), reply).toEqual({ code: 1, out: "", err: `${NO_DAEMON_ROUTE_SAYS}\n` });
     }
     answered.reply = "";
@@ -798,8 +834,8 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(commitsAfterMain(direct.repo).map(({ subject }) => subject)).toEqual(["feat: greet"]);
   });
 
-  it("runs each route a pane answered as the form's: `start` writes its rows and `owed` follows it, a round first under the whole Owl Chain and a route left to the orchestrator, the gate at round 0 under the inspection alone, and `reviewed` after round 1 under the review alone (scenario 7)", async () => {
-    for (const [label, first] of [["Whole Owl Chain", "round"], ["Leave it to the orchestrator", "round"], ["Inspection only", "gate"], ["Review only", "round"]] as const) {
+  it("runs each route a pane answered as the form's: `start` writes its rows and `owed` follows it, a round first under the whole Owl Chain, the orchestrator's judgment first under a route left to it, the gate at round 0 under the inspection alone, and `reviewed` after round 1 under the review alone (scenario 7)", async () => {
+    for (const [label, first] of [["Whole Owl Chain", "round"], ["Leave it to the orchestrator", "route"], ["Inspection only", "gate"], ["Review only", "round"]] as const) {
       const on = await commandOn(cleanups, { world: greetWork });
       await routesKept(on);
       await on.said(answers(label));

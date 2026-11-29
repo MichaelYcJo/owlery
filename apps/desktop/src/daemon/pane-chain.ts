@@ -35,7 +35,7 @@ export const RUNNER_FILE = "owl-run";
  * rule: the session carries the Owl Chain, a branch is cleared by its
  * inspection before its pull request is opened or the work is called done,
  * the bundle's document and the pane's environment say how, and before its
- * first edit the session runs the chain command's `route` and asks nothing
+ * first edit the session runs the chain command's `choose-route` and asks nothing
  * else at the start. The steps are the document's,
  * `skills/inspection/SKILL.md` of the bundle, which the session opens
  * before its first edit and when a branch owes its inspection.
@@ -50,7 +50,7 @@ export function paneHead(): string {
     "",
     "The bundle's document `skills/inspection/SKILL.md`, listed as the skill `owlery:inspection`, says how. The chain command is the program this pane's environment names in `OWLERY_CHAIN`.",
     "",
-    'Before its first edit of the work a person hands it, this session runs `"$OWLERY_CHAIN" route` and does what the section *The route, before the first edit* of that document says. It asks nothing else at the start: not whether the run stops for a question, which the route decides, not the branch, which is the worktree\'s, and not the base, which `OWLERY_BASE` names.',
+    'Before its first edit of the work a person hands it, this session runs `"$OWLERY_CHAIN" choose-route` and does what the section *The route, before the first edit* of that document says. It asks nothing else at the start: not whether the run stops for a question, which the route decides, not the branch, which is the worktree\'s, and not the base, which `OWLERY_BASE` names.',
     "",
   ].join("\n");
 }
@@ -65,7 +65,7 @@ export function directHead(): string {
   return ["# Owlery: this session makes a change with no records", "", DIRECT_SAYS, ""].join("\n");
 }
 
-/** The direct head's sentence, which the chain command's `route` also prints to the session that answered the direct route. */
+/** The direct head's sentence, which the chain command's `choose-route` also prints to the session that answered the direct route. */
 export const DIRECT_SAYS = "This session makes a change with no IADD records. End each commit's message with the trailer `IADD-Routing: no work item`. Its pull request is not judged by the check `inspection`.";
 
 /**

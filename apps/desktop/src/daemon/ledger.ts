@@ -135,7 +135,16 @@ export class Ledger {
    * that cannot be read is logged, and gives no line.
    */
   read(workItemId: number, since: number): { entries: LedgerEntry[]; unread: number } {
-    const ofWorkItem = (entry: LedgerEntry): boolean => entry.workItemId === workItemId && entry.startedAt >= since;
+    return this.kept((entry) => entry.workItemId === workItemId && entry.startedAt >= since);
+  }
+
+  /** The entries of every work item of the repository whose main checkout's top folder is `repo`, in the order they were added, read as `read` reads them. */
+  ofRepository(repo: string): LedgerEntry[] {
+    return this.kept((entry) => entry.repo === repo).entries;
+  }
+
+  /** The entries the filter keeps, in the order they were added, and how many lines of the file are no entry. */
+  private kept(keep: (entry: LedgerEntry) => boolean): { entries: LedgerEntry[]; unread: number } {
     let text = "";
     if (this.file !== undefined) {
       try {
@@ -157,8 +166,8 @@ export class Ledger {
         entry = undefined;
       }
       if (entry === undefined) unread++;
-      else if (ofWorkItem(entry)) entries.push(entry);
+      else if (keep(entry)) entries.push(entry);
     }
-    return { entries: [...entries, ...this.held.filter(ofWorkItem)], unread };
+    return { entries: [...entries, ...this.held.filter(keep)], unread };
   }
 }

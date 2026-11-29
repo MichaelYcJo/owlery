@@ -13,7 +13,7 @@
 // command's `owed`, `round`, `fix-pass` and `inspect` open a connection of their
 // own for one `stage` or `stage-ended` line (`StageLine`), which the daemon
 // hands its handler and answers with nothing, and close it. The chain
-// command's `route` and `start` open a connection of their own for one
+// command's `choose-route` and `start` open a connection of their own for one
 // `route` or `keep-route` line (`RouteLine`), which the daemon answers with
 // one line (`RouteReply`) before it closes the connection. The chain command
 // is built without `ws` (build.mjs), so the socket is Node's own `net`; the

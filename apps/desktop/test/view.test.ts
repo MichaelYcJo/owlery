@@ -227,7 +227,7 @@ import {
   routeFields,
   routeOf,
 } from "../src/renderer/view";
-import { isRouteChoice, matchesBranch, mergesInto, unreadPattern } from "../src/shared/protocol";
+import { isRouteChoice, matchesBranch, mergesInto, ROUTE_OPTIONS, unreadPattern } from "../src/shared/protocol";
 import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type RouteName, type Inspection, type BackRecords, type SessionInfo, type TabColour, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
 
@@ -1322,6 +1322,14 @@ describe("the decisions made without asking", () => {
     expect(unreadLines(LOGIN)).toEqual([]);
   });
 
+  it("names a `route` block of the routing that was not read by its line of `routing.md`, after the record's lines, and a line that names no file as one of `decisions.md`", () => {
+    const why = "a block above opens with `route:` too: a routing holds one, so neither is read";
+    expect(unreadLines({ ...LOGIN, unread: [{ line: 4, why: "the block holds no id" }, { line: 24, why, file: "routing.md" }] })).toEqual([
+      "Line 4 of decisions.md was not read: the block holds no id",
+      `Line 24 of routing.md was not read: ${why}`,
+    ]);
+  });
+
   it("reads a work item of a daemon of an earlier build, which sends no decisions and no unread line, as one with none, in the lists and in the look, and throws at none", () => {
     const { decisions: _d, questions: _q, unread: _u, ...bare } = LOGIN;
     const BARE = bare as WorkItem;
@@ -1952,6 +1960,7 @@ describe("a work item's chain", () => {
     expect(lineText(RUNNING, finished, false)).toEqual({ says: "stage", text: "Proofer, round 1" });
     expect(lineText(runs({ kind: "fix-pass" }), finished, false)).toEqual({ says: "stage", text: "Crafter, fix pass" });
     expect(lineText(runs({ kind: "judgment", round: 2 }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, judgment" });
+    expect(lineText(runs({ kind: "route", round: 0 }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, route" });
     expect(lineText(runs({ kind: "ruling" }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, ruling" });
     // The broad gate is no role's session, so its words name no role, and the inspection is the inspector's.
     expect(lineText(runs({ kind: "gate", headlessId: null, gate: { command: "pnpm -r run check", exitCode: null, output: false } }), finished, false)).toEqual({ says: "stage", text: "Broad gate" });
@@ -5378,6 +5387,28 @@ describe("viewFacts", () => {
       { label: "Account", value: "Work" },
     ]);
     expect(viewFacts(entry!, KINDS, NOW, "").map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Worktree"]);
+  });
+
+  it("says the work item's route after its base: the route the orchestrator judged with who judged it, the day and the grounds, a route left to it and not judged yet, the person's route by its label, and no fact where the work item carries no route", () => {
+    const factOf = (route: WorkItem["route"]) => {
+      const [entry] = workItemEntries([{ ...item, route }], [], KINDS);
+      return viewFacts(entry!, KINDS, NOW).find((fact) => fact.label === "Route");
+    };
+    const judged = { day: "2026-11-29", read: null, by: "orchestrator" as const, grounds: "One heading's words change." };
+    expect(factOf({ route: "inspection", destination: "pull-request", left: { judged } })).toEqual({ label: "Route", value: "Inspection only, judged by the orchestrator on 2026-11-29: One heading's words change." });
+    expect(factOf({ route: "whole", destination: "merge", left: { judged: { ...judged, grounds: "It changes the protocol." } } })?.value).toBe("Whole Owl Chain, judged by the orchestrator on 2026-11-29: It changes the protocol.");
+    const waiting = "Left to the orchestrator, not judged yet. The whole Owl Chain stands until it judges.";
+    expect(factOf({ route: "whole", destination: "pull-request", left: { judged: null } })?.value).toBe(waiting);
+    expect(factOf({ route: "left", destination: "pull-request" })?.value).toBe(waiting);
+    expect(factOf({ route: "review", destination: "stop" })?.value).toBe("Review only");
+    expect(factOf({ route: "whole", destination: "pull-request", left: null })?.value).toBe("Whole Owl Chain");
+    expect(factOf(null)).toBeUndefined();
+    const [entry] = workItemEntries([{ ...item, route: { route: "review", destination: "stop" } }], [], KINDS);
+    expect(viewFacts(entry!, KINDS, NOW).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Route", "Worktree"]);
+  });
+
+  it("hints under the form's route left to the orchestrator what it chooses from, and no longer that it takes the whole chain until it can judge", () => {
+    expect(ROUTE_OPTIONS.find((option) => option.value === "left")?.hint).toBe("The orchestrator chooses the whole chain or the inspection only from the issue, the change and this repository's earlier work, and writes why.");
   });
 
   it("gives first the issue a work item was picked from, as its number and its title, with the address its press opens, and no such row for a work item with none", () => {
