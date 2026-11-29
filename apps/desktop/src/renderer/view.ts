@@ -177,9 +177,10 @@ function mergedWorkItem(workItem: WorkItem): boolean {
  * while the work item's pull request has not merged. Null where the reading
  * names none, where the daemon holds no reading, for a daemon of an earlier
  * build, which sends none, and once the pull request merged, whose state the
- * line then takes.
+ * line then takes. The line waits for it, and the preview and the view say
+ * its sentence whole (`shared.ts#detail`).
  */
-function tookUnmerged(workItem: WorkItem): TakenWork | null {
+export function tookUnmerged(workItem: WorkItem): TakenWork | null {
   return workItem.took && !mergedWorkItem(workItem) ? workItem.took : null;
 }
 

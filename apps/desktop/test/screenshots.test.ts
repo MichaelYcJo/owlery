@@ -17,7 +17,7 @@
 // and writes one PNG file for each view (the summary,
 // the inbox, a work item's view, the find bar over that view's pane, the
 // view of the parked work item, the view of the finished work item, the
-// view of the lapsed one, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose setup failed, a work item's menu, the view of the work item at
+// view of the lapsed one, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
 // the dialog that renames that tab, the "New work item" form with "Review only" chosen, the
 // "New work item" form listing a repository's issues, the form with a word
@@ -348,7 +348,8 @@ const FRAME_FAILURE = `the frame stage left no agentory/threads/${FRAMING_RECORD
  * branch, the other work item's commit with that work item's routing
  * trailer, and merges that commit into the branch. The daemon reads the
  * merge at the branch's head (`WorkItem.took`), so the inbox's line of the
- * work item waits and says the sentence of `takenWorkSays`.
+ * work item waits and says the sentence of `takenWorkSays` as far as its
+ * width holds, and the work item's view, the view "took", says it whole.
  */
 const TOOK = "Filter the history by tag";
 const TOOK_RECORDS = "1795396360-filter-the-history-by-tag";
@@ -491,6 +492,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-direct.png",
       "night-watch-dark-judged-direct.png",
       "night-watch-dark-frame.png",
+      "night-watch-dark-took.png",
       "night-watch-dark-setup-failed.png",
       "night-watch-dark-menu.png",
       "night-watch-dark-tabs.png",
@@ -519,6 +521,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-direct.png",
       "night-watch-light-judged-direct.png",
       "night-watch-light-frame.png",
+      "night-watch-light-took.png",
       "night-watch-light-setup-failed.png",
       "night-watch-light-menu.png",
       "night-watch-light-tabs.png",
@@ -537,9 +540,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-check-move.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(168);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(168);
-    expect(all[167]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
+    expect(all).toHaveLength(174);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(174);
+    expect(all[173]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {
@@ -814,6 +817,11 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await app.click(`#repositories button[data-work-item="${FRAMING_ID}"]`);
       await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FRAMING)} && ${ROLES_DRAWN} === "framer,crafter,proofer,inspector" && document.querySelector('${place("framer")} .note')?.textContent === "Failed" && [...document.querySelectorAll("#view-detail section.approval .under")].some((line) => line.textContent === ${JSON.stringify(`Framer: ${FRAME_FAILURE.charAt(0).toUpperCase()}${FRAME_FAILURE.slice(1)}.`)})`, `the view of ${FRAMING}, its approval line marking the framer's place failed with the frame stage's failure under it`);
       await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+    },
+    took: async () => {
+      await app.click(`#repositories button[data-work-item="${TOOK_ID}"]`);
+      // The whole sentence stands after the approval line, which the line of the inbox cuts at its width.
+      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TOOK)} && document.querySelector("#view-detail .took")?.textContent === ${JSON.stringify(tookSays)} && document.querySelector("#view-detail .took")?.previousElementSibling?.matches("section.approval")`, `the view of ${TOOK}, whose right column says the whole sentence of the commit its branch took after its approval line`);
     },
     "setup-failed": async () => {
       await app.click(`#repositories button[data-work-item="${UPLOADS_ID}"]`);

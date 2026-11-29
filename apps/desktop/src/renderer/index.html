@@ -195,6 +195,8 @@
       /* Above the decisions, a word of the person's that no commit holds yet: in the muted ink while it waits for a session, in the colour of a failure where its commit failed. Git's reason is plain text the person can select. */
       .detail .word-owed { font-size: var(--size-second); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .detail .word-owed.failed { color: var(--state-failed); }
+      /* After the approval line, the whole sentence of the commit the branch took from another work item's unmerged work, which the line cuts at its width: in the colour of a failure, wrapped to its end, and plain text the person can select. */
+      .detail .took { font-size: var(--size-second); color: var(--state-failed); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .decision .what, .decision .grounds, .decision .message { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .decision .grounds, .decision .reversal { color: var(--ink-muted); }
       .decision .reversal { margin-top: var(--space-2); font-size: var(--size-caption); }
@@ -386,7 +388,7 @@
       .branch.none { font-family: var(--font-ui); color: var(--ink-muted); }
       /* In the preview the commits and the changed files stand side by side where both fit. */
       .preview .detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px var(--space-9); }
-      .preview .detail .says, .preview .detail .approval, .preview .detail .word-owed, .preview .detail .steps, .preview .detail .decisions { grid-column: 1 / -1; }
+      .preview .detail .says, .preview .detail .approval, .preview .detail .took, .preview .detail .word-owed, .preview .detail .steps, .preview .detail .decisions { grid-column: 1 / -1; }
       .preview-foot { flex: none; display: flex; align-items: center; gap: var(--space-4); box-sizing: border-box; min-height: var(--head-height); padding: var(--space-4) var(--space-9); border-top: 1px solid var(--rule); }
       .keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1) 14px; margin-left: auto; }
 

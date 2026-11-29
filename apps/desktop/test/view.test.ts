@@ -105,6 +105,7 @@ import {
   lineSession,
   lineSince,
   lineText,
+  tookUnmerged,
   lossSections,
   linkCard,
   linkClick,
@@ -2181,6 +2182,14 @@ describe("a work item whose branch took another work item's unmerged commits (#4
     expect(lineSince({ ...TAKEN, questions: [QUESTION] }, finished)).toBe(NOW - 12 * MINUTE);
     expect(lineSince({ ...TAKEN, chain: STOPPED }, finished)).toBe(NOW - 4 * MINUTE);
     expect(lineSince(MERGED, finished)).toBe(lineSince({ ...MERGED, took: null }, finished));
+  });
+
+  it("gives the preview and the view the reading whole while the line waits for it, with no pull request and with an open one, and none once the pull request merged, for a reading that names nothing, or from a daemon of an earlier build", () => {
+    expect(tookUnmerged(TAKEN)).toEqual(TOOK);
+    expect(tookUnmerged(OPEN)).toEqual(TOOK);
+    expect(tookUnmerged(MERGED)).toBeNull();
+    expect(tookUnmerged({ ...LOGIN, took: null })).toBeNull();
+    expect(tookUnmerged(LOGIN)).toBeNull();
   });
 });
 
