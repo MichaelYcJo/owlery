@@ -4945,8 +4945,8 @@ export class Daemon {
    * changed or its branch's head moved. How far a branch is ahead of its
    * base branch and behind it is counted at every read, since the base moves
    * by itself, and a base that moved while the head stayed is a change. The
-   * commits, the changed files and the inspection the head holds
-   * (`inspection-state.ts#workItemInspection`) are read only where the head is another
+   * commits, the changed files, the inspection the head holds
+   * (`inspection-state.ts#workItemInspection`) and the route its routing names (`inspection-state.ts#routeAt`) are read only where the head is another
    * commit than the one they were last read at, and so once for each branch
    * after the daemon starts. The inspection is kept in memory alone, and the copy a
    * look keeps of the lists is never read for it: a daemon that starts reads

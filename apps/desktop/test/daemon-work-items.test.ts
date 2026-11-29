@@ -1,5 +1,6 @@
 // layer: pty
-// The daemon's work items and repositories: a work item's creation, the setup
+// The daemon's work items and repositories: a work item's creation, the route
+// it stores and the branches its repository's person merges, the setup
 // of its worktree, the fetch of its base, the repositories and their records
 // place, and what a person sets on a work item. Every daemon runs on the fake
 // adapter, on a temporary repository, and no case starts an agent.

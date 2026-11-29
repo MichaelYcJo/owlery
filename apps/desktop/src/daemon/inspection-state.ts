@@ -8,7 +8,8 @@
 // session's event is read, so an edit, a file git ignores and a record
 // written and not committed decide nothing. The same reading says what the
 // readers refuse of those records (`refusedAt`), which the plan that moves a
-// repository's check names.
+// repository's check names, and what the routing at the head says of the
+// work item's route (`routeAt`), which the window shows.
 //
 // Whether an inspection holds is the order's own answer (`chain.ts#stepOwed`):
 // it holds where the order owes nothing more at the head. This module holds no

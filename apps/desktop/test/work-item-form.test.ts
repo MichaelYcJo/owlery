@@ -9,7 +9,8 @@
 // window draws the work item it made with no branch, a creation on a local
 // branch the person picked, and a branch a worktree holds, which the form
 // offers disabled with that worktree's folder, the setup a repository names,
-// from the form to the work item's view, and the folder the Browse button
+// from the form to the work item's view, the route and where its run ends
+// on a repository on the owl chain, and the folder the Browse button
 // asks for, which a background start answers with none. Its remote is a
 // folder beside the clone, and then a stand-in that never answers, so nothing
 // reaches the network.

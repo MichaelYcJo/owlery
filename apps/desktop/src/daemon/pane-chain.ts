@@ -9,8 +9,8 @@
 // reaches a pane on `claude`'s command line or in the pane's environment
 // (`hooks.ts#paneCommands`), so no file of the person's Claude Code folder
 // is written here. Which pane
-// carries the chain is read at each launch, from the folder it opens in,
-// and no setting of the person's is read for it.
+// carries the chain is read at each launch, from the folder it opens in and
+// the route its work item stores, and no setting of the person's is read for it.
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PaneStart } from "./daemon";

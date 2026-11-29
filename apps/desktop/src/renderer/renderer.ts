@@ -803,7 +803,7 @@ function showSettingsBases(value: string): void {
   settingsBase.value = ["", ...menu.local, ...menu.remote].includes(value) ? value : menu.value;
 }
 
-/** Opens a repository's settings: the name a person gave it, and the base of its new work items, in a menu of the bases the daemon is asked for. */
+/** Opens a repository's settings: the name a person gave it, the base of its new work items, in a menu of the bases the daemon is asked for, and the patterns of the branches the person merges, with the default branch the same plan names in the hint under them. */
 function openSettings(repositoryId: number): void {
   const repository = repositoryOf(repositoryId);
   if (!repository || !opened(SETTINGS)) return;

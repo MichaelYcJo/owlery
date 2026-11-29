@@ -603,7 +603,7 @@ describe("a work item's route", () => {
     { name: "the whole Owl Chain that stops at the branch", text: routing([["Review", CHAIN], ["Destination", STOP], ["Inspection", "the inspector"]]), route: route(CHAIN, STOP) },
     { name: "the inspection alone", text: routing([["Review", DIRECT], ["Destination", OPEN], ["Inspection", "the inspector"]]), route: route(DIRECT, OPEN) },
     { name: "the review alone", text: routing([["Review", CHAIN], ["Inspection", "none"], ["Destination", STOP]]), route: route(CHAIN, STOP, "none") },
-    { name: "a merge into the release branch", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Merge", "Owlery"]]), route: route(CHAIN, OPEN, "the inspector", "Owlery") },
+    { name: "a merge into the work item's base", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Merge", "Owlery"]]), route: route(CHAIN, OPEN, "the inspector", "Owlery") },
     { name: "a merge under a destination that stops before the pull request, which reads as the person's", text: routing([["Review", DIRECT], ["Destination", STOP], ["Merge", "Owlery"]]), route: route(DIRECT, STOP) },
     { name: "answers outside the rows' two", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "None"], ["Merge", "owlery"]]), route: route(CHAIN, OPEN) },
     { name: "answers in backticks", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "`none`"], ["Merge", "`Owlery`"]]), route: route(CHAIN, OPEN) },
