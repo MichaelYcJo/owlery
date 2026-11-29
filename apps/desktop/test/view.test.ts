@@ -1694,7 +1694,7 @@ describe("the approval line", () => {
     expect((["whole", "left", "inspection", "review"] as const).map((route) => approvalRoute(routed(UNFRAMED, route)))).toEqual(["Whole Owl Chain", "Leave it to the orchestrator", "Inspection only", "Review only"]);
   });
 
-  it("draws, for a work item that carries no route, as one made before routes were offered, in a repository not on the Owl Chain, or by a client or a daemon that sends none, the crafter's, the proofer's and the inspector's places, and the framer's only where its records hold a frame, and names no route", () => {
+  it("draws, for a work item that carries no route, as one made before routes were offered, in a repository not on the Owl Chain, or by a client or a daemon that sends none, the crafter's, the proofer's and the inspector's places, and the framer's only where something says of it, as a frame its records hold, and names no route", () => {
     const { route: _route, ...unrouted } = routed(RECORDED, "review");
     for (const none of [RECORDED, { ...RECORDED, route: null }, unrouted as WorkItem]) {
       expect(read(none)?.map(([role]) => role)).toEqual(["framer", "crafter", "proofer", "inspector"]);
