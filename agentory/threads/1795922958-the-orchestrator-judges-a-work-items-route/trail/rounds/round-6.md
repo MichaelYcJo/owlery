@@ -35,6 +35,12 @@ the crafter's, the proofer's and the inspector's under the whole Owl Chain, the 
 Owl Chain 전체에서는 crafter, proofer, 검수자의 자리이고, 검수만에서는 crafter와 검수자의 자리이며, 리뷰만에서는 crafter와 proofer의 자리입니다. orchestrator에게 맡긴 경로는 orchestrator가 판단하기 전에는 Owl Chain 전체의 자리를, 판단한 뒤에는 판단한 경로의 자리를 갖습니다.
 ```
 
+```iadd
+verdict: fixed 3e8962d7
+location: `docs/design.md:474`, `docs/design.ko.md:474`, `docs/design.md:473`, `docs/design.ko.md:473`
+answer: the orchestrator writes the record's clause in both editions: a route left to the orchestrator holds the whole Owl Chain's places until it is judged, and the judged route's places after.
+```
+
 ### 2. `gaps.md:31` to `:34` link the four shots at `fa998e5d`, so the pull request's body shows the shots that `bc1deda2` replaced, and the links name an abbreviated commit
 
 ```iadd
@@ -56,6 +62,12 @@ The fix sets beside the frame: *Scope* item 12 asks for the view's shots, and `f
   ![night-watch-dark-view](../blob/bc1deda205ec63eb70db64ef45ada6d8821c8945/agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/screenshots/night-watch-dark-view.png?raw=true)
   ![night-watch-light-dialog](../blob/bc1deda205ec63eb70db64ef45ada6d8821c8945/agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/screenshots/night-watch-light-dialog.png?raw=true)
   ![night-watch-light-view](../blob/bc1deda205ec63eb70db64ef45ada6d8821c8945/agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/screenshots/night-watch-light-view.png?raw=true)
+```
+
+```iadd
+verdict: fixed 3e8962d7
+location: `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/gaps.md:31`, `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/gaps.md:32`, `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/gaps.md:33`, `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/gaps.md:34`
+answer: the four links now name `bc1deda205ec63eb70db64ef45ada6d8821c8945` whole, the commit that took the shots again.
 ```
 
 ## Confirmations
