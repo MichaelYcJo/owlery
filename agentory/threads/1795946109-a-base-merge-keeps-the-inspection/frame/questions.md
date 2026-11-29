@@ -7,7 +7,8 @@ The judgments the ticket left open that the tree answered, each with its grounds
 - Whether the daemon's reading changes with the check: yes, `frame/design.md` G11, G12; `frame/plan.md` A9.
 - Whether to read the merge's resolution with `--remerge-diff`: no, `frame/plan.md` A2 and `frame/design.md` G8.
 - Whether to keep only merges that bring documents, or that touch no path of the work: no, as a rule of the check, `frame/plan.md` A5 and A6; the documents' reading goes to the gate, `frame/design.md` *Scope* item 8.
-- Whether a merge that takes the base's side of a file the branch changed lapses: no, `frame/plan.md` A7, and the cost in `frame/design.md` D5.
+- Whether a merge that takes the base's side of a file the branch and the base both changed lapses: no, `frame/plan.md` A7, and the cost in `frame/design.md` D5.
+- Whether a path the head took back to the base's content, where the base never changed it, lapses: yes, `frame/design.md` D1 and G2.
 - Where the plugin's copy differs, and that this work changes none of it: `frame/design.md` G18.
 - Whether this work moves the check's pin: no, `frame/design.md` G16 and `frame/plan.md` A10.
 
