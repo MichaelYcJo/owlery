@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROLE_STAGES } from "../shared/protocol";
-import { MODEL_CHOICES, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
+import { MODEL_CHOICES, type ModelChoice, type StageModels, type StageName, isModelChoice } from "../shared/stage-models";
 import { type Stage, type Workflow, stageFor } from "./workflow";
 import { writeWholeFile } from "./whole-file";
 
@@ -67,8 +67,12 @@ export class StageModelsStore {
       // No person has chosen here, or the file is not ours.
       return;
     }
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return;
-    for (const [stage, model] of Object.entries(value)) if (isStageName(stage) && isModelChoice(model)) this.chosen.set(stage, model);
+    if (typeof value !== "object" || value === null) return;
+    // Only the stages' own keys are read, so a key that names no stage is never taken.
+    for (const { stage } of ROLE_STAGES) {
+      const model = (value as Record<string, unknown>)[stage];
+      if (isModelChoice(model)) this.chosen.set(stage, model);
+    }
   }
 
   /** The person's default of a stage, or null where the stage follows its workflow's model. */
