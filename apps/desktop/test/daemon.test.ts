@@ -1329,10 +1329,11 @@ describe("headless sessions", () => {
         write("sub/.git/config"),
         write("sub/.GIT/config"),
         write(".g\u200cit/config"),
-        // Refused as a `.gitattributes`, which chooses the driver git runs on a file: at the top, deeper in mixed case, and with a code point HFS+ ignores.
+        // Refused as a `.gitattributes`, which chooses the driver git runs on a file: at the top, deeper in mixed case, with a code point HFS+ ignores, and with a long s (U+017F), which APFS reads as `s` and a lower case alone keeps.
         write(".gitattributes"),
         write("sub/.GitAttributes"),
         write(".gitattr\u200cibutes"),
+        write(".gitattribute\u017f"),
         // Allowed: git's files that choose no program the daemon's git runs, and names that hold git but are neither of the two.
         write(".gitignore"),
         write(".gitmodules"),
@@ -1347,8 +1348,8 @@ describe("headless sessions", () => {
         `refused: Write: ${GIT_IN_WORKTREE("sub/.GIT/config")}`,
         `refused: Write: ${GIT_IN_WORKTREE(".g\u200cit/config")}`,
       ]);
-      expect(answers.slice(4, 7)).toEqual([`refused: Write: ${GIT_IN_WORKTREE(".gitattributes")}`, `refused: Write: ${GIT_IN_WORKTREE("sub/.GitAttributes")}`, `refused: Write: ${GIT_IN_WORKTREE(".gitattr\u200cibutes")}`]);
-      expect(answers.slice(7)).toEqual(["allowed: Write", "allowed: Write", "allowed: Write", "allowed: Write", "allowed: Write"]);
+      expect(answers.slice(4, 8)).toEqual([`refused: Write: ${GIT_IN_WORKTREE(".gitattributes")}`, `refused: Write: ${GIT_IN_WORKTREE("sub/.GitAttributes")}`, `refused: Write: ${GIT_IN_WORKTREE(".gitattr\u200cibutes")}`, `refused: Write: ${GIT_IN_WORKTREE(".gitattribute\u017f")}`]);
+      expect(answers.slice(8)).toEqual(["allowed: Write", "allowed: Write", "allowed: Write", "allowed: Write", "allowed: Write"]);
       // The rule that refused is named `outside-worktree`, which a row of the work item's refusals carries.
       expect(verdictOn(CRAFTER, { action: "write", path: join(worktree, ".git") }, worktree, worktree)).toEqual({ answer: "refuse", rule: "outside-worktree", reason: GIT_IN_WORKTREE(join(worktree, ".git")) });
       // A link inside the worktree to a `.git` folder there is followed: the write lands in git's folder, whatever its text names.
