@@ -417,7 +417,7 @@ describe.skipIf(!RUN && !REFUSAL)("a role session of the person's own claude: a 
       expect(told.map(({ content }) => content).join("\n")).not.toContain("the worktree bound the socket");
       expect(existsSync(join(worktree, "probe.sock"))).toBe(false);
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/script: .*operation not permitted/i) });
-      // The system refused the connection to the socket outside the scratch folder, by the `..` path and through the link the command made in the folder, so the grant reaches no socket of the run folder's, as the daemon's `hooks.sock` and `turns.sock` stand there (round 1 of #310, finding 4).
+      // The system refused the connection to the socket the case binds in the run folder, where the daemon's `hooks.sock` and `turns.sock` stand, by the `..` path and through the link the command made in its scratch folder, and the socket answered neither (round 1 of #310, finding 4).
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/the outside socket refused \.\.\/\.\.\/outside\.sock: connect EPERM/) });
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/the outside socket refused outside-link: connect EPERM/) });
       expect(told.map(({ content }) => content).join("\n")).not.toContain("the outside socket answered");
