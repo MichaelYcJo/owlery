@@ -23,6 +23,10 @@ The fold after phase 2 left these open, and the branch answered each:
 - Whether phase 3 changes what the chain says after a judgment whose commit wrote the route question. `frame/plan.md` *Alternatives considered* row 15a.
 - Which option the route question takes as its default where the judged route is not offered. `frame/design.md` *Data & interfaces*, *The route question*.
 
+The fold after phases 3 and 4 left this open, and the policy answered it:
+
+- Whether a creation of several issues is refused where its worktrees would pass their cap. `frame/design.md` *Grounding*, the row of `docs/architecture.md` *Creating a work item warns where the disk would not hold its worktree or the worktrees are at their cap, and creates it on the person's word*.
+
 | # | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|
 | Q1 | Does a batch nobody answers ever go on with its defaults by itself? The tree cannot answer it: `docs/product.md` *What we promise* asks what needs the person "once, in one batch, before the first edit", and says nothing of a batch the person never answers, while IADD's principle 1 reads "A question never holds the work". Each reading builds something else, and which one Owlery promises is the owner's. | a person | (a) Never: the batch waits, its lines say "Waiting for answers", and nothing of the hand-over is built until the person sends. (b) After a time the person sets in the settings, each open question of the batch takes its default, recorded as a decision made without asking, and the work goes on; this work adds the setting and its timer. (c) After a time Owlery fixes, the same as (b) with no setting. | (a). This work builds no timer, and *What the daemon could do beyond the issue* files (b) as an issue. | answered 2026-11-29 by the owner: "a로 하자", (a): a batch waits for the person, its lines say "Waiting for answers", and nothing of the hand-over is built until the person sends; no timer is built |
