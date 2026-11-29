@@ -45,9 +45,8 @@ interface Shown {
   join: boolean;
 }
 
-/** The places the line of a work item with no route holds once the daemon has read the records: the crafter's and the proofer's finished, the framer's and the inspector's not started, a rule after each name but the inspector's, and the inspection's place in the inspector's. */
+/** The places the line of a work item with no route holds once the daemon has read the records, which hold no frame: the crafter's and the proofer's finished, the inspector's not started, a rule after each name but the inspector's, and the inspection's place in the inspector's. */
 const EXPECTED: Shown[] = [
-  { role: "framer", mark: ["no-agent"], name: "Framer", note: "Not started", label: "Framer: Not started", inspection: null, join: true },
   { role: "crafter", mark: ["finished"], name: "Crafter", note: "1 commit", label: "Crafter: 1 commit", inspection: null, join: true },
   { role: "proofer", mark: ["finished"], name: "Proofer", note: "2 rounds", label: "Proofer: 2 rounds", inspection: null, join: true },
   { role: "inspector", mark: ["no-agent"], name: "Inspector", note: "Not started", label: "Inspector: Not started", inspection: "none", join: false },
@@ -172,7 +171,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     made?.remove();
   }, 30_000);
 
-  it('draws one section headed "Approval line" in the view\'s right column and in the inbox\'s preview for a work item that carries no route, with no route\'s words and the four places in order, each with its mark, its name and its note, and the inspection\'s place in the inspector\'s', async () => {
+  it('draws one section headed "Approval line" in the view\'s right column and in the inbox\'s preview for a work item that carries no route, with no route\'s words and the crafter\'s, the proofer\'s and the inspector\'s places in order, and no framer\'s place while its records hold no frame, each with its mark, its name and its note, and the inspection\'s place in the inspector\'s', async () => {
     expect(second.item("Alpha")?.route).toBeUndefined();
     expect(await sections("#view-detail")).toEqual([{ head: "Approval line", route: null, places: EXPECTED }]);
     await app.click("#nav-inbox");

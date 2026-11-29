@@ -762,7 +762,10 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
  * proofer and inspector, or null for a work item that carries no
  * `recorded`, one a daemon of an earlier build sent or one of the look, and
  * for a work item on the direct route. A work item that carries no route,
- * as one made before routes were offered, holds the four places. A work
+ * as one made before routes were offered or in a repository not on the Owl
+ * Chain, holds the places of the whole Owl Chain's roles, the crafter's, the
+ * proofer's and the inspector's, and the framer's only where something says
+ * of it, since no route of Owlery's runs a framer. A work
  * item whose `route` names one holds the place of each role whose stages
  * the route runs (`ROUTE_PLACES`), and the place of each other role where
  * something says of it: every state below but the records' "Not started"
@@ -787,7 +790,7 @@ export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {
   const recorded = workItem.recorded;
   const route = workItem.route?.route ?? null;
   if (recorded === undefined || route === "direct") return null;
-  const inRoute: readonly Role[] = route === null ? ROLES : ROUTE_PLACES[route];
+  const inRoute: readonly Role[] = ROUTE_PLACES[route ?? "whole"];
   const open = parkedWith(workItem) ?? [];
   return ROLES.flatMap((role) => {
     const asked = open.find(({ by }) => by === role);
