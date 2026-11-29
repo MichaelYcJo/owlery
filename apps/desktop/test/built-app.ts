@@ -346,8 +346,10 @@ export class BuiltApp {
 
   /**
    * Waits until an expression of the page is true, and says `what` never came
-   * where it is not within `ms`. Where the press of the last `click` landed on
-   * something other than the element it aimed at, the message says so too.
+   * where it is not within `ms`. Where the last `click` did not click the
+   * element it aimed at, the message says so too, and where the press and the
+   * release of it landed; a message that names no click is one whose last
+   * click reached its element.
    */
   async until(expression: string, what: string, ms = 15_000): Promise<void> {
     const deadline = Date.now() + ms;
@@ -360,10 +362,12 @@ export class BuiltApp {
 
   /**
    * A click of the mouse in the middle of the element a selector finds, as a
-   * person's click arrives. The element's middle is read in one call and the
-   * press arrives in another, so what the page draws between them can move
-   * the element away from the press. The page notes what the press arrived
-   * on, for `until` to name where it missed.
+   * person's click arrives. The element's middle is read in one call, and the
+   * press and the release arrive in two more, so what the page draws between
+   * any two of them can move the element away from the press or from the
+   * release, and a release away from the press raises no click on the element.
+   * The page notes what the press and the release arrived on, and whether a
+   * click reached the element, for `until` to name where it missed.
    */
   async click(selector: string): Promise<void> {
     const at = await this.evaluate<{ x: number; y: number }>(
@@ -373,18 +377,35 @@ export class BuiltApp {
         const box = element.getBoundingClientRect();
         // One press is noted at a time: the last click's.
         window.__builtAppPress?.stop();
-        const press = { selector, arrived: false, missed: null, stop: () => window.removeEventListener("pointerdown", arrived, true) };
-        function arrived(event) {
-          press.stop();
-          press.arrived = true;
-          const on = event.target;
-          // The element the selector finds when the press arrives is the one aimed at too, where the page drew it anew in between.
-          if (element.contains(on) || document.querySelector(selector)?.contains(on)) return;
-          const named = on instanceof Element ? on.tagName.toLowerCase() + (on.id ? "#" + on.id : "") + (typeof on.className === "string" && on.className.trim() !== "" ? "." + on.className.trim().split(/\\s+/).join(".") : "") : String(on);
+        const listened = [["pointerdown", arrived], ["pointerup", released], ["click", clicked]];
+        const press = { selector, arrived: false, missed: null, released: false, releaseMissed: null, clicked: false, stop: () => { for (const [type, listener] of listened) window.removeEventListener(type, listener, true); } };
+        // The element the selector finds when an event arrives is the one aimed at too, where the page drew it anew in between.
+        const aimed = (on) => element.contains(on) || document.querySelector(selector)?.contains(on);
+        // An element as its tag, its id, its classes and the first of its words.
+        const named = (on) => {
+          const name = on instanceof Element ? on.tagName.toLowerCase() + (on.id ? "#" + on.id : "") + (typeof on.className === "string" && on.className.trim() !== "" ? "." + on.className.trim().split(/\\s+/).join(".") : "") : String(on);
           const words = (on.textContent ?? "").trim().replace(/\\s+/g, " ").slice(0, 40).trim();
-          press.missed = words === "" ? named : named + ' saying "' + words + '"';
+          return words === "" ? name : name + ' saying "' + words + '"';
+        };
+        // Each listener takes the first event of its type after the press, so a later press of another kind notes nothing here.
+        function arrived(event) {
+          window.removeEventListener("pointerdown", arrived, true);
+          press.arrived = true;
+          if (!aimed(event.target)) press.missed = named(event.target);
         }
-        window.addEventListener("pointerdown", arrived, true);
+        function released(event) {
+          if (!press.arrived) return;
+          window.removeEventListener("pointerup", released, true);
+          press.released = true;
+          if (!aimed(event.target)) press.releaseMissed = named(event.target);
+        }
+        // The page raises a click on the element under both the press and the release, so a release away from the press clicks something else or nothing.
+        function clicked(event) {
+          if (!press.released) return;
+          press.stop();
+          press.clicked = aimed(event.target);
+        }
+        for (const [type, listener] of listened) window.addEventListener(type, listener, true);
         window.__builtAppPress = press;
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
       })()`,
@@ -393,14 +414,23 @@ export class BuiltApp {
     await this.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
   }
 
-  /** Where the press of the last `click` landed on something other than the element it aimed at, or raised no pointerdown in the page, the words a failed wait adds to say so; nothing otherwise, and nothing where the page cannot be read. */
+  /**
+   * Where the last `click` did not click the element it aimed at, the words a failed wait adds to say so: its press raised no
+   * pointerdown in the page, or landed on something else, or it arrived on the element and no click reached the element after
+   * it, with where its release landed. Nothing where the click reached the element, and nothing where the page cannot be read.
+   */
   private async missedPress(): Promise<string> {
     try {
-      const press = await this.evaluate<{ selector: string; arrived: boolean; missed: string | null } | null>(`window.__builtAppPress ? { selector: window.__builtAppPress.selector, arrived: window.__builtAppPress.arrived, missed: window.__builtAppPress.missed } : null`);
-      if (!press) return "";
+      const press = await this.evaluate<{ selector: string; arrived: boolean; missed: string | null; released: boolean; releaseMissed: string | null; clicked: boolean } | null>(
+        `window.__builtAppPress ? (({ selector, arrived, missed, released, releaseMissed, clicked }) => ({ selector, arrived, missed, released, releaseMissed, clicked }))(window.__builtAppPress) : null`,
+      );
+      if (!press || press.clicked) return "";
+      const aimed = `; the last click aimed at ${press.selector}`;
       // A press outside the page, past its edge for one, raises no pointerdown in it.
-      if (!press.arrived) return `; the last click aimed at ${press.selector} and no pointerdown of its press reached the page`;
-      return press.missed === null ? "" : `; the last click aimed at ${press.selector} and its press landed on ${press.missed}`;
+      if (!press.arrived) return `${aimed} and no pointerdown of its press reached the page`;
+      if (press.missed !== null) return `${aimed} and its press landed on ${press.missed}`;
+      const release = !press.released ? "no pointerup of its release reached the page" : press.releaseMissed === null ? "its release arrived on it too" : `its release landed on ${press.releaseMissed}`;
+      return `${aimed} and its press arrived on it, ${release}, and no click reached it`;
     } catch {
       return "";
     }

@@ -123,7 +123,12 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     const branch = asked("branch", "--show-current");
     return `${read}; the worktree ${worktree} stands ${branch === "" ? "with no branch" : `on the branch ${branch}`}, and its last commit is ${JSON.stringify(asked("log", "-1", "--format=%s"))}`;
   };
-  /** Presses Create with a shell as the pane, and waits for the view of the work item `name`, `CREATION_MS` unless `ms` names another wait. Where it does not come, it says what the form says and how far the creation went. */
+  /**
+   * Presses Create with a shell as the pane, and waits for the view of the work item `name`, `CREATION_MS` unless `ms` names another
+   * wait. Where it does not come, it says what `until` says of the press, what the form says, whether Create is disabled, which the
+   * page sets as it sends the creation and clears at a refusal, what the status line says, where a refusal of another request goes,
+   * and how far the creation went (issue #440).
+   */
   const create = async (name: string, ms = CREATION_MS): Promise<void> => {
     await app.evaluate(`document.getElementById("work-item-kind").value = "shell"`);
     // The folder the form's plan names, which the creation makes.
@@ -132,7 +137,10 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     try {
       await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(name)}`, `the view of the work item ${name}`, ms);
     } catch (error) {
-      throw new Error(`${(error as Error).message}; the form says: ${(await text("work-item-error")) || "nothing"}; ${howFar(worktree)}`);
+      const disabled = await app.evaluate<boolean>(`document.getElementById("work-item-create").disabled`);
+      throw new Error(
+        `${(error as Error).message}; the form says: ${(await text("work-item-error")) || "nothing"}; Create is ${disabled ? "disabled" : "enabled"}; the status line says: ${(await text("status")) || "nothing"}; ${howFar(worktree)}`,
+      );
     }
   };
 
