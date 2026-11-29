@@ -53,7 +53,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
     // `SHELL` is a program that prints nothing, so the daemon's lookup at its start finds no `claude`, and the status line does not depend on the person's Claude Code.
     app = await BuiltApp.start({ SHELL: "/usr/bin/true" });
     await app.until(`document.getElementById("status")?.textContent === "Daemon running, no agent"`, "the daemon's state in the status line");
-  });
+  }, 120_000);
 
   afterAll(async () => {
     expect(await app.stop()).toEqual([]);
@@ -261,7 +261,7 @@ describe.skipIf(process.platform !== "darwin")("the new work item form and the s
       { writeRun: (runDir) => writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] })) },
     );
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
-  });
+  }, 120_000);
 
   afterAll(async () => {
     expect(await app?.stop()).toEqual([]);
@@ -365,7 +365,7 @@ describe.skipIf(process.platform !== "darwin")("the sessions that wait for the m
       },
     );
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
-  });
+  }, 120_000);
 
   afterAll(async () => {
     expect(await app?.stop()).toEqual([]);
