@@ -3522,7 +3522,7 @@ export const SEARCH_OLDER_SAYS = `Owlery's background process is from another bu
 /** What the field says where the repository the form names lacks the records place, which the creation from an issue writes the issue's record into. */
 export const ISSUE_NEEDS_RECORDS = `A work item picked from an issue needs the records place, which this repository does not hold yet. "Records and check…" in its menu sets it up.`;
 
-/** The sentence a refusal of a list or a read of issues is shown with, and whether it says the daemon is of a build that lists no issues. */
+/** The sentence a refusal of a list, a search or a read of issues is shown with, and whether it says the daemon is of an earlier build, which does not know the request. */
 export function issueRefusal(refusal: { message: string; unknown?: true }): { says: string; older: boolean } {
   const older = refusal.unknown === true || refusal.message === NOT_ANSWERED_SAYS;
   return { says: older ? ISSUES_OLDER_SAYS : refusal.message, older };

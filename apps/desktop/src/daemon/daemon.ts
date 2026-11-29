@@ -2496,7 +2496,7 @@ export class Daemon {
    * - It takes the work item, its panes and its headless sessions off the
    *   lists and out of the store.
    */
-  /** The main checkout of the repository a folder of a list or a read of issues is inside, where `gh` resolves the repository. A folder that is not absolute, the empty one among them, would have git answer for the folder the daemon itself runs in. */
+  /** The main checkout of the repository a folder of a list, a search or a read of issues is inside, where `gh` resolves the repository. A folder that is not absolute, the empty one among them, would have git answer for the folder the daemon itself runs in. */
   private async issuesRepository(folder: unknown): Promise<string> {
     if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error(`the repository folder has to be a whole path from /, and ${JSON.stringify(folder)} is not`);
     return repositoryOf(folder);
