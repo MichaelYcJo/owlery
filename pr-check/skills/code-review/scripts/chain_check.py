@@ -74,10 +74,11 @@ not judged (`carried_by`). The arms are nine:
   inspection    the last verdict block of `inspection.md`, the newest run of
                 the inspector, read through `lib/fields.py`, names a commit
                 HEAD descends from after which no path the pull request
-                still changes moved, at HEAD or on the base, outside the
-                closing records (`trail/gate.md`, `inspection.md` and
-                `trail/refusals.md`), so a merge of the base that brought the
-                base's own content keeps it (`since_cleared`),
+                still changes moved at HEAD outside the closing records
+                (`trail/gate.md`, `inspection.md` and `trail/refusals.md`),
+                or on the base outside the work item's own directory, so a
+                merge of the base that brought the base's own content keeps
+                it (`since_cleared`),
                 its `Verdict:` reads `cleared`, and its `inspected-by:`
                 session is none of its `built-by:` sessions; an inspection
                 with no
@@ -1887,8 +1888,8 @@ def inspection(reader, root, item, base, notices=None, behind=None):
     begins with `<!--` among them, no verdict block, or a newest block, the
     last, naming a commit HEAD does not hold, or one after which a path the
     pull request still changes against BASE, the check's baseline, moved at
-    HEAD or on the base outside the work item's records (`since_cleared`), a
-    verdict other than `cleared`, or
+    HEAD outside the closing records, or on the base outside the work item's
+    records (`since_cleared`), a verdict other than `cleared`, or
     as its inspector one of the sessions its `built-by:` line names. A fence
     named as not read goes to NOTICES, and what `since_cleared` answered of
     a newest block that does not hold to BEHIND."""

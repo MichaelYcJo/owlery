@@ -8,8 +8,8 @@
 //
 // The daemon keeps no position of a chain. Before each stage it reads the
 // work item's round records as the branch's head holds them, its record of
-// decisions and questions, the commits after the last round's target and the
-// route its routing names at the head, and `stepOwed` says from those values
+// decisions and questions, the branch's own commits after the last round's
+// target and the route its routing names at the head, and `stepOwed` says from those values
 // alone which stage is next. So a
 // chain that failed, was stopped or was cut by the daemon's end starts again
 // from the records (docs/architecture.md, "Code runs the order, the
@@ -20,7 +20,9 @@
 // whether the gate holds at the branch's head. Where it holds the chain owes
 // the inspection, an inspector's session on the gate's commit
 // (`Daemon#runInspection`), until the newest verdict block of the work item's
-// inspection clears that commit. The step `cleared` then owes the pull request stage where the work item's
+// inspection clears that commit, or a commit before it whose inspection
+// holds at the head, as after a merge of the base that brought the base's
+// own content. The step `cleared` then owes the pull request stage where the work item's
 // routing sends it to a pull request and the pull request the daemon stores
 // does not carry the branch's head (`pullRequestOwed`): no step of the order,
 // since what GitHub holds is no record. `Daemon#runPullRequest` runs it, and
@@ -527,9 +529,10 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  * - No round record stands: round 1, on the branch against its base.
  * - The last record holds a finding with no close block, or a decision
  *   stands `reversed`: a fix pass on that record.
- * - The last record holds a `fixed` or `rejected` finding, or a commit after
- *   its target changed a path outside the work item's directory: a verifying
- *   round, on the commits after that target.
+ * - The last record holds a `fixed` or `rejected` finding, or a commit of
+ *   the branch's own after its target changed a path outside the work
+ *   item's directory (`Standing.changed`): a verifying round, on the commits
+ *   after that target.
  * - The broad gate does not hold at the branch's head (`gateHolds`): the
  *   gate, on that head.
  * - The newest verdict block of the inspection does not clear the gate's
