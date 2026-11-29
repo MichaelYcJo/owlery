@@ -1,4 +1,4 @@
-Closes #51.
+Part of #51. Its *Done when* 5, two judgments made with a real login on a small issue and a large one, waits for that run after the merge, and #51 stays open until it is made.
 
 - "`routing.md` of a route left to the orchestrator holds one `route` block." (`frame/design.md` *Scope* item 1)
 - "The order owes the judgment before the first stage it changes." (`frame/design.md` *Scope* item 3)
