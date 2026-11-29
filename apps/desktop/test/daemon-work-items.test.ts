@@ -1489,18 +1489,29 @@ describe("the fetch of a base", () => {
     // The limit is past the three waits and the time each attempt is allowed, twice its wait.
   }, 60_000);
 
-  it("leaves no fetch under way once the daemon has closed", async () => {
+  it("leaves no fetch under way once the daemon has closed, and resolves its close once the fetch's git has exited", async () => {
     const made = clone();
-    const standIn = unansweringOrigin(made);
-    cleanups.push(standIn.stop);
+    const remote = unansweringOrigin(made);
+    cleanups.push(remote.stop);
+    // A git before the real one on the path, whose fetch takes 300 ms after the signal to exit and notes its exit, so a close that did not wait for it resolves before the note.
+    const bin = join(made.base, "slow-bin");
+    const exited = join(made.base, "fetch-exited");
+    const path = process.env.PATH ?? "";
+    mkdirSync(bin);
+    standIn(join(bin, "git"), `if [ "$1" = fetch ]; then trap 'sleep 0.3; touch '"'"'${exited}'"'"'; exit 1' TERM; PATH='${path}' git "$@" & wait; exit; fi\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
     const { daemon: d, url } = await daemon({ worktreesRoot: made.root, baseFetchMs: 60_000 });
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "fetchBase", requestId: 1, repo: made.repo, base: "origin/main" });
-    await c.until(() => (standIn.started().length === 1 ? true : undefined));
-    expect(standIn.started().every(runs)).toBe(true);
+    await c.until(() => (remote.started().length === 1 ? true : undefined));
+    expect(remote.started().every(runs)).toBe(true);
     await d.close();
-    expect(await ended(standIn.started())).toBe(true);
+    expect(existsSync(exited)).toBe(true);
+    expect(await ended(remote.started())).toBe(true);
   });
 
   it("asks no remote for a plan", async () => {
