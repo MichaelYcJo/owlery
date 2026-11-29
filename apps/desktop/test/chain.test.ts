@@ -2342,7 +2342,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(readFileSync(join(a.worktree, "agentory/threads/1795388700-asked/routing.md"), "utf8")).toBe(routingText("1795388700-asked", branchOf(a), TODAY));
       expect(await c.startChain(b.id)).toBe("done");
       expect(await c.startChain(a.id)).toBe("done");
-      // Each holds its batch, so neither stops before its round while the other stands in their request.
+      // Each holds its batch and the batch holds no open question, so neither waits for the other, and each runs its round.
       for (const item of [a, b]) {
         const ended = await c.until(() => {
           const chain = c.workItem(item.id)?.chain;

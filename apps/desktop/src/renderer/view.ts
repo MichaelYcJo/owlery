@@ -133,7 +133,7 @@ export interface InboxLine {
   title: string;
   /** The work item's branch, or null where it has none yet. */
   branch: string | null;
-  /** `waiting` for a work item parked with questions for the person, and for one whose chain stopped, whatever its panes say. `working` for one whose chain is running, where no pane of it waits for the person. Otherwise, where its pane neither works nor waits, the state its pull request or its inspection gives (`branchLine`), and otherwise what the work item's agent is doing, or null where no live pane of it says. */
+  /** `waiting` for a work item parked with questions for the person, for one whose chain stopped, and for one whose request is ready with questions of its batch open, whatever its panes say. `working` for one whose chain is running, where no pane of it waits for the person. Otherwise, where its pane neither works nor waits, the state its pull request or its inspection gives (`branchLine`), and otherwise what the work item's agent is doing, or null where no live pane of it says. */
   state: AgentState | null;
   /** How many commits the branch gained, or empty where it gained none or none were read. */
   commits: string;
@@ -902,8 +902,8 @@ export interface AskedSection {
  * that question as answered for the work item: `look` is the look the
  * window holds, and while it holds none every answered question is listed.
  * Null once the look holds each as answered, for a work item whose record
- * holds no question, and for a daemon of an earlier build, which sends
- * none.
+ * holds no question that parks, and for a daemon of an earlier build, which
+ * sends none.
  */
 export function askedSection(workItem: WorkItem, now: number, look: Look | null): AskedSection | null {
   const open = parkedWith(workItem);
