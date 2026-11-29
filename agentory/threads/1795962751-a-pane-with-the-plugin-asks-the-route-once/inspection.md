@@ -68,3 +68,38 @@ The last round names no `fixed` finding, so no fix stands for this inspection to
 target: db440ba3 against 1f591805
 Verdict: cleared
 ```
+
+The audit ran again at `be160782`. The base `release/v0.3.0` resolved through `origin/release/v0.3.0` to `cfaf1490` (executed: `git rev-parse --verify --quiet`; `release/v0.3.0@{upstream}` answered nothing), and `git ls-remote origin refs/heads/release/v0.3.0` printed the same commit (executed). The newest run of `trail/gate.md` still names `e6c5186a`, an ancestor of HEAD (executed: `git merge-base --is-ancestor`). `git log --ignore-submodules=none --no-merges --name-only e6c5186a..HEAD ^cfaf1490` printed five commits, each with one path under the work item's directory: `90b7177e` (`trail/gate.md`), `d6858627` and `43d39695` (`inspection.md`), `db440ba3` (`gaps.md`) and `be160782` (`frame/plan.md`) (executed). `agentic pr-body <item> --body <the prompt's file> --base cfaf1490 --check` exited 0 (executed). Since the earlier block's target `db440ba3`, `43d39695` touched only `inspection.md`, `e73b3610` merges the base at `cfaf1490` (#475, which closes #453), and `be160782` adds one row to `frame/plan.md` *Judgments of the run*. `git show --remerge-diff --ignore-submodules=none --format= --name-only e73b3610` printed no path, so the merge resolved nothing by hand (executed). Git carries no `agentory/parity.json` (executed: `git ls-files`).
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The branch's code is the same change against the new base | the orchestrator's prompt | `diff` of `git diff 1f591805...db440ba3 -- apps` with `git diff cfaf1490...HEAD -- apps` | Holds: identical, exit 0. The diff against `cfaf1490` changes `apps/desktop/src/daemon/pane-chain.ts` and `apps/desktop/test/pane-chain.test.ts` and nothing else outside `agentory/`. Executed |
+| `pane-chain.test.ts` with `chain-command.test.ts`, which imports `DIRECT_SAYS` from the changed file, passes; the merge changed `chain-command.ts` and `chain-command.test.ts` | `trail/phases/phase-1.md:15`, `trail/rounds/round-1.md:49` | In the worktree at `be160782`, `node scripts/test-in-electron.mjs test/pane-chain.test.ts test/chain-command.test.ts` in `apps/desktop` | Holds at `be160782`: exit 0, 2 files and 53 cases passed, the one case more than the earlier 52 being the base's. `git status --short` then printed nothing. Executed |
+| The merge's checks stand in for the broad run: `check.yml`'s `unit (1)`, `unit (2)`, `unit (3)` and `app` passed on `e73b3610`, not skipped | `frame/plan.md:59` | `gh run view 46279749533 --json jobs` | Holds: run `46279749533` at `e73b3610` lists `changes`, `app`, `unit (1)`, `unit (2)`, `unit (3)` and `check` as `success`, the four suite jobs running between 3 and 4.5 minutes each. Executed |
+| `inspection / records` failed at the merge on a lapse read at a path the base's merge brought, by the check cloned at `v0.2.2` | `frame/plan.md:59` | `grep` of `.github/workflows/owlery-inspection.yml`; `gh run view 46280263540 --log-failed` | Holds: the workflow clones `--branch v0.2.2` (`:36`), and the job's error reads "the inspection lapsed: `agentory/threads/1795946049-the-orchestrator-judges-every-route/changelog.md` changed after the cleared commit `db440ba`", a path of #475's work item. Executed |
+| The merge resolved nothing by hand | `frame/plan.md:59` | `git show --remerge-diff --ignore-submodules=none --format= --name-only e73b3610` | Holds: no path printed. Executed |
+| The two paragraphs the row cites stand in the plugin | `frame/plan.md:59` | `grep -n -F` in `skills/code-review/orchestration.md` of the plugin at 0.42.1 | Holds: `:337` and `:371`. Executed |
+| *Coordination* row #453: #453 merges first, changes `chain.ts#routeChoiceOf` and two rows of *The loop* of the bundle's `skills/inspection/SKILL.md`, and the heads take whatever route `choose-route` prints | `frame/plan.md:45` | `git diff 1f591805 cfaf1490 -- apps/desktop/role-bundle/skills/inspection/SKILL.md apps/desktop/src/daemon/chain-command.ts`; read `pane-chain.ts#carriedIn` and `daemon.ts#paneRoute` at HEAD | Holds. The base changes *The loop*'s `route` and `reviewed` rows and `chain-command.ts#routingStands` and `#standsSays`. `carriedIn` gives the direct head only where the person's stored answer is `direct` (`pane-chain.ts:144`, from `daemon.ts:3012`, which the base did not change), so the direct head's "The person chose this work item's route in Owlery" reaches no judged direct, and the chain head's "on every route but the direct one the chain command writes the work item's `routing.md`" stays true of a route left to the orchestrator. Read |
+| *User scenarios & acceptance* row 3 names a case that stands | `frame/design.md:49` | `grep -n -F` in `apps/desktop/test/chain-command.test.ts` at HEAD | Holds: `:888`, in the file that passed in the run above. Executed |
+
+The earlier blocks' re-runs of phase 1's and the fix pass's `seen red` stand on `pane-chain.ts` and its case, which no commit since `90b7177e` touched, so they were not re-run. The `## Rule changes` counts stand on `docs/architecture.md` and `docs/architecture.ko.md`, which the base's merge did not touch (executed: `git diff --name-only 1f591805 cfaf1490`), so they were not re-run either.
+
+## The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| The design | Unchanged since `90b7177e` | The build, the last round, the changelog, the orchestrator's part, the base at `cfaf1490` | None |
+| The build | Unchanged since `90b7177e`; the same diff against `cfaf1490` | The design, the tree at HEAD | None |
+| The last round | Round 2 confirms both of round 1's closes and opens no finding; unchanged | The tree at `bc4e8d6a`, whose change is HEAD's | None |
+| The changelog | Unchanged since `90b7177e` | The design, the build | None |
+| The orchestrator's part of the pull request body | `pr.md`, unchanged since `90b7177e` | The design and the plan at HEAD | None |
+| The plan's new judgment row | `frame/plan.md:59`: the merge resolved nothing, the pull request's checks passed on it and stand in for the broad run, and the inspection is owed again because the check cloned at `v0.2.2` reads it as lapsed | The runs and the workflow read above | None |
+
+The last round names no `fixed` finding, so no fix stands for this inspection to read as a round would. Since the earlier block, the diff of the work item's records changes `frame/plan.md`, by the one row read above, and `inspection.md` (executed: `git diff --name-only db440ba3..HEAD -- agentory/threads/1795962751-a-pane-with-the-plugin-asks-the-route-once/`). The statements in the records of the facts the merge changed were listed with `git grep -n -e 'chain-command.ts' -e 'chain-command.test' -e '1f591805' -e 'inspection/SKILL' -e 'daemon-word' -e 'role-bundle.test'` over `frame/`, `gaps.md`, `changelog.md`, `pr.md` and `routing.md` (a sample), and each of `frame/design.md:17`, `:38`, `:49` and `frame/plan.md:45` reads true against HEAD. The `check` run at `be160782` was in progress when this audit read it; that the stand-in's `agentic pr-wait 476` exits 0 at HEAD is the orchestrator's to read after this block lands. The earlier blocks' notes outside the verdict stand.
+
+```iadd
+target: be160782 against cfaf1490
+Verdict: cleared
+```
