@@ -47,7 +47,7 @@ import { join, relative } from "node:path";
 import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, LedgerEntry, PullRequest, RoleStage, RouteName } from "../shared/protocol";
 import { CHAIN_STAGE_KINDS, DESTINATION_LABELS, matchesBranch, mergesInto, ROUTE_OPTIONS, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
-import { RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows, withRoute, withRouteJudgment } from "./decision-record";
+import { type NewBatchQuestion, RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows, withRoute, withRouteJudgment } from "./decision-record";
 import { shellQuote } from "./hooks";
 import { ISSUE_FILE } from "./issue-record";
 import { ASK_BLOCK, CONVERGENCE_BLOCK, ROUND_BASE, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, type Block, type Kind, assemble, field, gfmLines, read, stripped } from "./record-blocks";
@@ -926,6 +926,40 @@ export type BatchRoute = Exclude<RouteName, "left" | "direct">;
 export function rerouted(text: string, route: BatchRoute, day: string): string {
   if (route !== "whole" && route !== "inspection" && route !== "review") throw new Error(`the batch rewrites a route to the whole Owl Chain, the inspection alone or the review alone, and ${String(route)} is none of them`);
   return withRoute(text, ROUTES[route], day);
+}
+
+/** What the route question of the batch asks. */
+const ROUTE_ASKS = "Which route does this work item take?";
+
+/**
+ * The question of the batch that asks the person the route the orchestrator
+ * judged, where the routing holds a `route` block with its judgment
+ * (`RouteRows.left`), and null where it holds none, or one with no
+ * judgment yet. It offers the whole Owl Chain and the inspection alone, the
+ * routes the orchestrator chooses among, and the review alone too where the
+ * routing's destination stops before the pull request, the one that route
+ * takes; each option is the route's words in the window with its hint as
+ * what it implies (`shared/protocol.ts#ROUTE_OPTIONS`). Its default is the
+ * route the rows declare (`routeChoiceOf`), or the one the `Review` row
+ * reads as where that route is not offered; its grounds are the judgment's,
+ * and it is asked by `orchestrator`. The answer is an option's label, which
+ * rewrites the routing (`rerouted`).
+ */
+export function routeQuestion(routing: string): NewBatchQuestion | null {
+  const rows = routeRows(routing);
+  const judged = rows?.left?.judged ?? null;
+  if (rows === null || judged === null) return null;
+  const offered: BatchRoute[] = rows.destination === "stop before the pull request" ? ["whole", "inspection", "review"] : ["whole", "inspection"];
+  const declared = routeChoiceOf(rows).route;
+  const taken: BatchRoute = offered.includes(declared) ? declared : rows.review === "straight to the PR" ? "inspection" : "whole";
+  return {
+    asks: ROUTE_ASKS,
+    grounds: judged.grounds,
+    by: "orchestrator",
+    sets: "route",
+    options: offered.map((route) => ({ label: routeWords(route), implies: ROUTE_OPTIONS.find(({ value }) => value === route)?.hint ?? "" })),
+    default: routeWords(taken),
+  };
 }
 
 /** The day of a time as the person's own clock has it, `YYYY-MM-DD`, as a routing names the day of an answer. */

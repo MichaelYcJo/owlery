@@ -609,8 +609,11 @@ async function start(context: CommandContext, args: readonly string[]): Promise<
 /**
  * Commits the orchestrator's judgment of a route left to it, read from its
  * subagent's answer (`chain.ts#routeJudgmentOf`), into the work item's
- * routing (`stage-records.ts#recordRouteJudgment`), and once it is committed
- * tells the daemon that the worktree's stage ended. It refuses, with nothing
+ * routing (`stage-records.ts#recordRouteJudgment`), with the route question
+ * of the batch in the same commit where the work item was handed over from
+ * an issue, as the daemon's chain writes it, so the next `owed` prints the
+ * park; and once it is committed tells the daemon that the worktree's stage
+ * ended. It refuses, with nothing
  * committed, where the records owe another step and where the answer names
  * no route the orchestrator may choose. It prints the route judged, the
  * commit, and `chain.ts#routeJudgedSays`.

@@ -30,9 +30,10 @@ import {
   workItemDirectory,
   writeRecord,
 } from "../src/daemon/decision-record";
-import { rerouted } from "../src/daemon/chain";
+import { judgedRoutingText, rerouted, routeQuestion, routingText } from "../src/daemon/chain";
 import { MARKER } from "../src/daemon/records-place";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
+import { batchAtFrame } from "../src/daemon/stage-records";
 import { git, temporaryRepository } from "./repositories";
 
 const PR_CHECK_LIB = join(__dirname, "..", "..", "..", "pr-check", "lib");
@@ -354,6 +355,93 @@ describe("the batch of a work item's record", () => {
     expect(() => withNoBatch(`${HEAD}${FRAMERS}`, "None.")).toThrow("the record holds a question asked in the batch, so its batch held one");
     // A question that parks leaves the batch's block to be written.
     expect(readDecisionRecord(withNoBatch(`${HEAD}${PUSH}`, "None.")).noBatch).toBe("None.");
+  });
+
+  describe("the questions a step writes into the batch", () => {
+    const LEFT = { route: "left", destination: "pull-request", answered: "2026-11-29" } as const;
+    /** The routing a creation from an issue writes, with the route left to the orchestrator and the destination given, judged where `judged` names the route. */
+    const leftRouting = (judged: "whole" | "inspection" | null, destination: "pull-request" | "stop" = "pull-request"): string => {
+      const text = routingText("2-b", "feature", "2026-11-29", null, { ...LEFT, destination }, 7);
+      return judged === null ? text : judgedRoutingText(text, { route: judged, grounds: "One heading's words change." }, null, "2026-11-29");
+    };
+    const HINTS = {
+      whole: "Review rounds, the broad gate, and an inspection by an agent that built none of the work.",
+      inspection: "The broad gate and an inspection, with no review round.",
+      review: "Review rounds and nothing after them. The pull request's check fails, since no inspection clears it.",
+    };
+
+    it("asks the route the orchestrator judged, with the judged route as its default, the judgment's grounds as its grounds, and the review alone among its options under a destination that stops at the branch alone", () => {
+      expect(routeQuestion(leftRouting("inspection"))).toEqual({
+        asks: "Which route does this work item take?",
+        grounds: "One heading's words change.",
+        by: "orchestrator",
+        sets: "route",
+        options: [
+          { label: "Whole Owl Chain", implies: HINTS.whole },
+          { label: "Inspection only", implies: HINTS.inspection },
+        ],
+        default: "Inspection only",
+      });
+      expect(routeQuestion(leftRouting("whole", "stop"))).toMatchObject({
+        options: [
+          { label: "Whole Owl Chain", implies: HINTS.whole },
+          { label: "Inspection only", implies: HINTS.inspection },
+          { label: "Review only", implies: HINTS.review },
+        ],
+        default: "Whole Owl Chain",
+      });
+      // A route no orchestrator judged yet, and one the person chose, ask nothing.
+      expect(routeQuestion(leftRouting(null))).toBeNull();
+      expect(routeQuestion(routingText("2-b", "feature", "2026-11-29", null, { route: "inspection", destination: "pull-request", answered: "2026-11-29" }, 7))).toBeNull();
+      expect(routeQuestion("")).toBeNull();
+      // The question reads back as one of the batch that sets the route.
+      const question = routeQuestion(leftRouting("inspection"));
+      expect(question).not.toBeNull();
+      expect(readDecisionRecord(withBatchQuestion(HEAD, question!)).questions).toMatchObject([{ id: 1, asked: "batch", sets: "route", default: "Inspection only", state: { is: "open" } }]);
+    });
+
+    /** A `frame/questions.md` whose table holds the rows given under the form's head. */
+    const questions = (...rows: string[]): string => ["# Questions for the planner: b", "", "Prose above the table.", "", "| # | Question | Who can answer | Options & what each implies | Default until answered | Status |", "|---|---|---|---|---|---|", ...rows, ""].join("\n");
+    const PERSON = "| Q1 | Does a batch nobody answers go on by itself? | a person | (a) Never. (b) After a time. | (a) | open |";
+    const ANSWERED_ROW = "| Q2 | Which theme? | a person | (a) Dark. | (a) | answered 2026-11-29 by the owner: (a) |";
+    const MEASURED = "| Q3 | Does the replay compose? | a measurement | | The replay. | open |";
+    const WORK = "| Q4 | Where does the case stand? | the work | | Phase 3. | open |";
+
+    it("writes a question of the batch for each open row a person answers, by the framer, with one option `Default` that implies the row's default, then the route question where the routing holds a judgment", () => {
+      const record = batchAtFrame(HEAD, questions(PERSON, ANSWERED_ROW, MEASURED, WORK, "| Q5 | Is the pipe \\| read as words? | a person | | Yes. | open |"), leftRouting("whole"));
+      expect(record).not.toBeNull();
+      const read = readDecisionRecord(record!);
+      expect(read.refusals).toEqual([]);
+      expect(read.noBatch).toBeNull();
+      expect(read.questions.map(({ id, asks, grounds, by, asked, sets, options, default: taken }) => ({ id, asks, grounds, by, asked, sets, options, default: taken }))).toEqual([
+        { id: 1, asks: "Does a batch nobody answers go on by itself?", grounds: "(a) Never. (b) After a time.", by: "framer", asked: "batch", sets: null, options: [{ label: "Default", implies: "(a)" }], default: "Default" },
+        // A row with no options gives its question as its grounds, and a pipe written `\|` is a word of its cell.
+        { id: 2, asks: "Is the pipe | read as words?", grounds: "Is the pipe | read as words?", by: "framer", asked: "batch", sets: null, options: [{ label: "Default", implies: "Yes." }], default: "Default" },
+        { id: 3, asks: "Which route does this work item take?", grounds: "One heading's words change.", by: "orchestrator", asked: "batch", sets: "route", options: [{ label: "Whole Owl Chain", implies: HINTS.whole }, { label: "Inspection only", implies: HINTS.inspection }], default: "Whole Owl Chain" },
+      ]);
+    });
+
+    it("writes `batch: none` where no open row asks a person and the routing holds no judgment, and nothing where the record holds its batch already", () => {
+      const none = batchAtFrame(HEAD, questions(ANSWERED_ROW, MEASURED, WORK), leftRouting(null));
+      expect(readDecisionRecord(none ?? "")).toMatchObject({ refusals: [], questions: [], noBatch: "The framer left no question for the person, and the person chose the route." });
+      // A questions file with no table holds no row.
+      expect(readDecisionRecord(batchAtFrame(HEAD, "# Questions for the planner: b\n", "") ?? "").noBatch).toBe("The framer left no question for the person, and the person chose the route.");
+      expect(batchAtFrame(none ?? "", questions(PERSON), leftRouting("whole"))).toBeNull();
+      expect(batchAtFrame(withBatchQuestion(HEAD, { asks: "X?", grounds: "Y." }), questions(PERSON), "")).toBeNull();
+      // A question that parks is no batch.
+      expect(readDecisionRecord(batchAtFrame(`${HEAD}${PUSH}`, questions(PERSON), "") ?? "").questions.map(({ id, asked }) => [id, asked])).toEqual([
+        [2, "park"],
+        [3, "batch"],
+      ]);
+    });
+
+    it("throws, naming the line, for a row of another count of cells than the table's head, for a `Who can answer` cell outside the form's three values, and for a table that lacks a column of the form", () => {
+      const text = questions(PERSON, "| Q2 | Which theme? | a person | (a) Dark. | open |");
+      expect(() => batchAtFrame(HEAD, text, "")).toThrow(`line ${String(lineOf(text, "| Q2 | Which theme? | a person | (a) Dark. | open |"))} holds 5 cells, and the table's head 6`);
+      const who = questions("| Q1 | | | | | open |");
+      expect(() => batchAtFrame(HEAD, who, "")).toThrow(`line ${String(lineOf(who, "| Q1 | | | | | open |"))} answers \`Who can answer\` with nothing, and the cell takes \`a person\`, \`a measurement\` or \`the work\``);
+      expect(() => batchAtFrame(HEAD, "| # | Question | Who can answer | Status |\n|---|---|---|---|\n| Q1 | X? | a person | open |\n", "")).toThrow("line 1 heads a table of questions with no `Options & what each implies` column");
+    });
   });
 
   describe("the route a person chooses in the batch", () => {

@@ -614,7 +614,7 @@ describe("a work item made from an issue", () => {
 
   const create = (repo: string, requestId: number, more: Record<string, unknown> = {}) => ({ type: "createWorkItem", requestId, repo, title: "Start from an issue", kind: "shell", cols: 80, rows: 24, issue: 7, ...more });
 
-  it("lists the open issues and reads one, and makes a work item from one: it reads the issue again, makes the branch at once, commits routing.md and issue.md in one new directory with the routing trailer, and lists the work item with its issue; gh is called for issue list and issue view alone", async () => {
+  it("lists the open issues and reads one, and makes a work item from one: it reads the issue again, makes the branch at once, commits routing.md, issue.md and the record of its batch in one new directory with the routing trailer, and lists the work item with its issue; gh is called for issue list and issue view alone", async () => {
     const { repo, root, gh, c, url } = await picking();
     c.send({ type: "listIssues", requestId: 1, repo });
     // The stand-in answers the list of the issues assigned to the person as it answers the newest.
@@ -629,9 +629,9 @@ describe("a work item made from an issue", () => {
     const name = `${String(Math.floor(NOW / 1000))}-start-from-an-issue`;
     expect(created.workItem).toMatchObject({ branch, ownsBranch: true, worktree, issue: { number: 7, title: "Start from an issue", url: URL } });
     expect(git(worktree, "branch", "--show-current").trim()).toBe(branch);
-    // One commit on the base, holding the two files of the new directory and nothing else.
+    // One commit on the base, holding the three files of the new directory and nothing else.
     expect(git(repo, "rev-list", "--count", `main..${branch}`).trim()).toBe("1");
-    expect(git(repo, "show", "--name-only", "--format=", branch).trim().split("\n")).toEqual([`agentory/threads/${name}/issue.md`, `agentory/threads/${name}/routing.md`]);
+    expect(git(repo, "show", "--name-only", "--format=", branch).trim().split("\n")).toEqual([`agentory/threads/${name}/${RECORD_FILE}`, `agentory/threads/${name}/issue.md`, `agentory/threads/${name}/routing.md`]);
     expect(git(repo, "log", "-1", "--format=%B", branch)).toContain(`\n\nIADD-Routing: ${name}\n`);
     const record = git(repo, "show", `${branch}:agentory/threads/${name}/issue.md`);
     expect(record).toContain("\nissue: 7\n");
@@ -716,6 +716,47 @@ describe("a work item made from an issue", () => {
     const other = `${String(Math.floor(NOW / 1000))}-refused-at-its-creation`;
     expect(git(repo, "show", `${refused.branch ?? ""}:agentory/threads/${other}/routing.md`)).toContain("\n```iadd\nroute: left to the orchestrator\n```\n");
     expect(git(repo, "rev-list", "--count", `main..${refused.branch ?? ""}`).trim()).toBe("1");
+  });
+
+  it("writes the batch in the commit of the step before the build and gives each creation from an issue a request of its own: `batch: none` in the creation's commit where the person chose the route, and the route question in the judgment's commit where the person left it, its default the judged route and its grounds the judgment's; a work item made with no issue gets neither (scenario 3)", async () => {
+    const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```iadd\nroute: inspection\ngrounds: The issue names one heading's words.\n```\n" : judges(prompt));
+    const { repo, c } = await picking(true, { roleAdapter: roles({ orchestrator }) }, { "Record language": "English", "Broad gate": "true" });
+    const directoryOf = (title: string): string => `agentory/threads/${String(Math.floor(NOW / 1000))}-${title.toLowerCase().replaceAll(" ", "-")}`;
+    c.send(create(repo, 1, { title: "Chosen", route: { route: "inspection", destination: "pull-request" } }));
+    const chosen = (await c.message("workItemCreated", (m) => m.requestId === 1)).workItem;
+    const chosenAt = directoryOf("Chosen");
+    expect(git(repo, "show", "--name-only", "--format=", chosen.branch ?? "").trim().split("\n")).toEqual([`${chosenAt}/${RECORD_FILE}`, `${chosenAt}/issue.md`, `${chosenAt}/routing.md`]);
+    expect(git(repo, "show", `${chosen.branch ?? ""}:${chosenAt}/${RECORD_FILE}`)).toContain("\n```iadd\nbatch: none\ngrounds: The person chose the route, and the route runs no design stage.\n```\n");
+    expect(chosen.noBatch).toBe("The person chose the route, and the route runs no design stage.");
+
+    c.send(create(repo, 2, { title: "Left", route: { route: "left", destination: "pull-request" } }));
+    const left = (await c.message("workItemCreated", (m) => m.requestId === 2)).workItem;
+    const leftAt = directoryOf("Left");
+    await c.message("inbox", (m) => m.workItems.some((item) => item.id === left.id && item.chain?.state === "rested"));
+    const [judgment, creation] = git(repo, "log", "--format=%H", `main..${left.branch ?? ""}`).trim().split("\n");
+    expect(git(repo, "show", "--name-only", "--format=", creation ?? "").trim().split("\n")).toEqual([`${leftAt}/issue.md`, `${leftAt}/routing.md`]);
+    expect(git(repo, "show", "--name-only", "--format=%s", judgment ?? "").trim().split("\n").filter(Boolean)).toEqual(["chore: record the orchestrator's judgment of the work item's route", `${leftAt}/${RECORD_FILE}`, `${leftAt}/routing.md`]);
+    const asked = git(repo, "show", `${judgment ?? ""}:${leftAt}/${RECORD_FILE}`);
+    expect(asked).toContain(
+      [
+        "question: 1",
+        "asks: Which route does this work item take?",
+        "grounds: The issue names one heading's words.",
+        "by: orchestrator",
+        "asked: batch",
+        "sets: route",
+        "option: `Whole Owl Chain` Review rounds, the broad gate, and an inspection by an agent that built none of the work.",
+        "option: `Inspection only` The broad gate and an inspection, with no review round.",
+        "default: `Inspection only`",
+        "state: open",
+      ].join("\n"),
+    );
+    // Each creation from one issue hands its work item over in a request of its own.
+    expect([typeof chosen.request, typeof left.request, chosen.request === left.request]).toEqual(["number", "number", false]);
+
+    c.send({ type: "createWorkItem", requestId: 3, repo, title: "No issue", kind: "shell", cols: 80, rows: 24 });
+    const plain = (await c.message("workItemCreated", (m) => m.requestId === 3)).workItem;
+    expect([plain.request, plain.noBatch]).toEqual([undefined, undefined]);
   });
 
   it("stops the judgment run after a creation from an issue where the chain cannot start, with why on its line, and leaves the routing's block with no judgment", async () => {
@@ -855,7 +896,7 @@ describe("a work item made from an issue", () => {
     expect((await (await client(url)).message("ready")).workItems).toEqual([]);
   });
 
-  it("writes issue.md alone into the directory that names a branch the person picked, and refuses one whose directory holds an issue.md already, leaving that branch as it was", async () => {
+  it("writes issue.md and the record of its batch, and no routing, into the directory that names a branch the person picked, and refuses one whose directory holds an issue.md already, leaving that branch as it was", async () => {
     const { repo, root, c } = await picking();
     const declare = (branch: string, issue: boolean): void => {
       git(repo, "switch", "--quiet", "-c", branch, "main");
@@ -872,7 +913,7 @@ describe("a work item made from an issue", () => {
     c.send(create(repo, 1, { branch: "picked" }));
     const created = await c.message("workItemCreated", (m) => m.requestId === 1);
     expect(created.workItem).toMatchObject({ branch: "picked", ownsBranch: false, issue: { number: 7 } });
-    expect(git(repo, "show", "--name-only", "--format=", "picked").trim()).toBe("agentory/threads/1-picked/issue.md");
+    expect(git(repo, "show", "--name-only", "--format=", "picked").trim().split("\n")).toEqual([`agentory/threads/1-picked/${RECORD_FILE}`, "agentory/threads/1-picked/issue.md"]);
     expect(git(repo, "log", "-1", "--format=%B", "picked")).toContain("\n\nIADD-Routing: 1-picked\n");
     const tip = git(repo, "rev-parse", "carried").trim();
     c.send(create(repo, 2, { branch: "carried", title: "Carried" }));

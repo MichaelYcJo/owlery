@@ -90,7 +90,7 @@ import {
   rerouted,
   routeChoiceOf,
 } from "./chain";
-import { type BatchItem, openInBatch, requestBatch } from "../shared/batch";
+import { type BatchItem, type RequestBatch, openInBatch, requestBatch } from "../shared/batch";
 import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, routeUnread, withAnswer, withBranch, withDecision, withQuestion, withReversal, workItemDirectories, workItemDirectory, writeRecord } from "./decision-record";
 import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, gateEnvironment, loginPath, outputCut, startGate } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
@@ -157,6 +157,9 @@ export const DIRECT_NO_CHAIN = "The work item's route makes no IADD records, so 
 
 /** Why no chain starts for a work item whose record holds an open question of its batch. */
 export const BATCH_WAITS = "The work item waits for the answers of its batch, on the question screen.";
+
+/** Why a chain stops before a stage that builds on the work, for a work item of a request that holds no batch and whose records owe no step that would write one (`Daemon#batchUnwritten`). */
+export const NO_BATCH_STOPS = "The work item holds no questions for its request yet, and its records owe no judgment of the route and no frame that would write them.";
 
 /** Why an `answerQuestions` does not answer a question of the batch. */
 function inBatchSays(questionId: number): string {
@@ -1232,8 +1235,8 @@ export class Daemon {
             const place = picked === null ? made : await this.recordPicked(made, message.title.trim() || basename(made.worktree), picked, route);
             // The included paths are copied before the work item is listed, so no pane of it starts before they stand. The command runs only as the form showed it.
             const setup = await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message));
-            // A work item nobody named is called what its folder is, the number it got among it. The store adds the repository first where it does not keep it, and shows it again where it was hidden.
-            const stored = this.store.addWorkItem({ title: message.title.trim() || basename(place.worktree), ...place }, route);
+            // A work item nobody named is called what its folder is, the number it got among it. The store adds the repository first where it does not keep it, and shows it again where it was hidden. A work item made from an issue is handed over, in a request of its own, whose batch the daemon holds it to.
+            const stored = this.store.addWorkItem({ title: message.title.trim() || basename(place.worktree), ...place }, route, picked === null ? null : this.store.newRequest());
             // The times of the records are keyed by a work item's id, which `repositories.json` gives. Where that file was lost, or was refused and stated no counts, its ids begin again, so what the store holds under the id given now was an earlier work item's. It is dropped here, as the id is given, and not at the daemon's start. A refused file that states its counts keeps them (`repositories.ts#RepositoryStore`), so no id given after it is one of that file's.
             this.times.drop([stored.item.id]);
             this.flushTimes();
@@ -4228,11 +4231,15 @@ export class Daemon {
    * record names where one stands and the work item's stored base
    * otherwise; the chain has no base commit; its branch holds no commit
    * after it; the adapter cannot launch a
-   * role; the work item's record holds an open question of its batch
-   * (`BATCH_WAITS`), another work item of its request holds one
-   * (`batchHeld`), or its record holds an open question that parks it. It
-   * throws where the record stands and cannot be read
-   * (`repository-file.ts#repositoryFileText`).
+   * role; the work item holds its batch, and its record holds an open
+   * question of that batch (`BATCH_WAITS`), or another work item of its
+   * request holds an open question of its own batch or holds no batch yet
+   * (`batchHeld`); or its record holds an open question that parks it. A
+   * work item that holds no batch yet is held by none of the batch's
+   * sentences, so the judgment of its route and its frame, whose commits
+   * write its batch (`stage-records.ts#recordRouteJudgment`, `#recordFrame`),
+   * run while the rest of its request waits. It throws where the record
+   * stands and cannot be read (`repository-file.ts#repositoryFileText`).
    * It writes nothing and starts nothing.
    */
   private async whyNoChain(workItemId: number): Promise<string | null> {
@@ -4272,9 +4279,12 @@ export class Daemon {
     if (lacks.length > 0) return `the ${this.options.roleAdapter.name} adapter cannot launch a role: it does not declare ${lacks.join(" and ")}`;
     const record = directory === undefined ? null : repositoryFileText(join(directory, RECORD_FILE));
     const read = record === null ? null : readDecisionRecord(record);
-    if (read !== null && read.questions.some((question) => question.asked === "batch" && question.state.is === "open")) return BATCH_WAITS;
-    const requestWaits = this.batchHeld(workItemId);
-    if (requestWaits !== null) return requestWaits;
+    // Only a work item that holds its batch waits for its request: one that holds none yet runs the step that writes it.
+    if (read !== null && (read.noBatch !== null || read.questions.some((question) => question.asked === "batch"))) {
+      if (read.questions.some((question) => question.asked === "batch" && question.state.is === "open")) return BATCH_WAITS;
+      const requestWaits = this.batchHeld(workItemId);
+      if (requestWaits !== null) return requestWaits;
+    }
     if (read !== null && read.questions.some((question) => question.state.is === "open")) return "The work item waits for the answers to its open questions. Answer them first.";
     return null;
   }
@@ -4307,19 +4317,51 @@ export class Daemon {
   }
 
   /**
-   * Why a start of the work item waits for its request's answers: the
-   * sentence that names each other work item of its request
-   * (`batch.ts#requestBatch`) whose record, as its worktree holds it, holds
-   * an open question of the batch, or null where none does or the work item
-   * was handed over in no request.
+   * Why a start of a work item that holds its batch waits for its request,
+   * read from the other work items of its request (`batch.ts#requestBatch`)
+   * and their records as their worktrees hold them: the sentence that names
+   * each of them that holds an open question of its batch, "The work item
+   * waits for its request's answers: <titles>."; where none does, the one
+   * that names each of them that holds no batch yet, "The work item waits for
+   * its request's other work items to be framed: <titles>."; and null where
+   * neither holds or the work item was handed over in no request. A work item
+   * archived, or stopped before its batch, has left its request and holds
+   * no other.
    */
   private batchHeld(workItemId: number): string | null {
+    const batch = this.othersOfRequest(workItemId);
+    if (batch === null) return null;
+    const titled = (items: readonly BatchItem[]): string => joinedWithAnd(items.map(({ id }) => this.store.workItem(id)?.item.title ?? String(id)));
+    const waiting = batch.workItems.filter((item) => openInBatch(item.questions).length > 0);
+    if (waiting.length > 0) return `The work item waits for its request's answers: ${titled(waiting)}.`;
+    return batch.framing.length === 0 ? null : `The work item waits for its request's other work items to be framed: ${titled(batch.framing)}.`;
+  }
+
+  /** The batch of the other work items of the work item's request (`batch.ts#requestBatch`), from their records as their worktrees hold them, or null where it was handed over in no request. */
+  private othersOfRequest(workItemId: number): RequestBatch<BatchItem> | null {
     const request = this.store.workItem(workItemId)?.item.request ?? null;
     if (request === null) return null;
     const members = this.store.workItems().filter(({ item }) => item.request === request && item.id !== workItemId);
-    const batch = requestBatch(members.map((held) => this.batchItemOf(held)), request);
-    const waiting = batch.workItems.filter((item) => openInBatch(item.questions).length > 0).map(({ id }) => this.store.workItem(id)?.item.title ?? String(id));
-    return waiting.length === 0 ? null : `The work item waits for its request's answers: ${joinedWithAnd(waiting)}.`;
+    return requestBatch(members.map((held) => this.batchItemOf(held)), request);
+  }
+
+  /**
+   * Whether a chain stops before a stage that builds on the work, a round, a
+   * fix pass, the gate, the inspection or the pull request stage, for a work
+   * item that holds no batch, with `NO_BATCH_STOPS`: its request holds
+   * another work item that has not left it (`othersOfRequest`), which the
+   * work item would otherwise hold for as long as it stands, and its records
+   * owe none of the steps whose commits write a batch, as after a person's
+   * edit took the routing's `route` block out before the judgment. Once
+   * stopped before its batch it leaves its request, which goes on without
+   * it. A work item whose request holds no other one runs on, since nothing
+   * waits on it.
+   */
+  private batchUnwritten(held: Held): boolean {
+    const others = this.othersOfRequest(held.item.id);
+    if (others === null || others.workItems.length === 0) return false;
+    const own = this.batchItemOf(held);
+    return !(own.noBatch !== null || own.questions.some((question) => question.asked === "batch"));
   }
 
   /** Stores a work item's chain and sends every client the lists that carry it. The store holds the chain whether or not its file was written, and the log then says so. */
@@ -4351,7 +4393,10 @@ export class Daemon {
    * step. Where the records owe the step `frame`, it runs the frame stage
    * (`runFrame`) and reads the step again, and at the step `framed` it rests
    * `rested` with `chain.ts#framedSays`, since no stage of it builds from a
-   * frame. No state of the chain says whether an inspection holds: `WorkItem.inspection`
+   * frame. Before a round, a fix pass, the gate, the inspection or the pull
+   * request stage it stops with `NO_BATCH_STOPS` a work item of a request
+   * that holds no batch and owes no step that writes one (`batchUnwritten`).
+   * No state of the chain says whether an inspection holds: `WorkItem.inspection`
    * does, read from the branch's head. An inspector's `withheld` verdict stops
    * the chain with its reason.
    * Before a fix pass it reads what the chain owes first
@@ -4411,6 +4456,8 @@ export class Daemon {
           first = false;
           continue;
         }
+        // A work item of a request that can write no batch would hold the rest of its request while it builds, so it stops and leaves the request.
+        if ((step.is === "round" || step.is === "fix-pass" || step.is === "gate" || step.is === "inspection" || step.is === "cleared") && this.batchUnwritten(held)) return rest("stopped", NO_BATCH_STOPS);
         // The step `cleared` owes the pull request stage where the routing sends the work to one and the stored pull request does not carry the head.
         if (step.is === "cleared") return rest("rested", (await this.runPullRequest(held, directory, standing, step, base)) ?? clearedSays(step.round, step.at));
         if (step.is === "reviewed") return rest("rested", reviewedSays(step.round));
