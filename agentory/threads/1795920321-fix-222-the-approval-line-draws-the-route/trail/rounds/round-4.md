@@ -37,6 +37,12 @@ A daemon of an earlier build sends no `route`, and the window then draws the cra
 
 Both lines are the frame's, so both are the orchestrator's fold, and no code changes.
 
+```iadd
+verdict: fixed 3b3c1682
+location: `agentory/threads/1795920321-fix-222-the-approval-line-draws-the-route/frame/design.md:79`, `agentory/threads/1795920321-fix-222-the-approval-line-draws-the-route/frame/plan.md:55`
+answer: the orchestrator writes the record's two lines in place. The comment now gives the framer's place on a line with no route where its reached state is not NOT_STARTED, and *Operational impact* draws the framer's place only where something says of it. Both are the frame's; no code changes. The round's own search on the three places' names found no other statement of the fact.
+```
+
 ## Confirmations
 
 ```iadd
