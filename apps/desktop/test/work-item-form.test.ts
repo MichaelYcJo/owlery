@@ -102,10 +102,12 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
     git(clone.repo, "checkout", "--quiet", "-b", "feature");
     featureCommit = commitFile(clone.repo, "feature.txt");
     remoteCommit = commitFile(clone.origin, "moved.txt");
-    // The stand-in for `gh`: it notes each call, lists the two open issues unless `list.exit` names the code a list exits with, and reads an issue by the file of its number, or says that the number names nothing. Every other call exits 97.
+    // The stand-in for `gh`: it notes each call, lists the two open issues, and the one assigned to the person for a list of those, unless `list.exit` names the code a list exits with, and reads an issue by the file of its number, or says that the number names nothing. Every other call exits 97.
     ghFolder = join(clone.base, "gh-bin");
     mkdirSync(ghFolder);
     writeFileSync(join(ghFolder, "list.json"), JSON.stringify([REDIRECT, EXPORT]));
+    // The issues assigned to the person `gh` is logged in as, dana.
+    writeFileSync(join(ghFolder, "list-mine.json"), JSON.stringify([REDIRECT]));
     for (const issue of [{ ...REDIRECT, ...PICKED }, { ...EXPORT, ...PICKED }, { ...CLOSED, ...PICKED, state: "CLOSED" }, PULL]) writeFileSync(join(ghFolder, `view-${String(issue.number)}.json`), JSON.stringify(issue));
     standIn(
       join(ghFolder, "gh"),
@@ -113,7 +115,7 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
         `d='${ghFolder}'`,
         'printf \'%s\\n\' "$*" >> "$d/calls"',
         'case "$1 $2" in',
-        '  "issue list") if [ -e "$d/list.exit" ]; then echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit "$(cat "$d/list.exit")"; fi; cat "$d/list.json" ;;',
+        '  "issue list") if [ -e "$d/list.exit" ]; then echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit "$(cat "$d/list.exit")"; fi; case "$*" in *"--assignee @me"*) cat "$d/list-mine.json" ;; *) cat "$d/list.json" ;; esac ;;',
         '  "issue view") if [ -e "$d/view-$3.json" ]; then cat "$d/view-$3.json"; else echo "GraphQL: Could not resolve to an issue or pull request with the number of $3. (repository.issue)" >&2; exit 1; fi ;;',
         "  *) exit 97 ;;",
         "esac",
@@ -289,7 +291,9 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
   });
 
   /** The rows of the "Issue" field's list, each as its number, its title, its labels and assignees, and its words of the work item that carries it and of a closed issue, those it holds, with bars between them. */
-  const ROWS = `[...document.querySelectorAll("#work-item-issues li")]`;
+  const ROWS = `[...document.querySelectorAll('#work-item-issues li[role="option"]')]`;
+  /** The words above the list's groups, in order. */
+  const GROUPS = `[...document.querySelectorAll("#work-item-issues li.group")].map((group) => group.textContent)`;
   const rows = (): Promise<string[]> => app.evaluate<string[]>(`${ROWS}.map((row) => [".number", ".title", ".labels", ".closed", ".carried"].map((part) => row.querySelector(part)?.textContent ?? "").filter((text) => text !== "").join(" | "))`);
   /** What the field says under itself. */
   const issueSays = `document.querySelector("#work-item-issue-says .says").textContent`;
@@ -324,6 +328,8 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
     await app.click("#work-item-issue");
     await app.until(`${ROWS}.length === 2 && document.getElementById("work-item-issues-head").textContent === "Open issues of owner/project"`, "the two open issues under the field, headed by their repository");
     expect(await rows()).toEqual([`#41 | ${REDIRECT.title} | bug · dana`, `#43 | ${EXPORT.title} | enhancement`]);
+    // Issue 41 is assigned to the person, so it stands first under its group's words, once.
+    expect(await app.evaluate<string[]>(GROUPS)).toEqual(["Assigned to you", "Newest open issues"]);
     expect(await app.evaluate<string>(`document.getElementById("work-item-issue").getAttribute("aria-expanded")`)).toBe("true");
     await press("ArrowDown");
     await app.until(`${ROWS}[0].getAttribute("aria-selected") === "true" && document.getElementById("work-item-issue").getAttribute("aria-activedescendant") === "work-item-issue-41"`, "the first issue highlighted, as the active option");
@@ -381,7 +387,7 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
     await app.cdp("Input.insertText", { text: "9" });
     await app.until(`${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#9"`, "the closed issue 9, read by its number");
     expect(await rows()).toEqual([`#9 | ${CLOSED.title} | sam | closed`]);
-    await app.click("#work-item-issues li");
+    await app.click('#work-item-issues li[role="option"]');
     await app.until(`document.getElementById("work-item-issue").value === ${JSON.stringify(`#9 ${CLOSED.title}`)} && ${issueSays} === "#9 is closed."`, "the closed issue picked, which the field says is closed");
     expect(await app.evaluate<string>(`document.getElementById("work-item-title").value`)).toBe(CLOSED.title);
     await app.click("#work-item-issue-clear");

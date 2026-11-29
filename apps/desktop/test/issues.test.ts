@@ -75,22 +75,26 @@ describe("the readers of what gh prints", () => {
 });
 
 describe("the calls of gh issue", () => {
-  /** A temporary repository and a stand-in for `gh` in it that notes its arguments, prints `out`, writes `err` and exits with `exit`. */
-  function calling(answer: { out?: string; err?: string; exit?: number; sleep?: number }, limitMs = 20_000) {
+  /** A temporary repository and a stand-in for `gh` in it that notes its arguments, prints `out`, or `mine` for a call that asks for the issues assigned to the person where it is given, writes `err` and exits with `exit`. */
+  function calling(answer: { out?: string; mine?: string; err?: string; exit?: number; sleep?: number }, limitMs = 20_000) {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const gh = join(made.base, "gh");
     const noted = join(made.base, "gh-calls.txt");
     writeFileSync(join(made.base, "out"), answer.out ?? "");
     writeFileSync(join(made.base, "err"), answer.err ?? "");
-    standIn(gh, [`printf '%s\\n' "$*" >> '${noted}'`, answer.sleep === undefined ? "" : `sleep ${String(answer.sleep)}`, `cat '${join(made.base, "out")}'`, `cat '${join(made.base, "err")}' >&2`, `exit ${String(answer.exit ?? 0)}`].join("\n"));
+    writeFileSync(join(made.base, "mine"), answer.mine ?? answer.out ?? "");
+    standIn(gh, [`printf '%s\\n' "$*" >> '${noted}'`, answer.sleep === undefined ? "" : `sleep ${String(answer.sleep)}`, `case "$*" in *"--assignee @me"*) cat '${join(made.base, "mine")}' ;; *) cat '${join(made.base, "out")}' ;; esac`, `cat '${join(made.base, "err")}' >&2`, `exit ${String(answer.exit ?? 0)}`].join("\n"));
     return { ...made, cli: { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs }, calls: () => readFileSync(noted, "utf8").split("\n").filter((line) => line !== "") };
   }
 
-  it("lists the newest open issues, as many as it asks for at most, in the repository's folder, and says the list is cut where it holds that many", async () => {
-    const { cli, calls } = calling({ out: LISTED });
-    expect(await listIssues(cli)).toEqual({ issues: issuesOf(LISTED), cut: false });
-    expect(calls()).toEqual([`issue list --state open --limit ${String(ISSUES_LISTED)} --json ${LIST_FIELDS}`]);
+  it("lists the newest open issues and, apart from them, the open issues assigned to the person, as many as it asks for at most in each, in the repository's folder, and says the newest are cut where they hold that many (Q1)", async () => {
+    const mine = JSON.stringify([JSON.parse(LISTED)[1]]);
+    const { cli, calls } = calling({ out: LISTED, mine });
+    expect(await listIssues(cli)).toEqual({ issues: issuesOf(LISTED), assigned: issuesOf(mine), cut: false });
+    // The two calls run at once, so they are noted in either order.
+    expect(calls().sort()).toEqual([`issue list --state open --assignee @me --limit ${String(ISSUES_LISTED)} --json ${LIST_FIELDS}`, `issue list --state open --limit ${String(ISSUES_LISTED)} --json ${LIST_FIELDS}`]);
+    expect((await listIssues(calling({ out: LISTED, mine: "[]" }).cli)).assigned).toEqual([]);
     const many = Array.from({ length: ISSUES_LISTED }, (_, index) => ({ number: index + 1, title: `Issue ${String(index + 1)}`, url: `https://github.com/owner/project/issues/${String(index + 1)}` }));
     const full = calling({ out: JSON.stringify(many) });
     expect((await listIssues(full.cli)).cut).toBe(true);

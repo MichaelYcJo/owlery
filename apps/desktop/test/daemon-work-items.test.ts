@@ -610,7 +610,9 @@ describe("a work item made from an issue", () => {
   it("lists the open issues and reads one, and makes a work item from one: it reads the issue again, makes the branch at once, commits routing.md and issue.md in one new directory with the routing trailer, and lists the work item with its issue; gh is called for issue list and issue view alone", async () => {
     const { repo, root, gh, c, url } = await picking();
     c.send({ type: "listIssues", requestId: 1, repo });
-    expect(await c.message("issues", (m) => m.requestId === 1)).toEqual({ type: "issues", requestId: 1, issues: [{ number: 7, title: "Start from an issue", url: URL, labels: ["enhancement"], assignees: ["owner"], updatedAt: "2026-11-28T00:00:00Z" }], cut: false });
+    // The stand-in answers the list of the issues assigned to the person as it answers the newest.
+    const listed = [{ number: 7, title: "Start from an issue", url: URL, labels: ["enhancement"], assignees: ["owner"], updatedAt: "2026-11-28T00:00:00Z" }];
+    expect(await c.message("issues", (m) => m.requestId === 1)).toEqual({ type: "issues", requestId: 1, issues: listed, assigned: listed, cut: false });
     c.send({ type: "readIssue", requestId: 2, repo, number: 7 });
     expect((await c.message("issue", (m) => m.requestId === 2)).issue).toMatchObject({ number: 7, state: "open" });
     c.send(create(repo, 3));
@@ -632,7 +634,8 @@ describe("a work item made from an issue", () => {
     // A client that comes later reads the issue from the record.
     const later = await client(url);
     expect((await later.message("ready")).workItems.map((item) => item.issue)).toEqual([{ number: 7, title: "Start from an issue", url: URL }]);
-    expect(gh.calls()).toEqual(["issue list --state open --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt,body,author,createdAt,comments"]);
+    // The list's two calls run at once, so they are noted in either order, before the reads.
+    expect([...gh.calls().slice(0, 2).sort(), ...gh.calls().slice(2)]).toEqual(["issue list --state open --assignee @me --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue list --state open --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt,body,author,createdAt,comments"]);
   });
 
   it("refuses an issue that is no whole number from 1, and a number gh answers with a pull request, before anything is made, and a read or a list that names no whole number or no whole folder", async () => {

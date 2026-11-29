@@ -3461,13 +3461,13 @@ export function branchMenu(plan: FormPlan | null, choice: BranchChoice | null, r
 /** An issue as a read of one gives it (../shared/protocol, `readIssue`): what a list gives, and its state. */
 export type ReadIssue = ListedIssue & { state: "open" | "closed" };
 
-/** What the "Issue" field of the form holds of its list of the repository's open issues, at one opening: not asked yet, asked, the issues the daemon listed with whether it cut the list, or the sentence of its refusal, with whether a list asked again could answer otherwise, which it cannot where the daemon is of a build that lists no issues. */
-export type IssueList = { state: "unasked" } | { state: "listing" } | { state: "listed"; issues: ListedIssue[]; cut: boolean } | { state: "refused"; says: string; again: boolean };
+/** What the "Issue" field of the form holds of its list of the repository's open issues, at one opening: not asked yet, asked, the issues the daemon listed, the newest with whether it cut them and the ones assigned to the person, or the sentence of its refusal, with whether a list asked again could answer otherwise, which it cannot where the daemon is of a build that lists no issues. */
+export type IssueList = { state: "unasked" } | { state: "listing" } | { state: "listed"; issues: ListedIssue[]; assigned: ListedIssue[]; cut: boolean } | { state: "refused"; says: string; again: boolean };
 
 /** What the field holds of the read of one issue by its number: asked, the issue read, or the sentence of its refusal. */
 export type IssueRead = { state: "reading" } | { state: "read"; issue: ReadIssue } | { state: "refused"; says: string };
 
-/** A row of the field's list: the issue's number, its title and its address, its labels and its assignees' logins in one text, the name of the work item the window holds that carries the issue, or null, and whether the issue is closed, which only a read reaches. */
+/** A row of the field's list: the issue's number, its title and its address, its labels and its assignees' logins in one text, the name of the work item the window holds that carries the issue, or null, whether the issue is closed, which only a read reaches, and whether it is assigned to the person. */
 export interface IssueRow {
   number: number;
   title: string;
@@ -3475,6 +3475,7 @@ export interface IssueRow {
   facts: string;
   carriedBy: string | null;
   closed: boolean;
+  assigned: boolean;
 }
 
 /** What the field says where the daemon is of a build that lists no issues: its refusal says it does not know the request, or the window's wait ended the request unanswered (`answerWaits`). */
@@ -3511,13 +3512,21 @@ function ofRepository(url: string, repo: string): boolean {
 }
 
 /** A row of the list for an issue, with the work item of `carriers` that carries the issue's address. */
-function issueRow(issue: ListedIssue, closed: boolean, carriers: readonly Pick<WorkItem, "title" | "issue">[]): IssueRow {
+function issueRow(issue: ListedIssue, closed: boolean, carriers: readonly Pick<WorkItem, "title" | "issue">[], assigned = false): IssueRow {
   const facts = [issue.labels.join(", "), issue.assignees.join(", ")].filter((part) => part !== "").join(" · ");
-  return { number: issue.number, title: issue.title, url: issue.url, facts, carriedBy: carriers.find((carrier) => carrier.issue?.url === issue.url)?.title ?? null, closed };
+  return { number: issue.number, title: issue.title, url: issue.url, facts, carriedBy: carriers.find((carrier) => carrier.issue?.url === issue.url)?.title ?? null, closed, assigned };
+}
+
+/** The listed issues in the order the list shows them, each once: the ones assigned to the person first, in the daemon's order, then the newest that are not among them. */
+function listedIssues(list: IssueList): { issue: ListedIssue; assigned: boolean }[] {
+  if (list.state !== "listed") return [];
+  const mine = new Set(list.assigned.map((issue) => issue.url));
+  return [...list.assigned.map((issue) => ({ issue, assigned: true })), ...list.issues.filter((issue) => !mine.has(issue.url)).map((issue) => ({ issue, assigned: false }))];
 }
 
 /**
- * The rows of the field's list for the text typed in it. A typed number or
+ * The rows of the field's list for the text typed in it, the issues
+ * assigned to the person first and then the newest, each issue once. A typed number or
  * address names one issue: the listed one of that number, or else the one
  * the read of that number gave, which may be closed, and none where the
  * address names another repository than the issue's own. Otherwise every
@@ -3527,22 +3536,31 @@ function issueRow(issue: ListedIssue, closed: boolean, carriers: readonly Pick<W
  * issue's address, and the issue can still be picked.
  */
 export function issueRows(list: IssueList, typed: string, reads: ReadonlyMap<number, IssueRead>, carriers: readonly Pick<WorkItem, "title" | "issue">[]): IssueRow[] {
-  const listed = list.state === "listed" ? list.issues : [];
+  const listed = listedIssues(list);
   const asked = typedIssue(typed);
   if (asked !== null) {
     const fits = (url: string): boolean => asked.repo === null || ofRepository(url, asked.repo);
-    const held = listed.find((issue) => issue.number === asked.number && fits(issue.url));
-    if (held) return [issueRow(held, false, carriers)];
+    const held = listed.find(({ issue }) => issue.number === asked.number && fits(issue.url));
+    if (held) return [issueRow(held.issue, false, carriers, held.assigned)];
     const read = reads.get(asked.number);
     return read?.state === "read" && fits(read.issue.url) ? [issueRow(read.issue, read.issue.state === "closed", carriers)] : [];
   }
   const words = typed.trim().toLowerCase().split(/\s+/u).filter((word) => word !== "");
-  return listed.filter((issue) => words.every((word) => [`#${String(issue.number)}`, issue.title, ...issue.labels, ...issue.assignees].some((text) => text.toLowerCase().includes(word)))).map((issue) => issueRow(issue, false, carriers));
+  return listed.filter(({ issue }) => words.every((word) => [`#${String(issue.number)}`, issue.title, ...issue.labels, ...issue.assignees].some((text) => text.toLowerCase().includes(word)))).map(({ issue, assigned }) => issueRow(issue, false, carriers, assigned));
+}
+
+/** The words that stand above a row of the list, where the rows hold an issue assigned to the person: "Assigned to you" above the first row, an assigned one, and "Newest open issues" above the first row that is not assigned. Nothing above any row where none is assigned. */
+export function issueRowHead(rows: readonly IssueRow[], at: number): string {
+  if (!rows.some((row) => row.assigned)) return "";
+  const row = rows[at];
+  if (row === undefined) return "";
+  if (row.assigned) return at === 0 ? "Assigned to you" : "";
+  return at === 0 || rows[at - 1]?.assigned === true ? "Newest open issues" : "";
 }
 
 /** The repository the listed issues' addresses name, where the list holds one. */
 function listedRepository(list: IssueList): string | null {
-  const first = list.state === "listed" ? list.issues[0] : undefined;
+  const first = listedIssues(list)[0]?.issue;
   return first === undefined ? null : (issueAddress(first.url)?.repo ?? null);
 }
 
@@ -3553,7 +3571,7 @@ export function issueToRead(list: IssueList, typed: string, reads: ReadonlyMap<n
   if (list.state !== "listed") return asked.number;
   const listedRepo = listedRepository(list);
   if (asked.repo !== null && listedRepo !== null && listedRepo.toLowerCase() !== asked.repo.toLowerCase()) return null;
-  return list.issues.some((issue) => issue.number === asked.number) ? null : asked.number;
+  return listedIssues(list).some(({ issue }) => issue.number === asked.number) ? null : asked.number;
 }
 
 /** The head of the list: the repository the listed issues' addresses name, where the list holds one. */
@@ -3593,7 +3611,7 @@ export function issueSays(list: IssueList, typed: string, reads: ReadonlyMap<num
     return said(asked.repo !== null && of !== null && of.toLowerCase() !== asked.repo.toLowerCase() ? `${typed.trim()} is an issue of ${asked.repo}, and the issues read here are of ${of}.` : "");
   }
   if (list.state !== "listed") return said("");
-  if (typed.trim() === "") return said(list.issues.length === 0 ? "The repository has no open issue. Type the number of a closed one." : "");
+  if (typed.trim() === "") return said(listedIssues(list).length === 0 ? "The repository has no open issue. Type the number of a closed one." : "");
   return said(rows.length > 0 ? "" : `No listed issue matches "${typed.trim()}". Type a number for another.`);
 }
 

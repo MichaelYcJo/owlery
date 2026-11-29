@@ -103,7 +103,8 @@
 // request again through `gh` while the window is connected, and the login
 // shell's PATH names a stand-in first (fixtures/sample-gh/gh), which
 // answers that read and the form's list and read of the repository's two
-// invented issues, and notes each call, so no call reaches GitHub. The view's
+// invented issues, the first of them assigned to the person, and notes each
+// call, so no call reaches GitHub. The view's
 // work item holds an `issue.md` of the first of them, committed with its
 // routing, so its line shows the issue's number, its view the row "Issue",
 // and the form's list names it on that issue's row. The view of the form
@@ -662,10 +663,10 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await openForm("");
       // The focus in "Issue" lists the repository's open issues, and ↓ highlights the first, which the shown work item carries.
       await app.click("#work-item-issue");
-      await app.until(`document.querySelectorAll("#work-item-issues li").length === 2 && document.getElementById("work-item-issues-head").textContent === "Open issues of owner/project" && document.querySelector("#work-item-issues li .carried")?.textContent === ${JSON.stringify(`Work item ${SHOWN} carries it`)}`, "the form's list of the two open issues, the first naming the shown work item, which carries it");
+      await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2 && [...document.querySelectorAll("#work-item-issues li.group")].map((group) => group.textContent).join() === "Assigned to you,Newest open issues" && document.getElementById("work-item-issues-head").textContent === "Open issues of owner/project" && document.querySelector('#work-item-issues li[role="option"] .carried')?.textContent === ${JSON.stringify(`Work item ${SHOWN} carries it`)}`, "the form's list of the two open issues, the one assigned to the person first, naming the shown work item, which carries it");
       await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
       await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
-      await app.until(`document.querySelector("#work-item-issues li")?.getAttribute("aria-selected") === "true"`, "the first issue highlighted");
+      await app.until(`document.querySelector('#work-item-issues li[role="option"]')?.getAttribute("aria-selected") === "true"`, "the first issue highlighted");
     },
     settings: async () => {
       await show.inbox();

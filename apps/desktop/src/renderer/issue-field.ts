@@ -7,7 +7,7 @@
 // module draws them and sends the requests.
 import type { ServerMessage, WorkItem } from "../shared/protocol";
 import { byId, part, request, send } from "./shared";
-import { type IssueList, type IssueRead, type IssueRow, issueActive, issueKey, issueListFoot, issueListHead, issueRefusal, issueRows, issueSays, issueToRead } from "./view";
+import { type IssueList, type IssueRead, type IssueRow, issueActive, issueKey, issueListFoot, issueListHead, issueRefusal, issueRowHead, issueRows, issueSays, issueToRead } from "./view";
 
 /** How long the field waits after a key before it reads the number typed, so a number typed digit by digit is read once. */
 const READ_WAIT_MS = 300;
@@ -120,7 +120,20 @@ export function issueField(world: IssueFieldWorld): IssueField {
     if (active !== null && active >= shown.length) active = shown.length === 0 ? null : shown.length - 1;
     const listOpen = open && chosen === null && !field.disabled;
     head.textContent = issueListHead(listed);
-    list.replaceChildren(...shown.map(rowElement));
+    // A group's words stand above its first row, where the person has issues assigned to them, and are no option.
+    list.replaceChildren(
+      ...shown.flatMap((row, at) => {
+        const words = issueRowHead(shown, at);
+        if (words === "") return [rowElement(row, at)];
+        const group = part("group", words);
+        group.setAttribute("role", "presentation");
+        const item = document.createElement("li");
+        item.className = "group";
+        item.setAttribute("role", "presentation");
+        item.append(group);
+        return [item, rowElement(row, at)];
+      }),
+    );
     foot.textContent = issueListFoot(listed, typed);
     // A list with nothing in it stands nowhere: what the field says stands under the field.
     listPlace.hidden = !listOpen || (shown.length === 0 && head.textContent === "" && foot.textContent === "");
@@ -129,7 +142,7 @@ export function issueField(world: IssueFieldWorld): IssueField {
     if (activeRow === undefined) field.removeAttribute("aria-activedescendant");
     else {
       field.setAttribute("aria-activedescendant", `work-item-issue-${String(activeRow.number)}`);
-      list.children[active ?? 0]?.scrollIntoView({ block: "nearest" });
+      document.getElementById(`work-item-issue-${String(activeRow.number)}`)?.scrollIntoView({ block: "nearest" });
     }
     const said = field.disabled ? { text: "", again: false } : issueSays(listed, typed, reads, shown, chosen, world.recordsLacking());
     says.textContent = said.text;
@@ -221,7 +234,7 @@ export function issueField(world: IssueFieldWorld): IssueField {
       if (message.type === "issues") {
         if (message.requestId !== listRequest) return true;
         listRequest = undefined;
-        listed = { state: "listed", issues: message.issues, cut: message.cut };
+        listed = { state: "listed", issues: message.issues, assigned: message.assigned, cut: message.cut };
         active = issueActive(typed, rows().length);
         askRead();
         draw();

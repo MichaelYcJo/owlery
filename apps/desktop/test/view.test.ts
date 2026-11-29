@@ -202,6 +202,7 @@ import {
   issueListHead,
   issueMark,
   issueRefusal,
+  issueRowHead,
   issueRows,
   issueSays,
   issueToRead,
@@ -5140,7 +5141,7 @@ describe("the Issue field of the New work item form", () => {
   const URL = (number: number) => `https://github.com/owner/project/issues/${String(number)}`;
   const REDIRECT = { number: 41, title: "The login redirect drops the query string", url: URL(41), labels: ["bug"], assignees: ["dana"], updatedAt: "2026-11-28T00:00:00Z" };
   const EXPORT = { number: 43, title: "Export the history as CSV", url: URL(43), labels: ["enhancement", "history"], assignees: [], updatedAt: "2026-11-27T00:00:00Z" };
-  const LISTED: IssueList = { state: "listed", issues: [REDIRECT, EXPORT], cut: false };
+  const LISTED: IssueList = { state: "listed", issues: [REDIRECT, EXPORT], assigned: [], cut: false };
   const NO_READS = new Map<number, IssueRead>();
   const CLOSED = { number: 9, title: "Drop the INI reader", url: URL(9), labels: [], assignees: ["sam"], updatedAt: "2026-10-01T00:00:00Z", state: "closed" as const };
   const numbers = (rows: { number: number }[]) => rows.map((row) => row.number);
@@ -5156,6 +5157,31 @@ describe("the Issue field of the New work item form", () => {
     expect(issueAddress("https://github.com/owner/project/issues/41")).toEqual({ repo: "owner/project", number: 41 });
   });
 
+  it("lists the issues assigned to the person first, under Assigned to you, then the newest under Newest open issues, each issue once, and the newest alone under no head where none is assigned (Q1)", () => {
+    // Issue 43 is assigned to the person and older than 41, and the newest list holds it too.
+    const mine: IssueList = { state: "listed", issues: [REDIRECT, EXPORT], assigned: [EXPORT], cut: false };
+    const rows = issueRows(mine, "", NO_READS, []);
+    expect(rows.map((row) => [row.number, row.assigned])).toEqual([[43, true], [41, false]]);
+    expect(rows.map((_, at) => issueRowHead(rows, at))).toEqual(["Assigned to you", "Newest open issues"]);
+    // An assigned issue the newest do not hold, past the newest 100, stands first too.
+    const older = { ...CLOSED, number: 3, url: URL(3), title: "Name the settings file" };
+    expect(numbers(issueRows({ state: "listed", issues: [REDIRECT, EXPORT], assigned: [older, EXPORT], cut: true }, "", NO_READS, []))).toEqual([3, 43, 41]);
+    // None assigned: the newest, as the daemon gave them, under no head.
+    const none = issueRows(LISTED, "", NO_READS, []);
+    expect(numbers(none)).toEqual([41, 43]);
+    expect(none.map((_, at) => issueRowHead(none, at))).toEqual(["", ""]);
+    // Words filter both groups, and a head stands above the first row of each group that is left.
+    const left = issueRows(mine, "the", NO_READS, []);
+    expect(left.map((_, at) => issueRowHead(left, at))).toEqual(["Assigned to you", "Newest open issues"]);
+    const newestOnly = issueRows(mine, "login", NO_READS, []);
+    expect(newestOnly.map((_, at) => issueRowHead(newestOnly, at))).toEqual([""]);
+    // A typed number reaches an assigned issue the newest do not hold, and the list names its repository from it.
+    expect(issueRows({ state: "listed", issues: [], assigned: [older], cut: false }, "#3", NO_READS, [])).toEqual([{ number: 3, title: "Name the settings file", url: URL(3), facts: "sam", carriedBy: null, closed: false, assigned: true }]);
+    expect(issueToRead({ state: "listed", issues: [], assigned: [older], cut: false }, "#3", NO_READS)).toBeNull();
+    expect(issueListHead({ state: "listed", issues: [], assigned: [older], cut: false })).toBe("Open issues of owner/project");
+    expect(issueSays({ state: "listed", issues: [], assigned: [older], cut: false }, "", NO_READS, [], null, false).text).toBe("");
+  });
+
   it("filters the listed issues by every word typed, in the number, the title, a label or an assignee's login, whatever the case, and lists every one for no word", () => {
     expect(numbers(issueRows(LISTED, "", NO_READS, []))).toEqual([41, 43]);
     expect(numbers(issueRows(LISTED, "LOGIN query", NO_READS, []))).toEqual([41]);
@@ -5164,7 +5190,7 @@ describe("the Issue field of the New work item form", () => {
     // A number among words is a word, matched in the issue's number as `#41`.
     expect(numbers(issueRows(LISTED, "#4 export", NO_READS, []))).toEqual([43]);
     expect(numbers(issueRows(LISTED, "nothing matches", NO_READS, []))).toEqual([]);
-    expect(issueRows(LISTED, "", NO_READS, [])[1]).toEqual({ number: 43, title: "Export the history as CSV", url: URL(43), facts: "enhancement, history", carriedBy: null, closed: false });
+    expect(issueRows(LISTED, "", NO_READS, [])[1]).toEqual({ number: 43, title: "Export the history as CSV", url: URL(43), facts: "enhancement, history", carriedBy: null, closed: false, assigned: false });
     expect(issueRows(LISTED, "", NO_READS, [])[0]?.facts).toBe("bug · dana");
   });
 
@@ -5179,7 +5205,7 @@ describe("the Issue field of the New work item form", () => {
     expect(issueRows(LISTED, "9", reading, [])).toEqual([]);
     expect(issueSays(LISTED, "9", reading, [], null, false)).toEqual({ text: "Reading #9…", again: false });
     const read = new Map<number, IssueRead>([[9, { state: "read", issue: CLOSED }]]);
-    expect(issueRows(LISTED, URL(9), read, [])).toEqual([{ number: 9, title: "Drop the INI reader", url: URL(9), facts: "sam", carriedBy: null, closed: true }]);
+    expect(issueRows(LISTED, URL(9), read, [])).toEqual([{ number: 9, title: "Drop the INI reader", url: URL(9), facts: "sam", carriedBy: null, closed: true, assigned: false }]);
     // A number the list does not hold is read before the list answers too.
     expect(issueToRead({ state: "listing" }, "9", NO_READS)).toBe(9);
   });
@@ -5206,9 +5232,9 @@ describe("the Issue field of the New work item form", () => {
 
   it("heads the list with the repository its issues' addresses name, and says under a cut list how many it holds and that a number reaches another", () => {
     expect(issueListHead(LISTED)).toBe("Open issues of owner/project");
-    expect(issueListHead({ state: "listed", issues: [], cut: false })).toBe("");
+    expect(issueListHead({ state: "listed", issues: [], assigned: [], cut: false })).toBe("");
     expect(issueListHead({ state: "listing" })).toBe("");
-    const cut: IssueList = { state: "listed", issues: [REDIRECT, EXPORT], cut: true };
+    const cut: IssueList = { state: "listed", issues: [REDIRECT, EXPORT], assigned: [], cut: true };
     expect(issueListFoot(cut, "")).toBe("The 2 newest open issues. Type a number for another.");
     expect(issueListFoot(cut, "#9")).toBe("");
     expect(issueListFoot(LISTED, "")).toBe("");
@@ -5219,7 +5245,7 @@ describe("the Issue field of the New work item form", () => {
     const refusal = "gh is not logged in to GitHub, so Owlery cannot list the issues: run `gh auth login` in a terminal, then list again";
     expect(issueSays({ state: "refused", says: refusal, again: true }, "", NO_READS, [], null, false)).toEqual({ text: refusal, again: true });
     expect(issueSays(LISTED, "nothing", NO_READS, [], null, false).text).toBe('No listed issue matches "nothing". Type a number for another.');
-    expect(issueSays({ state: "listed", issues: [], cut: false }, "", NO_READS, [], null, false).text).toBe("The repository has no open issue. Type the number of a closed one.");
+    expect(issueSays({ state: "listed", issues: [], assigned: [], cut: false }, "", NO_READS, [], null, false).text).toBe("The repository has no open issue. Type the number of a closed one.");
     expect(issueSays(LISTED, "", NO_READS, issueRows(LISTED, "", NO_READS, []), null, false)).toEqual({ text: "", again: false });
     const closed = issueRows(LISTED, "9", new Map([[9, { state: "read", issue: CLOSED }]]), [])[0] ?? null;
     expect(issueSays(LISTED, "9", NO_READS, [], closed, false).text).toBe("#9 is closed.");

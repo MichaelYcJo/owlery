@@ -1,6 +1,6 @@
 // The reach to a repository's issues on GitHub, where a person picks the
-// issue a work item starts from: the list of the open issues and the read of
-// one, through the person's `gh`, run as the pull request's calls are run
+// issue a work item starts from: the list of the open issues, the newest
+// and the ones assigned to the person, and the read of one, through the person's `gh`, run as the pull request's calls are run
 // (`github.ts#runProcess`). Owlery writes nothing to an issue, so it calls
 // `gh issue list` and `gh issue view` and no other command of `gh issue`
 // (docs/product.md, "What we promise").
@@ -154,10 +154,19 @@ async function issue(cli: GitHubCli, call: "list" | "view", args: readonly strin
   return ended.out;
 }
 
-/** The open issues of the repository `gh` resolves in the folder of `cli`, the newest first and `ISSUES_LISTED` at most, and whether the list holds as many as it asked for. */
-export async function listIssues(cli: GitHubCli): Promise<{ issues: ListedIssue[]; cut: boolean }> {
-  const issues = issuesOf(await issue(cli, "list", ["--state", "open", "--limit", String(ISSUES_LISTED), "--json", LIST_FIELDS], "list the issues", "list again"));
-  return { issues, cut: issues.length >= ISSUES_LISTED };
+/**
+ * The open issues of the repository `gh` resolves in the folder of `cli`:
+ * the newest first, `ISSUES_LISTED` at most, with whether the list holds as
+ * many as it asked for, and apart from them the open issues assigned to the
+ * person `gh` is logged in as (`--assignee @me`), as many at most, which the
+ * form lists first. The two calls run at once, and the failure of either is
+ * the list's.
+ */
+export async function listIssues(cli: GitHubCli): Promise<{ issues: ListedIssue[]; assigned: ListedIssue[]; cut: boolean }> {
+  const list = (more: readonly string[]): Promise<string> => issue(cli, "list", ["--state", "open", ...more, "--limit", String(ISSUES_LISTED), "--json", LIST_FIELDS], "list the issues", "list again");
+  const [newest, mine] = await Promise.all([list([]), list(["--assignee", "@me"])]);
+  const issues = issuesOf(newest);
+  return { issues, assigned: issuesOf(mine), cut: issues.length >= ISSUES_LISTED };
 }
 
 /** One issue of that repository by its number, open or closed, for the form. */
