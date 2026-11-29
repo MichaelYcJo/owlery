@@ -1338,6 +1338,7 @@ describe("headless sessions", () => {
       }
       const write = (path: string | null): FakeAsk => ({ tool: "Write", action: "write", path, text: path ?? "{}" });
       const OUTSIDE_FRAME = (frame: string, path: string) => `Owlery lets the framer write only inside the frame/ folder of the work item's directory, ${frame}, and ${path} is outside it. Do not work around it: say in your report which step needed the write.`;
+      const GIT_IN_FRAME = (frame: string, path: string) => `Owlery lets the framer write no file of git's in the frame/ folder of the work item's directory, ${frame}: no part of the path there may be named .git or open with it, as .gitignore and .gitattributes do, and ${path} holds one. Do not work around it: say in your report which step needed the write.`;
 
       it("allows a write inside the folder, which need not stand yet, and a command; refuses a write anywhere else, a source file of the worktree and the work item's own routing among them, under the rule outside-frame, and every other call", async () => {
         const { held, adapter } = asking();
@@ -1384,6 +1385,45 @@ describe("headless sessions", () => {
         expect(verdictOn(FRAMER, { action: "write", path: "README.md" }, worktree, frame)).toEqual({ answer: "refuse", rule: "outside-frame", reason: OUTSIDE_FRAME(frame, "README.md") });
         // A crafter, whose grant writes the worktree, is allowed the same write and is refused none of the frame's.
         expect(verdictOn({ role: "crafter", stage: "fix-pass" }, { action: "write", path: "README.md" }, worktree, worktree)).toEqual({ answer: "allow" });
+      });
+
+      it("refuses a write inside the folder whose path holds a part named .git or opening with it, under the rule outside-frame, and allows a name that holds git elsewhere (round 1#3 of #52)", async () => {
+        const { held, adapter } = asking();
+        const { daemon: d, c, workItem, worktree, frame } = await framed(adapter);
+        held.asks = [
+          // Refused: a nested repository's config, whose `core.fsmonitor` runs for every git run in the folder, git's rules for the folder, a `.git` deeper in the frame read from the worktree and in capitals, and one with a code point HFS+ ignores.
+          write(join(frame, ".git", "config")),
+          write(join(frame, ".gitignore")),
+          write(join(frame, ".gitattributes")),
+          write(`${ROOT}/threads/${NAME}/frame/notes/.GIT/config`),
+          write(join(frame, ".g‌it", "config")),
+          // Allowed: names that hold git but do not open with `.git`.
+          write(join(frame, "git-notes.md")),
+          write(join(frame, "figures", "a.git.png")),
+        ];
+        expect(await answersOf(d, c, workItem.id, FRAMER)).toEqual([
+          `refused: Write: ${GIT_IN_FRAME(frame, join(frame, ".git", "config"))}`,
+          `refused: Write: ${GIT_IN_FRAME(frame, join(frame, ".gitignore"))}`,
+          `refused: Write: ${GIT_IN_FRAME(frame, join(frame, ".gitattributes"))}`,
+          `refused: Write: ${GIT_IN_FRAME(frame, `${ROOT}/threads/${NAME}/frame/notes/.GIT/config`)}`,
+          `refused: Write: ${GIT_IN_FRAME(frame, join(frame, ".g‌it", "config"))}`,
+          "allowed: Write",
+          "allowed: Write",
+        ]);
+        expect(verdictOn(FRAMER, { action: "write", path: join(frame, ".git", "config") }, worktree, frame)).toEqual({ answer: "refuse", rule: "outside-frame", reason: GIT_IN_FRAME(frame, join(frame, ".git", "config")) });
+        // A link inside the folder that a person made to a `.git` folder there is followed: the write lands in git's folder, whatever its text names.
+        mkdirSync(join(frame, ".git"), { recursive: true });
+        symlinkSync(join(frame, ".git"), join(frame, "notes"));
+        expect(verdictOn(FRAMER, { action: "write", path: join(frame, "notes", "config") }, worktree, frame)).toEqual({ answer: "refuse", rule: "outside-frame", reason: GIT_IN_FRAME(frame, join(frame, "notes", "config")) });
+        // A `.git` that is a link to another folder of the frame is read by its text: git reads the folder it leads to as the repository's.
+        mkdirSync(join(frame, "sub"));
+        mkdirSync(join(frame, "deep"));
+        symlinkSync(join(frame, "sub"), join(frame, "deep", ".git"));
+        expect(verdictOn(FRAMER, { action: "write", path: join(frame, "deep", ".git", "config") }, worktree, frame)).toEqual({ answer: "refuse", rule: "outside-frame", reason: GIT_IN_FRAME(frame, join(frame, "deep", ".git", "config")) });
+        // A `..` after a link that leads into git's folder is taken from where the link points, as the system takes it.
+        mkdirSync(join(frame, ".git", "hooks"));
+        symlinkSync(join(frame, ".git", "hooks"), join(frame, "hooks"));
+        expect(verdictOn(FRAMER, { action: "write", path: `${join(frame, "hooks")}/../x` }, worktree, frame)).toEqual({ answer: "refuse", rule: "outside-frame", reason: GIT_IN_FRAME(frame, `${join(frame, "hooks")}/../x`) });
       });
 
       it("refuses every write where the folder is a link that leads elsewhere, into the worktree's sources among them", async () => {

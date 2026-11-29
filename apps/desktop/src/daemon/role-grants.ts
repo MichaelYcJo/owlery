@@ -62,7 +62,8 @@ export function grantOf(role: RoleStage): RoleGrant {
  * The rules a role's request is refused by, each by its name in a work
  * item's records: the role's grant writes nowhere, the write names a path
  * outside the worktree, the write of a grant that writes the frame names a
- * path outside the `frame/` folder, the grant runs no command that asks, and
+ * path outside the `frame/` folder or a file of git's in it, whose name opens
+ * with `.git`, the grant runs no command that asks, and
  * every other call.
  */
 export const REFUSAL_RULES = ["no-write", "outside-worktree", "outside-frame", "no-command", "other"] as const;
@@ -156,7 +157,8 @@ function insideFolder(path: string, worktree: string, folder: string): boolean {
  * directory under `frame`. The daemon starts no session without a role, so
  * every request is answered by a grant and none reaches the person: a write
  * inside the place the grant names is allowed, a command is allowed where
- * the grant runs commands, and every other call is refused, with the name
+ * the grant runs commands, and every other call is refused, a write of the
+ * frame that names a file of git's inside its folder among them, with the name
  * of the rule that refused it. The rule reads no command's text: it
  * answers a command by the role alone.
  */
@@ -167,10 +169,28 @@ export function verdictOn(role: RoleStage, request: { action: PermissionAction; 
     if (grant.writes === "nowhere") return refuse("no-write", `Owlery gives the ${role.role} no call that writes a file.`, "the write");
     // A write that names no file is no write the rule can place.
     if (request.path !== null) {
-      if (insideFolder(request.path, worktree, writable)) return { answer: "allow" };
-      return grant.writes === "frame"
-        ? refuse("outside-frame", `Owlery lets the ${role.role} write only inside the frame/ folder of the work item's directory, ${writable}, and ${request.path} is outside it.`, "the write")
-        : refuse("outside-worktree", `Owlery lets the ${role.role} write only inside the work item's worktree, and ${request.path} is outside it.`, "the write");
+      if (!insideFolder(request.path, worktree, writable))
+        return grant.writes === "frame"
+          ? refuse("outside-frame", `Owlery lets the ${role.role} write only inside the frame/ folder of the work item's directory, ${writable}, and ${request.path} is outside it.`, "the write")
+          : refuse("outside-worktree", `Owlery lets the ${role.role} write only inside the work item's worktree, and ${request.path} is outside it.`, "the write");
+      // Inside the frame, a part whose name opens with `.git` is git's own: a `.git` makes git read the folder as a repository of its own, whose config runs a command for every git run there, outside the sandbox, and a `.gitignore` or a `.gitattributes` sets git's rules there, which can hide the frame's own files from its commit. A frame holds none of them.
+      // Each reading of the path that `insideFolder` placed is read, by its text and by where it really lands, so a link inside the folder is followed too. Case is folded and the code points a file system may ignore are dropped, since a volume that folds case reads `.GIT` as `.git`, and HFS+ reads a `.git` with a zero-width non-joiner in it as `.git`.
+      const gitOwn = (from: string): boolean => from.split(sep).some((part) => part.replace(/\p{Default_Ignorable_Code_Point}/gu, "").toLowerCase().startsWith(".git"));
+      const root = realLocation(writable);
+      const gits =
+        grant.writes === "frame" &&
+        [request.path, request.path.trim()].some((text) => {
+          const readings = [isAbsolute(text) ? text : `${worktree}${sep}${text}`, resolve(worktree, text)];
+          return (
+            gitOwn(relative(writable, resolve(worktree, text))) ||
+            readings.some((reading) => {
+              const real = realLocation(reading);
+              return root !== null && real !== null && gitOwn(relative(root, real));
+            })
+          );
+        });
+      if (gits) return refuse("outside-frame", `Owlery lets the ${role.role} write no file of git's in the frame/ folder of the work item's directory, ${writable}: no part of the path there may be named .git or open with it, as .gitignore and .gitattributes do, and ${request.path} holds one.`, "the write");
+      return { answer: "allow" };
     }
   }
   if (request.action === "run") return grant.runs ? { answer: "allow" } : refuse("no-command", `Owlery gives the ${role.role} no command that asks for permission.`, "the command");
