@@ -28,6 +28,12 @@ pr.md:4 becomes:
 - "A creation with an issue makes the branch where no branch is picked, the directory where none names the branch, and the commit of what it wrote, before anything else of the work item." (`frame/design.md` *Scope* item 3)
 ```
 
+```iadd
+verdict: fixed 2aaab460
+location: `agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/frame/design.md:58`, `agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/pr.md:4`
+answer: the orchestrator writes the paste-ready heading into *Scope* item 3 and the same words into `pr.md`'s quote, in one commit, so `agentic pr-body` still finds the quote in the frame. The heading now says the branch is made where no branch is picked and the directory where none names the branch, as `daemon.ts:2513-2519` and `stage-records.ts:190-194` do.
+```
+
 ## Confirmations
 
 ```iadd
@@ -77,9 +83,3 @@ The range adds no test, so no case was read against its group.
 | `python3 pr-check/skills/code-review/scripts/chain_check.py --baseline origin/release/v0.3.0 --worktree`, the base's check, before this record was written | exit 1; it judged a ready pull request, read the working tree and no body, and refused round 3's findings 1 and 2 at `round-3.md:38` and `:83`: "reads `verdict: fixed ba853abd` in the last record, and no round after it read it: a verifying round is owed" |
 | The same command, the base's check, with this record in the working tree | exit 1; the two refusals of round 3's findings are gone, and it refuses this record's finding 1 alone, at `round-4.md:11`, as open for having no close block, which the fix pass appends |
 | `python3 skills/code-review/scripts/chain_check.py --baseline origin/release/v0.3.0 --root <the branch worktree> --worktree`, the plugin 0.41.0's check, with this record in the working tree | exit 1; the same one refusal of finding 1 as open, and no notice at a line of `frame/design.md` |
-
-```iadd
-verdict: fixed 2aaab460
-location: `agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/frame/design.md:58`, `agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/pr.md:4`
-answer: the orchestrator writes the paste-ready heading into *Scope* item 3 and the same words into `pr.md`'s quote, in one commit, so `agentic pr-body` still finds the quote in the frame. The heading now says the branch is made where no branch is picked and the directory where none names the branch, as `daemon.ts:2513-2519` and `stage-records.ts:190-194` do.
-```
