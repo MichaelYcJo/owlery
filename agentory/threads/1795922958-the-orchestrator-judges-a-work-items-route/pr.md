@@ -1,4 +1,4 @@
-Part of #51. Its *Done when* 5, two judgments made with a real login on a small issue and a large one, waits for that run after the merge, and #51 stays open until it is made.
+Part of #51. This pull request closes no issue: its *Done when* 5, two judgments made with a real login on a small issue and a large one, is measured after the merge (`frame/questions.md` Q1).
 
 - "`routing.md` of a route left to the orchestrator holds one `route` block." (`frame/design.md` *Scope* item 1)
 - "The order owes the judgment before the first stage it changes." (`frame/design.md` *Scope* item 3)

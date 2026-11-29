@@ -50,7 +50,7 @@ git grep --no-color --no-line-number -P 'no judgment of the route|holds no such 
 
 It can fail: at `71d01681` it exits 1 and prints 17 lines that open with `<`, the lines *Removes* names (executed). The lines of `frame/keep-4.txt` are the kinds `frame/design.md` *Kept lines* gives. Where #372's records change before this work's build, the builder writes their lines into `keep-4.txt` as `skills/verify/SKILL.md` *An absence claim is only as good as the search behind it* states.
 
-After phase 4, the orchestrator answers `frame/questions.md` Q1, the measurement of *User scenarios* row 13, before the first review round.
+After phase 4, the orchestrator was to answer `frame/questions.md` Q1, the measurement of *User scenarios* row 13, before the first review round. The run left it for after the merge (*Judgments of the run*, the row on the pull request's part of #51).
 
 ## Overlap with the release
 
