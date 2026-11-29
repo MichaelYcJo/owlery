@@ -36,6 +36,11 @@ The search on the claim's words printed `frame/design.md:62`, `frame/plan.md:61`
    * Nothing is waited for once the key's byte is there.
 ```
 
+```iadd
+verdict: fixed e169fea8
+answer: Applied the paste-ready docstring at `terminal-basics.test.ts:816-819` after reading it against `menuAct` and `pasteImage` (`work-item-view.ts:463-468`, `:672-677`), `Received#next` (`korean-pane.ts:204-215`) and the read at `terminal-basics.test.ts:1495-1498`, whose `handed` is a `Received` (`:1405`); no case changed. The finding's `git grep` run again at `e169fea8` prints `frame/design.md:62` and `frame/plan.md:61`, which stand for the reasons the finding gives, `terminal-basics.test.ts:818`, the new sentence naming the image's paste alone, and `terminal-basics.test.ts:1511`, the docstring of the menu's "Paste" after a pane came back, which names no wait of `handedMeanwhile`. `node scripts/test-in-electron.mjs test/terminal-basics.test.ts` in `apps/desktop` at `e169fea8` passed 1 file, 40 of 40 cases, in 56.14 s, at loads 12.26 before and 12.25 after (executed). The read of the range: `agentic range agentory/threads/1795904036-the-built-app-layer-is-measured-and-cut --from fc07ad51 --out <scratch>/fix-2/range-fc07.txt` printed `agentic range: fc07ad5174d4ebc271901e3ef0f821cec12d0c1e..e169fea821e07a3915e39fe5a4186c5744f22252` and `wrote: ..., 2370 lines`; its hunks are this record and the four docstring lines, and `routing.md`, the frame files, `gaps.md` and `changelog.md` were read whole at `e169fea8`, with no statement HEAD contradicts. The test file's hunk is widened to the whole `describe` body, and of its unchanged context only the docstring of `handedBeforeKey`, `handedMeanwhile` and the menu's "Paste" read were read. The `git grep` above is a sample under contract rules 12 and 19, and a statement in other words escapes it.
+```
+
 ## Confirmations
 
 ```iadd
