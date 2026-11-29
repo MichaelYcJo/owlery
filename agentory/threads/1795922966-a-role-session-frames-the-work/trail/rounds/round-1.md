@@ -65,6 +65,12 @@ it("starts no framer where the work item's directory holds a change no commit ho
 });
 ```
 
+```iadd
+verdict: fixed d3275504
+location: `agentory/threads/1795922966-a-role-session-frames-the-work/changelog.md:7`, `agentory/threads/1795922966-a-role-session-frames-the-work/gaps.md`
+answer: `d3275504` builds the unit the fold `f52d7b1e` added to `frame/design.md` *Scope* item 10 and *Data & interfaces*: `stage-records.ts#outsideFrame(loose, place, frame)`, not exported, gives the commit's sentence on a loose path outside `frame/` that is neither the place's `decisions.md` nor its `trail/refusals.md`, or null. `frameStage` reads the worktree's uncommitted paths once, throws a `ChainStop` with that sentence before the prompt is built, and takes the prompt's drafts from the same read. `recordFrame` reads `outsideFrame` in place of its own filter and sentence, and the sentence keeps every word. The fix follows the fold's one function that returns a sentence or null, and not the paste-ready pair of a list and a sentence, which `frame/plan.md` *Alternatives considered* row 11 rejects. The case of `chain.test.ts` *the frame stage (#52)*, "starts no framer where the worktree holds a change no commit holds in the work item's directory outside the frame/ folder …" (scenario 13), asserts that no session starts, that the chain lists no stage, that the head does not move, that `gaps.md` stays uncommitted, that the ledger holds no entry, and the sentence of `chainStoppedSays`. It was seen red against the old `stage-records.ts`, where the chain said "The frame stage failed: …", and again with `agentic mutate` removing `frameStage`'s throw, at the same assertion. `changelog.md:7` now says that no framer session starts where the worktree already holds such a change, and `47d40906` removes `gaps.md` *Not done*'s two paragraphs that the fold made false.
+```
+
 ### 2. The rule changes that the settle writes into `docs/architecture.md`, and the changelog, state the frame's commit as it stood before the fold of *Scope* item 10
 
 ```iadd
