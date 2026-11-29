@@ -31,6 +31,11 @@ agentory/threads/1795920314-an-owl-chain-pane-asks-the-route/frame/design.md:163
 | `route --answer`, the group's label with no label of `apart` | (the sentence as it stands) |
 ```
 
+```iadd
+verdict: fixed 46b82d25
+answer: The fix pass changes nothing for this finding: the orchestrator folds `frame/design.md:91` and `:163` in 46b82d25 after the pass, as its spawn of this pass says, and its fold commit closes the finding.
+```
+
 ### 2. The changelog says a pane's route shows on the work item at once, and no part of the window draws a work item's route at the target
 
 ```iadd
@@ -50,6 +55,11 @@ agentory/threads/1795920314-an-owl-chain-pane-asks-the-route/frame/design.md:49,
 The daemon then sends the answer with the work item as `WorkItem.route`, and every later pane of the work item starts with it, so a `/clear`, a new session or a restart of the app asks nothing again.
 ```
 
+```iadd
+verdict: fixed 1eeb4867
+answer: `changelog.md:6`'s second sentence is replaced with the paste-ready one: the daemon sends a pane's route to the window with the work item once it is kept, and every later pane starts with it. The changelog no longer says the route shows on the work item. `frame/design.md:49` is left for the orchestrator's fold, as its spawn of this pass says. The evidence's search, `git grep -n -F "shows on the work item" -- agentory/threads/1795920314-an-owl-chain-pane-asks-the-route docs apps`, run again after the fix, prints `frame/design.md:49`, which the fold rewrites, and four lines of this record.
+```
+
 ### 3. `WorkItem.route` and `RouteChoice` say their value is the person's answer in the form, and this work stores a pane's answer in them too
 
 ```iadd
@@ -66,6 +76,12 @@ Why it matters: this is outside the fix range, in a unit phase 2 changed the mea
 
 // apps/desktop/src/shared/protocol.ts:449, the words "and otherwise the person's answer in the "New work item" form" replaced by:
 // and otherwise the route the work item stores: the person's answer in the "New work item" form, or in a Claude Code pane of the work item before routing stood.
+```
+
+```iadd
+verdict: fixed 1eeb4867
+location: `apps/desktop/src/shared/protocol.ts:449`, `apps/desktop/src/daemon/daemon.ts:3261`, `apps/desktop/src/daemon/inspection-state.ts:12`, `apps/desktop/src/daemon/inspection-state.ts:103`
+answer: `RouteChoice`'s docstring now names the person's answer in the form or in a Claude Code pane, and `WorkItem.route`'s names the route the work item stores, the form's answer or a pane's, as the paste-ready fix gives them (`1eeb4867`). The same class shows in `WorkItem.route`'s opening, "The route the window shows", which no part of the window draws on this branch, as finding 2 reads it. So `8ee1fed0` makes it "The route the daemon sends", and `ffa6666a` rewrites the three other statements of it that `git grep -n 'window shows' -- apps/desktop/src` printed: `daemon.ts:3261`, `inspection-state.ts:12` and `inspection-state.ts:103`. After that, `git grep -n -i -E 'window (shows|draws).{0,40}route|route.{0,40}window shows' -- apps/desktop/src docs` printed nothing. The evidence's search, `git grep -n -F 'answer in the "New work item" form' -- apps docs`, run again after the fix, prints `protocol.ts:449`, whose sentence now names the pane's answer beside the form's, and `docs/architecture.md:167`, which holds. Runs at `ffa6666a`, from `apps/desktop` with `ELECTRON_OVERRIDE_DIST_PATH` set to `…/electron/dist/Electron.app/Contents/MacOS` (executed): `view.test.ts inspection-state.test.ts` in one command, `Test Files  2 passed (2)`, `Tests  644 passed (644)`. The typecheck of `protocol.ts`, `daemon.ts` and `inspection-state.ts` with their imports exited 0. Only comments and docstrings changed, so no case was written and no mutation is owed.
 ```
 
 ## Confirmations
