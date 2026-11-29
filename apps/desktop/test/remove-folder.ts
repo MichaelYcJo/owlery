@@ -4,10 +4,12 @@
 // such as its read of a branch once a chain has rested, which the case does
 // not wait for. A plain recursive removal then meets a file that came after
 // it listed the folder, and throws `ENOTEMPTY`.
-// `rmSync`'s own `maxRetries` did not hold: under Node.js 22.14, with
-// `maxRetries: 10` and `retryDelay: 50`, it threw `ENOTEMPTY` in each of ten
-// probes against a writer of 300 ms (2026-11-29). So the removal is tried
-// again after a pause, as long as a file that came late stops it.
+// `rmSync`'s own `maxRetries` did not hold: with `maxRetries: 10` and
+// `retryDelay: 50`, against a writer of 300 ms, it threw `ENOTEMPTY` in ten
+// probes of ten under Node.js 22.14 and in three of ten under Electron
+// 45.3.3's Node.js 24.22.3, the suite's runtime (2026-11-29). So the removal
+// is tried again after a pause, as long as a file that came late stops it.
+// `remove-folder.test.ts` holds the retry against such a writer.
 import { rmSync } from "node:fs";
 
 /** How many times `removeFolder` tries, and the pause between two tries, in milliseconds: two seconds in all. */
