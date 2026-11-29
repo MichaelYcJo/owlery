@@ -1694,7 +1694,7 @@ describe("the approval line", () => {
     expect((["whole", "left", "inspection", "review"] as const).map((route) => approvalRoute(routed(UNFRAMED, route)))).toEqual(["Whole Owl Chain", "Leave it to the orchestrator", "Inspection only", "Review only"]);
   });
 
-  it("draws, for a work item that carries no route, as one made before routes were offered, in a repository not on the Owl Chain, or by a client or a daemon that sends none, the crafter's, the proofer's and the inspector's places, and the framer's only where something says of it, as a frame its records hold, and names no route", () => {
+  it("draws, for a work item that carries no route, as one made before routes were offered, in a repository not on the Owl Chain, or by a client or a daemon that sends none, the crafter's, the proofer's and the inspector's places, and the framer's only where something says of it, as a frame its records hold or a question the framer asks, and names no route", () => {
     const { route: _route, ...unrouted } = routed(RECORDED, "review");
     for (const none of [RECORDED, { ...RECORDED, route: null }, unrouted as WorkItem]) {
       expect(read(none)?.map(([role]) => role)).toEqual(["framer", "crafter", "proofer", "inspector"]);
@@ -1705,6 +1705,8 @@ describe("the approval line", () => {
       expect(read(none)).toEqual(NONE_STARTED.slice(1));
       expect(approvalRoute(none)).toBeNull();
     }
+    // A question the framer asks draws the framer's place on a line with no route.
+    expect(read({ ...EMPTY, questions: [{ ...ASKS, by: "framer" }] })).toEqual([["framer", "waiting", "Needs you", "Framer: Needs you, 12 min"], ...NONE_STARTED.slice(1)]);
   });
 
   it("gives no places and names no route for a work item on the direct route, whatever its records, its questions or its chain say", () => {
