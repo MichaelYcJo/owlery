@@ -110,3 +110,36 @@ No `agentory/parity.json` is carried, so no comparison with an original is owed.
 target: d42e89b5 against 84985880
 Verdict: withheld reason: `frame/design.md:51` (the framer), the heading of *Scope* item 5, says `atRestAfterFailure` "counts every part that Escape closes", which `src/renderer/work-item-view.ts:1733` (the find bar closes at Escape, and `test/built-app.ts:479` `LEFT_OPEN` does not count it) and `frame/plan.md:35` contradict; it is the sentence the earlier verdict found contradicted at `pr.md:8`, and `d42e89b5` removed that quote and left the sentence in the frame
 ```
+
+## Run of 2026-11-29 at `f5d8752a`
+
+Audited `f5d8752a`, the branch's head, against `84985880`, which `origin/release/v0.3.0` still resolves to. This run re-runs only what changed since the block above (`target: d42e89b5`).
+
+**The gate's record.** `trail/gate.md`'s newest run is still `4cbdd0fd against cad8c3c3`. `git log --ignore-submodules=none --no-merges --name-only d42e89b5..HEAD` prints `b3b777da` (`inspection.md`) and `f5d8752a` (`frame/design.md`), both under this work item's directory, and `git diff --stat 4cbdd0fd HEAD -- . ':!agentory/threads/1795938782-load-flaky-cases-find-their-causes'` prints nothing. Executed. No code has changed since the gate's run.
+
+**The body.** `agentic pr-body agentory/threads/1795938782-load-flaky-cases-find-their-causes --body <scratchpad>/440-body.md --check` exited 0. Executed.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| `f5d8752a` changes only *Scope* item 5's heading | `f5d8752a` | `git diff d42e89b5..HEAD -- . ':!…/inspection.md'` | holds: one line of `frame/design.md:51`, the heading, now "`atRestAfterFailure` counts a field's expanded list as something Escape closes", and the item's sentences unchanged |
+| The new heading holds at HEAD | `frame/design.md:51` | read against `apps/desktop/test/built-app.ts:479` (`LEFT_OPEN`) and `frame/plan.md:35` | holds: `LEFT_OPEN` counts `[role="combobox"][aria-expanded="true"]`, a field's expanded list. The heading claims nothing about the find bar, so `work-item-view.ts:1733` no longer contradicts it, and it agrees with the plan's chosen row |
+| No other statement of the old claim stands in the records | the work item's records | `git grep -n -i -E 'every part\|counts every' -- agentory/threads/1795938782-load-flaky-cases-find-their-causes ':!…/inspection.md' ':!…/trail/rounds'`, a sample by wording (rule 12) | holds: it prints nothing |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | As in the block above, with *Scope* item 5's heading now naming what `LEFT_OPEN` adds | its own sentence, `frame/plan.md:35`, the tree | none |
+| the build | Unchanged: no code follows `4cbdd0fd` | the diff, as the first run read it | none |
+| the last round | Round 3, target `0fce07e4`. Only records follow it. `f5d8752a`'s one line is read above as a verifying round would read it | the tree | none |
+| the changelog | `changelog.md:5-8`, unchanged | the diff, `pr.md:1` | none |
+| the orchestrator's part of the pull request body | `pr.md`, unchanged since `d42e89b5` | as in the block above | none |
+
+**The ground.** The block above withheld on `frame/design.md:51` alone, and that heading now says what the tree does. With the first block's grounds answered at `d42e89b5`, every party tells one story. The issues stay open for their ten runs, `pr.md` closes none of them, and each stated cause is shown or marked read.
+
+```iadd
+target: f5d8752a against 84985880
+Verdict: cleared
+```
