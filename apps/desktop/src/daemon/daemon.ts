@@ -324,11 +324,11 @@ export const WORD_RETRY_MS = 60_000;
 /** The longest wait between two tries to commit a word of the person's. */
 export const WORD_RETRY_MAX_MS = 60 * 60_000;
 
-/** The subject of the commit of the person's words a record owes: one reversal alone names its decision, answers alone are the answers, with the route where the commit holds the routing too, and anything else is the person's word. */
+/** The subject of the commit of the person's words a record owes: one reversal alone names its decision, answers alone are the answers, with the work item's routing where the commit holds it too, and anything else is the person's word. The routing is named, and not a route the person chose, since the commit carries it wherever it differs from HEAD (`Daemon#routingOwed`): after a route answer, after a person's own edit of its rows, and after a rename whose commit of the `Branch` row failed. */
 function wordSubject({ reversed, answered }: OwedWords, routed = false): string {
   const [only] = reversed;
   if (answered.length === 0 && reversed.length === 1 && only !== undefined && !routed) return `chore: record the person's reversal of decision ${String(only)}`;
-  if (reversed.length === 0) return routed ? "chore: record the person's answers and the route they chose" : "chore: record the person's answers";
+  if (reversed.length === 0) return routed ? "chore: record the person's answers and the work item's routing" : "chore: record the person's answers";
   return "chore: record the person's word";
 }
 

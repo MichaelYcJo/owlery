@@ -524,7 +524,7 @@ describe("the commit of a person's word", () => {
 
     rmSync(refusing);
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined), 5000);
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's answers and the route they chose", body: "IADD-Routing: 1-routed", by: WHO, paths: [record, routing] });
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's answers and the work item's routing", body: "IADD-Routing: 1-routed", by: WHO, paths: [record, routing] });
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
     expect(readFileSync(join(directory, "routing.md"), "utf8")).toContain("| Review | straight to the PR |");
     expect(status(a.worktree)).toEqual([]);
