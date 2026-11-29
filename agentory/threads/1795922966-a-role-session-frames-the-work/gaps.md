@@ -13,6 +13,7 @@
 | Phase 2: the whole suite. | the orchestrator, at the broad gate |
 | Fix pass of round 1: the whole suite and the repository's typecheck over every file. `daemon.test.ts`, `claude-adapter.test.ts` and `workflow.test.ts` ran, and `tsc` ran over `role-grants.ts` and `daemon.test.ts` and what they import. | the orchestrator, at the broad gate |
 | Fix pass of round 1: the refusal of a framer's write of a file of git's in `frame/` through the real CLI. Only the fake adapter's permission events ran it, and `role-session.test.ts` asserts no such write. | the orchestrator, by `pnpm run role:refusal:framer` where it judges the run worth one |
+| Second fix pass of round 1: the whole suite and the repository's typecheck over every file. `chain.test.ts`, `pr-check.test.ts`, `chain-inspection.test.ts` and `chain-judgments.test.ts` ran, each alone, and `tsc` ran over `stage-records.ts` and `chain.test.ts` and what they import. | the orchestrator, at the broad gate |
 
 ## Not done
 
@@ -23,9 +24,5 @@ Phase 1. Phase 1's keep search prints 14 lines of kinds `frame/design.md` *Kept 
 Phase 2. The keep search's lines of new kinds stand in `frame/keep-1.txt`, 17 lines at `1498c989`, and the search's `diff` printed nothing there. The kinds of those lines are the framer's fold of `frame/design.md` *Kept lines* (`trail/phases/phase-2.md`).
 
 Phase 2. The shots of the screenshot run's other views are not committed. Each of them shows one more work item on the sidebar than before, and no other change of this work. The shots of the view of the work item whose frame stage failed are committed, in Night watch's dark and light appearances.
-
-Fix pass of round 1. Finding 1 of `trail/rounds/round-1.md` stays open, and no part of its fix is built. Its fix reads the frame commit's condition on loose paths before the session in `stage-records.ts#frameStage`, through one function that `recordFrame` reads too. That function is a new module-level name of `stage-records.ts`, such as the round's `outsideFrame`. Neither *Scope* nor *Data & interfaces* of `frame/design.md`, nor phase 2's row of `frame/plan.md`, names it. So it waits for the framer's fold (`skills/implement/fix-pass.md` *A fix that needs a unit the frame does not name waits for the fold*). The sentence that finding 2 asks to add once finding 1's fix lands, that Owlery starts no framer session where the worktree already holds such a change, waits with it.
-
-Fix pass of round 1. The two `add` operations of `frame/design.md` `## Rule changes` on *Code runs the order, the orchestrator judges*, lines 176 and 181, still say that Owlery commits the three files with no change outside the folder. They are frame text, which the fix pass does not write, so they are the orchestrator's fold. `changelog.md` was corrected in the fix pass.
 
 Fix pass of round 1. The crafter's grant, `crafter at fix-pass` in `role-grants.ts#GRANTS`, lets its file tools write a `.git` folder, a `.gitignore` or a `.gitattributes` anywhere in the worktree, a nested `.git/config` that sets `core.fsmonitor` among them. The grant predates this work, and round 1's finding 3 names it as no finding of this diff. The fix pass left it as it is, and no issue was filed for it.
