@@ -24,7 +24,7 @@ function printing(dir: string): string {
 }
 
 describe("paneHead", () => {
-  it("says the four things a pane's session is told and names the document that holds the rules: the session carries the owl chain, a branch takes its inspection from it before its pull request or its end, the bundle's document and the pane's environment say how, and the session runs `choose-route` before its first edit and asks nothing else at the start (scenario 9)", () => {
+  it("says the four things a pane's session is told and names the document that holds the rules: the session carries the owl chain, a branch takes its inspection from it before its pull request or its end, the bundle's document and the pane's environment say how, and the session runs `choose-route` before its first edit and asks nothing else at the start; and the route `choose-route` gives is the work item's, so the session takes no routing step another text it holds names at the start, a plugin's among them (scenario 9)", () => {
     const head = paneHead();
     expect(head.split("\n")[0]).toBe("# Owlery: this session carries the Owl Chain");
     expect(head).toContain("so it carries the Owl Chain: the roles of Owlery's role bundle, which is loaded as the plugin `owlery` for this session alone.");
@@ -32,7 +32,7 @@ describe("paneHead", () => {
     expect(head).toContain("The bundle's document `skills/inspection/SKILL.md`, listed as the skill `owlery:inspection`, says how. The chain command is the program this pane's environment names in `OWLERY_CHAIN`.");
     expect(head.split("\n").slice(-3)).toEqual([
       "",
-      'Before its first edit of the work a person hands it, this session runs `"$OWLERY_CHAIN" choose-route` and does what the section *The route, before the first edit* of that document says. It asks nothing else at the start: not whether the run stops for a question, which the route decides, not the branch, which is the worktree\'s, and not the base, which `OWLERY_BASE` names.',
+      'Before its first edit of the work a person hands it, this session runs `"$OWLERY_CHAIN" choose-route` and does what the section *The route, before the first edit* of that document says. It asks nothing else at the start: not whether the run stops for a question, which the route decides, not the branch, which is the worktree\'s, and not the base, which `OWLERY_BASE` names. The route `choose-route` prints, or keeps from the person\'s answer, is the work item\'s route, and on every route but the direct one the chain command writes the work item\'s `routing.md` from it. Where other text this session holds, a plugin\'s among them, names a routing step of its own at the start, such as a question of the route or a `routing.md` the session writes, this session takes no such step.',
       "",
     ]);
     // The head states no step of the chain: the document it names does.
@@ -41,12 +41,14 @@ describe("paneHead", () => {
 });
 
 describe("directHead", () => {
-  it("says that the session makes a change with no IADD records, which trailer its commits end with, and that the check does not judge its pull request (scenario 7)", () => {
+  it("says that the session makes a change with no IADD records, which trailer its commits end with, and that the check does not judge its pull request (scenario 7), and that the person chose the route in Owlery, so the session takes no routing step another text it holds names at the start, a plugin's among them", () => {
     expect(directHead()).toBe(
       [
         "# Owlery: this session makes a change with no records",
         "",
         "This session makes a change with no IADD records. End each commit's message with the trailer `IADD-Routing: no work item`. Its pull request is not judged by the check `inspection`.",
+        "",
+        "The person chose this work item's route in Owlery. Where other text this session holds, a plugin's among them, names a routing step of its own at the start, such as a question of the route, this session takes no such step.",
         "",
       ].join("\n"),
     );
