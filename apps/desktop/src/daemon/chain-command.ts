@@ -495,8 +495,8 @@ function choiceOf(labels: readonly string[]): RouteChoice {
  * a `routing.md` that names the branch, then from `OWLERY_ROUTE`, then
  * from the daemon's store (`routeStanding`), or, where none stands, the
  * pane's question as the input of `AskUserQuestion` calls
- * (`chain.ts#routeQuestions`). With `--answer <label>`, given once or
- * twice, it reads the labels the person chose (`choiceOf`), has the daemon
+ * (`chain.ts#routeQuestions`). With `--answer <label>`, given once for
+ * each label the person chose, it reads them (`choiceOf`), has the daemon
  * keep that route as the work item's (`Daemon#routeKept`), and prints the
  * route kept, with the direct head's sentence where the route is direct.
  * It refuses where no daemon answers, before it prints any question, and
