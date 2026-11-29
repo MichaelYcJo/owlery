@@ -1,0 +1,20 @@
+# Changelog: the broad gate runs again only where its input changed
+
+Issue #456, its broad gate's arm.
+
+### Changed
+
+- **A repository names its broad gate's input in `Check inputs` of the records root's `config.json`, and the daemon runs the gate again only where a path of that input changed since its newest run.** The value maps a check's name to a list of git pathspecs, and Owlery reads the `Broad gate` entry. The daemon and the pull request check each hand the list to git, so the two cannot match a path differently. The records root's `config.json` is always input, since it holds the gate's command and this declaration, and the closing records, `trail/gate.md`, `inspection.md` and `trail/refusals.md`, never are. Before, the daemon owed the gate again after any commit that changed more than the closing records, so a decision, an answer, a ruling or a routing committed after the gate's run ran the whole gate again.
+- **A repository that declares nothing gets the check's rule in both readers: every path outside the work item's directory.** A commit in the work item's directory alone that changes more than the closing records then owes the inspection again and no gate run, in the daemon as in the pull request check.
+- **A declaration that does not read costs a run and never skips one.** Where `Check inputs` or its `Broad gate` entry holds no list of pathspecs, each a text that is not white space alone, or where git refuses a pathspec of it, both readers take the input of a repository that declares nothing. The daemon's sentence for the gate's stage says which value it did not read, and the pull request check prints a notice that refuses nothing. A key written twice reads differently in the two: the check refuses it and takes the wider input, and the daemon keeps the last value.
+- **The inspection is owed on the newest commit that only the closing records follow**, where it was owed on the gate's commit. The inspector's prompt names the gate's newest run where it stands at an earlier commit, and says that no path of the gate's input differs between that commit and the one under inspection. A pane's chain command and the window's inspection mark follow the same order.
+- **The pull request check's gate arm reads the same input.** It refuses a newest run of the gate behind HEAD only where a commit of the branch's own after it, or the comparison of the run's tree with the head's, names a path of the gate's input. Its refusal names the path and `Check inputs` of `agentory/config.json`.
+- **The role bundle says so.** The inspector's definition, the core skill's row for the broad run and the inspection's form say that the gate's run holds at the inspected commit where no path of its input differs.
+- **Owlery declares its own gate's input**, every path outside `agentory/threads/`, so a commit of any work item's records owes Owlery's broad gate no run.
+- A repository that declares an input narrower than the work item's directory, while its `.github/workflows/owlery-inspection.yml` pins a check older than this change, gets a pull request the daemon cleared with no new run of the gate and a check that refuses its gate arm. Moving the workflow's pin ends it. The check reaches this repository's pull requests with the release that moves that pin, and a connected repository's with the release that carries it.
+
+### Process changes
+
+| Date | Change | Why | Source |
+|---|---|---|---|
+| 2026-11-30 | `CLAUDE.md` *Work items across sessions and machines*, the bullet opening **A heavy check runs where its input changed**: for the broad gate, code is each path the `Broad gate` entry of `Check inputs` in `agentory/config.json` selects, and that file itself, and the daemon and the pull request check each ask git which paths changed | The bullet said the gate runs again only where code changed, and the daemon now reads that from a declaration rather than from every path outside the closing records | [a1dbbf7c](https://github.com/MichaelYcJo/owlery/commit/a1dbbf7cbfc459e4133859b0fe85ab609bd0eff6) |
