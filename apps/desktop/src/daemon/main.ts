@@ -102,8 +102,8 @@ async function main(): Promise<void> {
   });
   // An error of the daemon's own code that nothing caught writes the stop's line before the process ends as it would have.
   recordErrors(process, record);
-  // Each command a session runs through the runner, and each gate a pane's chain runs, asks the daemon's keeper for its turn on this socket, and a pane's chain command tells the daemon there the stage its session runs and when that stage ended.
-  turns = await TurnServer.listen(join(runDir, TURN_SOCKET), daemon.turnGiver(), (line) => daemon.stageTold(line));
+  // Each command a session runs through the runner, and each gate a pane's chain runs, asks the daemon's keeper for its turn on this socket, and a pane's chain command tells the daemon there the stage its session runs and when that stage ended, and asks there the route its work item stores or has the daemon keep the route the person answered in the pane.
+  turns = await TurnServer.listen(join(runDir, TURN_SOCKET), daemon.turnGiver(), (line) => daemon.stageTold(line), { asked: (folder) => daemon.routeAsked(folder), kept: (line) => daemon.routeKept(line) });
   hooks.onEvent(({ paneId, name, payload }) => {
     // Event and field names only: a hook's values carry the person's prompts.
     if (process.env.OWLERY_DEBUG_HOOKS === "1") console.log(`hook pane=${paneId} ${name} ${Object.keys(payload).sort().join(",")}`);
