@@ -38,6 +38,12 @@ then it holds crafter, proofer and inspector, and the framer only where somethin
 //   "and the framer's only where something says of it, as a frame its records hold"
 ```
 
+```iadd
+verdict: fixed 676b5643
+location: `agentory/threads/1795920321-fix-222-the-approval-line-draws-the-route/changelog.md:8`, `apps/desktop/test/view.test.ts:1697`
+answer: `676b5643` applies the record's text to the second sentence of `changelog.md:8` and to the title of the case at `view.test.ts:1697`. The frame's part, scenario 1's Then at `frame/design.md:56`, is in the orchestrator's fold `3d2fd4e2`, which reads "the framer only where something says of it, a frame in its records or an open question naming it". After the title change, `node scripts/test-in-electron.mjs test/view.test.ts`, from `apps/desktop`, printed `Tests 653 passed (653)`, exit 0. The evidence's `git grep -n -F "only where its records hold a frame" -- agentory/threads/1795920321-fix-222-the-approval-line-draws-the-route apps/desktop/test docs`, run again at `676b5643`, prints only `round-1.md:48` and this record's own lines 13, 18, 22 and 37, which are past and present round records and stay.
+```
+
 ### 2. The rule change for `docs/product.md` does not say which places a work item with no route holds, so the settle would write a sentence the line contradicts
 
 ```iadd
@@ -63,6 +69,12 @@ The rule change came from the fold after phase 1, not from the fix pass. So this
   from: 역할마다 자리가 있고
   to: 작업의 경로가 거치는 역할마다, 경로가 없는 작업에서는 Owl Chain 전체가 거치는 역할마다 자리가 있고, 경로가 빼는 역할은 무언가 그 역할을 말할 때만 자리가 서며
     check: apps/desktop/test/view.test.ts apps/desktop/test/approval-line.test.ts
+```
+
+```iadd
+verdict: fixed 3d2fd4e2
+location: `agentory/threads/1795920321-fix-222-the-approval-line-draws-the-route/frame/design.md:95`, `agentory/threads/1795920321-fix-222-the-approval-line-draws-the-route/frame/design.md:101`
+answer: The orchestrator's fold `3d2fd4e2` rewrote both `to:` lines with the record's text, which the fix pass read at HEAD. `frame/design.md:95` reads "Each role the work item's route takes has a place, the whole Owl Chain's roles where the work item carries no route, and a role the route leaves out stands only where something says of it, with a mark, the role's name and a short note". `:101` reads "작업의 경로가 거치는 역할마다, 경로가 없는 작업에서는 Owl Chain 전체가 거치는 역할마다 자리가 있고, 경로가 빼는 역할은 무언가 그 역할을 말할 때만 자리가 서며". Both now state the no-route places `view.ts:793` draws. The fix pass wrote nothing for this finding. The frame's lines are the orchestrator's. The account of the fix pass's read of its range follows. `agentic range agentory/threads/1795920321-fix-222-the-approval-line-draws-the-route --from fc2c5644 --out <scratch>/fix-2/range.txt` printed `agentic range: fc2c5644d3796236a40cefbbab87bdcdfca2b7ad..676b564370c2aef435813ee1aed6684f15646744`, `wrote: …/range.txt, 788 lines`, and `not read: …/trail/rounds/round-2.md has an uncommitted change, which the file does not hold`. The uncommitted change is these close blocks. I read whole the changed lines of each section (`awk '/^[-+]/'`), which are the changelog's line 8, the fold's three frame lines, this record as committed and the title at `view.test.ts:1697`. I read `gaps.md` and `changelog.md` at HEAD. The read found no statement of a file the fix pass writes that HEAD contradicts.
 ```
 
 ## Confirmations
