@@ -1,0 +1,34 @@
+# Phase 3: 1795920314-an-owl-chain-pane-asks-the-route
+
+## What this phase found
+
+1. **The frame holds against the tree at `97575f6e`, where the phase began (read).** `pane-chain.ts#paneHead`, `chain-command.ts#ask`, the bundle's `skills/inspection/SKILL.md` *The loop* and *A run under `Automation` `yes`*, and the paragraphs of `docs/iadd.md`, `docs/architecture.md` and `docs/product.md` that *Scope* item 5 names stand as `frame/design.md` *Removes* gives them.
+
+2. **`ask` reads the route through `routeStanding`, as `start` does, where HEAD names no branch and where no directory or more than one names the branch.** Under a route left to the orchestrator it refuses with the sentence of *Data & interfaces*. The sentence's last part, the form `No default can be taken: `, is the same as under `Automation` `yes`. Every other call goes through there: the route question itself, which is put while no route stands; another route; a value of `OWLERY_ROUTE` that does not read; no daemon; and the daemon's refusal. Where one directory names the branch, its routing decides as before, so a routing that stands outranks the stored route.
+
+3. **The skill's section *The route, before the first edit* names no route, label or hint.** It names the option of `ask` that `apart` divides as "the option that stands for the two routes of `apart`". The case of `role-bundle.test.ts` pins that the skill quotes no label of `ROUTE_OPTIONS` or `DESTINATION_LABELS` and states no hint. The section also says that `start` then writes the whole Owl Chain where no daemon answers. The words "whole Owl Chain" there are prose, not the label in quotes.
+
+4. **A departure the frame did not name: the bundle's `README.md` stated what `ask` lets through, "It lets every call through where no work item's directory names the branch".** Under a route left to the orchestrator that sentence no longer holds. Commit `a22df1c2` rewrites it in place. *Removes* does not list it, and the framer folds it there.
+
+5. **Phase 2's tree left `role-bundle.test.ts` failing, and phase 3 closes it (read).** That file's first case requires the skill to name each subcommand of `SUBCOMMANDS` but `ask` and `run`. Phase 2 added `route` to `SUBCOMMANDS`, and the skill at `54e10534` holds no `` `route` ``: `git show 54e10534:apps/desktop/role-bundle/skills/inspection/SKILL.md | grep -c '`route`'` printed 0. Phase 2's *Verified by* cell names no built-app file, so no run of phase 2 met it. At `2a78f7b8` the file passed whole (item 8).
+
+6. **Phase 1's search printed one line at `2a78f7b8` before the fix: the docstring of `chain-command.ts#choiceOf`, which phase 2 wrote, quoted "Review only".** The docstring now says "the review alone", and its "Open the pull request" now says "the pull request". After that the search printed nothing, with exit 0 (executed). The docstrings of `view.ts#routeFields` still quote "Open the pull request" and "Stop at the branch" in prose, at lines 3564, 3565 and 3571. They describe what the form offers, and #222 changes `view.ts`. So this phase leaves them, and `gaps.md` *Not done* names them.
+
+7. **Each new case was seen red against the tree at `97575f6e`, with the new cases in place and the source unchanged (executed).**
+   - `node scripts/test-in-electron.mjs test/chain-command.test.ts test/pane-chain.test.ts -t "left the route to the orchestrator, in the daemon's store|says the four things"` exited 1, with `Tests  2 failed | 47 skipped (49)`. The case of `ask` failed on `expected { code: +0, out: '', err: '' } to deeply equal { code: 2, … }`, and the case of `paneHead` on its last three lines.
+   - `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/role-bundle.test.ts -t "to run .route. before its first edit"` exited 1 on the missing `## The route, before the first edit`.
+   - Then `agentic mutate` ran at `2a78f7b8`. Over `chain-command.ts#ask` it took 4 breaks and printed `4 mutants, 4 red, 0 SURVIVED, 0 with no verdict`. The breaks hit the route it refuses under, what it reads as standing, the one directory that decides, and the sentence's place of the row. Over `pane-chain.ts#paneHead` it took 1 break of the fourth paragraph, which printed `red`.
+
+8. **The phase boundary set, each command from `apps/desktop` with `ELECTRON_OVERRIDE_DIST_PATH` (executed).**
+   - `node scripts/test-in-electron.mjs test/chain-command.test.ts test/pane-chain.test.ts`, at `2a78f7b8`: exit 0, with `Tests  49 passed (49)`.
+   - `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/role-bundle.test.ts`, alone, at `2a78f7b8`: exit 0, with `Tests  27 passed (27)`. It had also passed whole on the uncommitted tree that differed from `2a78f7b8` only by the docstring of item 6.
+   - The same command at `a22df1c2`, after the bundle's `README.md` changed, exited 1 twice.
+     - The first run failed 1 case, `says in the status line, drawn as a notice, where the daemon kept a repositories.json it could not read`, on `expected [ 86796 ] to deeply equal []`.
+     - The second run failed that case and `says in the status line that the CLI the daemon found is older than the oldest version checked …`, on `expected [ 8024 ] to deeply equal []` and `expected [ 15807 ] to deeply equal []`.
+     - Each line is `left = await app.stop()` (`role-bundle.test.ts` lines 679 and 699). It lists a process the built app left after its stop. No case of the file reads the README's sentence on `ask`, which is all that `a22df1c2` changed, and the failing case and its pids differ between the runs. So the failure reads as the shared machine's, not this work's. That reading is `read` and not proved: `gaps.md` names it for the orchestrator.
+   - From the repository's top, `node scripts/documents-check.mjs` exited 0: "The documents' leg passed: 8 documents, each with its Korean twin."
+   - Phase 1's search with `keep-1.txt` exited 0, with nothing printed, after the fix of item 6.
+   - The typecheck ran through `tsconfig.json` in the scratch directory, over `chain-command.ts`, `pane-chain.ts` and the three changed test files, and exited 0.
+   - The screenshot run was not made, since no view changed.
+
+9. **The census of the sentences *Removes* names (executed).** From the repository's top, `git grep -n -F` ran on each sentence, excluding the work item's directory. "says three things and no rule", "It says three things", "Nothing changes it after the creation", "It lets every call through where no directory names the branch or two do", "The person chooses both in the \"New work item\" form, once", "says the three things a pane" and "머리말은 세 가지" each exited 1. "below says when it takes `--automation`" and "Pass neither where the person said nothing of it" each print one line. That line is `role-bundle.test.ts` lines 213 and 214, in the list of sentences the new case holds absent from the skill.

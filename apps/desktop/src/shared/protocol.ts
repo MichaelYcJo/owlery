@@ -275,11 +275,23 @@ export type RouteName = "whole" | "left" | "inspection" | "review" | "direct";
 /** Where a work item's run ends, as the person names it: at the branch, at an open pull request, or at a merge into the work item's base. */
 export type DestinationChoice = "stop" | "pull-request" | "merge";
 
-/** The person's answer in the "New work item" form: the route, and where its run ends, which is null for the direct route alone. */
+/** The person's answer on a work item's route, in the "New work item" form or in a Claude Code pane of the work item: the route, and where its run ends, which is null for the direct route alone. */
 export interface RouteChoice {
   route: RouteName;
   destination: DestinationChoice | null;
 }
+
+/** The routes the form's "Route" field and a pane's route question (`daemon/chain.ts#routeQuestions`) offer, in order, each with its words and the hint under the field while it is chosen (`docs/iadd.md` *A work item's route*). The first is chosen when the form opens. */
+export const ROUTE_OPTIONS: readonly { value: RouteName; label: string; hint: string }[] = [
+  { value: "whole", label: "Whole Owl Chain", hint: "Review rounds, the broad gate, and an inspection by an agent that built none of the work." },
+  { value: "left", label: "Leave it to the orchestrator", hint: "The orchestrator chooses the whole chain or the inspection only from the issue, the change and this repository's earlier work, and writes why." },
+  { value: "inspection", label: "Inspection only", hint: "The broad gate and an inspection, with no review round." },
+  { value: "review", label: "Review only", hint: "Review rounds and nothing after them. The pull request's check fails, since no inspection clears it." },
+  { value: "direct", label: "Direct, no records", hint: "One agent makes the change in this pane, with no records. Its pull request is not judged, and the pane's agent opens it." },
+];
+
+/** The words of the two destinations whose words take no base, as the form's "When it is done" and a pane's route question offer them. The merge's words name the base, so each place that offers it builds them. */
+export const DESTINATION_LABELS: Readonly<Record<"pull-request" | "stop", string>> = { "pull-request": "Open the pull request", stop: "Stop at the branch" };
 
 /** The orchestrator's judgment of a route the person left to it, as the routing's `route` block holds it: the day, `YYYY-MM-DD`, the commit whose diff it read, or null where nothing was built, who judged, and the grounds. */
 export interface RouteJudgment {
@@ -451,7 +463,7 @@ export interface WorkItem {
   wordOwed?: WordOwed | null;
   /** The stage a pane's session runs, or null where none runs. The daemon stores none, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   paneStage?: PaneStage | null;
-  /** The route the window shows for the work item: the one `routing.md` at its branch's head names, as the whole Owl Chain, the inspection alone or the review alone, with `left` where its `route` block leaves the route to the orchestrator, where the daemon read a directory of the branch there, and otherwise the person's answer in the "New work item" form. Absent where neither stands, as for a work item made before routes were offered, and from a daemon of an earlier build: a client reads its absence as no route. */
+  /** The route the window shows for the work item: the one `routing.md` at its branch's head names, as the whole Owl Chain, the inspection alone or the review alone, with `left` where its `route` block leaves the route to the orchestrator, where the daemon read a directory of the branch there, and otherwise the route the work item stores: the person's answer in the "New work item" form, or in a Claude Code pane of the work item before routing stood. Absent where neither stands, as for a work item made before routes were offered, and from a daemon of an earlier build: a client reads its absence as no route. */
   route?: WorkItemRoute | null;
   /** The branch's head commit, where the work item's route takes no inspection and the order owes the step `reviewed` there (`chain.ts#stepOwed`), read with the inspection at each read of the branch. Absent otherwise, and from a daemon of an earlier build: a client reads its absence as null. */
   reviewed?: string | null;

@@ -45,7 +45,7 @@
 // question.
 import { join, relative } from "node:path";
 import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, LedgerEntry, PullRequest, RoleStage, RouteName } from "../shared/protocol";
-import { CHAIN_STAGE_KINDS, matchesBranch, mergesInto, roleStageOf } from "../shared/protocol";
+import { CHAIN_STAGE_KINDS, DESTINATION_LABELS, matchesBranch, mergesInto, ROUTE_OPTIONS, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
 import { RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows, withRouteJudgment } from "./decision-record";
 import { shellQuote } from "./hooks";
@@ -720,27 +720,81 @@ export async function standingOf(worktree: string, directory: string, head: stri
 // ---------------------------------------------------------------------------
 // The routing a first start writes.
 
-/** The person's answer on a work item's route that a routing is written from: the route, which is never the direct one, since that route makes no records, the destination, and the day it was answered, `YYYY-MM-DD`. */
+/** The person's answer on a work item's route that a routing is written from: the route, which is never the direct one, since that route makes no records, the destination, the day it was answered, `YYYY-MM-DD`, and `in` `pane` where the person answered in a Claude Code pane, which is absent where the person answered in the "New work item" form. */
 export interface RouteAnswer {
   route: Exclude<RouteName, "direct">;
   destination: DestinationChoice;
   answered: string;
+  in?: "pane";
+}
+
+/** The words of each route, as the form and a pane's route question offer them (`shared/protocol.ts#ROUTE_OPTIONS`). */
+function routeWords(route: RouteName): string {
+  return ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? "";
 }
 
 /** The rows of each route a routing is written with, and the route's words in the window, as `docs/iadd.md` *A work item's route* gives them. A route left to the orchestrator writes the whole Owl Chain's rows, which stand until the orchestrator's judgment rewrites `Review` (`judgedRoutingText`). */
 const ROUTES: Record<RouteAnswer["route"], { review: RouteRows["review"]; inspection: RouteRows["inspection"]; words: string }> = {
-  whole: { review: "through the review chain", inspection: "the inspector", words: "Whole Owl Chain" },
-  left: { review: "through the review chain", inspection: "the inspector", words: "Leave it to the orchestrator" },
-  inspection: { review: "straight to the PR", inspection: "the inspector", words: "Inspection only" },
-  review: { review: "through the review chain", inspection: "none", words: "Review only" },
+  whole: { review: "through the review chain", inspection: "the inspector", words: routeWords("whole") },
+  left: { review: "through the review chain", inspection: "the inspector", words: routeWords("left") },
+  inspection: { review: "straight to the PR", inspection: "the inspector", words: routeWords("inspection") },
+  review: { review: "through the review chain", inspection: "none", words: routeWords("review") },
 };
 
-/** The rows of each destination, as the same section gives them, with no `Merge` row under a destination that stops before the pull request, and its words in the window, where the merge names the work item's base in place of the base's name, which a routing is not given. */
+/** The rows of each destination, as the same section gives them, with no `Merge` row under a destination that stops before the pull request, and its words in the window (`shared/protocol.ts#DESTINATION_LABELS`), where the merge names the work item's base in place of the base's name, which a routing is not given. */
 const DESTINATIONS: Record<DestinationChoice, { destination: RouteRows["destination"]; merge: RouteRows["merge"] | null; words: string }> = {
-  stop: { destination: "stop before the pull request", merge: null, words: "Stop at the branch" },
-  "pull-request": { destination: OPEN_PULL_REQUEST, merge: "the person", words: "Open the pull request" },
+  stop: { destination: "stop before the pull request", merge: null, words: DESTINATION_LABELS.stop },
+  "pull-request": { destination: OPEN_PULL_REQUEST, merge: "the person", words: DESTINATION_LABELS["pull-request"] },
   merge: { destination: OPEN_PULL_REQUEST, merge: "Owlery", words: "Merge into the work item's base" },
 };
+
+/** One question of an `AskUserQuestion` call, in the tool's input shape: the question, the short header Claude Code shows as its tab, two to four options, and one answer. */
+export interface RouteQuestion {
+  question: string;
+  header: string;
+  options: { label: string; description: string }[];
+  multiSelect: false;
+}
+
+/** The option of a pane's first route question that stands for the review alone and the direct route, which the second call, `apart`, chooses between. */
+export const APART_LABEL = "Review only, or direct";
+
+/**
+ * The route question a Claude Code pane puts before its first edit, as the
+ * input of two `AskUserQuestion` calls, from the form's own words
+ * (`shared/protocol.ts#ROUTE_OPTIONS`, `#DESTINATION_LABELS`). The tool
+ * takes two to four options a question, so `ask` holds two questions, the
+ * route and where the run ends, and its route question offers the whole
+ * Owl Chain, a route left to the orchestrator and the inspection alone,
+ * with one option for the two routes outside IADD, which `apart` then
+ * chooses between. Where the run ends offers no merge: only the form grants
+ * one.
+ */
+export function routeQuestions(): { ask: { questions: RouteQuestion[] }; apart: { questions: RouteQuestion[] } } {
+  const offered = (routes: readonly RouteName[]) => ROUTE_OPTIONS.filter(({ value }) => routes.includes(value)).map(({ label, hint }) => ({ label, description: hint }));
+  return {
+    ask: {
+      questions: [
+        {
+          question: "Which route does this work take?",
+          header: "Route",
+          options: [...offered(["whole", "left", "inspection"]), { label: APART_LABEL, description: "A route outside IADD, which you alone choose: review rounds with no inspection, or one agent with no records. The next question chooses one." }],
+          multiSelect: false,
+        },
+        {
+          question: `Where does the run end? Owlery merges a pull request only where the "New work item" form chose it, so this pane offers no merge. The answer is not read under "${routeWords("review")}", which stops at the branch, or under "${routeWords("direct")}".`,
+          header: "Done",
+          options: [
+            { label: DESTINATION_LABELS["pull-request"], description: "This session opens the pull request once the inspection is cleared." },
+            { label: DESTINATION_LABELS.stop, description: "The branch stays where the chain leaves it." },
+          ],
+          multiSelect: false,
+        },
+      ],
+    },
+    apart: { questions: [{ question: "Which route outside IADD does this work take?", header: "Route", options: offered(["review", "direct"]), multiSelect: false }] },
+  };
+}
 
 /**
  * The `routing.md` of a directory a first start makes for a work item. The
@@ -751,7 +805,9 @@ const DESTINATIONS: Record<DestinationChoice, { destination: RouteRows["destinat
  * `Inspection` and no `Merge` row, as before routes were offered. With the
  * person's answer it holds the rows of the route and the destination
  * (`ROUTES`, `DESTINATIONS`), the day of the answer, and a *Why this way*
- * in the window's words, and a route left to the orchestrator holds
+ * in the window's words, which says where the person answered: in the
+ * "New work item" form, or in a Claude Code pane before its first edit,
+ * where the answer's `in` is `pane`. A route left to the orchestrator holds
  * `Automation` `yes`, and ends *Why this way* with `LEFT_SAYS` and the
  * `route` block that waits for the orchestrator's judgment
  * (`record-blocks.ts#ROUTE_BLOCK`). Otherwise
@@ -774,6 +830,7 @@ export function routingText(workItem: string, branch: string, date: string, auto
   // A route left to the orchestrator says why it holds `Automation` `yes` in its own sentence.
   const gave = automation === null ? "" : " The session that started the chain gave the answer on `Automation`.";
   const session = " The person's own session plans and builds the work.";
+  const pane = answer?.in === "pane" ? " in a Claude Code pane of Owlery" : "";
   // The issue `issue.md` holds, which closes the Why this way of a work item made from one.
   const picked = issue === null ? "" : ` The work item was made from issue #${String(issue)}, which \`issue.md\` beside this file holds as it stood then.`;
   const why =
@@ -782,8 +839,9 @@ export function routingText(workItem: string, branch: string, date: string, auto
         ? `The branch was built in the person's own session, and its chain was started for an inspection of it.${gave}`
         : `${picked.trimStart()} The person's own session plans and builds the work, and the work goes through the review chain to a pull request.`
       : left
-        ? `The person left the route to the orchestrator and chose "${destination?.words ?? ""}". The run goes on without stopping for a question.${session} ${LEFT_SAYS}${picked}`
-        : `The person chose the route "${route?.words ?? ""}" and "${destination?.words ?? ""}".${session}${gave}${picked}`;
+        ? `The person left the route to the orchestrator${pane} and chose "${destination?.words ?? ""}". The run goes on without stopping for a question.${session} ${LEFT_SAYS}${picked}`
+        : `The person chose the route "${route?.words ?? ""}" and "${destination?.words ?? ""}"${pane === "" ? "" : `${pane}, before its first edit`}.${session}${gave}${picked}`;
+  const answeredBy = answer === null ? "" : left ? `Answered ${answer.answered} by the person, who left the route to the orchestrator${pane}.` : pane === "" ? `Answered ${answer.answered} by the person, in the "New work item" form of Owlery's window.` : `Answered ${answer.answered} by the person,${pane}.`;
   const text = [
     `# Routing: ${workItem}`,
     "",
@@ -798,7 +856,7 @@ export function routingText(workItem: string, branch: string, date: string, auto
     ...(automated === null ? [] : [`| Automation | ${automated} |`]),
     `| Branch | ${branch} |`,
     "",
-    answer === null ? `Answered ${date} by Owlery, at ${issue === null ? "the first start of the work item's chain" : `the work item's creation from issue #${String(issue)}`}.` : left ? `Answered ${answer.answered} by the person, who left the route to the orchestrator.` : `Answered ${answer.answered} by the person, in the "New work item" form of Owlery's window.`,
+    answer === null ? `Answered ${date} by Owlery, at ${issue === null ? "the first start of the work item's chain" : `the work item's creation from issue #${String(issue)}`}.` : answeredBy,
     "",
     "## Why this way",
     "",
@@ -828,6 +886,13 @@ export function dayOf(now: number): string {
   return `${String(at.getFullYear())}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 }
 
+/** The route and the destination the rows of a routing declare (`decision-record.ts#routeRows`): the inspection alone where the review goes straight to the pull request, the review alone where no inspection follows, and the whole Owl Chain otherwise, which a route left to the orchestrator also writes; the branch where the run stops before the pull request, the merge where Owlery merges, and the pull request otherwise. */
+export function routeChoiceOf(rows: RouteRows): { route: Exclude<RouteName, "left" | "direct">; destination: DestinationChoice } {
+  const route = rows.review === "straight to the PR" ? "inspection" : rows.inspection === "none" ? "review" : "whole";
+  const destination = rows.destination === "stop before the pull request" ? "stop" : rows.merge === "Owlery" ? "merge" : "pull-request";
+  return { route, destination };
+}
+
 /** The day an answer of `OWLERY_ROUTE` names, `YYYY-MM-DD`. */
 const ANSWERED = /^\d{4}-\d{2}-\d{2}$/u;
 
@@ -837,7 +902,10 @@ const ANSWERED = /^\d{4}-\d{2}-\d{2}$/u;
  * the answer, `direct` for the direct route, whose destination is null, or
  * null where the value does not read. A value reads where it names one of
  * the routes, a destination that route takes (the review alone takes the
- * branch alone, and the direct route none) and a day.
+ * branch alone, and the direct route none) and a day, and where its
+ * optional `in`, who answered, is `pane` or `form`. The answer holds `in`
+ * `pane` where the value says `pane`, and no `in` otherwise, as the form's
+ * answer and every value an earlier build wrote hold none.
  */
 export function routeAnswerOf(value: string): RouteAnswer | "direct" | null {
   let read: unknown;
@@ -847,14 +915,15 @@ export function routeAnswerOf(value: string): RouteAnswer | "direct" | null {
     return null;
   }
   if (typeof read !== "object" || read === null || Array.isArray(read)) return null;
-  const { route, destination, answered } = read as Record<string, unknown>;
+  const { route, destination, answered, in: by } = read as Record<string, unknown>;
   if (typeof answered !== "string" || !ANSWERED.test(answered)) return null;
+  if (by !== undefined && by !== "pane" && by !== "form") return null;
   if (route === "direct") return destination === null ? "direct" : null;
   const named = Object.keys(ROUTES).find((name) => name === route) as RouteAnswer["route"] | undefined;
   const going = Object.keys(DESTINATIONS).find((name) => name === destination) as DestinationChoice | undefined;
   if (named === undefined || going === undefined) return null;
   if (named === "review" && going !== "stop") return null;
-  return { route: named, destination: going, answered };
+  return { route: named, destination: going, answered, ...(by === "pane" ? { in: by } : {}) };
 }
 
 // ---------------------------------------------------------------------------

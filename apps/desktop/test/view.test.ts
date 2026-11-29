@@ -188,7 +188,6 @@ import {
   tabSays,
   tellsSize,
   viewFacts,
-  ROUTE_OPTIONS,
   webTarget,
   withHeadless,
   withoutHeadless,
@@ -228,7 +227,7 @@ import {
   routeFields,
   routeOf,
 } from "../src/renderer/view";
-import { isRouteChoice, matchesBranch, mergesInto, unreadPattern } from "../src/shared/protocol";
+import { isRouteChoice, matchesBranch, mergesInto, ROUTE_OPTIONS, unreadPattern } from "../src/shared/protocol";
 import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type RouteName, type Inspection, type BackRecords, type SessionInfo, type TabColour, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
 

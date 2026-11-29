@@ -171,7 +171,8 @@ export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string
  * command in `OWLERY_CHAIN`, the work item's base in `OWLERY_BASE` where
  * the start names one, and the person's answer on the work item's route in
  * `OWLERY_ROUTE` where the start names one, as one line of JSON that
- * `chain.ts#routeAnswerOf` reads. A pane that carries the direct head holds
+ * `chain.ts#routeAnswerOf` reads, with `"in":"pane"` where the person gave
+ * it in a Claude Code pane. A pane that carries the direct head holds
  * none of the three. Every pane takes `settingsFile`. A shell is asked
  * nothing and carries nothing, in whatever folder it opens. Where the start
  * names the folder of the pane's account, a Claude Code pane is given it in
@@ -196,7 +197,7 @@ export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socke
         [PANE_VARIABLES.hookSocket]: socketPath,
         ...runnerEnv(runner),
         ...account,
-        ...(chain === null ? {} : { [PANE_VARIABLES.chain]: chain.launcher, ...(start.base === null ? {} : { [PANE_VARIABLES.base]: start.base }), ...(route === null ? {} : { [PANE_VARIABLES.route]: JSON.stringify({ route: route.route, destination: route.destination, answered: route.answered }) }) }),
+        ...(chain === null ? {} : { [PANE_VARIABLES.chain]: chain.launcher, ...(start.base === null ? {} : { [PANE_VARIABLES.base]: start.base }), ...(route === null ? {} : { [PANE_VARIABLES.route]: JSON.stringify({ route: route.route, destination: route.destination, answered: route.answered, ...(route.in === "pane" ? { in: route.in } : {}) }) }) }),
       },
     };
   };
