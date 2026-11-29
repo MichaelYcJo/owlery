@@ -6,6 +6,9 @@ Closes #53.
 - "A park stays in the work item's view, and the screen holds the batch alone." (`frame/design.md` *Scope* item 7)
 - "The "New work item" form hands over several issues in one creation." (`frame/design.md` *Scope* item 8)
 - "A creation of several issues warns where its worktrees would pass their cap, counting every worktree it makes, and refuses nothing, so *Scope* item 8 and *User scenarios* row 11 take the warning in place of the refusal." (`frame/plan.md` *Judgments of the run* row 4)
+- "answered 2026-11-29 by the orchestrator's judgment: the default (a), built in phase 2" (`frame/questions.md` Q3, *Status*)
+- "answered 2026-11-29 by the orchestrator's judgment: the default (a), built in phase 3" (`frame/questions.md` Q4, *Status*)
+- "Every work item a hand-over makes is judged with nothing built and asks its route in the batch, so the default is the common answer." (`frame/plan.md` *Alternatives considered* row 5h)
 - "The pull request's title takes `feat:`: a work item's first questions stand as one batch on a screen of their own, and the "New work item" form hands over several issues in one creation." (`frame/plan.md` *Judgments of the run* row 5)
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
