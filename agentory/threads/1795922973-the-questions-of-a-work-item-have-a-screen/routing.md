@@ -22,4 +22,4 @@ The owner's words that delegate the work:
 
 - **Planning: a framer.** **Implementation: a crafter.** **Review: the review chain.** **Destination: a pull request into `release/v0.3.0`.**
 - **Automation: yes.** **Models:** every role on Opus, the default.
-- **Branch:** cut from `origin/release/v0.3.0` at `e09974ab`. Its frame reads #372's and #50's branches where it stands on them, and its build waits for the work it stands on to merge.
+- **Branch:** cut from `origin/release/v0.3.0` at `e09974ab`. Its frame read #372's and #50's branches where it stands on them, and the branch holds the work it stands on since the merge `9d83af3f`.
