@@ -67,6 +67,7 @@ import {
   decisionLines,
   decisionMark,
   DECISIONS_HEAD,
+  DIRECT_LINE,
   droppedText,
   emptyList,
   emptySidebar,
@@ -227,10 +228,13 @@ import {
   mergesHint,
   REVIEWED_LINE,
   reviewedSays,
+  routeFact,
   routeFields,
   routeOf,
+  stepLines,
+  STEPS_HEAD,
 } from "../src/renderer/view";
-import { isRouteChoice, matchesBranch, mergesInto, ROUTE_OPTIONS, unreadPattern } from "../src/shared/protocol";
+import { isRouteChoice, JUDGED_LABEL, type LeftStep, matchesBranch, mergesInto, ROUTE_OPTIONS, unreadPattern } from "../src/shared/protocol";
 import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type ListedIssue, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type RouteName, type Inspection, type BackRecords, type SessionInfo, type TabColour, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
 
@@ -1286,6 +1290,26 @@ describe("the decisions made without asking", () => {
     expect(decisionMark({ ...four, archivedAt: 50 }, seen([decision(1)]))).toEqual(decisionMark(four, seen([decision(1)])));
   });
 
+  /** A step left for the person, as the daemon reads it in the work item's record, but for the fields given. */
+  const step = (id: number, fields: Partial<LeftStep> = {}): LeftStep => ({ id, does: "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.", how: "Open `site/index.html` and read the hero's two lines.", grounds: "Done is the person's eye.", by: "orchestrator", state: "left", ...fields });
+
+  it("puts first on a line how many steps are left for the person, of one and of several, before the decided count, and counts no step taken", () => {
+    expect(decisionMark({ ...LOGIN, steps: [step(5)], decisions: [decision(1)] }, null)).toEqual({ text: "1 step for you, 1 decided", title: "1 step for you, 1 decision without asking" });
+    expect(decisionMark({ ...LOGIN, steps: [step(5), step(6), step(7, { state: "taken" })], decisions: [decision(2, REVERSAL)] }, null)).toEqual({ text: "2 steps for you, 1 reversed", title: "2 steps for you, 1 reversed" });
+    expect(decisionMark({ ...LOGIN, steps: [step(7, { state: "taken" })] }, null)).toEqual({ text: "", title: "" });
+    // A daemon of an earlier build sends no steps, which reads as none.
+    expect(decisionMark({ ...LOGIN, decisions: [decision(1)] }, null)).toEqual({ text: "1 decided", title: "1 decision without asking" });
+  });
+
+  it("lists every step left for the person under its head, in the record's order: what it asks, how, the grounds, and whether it is taken", () => {
+    expect(STEPS_HEAD).toBe("Steps for you");
+    expect(stepLines({ ...LOGIN, steps: [step(4), step(9, { state: "taken", how: "Read the footer." })] })).toEqual([
+      { id: 4, does: step(4).does, how: "Open `site/index.html` and read the hero's two lines.", grounds: "Grounds: Done is the person's eye.", taken: false },
+      { id: 9, does: step(4).does, how: "Read the footer.", grounds: "Grounds: Done is the person's eye.", taken: true },
+    ]);
+    expect(stepLines(LOGIN)).toEqual([]);
+  });
+
   it("leaves a line's state and its group as its panes give them, whatever was decided for the work item", () => {
     const decided = { ...LOGIN, decisions: [decision(1), decision(2, REVERSAL)] };
     for (const sessions of [[], [session(2, { state: "working" })], [session(2, { state: "waiting" })], [session(2, { state: "finished" })]]) {
@@ -1725,6 +1749,30 @@ describe("the approval line", () => {
       expect(approvalPlaces(direct)).toBeNull();
       expect(approvalRoute(direct)).toBeNull();
     }
+  });
+
+  it("draws the crafter's place for a route the orchestrator judged direct, which keeps its records, and names each judged route by its judged words", () => {
+    const judged = { day: "2026-11-29", read: "c".repeat(40), by: "orchestrator" as const, grounds: "Done is the person's eye." };
+    const judgedAs = (workItem: WorkItem, route: Exclude<RouteName, "left">): WorkItem => ({ ...workItem, route: { route, destination: "pull-request", left: { judged } } });
+    expect(read(judgedAs({ ...UNFRAMED, recorded: NOTHING }, "direct"))).toEqual([CRAFTED]);
+    // A round its records hold draws the proofer's place, out of the route.
+    expect(read(judgedAs(UNFRAMED, "direct"))).toEqual([CRAFTED, PROOFED]);
+    expect(read(judgedAs(EMPTY, "direct"))).toEqual([NONE_STARTED[1]]);
+    // A place out of the route stands where something says of it, as under every other route.
+    expect(read(judgedAs({ ...EMPTY, questions: [ASKS] }, "direct"))?.map(([role]) => role)).toEqual(["crafter", "proofer"]);
+    expect((["whole", "inspection", "review", "direct"] as const).map((route) => approvalRoute(judgedAs(UNFRAMED, route)))).toEqual(["Whole Owl Chain", "Inspection only", "Review only", "Direct, left to your look"]);
+    expect(JUDGED_LABEL).toEqual({ whole: "Whole Owl Chain", inspection: "Inspection only", review: "Review only", direct: "Direct, left to your look" });
+  });
+
+  it("draws the crafter's place and names direct by its judged words for a routing whose rows read direct and that holds no `route` block, as after the person removed the block of a judged direct, since its records stand; the direct route the person chose carries no destination", () => {
+    const rowsDirect = (workItem: WorkItem): WorkItem => ({ ...workItem, route: { route: "direct", destination: "pull-request" } });
+    expect(read(rowsDirect({ ...UNFRAMED, recorded: NOTHING }))).toEqual([CRAFTED]);
+    expect(approvalRoute(rowsDirect(UNFRAMED))).toBe(JUDGED_LABEL.direct);
+    expect(routeFact({ route: "direct", destination: "stop" })).toBe(JUDGED_LABEL.direct);
+    const reviewed = rowsDirect({ ...UNFRAMED, inspection: null, reviewed: "c".repeat(40) });
+    expect(reviewedSays(reviewed)).toBe(DIRECT_LINE);
+    // The direct route the person chose is the stored answer, which takes no destination, and keeps no records.
+    expect([approvalPlaces(routed(UNFRAMED, "direct")), approvalRoute(routed(UNFRAMED, "direct")), routeFact({ route: "direct", destination: null })]).toEqual([null, null, "Direct, no records"]);
   });
 
   it("draws a place out of the route where something says of it, in the line's order: a frame the records hold, an inspection, a gate's run, an open question of the role, and a stage a pane's session runs", () => {
@@ -5165,6 +5213,16 @@ describe("lineText", () => {
     expect([lineText(two, undefined, false).says, reviewedSays(two), reviewedSays({ ...reviewed, inspection: { state: "cleared", commit: "c".repeat(40), why: null } })]).toEqual(["commit", "", ""]);
   });
 
+  it("says that the person's look decides it is done in place of the review's words where the head owes the step reviewed under a route the orchestrator judged direct, and the review's words under the review alone it judged", () => {
+    const judged = { day: "2026-11-29", read: "c".repeat(40), by: "orchestrator" as const, grounds: "Done is the person's eye." };
+    const direct = { ...two, inspection: null, reviewed: "c".repeat(40), route: { route: "direct" as const, destination: "pull-request" as const, left: { judged } } };
+    expect(DIRECT_LINE).toBe("Direct: your look decides it is done");
+    expect(lineText(direct, undefined, false)).toEqual({ says: "inspection", text: DIRECT_LINE });
+    expect(reviewedSays(direct)).toBe(DIRECT_LINE);
+    const review = { ...direct, route: { ...direct.route, route: "review" as const } };
+    expect([lineText(review, undefined, false).text, reviewedSays(review)]).toEqual([REVIEWED_LINE, REVIEWED_LINE]);
+  });
+
   it("says the question a waiting agent asks and the labels of its choices, with how many more questions it asks", () => {
     const asking = (stateQuestions: AskedQuestion[]) => session(3, { state: "waiting", stateText: stateQuestions[0]?.asks ?? null, stateQuestions });
     expect(lineText(two, asking([DATES]), false)).toEqual({ says: "state", text: "Which library formats the dates? date-fns · dayjs" });
@@ -5409,6 +5467,10 @@ describe("viewFacts", () => {
     const judged = { day: "2026-11-29", read: null, by: "orchestrator" as const, grounds: "One heading's words change." };
     expect(factOf({ route: "inspection", destination: "pull-request", left: { judged } })).toEqual({ label: "Route", value: "Inspection only, judged by the orchestrator on 2026-11-29: One heading's words change." });
     expect(factOf({ route: "whole", destination: "merge", left: { judged: { ...judged, grounds: "It changes the protocol." } } })?.value).toBe("Whole Owl Chain, judged by the orchestrator on 2026-11-29: It changes the protocol.");
+    expect(factOf({ route: "review", destination: "pull-request", left: { judged } })?.value).toBe("Review only, judged by the orchestrator on 2026-11-29: One heading's words change.");
+    // A judged direct keeps its records, so it is named by its judged words, not by the label of the direct route the person chooses.
+    expect(factOf({ route: "direct", destination: "pull-request", left: { judged } })?.value).toBe("Direct, left to your look, judged by the orchestrator on 2026-11-29: One heading's words change.");
+    expect(factOf({ route: "direct", destination: null })?.value).toBe("Direct, no records");
     const waiting = "Left to the orchestrator, not judged yet. The whole Owl Chain stands until it judges.";
     expect(factOf({ route: "whole", destination: "pull-request", left: { judged: null } })?.value).toBe(waiting);
     expect(factOf({ route: "left", destination: "pull-request" })?.value).toBe(waiting);
@@ -5419,8 +5481,8 @@ describe("viewFacts", () => {
     expect(viewFacts(entry!, KINDS, NOW).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Route", "Worktree"]);
   });
 
-  it("hints under the form's route left to the orchestrator what it chooses from, and no longer that it takes the whole chain until it can judge", () => {
-    expect(ROUTE_OPTIONS.find((option) => option.value === "left")?.hint).toBe("The orchestrator chooses the whole chain or the inspection only from the issue, the change and this repository's earlier work, and writes why.");
+  it("hints under the form's route left to the orchestrator the four routes it chooses from, what it chooses by, and that direct leaves the person's look as a step", () => {
+    expect(ROUTE_OPTIONS.find((option) => option.value === "left")?.hint).toBe("The orchestrator chooses the whole chain, the inspection only, the review only or direct from the issue, the change and this repository's earlier work, and writes why. Direct leaves your look as a step.");
   });
 
   it("gives first the issue a work item was picked from, as its number and its title, with the address its press opens, and no such row for a work item with none", () => {
