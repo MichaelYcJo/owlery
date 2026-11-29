@@ -70,4 +70,4 @@ Before each commit the phase typechecked its changed `.ts` and `.mts` files with
 | `node scripts/test-in-electron.mjs` | `test/role-bundle.test.ts` | 1 file, 23 passed, 4.90 s. The case took 373 ms | `alone.log` |
 | `node scripts/test-in-electron.mjs` | `test/role-bundle.test.ts test/theme-controls.test.ts test/machine-dialog.test.ts` | 3 files, 45 passed, 7.13 s. The case took 470 ms | `three.log` |
 
-The owner's Mac did not reproduce the runner's 5.3 s. Two builds took 387 ms to 470 ms here, so no local run made the default bound of 5 s fail. Whether 30 s holds on the runner is a row of `gaps.md`, which the pull request's next `check` run answers. `tsc --noEmit` over `test/role-bundle.test.ts` exited 0 (executed, `fix-check/tsc.log`).
+The owner's Mac did not reproduce the runner's 5.3 s. The case, its two builds with its reads, took 373 ms to 470 ms here, so no local run made the default bound of 5 s fail. Whether 30 s holds on the runner is a row of `gaps.md`, which the pull request's next `check` run answers. `tsc --noEmit` over `test/role-bundle.test.ts` exited 0 (executed, `fix-check/tsc.log`).
