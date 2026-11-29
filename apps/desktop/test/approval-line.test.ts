@@ -241,6 +241,12 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     await openView(beta);
     await app.until(drawn("#view-detail"), "the view's line as the routing, the round and the commits give it", 20_000);
     expect(await sections("#view-detail")).toEqual([{ head: "Approval line", route: "Review only", places }]);
+    // The route's words take the form of the sum after the heading "Changes": the faint ink at weight 500.
+    await app.until(`document.querySelector("#view-detail section.files h3 .sum")`, "the view's changes with their sum");
+    const form = (selector: string): string => `(() => { const style = getComputedStyle(document.querySelector(${JSON.stringify(selector)})); return [style.color, style.fontWeight]; })()`;
+    const sum = await app.evaluate<string[]>(form("#view-detail section.files h3 .sum"));
+    expect(sum[1]).toBe("500");
+    expect(await app.evaluate(form("#view-detail section.approval h3 .route"))).toEqual(sum);
     await preview(beta);
     await app.until(drawn("#inbox-preview-detail"), "the preview's line as the routing, the round and the commits give it");
     expect(await sections("#inbox-preview-detail")).toEqual([{ head: "Approval line", route: "Review only", places }]);
