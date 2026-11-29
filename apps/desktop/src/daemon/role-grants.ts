@@ -60,11 +60,12 @@ export function grantOf(role: RoleStage): RoleGrant {
 
 /**
  * The rules a role's request is refused by, each by its name in a work
- * item's records: the role's grant writes nowhere, the write names a path
- * outside the worktree, the write of a grant that writes the frame names a
- * path outside the `frame/` folder or a file of git's in it, whose name opens
- * with `.git`, the grant runs no command that asks, and
- * every other call.
+ * item's records: the role's grant writes nowhere, the write of a grant that
+ * writes the worktree names a path outside the worktree or a part in it named
+ * `.git` or `.gitattributes`, the write of a grant that writes the frame names
+ * a path outside the `frame/` folder or a file of git's in it, whose name
+ * opens with `.git`, the grant runs no command that asks, and every other
+ * call.
  */
 export const REFUSAL_RULES = ["no-write", "outside-worktree", "outside-frame", "no-command", "other"] as const;
 
@@ -157,9 +158,10 @@ function insideFolder(path: string, worktree: string, folder: string): boolean {
  * directory under `frame`. The daemon starts no session without a role, so
  * every request is answered by a grant and none reaches the person: a write
  * inside the place the grant names is allowed, a command is allowed where
- * the grant runs commands, and every other call is refused, a write of the
- * frame that names a file of git's inside its folder among them, with the name
- * of the rule that refused it. The rule reads no command's text: it
+ * the grant runs commands, and every other call is refused, with the name of
+ * the rule that refused it. Among them is a write inside the place that names
+ * a file of git's: under `worktree` a part named `.git` or `.gitattributes`,
+ * and under `frame` a part whose name opens with `.git`. The rule reads no command's text: it
  * answers a command by the role alone.
  */
 export function verdictOn(role: RoleStage, request: { action: PermissionAction; path: string | null }, worktree: string, writable: string): Verdict {
@@ -173,23 +175,27 @@ export function verdictOn(role: RoleStage, request: { action: PermissionAction; 
         return grant.writes === "frame"
           ? refuse("outside-frame", `Owlery lets the ${role.role} write only inside the frame/ folder of the work item's directory, ${writable}, and ${request.path} is outside it.`, "the write")
           : refuse("outside-worktree", `Owlery lets the ${role.role} write only inside the work item's worktree, and ${request.path} is outside it.`, "the write");
-      // Inside the frame, a part whose name opens with `.git` is git's own: a `.git` makes git read the folder as a repository of its own, whose config runs a command for every git run there, outside the sandbox, and a `.gitignore` or a `.gitattributes` sets git's rules there, which can hide the frame's own files from its commit. A frame holds none of them.
-      // Each reading of the path that `insideFolder` placed is read, by its text and by where it really lands, so a link inside the folder is followed too. Case is folded and the code points a file system may ignore are dropped, since a volume that folds case reads `.GIT` as `.git`, and HFS+ reads a `.git` with a zero-width non-joiner in it as `.git`.
-      const gitOwn = (from: string): boolean => from.split(sep).some((part) => part.replace(/\p{Default_Ignorable_Code_Point}/gu, "").toLowerCase().startsWith(".git"));
+      // Each grant that writes has its own test of a part of a path inside its folder, and a later value of `RoleGrant.writes` that writes names its own here.
+      // Under `frame`, a part whose name opens with `.git` is git's own: a `.git` makes git read the folder as a repository of its own, whose config runs a command for every git run there, outside the sandbox, and a `.gitignore` or a `.gitattributes` sets git's rules there, which can hide the frame's own files from its commit. A frame holds none of them.
+      // Under `worktree`, a part named `.git` or `.gitattributes` is refused, and git's other files, `.gitignore`, `.gitmodules` and `.github/` among them, are files the work may change. A `.git` is read by git as a repository's own, whose config runs a command for every git run there, outside the sandbox, and git tracks no such path. A `.gitattributes` chooses which driver of the person's git config the daemon's git runs on a file, outside the sandbox, before any round reads it.
+      // Each reading of the path that `insideFolder` placed is read, by its text and by where it really lands, so a link inside the folder is followed too. Case is folded and Unicode's default-ignorable code points are dropped, since a volume that folds case reads `.GIT` as `.git`, and HFS+ reads a `.git` with a zero-width non-joiner in it as `.git`. Nothing else is folded: a port of the daemon to a system whose git reads another name as `.git`, such as NTFS's `.git.` or `git~1`, widens the test here.
+      const refusedName = grant.writes === "frame" ? (name: string): boolean => name.startsWith(".git") : (name: string): boolean => name === ".git" || name === ".gitattributes";
+      const gitOwn = (from: string): boolean => from.split(sep).some((part) => refusedName(part.replace(/\p{Default_Ignorable_Code_Point}/gu, "").toLowerCase()));
       const root = realLocation(writable);
-      const gits =
-        grant.writes === "frame" &&
-        [request.path, request.path.trim()].some((text) => {
-          const readings = [isAbsolute(text) ? text : `${worktree}${sep}${text}`, resolve(worktree, text)];
-          return (
-            gitOwn(relative(writable, resolve(worktree, text))) ||
-            readings.some((reading) => {
-              const real = realLocation(reading);
-              return root !== null && real !== null && gitOwn(relative(root, real));
-            })
-          );
-        });
-      if (gits) return refuse("outside-frame", `Owlery lets the ${role.role} write no file of git's in the frame/ folder of the work item's directory, ${writable}: no part of the path there may be named .git or open with it, as .gitignore and .gitattributes do, and ${request.path} holds one.`, "the write");
+      const gits = [request.path, request.path.trim()].some((text) => {
+        const readings = [isAbsolute(text) ? text : `${worktree}${sep}${text}`, resolve(worktree, text)];
+        return (
+          gitOwn(relative(writable, resolve(worktree, text))) ||
+          readings.some((reading) => {
+            const real = realLocation(reading);
+            return root !== null && real !== null && gitOwn(relative(root, real));
+          })
+        );
+      });
+      if (gits)
+        return grant.writes === "frame"
+          ? refuse("outside-frame", `Owlery lets the ${role.role} write no file of git's in the frame/ folder of the work item's directory, ${writable}: no part of the path there may be named .git or open with it, as .gitignore and .gitattributes do, and ${request.path} holds one.`, "the write")
+          : refuse("outside-worktree", `Owlery lets the ${role.role} write no part named .git or .gitattributes in the work item's worktree, whatever its case: git reads a .git as a repository's own, whose config runs a command for every git run there, and a .gitattributes chooses which driver of the person's git config runs on a file, each outside the sandbox. ${request.path} holds one.`, "the write");
       return { answer: "allow" };
     }
   }
