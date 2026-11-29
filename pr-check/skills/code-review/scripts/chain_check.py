@@ -1953,7 +1953,7 @@ def broad_gate(reader, root, item, base, home, notices=None, behind=None):
         if found is None:
             return []
         if found[2] == config:
-            beyond = "which holds the broad gate's command and its input"
+            beyond = "which holds the broad gate's command and its input, `Check inputs`"
         said = (
             f"the newest gate run is behind HEAD: `{found[2]}` changed after the "
             f"commit it names, `{sha[:7]}`, {beyond}"
