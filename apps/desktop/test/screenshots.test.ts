@@ -1,7 +1,7 @@
 // layer: app
 // The screenshot command: `pnpm run screenshots` sets `OWLERY_SCREENSHOTS`
 // and this file then starts the built app in the background, on a temporary
-// repository with twelve work items, one in each state a work item has, one
+// repository with thirteen work items, one in each state a work item has, one
 // parked with questions, a finished one whose inspection holds, one whose inspection
 // a later commit lapsed, one whose line carries the count of its
 // decisions, its failed setup and its badge beside its agent's words,
@@ -9,14 +9,17 @@
 // says that its route took no inspection, one made through the form on
 // "Inspection only", whose routing the run commits, one made through
 // the form on "Direct, no records", which holds one commit and no records,
-// and one whose route the orchestrator judged direct on its built branch,
-// whose routing and step for the person's look the run commits, and writes one PNG file for each view (the summary,
+// one whose route the orchestrator judged direct on its built branch,
+// whose routing and step for the person's look the run commits, and one
+// whose routing names a framer and whose chain stopped where its frame
+// stage failed, and writes one PNG file for each view (the summary,
 // the inbox, a work item's view, the find bar over that view's pane, the
 // view of the parked work item, the view of the finished work item, the
-// view of the lapsed one, the views of the three made on a route, the view of the one judged direct, the view of the one whose setup failed, a work item's menu, the view of the work item at
+// view of the lapsed one, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose setup failed, a work item's menu, the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
 // the dialog that renames that tab, the "New work item" form with "Review only" chosen, the
-// "New work item" form listing a repository's issues, the
+// "New work item" form listing a repository's issues, the form with a word
+// typed and the issue GitHub's search found, the
 // repository's settings, the Accounts dialog, the Accounts dialog while the
 // login of an account "Add an account" adds runs, the Accounts dialog with
 // the row that login named, the Machine dialog, the app's Settings dialog,
@@ -112,12 +115,15 @@
 // request again through `gh` while the window is connected, and the login
 // shell's PATH names a stand-in first (fixtures/sample-gh/gh), which
 // answers that read and the form's list and read of the repository's two
-// invented issues, the first of them assigned to the person, and notes each
+// invented issues, the first of them assigned to the person, and its search
+// with one more invented issue that neither list holds, and notes each
 // call, so no call reaches GitHub. The view's
 // work item holds an `issue.md` of the first of them, committed with its
 // routing, so its line shows the issue's number, its view the row "Issue",
 // and the form's list names it on that issue's row. The view of the form
-// listing the issues puts the focus in "Issue" and presses ↓ once. The run
+// listing the issues puts the focus in "Issue" and presses ↓ once, and the
+// view after it types a word no listed issue holds and waits until the
+// issue the search found stands under "Found on GitHub". The run
 // appends the entries of that chain's stages to the daemon's ledger, each
 // with what the stage used, so that work item's view opens to the back of
 // its inspection, with the finding, the commit that fixed it and each stage's
@@ -129,7 +135,7 @@
 // and its view's foot shows the lapsed inspection and the inspection's sentence. No shot
 // shows a stage at work: a chain stored as running is read as stopped at the
 // daemon's start (`chain.ts#chainRead`), and the stage of the chain the
-// daemon resumes waits for the machine. Once the twelve
+// daemon resumes waits for the machine. Once the thirteen
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held
@@ -203,13 +209,14 @@ const UPLOADS_SAYS = "A failed upload now retries with a growing wait between tr
  * The work items of the run, which are invented examples, each with the kind
  * of its pane, the events its pane's hook is fed, as the hook's own input,
  * and the state its setup shows, or null where its repository names no
- * setup when it is made. A shell's work item has no agent. The first five
+ * setup when it is made. A shell's work item has no agent. The first six
  * are the ones the run stores in the daemon's run folder before the app
  * starts (`STORED`), and every other is made through the form. The fourth
  * is the one whose view and menu are captured, and it is the one that needs
  * the person; the run stores its setup as succeeded. The fifth is the one
  * whose line carries its agent's words beside the count of its decisions,
  * its failed setup and its badge, and the run stores its setup as failed.
+ * The sixth is the one whose chain stopped where its frame stage failed.
  * The last one made names a setup, so the form the run opens afterwards
  * names the setup's command.
  */
@@ -243,6 +250,7 @@ const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Record<stri
     setup: "succeeded",
   },
   { title: "Retry the failed uploads", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "Stop", last_assistant_message: UPLOADS_SAYS }], setup: "failed" },
+  { title: "Frame the import of the history", kind: "shell", events: [], setup: null },
   { title: "Sort the history by date", kind: "shell", events: [], setup: null },
   { title: "Cache the user avatars", kind: "shell", events: [], setup: null },
   { title: "Trim the log's timestamps", kind: "shell", events: [], setup: null, route: "review" },
@@ -317,8 +325,18 @@ const REVERSED_FOR_UPLOADS = "Retry five times: the uploads often run on a train
 /** The words of that work item's line the inbox's view waits for: the count of the two decisions the look does not hold and of the reversal, and the badge of the one commit after the look. */
 const UPLOADS_MARK = "2 decided, 1 reversed";
 const UPLOADS_BADGE = "1 new";
-/** The work items the run stores in the daemon's run folder before the app starts, which are the first five of `WORK_ITEMS`, so their ids are 1 to 5. */
-const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS];
+/**
+ * The work item whose routing names a framer, whose chain stopped where its
+ * frame stage failed: the run commits its routing in its worktree, in the
+ * folder of the records this name gives, and stores the chain. Its view is
+ * the view "frame", whose approval line marks the framer's place failed.
+ */
+const FRAMING = "Frame the import of the history";
+const FRAMING_RECORDS = "1795396359-frame-the-import-of-the-history";
+/** Why that work item's frame stage failed, as the daemon words it. */
+const FRAME_FAILURE = `the frame stage left no agentory/threads/${FRAMING_RECORDS}/frame/plan.md`;
+/** The work items the run stores in the daemon's run folder before the app starts, which are the first six of `WORK_ITEMS`, so their ids are 1 to 6. */
+const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING];
 /** The stored pull request: its number, its address and its checks, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh), and its number as the window says it. */
 const PULL_REQUEST_NUMBER = 12;
 const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";
@@ -352,6 +370,9 @@ const MARKED_NAME = "build";
 const SHOWN_RECORDS = "1795396357-fix-the-login-redirect";
 /** The grounds of the orchestrator's judgment of the shown work item's route, which its view's fact "Route" shows. */
 const SHOWN_GROUNDS = "The redirect changes how a session's login is read, which the protocol carries.";
+/** The word the view "issues-found" types into "Issue", which no listed issue holds, and the number of the issue the stand-in for `gh` finds for any search (fixtures/sample-gh/gh). */
+const FOUND_WORD = "scroll";
+const FOUND_ISSUE = 38;
 /** The issue the shown work item was picked from, as the stand-in for `gh` lists and reads it (fixtures/sample-gh/gh), and the line's and the view's words of it. */
 const SHOWN_ISSUE = { number: 41, title: "The login redirect drops the query string", url: "https://github.com/owner/project/issues/41", labels: ["bug"], assignees: ["dana"], updatedAt: "2026-11-28T09:00:00Z", state: "open" as const };
 const SHOWN_ISSUE_FACT = `#${String(SHOWN_ISSUE.number)} ${SHOWN_ISSUE.title}`;
@@ -450,12 +471,14 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-inspection-only.png",
       "night-watch-dark-direct.png",
       "night-watch-dark-judged-direct.png",
+      "night-watch-dark-frame.png",
       "night-watch-dark-setup-failed.png",
       "night-watch-dark-menu.png",
       "night-watch-dark-tabs.png",
       "night-watch-dark-rename.png",
       "night-watch-dark-dialog.png",
       "night-watch-dark-issues.png",
+      "night-watch-dark-issues-found.png",
       "night-watch-dark-settings.png",
       "night-watch-dark-accounts.png",
       "night-watch-dark-accounts-adding.png",
@@ -476,12 +499,14 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-inspection-only.png",
       "night-watch-light-direct.png",
       "night-watch-light-judged-direct.png",
+      "night-watch-light-frame.png",
       "night-watch-light-setup-failed.png",
       "night-watch-light-menu.png",
       "night-watch-light-tabs.png",
       "night-watch-light-rename.png",
       "night-watch-light-dialog.png",
       "night-watch-light-issues.png",
+      "night-watch-light-issues-found.png",
       "night-watch-light-settings.png",
       "night-watch-light-accounts.png",
       "night-watch-light-accounts-adding.png",
@@ -493,9 +518,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-check-move.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(156);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(156);
-    expect(all[155]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
+    expect(all).toHaveLength(168);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(168);
+    expect(all[167]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {
@@ -555,6 +580,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const JUDGED_DIRECT_ID = WORK_ITEMS.findIndex(({ title }) => title === JUDGED_DIRECT) + 1;
   const QUEUED_ID = WORK_ITEMS.findIndex(({ title }) => title === QUEUED) + 1;
   const UPLOADS_ID = WORK_ITEMS.findIndex(({ title }) => title === UPLOADS) + 1;
+  const FRAMING_ID = WORK_ITEMS.findIndex(({ title }) => title === FRAMING) + 1;
   /** The paths the copy of that work item's setup could not copy, joined with commas, once the run has made the copy. */
   let uploadsNotCopied = "";
   /** The id of the question the queued work item is stored parked on, once the run has written it. */
@@ -762,6 +788,11 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       // The steps stand under the approval line, so the column is scrolled until the steps are the last thing in it.
       await app.evaluate(`document.querySelector("#view-detail section.steps").scrollIntoView({ block: "end" })`);
     },
+    frame: async () => {
+      await app.click(`#repositories button[data-work-item="${FRAMING_ID}"]`);
+      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FRAMING)} && ${ROLES_DRAWN} === "framer,crafter,proofer,inspector" && document.querySelector('${place("framer")} .note')?.textContent === "Failed" && [...document.querySelectorAll("#view-detail section.approval .under")].some((line) => line.textContent === ${JSON.stringify(`Framer: ${FRAME_FAILURE.charAt(0).toUpperCase()}${FRAME_FAILURE.slice(1)}.`)})`, `the view of ${FRAMING}, its approval line marking the framer's place failed with the frame stage's failure under it`);
+      await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+    },
     "setup-failed": async () => {
       await app.click(`#repositories button[data-work-item="${UPLOADS_ID}"]`);
       await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(UPLOADS)} && document.querySelector("#view-detail section.setup .setup-says")?.textContent === ${JSON.stringify(`The command ended with code ${String(SETUP_ENDS_WITH)}.`)} && [...document.querySelectorAll("#view-detail section.setup .not-copied .path")].map((path) => path.textContent).join() === ${JSON.stringify(uploadsNotCopied)} && [...document.querySelectorAll("#view-detail section.setup .not-copied")].every((path) => (path.querySelector(".why")?.textContent ?? "") !== "") && [...document.querySelectorAll("#view-detail section.setup button")].some((button) => button.textContent === "Run setup again") && document.querySelectorAll("#view-detail section.decisions .decision").length === ${DECIDED_FOR_UPLOADS.length}`, `the view of ${UPLOADS} with its setup that failed, each path its copy could not copy with its error, "Run setup again", and its decisions`);
@@ -804,6 +835,15 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
       await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
       await app.until(`document.querySelector('#work-item-issues li[role="option"]')?.getAttribute("aria-selected") === "true"`, "the first issue highlighted");
+    },
+    "issues-found": async () => {
+      await show.inbox();
+      await openForm("");
+      // A word no listed issue holds, typed into "Issue", is searched on GitHub once the typing pauses, and the stand-in's search finds one issue past the list.
+      await app.click("#work-item-issue");
+      await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
+      await app.cdp("Input.insertText", { text: FOUND_WORD });
+      await app.until(`[...document.querySelectorAll('#work-item-issues li[role="option"] .number')].map((number) => number.textContent).join() === ${JSON.stringify(`#${String(FOUND_ISSUE)}`)} && [...document.querySelectorAll("#work-item-issues li.group")].map((group) => group.textContent).join() === "Found on GitHub" && document.getElementById("work-item-issues-foot").textContent === ""`, "the issue the search found, under Found on GitHub, with the search ended");
     },
     settings: async () => {
       await show.inbox();
@@ -900,6 +940,9 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     issues: async () => {
       await leave.dialog?.();
     },
+    "issues-found": async () => {
+      await leave.dialog?.();
+    },
     settings: async () => {
       await app.click("#settings-cancel");
       await dialogClosed("settings-dialog");
@@ -981,7 +1024,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     mkdirSync(config, { recursive: true });
     handedFolder = join(made.base, "claude-work");
     mkdirSync(handedFolder, { recursive: true });
-    // The five work items the run stores before the app starts, each in a worktree made from `main`, on the branch Owlery makes at a first commit (`branchedWorktree`). The parked one holds one commit, then the records of a round that left no finding and of the broad gate's run, committed with git as a chain commits them, and no inspection, and its record of questions holds two of the inspector's and a decision the person reversed. The finished one holds one commit, and the commits of a chain that cleared it after one fix are made here and taken off its branch again: the branch takes them once the look is taken, and the stored pull request names the commit they end at. The queued one holds its routing and one open question, and its chain is parked on it. The shown one had its setup copy the ignored files and run its command, which succeeded, and its chain stopped where its broad gate failed after round 1; the run commits its records once the app has started. The one whose setup failed holds one commit, its routing and a decision the person reversed, and its setup's copy could not copy one ignored path; it has no chain.
+    // The six work items the run stores before the app starts, each in a worktree made from `main`, on the branch Owlery makes at a first commit (`branchedWorktree`). The parked one holds one commit, then the records of a round that left no finding and of the broad gate's run, committed with git as a chain commits them, and no inspection, and its record of questions holds two of the inspector's and a decision the person reversed. The finished one holds one commit, and the commits of a chain that cleared it after one fix are made here and taken off its branch again: the branch takes them once the look is taken, and the stored pull request names the commit they end at. The queued one holds its routing and one open question, and its chain is parked on it. The shown one had its setup copy the ignored files and run its command, which succeeded, and its chain stopped where its broad gate failed after round 1; the run commits its records once the app has started. The one whose setup failed holds one commit, its routing and a decision the person reversed, and its setup's copy could not copy one ignored path; it has no chain. The one whose frame stage failed holds its routing, which names a framer, and its chain stopped at that stage.
     const stored = Date.now();
     const parkedAt = await branchedWorktree({ folder: made.repo, title: PARKED, root: made.root });
     commitFile(parkedAt.worktree, "hotfix.ts");
@@ -1025,7 +1068,13 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     uploadsNotCopied = uploadsCopy.failed.map(({ path }) => path).join();
     if (uploadsCopy.failure !== null || uploadsNotCopied !== UNREADABLE || uploadsCopy.copied.length === 0) throw new Error(`the setup of ${UPLOADS} did not copy its paths but ${UNREADABLE}: ${JSON.stringify(uploadsCopy)}`);
     const uploadsSetup: WorktreeSetup = { copied: uploadsCopy.copied, copiedCount: uploadsCopy.copiedCount, failedCopies: uploadsCopy.failed, command: SETUP_FILES[".worktreesetup"], paneId: null, state: "failed", exitCode: SETUP_ENDS_WITH, failure: null, startedAt: stored - 100 * 60_000, endedAt: stored - 99 * 60_000 };
-    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }] };
+    // The work item whose frame stage failed: its routing, which names a framer, committed with git, and its chain stored stopped at that stage.
+    const framingAt = await branchedWorktree({ folder: made.repo, title: FRAMING, root: made.root });
+    write(framingAt.worktree, `agentory/threads/${FRAMING_RECORDS}/routing.md`, routingText(FRAMING_RECORDS, framingAt.branch, TODAY).replace("| Planning | the session |", "| Planning | framer |"));
+    commitAll(framingAt.worktree, "chore: declare the work item's routing");
+    const failedFrame: ChainStage = { ...ran("frame", 0, 0), state: "failed", failure: FRAME_FAILURE };
+    const framingChain: Chain = { state: "stopped", says: stoppedSays("frame", 0, FRAME_FAILURE), since: failedFrame.endedAt ?? stored, stages: [failedFrame] };
+    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }] };
     app = await BuiltApp.start(
       { SHELL: SAMPLE_PANE, OWLERY_WORKTREES: made.root, CLAUDE_CONFIG_DIR: config },
       {
@@ -1293,10 +1342,11 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(written.map(pngSize)).toEqual(wanted.map(() => ({ width: WINDOW_SIZE.width, height: WINDOW_SIZE.height })));
     // A view that was not drawn, or a theme the page did not take, writes the bytes of the file before it.
     expect(new Set(written.map((bytes) => createHash("sha256").update(bytes).digest("hex"))).size).toBe(wanted.length);
-    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull request, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, and the form's list of the repository's issues. No call wrote to an issue, and none reached GitHub.
+    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull request, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, and the form's list of the repository's issues and its search of a word. No call wrote to an issue, and none reached GitHub.
     const calls = readFileSync(join(app.userData, "run", "sample-gh.calls"), "utf8").split("\n").filter((line) => line !== "");
     expect(calls.filter((call) => call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("issue list ")).length).toBeGreaterThan(0);
+    expect(calls.filter((call) => call.startsWith(`issue list --state open --search ${FOUND_WORD} `)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith("issue list ") && !call.startsWith("issue view "))).toEqual([]);
   }, 300_000);
 });

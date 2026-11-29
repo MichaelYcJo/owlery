@@ -12,7 +12,8 @@ import type { AccountLogins } from "../src/daemon/adapters/adapter";
 import { claudeLogins } from "../src/daemon/adapters/claude-accounts";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
-import { paneCommands, writeHookSettings } from "../src/daemon/hooks";
+import { paneCommands, shellQuote, writeHookSettings } from "../src/daemon/hooks";
+import { ISSUE_FILE, issueRecordSays, issueRecordText } from "../src/daemon/issue-record";
 import { carriedIn, paneHead, writePaneChain } from "../src/daemon/pane-chain";
 import { RECORD_FILE, readDecisionRecord, withDecision, withStep } from "../src/daemon/decision-record";
 import { COMMIT_END_GRACE_MS } from "../src/daemon/worktrees";
@@ -1194,6 +1195,34 @@ describe("a Claude Code pane and the owl chain", () => {
     c.send({ type: "changeAccount", requestId: 8, id: fresh.id, accountId: 2 });
     expect(await answer(8)).toEqual({ type: "done", requestId: 8 });
     expect((await launches(fresh.id, 3))[2]).toBe(`start exec env CLAUDE_CONFIG_DIR='${madeFolder}' claude --settings '${settings}' ${carried}`);
+  });
+
+  it("tells a Claude Code pane of a work item made from an issue where the issue's record stands again when a change of its account starts it on the pane's conversation (scenario 12, #399, round 2, finding 2)", async () => {
+    const made = repositoryWith(".github/workflows/owlery-inspection.yml");
+    const projects = join(made.base, "projects");
+    mkdirSync(projects);
+    const first = sharing(join(made.base, "First"), projects);
+    const second = sharing(join(made.base, "Second"), projects);
+    const { d, c, settings, carried, launches, answer } = await changing(made, { commitPollMs: 50 });
+    c.send({ type: "addAccount", requestId: 1, folder: first });
+    c.send({ type: "addAccount", requestId: 2, folder: second });
+    await c.message("accounts", (m) => m.accounts.length === 3);
+    git(made.repo, "branch", "feat/told-again");
+    c.send({ type: "createWorkItem", requestId: 3, repo: made.repo, title: "Told again", branch: "feat/told-again", kind: "shell", cols: 80, rows: 24 });
+    const { workItem } = await c.message("workItemCreated");
+    // The work item's directory names its branch and holds the issue's record as a creation from issue #7 commits it, and the daemon's read of the record names the issue.
+    const record = issueRecordText({ number: 7, title: "Start from an issue", url: "https://github.com/owner/project/issues/7", state: "open", labels: [], assignees: [], updatedAt: "", author: "owner", createdAt: "2026-11-20T09:00:00Z", body: "Do it.", comments: [] }, Date.UTC(2026, 10, 29));
+    writeFileSync(join(withDirectory(workItem), ISSUE_FILE), record);
+    await c.message("inbox", (m) => m.workItems.some((item) => item.id === workItem.id && item.issue?.number === 7));
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 4, workItemId: workItem.id, accountId: 1 });
+    const pane = (await c.message("started", (m) => m.requestId === 4)).session;
+    const told = `--append-system-prompt ${shellQuote(issueRecordSays(7, `agentory/threads/1-item/${ISSUE_FILE}`))}`;
+    expect(await launches(pane.id, 1)).toEqual([`start exec env CLAUDE_CONFIG_DIR='${first}' claude --settings '${settings}' ${carried} ${told}`]);
+    d.agentEvent(pane.id, "UserPromptSubmit", { session_id: CONVERSATION });
+    c.send({ type: "changeAccount", requestId: 5, id: pane.id, accountId: 2 });
+    expect(await answer(5)).toEqual({ type: "done", requestId: 5 });
+    // The relaunch builds a start of its own (`Daemon#changeAccount`), and the paragraph stands in it before the conversation it resumes.
+    expect((await launches(pane.id, 3))[2]).toBe(`start exec env CLAUDE_CONFIG_DIR='${second}' claude --settings '${settings}' ${carried} ${told} --resume '${CONVERSATION}'`);
   });
 
   it("drops the stage a changed pane's session told at the exit of the process the change ends, though the pane stays, and sends the drop in the lists the change sends (issue #223)", async () => {

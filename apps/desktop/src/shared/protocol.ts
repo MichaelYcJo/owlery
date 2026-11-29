@@ -638,8 +638,9 @@ export interface PullRequest {
 }
 
 /**
- * The kinds of stage a work item's chain runs. Six are one role session
- * each: the orchestrator's judgment of a route the person left to it, a
+ * The kinds of stage a work item's chain runs. Seven are one role session
+ * each: the orchestrator's judgment of a route the person left to it, the
+ * framer's frame of the work, a
  * review round, a fix pass, the orchestrator's judgment of whether the
  * rounds are converging, its ruling on the questions a stage asked, and the
  * inspection, an inspector's session that gives its verdict on the
@@ -648,7 +649,7 @@ export interface PullRequest {
  * stage, where the daemon pushes the cleared branch and opens or updates its pull
  * request through the person's `gh`.
  */
-export const CHAIN_STAGE_KINDS = ["route", "round", "fix-pass", "judgment", "ruling", "gate", "inspection", "pull-request"] as const;
+export const CHAIN_STAGE_KINDS = ["route", "frame", "round", "fix-pass", "judgment", "ruling", "gate", "inspection", "pull-request"] as const;
 
 /** One of `CHAIN_STAGE_KINDS`. */
 export type ChainStageKind = (typeof CHAIN_STAGE_KINDS)[number];
@@ -668,7 +669,7 @@ export interface GateRun {
 /** One stage a chain ran or is running. */
 export interface ChainStage {
   kind: ChainStageKind;
-  /** The round a round is, the round a fix pass answers, the round a judgment or a ruling follows, or the last round recorded before a broad gate, an inspection or a pull request stage. */
+  /** The round a round is, the round a fix pass answers, the round a judgment or a ruling follows, or the last round recorded before a broad gate, an inspection or a pull request stage. A frame stage's is 0: the frame is owed before any round. */
   round: number;
   /** `working` until the stage ends, then `finished` where the daemon took and committed what it left, and `failed` where its session failed or was stopped, or the daemon refused what it left. A broad gate is `finished` where its command exited with 0 on a tree that stood still and the run's record was committed, and `failed` at every other end. An inspection is `finished` where the daemon wrote and committed the inspector's verdict, whichever of the three it reads. A pull request stage is `finished` where the branch was pushed and its pull request opened or updated and read again, and `failed` at every other end. */
   state: "working" | "finished" | "failed";
@@ -790,6 +791,7 @@ export interface Look {
  * and one stage of the workflow's skeleton and of its files.
  */
 export const ROLE_STAGES = [
+  { role: "framer", stage: "frame" },
   { role: "proofer", stage: "round" },
   { role: "crafter", stage: "fix-pass" },
   { role: "inspector", stage: "inspection" },
@@ -1076,6 +1078,8 @@ export type ClientMessage =
   | { type: "listIssues"; requestId: number; repo: string }
   // Asks for one issue of the repository `repo` is inside by its number, open or closed, as the person's `gh` reads it. The daemon answers with an `issue`, and with an `error` where the number names a pull request, names nothing, or `gh` failed as for `listIssues`.
   | { type: "readIssue"; requestId: number; repo: string; number: number }
+  // Asks for the open issues of the repository `repo` is inside that GitHub's search finds for `words`, as the person's `gh issue list --search` gives them, which takes GitHub's search syntax: `ISSUES_LISTED` of `src/daemon/issues.ts` at most, in `gh`'s order, each issue `gh` gives as open. Words such as `x ) OR ( y` reach past the `repo:` `gh` joins to them, so the answer can hold issues of other repositories, and a client shows only those whose address names the repository it reads. The daemon answers with a `foundIssues`, and with an `error` where `words` is no text or holds only spaces, before `gh` runs, or where `gh` failed as for `listIssues`, `gh`'s first line among them for words its search refuses.
+  | { type: "searchIssues"; requestId: number; repo: string; words: string }
   // Asks what a creation in `repo` with this title and name would give, and the setup it would run. The daemon creates nothing, and answers with a `workItemPlan`.
   | { type: "planWorkItem"; requestId: number; repo: string; title: string; name?: string }
   // Asks for the fetch of one base of the repository `repo` is inside, named as `WorkItem.baseBranch` names one. For a remote's branch the daemon asks that remote for that branch, and joins a fetch of it that is under way. A local branch asks no remote. The daemon answers with a `baseFetched`, and with an `error` for a folder that is not absolute or inside no repository and for a base that is none of the repository's.
@@ -1181,6 +1185,8 @@ export type ServerMessage =
   | { type: "issues"; requestId: number; issues: ListedIssue[]; assigned: ListedIssue[]; cut: boolean }
   // Answers a `readIssue` with the issue and its state.
   | { type: "issue"; requestId: number; issue: ListedIssue & { state: "open" | "closed" } }
+  // Answers a `searchIssues` with the words it answers, as the request gave them, and the issues the search found. `cut` says that they are as many as the daemon asks for, so the search may find more. A daemon of an earlier build answers a `searchIssues` with nothing, or with an `error` that carries `unknown`.
+  | { type: "foundIssues"; requestId: number; words: string; issues: ListedIssue[]; cut: boolean }
   // Answers a `planRename`. `branch` is the branch a rename would give the work item, `owlery/<slug of the name>` with -2, -3 and so on while another local branch bears the name, or null where the name leaves no slug. `blocked` is why the branch cannot be renamed, as a sentence the window shows as it is, or null where it can: it can where Owlery made the branch, the branch exists, has another name than `branch` and no upstream, and no remote of the clone holds a branch of its name. For a work item with no branch yet, `branch` is the one the rename would make, named after the worktree's folder where the name leaves no slug, and `blocked` says why none can be made now: a rebase, a merge, a cherry-pick, a revert or a `git am` is under way in the worktree, or the worktree's `HEAD` names a branch, which the work item takes up at the daemon's next read.
   | { type: "renamePlan"; requestId: number; branch: string | null; blocked: string | null }
   // Answers a `readLoss` with what a delete of the work item `id` would remove.

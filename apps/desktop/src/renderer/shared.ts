@@ -576,9 +576,15 @@ export function backParts(back: Back | string, inspection: Inspection | null | u
   says.className = "back-says";
   says.append(...back.head.map((sentence) => withCode("", sentence, "p")));
   parts.push(says);
-  if (back.rounds.length > 0 || back.after.length > 0) {
+  if (back.before.length > 0 || back.rounds.length > 0 || back.after.length > 0) {
     const chain = document.createElement("div");
     chain.className = "back-chain";
+    if (back.before.length > 0) {
+      const before = document.createElement("section");
+      before.className = "before";
+      before.append(...stageLines(back.before));
+      chain.append(before);
+    }
     chain.append(...back.rounds.map(roundPart));
     if (back.after.length > 0) {
       const after = document.createElement("section");

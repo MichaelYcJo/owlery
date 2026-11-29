@@ -74,6 +74,9 @@ import {
   routeJudgedSays,
   routeJudgmentOf,
   reviewedSays,
+  DESIGN_FILE,
+  FRAME_FOLDER,
+  framedSays,
   type RouteAnswer,
   standingOf,
   stepOwed,
@@ -89,7 +92,7 @@ import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess,
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
 import { setupPaneCommand, shellQuote, withoutPaneVariables } from "./hooks";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
-import { type PickedIssue, listIssues, readIssue, readPickedIssue } from "./issues";
+import { type PickedIssue, listIssues, readIssue, readPickedIssue, searchIssues } from "./issues";
 import { type HoldAwake, KeepAwakeStore, type WakeDisplay, wantsAwake } from "./keep-awake";
 import { LastLook } from "./last-look";
 import { addHeavyRun, heavyRan, readHeavyRuns, watchMemory } from "./heavy-runs";
@@ -106,7 +109,7 @@ import { earlierRecordsSays, earlierRootOf, migrateRecords, planMigration } from
 import { type Held, RepositoryStore, setAsideNotice, type StoredRepository, type StoredWorkItem } from "./repositories";
 import { writeRecordFile } from "./record-writer";
 import { SessionLogWatch } from "./session-log";
-import { type InTurn, type Place, commitRecords, declaredDirectory, fixPassStage, gateOwed, recordFixPass, recordGate, recordIssue, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
+import { type InTurn, type Place, commitRecords, declaredDirectory, fixPassStage, frameStage, gateOwed, recordFixPass, recordFrame, recordGate, recordIssue, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
 import { repositoryFileText } from "./repository-file";
 import { grantOf, verdictOn } from "./role-grants";
 import type { Verdict } from "./inspection-records";
@@ -155,6 +158,9 @@ const NO_BRANCH_TO_WRITE = "Nothing was written: the work item has no branch yet
 function removedBranch(item: Pick<StoredWorkItem, "branch" | "ownsBranch">): string | null {
   return item.ownsBranch ? item.branch : null;
 }
+
+/** Why a session of a role that writes the frame does not start: its file tools would have no folder to write in. A clause with no capital and no full stop, as a chain's stop and a refused start both take one. */
+const NO_FRAME_FOLDER = "the framer writes only in the frame/ folder of the work item's directory, and the worktree holds no directory whose routing.md names the work item's branch";
 
 /** The branch a chain's stage commits on. It throws a `ChainStop` with `NO_BRANCH_FOR_CHAIN` where the work item has none, which stops the chain. */
 function chainBranch(item: Pick<StoredWorkItem, "branch">): string {
@@ -378,6 +384,8 @@ export interface PaneStart {
   resume?: string;
   /** The person's answer on the work item's route, in the "New work item" form or, with `in` `pane`, in a Claude Code pane, with the day it was given on the person's clock, `YYYY-MM-DD`, or null where the work item stores none (`paneRoute`). Absent where the start names no work item's route at all, which reads as null. */
   route?: (RouteChoice & { answered: string; in?: "pane" }) | null;
+  /** The issue the work item was made from and the path of its record, `issue.md`, relative to the worktree the pane opens in (`paneIssue`). Present only where the daemon's last read of the record named an issue, so the start of a work item with no issue holds no such field. */
+  issueRecord?: { number: number; path: string };
 }
 
 export interface DaemonOptions {
@@ -530,6 +538,8 @@ interface HeadlessSession {
   entered: boolean;
   /** The scratch folder the daemon made for the session's commands to write in, from its start until its process has ended and the folder is being removed, and null otherwise and for a session whose grant names none. */
   scratch: string | null;
+  /** The folder a write of the session's file tools may land in, which its role's rule reads (`role-grants.ts#verdictOn`), resolved as the session began (`writableOf`). */
+  writable: string;
 }
 
 /** How often the daemon reads the resident memory of the agents while one lives. */
@@ -1268,6 +1278,22 @@ export class Daemon {
           }
         };
         void view();
+        return;
+      }
+      case "searchIssues": {
+        const search = async (): Promise<void> => {
+          try {
+            const { words } = message as { words: unknown };
+            if (typeof words !== "string" || words.trim() === "") throw new Error(`issues are searched by words, and ${JSON.stringify(words)} holds none`);
+            const repo = await this.issuesRepository(message.repo);
+            const found = await searchIssues(this.githubCli(await this.commandEnvironment(), repo, "search the issues"), words);
+            this.send(socket, { type: "foundIssues", requestId: message.requestId, words, ...found });
+          } catch (error) {
+            this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+          }
+        };
+        // A search is a read of GitHub, as a list is, so it waits behind no creation.
+        void search();
         return;
       }
       case "planWorkItem": {
@@ -2305,7 +2331,7 @@ export class Daemon {
       session.interrupted = false;
       session.logUnread = false;
       try {
-        const launch = this.options.commandFor(info.kind, id, { continueLatest: false, folder: session.cwd, base: this.paneBase(held.item.id), route: this.paneRoute(held.item.id), accountDir: this.foldersOf(to).accountDir, ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
+        const launch = this.options.commandFor(info.kind, id, { ...this.paneStart(held.item.id, session.cwd, false, this.foldersOf(to).accountDir), ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
         session.terminal = this.spawnPane(launch, session.cwd, session.size);
       } catch (error) {
         this.standsEnded(session, `\r\n[the pane could not start under "${this.accountNamed(to)}": ${error instanceof Error ? error.message : String(error)}]\r\n`);
@@ -2528,7 +2554,7 @@ export class Daemon {
    * - It takes the work item, its panes and its headless sessions off the
    *   lists and out of the store.
    */
-  /** The main checkout of the repository a folder of a list or a read of issues is inside, where `gh` resolves the repository. A folder that is not absolute, the empty one among them, would have git answer for the folder the daemon itself runs in. */
+  /** The main checkout of the repository a folder of a list, a search or a read of issues is inside, where `gh` resolves the repository. A folder that is not absolute, the empty one among them, would have git answer for the folder the daemon itself runs in. */
   private async issuesRepository(folder: unknown): Promise<string> {
     if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error(`the repository folder has to be a whole path from /, and ${JSON.stringify(folder)} is not`);
     return repositoryOf(folder);
@@ -2676,13 +2702,27 @@ export class Daemon {
   }
 
   /**
+   * The folder a write of a session of `role`'s file tools may land in, by
+   * its grant: the `frame/` folder of the work item's directory in the
+   * worktree under `frame`, which the branch's `routing.md` names
+   * (`decision-record.ts#workItemDirectory`), and the worktree under every
+   * other grant. Null under `frame` where the worktree holds no directory for
+   * the branch, so the framer would have nowhere to write.
+   */
+  private writableOf(role: RoleStage, worktree: string, branch: string | null): string | null {
+    if (grantOf(role).writes !== "frame") return worktree;
+    const directory = workItemDirectory(worktree, branch);
+    return directory === null ? null : join(directory, FRAME_FOLDER);
+  }
+
+  /**
    * The folders a role session's commands may write in and are refused, by
    * the role's grant, as real paths, and the scratch folder made for it, or
    * null where the grant names none. A crafter's commands write in the
    * worktree and the repository's git folder, which a commit in a linked
    * worktree writes, and in a scratch folder of the session's own, and are
    * refused the git folder's `hooks` and `config`, so a command plants no
-   * hook through either. A proofer's and an inspector's are given the
+   * hook through either. A framer's, a proofer's and an inspector's are given the
    * scratch folder alone, and the orchestrator's no folder; each of those
    * is refused the worktree and the repository's git folder, which Claude
    * Code 2.1.332's sandbox let a command write by
@@ -2775,7 +2815,7 @@ export class Daemon {
       }
       if (event.type === "permission") {
         // The adapter reports no event before its run is held (`RoleAdapter.start`), so the answer has a run to go to.
-        const verdict = verdictOn(session.role, event, cwd);
+        const verdict = verdictOn(session.role, event, cwd, session.writable);
         if (verdict.answer === "allow") session.run?.answer(event.id, { allow: true });
         else {
           session.refusals.push({ tool: event.tool, action: event.action, rule: verdict.rule });
@@ -2834,7 +2874,9 @@ export class Daemon {
    * adapter. A stage of a chain and `startRoleSession` both begin here, so
    * the limit, the stop, the bound of the ended sessions and the answers by
    * the role's grant are one for both. `prompt.given` is what the agent is
-   * given and `prompt.shown` what the session lists as its prompt. Where the
+   * given and `prompt.shown` what the session lists as its prompt, and
+   * `writable` the folder its file tools' writes may land in
+   * (`writableOf`). Where the
    * daemon keeps a cap on agents and the agents that run are at it or over
    * it, the session is listed `queued` as `rank`, with no limit and no run,
    * and `started` is called with it once a place frees and it starts
@@ -2850,7 +2892,7 @@ export class Daemon {
    * account and names none in its entry, and its limit values are kept as
    * System default's.
    */
-  private beginHeadless({ item, repository }: Held, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, own: number | null, rank: QueueRank, started?: (info: HeadlessInfo) => void): HeadlessSession {
+  private beginHeadless({ item, repository }: Held, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, writable: string, own: number | null, rank: QueueRank, started?: (info: HeadlessInfo) => void): HeadlessSession {
     let end = (): void => {};
     const ended = new Promise<void>((resolve) => {
       end = resolve;
@@ -2878,6 +2920,7 @@ export class Daemon {
       account: accountId === null ? null : { id: accountId, name: account?.name ?? SYSTEM_DEFAULT_NAME },
       entered: false,
       scratch: null,
+      writable,
     };
     const start = (): void => {
       session.limit = setTimeout(() => void this.stopHeadless(session, "the session reached its time limit and was stopped", "limit"), this.options.headlessLimitMs ?? HEADLESS_LIMIT_MS);
@@ -2972,6 +3015,27 @@ export class Daemon {
   }
 
   /**
+   * What a pane of the work item is started with of its issue
+   * (`PaneStart.issueRecord`): the issue the daemon last read from the
+   * record (`readRecord`) and the path of `issue.md` in the work item's
+   * directory, relative to its worktree, spread into the start. Nothing where
+   * that read named no issue, the record being absent or refused, or where no
+   * single directory names the work item's branch now.
+   */
+  private paneIssue(workItemId: number): Pick<PaneStart, "issueRecord"> {
+    const item = this.store.workItem(workItemId)?.item;
+    const issue = this.recordsRead.get(workItemId)?.issue ?? null;
+    if (item === undefined || issue === null) return {};
+    const directory = workItemDirectory(item.worktree, item.branch);
+    return directory === null ? {} : { issueRecord: { number: issue.number, path: relative(item.worktree, join(directory, ISSUE_FILE)) } };
+  }
+
+  /** What a launch of a pane of the work item in `folder` is made from (`PaneStart`), at its start and at a change of its account alike. */
+  private paneStart(workItemId: number, folder: string, continueLatest: boolean, accountDir: string | null): PaneStart {
+    return { continueLatest, folder, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir, ...this.paneIssue(workItemId) };
+  }
+
+  /**
    * Starts a pane's process in `cwd`, and sends its output to the client that
    * asked for it. `continueLatest` is true only for a `start` that asked it of
    * a kind that continues. A pane of a kind that declares `accounts` runs
@@ -2990,7 +3054,7 @@ export class Daemon {
     const held = workItemId === null ? undefined : this.store.workItem(workItemId);
     const accountId = signsIn ?? (commandOf || !held || !this.options.paneKinds.some((offered) => offered.kind === pane.kind && offered.accounts === true) ? null : accountFor(own, held.item, held.repository, this.accounts.defaultId()));
     this.furnish(accountId);
-    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, { continueLatest, folder: cwd, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir: this.foldersOf(accountId).accountDir });
+    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, this.paneStart(workItemId, cwd, continueLatest, this.foldersOf(accountId).accountDir));
     // Only a pane that runs a command of its own opens in no work item.
     if (launch === undefined) throw new Error("a pane opens in a work item");
     const size = { cols: pane.cols, rows: pane.rows };
@@ -3878,8 +3942,9 @@ export class Daemon {
    * a session: a stage of a chain starts its own (`runStage`), and the cases
    * hold the daemon and call this, as they call `startChain`. It rejects with a sentence,
    * and starts nothing, for a work item nothing runs in (`whyNoRun`), an
-   * empty prompt, an account the daemon keeps none under, and an adapter
-   * that cannot launch a role. `accountId` is the session's own account, as
+   * empty prompt, an account the daemon keeps none under, an adapter
+   * that cannot launch a role, and a role that writes the frame where the
+   * worktree holds no directory for the branch (`NO_FRAME_FOLDER`). `accountId` is the session's own account, as
    * `accountSetting` reads it; without it the session takes the account
    * `accountFor` gives. Where the cap on agents is reached the session waits
    * at the queue's last rank, behind every stage of a chain that runs.
@@ -3897,7 +3962,9 @@ export class Daemon {
     if (gone !== null) throw new Error(gone);
     const held = this.store.workItem(workItemId);
     if (!held) throw new Error(`no work item ${String(workItemId)}`);
-    return { ...this.beginHeadless(held, { shown: prompt, given: prompt }, role, null, held.item.worktree, own, "first-stage").info };
+    const writable = this.writableOf(role, held.item.worktree, held.item.branch);
+    if (writable === null) throw new Error(NO_FRAME_FOLDER);
+    return { ...this.beginHeadless(held, { shown: prompt, given: prompt }, role, null, held.item.worktree, writable, own, "first-stage").info };
   }
 
   /**
@@ -4094,7 +4161,10 @@ export class Daemon {
    * judgment was made with nothing built. A run for the judgment alone
    * (`judgeRoute`, `routeOnly`) runs that stage and rests after it, and
    * rests with `chain.ts#ROUTE_NOT_OWED_SAYS` where the records owe another
-   * step. No state of the chain says whether an inspection holds: `WorkItem.inspection`
+   * step. Where the records owe the step `frame`, it runs the frame stage
+   * (`runFrame`) and reads the step again, and at the step `framed` it rests
+   * `rested` with `chain.ts#framedSays`, since no stage of it builds from a
+   * frame. No state of the chain says whether an inspection holds: `WorkItem.inspection`
    * does, read from the branch's head. An inspector's `withheld` verdict stops
    * the chain with its reason.
    * Before a fix pass it reads what the chain owes first
@@ -4157,7 +4227,10 @@ export class Daemon {
         // The step `cleared` owes the pull request stage where the routing sends the work to one and the stored pull request does not carry the head.
         if (step.is === "cleared") return rest("rested", (await this.runPullRequest(held, directory, standing, step, base)) ?? clearedSays(step.round, step.at));
         if (step.is === "reviewed") return rest("rested", reviewedSays(step.round));
-        if (step.is === "gate") await this.runGate(held, directory, standing, step.round, base);
+        // No stage of the chain builds from a frame, so the chain rests once one is committed.
+        if (step.is === "framed") return rest("rested", framedSays());
+        if (step.is === "frame") await this.runFrame(held, directory, standing);
+        else if (step.is === "gate") await this.runGate(held, directory, standing, step.round, base);
         else if (step.is === "inspection") {
           const withheld = await this.runInspection(held, directory, standing, step, base);
           if (withheld !== null) return rest("stopped", withheldSays(withheld));
@@ -4247,18 +4320,22 @@ export class Daemon {
    * `after` threw; a failed stage throws a `StageStopped` with the chain's
    * sentence, and its refused calls are counted on the stage and written to
    * no record. A daemon that closed meanwhile throws too, and stores
-   * nothing.
+   * nothing. A role that writes the frame, where the worktree holds no
+   * directory for the branch, starts no session: it throws a `ChainStop`
+   * with `NO_FRAME_FOLDER`, and the chain lists no stage.
    */
   private async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"]) => Promise<T>): Promise<T> {
     const held = this.store.workItem(workItemId);
     const before = held?.item.chain;
     if (!held || !before) throw new ChainStop("the daemon no longer keeps the work item");
+    const writable = this.writableOf(role, worktree, held.item.branch);
+    if (writable === null) throw new ChainStop(NO_FRAME_FOLDER);
     // A chain's first stage waits for the machine after a stage of a chain that already ran one in its run.
     const rank: QueueRank = this.chainStaged.has(workItemId) ? "running-chain" : "first-stage";
     this.chainStaged.add(workItemId);
     // The stage as the chain lists it. Where the session waited for the machine, its start replaces the stage with one whose `startedAt` is the start's.
     let working!: ChainStage;
-    const session = this.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, null, rank, (info) => {
+    const session = this.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, writable, null, rank, (info) => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       const was = working;
       working = { ...was, startedAt: info.startedAt };
@@ -4287,6 +4364,46 @@ export class Daemon {
     if (chain) this.chainSet(workItemId, { ...chain, stages: chain.stages.map((stage) => (stage === listed ? ended : stage)) });
     if (left === undefined) throw new StageStopped(stoppedSays(kind, round, failure ?? "the session failed"));
     return left.gave;
+  }
+
+  /**
+   * Runs the frame stage: a framer session, round 0, whose prompt names the
+   * work item's directory, the `frame/` folder its file tools write in, the
+   * issue's record where the head holds one, the draft an earlier frame
+   * stage left, and the other work items of the repository with the work
+   * item's base branch (`stage-records.ts#frameStage`, `framesBeside`).
+   * Once the session has ended, the daemon reads the three files of the
+   * frame and commits them (`stage-records.ts#recordFrame`), and where one
+   * check does not hold it commits nothing and the stage fails with a
+   * sentence that says which, the files left as the next stage's draft.
+   */
+  private async runFrame({ item, repository }: Held, directory: string, standing: Standing): Promise<void> {
+    const place = this.placeOf(item, directory);
+    const prompt = await frameStage(place, standing, await this.framesBeside(item, repository.folder), item.title);
+    await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused) => recordFrame(place, standing, refused, this.turnOf(item)));
+  }
+
+  /**
+   * The other work items of the repository `repo` whose base branch is the
+   * work item's, for the frame stage's prompt, each with a branch, in the
+   * store's order: its branch, the folder of its directory from its
+   * worktree's top where its branch's head holds that directory's
+   * `routing.md`, and whether that head holds the directory's
+   * `frame/design.md`. A work item with no base branch has none beside it,
+   * and an archived one is none.
+   */
+  private async framesBeside(item: Held["item"], repo: string): Promise<{ branch: string; directory: string | null; framed: boolean }[]> {
+    if (item.baseBranch === null) return [];
+    const beside: { branch: string; directory: string | null; framed: boolean }[] = [];
+    for (const other of this.store.workItems()) {
+      const { branch } = other.item;
+      if (other.item.id === item.id || other.repository.folder !== repo || other.item.archivedAt !== null || other.item.baseBranch !== item.baseBranch || branch === null) continue;
+      const found = workItemDirectory(other.item.worktree, branch);
+      const folder = found === null ? null : relative(other.item.worktree, found);
+      const held = folder !== null && (await fileAt(item.worktree, branch, `${folder}/${ROUTING_FILE}`)) !== null;
+      beside.push({ branch, directory: held ? folder : null, framed: held && (await fileAt(item.worktree, branch, `${folder}/${FRAME_FOLDER}/${DESIGN_FILE}`)) !== null });
+    }
+    return beside;
   }
 
   /**
@@ -4781,7 +4898,7 @@ export class Daemon {
   }
 
   /** The person's `gh` in a folder, run with the environment given: the `gh` option, or the first `gh` on that environment's `PATH`. It throws, with the second half of a sentence that says what Owlery cannot do without it, where none stands there. */
-  private githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "list the issues" | "read the issue"): GitHubCli {
+  private githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "list the issues" | "search the issues" | "read the issue"): GitHubCli {
     const found = this.options.gh ?? findOnPath("gh", env.PATH);
     if (found === null) throw new Error(`no gh stands on the PATH of the login shell, so Owlery cannot ${does}; GitHub's CLI is at https://cli.github.com`);
     return { gh: typeof found === "string" ? [found] : found, env: ghEnvironment(env), cwd: worktree, limitMs: this.options.githubLimitMs ?? GITHUB_LIMIT_MS };

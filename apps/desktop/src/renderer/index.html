@@ -451,8 +451,8 @@
       #back .back-says { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-7); font-size: var(--size-text); color: var(--ink-strong); }
       /* Every list of stages sets its cells in the chain's six columns, so a column stands at one place down the whole back. */
       #back .back-chain { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, max-content); column-gap: var(--space-6); margin-top: var(--space-6); }
-      #back .round, #back .after, #back .stages, #back .stages li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
-      #back .round, #back .after { padding-top: var(--space-6); }
+      #back .before, #back .round, #back .after, #back .stages, #back .stages li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+      #back .before, #back .round, #back .after { padding-top: var(--space-6); }
       #back .round > :not(.stages) { grid-column: 1 / -1; }
       #back .round > .caption { padding-bottom: var(--space-3); border-bottom: 1px solid var(--rule); }
       #back .round-says, #back .round > .unread { padding: var(--space-3) 0; }

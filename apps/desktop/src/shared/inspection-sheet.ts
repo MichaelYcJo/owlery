@@ -63,6 +63,8 @@ export interface Back {
   /** The line of a lapsed inspection that names the commit that lapsed it, and the commit's subject. */
   lapsedBy: { says: string; subject: string } | null;
   head: string[];
+  /** The frame stage's lines, in the ledger's order, which stand before the rounds: the frame is owed before any round. */
+  before: StageLine[];
   rounds: RoundPart[];
   /** The broad gate's and the inspector's lines, and a ruling on the inspector's question after the inspector's line, in the ledger's order. */
   after: StageLine[];
@@ -84,6 +86,7 @@ const NO_TURN: readonly ChainStageKind[] = ["gate", "pull-request"];
 /** Each kind's name in a stage's line, typed over every kind, so a kind with no name does not compile. */
 const STAGE_NAMES: Record<ChainStageKind, (round: number) => string> = {
   route: () => "The orchestrator's judgment of the route",
+  frame: () => "Framer",
   round: (round) => `Round ${String(round)}`,
   "fix-pass": (round) => `Fix pass on round ${String(round)}`,
   judgment: (round) => `Judgment after round ${String(round)}`,
@@ -256,12 +259,14 @@ function refusedOf(refusals: BackRecords["refusals"]): string[] {
 export function composeBack(records: BackRecords, entries: readonly LedgerEntry[], unreadLedger: number): Back {
   const chained = entries.filter((entry): entry is LedgerEntry & { chain: NonNullable<LedgerEntry["chain"]> } => entry.chain !== null);
   const byRound = new Map<number, StageLine[]>();
+  const before: StageLine[] = [];
   const after: StageLine[] = [];
   const cleared = new Set<number>();
   for (const entry of chained) {
     const { kind, round } = entry.chain;
     const line = stageLine(entry, kind, round);
-    if (ROUND_KINDS.includes(kind) && !(kind === "ruling" && cleared.has(round))) byRound.set(round, [...(byRound.get(round) ?? []), line]);
+    if (kind === "frame") before.push(line);
+    else if (ROUND_KINDS.includes(kind) && !(kind === "ruling" && cleared.has(round))) byRound.set(round, [...(byRound.get(round) ?? []), line]);
     else after.push(line);
     if (kind === "inspection") cleared.add(round);
   }
@@ -317,6 +322,7 @@ export function composeBack(records: BackRecords, entries: readonly LedgerEntry[
     record: rows,
     lapsedBy: records.lapsedBy === null ? null : { says: `Lapsed by \`${shown(records.lapsedBy.commit)}\``, subject: records.lapsedBy.subject },
     head: headOf(records.rounds, record !== null),
+    before,
     rounds,
     after,
     sums,

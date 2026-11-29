@@ -560,11 +560,11 @@ describe("a work item made from an issue", () => {
 
   /**
    * A stand-in for the person's `gh` in a folder under `base`, which notes
-   * each call's arguments and answers `issue list` and `issue view` from the
-   * files `answer` writes, `[]` and nothing where none stands, and exits 97
-   * for every other call.
+   * each call's arguments and answers `issue list`, the search among it, and
+   * `issue view` from the files `answer` writes, `[]` and nothing where none
+   * stands, and exits 97 for every other call.
    */
-  function issueGh(base: string): { gh: [string]; calls: () => string[]; answer: (call: "list" | "view", answer: { out?: string; err?: string; exit?: number }) => void } {
+  function issueGh(base: string): { gh: [string]; calls: () => string[]; answer: (call: "list" | "search" | "view", answer: { out?: string; err?: string; exit?: number }) => void } {
     const folder = join(base, "gh-issues");
     mkdirSync(folder);
     standIn(
@@ -573,9 +573,10 @@ describe("a work item made from an issue", () => {
         `d='${folder}'`,
         'printf \'%s\\n\' "$*" >> "$d/calls"',
         'case "$1 $2" in "issue list"|"issue view") ;; *) exit 97 ;; esac',
-        'if [ -e "$d/$2.err" ]; then cat "$d/$2.err" >&2; fi',
-        'if [ -e "$d/$2.out" ]; then cat "$d/$2.out"; elif [ "$2" = list ]; then echo "[]"; fi',
-        'exit "$(cat "$d/$2.exit" 2>/dev/null || echo 0)"',
+        'k=$2; case "$*" in *" --search "*) k=search ;; esac',
+        'if [ -e "$d/$k.err" ]; then cat "$d/$k.err" >&2; fi',
+        'if [ -e "$d/$k.out" ]; then cat "$d/$k.out"; elif [ "$2" = list ]; then echo "[]"; fi',
+        'exit "$(cat "$d/$k.exit" 2>/dev/null || echo 0)"',
       ].join("\n"),
     );
     return {
@@ -642,6 +643,52 @@ describe("a work item made from an issue", () => {
     expect((await later.message("ready")).workItems.map((item) => item.issue)).toEqual([{ number: 7, title: "Start from an issue", url: URL }]);
     // The list's two calls run at once, so they are noted in either order, before the reads.
     expect([...gh.calls().slice(0, 2).sort(), ...gh.calls().slice(2)]).toEqual(["issue list --state open --assignee @me --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue list --state open --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt,body,author,createdAt,comments"]);
+  });
+
+  it("searches the open issues for the words a client sends and answers with those words and the issues, says gh's failure, refuses words that are blank or no text before gh runs, and through a search, a read and a creation calls gh for issue list and issue view alone (#397)", async () => {
+    const { repo, gh, c } = await picking();
+    const scroll = { number: 38, title: "Keep the scroll position of a pane", url: "https://github.com/owner/project/issues/38", labels: [], assignees: [{ login: "sam" }], updatedAt: "2026-11-20T00:00:00Z" };
+    gh.answer("search", { out: JSON.stringify([{ ...scroll, state: "OPEN" }]) });
+    c.send({ type: "searchIssues", requestId: 1, repo, words: "scroll" });
+    expect(await c.message("foundIssues", (m) => m.requestId === 1)).toEqual({ type: "foundIssues", requestId: 1, words: "scroll", issues: [{ ...scroll, assignees: ["sam"] }], cut: false });
+    for (const [requestId, words] of [[2, "  "], [3, ""], [4, 7]] as const) {
+      c.send({ type: "searchIssues", requestId, repo, words });
+      expect((await c.message("error", (m) => m.requestId === requestId)).message).toBe(`issues are searched by words, and ${JSON.stringify(words)} holds none`);
+    }
+    expect(gh.calls()).toEqual(["issue list --state open --search scroll --limit 100 --json number,title,url,labels,assignees,updatedAt,state"]);
+    // The answer repeats the words as the request gave them.
+    c.send({ type: "searchIssues", requestId: 8, repo, words: "Scroll  position " });
+    expect((await c.message("foundIssues", (m) => m.requestId === 8)).words).toBe("Scroll  position ");
+    gh.answer("search", { err: "To get started with GitHub CLI, please run:  gh auth login\n", exit: 4 });
+    c.send({ type: "searchIssues", requestId: 5, repo, words: "scroll" });
+    expect((await c.message("error", (m) => m.requestId === 5)).message).toBe("gh is not logged in to GitHub, so Owlery cannot search the issues: run `gh auth login` in a terminal, then type the words again");
+    c.send({ type: "readIssue", requestId: 6, repo, number: 7 });
+    await c.message("issue", (m) => m.requestId === 6);
+    c.send(create(repo, 7));
+    await c.message("workItemCreated", (m) => m.requestId === 7);
+    expect(gh.calls().filter((call) => !call.startsWith("issue list ") && !call.startsWith("issue view "))).toEqual([]);
+  });
+
+  it("starts each pane of a work item made from an issue with the issue's number and the path of the issue.md its creation committed, its first pane among them, and names none for a work item made with no issue or once the reader refuses the record (scenario 12, #399)", async () => {
+    const starts: PaneStart[] = [];
+    const { repo, root, c } = await picking(true, { commitPollMs: 100, commandFor: (_kind, _id, start) => (starts.push(start), { command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }) });
+    c.send(create(repo, 1));
+    const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
+    const issueRecord = { number: 7, path: `agentory/threads/${String(Math.floor(NOW / 1000))}-start-from-an-issue/issue.md` };
+    expect(starts.map((start) => start.issueRecord)).toEqual([issueRecord]);
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 2, workItemId: workItem.id });
+    await c.message("started", (m) => m.requestId === 2);
+    expect(starts.at(-1)?.issueRecord).toEqual(issueRecord);
+    // A work item made with no issue names no record, so its starts compare as they did before.
+    c.send(create(repo, 3, { title: "Made with no issue", issue: undefined }));
+    await c.message("workItemCreated", (m) => m.requestId === 3);
+    expect("issueRecord" in (starts.at(-1) ?? {})).toBe(false);
+    // A record the reader refuses names no issue, so a later pane is told of none.
+    writeFileSync(join(root, "project", "start-from-an-issue", issueRecord.path), "# Issue\n");
+    await c.message("inbox", (m) => m.workItems.some((item) => item.id === workItem.id && item.issue === null));
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 4, workItemId: workItem.id });
+    await c.message("started", (m) => m.requestId === 4);
+    expect("issueRecord" in (starts.at(-1) ?? {})).toBe(false);
   });
 
   it("judges, right after a creation from an issue whose route is left to the orchestrator, that route alone: the routing's block reads nothing built, no round runs, and the chain rests saying that it goes on once the work is built; an answer the stage refuses leaves the work item and the unjudged block, and its line says why (scenario 7)", async () => {

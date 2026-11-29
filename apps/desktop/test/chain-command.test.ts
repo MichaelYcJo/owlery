@@ -8,7 +8,7 @@ import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { BASE_RECORDED, ROUNDS_CEILING, earlierRunSays, routeQuestions, routingText, stoppedSays, twiceFailedWhy } from "../src/daemon/chain";
-import { BASE_OPTION, NO_DAEMON_ROUTE_SAYS, NO_DEFAULT, USAGE, ceilingRefusesSays, noDaemonSays, waitingSays } from "../src/daemon/chain-command";
+import { BASE_OPTION, FRAME_IN_A_PANE, NO_DAEMON_ROUTE_SAYS, NO_DEFAULT, USAGE, ceilingRefusesSays, noDaemonSays, waitingSays } from "../src/daemon/chain-command";
 import { DIRECT_SAYS } from "../src/daemon/pane-chain";
 import type { DestinationChoice, RouteName } from "../src/shared/protocol";
 import { BROAD_GATE_NAME, MachineTurns } from "../src/daemon/machine-turns";
@@ -718,6 +718,30 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const judged = await on.said<{ says: string }>(["route", on.answer("route.md", "```iadd\nroute: whole\ngrounds: The issue names a change of the protocol.\n```\n")]);
     expect(judged.says).toBe("The orchestrator judged the route: the whole Owl Chain. The chain goes on once the work is built.");
     expect(read(join(on.repo, DIRECTORY, "routing.md"))).toContain("\nread: nothing built\n");
+    expect(await on.said(["owed"])).toMatchObject({ step: "round", round: 1 });
+  });
+
+  it("prints the step `frame` where the routing names a framer and the branch holds no frame and no build, and `framed` once a frame stands, each with its sentence, and hands no stage: no prompt and no rules file is written, the daemon is told that the stage ended, and `round` refuses at either step (scenario 11 of #52)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    const { told, count } = await stagesTold(on);
+    git(on.repo, "reset", "--quiet", "--hard", "HEAD~1");
+    write(on.repo, `${DIRECTORY}/routing.md`, routingText(basename(DIRECTORY), BRANCH, TODAY).replace("| Planning | the session |", "| Planning | framer |"));
+    commitAll(on.repo, "chore: declare the work item's routing");
+    const prompts = (): string[] => (existsSync(on.runDir) ? readdirSync(on.runDir, { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".md")) : []);
+    expect(await on.said(["owed"])).toEqual({ step: "frame", says: FRAME_IN_A_PANE.frame });
+    expect(FRAME_IN_A_PANE.frame).toContain("the daemon's chain frames the work, and a pane hands no framer");
+    const refused = on.answer("round-1.md", "# Review round 1\n");
+    expect(await on.run(["round", refused])).toEqual({ code: 1, out: "", err: "The records owe the frame, which the daemon's chain draws, and `round` records a review round. Ask `owed` for the step.\n" });
+    write(on.repo, `${DIRECTORY}/frame/design.md`, "# Design\n\nFramed 2026-11-29 by framer, before the build.\n");
+    commitAll(on.repo, "chore: record the frame of the work item");
+    expect(await on.said(["owed"])).toEqual({ step: "framed", says: FRAME_IN_A_PANE.framed });
+    expect(await on.run(["round", refused])).toEqual({ code: 1, out: "", err: "The records owe the build of the frame that stands, and `round` records a review round. Ask `owed` for the step.\n" });
+    expect(prompts()).toEqual([]);
+    expect((await count(2)).map(({ is }) => is)).toEqual(["stage-ended", "stage-ended"]);
+    expect(told).toHaveLength(2);
+    // Once the branch holds a build, `owed` hands round 1 as before.
+    write(on.repo, "feature.txt", "A greeting\n");
+    commitAll(on.repo, "feat: greet");
     expect(await on.said(["owed"])).toMatchObject({ step: "round", round: 1 });
   });
 
