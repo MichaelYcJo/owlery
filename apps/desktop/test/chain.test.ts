@@ -1083,9 +1083,9 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     expect(status(a.worktree)).toEqual([]);
   });
 
-  it("stops before a stage where the committed `Models` row does not read, with the row's sentence and no session started, and once the row reads launches the stage on the model it chooses and names that model in the stage's entry of the ledger (scenarios 7 and 4)", async () => {
+  it("stops before a stage where the committed `Models` row does not read, with the row's sentence and no session started, and once the row reads launches the stage on the model it chooses and names that model in the stage's entry of the ledger, as it launches a role session the view starts (scenarios 7 and 4)", async () => {
     const adapter = roles({ proofer: clean }) as FakeAdapter;
-    const { c, runDir, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { c, d, runDir, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
     const routing = routingText(NAME, branchOf(a), TODAY, null, { route: "review", destination: "stop", answered: TODAY });
     write(a.worktree, `${DIRECTORY}/routing.md`, routing.replace("| Branch |", "| Models | round: gpt |\n| Branch |"));
@@ -1095,14 +1095,20 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     const says = "The routing's row `Models` does not read: `round: gpt`. It names each stage as `<stage>: <model>`, joined by `, `, with a stage of round, fix-pass, inspection or judgment and a model of fable, opus, sonnet or haiku.";
     expect(await c.chain(a.id, "stopped")).toEqual({ state: "stopped", says, since: NOW, stages: [] });
     expect(adapter.starts).toEqual([]);
+    // A role session the view starts reads the same row, and is refused with the same sentence.
+    const JUDGE = { role: "orchestrator", stage: "judgment" } as const;
+    await expect(d.startRoleSession(a.id, "Which model?", JUDGE)).rejects.toThrow(says);
+    expect(adapter.starts).toEqual([]);
 
-    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "review", destination: "stop", answered: TODAY }, new Map([["round", "sonnet"]])));
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "review", destination: "stop", answered: TODAY }, new Map([["round", "sonnet"], ["judgment", "haiku"]])));
     commitAll(a.worktree, "chore: choose the model of the rounds");
     expect(await c.startChain(a.id)).toBe("done");
     expect(await c.chain(a.id, "rested")).toEqual({ state: "rested", says: reviewedSays(1), since: NOW, stages: [ended("round", 1, 1)] });
     expect(adapter.starts.map(({ role, model }) => [role, model])).toEqual([[{ role: "proofer", stage: "round" }, "sonnet"]]);
     const entries = readFileSync(join(runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { stage: unknown; model: unknown });
     expect(entries.map(({ stage, model }) => [stage, model])).toEqual([[{ role: "proofer", stage: "round" }, "sonnet"]]);
+    await d.startRoleSession(a.id, "Which model?", JUDGE);
+    expect(await c.until(() => adapter.starts[1]?.model)).toBe("haiku");
   });
 
   it("reads the branch again once the chain rests, and the daemon's close waits for that read, so a case that removes its repository once the close has ended leaves no git at work there", async () => {

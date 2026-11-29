@@ -678,6 +678,8 @@ describe("a work item's choice of models", () => {
     const written = withModels(none, new Map([["inspection", "haiku"], ["round", "sonnet"]]));
     expect(written).toBe(routing([["Models", "round: sonnet, inspection: haiku"]]));
     expect(withModels(written, new Map([["inspection", "fable"]]))).toBe(routing([["Models", "inspection: fable"]]));
+    // A row that stands elsewhere is replaced where it stands, with its cell's own spaces.
+    expect(withModels(routing([["Models", "round: opus"], ["Automation", "yes"]]).replace("| Models | round: opus |", "|Models|  round: opus|"), new Map([["fix-pass", "haiku"]]))).toBe(routing([["Models", "fix-pass: haiku"], ["Automation", "yes"]]).replace("| Models | fix-pass: haiku |", "|Models|  fix-pass: haiku|"));
     expect(withModels(written, new Map())).toBe(none);
     expect(withModels(none, new Map())).toBe(none);
     // A row written twice, which reads as no choice, is written as one before the `Branch` row.
