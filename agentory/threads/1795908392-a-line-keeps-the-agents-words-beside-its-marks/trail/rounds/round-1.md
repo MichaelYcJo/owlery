@@ -32,6 +32,11 @@ docs/design.ko.md, row "작업함의 줄", the same two sentences:
 줄의 글은 다른 부분이 남긴 자리를 차지하되 `--line-says-least`보다 좁아지지 않고, 글이 더 길면 말줄임표로 끝납니다.
 ```
 
+```iadd
+verdict: fixed e4af2a79
+answer: Row 455 of both editions now names the second row's first part "the line's text" and says it is what the agent says or another sentence of the work item in its place, such as the question the work item is parked with, the sentence of a chain that stopped, "Waiting for the machine", a commit's subject or, while a search is typed, the branch; the floor's sentence names the line's text. The paste-ready fix was written in its own words to add "Waiting for the machine", which `apps/desktop/src/renderer/view.ts#machineWaits` gives that place and the inbox shots show. Re-run after the fix: `git grep -n -F "what the agent says" -- docs/design.md` prints `:455`, where the words now name the agent's words as one kind of the line's text, and `:473`, the approval line, which stands as the finding says. `git grep -n -F "에이전트가 한 말" -- docs/design.ko.md` prints `:455` in the same sense, and `:46`, `:48`, `:53`, `:64`, `:74`, `:75`, `:470`, `:473`, `:499` and `:524`, each the said card or the face of the said words, which stand.
+```
+
 ### 2. The row names the decision mark "the count of the decisions" under its own sentence that a count is in `--font-fact`, which is a fixed-width face in Register
 
 ```iadd
@@ -52,6 +57,11 @@ docs/design.ko.md, row "작업함의 줄", after the sentence that ends "포인�
 결정의 수, 작업 트리 준비의 문구, 배지는 `--font-ui`로 `--size-caption` 크기에 쓰고 `--font-fact`로 쓰지 않으므로, 어느 테마에서나 같은 폭을 차지합니다.
 ```
 
+```iadd
+verdict: fixed e4af2a79
+answer: Row 455 of both editions now says, after the pointer's words, that the count of the decisions, the setup's words and the badge are set in the line's own face, `--font-ui`, at `--size-caption`, and not in `--font-fact`, so each takes the same width in every theme. The sentence names the line's own face as the code does: `apps/desktop/src/renderer/index.html:66` sets `--font-ui` on the page, and `.line .decided`, `.line .setup` and `.badge` name no face and inherit it. Re-run after the fix: `git grep -n -F "An age and a count are in" -- docs/design.md` prints `:455`, and `git grep -n -F "지난 시간과 개수는" -- docs/design.ko.md` prints `:455` and `:456`. Each stands: row 455 now names the count of the decisions apart from that sentence, and `:456` is the sidebar's item. `grep -n -- "--font-fact" apps/desktop/src/renderer/themes.css` prints `:24`, `:30`, `:165`, `:284`, `:403`, `:522` and `:641`, unchanged, Register's `--font-mono` at `:284` and `:403` among them, which the row now keeps off these parts. No case pins the sentence: the built-app case runs in Night watch, as `frame/plan.md:14` says, and the frame keeps the review of every theme's shots as the guard.
+```
+
 ### 3. The frame says a merged work item's `decisionMark` gives "" for both words, and the code gives the word not committed there
 
 ```iadd
@@ -68,6 +78,12 @@ frame/design.md:79, its last sentence replaced:
 A merged work item gives no count in either, and only the word not committed where that applies.
 ```
 
+```iadd
+verdict: fixed 94a4c75a
+location: `agentory/threads/1795908392-a-line-keeps-the-agents-words-beside-its-marks/frame/design.md:79`
+answer: The orchestrator's commit `94a4c75a` replaced the bullet's last sentence with "A merged work item gives no count, and still gives "word not committed" where the person's word is owed.", which agrees with `apps/desktop/src/renderer/view.ts:419` and with the bullet at `:80`. Re-run after the fix: `grep -rn -F 'A merged work item gives' agentory/threads/1795908392-a-line-keeps-the-agents-words-beside-its-marks/` prints `frame/design.md:79` with the new sentence, and `trail/rounds/round-1.md:70`, `:73`, `:78` and `:84`, the finding's own text and this answer.
+```
+
 ### 4. The closed row of `gaps.md` says the screenshot run drew "the crowded line", and the shots draw another line
 
 ```iadd
@@ -82,6 +98,11 @@ Why it matters: the row closes the question of the layout in the other themes. I
 gaps.md:10, the second cell replaced:
 
 phase 2's screenshot run of every theme drew a line crowded past the floor, the line of "Retry the failed uploads", whose decision mark is cut after its count, and the crafter read it in each of the six inbox shots (`trail/phases/phase-2.md`). The second row's parts take no face a theme sets, so the frame's crowded line, measured in Night watch by the built-app case, lays out the same in the others. The review reads the shots again.
+```
+
+```iadd
+verdict: fixed e4af2a79
+answer: The second cell of `gaps.md:10` now names the line the shots draw, "Retry the failed uploads", whose decision mark is cut after its first count, says those shots do not draw the crowded line of `frame/design.md` *User scenarios & acceptance*, rests the other themes on the faces at `54a8813a`, each the same in every theme, and cites round 1's read of the shots in place of "The review reads the shots again". The paste-ready fix was written in its own words on two points: "take no face a theme sets" is untrue as written, since each theme block sets `--font-ui` and `--font-mono`, to the same values (`apps/desktop/src/renderer/themes.css:25-26` and the same lines of each block), and "The review reads the shots again" predicts a later act. Re-run after the fix: `grep -rn -F 'crowded line' agentory/threads/1795908392-a-line-keeps-the-agents-words-beside-its-marks/` prints `gaps.md:10`, which now names the frame's scenario as the line the shots do not draw; `frame/design.md:68`, `frame/plan.md:14`, `:22`, `frame/questions.md:14`, `trail/phases/phase-1.md:8` and `:30`, each in the frame's sense, which stand; and the finding's own lines in this record.
 ```
 
 ## Confirmations
