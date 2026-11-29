@@ -26,7 +26,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RECORD_FILE, type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withDecision, withQuestion, withReversal } from "../src/daemon/decision-record";
 import { MARKER } from "../src/daemon/records-place";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
-import { atRestAfterFailure, BuiltApp, buildApp } from "./built-app";
+import { atRestAfterFailure, BuiltApp } from "./built-app";
 import { type Cleanups, commitInspection, heldGit } from "./chain-run";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -86,7 +86,6 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
   }
 
   beforeAll(async () => {
-    buildApp();
     made = temporaryRepository();
     // The login shell names no CLI and a pane it would start ends at once.
     const shell = join(made.base, "shell");

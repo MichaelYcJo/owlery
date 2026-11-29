@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { GROUNDS } from "../src/main/appearance";
 import { REFRESH_SAYS } from "../src/renderer/view";
-import { atRestAfterFailure, BuiltApp, buildApp, formPlanOf } from "./built-app";
+import { atRestAfterFailure, BuiltApp, formPlanOf } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
 import { standInFrom } from "./stand-ins";
@@ -68,7 +68,6 @@ describe("the theme and the appearance in the built app", { timeout: 60_000 }, (
   const system = (appearance: "dark" | "light"): Promise<unknown> => app.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: appearance }] });
 
   beforeAll(async () => {
-    buildApp();
     made = temporaryRepository();
     standIn = join(made.base, "claude-stand-in");
     mkdirSync(standIn);
