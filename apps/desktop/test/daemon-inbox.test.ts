@@ -16,7 +16,7 @@ import { lines, REPLY_ESC, replay, SECOND_PROMPT, sessionLog, TOOL_ESC } from ".
 import { type PaneStage, type ServerMessage, type WorkItem } from "../src/shared/protocol";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { client as chainClient, commitAll, commitInspection, NOW, roundRecord, standing, TODAY, write } from "./chain-run";
-import { routingText } from "../src/daemon/chain";
+import { judgedRoutingText, routingText } from "../src/daemon/chain";
 import { issueRecordText } from "../src/daemon/issue-record";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, daemonWithWorkItem, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, paneWorkWorld, noBranchWorld } from "./daemon-run";
@@ -1378,6 +1378,20 @@ describe("the decisions made without asking", () => {
     expect(d.decided(a.id, DEFAULT)).toMatchObject({ id: 1 });
   });
 
+  it("sends a `route` block of the routing that the reader refuses as unread, with `file` naming `routing.md`, beside the record's refusals", async () => {
+    const { c, workItems } = await withWorkItems(["Routed by hand"], { now: () => 1, commitPollMs: 30 });
+    const a = workItems[0]!;
+    const directory = withDirectory(a);
+    const fence = "```";
+    appendFileSync(join(directory, "routing.md"), `\n${fence}iadd\nroute: left to the orchestrator\njudged: 2026-11-29\n${fence}\n`);
+    writeFileSync(join(directory, RECORD_FILE), `${fence}iadd\n${fence}\n`);
+    const inbox = await c.message("inbox", (m) => (itemOf(m, a.id)?.unread.length ?? 0) > 1);
+    expect(itemOf(inbox, a.id)?.unread).toEqual([
+      { line: 1, why: "an empty `iadd` block: its first line opens with `decision:` or `question:`" },
+      { line: 7, why: "the route block holds `judged:` and not `read:`, `by:` or `grounds:`: a judgment writes the four lines together, and a route not judged yet holds none of them", file: "routing.md" },
+    ]);
+  });
+
   it("reverses a decision at a `reverseDecision`: the block reads `reversed` with the message as typed, the answer comes before the inbox that carries it with a new time, and a second reversal, an id that is a question's, an id the record does not hold, a message of white space, a work item it does not keep and one with no directory are each refused with the file byte for byte as it stood and no inbox after", async () => {
     let clock = 1000;
     const { d, c, url, workItems } = await withWorkItems(["Decided for", "Another", "No directory"], { now: () => clock });
@@ -1939,6 +1953,21 @@ describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
     const moved = commitAll(a.worktree, "fix: change the greeting");
     const owed = await c.until(() => (moved.startsWith(c.workItem(a.id)?.commits?.[0]?.hash ?? "-") ? c.workItem(a.id) : undefined));
     expect(["reviewed" in owed, owed.route]).toEqual([false, { route: "review", destination: "stop" }]);
+  });
+
+  it("sends the route left to the orchestrator with no judgment while the routing's block holds none, and with the judgment once a commit of the judged routing stands at the head", async () => {
+    const { c, workItems } = await standing(cleanups, ["Left work"], { commitPollMs: 50 });
+    const a = workItems[0]!;
+    const routing = `agentory/threads/${NAME}/routing.md`;
+    const left = routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
+    write(a.worktree, routing, left);
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    const waiting = await c.until(() => (c.workItem(a.id)?.route?.left !== undefined ? c.workItem(a.id)?.route : undefined));
+    expect(waiting).toEqual({ route: "whole", destination: "pull-request", left: { judged: null } });
+    write(a.worktree, routing, judgedRoutingText(left, { route: "inspection", grounds: "One heading's words change." }, null, TODAY));
+    commitAll(a.worktree, "chore: record the orchestrator's judgment of the work item's route");
+    const judged = await c.until(() => (c.workItem(a.id)?.route?.left?.judged ? c.workItem(a.id)?.route : undefined));
+    expect(judged).toEqual({ route: "inspection", destination: "pull-request", left: { judged: { day: TODAY, read: null, by: "orchestrator", grounds: "One heading's words change." } } });
   });
 
   it("lapses a cleared work item within the read interval after a commit made with git in its worktree, and no message of a client asks for it", async () => {

@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { TerminalSession } from "./pty";
 import { isKeepAwakeChoice } from "../shared/keep-awake";
-import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorktreeSetup } from "../shared/protocol";
+import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import type { AccountLogins, LoginStatus, RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
@@ -28,6 +28,7 @@ import {
   ORCHESTRATOR,
   PARKED_SAYS,
   READING_SAYS,
+  ROUTE_NOT_OWED_SAYS,
   ROUNDS_CEILING,
   INSPECTOR,
   INSPECTION_RULING_SUBJECT,
@@ -68,6 +69,10 @@ import {
   runningSays,
   clearedSays,
   dayOf,
+  type OrchestratorRoute,
+  routeHistory,
+  routeJudgedSays,
+  routeJudgmentOf,
   reviewedSays,
   type RouteAnswer,
   standingOf,
@@ -79,7 +84,7 @@ import {
   whyNoBase,
   withheldSays,
 } from "./chain";
-import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, withAnswer, withBranch, withDecision, withQuestion, withReversal, workItemDirectories, workItemDirectory, writeRecord } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, routeUnread, withAnswer, withBranch, withDecision, withQuestion, withReversal, workItemDirectories, workItemDirectory, writeRecord } from "./decision-record";
 import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, gateEnvironment, loginPath, outputCut, startGate } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
 import { setupPaneCommand, shellQuote, withoutPaneVariables } from "./hooks";
@@ -101,7 +106,7 @@ import { earlierRecordsSays, earlierRootOf, migrateRecords, planMigration } from
 import { type Held, RepositoryStore, setAsideNotice, type StoredRepository, type StoredWorkItem } from "./repositories";
 import { writeRecordFile } from "./record-writer";
 import { SessionLogWatch } from "./session-log";
-import { type InTurn, type Place, commitRecords, declaredDirectory, fixPassStage, gateOwed, recordFixPass, recordGate, recordIssue, recordRound, recordVerdict, roundStage, inspectionStage } from "./stage-records";
+import { type InTurn, type Place, commitRecords, declaredDirectory, fixPassStage, gateOwed, recordFixPass, recordGate, recordIssue, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
 import { repositoryFileText } from "./repository-file";
 import { grantOf, verdictOn } from "./role-grants";
 import type { Verdict } from "./inspection-records";
@@ -629,7 +634,7 @@ export class Daemon {
   // The pass over the owed words, which runs while a work item that is not archived owes one.
   private wordTimer: NodeJS.Timeout | undefined;
   // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection and the route read there (`inspection-state.ts#routeAt`).
-  private readonly branches = new Map<number, { head: string; commits: CommitInfo[] | null; changes: Changes | null; inspection: Inspection | null; route: RouteChoice | null; reviewed: string | null }>();
+  private readonly branches = new Map<number, { head: string; commits: CommitInfo[] | null; changes: Changes | null; inspection: Inspection | null; route: WorkItemRoute | null; reviewed: string | null }>();
   /** What each repository's main checkout held of the records place when it was last read, by the repository's id. */
   private readonly records = new Map<number, RecordsPlace>();
   /** Which chain each repository's Claude Code panes would run, as `readRecords` last read it, by the repository's id. */
@@ -880,6 +885,18 @@ export class Daemon {
     return written;
   }
 
+  /** What the reader does not read of the `route` blocks of the routing in the work item's directory, each with `file` naming `routing.md` (`decision-record.ts#routeUnread`), and nothing where no directory or no routing stands or the routing cannot be read. */
+  private routeUnreadOf(directory: string | null): { line: number; why: string }[] {
+    if (directory === null) return [];
+    let text: string | null = null;
+    try {
+      text = repositoryFileText(join(directory, ROUTING_FILE));
+    } catch {
+      text = null;
+    }
+    return text === null ? [] : routeUnread(text).map(({ line, why }) => ({ line, why, file: ROUTING_FILE }));
+  }
+
   /**
    * Reads a work item's record of decisions and questions from its worktree,
    * committed or not, and answers whether it reads otherwise than at the last
@@ -898,7 +915,9 @@ export class Daemon {
    * nothing of it. Beside them it reads the issue the work item was picked
    * from, from `issue.md` of the directory (`issue-record.ts#readIssueRecord`):
    * a record the reader refuses, or that cannot be read, is no issue, and the
-   * log says why where the read changed.
+   * log says why where the read changed. After the record's unread lines it
+   * names each `route` block of the work item's routing that the reader does
+   * not read, as the worktree holds the routing (`routeUnreadOf`).
    */
   private readRecord({ item }: Held): boolean {
     const directory = workItemDirectory(item.worktree, item.branch);
@@ -936,7 +955,7 @@ export class Daemon {
         since: since.get(id) ?? null,
       })),
       questions: record.questions.map(({ id, asks, grounds, by, options, default: taken, state }) => ({ id, asks, grounds, by, options: options.map(({ label, implies }) => ({ label, implies })), default: taken, answer: state.is === "answered" ? state.answer : null, since: since.get(id) ?? null })),
-      unread: [...record.refusals, ...record.notices].map(({ line, why }) => ({ line, why })).sort((a, b) => a.line - b.line),
+      unread: [...[...record.refusals, ...record.notices].map(({ line, why }) => ({ line, why })).sort((a, b) => a.line - b.line), ...this.routeUnreadOf(directory)],
       issue,
       recorded: recordedOf(readChainRecords(directory)),
     };
@@ -1204,6 +1223,8 @@ export class Daemon {
             const session = this.startSession(socket, message, workItem.worktree, workItem.id);
             this.send(socket, { type: "workItemCreated", requestId: message.requestId, workItem, session });
             this.broadcastInbox();
+            // The route the person left to the orchestrator is judged from the issue once its records stand (`judgeRoute`).
+            if (picked !== null && route?.route === "left") this.judgeRoute(stored.item.id);
           } catch (error) {
             this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
           }
@@ -3850,7 +3871,7 @@ export class Daemon {
    * made the start, which a chain stopped by the orchestrator's judgment or
    * at the ceiling of its rounds takes as the answer (`chain.ts#gateBefore`).
    */
-  private async beginChain(workItemId: number, worktree: string, byPerson: boolean): Promise<void> {
+  private async beginChain(workItemId: number, worktree: string, byPerson: boolean, routeOnly = false): Promise<void> {
     await this.words.get(worktree);
     await this.wordCommits.get(worktree);
     const why = await this.whyNoChain(workItemId);
@@ -3858,7 +3879,39 @@ export class Daemon {
     const held = this.store.workItem(workItemId);
     if (!held) throw new Error(`no work item ${String(workItemId)}`);
     this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: held.item.chain?.stages ?? [], since: (this.options.now ?? Date.now)() } });
-    this.chains.set(workItemId, Promise.resolve().then(() => this.runChain(workItemId, byPerson)));
+    this.chains.set(workItemId, Promise.resolve().then(() => this.runChain(workItemId, byPerson, routeOnly)));
+  }
+
+  /**
+   * Runs the orchestrator's judgment of the route alone, right after a
+   * creation from an issue whose route the person left to the orchestrator
+   * committed its records: the chain's one stage of the kind `route`
+   * (`runChain` with `routeOnly`), which rests with
+   * `chain.ts#routeJudgedSays` and runs no other stage, whether or not the
+   * branch holds a build: a branch the person picked can hold one. Where the
+   * records owe another step, as a picked branch's own routing can, it rests
+   * with `chain.ts#ROUTE_NOT_OWED_SAYS`. It waits behind the creations, as a
+   * start does. Where the start
+   * is refused (`whyNoChain`) or the stage fails, the routing keeps the
+   * whole Owl Chain's rows and the block with no judgment, the step stays
+   * owed at the chain's next start, and the chain is `stopped` with a
+   * sentence that says why. Nothing else of the work item is stopped.
+   */
+  private judgeRoute(workItemId: number): void {
+    const judging = this.changing.then(async () => {
+      try {
+        const gone = this.whyNoRun(workItemId);
+        if (gone !== null) throw new Error(gone);
+        const held = this.store.workItem(workItemId);
+        if (!held) return;
+        await this.beginChain(workItemId, held.item.worktree, false, true);
+      } catch (error) {
+        const chain = this.store.workItem(workItemId)?.item.chain;
+        this.chainSet(workItemId, { state: "stopped", says: chainStoppedSays(error instanceof Error ? error.message : String(error)), stages: chain?.stages ?? [], since: (this.options.now ?? Date.now)() });
+      }
+      this.broadcastInbox();
+    });
+    this.changing = judging.catch(() => undefined);
   }
 
   /**
@@ -3969,7 +4022,13 @@ export class Daemon {
    * inspection (`chain.ts#reviewedSays`). Before it rests `rested` at
    * `cleared` it runs the pull request stage where that is owed
    * (`runPullRequest`), and rests with that stage's sentence once it ended
-   * well. No state of the chain says whether an inspection holds: `WorkItem.inspection`
+   * well. Where the records owe the step `route`, it runs the orchestrator's
+   * judgment of the route (`runRoute`) and goes on with the step the judged
+   * rows owe, and it rests `rested` with `chain.ts#routeJudgedSays` where the
+   * judgment was made with nothing built. A run for the judgment alone
+   * (`judgeRoute`, `routeOnly`) runs that stage and rests after it, and
+   * rests with `chain.ts#ROUTE_NOT_OWED_SAYS` where the records owe another
+   * step. No state of the chain says whether an inspection holds: `WorkItem.inspection`
    * does, read from the branch's head. An inspector's `withheld` verdict stops
    * the chain with its reason.
    * Before a fix pass it reads what the chain owes first
@@ -3987,7 +4046,7 @@ export class Daemon {
    * without a wait of one interval.
    * `byPerson` says that a person's word started the run.
    */
-  private async runChain(workItemId: number, byPerson: boolean): Promise<void> {
+  private async runChain(workItemId: number, byPerson: boolean, routeOnly = false): Promise<void> {
     const rest = (state: Chain["state"], says: string): void => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       // The chain rests in a state it was not in while it ran, from now on.
@@ -4020,6 +4079,15 @@ export class Daemon {
         if (this.closed) return;
         const step = stepOwed(standing);
         if (step.is === "parked") return rest("parked", PARKED_SAYS);
+        // A run for the judgment of the route alone runs no other stage: a picked branch's own routing, or an edit of it, can leave the records owing another step.
+        if (routeOnly && step.is !== "route") return rest("rested", ROUTE_NOT_OWED_SAYS);
+        if (step.is === "route") {
+          const judged = await this.runRoute(held, directory, standing, base);
+          // With nothing built, a round or a gate would read records alone, so the chain waits for the build.
+          if (!step.built || routeOnly) return rest("rested", routeJudgedSays(judged, step.built));
+          first = false;
+          continue;
+        }
         // The step `cleared` owes the pull request stage where the routing sends the work to one and the stored pull request does not carry the head.
         if (step.is === "cleared") return rest("rested", (await this.runPullRequest(held, directory, standing, step, base)) ?? clearedSays(step.round, step.at));
         if (step.is === "reviewed") return rest("rested", reviewedSays(step.round));
@@ -4207,6 +4275,28 @@ export class Daemon {
       if (open.length > 0 && second) throw new ChainStop(leftOpenAgain(open));
       if (open.length > 0 && asks.length === 0) throw new ChainStop(leftOpen(open));
       return asks;
+    });
+  }
+
+  /**
+   * Asks the orchestrator to judge a route the person left to it
+   * (`stage-records.ts#routeStage`), as a stage of the kind `route` after
+   * round 0, with the costs of the repository's earlier work items from the
+   * ledger (`chain.ts#routeHistory`). Its answer's one `route:` block is the
+   * judgment (`chain.ts#routeJudgmentOf`), which the daemon writes into the
+   * routing and commits in the worktree's turn
+   * (`stage-records.ts#recordRouteJudgment`), and it gives the route chosen.
+   * An answer that names another route, or holds no such block or more than
+   * one, fails the stage, and the routing stays as it was.
+   */
+  private async runRoute(held: Held, directory: string, standing: Standing, base: ChainBase): Promise<OrchestratorRoute["route"]> {
+    const { item, repository } = held;
+    const history = routeHistory(this.ledger.ofRepository(repository.folder), repository.folder, item.id);
+    const prompt = await routeStage(this.placeOf(item, directory), standing, base, history);
+    return this.runStage(item.id, "route", 0, ORCHESTRATOR, item.worktree, prompt, async (answer, refused) => {
+      const judged = routeJudgmentOf(answer);
+      await recordRouteJudgment(this.placeOf(item, directory), standing, judged, (this.options.now ?? Date.now)(), refused, this.turnOf(item));
+      return judged.route;
     });
   }
 
@@ -5325,7 +5415,7 @@ export class Daemon {
   }
 
   /** What the routing a head of the work item's branch holds says of its route (`inspection-state.ts#routeAt`), and none where git could not say, which the log then says. */
-  private async routeOf(item: Held["item"], head: string): Promise<{ route: RouteChoice | null; reviewed: string | null }> {
+  private async routeOf(item: Held["item"], head: string): Promise<{ route: WorkItemRoute | null; reviewed: string | null }> {
     try {
       return await routeAt(item, head);
     } catch (error) {
