@@ -20,6 +20,7 @@
 - `chain.ts#routingText`'s comment said "the bundle holds no framer and no crafter stage". It now says that a first start and a creation make the directory of a branch the person's own session frames and builds.
 - `workflow.test.ts`'s case for a missing stage dropped every stage but two. It now drops `frame` alone and `judgment` alone, so each refusal names its own key.
 - The four cases of `daemon.test.ts` that start a session of every pair now take a work item that holds its directory (`withFramedWorkItem`). They pin the framer's scratch folder, its refused places and its prompt's paragraph (`0ce94fe2`).
+- The read of the range found two comments that HEAD contradicts, and `55d2406d` corrects both, with no change of code. `Daemon#runStage`'s comment did not say that a framer with no directory starts no stage. `view.ts#STAGES`'s comment said "the orchestrator's two kinds", where #51 gave it a third, `route`.
 
 **Q2 is measured: Claude Code 2.1.332 asked the daemon before each `Write`, the one inside the session's folder among them.** `pnpm run role:refusal:framer` printed seven `can_use_tool` requests: the command, the two `Write`s and the four reads (executed, at `5e5a6e46` and again at `0ce94fe2`). The daemon allowed the design in `frame/` and refused `source.ts` at the top of the worktree under `outside-frame`. So *Scope* item 2 holds as written. `frame/questions.md`'s row is the orchestrator's to close.
 
