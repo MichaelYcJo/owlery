@@ -2406,12 +2406,13 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(record).toContain("\ndefault: `Whole Owl Chain`\nstate: open\n");
     });
 
-    it("gives a work item whose chain stops before its batch a request of its own, so once it starts again its judgment and its open route question hold no work item of the request it left, and its batch is ready in its own request (scenario 14)", async () => {
+    it("gives a work item whose chain stops before its batch a request of its own, so once it starts again its judgment and its open route question hold no work item of the request it left, and its batch is ready in its own request; a work item whose chain stops after its batch keeps its request (scenario 14)", async () => {
       // The orchestrator first names a route outside IADD, which stops the judgment, and then the whole Owl Chain.
       let named = "review";
       const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `\`\`\`iadd\nroute: ${named}\ngrounds: The issue names a change of the protocol.\n\`\`\`\n` : judges(prompt));
       const left = (name: string, branch: string): string => routingText(name, branch, TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }, 7);
-      const stood = await handedOver(roles({ orchestrator }), [
+      // The proofer leaves no round record, so the first's round fails and its chain stops after its batch.
+      const stood = await handedOver(roles({ orchestrator, proofer: () => "The round is read." }), [
         { routing: plain, issue: true, record: NONE },
         { routing: left, issue: true, record: null },
       ]);
@@ -2428,9 +2429,11 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(await stood.c.startChain(b.id)).toBe("done");
       await stood.c.chain(b.id, "parked");
       expect(stood.c.workItem(b.id)?.request).toBe(own);
-      // The first is held by nothing of the second, and runs its round.
+      // The first is held by nothing of the second, and runs its round. Its chain stops there, after its batch, which is part of its request's answers, so it keeps its request.
       expect(await stood.c.startChain(a.id)).toBe("done");
-      expect((await endedOf(stood.c, a.id)).stages.map(({ kind, round }) => [kind, round])).toContainEqual(["round", 1]);
+      const ended = await endedOf(stood.c, a.id);
+      expect([ended.state, ended.stages.map(({ kind, round, state }) => [kind, round, state])]).toEqual(["stopped", [["round", 1, "failed"]]]);
+      expect(stood.c.workItem(a.id)?.request).toBe(1);
       // The lists carry the second's question once the daemon has read its record again.
       const listed = (): NonNullable<ReturnType<typeof stood.c.workItem>>[] => [a, b].flatMap(({ id }) => stood.c.workItem(id) ?? []);
       await stood.c.until(() => (requestBatch(listed(), own ?? 0).ready ? true : undefined));
