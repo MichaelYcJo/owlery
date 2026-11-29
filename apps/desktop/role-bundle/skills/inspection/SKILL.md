@@ -33,7 +33,7 @@ work around it.
 
 1. Commit what you built. The chain reads a committed tree.
 2. Run `owed`, and do what the table below says for the `step` it prints.
-3. Run `owed` again after each step, until it prints `cleared`.
+3. Run `owed` again after each step, until it prints `cleared` or `reviewed`.
 
 | `step` | What you do |
 |---|---|
@@ -44,6 +44,7 @@ work around it.
 | `gate` | Run `gate`. The command runs the repository's broad gate itself and reads its exit code, so a run of yours is no gate. Where the gate fails, the command prints what the gate printed: fix that, commit, and run `owed`. |
 | `inspection` | Start the role. Write its answer, unchanged, to a file outside the worktree, and run `inspect`, as `inspect <file> --inspected-by <id> --model <name>`: the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`. A session that built the work judges none of it, so the command refuses `the session` and the id of a fix pass's subagent. |
 | `cleared` | The branch is cleared at the commit `commit` names. Where the work goes to a pull request, run `body` and hand the file its `body` names to `gh pr create --body-file`. |
+| `reviewed` | Round `round` left nothing open, and the work item's route takes no inspection, so the chain ends here. Open no pull request unless the person asks for one in this run. Such a pull request fails the check `inspection`, titled `Not cleared: the work item's route takes no inspection`. |
 | `parked` | The work item's `decisions.md` holds a question that waits for the person. Tell the person, and run nothing more until it is answered. |
 
 **Records in the earlier form are moved with `migrate`.** Where the

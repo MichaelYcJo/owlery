@@ -19,7 +19,7 @@
 // decides is a function of ./view.
 import type { DaemonEnd, OwleryApi } from "../shared/ipc";
 import { generateName } from "../shared/names";
-import type { AgentState, ClientMessage, HeadlessInfo, Repository, ServerMessage, SessionInfo, WorkItem, WorkItemLoss } from "../shared/protocol";
+import { type AgentState, type ClientMessage, type DestinationChoice, type HeadlessInfo, PERSON_MERGES_DEFAULT, type Repository, type RouteName, type ServerMessage, type SessionInfo, type WorkItem, type WorkItemLoss } from "../shared/protocol";
 import { listScreen, type ListScreen } from "./list";
 import { initSettings, readEditorState } from "./app-settings";
 import { initKeepAwake, showKeepAwake } from "./keep-awake";
@@ -37,6 +37,11 @@ import {
   agentKind,
   archivalOf,
   asksFetch,
+  mergesHint,
+  mergesText,
+  ROUTE_OPTIONS,
+  routeFields,
+  routeOf,
   BASE_ANSWER_MS,
   baseKey,
   baseMenu,
@@ -202,6 +207,12 @@ const baseStatePlace = byId("work-item-base-state");
 const branchFieldPlace = byId("work-item-branch-field");
 const branchField = byId<HTMLSelectElement>("work-item-branch-menu");
 const kindField = byId<HTMLSelectElement>("work-item-kind");
+const routeFieldsPlace = byId("work-item-route-fields");
+const routeField = byId<HTMLSelectElement>("work-item-route");
+const routeHint = byId("work-item-route-hint");
+const destinationFieldPlace = byId("work-item-destination-field");
+const destinationField = byId<HTMLSelectElement>("work-item-destination");
+const destinationHint = byId("work-item-destination-hint");
 const formError = byId("work-item-error");
 const createButton = byId<HTMLButtonElement>("work-item-create");
 const renameDialog = byId<HTMLDialogElement>("rename-dialog");
@@ -214,6 +225,8 @@ const registerOnly = byId<HTMLInputElement>("work-item-register-only");
 const settingsDialog = byId<HTMLDialogElement>("settings-dialog");
 const settingsName = byId<HTMLInputElement>("settings-name");
 const settingsBase = byId<HTMLSelectElement>("settings-base");
+const settingsMerges = byId<HTMLInputElement>("settings-merges");
+const settingsMergesHint = byId("settings-merges-hint");
 const settingsAccountField = byId("settings-account-field");
 const settingsAccountMenu = byId<HTMLSelectElement>("settings-account");
 const accountDialog = byId<HTMLDialogElement>("account-dialog");
@@ -303,6 +316,9 @@ const REGISTERED_WAIT_MS = 1000;
 let ending: DaemonEnd | undefined;
 // The plan the settings dialog asked for, to list the repository's bases: its request, and what the daemon answered.
 let settingsPlanRequest: number | undefined;
+/** The route and the destination the person chose in this opening of the "New work item" form. */
+let routeChoice: RouteName = "whole";
+let destinationChoice: DestinationChoice | null = "pull-request";
 let settingsPlan: PlanAnswered | null = null;
 
 const lists: Record<"inbox" | "history" | "archived", ListScreen> = {
@@ -787,7 +803,7 @@ function showSettingsBases(value: string): void {
   settingsBase.value = ["", ...menu.local, ...menu.remote].includes(value) ? value : menu.value;
 }
 
-/** Opens a repository's settings: the name a person gave it, and the base of its new work items, in a menu of the bases the daemon is asked for. */
+/** Opens a repository's settings: the name a person gave it, the base of its new work items, in a menu of the bases the daemon is asked for, and the patterns of the branches the person merges, with the default branch the same plan names in the hint under them. */
 function openSettings(repositoryId: number): void {
   const repository = repositoryOf(repositoryId);
   if (!repository || !opened(SETTINGS)) return;
@@ -801,6 +817,8 @@ function openSettings(repositoryId: number): void {
   settingsAccountField.hidden = !offersAccounts(held.accounts);
   settingsAccountMenu.replaceChildren(...(held.accounts ? accountChoices(held.accounts, "The default", held.accounts.defaultId) : []).map(({ value, label }) => new Option(label, value)));
   settingsAccountMenu.value = String(repository.accountId ?? "");
+  settingsMerges.value = mergesText(repository);
+  settingsMergesHint.textContent = mergesHint(null);
   settingsName.select();
   // A plan lists the repository's bases as the form's menu lists them, and creates nothing.
   settingsPlanRequest = request();
@@ -815,6 +833,7 @@ function takeSettingsPlan(requestId: number, plan: PlanAnswered): boolean {
   settingsPlan = plan;
   // The base a person chose while the daemon was asked stays chosen.
   showSettingsBases(settingsBase.value);
+  settingsMergesHint.textContent = mergesHint("error" in plan ? null : plan.defaultBranch);
   if ("error" in plan) SETTINGS.error.textContent = plan.error;
   return true;
 }
@@ -824,7 +843,7 @@ function saveSettings(): void {
   const repository = repositoryOf(settingsOf);
   if (!repository) return;
   // A hidden menu of accounts changes no account.
-  const fields = settingsFields(repository, settingsName.value, settingsBase.value, ...(settingsAccountField.hidden ? [] : [settingsAccountMenu.value]));
+  const fields = settingsFields(repository, settingsName.value, settingsBase.value, settingsAccountField.hidden ? String(repository.accountId ?? "") : settingsAccountMenu.value, settingsMerges.value);
   if (Object.keys(fields).length === 0) settingsDialog.close();
   else ask(SETTINGS, (requestId) => ({ type: "setRepository", requestId, id: repository.id, ...fields }));
 }
@@ -1676,6 +1695,9 @@ function openWorkItemForm(folder?: string): void {
   createButton.disabled = false;
   forget(workItemDialog);
   registerOnly.checked = false;
+  // Each opening starts from the whole Owl Chain and the pull request.
+  routeChoice = "whole";
+  destinationChoice = "pull-request";
   showFormMode();
   workItemDialog.showModal();
   (repoField.value ? titleField : repoField).focus();
@@ -1702,6 +1724,7 @@ function showPlan(): void {
     baseField.disabled = true;
     branchField.disabled = true;
     baseStatePlace.textContent = "";
+    showRoute();
     return;
   }
   const branches = branchMenu(formPlan, branchChoice, repoField.value);
@@ -1736,6 +1759,25 @@ function showPlan(): void {
   branchField.disabled = branches.local.length === 0 && branches.remote.length === 0;
   branchField.value = branches.value;
   showBase();
+  showRoute();
+}
+
+/** The form's "Route" and "When it is done" as they stand now (./view, `routeFields`): from the person's choices, the plan of the repository field's text and the base the menu holds. */
+function formRoute(): ReturnType<typeof routeFields> {
+  return routeFields(formPlan, repoField.value, registerOnly.checked, routeChoice, destinationChoice, baseMenu(formPlan, baseChoice, repoField.value).value);
+}
+
+/** Draws the form's "Route" and "When it is done", with the hint under each for the option it holds. */
+function showRoute(): void {
+  const fields = formRoute();
+  routeFieldsPlace.hidden = !fields.shown;
+  if (routeField.options.length === 0) routeField.replaceChildren(...ROUTE_OPTIONS.map(({ value, label }) => new Option(label, value)));
+  routeField.value = fields.route;
+  routeHint.textContent = fields.routeHint;
+  destinationFieldPlace.hidden = !fields.destinationShown;
+  destinationField.replaceChildren(...fields.destinations.map(({ value, label }) => new Option(label, value)));
+  if (fields.destination !== null) destinationField.value = fields.destination;
+  destinationHint.textContent = fields.destinationShown ? fields.destinationHint : "";
 }
 
 /** Forgets the fetches the form asked for, so the next opening asks again. An answer that arrives for one of them is shown nowhere. */
@@ -1834,7 +1876,8 @@ function createWorkItem(): void {
   createdSays = "";
   // One creation per answer: the button stays off until the daemon answers.
   createButton.disabled = true;
-  send({ type: "createWorkItem", requestId, ...fields, kind: kind.kind, ...startSize(), setupCommand: shown.setupCommand });
+  const route = routeOf(formRoute());
+  send({ type: "createWorkItem", requestId, ...fields, kind: kind.kind, ...startSize(), setupCommand: shown.setupCommand, ...(route === undefined ? {} : { route }) });
 }
 
 /** Registers the repository of the form's folder, with no work item: the daemon's answer closes the form, and its refusal is shown in it, as a creation's is. */
@@ -1967,7 +2010,7 @@ function onMessage(message: ServerMessage): void {
     }
     case "workItemPlan": {
       // A daemon of an earlier build names no setup, no disk and no held branches.
-      const plan = { branch: message.branch, worktree: message.worktree, localBases: message.localBases, remoteBases: message.remoteBases, held: message.held ?? null, defaultBase: message.defaultBase, setupCommand: message.setupCommand ?? null, includes: message.includes ?? false, disk: message.disk ?? null };
+      const plan = { branch: message.branch, worktree: message.worktree, localBases: message.localBases, remoteBases: message.remoteBases, held: message.held ?? null, defaultBase: message.defaultBase, setupCommand: message.setupCommand ?? null, includes: message.includes ?? false, disk: message.disk ?? null, owl: message.owl ?? false, defaultBranch: message.defaultBranch ?? null, personMerges: message.personMerges ?? [...PERSON_MERGES_DEFAULT] };
       if (!takeSettingsPlan(message.requestId, plan)) takePlan(message.requestId, plan);
       return;
     }
@@ -2194,6 +2237,16 @@ titleField.addEventListener("input", askPlanSoon);
 baseField.addEventListener("change", () => {
   baseChoice = { repo: repoField.value.trim(), base: baseField.value };
   showBase();
+  // A merge is offered by the base, so the destination's options follow it.
+  showRoute();
+});
+routeField.addEventListener("change", () => {
+  routeChoice = routeField.value as RouteName;
+  showRoute();
+});
+destinationField.addEventListener("change", () => {
+  destinationChoice = destinationField.value as DestinationChoice;
+  showRoute();
 });
 // The place under the name says what the creation does of the branch picked.
 branchField.addEventListener("change", () => {

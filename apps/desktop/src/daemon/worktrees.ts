@@ -91,6 +91,8 @@ export interface WorktreePlan {
   remoteBases: string[];
   /** The base a creation without one starts from, a name of one of the two lists, or null where the repository has none. */
   defaultBase: string | null;
+  /** The branch a remote's `HEAD` names, the remote `origin` first and the others in the order of their names, without the remote's name, such as `main`; null where the clone holds no remote's `HEAD`. */
+  defaultBranch: string | null;
 }
 
 /** What names a work item: its title, the name its client made for it, and the source of randomness a name is drawn from where neither leaves a slug. */
@@ -549,8 +551,8 @@ function firstIn(names: string[], held: Set<string>): string | undefined {
 }
 
 /**
- * The repository's bases, as `WorktreePlan` orders them, and its default
- * base. All of it is read from the refs and the configuration of the person's
+ * The repository's bases, as `WorktreePlan` orders them, its default
+ * base and its default branch. All of it is read from the refs and the configuration of the person's
  * clone: nothing is fetched and no remote is asked.
  *
  * With the candidate names `init.defaultBranch`'s value, `main` and `master`,
@@ -562,7 +564,7 @@ function firstIn(names: string[], held: Set<string>): string | undefined {
  * the local branch of a candidate name; the local branch the checkout stands
  * on.
  */
-async function basesOf(repo: string, chosenBase?: ChosenBase): Promise<Pick<WorktreePlan, "localBases" | "remoteBases" | "defaultBase">> {
+async function basesOf(repo: string, chosenBase?: ChosenBase): Promise<Pick<WorktreePlan, "localBases" | "remoteBases" | "defaultBase" | "defaultBranch">> {
   const [refs, configured, remoteNames] = await Promise.all([
     // `%(HEAD)` is `*` on the line of the branch the checkout's `HEAD` names and a space on every other line, so this list also says which branch the checkout stands on.
     git(repo, ["for-each-ref", "--sort=-committerdate", "--format=%(HEAD) %(refname) %(symref)", "refs/heads", "refs/remotes"], BRANCH_OUTPUT_BYTES),
@@ -602,7 +604,9 @@ async function basesOf(repo: string, chosenBase?: ChosenBase): Promise<Pick<Work
     firstIn(candidates, locals) ??
     standsOn[0] ??
     null;
-  return { localBases, remoteBases, defaultBase };
+  const named = ordered.find((name) => heads.has(`${name}/HEAD`));
+  const defaultBranch = named === undefined ? null : (heads.get(`${named}/HEAD`) ?? "").slice(named.length + 1) || null;
+  return { localBases, remoteBases, defaultBase, defaultBranch };
 }
 
 /**

@@ -4,7 +4,7 @@
 import { KEEP_AWAKE_CHOICES } from "../shared/keep-awake";
 import type { DaemonEnd, InstalledApp } from "../shared/ipc";
 import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, PANES_WITHOUT_CAP, panesSays, planWarning, readingSays, SCROLLBACK_WITHOUT_DAEMON, scrollbackSays, worktreesSays } from "../shared/machine";
-import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, type KeepAwake, type KeepAwakeChoice, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type Running, type Inspection, type BackRecords, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type Unread, type WorkItem, type WorkItemLoss } from "../shared/protocol";
+import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, type KeepAwake, type KeepAwakeChoice, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type Unread, type WorkItem, type WorkItemLoss } from "../shared/protocol";
 import { type Back, composeBack, costWords } from "../shared/inspection-sheet";
 
 /**
@@ -216,13 +216,17 @@ function pullRequestLine(workItem: WorkItem, pane: AgentState | null): { state: 
  * What the inspection the branch's head holds gives a work item's line where
  * nothing says more (`saysMoreThanTheBranch`): a lapsed inspection waits, "Inspection
  * lapsed", since the work item needs a new inspection, and an inspection that holds
- * finishes, "Cleared". Null for no inspection, an inspection the daemon has not read, and
+ * finishes, "Cleared". A head whose route takes no inspection and whose rounds
+ * hold (`WorkItem.reviewed`) says `REVIEWED_LINE`, and gives the line no state
+ * of its own: it keeps the one the line takes with no inspection, until the
+ * inbox's states say more (#56). Null for no inspection, an inspection the daemon has not read, and
  * a daemon of an earlier build, which sends none. It is read after the
  * pull request (`branchLine`).
  */
-function inspectionLine(workItem: WorkItem, pane: AgentState | null): { state: AgentState; text: string } | null {
+function inspectionLine(workItem: WorkItem, pane: AgentState | null): { state: AgentState | null; text: string } | null {
   const inspection = workItem.inspection;
-  if (!inspection || saysMoreThanTheBranch(workItem, pane)) return null;
+  if (saysMoreThanTheBranch(workItem, pane)) return null;
+  if (!inspection) return workItem.reviewed ? { state: null, text: REVIEWED_LINE } : null;
   return inspection.state === "lapsed" ? { state: "waiting", text: INSPECTION_LAPSED } : { state: "finished", text: CLEARED_LINE };
 }
 
@@ -234,7 +238,7 @@ function inspectionLine(workItem: WorkItem, pane: AgentState | null): { state: A
  * open or closed pull request, and any pull request more than an inspection that
  * holds.
  */
-function branchLine(workItem: WorkItem, pane: AgentState | null): { says: "pull-request" | "inspection"; state: AgentState; text: string } | null {
+function branchLine(workItem: WorkItem, pane: AgentState | null): { says: "pull-request" | "inspection"; state: AgentState | null; text: string } | null {
   const pulled = pullRequestLine(workItem, pane);
   if (pulled) return { says: "pull-request", ...pulled };
   const cleared = inspectionLine(workItem, pane);
@@ -298,7 +302,7 @@ export function lineSince(workItem: WorkItem, session: SessionInfo | undefined):
   const parked = parkedWith(workItem) ?? [];
   const chain = chainOf(workItem);
   if (parked.length === 0 && chain?.state !== "stopped") {
-    if (branchLine(workItem, session?.state ?? null)) return null;
+    if (branchLine(workItem, session?.state ?? null)?.state) return null;
     if (chain?.state === "running" && session?.state !== "waiting") {
       const stage = runningStage(workItem);
       if (stage) return stage.startedAt;
@@ -562,6 +566,14 @@ const INSPECTION_LAPSED = "Inspection lapsed";
 
 /** What an inspection that holds says in the second row of a line that holds no pull request. */
 const CLEARED_LINE = "Cleared";
+
+/** What a line's second row and a view's foot say of a head whose route takes no inspection and whose rounds hold (`WorkItem.reviewed`). */
+export const REVIEWED_LINE = "Reviewed: the route takes no inspection";
+
+/** What a view's foot says under the inspection's place, which stays blank, for a work item whose route took no inspection at its head (`WorkItem.reviewed`), and nothing otherwise. */
+export function reviewedSays(workItem: WorkItem): string {
+  return !workItem.inspection && workItem.reviewed ? REVIEWED_LINE : "";
+}
 
 /**
  * The inspection's place for a work item's inspection, which the daemon read from the
@@ -2143,6 +2155,8 @@ export interface PullRequestFacts {
   rows: { name: string; mark: HeadlessMark; words: string; link: string | null }[];
   /** How many more checks GitHub listed than the daemon kept, or nothing. */
   foot: string;
+  /** Why Owlery did not merge a pull request whose work item delegated the merge to it, or why its merge did not go through, as the daemon said it (`PullRequest.held`), or nothing. */
+  held: string;
   /** Why the last read failed, where it did, or nothing. */
   failure: string;
 }
@@ -2153,9 +2167,10 @@ const CHECK_SAYS: Record<PullRequestCheck["state"], { mark: HeadlessMark; words:
 /**
  * The facts of a work item's pull request as its view lists them, as GitHub
  * last answered the daemon: the number with its address, the state, the
- * result of the checks and each check's row. A read that failed keeps the
- * facts of the read before it, and its sentence stands under the rows. Null
- * for a work item without a pull request.
+ * result of the checks and each check's row. Why Owlery held a merge it was
+ * delegated stands under the rows. A read that failed keeps the facts of the
+ * read before it, and its sentence stands under them. Null for a work item
+ * without a pull request.
  */
 export function pullRequestFacts(workItem: WorkItem): PullRequestFacts | null {
   const pullRequest = pullRequestOf(workItem);
@@ -2170,6 +2185,7 @@ export function pullRequestFacts(workItem: WorkItem): PullRequestFacts | null {
     checks,
     rows: pullRequest.list.map((check) => ({ name: check.name, ...CHECK_SAYS[check.state], link: check.link })),
     foot: listFoot(pullRequest.list.length, pullRequest.listCount, "check", "checks", ""),
+    held: pullRequest.held ?? "",
     failure: failure === "" || /[.?!]$/u.test(failure) ? failure : `${failure}.`,
   };
 }
@@ -3332,8 +3348,8 @@ export interface HeldBranch {
   folder: string;
 }
 
-/** What the daemon answered a plan with: what a `workItemPlan` carries, its `disk` null where it sent none, and its `held` null where it sent none, as a daemon of an earlier build, which cuts the plan's branch at the creation; or the error it refused the plan with. */
-export type PlanAnswered = { branch: string; worktree: string; localBases: string[]; remoteBases: string[]; held: HeldBranch[] | null; defaultBase: string | null; setupCommand: string | null; includes: boolean; disk: PlanDisk | null } | { error: string };
+/** What the daemon answered a plan with: what a `workItemPlan` carries, its `disk` null where it sent none, its `held` null where it sent none, as a daemon of an earlier build, which cuts the plan's branch at the creation, and `owl`, `defaultBranch` and `personMerges` false, null and `PERSON_MERGES_DEFAULT` where it sent none; or the error it refused the plan with. */
+export type PlanAnswered = { branch: string; worktree: string; localBases: string[]; remoteBases: string[]; held: HeldBranch[] | null; defaultBase: string | null; setupCommand: string | null; includes: boolean; disk: PlanDisk | null; owl: boolean; defaultBranch: string | null; personMerges: string[] } | { error: string };
 
 /**
  * What the "New work item" form holds of its latest plan: the daemon's
@@ -3529,6 +3545,65 @@ export function asksFetch(plan: FormPlan | null, base: string | null, repo: stri
   return shown.remoteBases.includes(base) && !shown.localBases.includes(base) && !asked.has(baseKey(repo, base));
 }
 
+/** The routes the form's "Route" field offers, in order, each with its words and the hint under the field while it is chosen (`docs/iadd.md` *A work item's route*). The first is chosen when the form opens. */
+export const ROUTE_OPTIONS: readonly { value: RouteName; label: string; hint: string }[] = [
+  { value: "whole", label: "Whole Owl Chain", hint: "Review rounds, the broad gate, and an inspection by an agent that built none of the work." },
+  { value: "left", label: "Leave it to the orchestrator", hint: "The orchestrator chooses the whole chain or the inspection only, and writes why. Until it can judge, it takes the whole chain." },
+  { value: "inspection", label: "Inspection only", hint: "The broad gate and an inspection, with no review round." },
+  { value: "review", label: "Review only", hint: "Review rounds and nothing after them. The pull request's check fails, since no inspection clears it." },
+  { value: "direct", label: "Direct, no records", hint: "One agent makes the change in this pane, with no records. Its pull request is not judged, and the pane's agent opens it." },
+];
+
+/** What the form's "Route" and "When it is done" fields show and send (`routeFields`). */
+export interface RouteFields {
+  /** Whether the two fields stand: not where the form registers a repository alone, not before the plan of the repository field's text answers, and not where the plan says the repository is not on the owl chain. */
+  shown: boolean;
+  route: RouteName;
+  routeHint: string;
+  /** Whether "When it is done" stands: not for the direct route. */
+  destinationShown: boolean;
+  destinations: { value: DestinationChoice; label: string }[];
+  destination: DestinationChoice | null;
+  destinationHint: string;
+}
+
+/**
+ * The form's "Route" and "When it is done", from the route and the
+ * destination the fields hold and the base the menu holds (`baseMenu`).
+ * "When it is done" offers "Open the pull request", which it holds when the
+ * form opens, "Stop at the branch", and "Merge into <base>" where the base,
+ * without a remote's name, is not the default branch and matches none of the
+ * patterns of the branches the person merges (`shared/protocol.ts#mergesInto`),
+ * the base named without the remote's name, as GitHub names the branch the
+ * pull request merges into. The merge's hint names the default branch first
+ * among the branches the person merges, whatever the patterns hold. Under the
+ * review alone it offers "Stop at the branch" alone, and
+ * under the direct route it does not stand. A destination the field no
+ * longer offers gives way to the first one offered.
+ */
+export function routeFields(plan: FormPlan | null, repo: string, only: boolean, route: RouteName, destination: DestinationChoice | null, base: string | null): RouteFields {
+  const shown = planOf(plan, repo);
+  const answered = shown !== null && !("error" in shown) ? shown : null;
+  const routeHint = ROUTE_OPTIONS.find((option) => option.value === route)?.hint ?? "";
+  const remote = answered !== null && base !== null && answered.remoteBases.includes(base) && !answered.localBases.includes(base);
+  const into = base === null ? null : remote ? localOf(base) : base;
+  const merges = answered !== null && base !== null && mergesInto(base, remote, answered.personMerges, answered.defaultBranch);
+  const destinations: RouteFields["destinations"] =
+    route === "direct" ? [] : route === "review" ? [{ value: "stop", label: "Stop at the branch" }] : [{ value: "pull-request", label: "Open the pull request" }, { value: "stop", label: "Stop at the branch" }, ...(merges ? [{ value: "merge" as const, label: `Merge into ${into ?? ""}` }] : [])];
+  const chosen = destinations.find((offered) => offered.value === destination)?.value ?? destinations[0]?.value ?? null;
+  const hints: Record<DestinationChoice, string> = {
+    "pull-request": "Owlery opens the pull request once the inspection is cleared.",
+    stop: "The branch stays where the chain leaves it.",
+    merge: `Owlery merges the pull request into ${into ?? ""} once its inspection is cleared at its head and every check has passed. It never merges into a branch you merge: ${[DEFAULT_BRANCH_PATTERN, ...(answered?.personMerges ?? PERSON_MERGES_DEFAULT).filter((pattern) => pattern !== DEFAULT_BRANCH_PATTERN)].map((pattern) => (pattern === DEFAULT_BRANCH_PATTERN ? (answered?.defaultBranch ?? "the default branch") : pattern)).join(", ")}.`,
+  };
+  return { shown: !only && answered !== null && answered.owl, route, routeHint, destinationShown: route !== "direct", destinations, destination: chosen, destinationHint: chosen === null ? "" : hints[chosen] };
+}
+
+/** What a creation sends of the two fields: the route and the destination where they stand, and nothing where they do not, so the work item stores no route. */
+export function routeOf(fields: RouteFields): RouteChoice | undefined {
+  return fields.shown ? { route: fields.route, destination: fields.route === "direct" ? null : fields.destination } : undefined;
+}
+
 /**
  * What the form says under its menu "Starts from" of `base`, the menu's
  * value, from what it holds of that base's fetch: that the branch is being
@@ -3580,18 +3655,38 @@ export function settingsBases(plan: PlanAnswered | null, chosen: string | null):
  * where the menu's value is another than the repository's, null for the
  * first choice, and the account where the menu's value, an account's id, is another than the one
  * set on the repository, null for the first choice, which leaves it to the
- * default. A field that did not change is left out, and an object with
- * none is nothing to send.
+ * default, and the patterns of the branches the person merges where the
+ * field's patterns (`mergePatterns`) are other than the repository's, null
+ * for an empty field, which leaves the default branch alone. A field that
+ * did not change is left out, and an object with none is nothing to send.
  */
-export function settingsFields(repository: Repository, name: string, base: string, account: string = String(repository.accountId ?? "")): { name?: string | null; defaultBase?: string | null; accountId?: number | null } {
+export function settingsFields(repository: Repository, name: string, base: string, account: string = String(repository.accountId ?? ""), merges: string = mergesText(repository)): { name?: string | null; defaultBase?: string | null; accountId?: number | null; personMerges?: string[] | null } {
   const named = name.trim() || null;
   const chosen = base || null;
   const set = account === "" ? null : Number(account);
+  const patterns = mergePatterns(merges);
   return {
     ...(named === repository.customName ? {} : { name: named }),
     ...(chosen === repository.defaultBase ? {} : { defaultBase: chosen }),
     ...(set === (repository.accountId ?? null) ? {} : { accountId: set }),
+    ...(JSON.stringify(patterns) === JSON.stringify(repository.personMerges ?? null) ? {} : { personMerges: patterns }),
   };
+}
+
+/** The patterns of the branches the person merges as the settings field holds them: separated by commas or white space, the blank ones and one written twice left out, and null where none is left. */
+export function mergePatterns(text: string): string[] | null {
+  const patterns = [...new Set(text.split(/[\s,]+/u).filter((pattern) => pattern !== ""))];
+  return patterns.length === 0 ? null : patterns;
+}
+
+/** What the settings field of the branches the person merges holds when the dialog opens: the repository's patterns with a comma and a space between them, and nothing where it holds none, so the field's placeholder names the default. */
+export function mergesText(repository: Pick<Repository, "personMerges">): string {
+  return (repository.personMerges ?? []).join(", ");
+}
+
+/** What the settings dialog says under the field of the branches the person merges: that the default branch is never merged into whatever the patterns hold (`shared/protocol.ts#mergesInto`), naming the one the plan gave where it gave one, how a pattern is written, and that the daemon refuses a pattern with the rest of a ruleset's syntax (`shared/protocol.ts#unreadPattern`). */
+export function mergesHint(defaultBranch: string | null): string {
+  return `Owlery never merges a pull request into the default branch${defaultBranch === null ? "," : `, ${defaultBranch},`} nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ${DEFAULT_BRANCH_PATTERN} names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.`;
 }
 
 /** The accounts a daemon keeps and the id of the default one, as the window holds them. */
