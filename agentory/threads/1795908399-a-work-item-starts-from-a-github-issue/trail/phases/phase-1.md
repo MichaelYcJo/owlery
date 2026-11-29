@@ -66,7 +66,7 @@ Every run below is `executed`, in `apps/desktop`, with `ELECTRON_OVERRIDE_DIST_P
 - Each alone: `test/daemon-work-items.test.ts` 119 passed (at `7ba29018`), `test/chain.test.ts` 104 passed, `test/daemon-inbox.test.ts` 106 passed (at `7ba29018`; its first run failed the four cases Q4 names), `test/chain-inspection.test.ts` 20 passed (at `7ba29018`), `test/chain-pull-request.test.ts` 17 passed, `test/daemon.test.ts` 171 passed, `test/daemon-word.test.ts` 53 passed.
 - `node scripts/test-in-electron.mjs test/pull-request.test.ts`: 28 passed. `test/layers.test.ts test/documents-check.test.ts`, the tree-wide files `docs/testing.md` names: 13 passed.
 - `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/role-bundle.test.ts`, alone: 23 passed.
-- `npx tsc --noEmit -p .`: exit 0, at `7ba29018`, and again at `72b54900`, which corrected the opening comment of `stage-records.ts` after the read of the range; `test/chain-command.test.ts` ran at `72b54900` too, 28 passed.
+- `npx tsc --noEmit -p .`: exit 0, at `7ba29018`, and again at `72b54900` and `38ed325d`, which corrected the opening comment of `stage-records.ts` after the read of the range; `test/chain-command.test.ts` ran at `72b54900` too, 28 passed.
 
 `test/chain-inspection.test.ts`, `test/chain-pull-request.test.ts`, `test/daemon.test.ts`, `test/daemon-word.test.ts` and `test/pull-request.test.ts` are not in the phase's *Verified by* cell. Each reads a path the phase changed (`stage-records.ts#inspectionStage`, `daemon.ts#githubCli`, `test/daemon-run.ts`, `github.ts`), so each ran under the unit suite's command named above.
 
