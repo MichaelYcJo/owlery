@@ -50,7 +50,7 @@ import {
   inspectionPrompt,
   stepOwed,
 } from "./chain";
-import { RECORD_FILE, ROUTING_FILE, routingAnswer, withApplied, workItemDirectories, writeRecord } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, routeRows, routingAnswer, withApplied, workItemDirectories, writeRecord } from "./decision-record";
 import { ISSUE_FILE, issueRecordText } from "./issue-record";
 import type { PickedIssue } from "./issues";
 import { THE_SESSION, isSessionId } from "./record-blocks";
@@ -222,13 +222,18 @@ export async function recordIssue(worktree: string, branch: string, issue: Picke
  * (`chain.ts#routePrompt`): the record of the issue where the directory
  * holds one (`chain.ts#issueRecordPath`), and what the branch changed
  * outside the work item's directory since it left its base, each path with
- * its lines, and the diff, which is nothing where it holds no build.
+ * its lines, and the diff, which is nothing where it holds no build, and
+ * the routing's `Destination` and `Merge` as the head holds them
+ * (`decision-record.ts#routeRows`). It throws a `ChainStop` where the
+ * head's routing declares no route, which no step `route` is owed on.
  * `history` is the costs of the repository's earlier work items
  * (`chain.ts#routeHistory`), or null where the caller reads no ledger.
  */
 export async function routeStage(place: Place, standing: Standing, base: ChainBase, history: readonly string[] | null): Promise<StagePrompt> {
+  const rows = routeRows((await fileAt(place.worktree, standing.head, join(standing.directory, ROUTING_FILE))) ?? "");
+  if (rows === null) throw new ChainStop("the routing at the head declares no route, so no judgment of the route is owed");
   const changed = await changedOutside(place.worktree, base.reads, standing.head, standing.directory);
-  return routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history });
+  return routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history, destination: rows.destination, merge: rows.merge });
 }
 
 /**

@@ -23,6 +23,7 @@ import {
   withDecision,
   withQuestion,
   withReversal,
+  withRouteJudgment,
   workItemDirectories,
   workItemDirectory,
   writeRecord,
@@ -673,5 +674,24 @@ describe("a work item's route", () => {
     const [without, ...blocked] = parsed.slice(ROUTES.length);
     expect(without).toMatchObject({ review: CHAIN, destination: OPEN, branch: "feature", inspection: "the inspector", merge: null });
     expect(blocked).toEqual(LEFT.slice(1).map(() => without));
+  });
+
+  it("writes a judgment's two rows, each judged route's, with `Destination` and `Merge` as they stood, and the daemon and the pull request check read each written routing as the declaration of those rows", { timeout: 30_000 }, () => {
+    const merged = `${routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "the inspector"], ["Merge", "Owlery"]])}\n## Why this way\n\nThe person left the route to the orchestrator.\n\n${UNJUDGED}`;
+    const judgment = { day: "2026-11-29", read: COMMIT, by: "orchestrator" as const, grounds: "One heading's words change." };
+    const ROWS: Pick<RouteRows, "review" | "inspection">[] = [
+      { review: CHAIN, inspection: "the inspector" },
+      { review: DIRECT, inspection: "the inspector" },
+      { review: CHAIN, inspection: "none" },
+      { review: DIRECT, inspection: "none" },
+    ];
+    const texts = ROWS.map((rows) => withRouteJudgment(merged, rows, judgment));
+    expect(texts.map((text) => routeRows(text))).toEqual(ROWS.map((rows) => ({ ...route(rows.review, OPEN, rows.inspection, "Owlery"), left: { judged: judgment } })));
+    const script = ["import json, sys", "sys.path.insert(0, sys.argv[1])", "import routing", "json.dump([routing.parse(text) for text in json.load(sys.stdin)], sys.stdout)"].join("\n");
+    const run = spawnSync("python3", ["-B", "-c", script, PR_CHECK_LIB], { input: JSON.stringify(texts), encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
+    if (run.error) throw run.error;
+    expect(run.status, run.stderr).toBe(0);
+    const parsed = JSON.parse(run.stdout) as ({ review: string; destination: string; branch: string; inspection: string | null; merge: string | null } | null)[];
+    expect(parsed.map((got) => (got === null ? null : { review: got.review, destination: got.destination, inspection: got.inspection, merge: got.merge, branch: got.branch }))).toEqual(ROWS.map((rows) => ({ ...rows, destination: OPEN, merge: "Owlery", branch: "feature" })));
   });
 });

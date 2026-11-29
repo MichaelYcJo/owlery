@@ -323,13 +323,14 @@ describe("the reader of an iadd block", () => {
     const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, ""].join("\n");
     const refusal = (text: string, kinds: Parameters<typeof read>[1]): string => read(text, kinds).refusals.map(({ line, why }) => `${String(line)}: ${why}`).join("; ");
 
-    it("reads the judgment of a route as a route's name and its grounds, any name, and refuses a judgment with no grounds, another key and a second line of either key", () => {
-      const got = read(`${block("route: inspection", "grounds: One heading's words change.")}\n${block("route: review", "grounds: Only the rounds.")}`, [ROUTE_ANSWER_BLOCK]);
+    it("reads the judgment of a route as a route's name, its grounds and at most one look, any name and a look under any name, and refuses a judgment with no grounds, another key, a second line of either key and a second look", () => {
+      const got = read(`${block("route: inspection", "grounds: One heading's words change.")}\n${block("route: review", "grounds: Only the rounds.", "look: Read the hero.")}`, [ROUTE_ANSWER_BLOCK]);
       expect(got.refusals).toEqual([]);
-      expect(got.blocks.map((each) => [each.kind.name, field(each, "route:")?.value, field(each, "grounds:")?.value])).toEqual([["route", "inspection", "One heading's words change."], ["route", "review", "Only the rounds."]]);
+      expect(got.blocks.map((each) => [each.kind.name, field(each, "route:")?.value, field(each, "grounds:")?.value, field(each, "look:")?.value])).toEqual([["route", "inspection", "One heading's words change.", undefined], ["route", "review", "Only the rounds.", "Read the hero."]]);
       expect(refusal(block("route: whole"), [ROUTE_ANSWER_BLOCK])).toBe("1: the route block holds no `grounds:` line, and it holds one");
-      expect(refusal(block("route: whole", "grounds: Large.", "read: nothing built"), [ROUTE_ANSWER_BLOCK])).toBe("4: `read: nothing built` is no field of a route block, which takes `route:` and `grounds:`, each written `<key>: <value>`");
+      expect(refusal(block("route: whole", "grounds: Large.", "read: nothing built"), [ROUTE_ANSWER_BLOCK])).toBe("4: `read: nothing built` is no field of a route block, which takes `route:`, `grounds:` and `look:`, each written `<key>: <value>`");
       expect(refusal(block("route: whole", "route: inspection", "grounds: Both."), [ROUTE_ANSWER_BLOCK])).toBe("3: a second `route:` line: a route block holds one");
+      expect(refusal(block("route: direct", "grounds: Taste.", "look: Read the hero.", "look: And the footer."), [ROUTE_ANSWER_BLOCK])).toBe("5: a second `look:` line: a route block holds one");
     });
 
     it("reads a stage's question: what it asks and its grounds, any number of options each with a label and what it implies, and at most one default that names an option", () => {

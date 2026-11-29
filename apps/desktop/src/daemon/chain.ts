@@ -185,7 +185,7 @@ export const PARKED_SAYS = "The chain waits for the answers to the work item's o
 /** The sentence of a chain run for the judgment of the route alone (`Daemon#judgeRoute`) where the records owe another step, as where the creation checked out a picked branch whose own routing holds no `route` block, or a person's edit took the block away before the run began. */
 export const ROUTE_NOT_OWED_SAYS = "The records owe no judgment of the route, so the chain ran no stage.";
 
-/** The sentence of a work item whose records owe the step `route`: no judgment of the orchestrator's stands, or the one that stands chose the inspection alone before the branch held a build. */
+/** The sentence of a work item whose records owe the step `route`: no judgment of the orchestrator's stands, or the one that stands chose a route that skips the review rounds, the inspection alone or direct, before the branch held a build. */
 export const ROUTE_OWED_SAYS = "The route was left to the orchestrator, and its judgment is owed on the branch as it stands.";
 
 /** The sentence of a chain that rests at the step `cleared` with no pull request stage owed: the commit the inspector cleared, which the broad gate passed on, and the last round, or that no round ran where the route takes none (round 0). It says what that run ended with, and stays after a later commit lapses the inspection. */
@@ -512,10 +512,12 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  * - The record holds an `open` question: the chain is parked.
  * - The routing leaves the route to the orchestrator (`Standing.left`), and
  *   its block holds no judgment, or the judgment was made with nothing
- *   built, chose the inspection alone (`Review` `straight to the PR`), and
- *   the branch now holds a build (`Standing.built`): the orchestrator's
- *   judgment of the route. A judgment that skips the review rounds stands
- *   on the built diff.
+ *   built, chose a route that skips the review rounds (`Review` `straight
+ *   to the PR`), the inspection alone or direct, and the branch now holds a
+ *   build (`Standing.built`): the orchestrator's judgment of the route. A
+ *   judgment that skips the review rounds stands on the built diff, and a
+ *   judgment that keeps them, the whole Owl Chain or the review alone, is
+ *   not made again, since its rounds read the built diff.
  * - No round record stands: round 1, on the branch against its base.
  * - The last record holds a finding with no close block, or a decision
  *   stands `reversed`: a fix pass on that record.
@@ -733,12 +735,20 @@ function routeWords(route: RouteName): string {
   return ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? "";
 }
 
-/** The rows of each route a routing is written with, and the route's words in the window, as `docs/iadd.md` *A work item's route* gives them. A route left to the orchestrator writes the whole Owl Chain's rows, which stand until the orchestrator's judgment rewrites `Review` (`judgedRoutingText`). */
+/** The rows of each route a routing is written with, and the route's words in the window, as `docs/iadd.md` *A work item's route* gives them. A route left to the orchestrator writes the whole Owl Chain's rows, which stand until the orchestrator's judgment rewrites `Review` and `Inspection` (`judgedRoutingText`). */
 const ROUTES: Record<RouteAnswer["route"], { review: RouteRows["review"]; inspection: RouteRows["inspection"]; words: string }> = {
   whole: { review: "through the review chain", inspection: "the inspector", words: routeWords("whole") },
   left: { review: "through the review chain", inspection: "the inspector", words: routeWords("left") },
   inspection: { review: "straight to the PR", inspection: "the inspector", words: routeWords("inspection") },
   review: { review: "through the review chain", inspection: "none", words: routeWords("review") },
+};
+
+/** The `Review` and `Inspection` rows each route the orchestrator judges writes: the person's routes' rows as `ROUTES` holds them, and direct as `straight to the PR` with `none`, which keeps the work item's directory and runs no review round, broad gate or inspection. */
+export const JUDGED_ROWS: Readonly<Record<OrchestratorRoute["route"], { review: RouteRows["review"]; inspection: RouteRows["inspection"] }>> = {
+  whole: { review: ROUTES.whole.review, inspection: ROUTES.whole.inspection },
+  inspection: { review: ROUTES.inspection.review, inspection: ROUTES.inspection.inspection },
+  review: { review: ROUTES.review.review, inspection: ROUTES.review.inspection },
+  direct: { review: "straight to the PR", inspection: "none" },
 };
 
 /** The rows of each destination, as the same section gives them, with no `Merge` row under a destination that stops before the pull request, and its words in the window (`shared/protocol.ts#DESTINATION_LABELS`), where the merge names the work item's base in place of the base's name, which a routing is not given. */
@@ -872,12 +882,14 @@ const LEFT_SAYS = "The orchestrator judges the route, and the block below holds 
 /**
  * The text of a routing whose route was left to the orchestrator, with the
  * orchestrator's judgment written in (`decision-record.ts#withRouteJudgment`):
- * the `Review` row of the route judged, as `ROUTES` holds it, and the block's
- * four lines, the day, the commit `read` or `nothing built` where it is
- * null, `orchestrator` and the grounds. It throws what that writer throws.
+ * the `Review` and `Inspection` rows of the route judged, as `JUDGED_ROWS`
+ * holds them, and the block's four lines, the day, the commit `read` or
+ * `nothing built` where it is null, `orchestrator` and the grounds. Every
+ * other row stays as it stood, `Destination` and `Merge` among them. It
+ * throws what that writer throws.
  */
 export function judgedRoutingText(text: string, judged: OrchestratorRoute, read: string | null, day: string): string {
-  return withRouteJudgment(text, ROUTES[judged.route].review, { day, read, by: "orchestrator", grounds: judged.grounds });
+  return withRouteJudgment(text, JUDGED_ROWS[judged.route], { day, read, by: "orchestrator", grounds: judged.grounds });
 }
 
 /** The day of a time as the person's own clock has it, `YYYY-MM-DD`, as a routing names the day of an answer. */
@@ -1157,7 +1169,12 @@ export function issueRecordPath(directory: string): string {
  * orchestrator: the work item's worktree and directory, its routing, the
  * record of the issue it was picked from where `issue` says one stands, and
  * that it names none otherwise, the folder of the records of the
- * repository's earlier work items, the form of the answer, the costs of
+ * repository's earlier work items, the four routes it may choose with what
+ * each runs, the routing's `Destination` in the form's words and, where its
+ * `Merge` names Owlery, that the person delegated the merge, with the
+ * sentence that a route with no inspection ends at the branch whatever the
+ * destination, the form of the answer, whose `look:` line stands under
+ * `direct` alone, the costs of
  * those work items as `history` gives them, one line each, or that Owlery
  * read none where it is null, as for the chain command, which reads no
  * ledger, and what the branch changed outside the work item's directory
@@ -1170,10 +1187,12 @@ export function issueRecordPath(directory: string): string {
  * never calls a branch unbuilt that the judgment records as built. Every path but the worktree's is from the top of the
  * worktree the prompt names (`openingLine`).
  */
-export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; built: boolean; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null }): StagePrompt {
+export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; built: boolean; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null; destination: RouteRows["destination"]; merge: RouteRows["merge"] }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const threads = given.directory.slice(0, given.directory.lastIndexOf("/"));
   const { built } = given;
+  const chose = DESTINATION_LABELS[given.destination === "stop before the pull request" ? "stop" : "pull-request"];
+  const merge = given.destination === OPEN_PULL_REQUEST && given.merge === "Owlery" ? ", and delegated the merge to Owlery" : "";
   const shown = [
     openingLine(`The judgment of the route of the work item \`${workItem}\``, given.worktree),
     "",
@@ -1182,11 +1201,16 @@ export function routePrompt(given: { worktree: string; directory: string; issue:
     given.issue ? `- The issue: \`${issueRecordPath(given.directory)}\`` : "- The issue: the work item names none, so no issue's text is among what you read",
     `- The records of the repository's earlier work items: \`${threads}/\``,
     "",
-    "The person left the route to you: choose the whole Owl Chain or the inspection alone, by the rule of your definition. Your answer holds one `iadd` block, written so:",
+    "The person left the route to you. Choose one, by the rule of your definition: `whole`, review rounds with their fix passes, the broad gate and the inspection; `inspection`, the broad gate and the inspection, with no review round; `review`, review rounds with their fix passes, with no broad gate and no inspection; `direct`, no review round, broad gate or inspection, with the person's look left as their step.",
+    "",
+    `The person chose "${chose}"${merge}. A route with no inspection ends at the branch whatever the destination: Owlery opens a pull request only at a cleared head, and merges only an inspected one.`,
+    "",
+    "Your answer holds one `iadd` block, written so:",
     "",
     "```iadd",
-    "route: <whole or inspection>",
+    "route: <whole, inspection, review or direct>",
     "grounds: <what decided it, on one line>",
+    "look: <under direct alone: what the person looks at and how, on one line>",
     "```",
     "",
     "Owlery writes the route you chose into the routing's rows and your grounds into its `route` block, and commits it. Write no file and run no command: read the files of that worktree.",
@@ -1296,27 +1320,36 @@ export function rulingsOf(answer: string, questions: number): Ruling[] {
   return asked.flatMap((question) => rulings.get(question) ?? []);
 }
 
-/** The orchestrator's judgment of a route the person left to it: the whole Owl Chain or the inspection alone, and its grounds. */
+/** The routes the orchestrator may judge a route the person left to it to be, in the order its prompt names them. */
+const JUDGED_ROUTES = ["whole", "inspection", "review", "direct"] as const;
+
+/** The orchestrator's judgment of a route the person left to it: the whole Owl Chain, the inspection alone, the review alone or direct, its grounds, and, under direct alone, what the person looks at and how, which is null under every other route. */
 export interface OrchestratorRoute {
-  route: "whole" | "inspection";
+  route: (typeof JUDGED_ROUTES)[number];
   grounds: string;
+  look: string | null;
 }
 
 /**
  * The orchestrator's judgment of a route left to it, from its answer's one
  * `route:` block. It throws a `ChainStop` where the reader refuses such a
- * block, where the answer holds none or more than one, and where the block
- * names a route other than `whole` and `inspection`: a route outside IADD,
- * the review alone or the direct route, is never the orchestrator's choice.
+ * block, where the answer holds none or more than one, where the block
+ * names a route other than `whole`, `inspection`, `review` and `direct`,
+ * where a judgment of `direct` holds no `look:` line, and where a `look:`
+ * line stands under any other route.
  */
 export function routeJudgmentOf(answer: string): OrchestratorRoute {
   const blocks = blocksOf(answer, ROUTE_ANSWER_BLOCK, "its judgment of the route");
   const [block] = blocks;
   if (block === undefined) throw new ChainStop("its answer names no route: no `iadd` block of it opens with `route:`");
   if (blocks.length > 1) throw new ChainStop(`its answer holds ${String(blocks.length)} blocks that open with \`route:\`, and a judgment is one`);
-  const route = field(block, "route:")?.value ?? "";
-  if (route !== "whole" && route !== "inspection") throw new ChainStop(`the orchestrator chooses the whole Owl Chain or the inspection alone, and the answer named \`${route}\``);
-  return { route, grounds: field(block, "grounds:")?.value ?? "" };
+  const named = field(block, "route:")?.value ?? "";
+  const route = JUDGED_ROUTES.find((known) => known === named);
+  if (route === undefined) throw new ChainStop(`the orchestrator chooses the whole Owl Chain, the inspection alone, the review alone or direct, and the answer named \`${named}\``);
+  const look = field(block, "look:")?.value ?? null;
+  if (route === "direct" && look === null) throw new ChainStop("a judgment of direct names what the person looks at on a `look:` line, and the answer holds none");
+  if (route !== "direct" && look !== null) throw new ChainStop(`a \`look:\` line stands under a judgment of direct alone, and the answer named \`${route}\``);
+  return { route, grounds: field(block, "grounds:")?.value ?? "", look };
 }
 
 /** How many earlier work items of a repository the judgment of a route is given the costs of, the most recent first. */
@@ -1362,9 +1395,17 @@ export function routeHistory(entries: readonly LedgerEntry[], repo: string, work
     });
 }
 
+/** How `routeJudgedSays` names each route the orchestrator may judge. */
+const JUDGED_SAYS: Record<OrchestratorRoute["route"], string> = {
+  whole: "the whole Owl Chain",
+  inspection: "the inspection alone",
+  review: "the review alone, which ends at the branch",
+  direct: "direct, and your look decides that the work is done",
+};
+
 /** What is said once the orchestrator judged a route left to it: the route it chose, and, where the branch holds no build yet, that the chain goes on once the work is built. A chain of the daemon rests with it where nothing is built. */
 export function routeJudgedSays(route: OrchestratorRoute["route"], built: boolean): string {
-  return `The orchestrator judged the route: ${route === "whole" ? "the whole Owl Chain" : "the inspection alone"}.${built ? "" : " The chain goes on once the work is built."}`;
+  return `The orchestrator judged the route: ${JUDGED_SAYS[route]}.${built ? "" : " The chain goes on once the work is built."}`;
 }
 
 /** What the daemon records of the judgment of convergence, as a decision's text. */

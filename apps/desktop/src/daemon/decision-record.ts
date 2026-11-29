@@ -423,21 +423,25 @@ function withRow(text: string, label: string, value: string): string {
 
 /**
  * The text of a `routing.md` whose route was left to the orchestrator, with
- * its judgment: the `Review` row holds the route judged, the `Inspection`
- * row, where one stands, holds `the inspector`, and the one `route` block
+ * its judgment: the `Review` and `Inspection` rows hold the rows of the
+ * route judged, and the one `route` block
  * holds the lines `judged:`, `read:`, `by:` and `grounds:` after its first,
  * `read:` naming the commit or `nothing built` where `read` is null, in
  * place of the judgment it held where it held one. Whether a judgment is
  * owed is the order's (`chain.ts#stepOwed`). Every other line stays as it
  * is, and so do the block's opener and closer. It throws where the text
  * declares no route, where it holds no `route` block that reads
- * (`RouteRows.left` is null), and with the block reader's refusal for a
- * value the block does not take, such as a commit of another length than 40
- * hex digits.
+ * (`RouteRows.left` is null), where the rows written do not read as the
+ * rows given, as where `Inspection` `none` is given and the routing holds
+ * no `Inspection` row or two, which read as `the inspector`, and with the
+ * block reader's refusal for a value the block does not take, such as a
+ * commit of another length than 40 hex digits.
  */
-export function withRouteJudgment(text: string, review: RouteRows["review"], judgment: RouteJudgment): string {
+export function withRouteJudgment(text: string, rows: Pick<RouteRows, "review" | "inspection">, judgment: RouteJudgment): string {
   if (!routeRows(text)?.left) throw new Error("the routing holds no `route` block that leaves the route to the orchestrator");
-  const rowed = withRow(withRow(text, "Review", review), "Inspection", "the inspector");
+  const rowed = withRow(withRow(text, "Review", rows.review), "Inspection", rows.inspection);
+  const read = routeRows(rowed);
+  if (read?.review !== rows.review || read.inspection !== rows.inspection) throw new Error(`the routing's rows do not read as the route judged, \`Review\` \`${rows.review}\` with \`Inspection\` \`${rows.inspection}\`: a row of the two is absent or written twice`);
   const [block] = routeBlocks(rowed).blocks;
   if (block === undefined) throw new Error("the routing holds no `route` block that leaves the route to the orchestrator");
   return rewritten(

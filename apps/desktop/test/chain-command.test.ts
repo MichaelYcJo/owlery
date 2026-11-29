@@ -660,7 +660,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
   });
 
-  it("hands the judgment of a route left to the orchestrator to the orchestrator's subagent: `start` writes the block, `owed` prints the step `route` with its prompt and rules, `route` commits the judged routing, and `owed` then prints the gate; `route` refuses an answer outside IADD and records that owe another step", async () => {
+  it("hands the judgment of a route left to the orchestrator to the orchestrator's subagent: `start` writes the block, `owed` prints the step `route` with its prompt and rules, `route` commits the judged routing, and `owed` then prints the gate; `route` refuses an answer that names none of the four routes and records that owe another step", async () => {
     const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: '{"route":"left","destination":"pull-request","answered":"2026-11-29"}' } });
     await on.said(["start"]);
     expect(read(join(on.repo, DIRECTORY, "routing.md"))).toContain("\n```iadd\nroute: left to the orchestrator\n```\n");
@@ -670,10 +670,12 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(prompt.split("\n")[0]).toBe(`The judgment of the route of the work item \`${basename(DIRECTORY)}\`, in its worktree \`${on.repo}\`. Every path below is from that worktree's top.`);
     expect(prompt).toContain("\nOwlery read no cost of this repository's earlier work items: the chain runs in a pane.\n");
     expect(prompt).toContain("- `feature.txt`: 1 added, 0 removed\n");
+    // The destination is read from the routing's rows at the head.
+    expect(prompt).toContain('\nThe person chose "Open the pull request". A route with no inspection ends at the branch whatever the destination');
     expect(read(owed.rules).length).toBeGreaterThan(0);
     const at = head(on.repo);
-    const refused = on.answer("route-review.md", "```iadd\nroute: review\ngrounds: The rounds alone.\n```\n");
-    expect(await on.run(["route", refused])).toEqual({ code: 1, out: "", err: "The orchestrator's judgment of the route failed: the orchestrator chooses the whole Owl Chain or the inspection alone, and the answer named `review`.\n" });
+    const refused = on.answer("route-none.md", "```iadd\nroute: none\ngrounds: The rounds alone.\n```\n");
+    expect(await on.run(["route", refused])).toEqual({ code: 1, out: "", err: "The orchestrator's judgment of the route failed: the orchestrator chooses the whole Owl Chain, the inspection alone, the review alone or direct, and the answer named `none`.\n" });
     expect(head(on.repo)).toBe(at);
     const judged = await on.said<{ recorded: string; route: string; commit: string; says: string }>(["route", on.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n")]);
     expect(judged).toEqual({ recorded: "route", route: "inspection", commit: head(on.repo), says: "The orchestrator judged the route: the inspection alone." });
