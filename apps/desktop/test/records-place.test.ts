@@ -1,3 +1,4 @@
+// layer: process
 // The place for work records and the pull request check, as connecting a
 // repository creates them: what a plan names, what a setup writes and
 // commits, and what stands and is kept. Each case runs in a temporary
@@ -10,23 +11,26 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MARKER, ROOT, SUBJECT, moveSubject, olderVersion, onOwlChain, pinnedVersion, planRecords, proposedBroadGate, readHeavyCommands, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 import { heavyCommandsOf } from "../src/daemon/records-migration";
+import { ownFile } from "./own-repository";
 import { commitFile, git, runs, temporaryClone, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 
 const PR_CHECK = join(__dirname, "..", "..", "..", "pr-check");
 const WORKFLOW = ".github/workflows/owlery-inspection.yml";
 const VERSION = "1.2.3";
 /**
- * The first line of the AgenticSeal plugin's records root. This repository is
- * built with the plugin and keeps its root, `seal/`, until the plugin takes
- * IADD's names (#322, *When it lands*, step 4), so the line is written out
- * here rather than read from `MARKER`, which follows Owlery's own root.
+ * The first line of the AgenticSeal plugin's records root in the earlier
+ * form, `seal/`, written out here rather than read from `MARKER`, which
+ * follows Owlery's own root. This repository's root moved to `agentory/` with
+ * #354, so its own case reads `MARKER`, and this line is the one a checkout
+ * whose root still stands in `seal/` opens with.
  */
 const PLUGIN_ROOT_MARKER = "# What AgenticSeal maintains in seal/";
 /**
- * The version this repository's own workflow stays pinned at while its
- * records stand in the plugin's root, since the check of a later release
- * reads IADD's forms once #322 renames them. Step 4 of #322 moves the root and
- * the pin in one commit, and from then on the pin follows the app's version.
+ * The version the workflow of a checkout whose records still stand in the
+ * plugin's root stays pinned at, since the check of a later release reads
+ * IADD's forms alone. This repository moved its root and its workflow with
+ * #354, so its own workflow follows the app's version.
  */
 const PIN_HELD_FOR_THE_PLUGIN = "0.1.0";
 /** The step of AgenticSeal's `hygiene.yml` that runs the check, as its 0.38.4 template writes it. */
@@ -38,9 +42,9 @@ const differs = (names: string): string =>
   `This checkout does not hold ${names} as the commit it stands at does. Owlery plans the records place from the commit, which is what a clone and the check on GitHub get. Commit what is named or put it back as the commit has it, widening a sparse checkout that leaves it out, and open this again.`;
 
 /** Writes a file in a repository, with the folders above it. */
-function write(repo: string, path: string, text: string, mode?: number): void {
+function write(repo: string, path: string, text: string): void {
   mkdirSync(dirname(join(repo, path)), { recursive: true });
-  writeFileSync(join(repo, path), text, mode === undefined ? {} : { mode });
+  writeFileSync(join(repo, path), text);
 }
 
 function commitAll(repo: string, subject: string): void {
@@ -206,7 +210,7 @@ describe("the records place", () => {
     expect(readRecordsPlace(keyless).broadGate).toBeNull();
   });
 
-  it("reads the heavy commands a root's config.json names, each by its name with its command line, and none from a value that is no object, from an entry that holds no text or an empty one, from a config.json that is no JSON, and where no root stands, and reads this repository's own from its root in the earlier form, so its runner keeps its turn", () => {
+  it("reads the heavy commands a root's config.json names, each by its name with its command line, and none from a value that is no object, from an entry that holds no text or an empty one, from a config.json that is no JSON, and where no root stands, and reads this repository's own from its root, so its runner keeps its turn", () => {
     const repo = repository();
     write(repo, "agentory/README.md", `${MARKER}\n`);
     write(repo, "agentory/config.json", `${JSON.stringify({ "Broad gate": "pnpm test", "Heavy commands": { test: "pnpm --filter @owlery/desktop run test", install: "pnpm install", count: 3, blank: "  ", list: ["pnpm"] } })}\n`);
@@ -223,11 +227,11 @@ describe("the records place", () => {
     const rootless = repository();
     write(rootless, "agentory/config.json", JSON.stringify({ "Heavy commands": { test: "pnpm test" } }));
     expect(readHeavyCommands(rootless)).toEqual({});
-    // This repository's own root stays `seal/`, in AgenticSeal's form, until its own move (#322, *When it lands*, step 4): the records root names no heavy command there, and the runner reads the earlier root's, which name the suite's runs.
-    const own = join(__dirname, "..", "..", "..");
+    // This repository's own root names the suite's runs. The read opens the root's README.md and config.json, which scripts/suite-reads.mjs names.
+    const own = dirname(dirname(ownFile("agentory/README.md")));
     const held = heavyCommandsOf(own);
     expect(held.root).not.toBeNull();
-    const stated = (JSON.parse(readFileSync(join(own, held.root ?? "", "config.json"), "utf8")) as { "Heavy commands": Record<string, string> })["Heavy commands"];
+    const stated = (JSON.parse(readFileSync(ownFile(`${held.root ?? ""}/config.json`), "utf8")) as { "Heavy commands": Record<string, string> })["Heavy commands"];
     expect(held.commands).toEqual(stated);
     expect(Object.keys(held.commands)).toContain("test");
   });
@@ -467,7 +471,7 @@ describe("the records place", () => {
     git(staged, "add", WORKFLOW);
     rmSync(join(staged, WORKFLOW));
     // A hook that refuses: were the setup to reach its commit, its cleanup would take the person's staged file out of the index.
-    write(staged, ".git/hooks/pre-commit", "#!/bin/sh\nexit 1\n", 0o755);
+    standIn(join(staged, ".git/hooks/pre-commit"), "exit 1");
     const index = git(staged, "ls-files", "--stage");
     expect(index).toContain(WORKFLOW);
     let plan = await planRecords(staged, "pnpm test", VERSION);
@@ -767,7 +771,7 @@ describe("the records place", () => {
     const repo = repository();
     write(repo, ".github/CODEOWNERS", "* @someone\n");
     commitAll(repo, "chore: owners");
-    write(repo, ".git/hooks/pre-commit", "#!/bin/sh\necho 'the hook says no'\nexit 1\n", 0o755);
+    standIn(join(repo, ".git/hooks/pre-commit"), "echo 'the hook says no'\nexit 1");
     write(repo, "other.txt", "staged by the person\n");
     git(repo, "add", "other.txt");
     const before = [head(repo), tree(repo)];
@@ -789,7 +793,7 @@ describe("the records place", () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const noted = join(made.base, "hook-pids.txt");
-    write(made.repo, `.git/hooks/${name}`, `#!/bin/sh\necho $$ >> '${noted}'\nwhile [ ! -e '${join(made.base, "never")}' ]; do sleep 0.2; done\n`, 0o755);
+    standIn(join(made.repo, `.git/hooks/${name}`), `echo $$ >> '${noted}'\nwhile [ ! -e '${join(made.base, "never")}' ]; do sleep 0.2; done`);
     const started = (): number[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
     cleanups.push(() => {
       for (const pid of started()) if (runs(pid)) process.kill(pid, "SIGKILL");
@@ -836,7 +840,7 @@ describe("the records place", () => {
     const bin = join(made.base, "bin");
     const path = process.env.PATH ?? "";
     mkdirSync(bin);
-    writeFileSync(join(bin, "git"), `#!/bin/sh\nif [ "$1" = check-ignore ]; then mkdir -p agentory && printf 'theirs\\n' > agentory/config.json; fi\nPATH='${path}' exec git "$@"\n`, { mode: 0o755 });
+    standIn(join(bin, "git"), `if [ "$1" = check-ignore ]; then mkdir -p agentory && printf 'theirs\\n' > agentory/config.json; fi\nPATH='${path}' exec git "$@"`);
     process.env.PATH = `${bin}:${path}`;
     cleanups.push(() => {
       process.env.PATH = path;
@@ -858,7 +862,7 @@ describe("the records place", () => {
     git(fresh, "config", "user.name", "Owlery Test");
     git(fresh, "config", "user.email", "test@owlery.invalid");
     git(fresh, "config", "commit.gpgsign", "false");
-    write(fresh, ".git/hooks/pre-commit", "#!/bin/sh\necho 'the hook says no'\nexit 1\n", 0o755);
+    standIn(join(fresh, ".git/hooks/pre-commit"), "echo 'the hook says no'\nexit 1");
     const plan = await planRecords(fresh, "pnpm test", VERSION);
     expect([plan.branch, plan.blocked]).toEqual(["main", null]);
     await expect(setUpRecords(fresh, "pnpm test", VERSION, plan.stamp)).rejects.toThrow("the hook says no");
@@ -975,7 +979,7 @@ describe("the records place", () => {
   it("leaves the workflow as the commit holds it where the commit of a move fails: the hook's output is the refusal, and git's status prints nothing", async () => {
     const repo = repository();
     placed(repo, "1.2.2");
-    write(repo, ".git/hooks/pre-commit", "#!/bin/sh\necho 'the hook says no'\nexit 1\n", 0o755);
+    standIn(join(repo, ".git/hooks/pre-commit"), "echo 'the hook says no'\nexit 1");
     const before = [head(repo), tree(repo)];
     const plan = await planRecords(repo, "", VERSION);
     expect(plan.move).toEqual({ from: "1.2.2", to: VERSION });
@@ -995,7 +999,7 @@ describe("the records place", () => {
     cleanups.push(() => rmSync(shim, { recursive: true, force: true }));
     const real = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
     const edited = `${workflowText("1.2.2")}# saved while the plan ran\n`;
-    write(shim, "git", `#!/bin/sh\nif [ "$1" = "check-ignore" ] && [ ! -e '${join(shim, "saved")}' ]; then\n  : > '${join(shim, "saved")}'\n  printf '# saved while the plan ran\\n' >> '${join(repo, WORKFLOW)}'\nfi\nexec '${real}' "$@"\n`, 0o755);
+    standIn(join(shim, "git"), `if [ "$1" = "check-ignore" ] && [ ! -e '${join(shim, "saved")}' ]; then\n  : > '${join(shim, "saved")}'\n  printf '# saved while the plan ran\\n' >> '${join(repo, WORKFLOW)}'\nfi\nexec '${real}' "$@"`);
     const path = process.env.PATH;
     process.env.PATH = `${shim}:${path ?? ""}`;
     try {
@@ -1090,7 +1094,7 @@ describe("the records place", () => {
       expect(pinnedVersion(readFileSync(join(top, ".github/workflows/owlery-seal.yml"), "utf8"))).toBe(PIN_HELD_FOR_THE_PLUGIN);
     } else {
       // Once the root has moved, Owlery's own root and the workflow a setup writes, for the app's version.
-      expect(readFileSync(join(top, "agentory", "README.md"), "utf8").split("\n")[0]).toBe(MARKER);
+      expect(readFileSync(ownFile("agentory/README.md"), "utf8").split("\n")[0]).toBe(MARKER);
       expect(readFileSync(join(top, WORKFLOW), "utf8")).toBe(workflowText(version));
     }
   });

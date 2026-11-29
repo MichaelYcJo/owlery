@@ -1,12 +1,16 @@
-// A work item's chain: the review rounds, the fix passes, the orchestrator's
-// judgments, the broad gate and the inspection the daemon runs from
-// `Daemon#startChain`, which each case calls through its client.
-// Every session runs on the fake adapter, on a temporary repository, the
-// gate's command is a stand-in the case names, and no case starts an agent.
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+// layer: pty
+// A work item's chain: the step it owes, what it reads of a stage's answer,
+// the prompts and records it writes, and the chain the daemon runs from
+// `Daemon#startChain`, which each case calls through its client, where it
+// fails, is refused or starts again from the records. The judgments, the
+// broad gate, the inspection and the pull request stage stand in
+// `chain-judgments.test.ts`, `chain-gate.test.ts`, `chain-inspection.test.ts`
+// and `chain-pull-request.test.ts`. Every session runs on the fake adapter,
+// on a temporary repository, the gate's command is a stand-in the case
+// names, and no case starts an agent.
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
@@ -14,17 +18,13 @@ import {
   BASE_NAMED_IN_A_PANE,
   CHAIN_STAGES_KEPT,
   ChainStop,
-  GATE_AGAIN_SAYS,
   PROMPT_DIFF_CHARS,
   ROUNDS_CEILING,
-  type RoundStanding,
-  UNDECIDED_CEILING,
   type Standing,
   asksOf,
   chainRead,
   convergenceOf,
   convergencePrompt,
-  earlierRunSays,
   fixPassPrompt,
   fixPassRecord,
   gateBefore,
@@ -32,7 +32,6 @@ import {
   passedBefore,
   promptText,
   pullRequestCarriesSays,
-  twiceFailedWhy,
   pullRequestOpenSays,
   refusalsText,
   roundPrompt,
@@ -50,52 +49,27 @@ import {
   withheldSays,
   type WrittenChain,
 } from "../src/daemon/chain";
-import type { DaemonOptions } from "../src/daemon/daemon";
 import type { MachineReader } from "../src/daemon/machine";
-import { declaredBranch, readDecisionRecord, routingAnswer, withDecision, withQuestion } from "../src/daemon/decision-record";
-import { BACK_CLOSE, BACK_OPEN, backSection } from "../src/daemon/github";
-import { readHeavyRuns } from "../src/daemon/heavy-runs";
-import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
+import { declaredBranch, routingAnswer, withQuestion } from "../src/daemon/decision-record";
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { Verdict } from "../src/daemon/inspection-records";
-import type { Chain, ChainStage, Usage } from "../src/shared/protocol";
-import { composeBack } from "../src/shared/inspection-sheet";
-import { untilGone } from "./built-app";
-import { type Cleanups, NOW, PULL_REQUEST_URL, TODAY, askBlock, bareRemote, clean, client, gateRecord, heldGit, closeBlock, closeFinding, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, givenFix, givenQuestions, givenRound, givenInspection, inspectionRecord, head, noted, proofs, roles, roundRecord, rulingBlock, runSection, withOwleryLines, standing, status, write } from "./chain-run";
+import type { Chain, ChainStage } from "../src/shared/protocol";
+import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, stageWorld, standing, status, withOwleryLines, write } from "./chain-run";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
-import { branchOf, git } from "./repositories";
+import { branchOf, git, traced } from "./repositories";
+import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-const A = "a".repeat(40);
-const B = "b".repeat(40);
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
+
 const HEAD = "c".repeat(40);
-const NAME = "1795388700-cleared-work";
-const DIRECTORY = `agentory/threads/${NAME}`;
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
 const WORKTREE = "/repos/owlery-wt-2";
-const TRAILER = `IADD-Routing: ${NAME}`;
-const HEADING = (round: number): string => `# Review round ${String(round)}: ${NAME}`;
-
-/** A record with a close block under each finding given a verdict. */
-function closedRecord(round: number, target: string, findings: Record<number, string | null>, confirms: string[] = []): string {
-  let text = roundRecord(HEADING(round), target, Object.keys(findings).map(Number), confirms);
-  for (const [finding, verdict] of Object.entries(findings)) {
-    const end = `finding ${finding} leaves a sentence with no end.\n`;
-    if (verdict !== null) text = text.replace(end, `${end}${closeBlock(verdict)}`);
-  }
-  return text;
-}
-
-/** A round as the order reads it, from a record's text. */
-function round(number: number, text: string): RoundStanding {
-  const record = readRoundRecord(text);
-  expect(record.refusals).toEqual([]);
-  return { round: number, target: record.target!, findings: record.findings };
-}
 
 const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], directory: DIRECTORY, gateCommit: null, sinceGate: [], verdicts: [], clearedCommit: null };
 /** A verdict block as the order reads one. */
@@ -921,7 +895,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       answers.push(proofs(given));
       return `I read the branch.\n\n${answers.at(-1) ?? ""}`;
     };
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer }) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer }) });
     const a = workItems[0]!;
     const built = head(a.worktree);
     expect(c.workItem(a.id)?.chain).toBeNull();
@@ -982,6 +956,26 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     expect(await c.chain(a.id, "rested")).toEqual(cleared);
     expect(head(a.worktree)).toBe(at);
     expect(c.messages.flatMap((m) => (m.type === "headless" ? [m.headless.id] : [])).every((id) => id <= 4)).toBe(true);
+  });
+
+  it("reads the branch again once the chain rests, and the daemon's close waits for that read, so a case that removes its repository once the close has ended leaves no git at work there", async () => {
+    const { c, d, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }), commitPollMs: 60_000 });
+    const a = workItems[0]!;
+    await c.until(() => (c.workItem(a.id)?.newCommits === 1 ? true : undefined));
+    // The read of the commits a branch holds after its base, which the read of a branch alone makes, waits until the release.
+    const held = heldGit(cleanups, made.base, '[ "$4" = --diff-merges=first-parent ]');
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    await c.until(() => (held.waiting() ? true : undefined));
+    let closed = false;
+    const closing = d.close().then(() => {
+      closed = true;
+    });
+    // A wait that measures time on purpose: a close that does not wait for the read resolves well within it.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(closed).toBe(false);
+    held.release();
+    await closing;
   });
 
   it("starts the sessions that wait for the machine in their order, a stage of a chain that already ran one, then a chain's first stage and a session no chain started, each rank in the order they joined, and counts a stage's start and its entry in the ledger from its session's start (scenarios 6 and 7)", async () => {
@@ -1185,6 +1179,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     expect(c.messages.some((m) => m.type === "headless")).toBe(false);
     c.send({ type: "reverseDecision", requestId: 2, workItemId: a.id, decisionId: 1, message: "Start from the release branch." });
     await c.message("done", (m) => m.requestId === 2);
+    // A wait that measures time on purpose: a commit of the reversal that did not wait for the chain would start within it.
     await new Promise((r) => setTimeout(r, 300));
     held.release();
     // The reversal stands written, and no commit of its own carried it.
@@ -1208,7 +1203,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
 
   it("starts no stage where the worktree left the work item's branch between two stages, and none where a second directory came to name the branch", async () => {
     const { adapter, started } = noted(roles());
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = stood.workItems[0]!;
     write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
     commitAll(a.worktree, "chore: declare the routing by hand");
@@ -1222,7 +1217,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     expect(started.map(({ role }) => role?.role)).toEqual(["proofer"]);
 
     // A crafter that commits a second directory naming the branch leaves the work item's own untold.
-    const second = await standing(cleanups, ["Cleared work"], {
+    const second = await standing(cleanups, ["Cleared work"], { world: builtWork,
       roleAdapter: roles({
         crafter: (cwd, prompt) => {
           fixes(cwd, prompt);
@@ -1241,7 +1236,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
 
   it("reads round 1 against the commit the branch was cut at where the work item's base branch is gone", async () => {
     const { adapter, started } = noted(roles());
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = stood.workItems[0]!;
     // The run folder as it stands for a work item cut from a branch that was deleted since, read by a second daemon.
     await stood.d.close();
@@ -1257,7 +1252,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
 
   it("reads round 1 against the commit the branch was cut at where the round block's target line does not take the base branch's name, so the round's record is one the reader takes", async () => {
     const { adapter, started } = noted(roles());
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = stood.workItems[0]!;
     // The run folder as it stands for a work item cut from a branch git allows and the target line's shape does not, read by a second daemon.
     await stood.d.close();
@@ -1284,6 +1279,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     let answer: string | undefined;
     const started = c.startChain(a.id).then((said) => (answer = said));
     await c.until(() => (held.waiting() ? true : undefined));
+    // A wait that measures time on purpose: a start that did not wait for the commit would answer within it.
     await new Promise((r) => setTimeout(r, 300));
     expect(answer).toBeUndefined();
     held.release();
@@ -1294,7 +1290,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
   });
 
   it("sends every client the lists that carry the chain as running once it has started, before the chain's own first read of the worktree has ended", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
     const { c, d } = stood;
     const a = stood.workItems[0]!;
     // The start reads whether the worktree can take a commit, and the chain reads it again before its first stage. That second read is held, so the chain itself has told no client anything yet.
@@ -1303,11 +1299,26 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     c.messages.length = 0;
     await d.startChain(a.id, true);
     await c.until(() => (held.waiting() ? true : undefined));
+    // A wait that measures time on purpose: a chain that told its clients more before its first read ended would have told them within it.
     await new Promise((r) => setTimeout(r, 200));
     const chain = c.workItem(a.id)?.chain;
     expect([chain?.state, chain?.says, chain?.stages]).toEqual(["running", "Owlery is reading the work item's records.", []]);
     held.release();
     await c.chain(a.id, "rested");
+  });
+
+  it("reads where the worktree stands with one git process at its start and before each stage, the base branch's commit among it: no `symbolic-ref` and no read of the base's commit of its own", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
+    const a = stood.workItems[0]!;
+    const started = await traced(async () => {
+      expect(await stood.c.startChain(a.id)).toBe("done");
+      await stood.c.chain(a.id, "rested");
+    });
+    const stands = started.filter((args) => args[0] === "rev-parse" && args[1] === "--git-path");
+    // The start, the stages and each commit of a record read where the worktree stands, and each read is one process.
+    expect(stands.length).toBeGreaterThan(3);
+    expect(stands.filter((args) => !args.includes("--symbolic-full-name"))).toEqual([]);
+    expect(started.filter((args) => args[0] === "symbolic-ref" || args.join(" ") === "rev-parse --verify --quiet main^{commit}")).toEqual([]);
   });
 
   it("starts only once a rename of the branch that is under way has ended, so the chain runs on the branch's new name", async () => {
@@ -1320,7 +1331,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     await c.until(() => (held.waiting() ? true : undefined));
     let answer: string | undefined;
     const started = c.startChain(a.id).then((said) => (answer = said));
-    // A start that did not wait would have answered by now: its reads of the worktree take a fraction of this.
+    // A wait that measures time on purpose: a start that did not wait would have answered by now, since its reads of the worktree take a fraction of this.
     await new Promise((r) => setTimeout(r, 1500));
     expect([answer, c.workItem(a.id)?.chain ?? null]).toEqual([undefined, null]);
     held.release();
@@ -1356,7 +1367,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
   });
 
   it("stops where the directory a first start would make stands already under another branch's routing, and writes nothing over it", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: roles() });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles() });
     const a = stood.workItems[0]!;
     const other = routingText(NAME, "owlery/another-branch", TODAY);
     write(a.worktree, `${DIRECTORY}/routing.md`, other);
@@ -1630,7 +1641,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
   describe("a chain that starts again from the records", () => {
     /** A work item whose branch holds its routing and round 1's record with finding 1, written by hand as a chain that ran elsewhere left them, and a daemon that holds no chain for it. */
     const withRoundOne = async (options: Parameters<typeof standing>[2], close: boolean) => {
-      const stood = await standing(cleanups, ["Cleared work"], options);
+      const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, ...options });
       const a = stood.workItems[0]!;
       write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
       const target = commitAll(a.worktree, "chore: declare the work item's routing");
@@ -1680,7 +1691,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
 
     it("runs the gate and the inspection, and no round, where the records hold a round that left nothing open and no commit after it changed a path outside the directory, reads the rounds in the order of their numbers, and stops where a round record the head holds does not read or names a target the repository does not hold", async () => {
       const { adapter, started } = noted(roles());
-      const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
+      const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
       const a = stood.workItems[0]!;
       const record = (number: number): string => `${DIRECTORY}/trail/rounds/round-${String(number)}.md`;
       write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
@@ -1733,534 +1744,15 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     const c = await client(await stood.start(), cleanups);
     const ready = await c.message("ready");
     expect(ready.workItems[0]?.chain).toEqual({ state: "stopped", says: "The daemon ended while review round 1 ran.", since: NOW, stages: [{ kind: "round", round: 1, state: "failed", failure: "the daemon ended while the stage ran", startedAt: NOW, endedAt: null, headlessId: null, refusals: 0, gate: null }] });
+    // A wait that measures time on purpose: a stage the daemon started on its own would have started within it.
     await new Promise((r) => setTimeout(r, 300));
     expect(started.length).toBe(count);
     expect(ready.headless).toEqual([]);
     expect(commitsAfterMain(a.worktree).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing"]);
   });
 
-  describe("a round whose record the check would refuse", () => {
-    /** Runs a chain whose proofer answers round 1 as given, and gives the stopped chain's sentence once no record was written or committed. */
-    const stoppedWith = async (proofer: (given: { round: number; heading: string; target: string }) => string, crafter?: (cwd: string, prompt: string) => void): Promise<string> => {
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer, crafter }) });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id)).toBe("done");
-      const chain = await c.chain(a.id, "stopped");
-      const refusedRound = chain.stages.at(-1)?.round ?? 0;
-      expect(existsSync(recordAt(a.worktree, refusedRound))).toBe(false);
-      expect(commitsAfterMain(a.worktree).some(({ subject }) => subject === `chore: record review round ${String(refusedRound)}`)).toBe(false);
-      expect(chain.stages.at(-1)).toMatchObject({ kind: "round", state: "failed" });
-      return chain.says;
-    };
-
-    it("is not written where its target is another than the prompt's, where the reader refuses a line of it, and where it holds a close block", async () => {
-      expect(await stoppedWith(({ heading }) => roundRecord(heading, `${A} against main`))).toMatch(new RegExp(`^Review round 1 failed: its record's target line reads \`${A} against main\`, and the round was given \`[0-9a-f]{40} against main\`\\.$`, "u"));
-      expect(await stoppedWith(({ heading, target }) => roundRecord(heading, target, [1]).replace("location: `feature.txt:1`", "location: feature.txt"))).toMatch(/^Review round 1 failed: the reader refuses line 13 of its record: .*a location is one or more of `path`, `path:line` or `path:first-last`, each backticked, joined by `, `\.$/u);
-      expect(await stoppedWith(({ heading, target }) => roundRecord(heading, target, [1]).replace("with no end.\n", `with no end.\n${closeBlock("rejected")}`))).toBe("Review round 1 failed: its record holds a close block under finding 1, and a round writes none: the fix pass closes a finding.");
-    });
-
-    it("is not written in a verifying round that names no line for the finding the fix pass closed", async () => {
-      expect(await stoppedWith((given) => (given.round === 1 ? proofs(given) : roundRecord(given.heading, given.target)))).toBe("Review round 2 failed: its record names no `confirms:`, `reopens:` or `regression:` line for finding 1 of round 1, which the fix pass closed.");
-    });
-
-    it("is not written where the first round's record names an earlier round, and where a verifying round's names a finding the record before it does not hold", async () => {
-      expect(await stoppedWith(({ heading, target }) => roundRecord(heading, target, [1], ["round-1#1"]))).toBe("Review round 1 failed: its record names `round-1#1` at line 22, and the first record names no earlier round: what it confirms is prose.");
-      expect(await stoppedWith((given) => (given.round === 1 ? proofs(given) : roundRecord(given.heading, given.target, [], ["round-1#1", "round-1#2"])))).toBe("Review round 2 failed: its record names `round-1#2` at line 17, and round-1.md holds no finding 2.");
-    });
-
-    it("is not written where the worktree's head moved during the round, and where the round left a change outside the work item's directory", async () => {
-      const moved = roles({}, { work: (cwd, _prompt, role) => (role?.role === "proofer" ? void commitFix(cwd) : undefined) });
-      const first = await standing(cleanups, ["Cleared work"], { roleAdapter: moved });
-      expect(await first.c.startChain(1)).toBe("done");
-      expect((await first.c.chain(1, "stopped")).says).toMatch(/^Review round 1 failed: the worktree's head moved during the round, from [0-9a-f]{7} to [0-9a-f]{7}, so the round read another tree than its target\.$/u);
-      expect(existsSync(recordAt(first.workItems[0]!.worktree, 1))).toBe(false);
-
-      const left = roles({}, { work: (cwd, _prompt, role) => (role?.role === "proofer" ? writeFileSync(join(cwd, "notes.txt"), "notes\n") : undefined) });
-      const second = await standing(cleanups, ["Cleared work"], { roleAdapter: left });
-      expect(await second.c.startChain(1)).toBe("done");
-      expect((await second.c.chain(1, "stopped")).says).toBe("Review round 1 failed: the worktree holds a change no commit holds outside the work item's directory, at notes.txt.");
-      expect(existsSync(recordAt(second.workItems[0]!.worktree, 1))).toBe(false);
-    });
-  });
-
-  describe("a fix pass held to its record", () => {
-    /** Runs a chain whose crafter does as given, and gives the stopped chain's sentence with the subjects of the commits the pass and the daemon made after round 1's record. */
-    const stoppedWith = async (crafter: (cwd: string, prompt: string) => void, proofer?: (given: { round: number; heading: string; target: string }) => string): Promise<{ says: string; after: string[]; worktree: string }> => {
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ crafter, proofer }) });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id)).toBe("done");
-      const chain = await c.chain(a.id, "stopped");
-      expect(chain.stages.map(({ kind, state }) => [kind, state])).toEqual([["round", "finished"], ["fix-pass", "failed"]]);
-      const subjects = commitsAfterMain(a.worktree).map(({ subject }) => subject);
-      return { says: chain.says, after: subjects.slice(subjects.indexOf("chore: record review round 1") + 1), worktree: a.worktree };
-    };
-
-    it("commits nothing where the crafter edited the proofer's block, and where its fixed names a commit the branch does not hold or one the round's target already held", async () => {
-      const edited = await stoppedWith((cwd, prompt) => {
-        fixes(cwd, prompt);
-        const file = join(cwd, givenFix(prompt).record);
-        writeFileSync(file, readFileSync(file, "utf8").replace("severity: must", "severity: should"));
-      });
-      expect(edited.says).toBe("The fix pass of round 1 failed: the round record it left differs from the committed one at line 12 by more than a close block.");
-      expect(edited.after).toEqual(["fix: end the greeting"]);
-      // The record stands as the crafter left it, and no commit holds it.
-      expect(status(edited.worktree)).toEqual([` M ${DIRECTORY}/trail/rounds/round-1.md`]);
-
-      const unheld = await stoppedWith((cwd, prompt) => closeFinding(cwd, givenFix(prompt).record, 1, `fixed ${A}`));
-      expect(unheld.says).toBe(`The fix pass of round 1 failed: finding 1 is closed \`fixed ${A}\`, and the branch holds no such commit.`);
-      expect(unheld.after).toEqual([]);
-
-      const early = await stoppedWith((cwd, prompt) => closeFinding(cwd, givenFix(prompt).record, 1, `fixed ${git(cwd, "rev-parse", "HEAD~1").trim()}`));
-      expect(early.says).toMatch(/^The fix pass of round 1 failed: finding 1 is closed `fixed [0-9a-f]{40}`, and the round's target already held that commit\.$/u);
-      expect(early.after).toEqual([]);
-    });
-
-    it("commits nothing where a fixed names a commit that changed no path its finding's location names, and takes one whose close block names a folder the fix went to", async () => {
-      /** A commit of the crafter's that changes a file the finding does not name. */
-      const elsewhere = (cwd: string): string => {
-        write(cwd, "notes/greeting.md", "The greeting ends with a full stop.\n");
-        return commitAll(cwd, "docs: note the greeting");
-      };
-      const untouched = await stoppedWith((cwd, prompt) => closeFinding(cwd, givenFix(prompt).record, 1, `fixed ${elsewhere(cwd)}`));
-      expect(untouched.says).toMatch(/^The fix pass of round 1 failed: finding 1 is closed `fixed [0-9a-f]{40}`, and that commit changed no path its `location:` lines name: a fix that went elsewhere names its path on a `location:` line of the close block\.$/u);
-      expect(untouched.after).toEqual(["docs: note the greeting"]);
-      expect(status(untouched.worktree)).toEqual([` M ${DIRECTORY}/trail/rounds/round-1.md`]);
-
-      // A place is compared as the record writes it, as the check's `under` compares it: one written with a `\` names no path git prints with a `/`.
-      const backslashed = await stoppedWith(
-        (cwd, prompt) => closeFinding(cwd, givenFix(prompt).record, 1, `fixed ${elsewhere(cwd)}`),
-        ({ heading, target }) => roundRecord(heading, target, [1]).replace("location: `feature.txt:1`", "location: `notes\\greeting.md`"),
-      );
-      expect(backslashed.says).toMatch(/^The fix pass of round 1 failed: finding 1 is closed `fixed [0-9a-f]{40}`, and that commit changed no path its `location:` lines name: a fix that went elsewhere names its path on a `location:` line of the close block\.$/u);
-      expect(backslashed.after).toEqual(["docs: note the greeting"]);
-
-      // The folder is written with its trailing `/`, which the comparison drops as the check's does.
-      const located = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ crafter: (cwd, prompt) => closeFinding(cwd, givenFix(prompt).record, 1, `fixed ${elsewhere(cwd)}\nlocation: \`notes/\``) }) });
-      expect(await located.c.startChain(1)).toBe("done");
-      expect((await located.c.chain(1, "rested")).stages.map(({ kind, state }) => [kind, state])).toEqual([["round", "finished"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    });
-
-    it("holds the pass to the record as the commit before the pass holds it, and to the round's target: a change of the proofer's text that the worktree held before the pass refuses the record, and a fixed that names a commit made after the round's target and before the pass is taken", async () => {
-      const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: roles() });
-      const a = stood.workItems[0]!;
-      const record = `${DIRECTORY}/trail/rounds/round-1.md`;
-      write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
-      const target = commitAll(a.worktree, "chore: declare the work item's routing");
-      const text = roundRecord(HEADING(1), `${target} against main`, [1]);
-      write(a.worktree, record, text);
-      commitAll(a.worktree, "chore: record review round 1");
-      write(a.worktree, record, text.replace("severity: must", "severity: should"));
-      expect(await stood.c.startChain(a.id)).toBe("done");
-      expect((await stood.c.chain(a.id, "stopped")).says).toBe("The fix pass of round 1 failed: the round record it left differs from the committed one at line 12 by more than a close block.");
-
-      // A fix a person committed after round 1's record and before the pass: the pass closes the finding with that commit.
-      const taken = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ crafter: (cwd, prompt) => closeFinding(cwd, givenFix(prompt).record, 1, `fixed ${head(cwd)}`) }) });
-      const b = taken.workItems[0]!;
-      write(b.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(b), TODAY));
-      const reviewed = commitAll(b.worktree, "chore: declare the work item's routing");
-      write(b.worktree, record, roundRecord(HEADING(1), `${reviewed} against main`, [1]));
-      commitAll(b.worktree, "chore: record review round 1");
-      const fix = commitFix(b.worktree);
-      expect(await taken.c.startChain(b.id)).toBe("done");
-      expect((await taken.c.chain(b.id, "rested")).stages.map(({ kind, state }) => [kind, state])).toEqual([["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-      expect(readFileSync(join(b.worktree, record), "utf8")).toContain(`verdict: fixed ${fix}\n`);
-    });
-
-    it("commits nothing where the crafter removed the round record", async () => {
-      const removed = await stoppedWith((cwd, prompt) => rmSync(join(cwd, givenFix(prompt).record)));
-      expect(removed.says).toBe(`The fix pass of round 1 failed: the round record no longer stands at ${DIRECTORY}/trail/rounds/round-1.md.`);
-      expect(removed.after).toEqual([]);
-    });
-
-    it("commits nothing where the crafter left a change no commit holds outside the work item's directory", async () => {
-      const left = await stoppedWith((cwd, prompt) => {
-        fixes(cwd, prompt);
-        writeFileSync(join(cwd, "feature.txt"), "A greeting, changed again\n");
-      });
-      expect(left.says).toBe("The fix pass of round 1 failed: the worktree holds a change no commit holds outside the work item's directory, at feature.txt.");
-      expect(left.after).toEqual(["fix: end the greeting"]);
-    });
-
-    it("stops the chain where the crafter left a finding open and raised no question: with no close block nothing is committed, and with one of two findings closed the record is committed and the open one named", async () => {
-      const none = await stoppedWith(() => undefined);
-      expect(none.says).toBe("The fix pass of round 1 failed: it left finding 1 open and raised no question.");
-      expect(none.after).toEqual([]);
-      expect(status(none.worktree)).toEqual([]);
-
-      const two = (given: { round: number; heading: string; target: string }): string => roundRecord(given.heading, given.target, [1, 2]);
-      const one = await stoppedWith((cwd, prompt) => closeFinding(cwd, givenFix(prompt).record, 1, `fixed ${commitFix(cwd)}`), two);
-      expect(one.says).toBe("The fix pass of round 1 failed: it left finding 2 open and raised no question.");
-      expect(one.after).toEqual(["fix: end the greeting", "chore: record the fix pass of round 1"]);
-    });
-
-    it("stops the chain where a second fix pass on one record leaves a finding open too, whatever it asks: the first pass's question was decided, and the second is asked nothing more", async () => {
-      const { adapter, started } = noted(roles({ crafter: () => undefined, crafterSays: () => `The pass needs a decision.\n\n${askBlock({ asks: "May the pass change the protocol?", grounds: "The frame names no such change." })}` }));
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id)).toBe("done");
-      const chain = await c.chain(a.id, "stopped");
-      expect(chain.says).toBe("The fix pass of round 1 failed: it left finding 1 open, as the fix pass before it on this record did.");
-      expect(chain.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 1, "finished"], ["fix-pass", 1, "finished"], ["ruling", 1, "finished"], ["fix-pass", 1, "failed"]]);
-      expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "crafter", "orchestrator", "crafter"]);
-    });
-  });
-
-  describe("the orchestrator's judgments", () => {
-    /** A proofer whose round 2 and each later round up to `last` confirms the fix before it and holds a finding of its own, and whose round after `last` confirms and holds none. */
-    const findsUntil =
-      (last: number) =>
-      (given: { round: number; heading: string; target: string }): string =>
-        given.round === 1 ? proofs(given) : roundRecord(given.heading, given.target, given.round <= last ? [1] : [], [`round-${String(given.round - 1)}#1`]);
-    const DECISIONS = `${DIRECTORY}/decisions.md`;
-    const JUDGMENT = (round: number) => ({ subject: `chore: record the orchestrator's judgment after round ${String(round)}`, body: TRAILER, paths: [DECISIONS] });
-    const stagesOf = (chain: Chain): [string, number, string][] => chain.stages.map(({ kind, round, state }) => [kind, round, state]);
-    const recorded = (worktree: string) => readDecisionRecord(readFileSync(join(worktree, DECISIONS), "utf8"));
-
-    it("asks the orchestrator before the second fix pass and not before the first, records its yes as a route decision by orchestrator in a commit of the record of decisions, and goes on with the fix pass and round 3", async () => {
-      const { adapter, started } = noted(roles({ proofer: findsUntil(2), orchestrator: () => convergenceBlock("yes", "Round 2 confirms round 1's fix.") }));
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id)).toBe("done");
-      const chain = await c.chain(a.id, "rested");
-      expect(stagesOf(chain)).toEqual([["round", 1, "finished"], ["fix-pass", 1, "finished"], ["round", 2, "finished"], ["judgment", 2, "finished"], ["fix-pass", 2, "finished"], ["round", 3, "finished"], ["gate", 3, "finished"], ["inspection", 3, "finished"], ["pull-request", 3, "finished"]]);
-      expect(started.map(({ role }) => role)).toEqual([{ role: "proofer", stage: "round" }, { role: "crafter", stage: "fix-pass" }, { role: "proofer", stage: "round" }, { role: "orchestrator", stage: "judgment" }, { role: "crafter", stage: "fix-pass" }, { role: "proofer", stage: "round" }, { role: "inspector", stage: "inspection" }]);
-      expect(started[3]?.cwd).toBe(a.worktree);
-      expect(started[3]?.prompt.split("\n")[0]).toBe(`The judgment after review round 2 of the work item \`${NAME}\`, in its worktree \`${a.worktree}\`. Every path below is from that worktree's top.`);
-      expect(started[3]?.prompt).toContain(`- The round records, the oldest first: \`${DIRECTORY}/trail/rounds/round-1.md\`, \`${DIRECTORY}/trail/rounds/round-2.md\`\n`);
-      expect(recorded(a.worktree)).toMatchObject({
-        decisions: [{ id: 1, kind: "route", decided: "The review rounds are converging after round 2, so the fix pass on its record runs.", grounds: "Round 2 confirms round 1's fix.", by: "orchestrator", state: { is: "decided" } }],
-        questions: [],
-        refusals: [],
-      });
-      const commits = commitsAfterMain(a.worktree);
-      expect(commits.map(({ subject }) => subject)).toEqual([
-        "feat: greet",
-        "chore: declare the work item's routing",
-        "chore: record review round 1",
-        "fix: end the greeting",
-        "chore: record the fix pass of round 1",
-        "chore: record review round 2",
-        "chore: record the orchestrator's judgment after round 2",
-        "fix: end the greeting",
-        "chore: record the fix pass of round 2",
-        "chore: record review round 3",
-        "chore: record the broad gate's run",
-        "chore: record the inspector's verdict",
-      ]);
-      expect(commits[6]).toEqual(JUDGMENT(2));
-      expect(status(a.worktree)).toEqual([]);
-      // The work item carries the decision, as every decision made without asking.
-      expect(c.workItem(a.id)?.decisions).toMatchObject([{ id: 1, kind: "route", by: "orchestrator", state: "decided" }]);
-      // The fix pass and the round after the judgment are given the record of decisions.
-      expect(started[4]?.prompt).toContain(`- The decisions and the answers to hold to: \`${DECISIONS}\`\n`);
-      expect(started[5]?.prompt).toContain(`- The decisions and the answers to hold to: \`${DECISIONS}\`\n`);
-    });
-
-    it("stops the chain at the orchestrator's no, with the decision recorded and committed and a sentence that says the rounds are not converging, and a second start by a person runs the fix pass with no second judgment", async () => {
-      const { adapter, started } = noted(roles({ proofer: findsUntil(2), orchestrator: () => convergenceBlock("no", "Round 2 found what round 1's fix broke.") }));
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id)).toBe("done");
-      const stopped = await c.chain(a.id, "stopped");
-      expect(stopped.says).toBe("The orchestrator judged after round 2 that the review rounds are not converging. The next start runs the fix pass of round 2 all the same.");
-      expect(stagesOf(stopped)).toEqual([["round", 1, "finished"], ["fix-pass", 1, "finished"], ["round", 2, "finished"], ["judgment", 2, "finished"]]);
-      expect(recorded(a.worktree).decisions).toMatchObject([{ kind: "route", decided: "The review rounds are not converging after round 2, so the chain stops for the person.", grounds: "Round 2 found what round 1's fix broke.", by: "orchestrator" }]);
-      expect(commitsAfterMain(a.worktree).at(-1)).toEqual(JUDGMENT(2));
-      expect(status(a.worktree)).toEqual([]);
-      expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "crafter", "proofer", "orchestrator"]);
-
-      expect(await c.startChain(a.id)).toBe("done");
-      const chain = await c.chain(a.id, "rested");
-      expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "crafter", "proofer", "orchestrator", "crafter", "proofer", "inspector"]);
-      expect(stagesOf(chain).slice(4)).toEqual([["fix-pass", 2, "finished"], ["round", 3, "finished"], ["gate", 3, "finished"], ["inspection", 3, "finished"], ["pull-request", 3, "finished"]]);
-    });
-
-    it("asks the orchestrator again before each later fix pass, and again where its answer to the one before was no judgment: that stage fails with what its answer lacks, and nothing is recorded", async () => {
-      let answers = 0;
-      const orchestrator = (): string => ((answers += 1) === 1 ? "The rounds look fine to me." : convergenceBlock("yes"));
-      const { adapter, started } = noted(roles({ proofer: findsUntil(3), orchestrator }));
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id)).toBe("done");
-      const stopped = await c.chain(a.id, "stopped");
-      expect(stopped.says).toBe("The judgment after round 2 failed: its answer holds no judgment: no `iadd` block of it opens with `converging:`.");
-      expect(stopped.stages.at(-1)).toMatchObject({ kind: "judgment", round: 2, state: "failed", failure: "its answer holds no judgment: no `iadd` block of it opens with `converging:`" });
-      expect(existsSync(join(a.worktree, DECISIONS))).toBe(false);
-      // The person's start is no answer to a judgment that gave none, so the orchestrator is asked again, and after round 3 once more.
-      expect(await c.startChain(a.id)).toBe("done");
-      const chain = await c.chain(a.id, "rested");
-      expect(stagesOf(chain).slice(3)).toEqual([["judgment", 2, "failed"], ["judgment", 2, "finished"], ["fix-pass", 2, "finished"], ["round", 3, "finished"], ["judgment", 3, "finished"], ["fix-pass", 3, "finished"], ["round", 4, "finished"], ["gate", 4, "finished"], ["inspection", 4, "finished"], ["pull-request", 4, "finished"]]);
-      expect(started.map(({ role }) => role?.role).slice(3)).toEqual(["orchestrator", "orchestrator", "crafter", "proofer", "orchestrator", "crafter", "proofer", "inspector"]);
-      // The judgment after round 3 is given the record of decisions, which the judgment after round 2 wrote, and the first judgment met none.
-      expect(started[7]?.prompt).toContain(`- The decisions and the answers to hold to: \`${DECISIONS}\`\n`);
-      expect(started[3]?.prompt).not.toContain("decisions.md");
-      expect(recorded(a.worktree).decisions.map(({ id, kind, decided }) => [id, kind, decided])).toEqual([
-        [1, "route", "The review rounds are converging after round 2, so the fix pass on its record runs."],
-        [2, "route", "The review rounds are converging after round 3, so the fix pass on its record runs."],
-      ]);
-    });
-
-    it("stops at the ceiling of the rounds with no judgment asked, runs one fix pass and one round more at a person's start, and stops again where that round leaves a finding", async () => {
-      const { adapter, started } = noted(roles({ proofer: findsUntil(9) }));
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter, roundsCeiling: 2 });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id)).toBe("done");
-      const stopped = await c.chain(a.id, "stopped");
-      expect(stopped.says).toBe("Review round 2 left a finding open, and a chain stops for the person from round 2 on. The next start runs the fix pass of round 2 and one more round.");
-      expect(stagesOf(stopped)).toEqual([["round", 1, "finished"], ["fix-pass", 1, "finished"], ["round", 2, "finished"]]);
-      expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "crafter", "proofer"]);
-      expect(existsSync(join(a.worktree, DECISIONS))).toBe(false);
-
-      expect(await c.startChain(a.id)).toBe("done");
-      const again = await c.until(() => {
-        const chain = c.workItem(a.id)?.chain;
-        return chain?.state === "stopped" && chain.stages.length === 5 ? chain : undefined;
-      });
-      expect(again.says).toBe("Review round 3 left a finding open, and a chain stops for the person from round 2 on. The next start runs the fix pass of round 3 and one more round.");
-      expect(stagesOf(again).slice(3)).toEqual([["fix-pass", 2, "finished"], ["round", 3, "finished"]]);
-      expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "crafter", "proofer", "crafter", "proofer"]);
-    });
-
-    it("has a crafter's two questions ruled on once the pass's record is committed: the one decided is a decision by orchestrator and the one parked an open question by crafter, both committed, the chain is parked and starts no stage, and the person's answer starts the fix pass on the same record", async () => {
-      const BASE = { asks: "Which base does the fix start from?", grounds: "No document names the base of a hotfix.", options: [["main", "The release's fixes are not in it."], ["release", "It merges late."]] as [string, string][], default: "main" };
-      const PUSH = { asks: "May the pass push the branch?", grounds: "A push needs an approval." };
-      let passes = 0;
-      const crafter = (cwd: string, prompt: string): void => {
-        if ((passes += 1) > 1) fixes(cwd, prompt);
-      };
-      // The fake reads a session's answer before its work, so the answers are counted apart from the passes.
-      let said = 0;
-      const crafterSays = (): string => ((said += 1) === 1 ? `The pass met two questions.\n\n${askBlock(BASE)}\n${askBlock(PUSH)}` : "The fix pass is done.");
-      const orchestrator = (prompt: string): string => {
-        expect(givenQuestions(prompt)).toBe(2);
-        return `${rulingBlock(1, "default", "The fix starts from main.", "The question's default.")}\n${rulingBlock(2, "park", null, "Only the person approves a push.")}`;
-      };
-      const { adapter, started } = noted(roles({ crafter, crafterSays, orchestrator }));
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id)).toBe("done");
-      const parked = await c.chain(a.id, "parked");
-      expect(parked.says).toBe("The chain waits for the answers to the work item's open questions.");
-      expect(stagesOf(parked)).toEqual([["round", 1, "finished"], ["fix-pass", 1, "finished"], ["ruling", 1, "finished"]]);
-      expect(started[2]?.role).toEqual({ role: "orchestrator", stage: "judgment" });
-      expect(started[2]?.prompt).toContain("- Who asks: the crafter, in the fix pass of round 1\n\nIts questions:\n\n1. Which base does the fix start from?\n");
-      expect(started[2]?.prompt).toContain("   - Its default: `main`\n2. May the pass push the branch?\n");
-      expect(recorded(a.worktree)).toMatchObject({
-        decisions: [{ id: 1, kind: "default", decided: "The fix starts from main.", grounds: "The question's default.", by: "orchestrator", state: { is: "decided" } }],
-        questions: [{ id: 2, asks: PUSH.asks, grounds: "A push needs an approval. The code and the policy do not decide it: Only the person approves a push.", by: "crafter", options: [], default: null, state: { is: "open" } }],
-        refusals: [],
-      });
-      expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(2)).toEqual(["chore: record review round 1", "chore: record the orchestrator's judgment after round 1"]);
-      expect(commitsAfterMain(a.worktree).at(-1)).toEqual(JUDGMENT(1));
-      expect(status(a.worktree)).toEqual([]);
-      expect(c.workItem(a.id)?.questions).toMatchObject([{ id: 2, asks: PUSH.asks, by: "crafter", answer: null }]);
-      // A parked chain starts nothing by itself.
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      expect(started.length).toBe(3);
-      expect(c.workItem(a.id)?.chain?.state).toBe("parked");
-
-      c.send({ type: "answerQuestions", requestId: 2, workItemId: a.id, answers: [{ questionId: 2, answer: "It may not." }] });
-      const chain = await c.chain(a.id, "rested");
-      expect(stagesOf(chain).slice(3)).toEqual([["fix-pass", 1, "finished"], ["round", 2, "finished"], ["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"]]);
-      expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "crafter", "orchestrator", "crafter", "proofer", "inspector"]);
-      expect(started[3]?.prompt).toContain(`- The round record: \`${DIRECTORY}/trail/rounds/round-1.md\`\n- Its open findings: 1\n- The decisions and the answers to hold to: \`${DECISIONS}\`\n`);
-      // The person's answer was committed before the chain went on, so the pass read it in a committed record.
-      expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(4)).toEqual(["chore: record the person's answers", "fix: end the greeting", "chore: record the fix pass of round 1", "chore: record review round 2", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
-      expect(recorded(a.worktree).questions).toMatchObject([{ id: 2, state: { is: "answered", answer: "It may not." } }]);
-    });
-
-    it("has a proofer's question ruled on before the fix pass, from the blocks above its record alone, and asks for the judgment of convergence all the same where the round is round 2: a judgment on a question is none of convergence, and the ledger names the ruling's session apart from the judgment's, though both run as the orchestrator's one pair", async () => {
-      const ASKS = askBlock({ asks: "Is the greeting's language in scope?", grounds: "The frame names no language." });
-      const proofer = (given: { round: number; heading: string; target: string }): string => (given.round === 2 ? `${ASKS}\n${findsUntil(2)(given)}` : findsUntil(2)(given));
-      const orchestrator = (prompt: string): string => (givenQuestions(prompt) === 0 ? convergenceBlock("yes") : rulingBlock(1, "scope", "The greeting stays in English.", "The frame's scope names no other language."));
-      const { adapter, started } = noted(roles({ proofer, orchestrator }));
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id)).toBe("done");
-      const chain = await c.chain(a.id, "rested");
-      expect(stagesOf(chain)).toEqual([["round", 1, "finished"], ["fix-pass", 1, "finished"], ["round", 2, "finished"], ["ruling", 2, "finished"], ["judgment", 2, "finished"], ["fix-pass", 2, "finished"], ["round", 3, "finished"], ["gate", 3, "finished"], ["inspection", 3, "finished"], ["pull-request", 3, "finished"]]);
-      expect(started[3]?.prompt).toContain("- Who asks: the proofer, in review round 2\n\nIts question:\n\n1. Is the greeting's language in scope?\n");
-      expect(givenQuestions(started[4]?.prompt ?? "1. ")).toBe(0);
-      expect(recorded(a.worktree).decisions.map(({ kind, decided, by }) => [kind, decided, by])).toEqual([
-        ["scope", "The greeting stays in English.", "orchestrator"],
-        ["route", "The review rounds are converging after round 2, so the fix pass on its record runs.", "orchestrator"],
-      ]);
-      // The record the daemon wrote is the answer from its heading on: the question above it is no part of it.
-      expect(readFileSync(recordAt(a.worktree, 2), "utf8").startsWith(`${HEADING(2)}\n`)).toBe(true);
-      expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(5, 8)).toEqual(["chore: record review round 2", "chore: record the orchestrator's judgment after round 2", "chore: record the orchestrator's judgment after round 2"]);
-      const ledger = await c.asked({ type: "readLedger", requestId: 2, workItemId: a.id });
-      expect(ledger.type === "ledger" ? ledger.entries.filter(({ stage }) => stage?.role === "orchestrator").map(({ stage, chain }) => [stage, chain]) : ledger).toEqual([
-        [{ role: "orchestrator", stage: "judgment" }, { kind: "ruling", round: 2 }],
-        [{ role: "orchestrator", stage: "judgment" }, { kind: "judgment", round: 2 }],
-      ]);
-    });
-
-    it("fails the stage whose asks block the reader refuses, and the judgment whose answer rules on no question: the chain stops with which, and nothing is parked or decided", async () => {
-      const broken = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ crafter: () => undefined, crafterSays: () => "```iadd\nasks: May it?\n```\n" }) });
-      expect(await broken.c.startChain(1)).toBe("done");
-      expect((await broken.c.chain(1, "stopped")).says).toBe("The fix pass of round 1 failed: the reader refuses line 1 of its answer's question: the question block holds no `grounds:` line, and it holds one.");
-
-      const unruled = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ crafter: () => undefined, crafterSays: () => askBlock({ asks: "May it?", grounds: "No document says." }), orchestrator: () => "It may." }) });
-      expect(await unruled.c.startChain(1)).toBe("done");
-      const chain = await unruled.c.chain(1, "stopped");
-      expect(chain.says).toBe("The ruling after round 1 failed: its answer holds no ruling on question 1: no `iadd` block of it opens with `rules: 1 `.");
-      expect(stagesOf(chain)).toEqual([["round", 1, "finished"], ["fix-pass", 1, "finished"], ["ruling", 1, "failed"]]);
-      expect(existsSync(join(unruled.workItems[0]!.worktree, DECISIONS))).toBe(false);
-    });
-
-    it("goes on from a proofer's parked question as no person's start: the answer starts the chain, and the judgment of convergence that round 2 owes is asked before its fix pass", async () => {
-      const ASKS = askBlock({ asks: "May the branch be pushed for the review?", grounds: "A push needs an approval." });
-      const proofer = (given: { round: number; heading: string; target: string }): string => (given.round === 2 ? `${ASKS}\n${findsUntil(2)(given)}` : findsUntil(2)(given));
-      const orchestrator = (prompt: string): string => (givenQuestions(prompt) === 0 ? convergenceBlock("yes") : rulingBlock(1, "park", null, "Only the person approves a push."));
-      const { adapter, started } = noted(roles({ proofer, orchestrator }));
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id)).toBe("done");
-      const parked = await c.chain(a.id, "parked");
-      expect(stagesOf(parked)).toEqual([["round", 1, "finished"], ["fix-pass", 1, "finished"], ["round", 2, "finished"], ["ruling", 2, "finished"]]);
-      expect(recorded(a.worktree).questions).toMatchObject([{ id: 1, by: "proofer", state: { is: "open" } }]);
-      c.send({ type: "answerQuestions", requestId: 2, workItemId: a.id, answers: [{ questionId: 1, answer: "It may not." }] });
-      const chain = await c.chain(a.id, "rested");
-      expect(stagesOf(chain).slice(4)).toEqual([["judgment", 2, "finished"], ["fix-pass", 2, "finished"], ["round", 3, "finished"], ["gate", 3, "finished"], ["inspection", 3, "finished"], ["pull-request", 3, "finished"]]);
-      expect(started.map(({ role }) => role?.role).slice(3)).toEqual(["orchestrator", "orchestrator", "crafter", "proofer", "inspector"]);
-      expect(givenQuestions(started[4]?.prompt ?? "1. ")).toBe(0);
-    });
-
-    it("stops a parked chain that cannot go on once its question is answered, with what refuses the start, and a later start runs it: each state the chain takes holds the daemon's time when it took it, whenever its newest stage ended", async () => {
-      let clock = NOW;
-      let passes = 0;
-      const crafter = (cwd: string, prompt: string): void => {
-        if ((passes += 1) === 1) return;
-        fixes(cwd, prompt);
-        // The second pass takes ten minutes, so the chain rests later than it started.
-        clock = NOW + 110 * 60_000;
-      };
-      let said = 0;
-      const stood = await standing(cleanups, ["Cleared work"], {
-        roleAdapter: roles({ crafter, crafterSays: () => ((said += 1) === 1 ? askBlock({ asks: "May the pass push the branch?", grounds: "A push needs an approval." }) : "Done."), orchestrator: () => rulingBlock(1, "park", null, "Only the person approves a push.") }),
-        now: () => clock,
-      });
-      const a = stood.workItems[0]!;
-      expect(await stood.c.startChain(a.id)).toBe("done");
-      expect((await stood.c.chain(a.id, "parked")).since).toBe(NOW);
-      // The person answers an hour and a half after the ruling's stage ended.
-      clock = NOW + 90 * 60_000;
-      // A file no commit holds, outside the work item's directory: a round reads a committed tree.
-      write(a.worktree, "loose.txt", "loose\n");
-      stood.c.send({ type: "answerQuestions", requestId: 2, workItemId: a.id, answers: [{ questionId: 1, answer: "It may not." }] });
-      const stopped = await stood.c.chain(a.id, "stopped");
-      expect(stopped.says).toBe("The chain did not go on after the answers. The worktree holds a change no commit holds, at loose.txt. A round reads a committed tree: commit the change or remove it first.");
-      expect(stopped.stages.length).toBe(3);
-      expect([stopped.stages.at(-1)?.endedAt, stopped.since]).toEqual([NOW, NOW + 90 * 60_000]);
-      rmSync(join(a.worktree, "loose.txt"));
-      clock = NOW + 100 * 60_000;
-      expect(await stood.c.startChain(a.id)).toBe("done");
-      const cleared = await stood.c.chain(a.id, "rested");
-      expect(stagesOf(cleared).slice(3)).toEqual([["fix-pass", 1, "finished"], ["round", 2, "finished"], ["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"]]);
-      expect(cleared.since).toBe(NOW + 110 * 60_000);
-      // While it ran, each start's chain was running since that start: the first, and the person's after the stop.
-      const ran = stood.c.messages.flatMap((message) => (message.type === "inbox" ? message.workItems : [])).flatMap((item) => (item.id === a.id && item.chain?.state === "running" ? [item.chain.since] : []));
-      expect([...new Set(ran)]).toEqual([NOW, NOW + 100 * 60_000]);
-    });
-
-    it("asks for the judgment of convergence at a person's start where round 2's chain stopped after the ruling on its proofer's question: a ruling the chain's last stage holds is no answered judgment of convergence", async () => {
-      const ASKS = askBlock({ asks: "May the branch be pushed for the review?", grounds: "A push needs an approval." });
-      const proofer = (given: { round: number; heading: string; target: string }): string => (given.round === 2 ? `${ASKS}\n${findsUntil(2)(given)}` : findsUntil(2)(given));
-      const orchestrator = (prompt: string): string => (givenQuestions(prompt) === 0 ? convergenceBlock("yes") : rulingBlock(1, "park", null, "Only the person approves a push."));
-      const { adapter, started } = noted(roles({ proofer, orchestrator }));
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id)).toBe("done");
-      expect((await c.chain(a.id, "parked")).stages.length).toBe(4);
-      // The answer's start is refused, so the chain stops between the ruling and the judgment of convergence round 2 owes.
-      write(a.worktree, "loose.txt", "loose\n");
-      c.send({ type: "answerQuestions", requestId: 2, workItemId: a.id, answers: [{ questionId: 1, answer: "It may not." }] });
-      expect((await c.chain(a.id, "stopped")).stages.length).toBe(4);
-      rmSync(join(a.worktree, "loose.txt"));
-      expect(await c.startChain(a.id)).toBe("done");
-      const chain = await c.chain(a.id, "rested");
-      expect(started.map(({ role }) => role?.role).slice(4)).toEqual(["orchestrator", "crafter", "proofer", "inspector"]);
-      expect(givenQuestions(started[4]?.prompt ?? "1. ")).toBe(0);
-      expect(stagesOf(chain).slice(3)).toEqual([["ruling", 2, "finished"], ["judgment", 2, "finished"], ["fix-pass", 2, "finished"], ["round", 3, "finished"], ["gate", 3, "finished"], ["inspection", 3, "finished"], ["pull-request", 3, "finished"]]);
-    });
-
-    it("takes in a decision the person reversed: a start on a cleared chain runs a fix pass whose prompt holds the decision and the message, the decision reads applied with the head the pass left in the commit after the pass, and a verifying round, the broad gate and a second run of the inspector follow", async () => {
-      const { adapter, started } = noted(roles({ proofer: (given) => (given.round < 3 ? proofs(given) : roundRecord(given.heading, given.target)) }));
-      const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-      const a = stood.workItems[0]!;
-      expect(await stood.c.startChain(a.id)).toBe("done");
-      await stood.c.chain(a.id, "rested");
-      expect(stood.d.decided(a.id, { kind: "default", says: "Start from main.", grounds: "The default base.", by: "orchestrator" })).toMatchObject({ id: 1 });
-      stood.c.send({ type: "reverseDecision", requestId: 2, workItemId: a.id, decisionId: 1, message: "Start from the release branch." });
-      await stood.c.message("done", (m) => m.requestId === 2);
-
-      expect(await stood.c.startChain(a.id)).toBe("done");
-      const chain = await stood.c.until(() => {
-        const found = stood.c.workItem(a.id)?.chain;
-        return found?.state === "rested" && found.stages.length === 11 ? found : undefined;
-      });
-      expect(stagesOf(chain).slice(3)).toEqual([["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"], ["fix-pass", 2, "finished"], ["round", 3, "finished"], ["gate", 3, "finished"], ["inspection", 3, "finished"], ["pull-request", 3, "finished"]]);
-      expect(started[4]?.prompt).toContain('- Its open findings: none\n- The decisions the person reversed, each to take in:\n  - decision 1, "Start from main.": the person says "Start from the release branch."\n');
-      const commits = commitsAfterMain(a.worktree);
-      expect(commits.slice(-6)).toEqual([
-        { subject: "chore: record the person's reversal of decision 1", body: TRAILER, paths: [DECISIONS] },
-        { subject: "fix: end the greeting", body: "", paths: ["feature.txt"] },
-        // The pass's session is the case's fifth, after two proofers, a crafter and an inspector.
-        { subject: "chore: record the fix pass of round 2", body: `${TRAILER}\nIADD-Built-By: fake-5`, paths: [DECISIONS] },
-        { subject: "chore: record review round 3", body: TRAILER, paths: [`${DIRECTORY}/trail/rounds/round-3.md`] },
-        { subject: "chore: record the broad gate's run", body: TRAILER, paths: [`${DIRECTORY}/trail/gate.md`] },
-        VERDICT_COMMIT,
-      ]);
-      // The second verdict names both fix passes' sessions among the builders, in the order of their commits, and the first verdict stands above it unchanged.
-      const inspection = readFileSync(join(a.worktree, DIRECTORY, "inspection.md"), "utf8");
-      expect(inspection).toContain("\nbuilt-by: the session, fake-2\ninspected-by: fake-4\n");
-      expect(inspection).toContain("\n## Run 2\n");
-      expect(inspection).toContain("\nbuilt-by: the session, fake-2, fake-5\ninspected-by: fake-7\n");
-      const [fix, pass] = git(a.worktree, "log", "--format=%H", "-5").trim().split("\n").reverse() as [string, string, string, string, string];
-      expect(git(a.worktree, "show", `${pass}:${DECISIONS}`)).toContain(`state: applied ${fix}\nreversal: Start from the release branch.\n`);
-      expect(recorded(a.worktree).decisions).toMatchObject([{ id: 1, state: { is: "applied", commit: fix, message: "Start from the release branch." } }]);
-      expect(stood.c.workItem(a.id)?.decisions).toMatchObject([{ id: 1, state: "applied", landed: fix }]);
-      expect(status(a.worktree)).toEqual([]);
-    });
-
-    it("keeps each call a role's rule refused with its stage and in the work item's records: a proofer's write is refused and its command, which the sandbox bounds, is allowed, the round counts one, and trail/refusals.md holds a row for each refused call with the tool and the rule and no text of the call, committed with the stage's record (#127)", async () => {
-      const refusedCalls = (_prompt: string, role?: { role: string }) => {
-        if (role?.role === "proofer") return [{ tool: "Write", action: "write" as const, path: "notes.md", text: "notes.md" }, { tool: "Bash", action: "run" as const, path: null, text: "rm -rf build" }];
-        return role?.role === "crafter" ? [{ tool: "Write", action: "write" as const, path: "../outside.txt", text: "../outside.txt" }, { tool: "WebFetch", action: "other" as const, path: null, text: '{"url":"https://example.com/owl"}' }] : [];
-      };
-      let rounds = 0;
-      const proofer = (given: { round: number; heading: string; target: string }): string => ((rounds += 1), proofs(given));
-      // Only round 1 and the fix pass ask: round 2 asks for nothing.
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer }, { asks: (prompt, role) => (rounds > 0 && role?.role === "proofer" ? [] : refusedCalls(prompt, role)) }) });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id)).toBe("done");
-      const chain = await c.chain(a.id, "rested");
-      expect(chain.stages.map(({ kind, refusals }) => [kind, refusals])).toEqual([["round", 1], ["fix-pass", 2], ["round", 0], ["gate", 0], ["inspection", 0], ["pull-request", 0]]);
-      const refusals = `${DIRECTORY}/trail/refusals.md`;
-      const head = [`# Refused calls: ${NAME}`, "", "| Stage | Role | Tool | What the call does | Rule |", "|---|---|---|---|---|"];
-      const rows = ["| round 1 | proofer | Write | writes a file | no-write |", "| fix pass 1 | crafter | Write | writes a file | outside-worktree |", "| fix pass 1 | crafter | WebFetch | something else | other |"];
-      const text = readFileSync(join(a.worktree, refusals), "utf8");
-      expect(text.split("\n")).toEqual([...head, ...rows, ""]);
-      for (const called of ["notes.md", "rm -rf", "outside.txt", "example.com"]) expect(text, called).not.toContain(called);
-      const record = (round: number): string => `${DIRECTORY}/trail/rounds/round-${String(round)}.md`;
-      expect(commitsAfterMain(a.worktree).slice(2)).toEqual([
-        { subject: "chore: record review round 1", body: TRAILER, paths: [record(1), refusals].sort() },
-        { subject: "fix: end the greeting", body: "", paths: ["feature.txt"] },
-        { subject: "chore: record the fix pass of round 1", body: `${TRAILER}\nIADD-Built-By: fake-2`, paths: [record(1), refusals].sort() },
-        { subject: "chore: record review round 2", body: TRAILER, paths: [record(2)] },
-        { subject: "chore: record the broad gate's run", body: TRAILER, paths: [`${DIRECTORY}/trail/gate.md`] },
-        // The inspector's session was refused no call, so the verdict's commit carries no row.
-        VERDICT_COMMIT,
-      ]);
-      const [first] = git(a.worktree, "log", "--reverse", "--format=%H", "--", refusals).trim().split("\n");
-      expect(git(a.worktree, "show", `${first ?? ""}:${refusals}`).split("\n")).toEqual([...head, ...rows.slice(0, 1), ""]);
-      expect(status(a.worktree)).toEqual([]);
-      expect(existsSync(join(a.worktree, "notes.md"))).toBe(false);
-    });
-  });
-
   it("parks a running chain where the record holds an open question at its next step: no stage starts, and the chain says that it waits for the answers", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({}, { delayMs: 80 }) });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({}, { delayMs: 80 }) });
     const a = stood.workItems[0]!;
     write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
     commitAll(a.worktree, "chore: declare the work item's routing");
@@ -2276,7 +1768,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
 
   it("keeps the newest stages of a chain, as many as the bound: a stage that starts on a chain that holds that many takes the oldest one's place", async () => {
     // Round 3 answers no closed finding, so its record confirms none.
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: (given) => (given.round < 3 ? proofs(given) : roundRecord(given.heading, given.target)) }) });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: (given) => (given.round < 3 ? proofs(given) : roundRecord(given.heading, given.target)) }) });
     const a = stood.workItems[0]!;
     expect(await stood.c.startChain(a.id)).toBe("done");
     await stood.c.chain(a.id, "rested");
@@ -2296,1367 +1788,5 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     expect(after.stages.length).toBe(CHAIN_STAGES_KEPT);
     // The verifying round, the broad gate after it, the inspection and the pull request stage each took the place of the oldest stage kept.
     expect(after.stages.map(({ kind, round }) => (round < 1000 ? `${kind} ${String(round)}` : round))).toEqual([...Array.from({ length: CHAIN_STAGES_KEPT - 4 }, (_, index) => 1004 + index), "round 3", "gate 3", "inspection 3", "pull-request 3"]);
-  });
-});
-
-// Each gate is a stand-in command the case names, never a repository's own check.
-describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
-  const ended = (round: number, headlessId: number | null | undefined): ChainStage => ({ kind: "round", round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId: headlessId ?? null, refusals: 0, gate: null });
-  /** The stage of a broad gate after round 1: one whose command, `true`, passed, with what a case names of another. */
-  const gateStage = (more: Partial<ChainStage> = {}): ChainStage => ({ kind: "gate", round: 1, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId: null, refusals: 0, gate: { command: "true", exitCode: 0, output: false }, ...more });
-  const GATE_PATH = `${DIRECTORY}/trail/gate.md`;
-  const GATE_COMMIT = { subject: "chore: record the broad gate's run", body: TRAILER, paths: [GATE_PATH] };
-  const INSPECTION_COMMIT = { subject: "chore: record the inspector's verdict", body: TRAILER, paths: [`${DIRECTORY}/inspection.md`] };
-  /** The stage of the inspection after round 1, whose inspector's session the daemon numbered as given. */
-  const inspectionStage = (headlessId: number): ChainStage => ({ ...ended(1, headlessId), kind: "inspection" });
-  /** The subjects of the commits a chain makes up to round 1's record, after the branch's own. */
-  const TO_ROUND_1 = ["feat: greet", "chore: declare the work item's routing", "chore: record review round 1"];
-  const subjects = (worktree: string): string[] => commitsAfterMain(worktree).map(({ subject }) => subject);
-  const kinds = (chain: Chain): [string, string][] => chain.stages.map(({ kind, state }) => [kind, state]);
-  type Client = Awaited<ReturnType<typeof client>>;
-
-  /** A folder outside every worktree, which a stand-in command writes into. */
-  function outside(): string {
-    const made = realpathSync(mkdtempSync(join(tmpdir(), "owlery-gate-case-")));
-    cleanups.push(() => rmSync(made, { recursive: true, force: true }));
-    return made;
-  }
-  const env = (more: Record<string, string> = {}): Record<string, string> => ({ PATH: process.env.PATH ?? "/usr/bin:/bin", ...more });
-  /** A command that starts a child and waits, and writes both process ids into the folder `$OUT`. */
-  const SLEEPS = 'sleep 30 & echo $! > "$OUT/child"; echo $$ > "$OUT/shell"; wait';
-  /** The ids of the shell and the child a waiting command wrote, once both stand. */
-  async function pidsIn(out: string): Promise<number[]> {
-    const end = Date.now() + 10_000;
-    const read = (name: string): string => (existsSync(join(out, name)) ? readFileSync(join(out, name), "utf8") : "");
-    while (!(read("child").includes("\n") && read("shell").includes("\n"))) {
-      if (Date.now() > end) throw new Error("the command wrote no process id");
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    return [Number(read("child")), Number(read("shell"))];
-  }
-  /** The work item's entries of the ledger whose stage is the gate. */
-  async function gateEntries(c: Client, id: number, requestId: number): Promise<unknown> {
-    const answer = await c.asked({ type: "readLedger", requestId, workItemId: id });
-    return answer.type === "ledger" ? answer.entries.filter((entry) => entry.stage?.role === null) : answer;
-  }
-  /** What a `readGateOutput` is answered with: the text and whether it is cut, or the error's sentence. */
-  async function output(c: Client, id: number, requestId: number): Promise<unknown> {
-    const answer = await c.asked({ type: "readGateOutput", requestId, workItemId: id });
-    return answer.type === "gateOutput" ? { text: answer.text, cut: answer.cut } : answer.type === "error" ? answer.message : answer.type;
-  }
-  /** The chain's newest stage once it is a gate whose command runs. */
-  const gateRuns = (c: Client, id: number): Promise<ChainStage> =>
-    c.until(() => {
-      const stage = c.workItem(id)?.chain?.stages.at(-1);
-      return stage?.kind === "gate" && stage.state === "working" ? stage : undefined;
-    });
-  /** Starts the chain again and gives it once it rests in the state, read from the messages after the start alone. */
-  async function again(c: Client, id: number, state: Chain["state"]): Promise<Chain> {
-    c.messages.length = 0;
-    expect(await c.startChain(id)).toBe("done");
-    return c.chain(id, state);
-  }
-
-  it("runs the repository's command once the rounds settle and commits a passed run: the record names the head the command ran on against the work item's base commit, the inspector then clears that commit, the run has one entry of the ledger with no usage, which names the gate and its round, beside one for each session, a second start runs no stage, a later commit of the work item's directory that is no closing record owes the gate and the inspection again and no round, and a later change of a source file owes a round, then the gate and the inspection", async () => {
-    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
-    const a = workItems[0]!;
-    const base = a.baseCommit ?? "";
-    expect(await c.startChain(a.id)).toBe("done");
-    const chain = await c.chain(a.id, "rested");
-    const commits = commitsAfterMain(a.worktree);
-    expect(commits.slice(2)).toEqual([{ subject: "chore: record review round 1", body: TRAILER, paths: [`${DIRECTORY}/trail/rounds/round-1.md`] }, GATE_COMMIT, INSPECTION_COMMIT]);
-    const [, , read = ""] = git(a.worktree, "log", "-3", "--format=%H").trim().split("\n");
-    // The command ran on the commit of round 1's record, which was the head, and the run's record is the next commit.
-    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [[read, base]]));
-    expect(readFileSync(join(a.worktree, GATE_PATH), "utf8")).toBe(gateRecord(NAME, [[read, base]]));
-    expect(status(a.worktree)).toEqual([]);
-    expect(chain).toEqual({ state: "rested", says: "Pull request #1 is open.", since: NOW, stages: [ended(1, 1), gateStage(), inspectionStage(2), { ...gateStage(), kind: "pull-request", gate: null }] });
-    // The ledger holds one entry for each stage: the proofer's session, the gate, and the inspector's session, which no call of the inspection's own made.
-    const ledger = await c.asked({ type: "readLedger", requestId: 20, workItemId: a.id });
-    expect(ledger.type === "ledger" ? ledger.entries.map(({ stage, state }) => [stage, state]) : ledger).toEqual([[{ role: "proofer", stage: "round" }, "finished"], [{ role: null, stage: "gate" }, "finished"], [{ role: "inspector", stage: "inspection" }, "finished"]]);
-    expect(await gateEntries(c, a.id, 2)).toEqual([{ workItemId: a.id, repo: made.repo, branch: a.branch, stage: { role: null, stage: "gate" }, chain: { kind: "gate", round: 1 }, startedAt: NOW, endedAt: NOW, state: "finished", stopped: null, usage: null, account: null }]);
-    // `true` printed nothing, so nothing is kept.
-    expect(await output(c, a.id, 3)).toBe("Owlery keeps no output of a broad gate of work item 1.");
-
-    // The gate holds at the head, where only the closing records follow its commit, and the inspection names that commit.
-    expect((await again(c, a.id, "rested")).stages).toEqual(chain.stages);
-    expect(commitsAfterMain(a.worktree)).toEqual(commits);
-    // A commit that the next one takes back leaves the tree the gate passed on: the two trees are compared, and no commit between them is walked. The head moved, so the pull request stage pushes it, and no gate and no inspection runs.
-    write(a.worktree, `${DIRECTORY}/scratch.md`, "A note the person takes back.\n");
-    commitAll(a.worktree, "docs: note the work");
-    rmSync(join(a.worktree, DIRECTORY, "scratch.md"));
-    commitAll(a.worktree, "docs: take the note back");
-    expect(kinds(await again(c, a.id, "rested"))).toEqual([...kinds(chain), ["pull-request", "finished"]]);
-    expect(subjects(a.worktree).slice(-2)).toEqual(["docs: note the work", "docs: take the note back"]);
-
-    write(a.worktree, `${DIRECTORY}/notes.md`, "A note of the person's.\n");
-    const noted = commitAll(a.worktree, "docs: note the work");
-    expect(kinds(await again(c, a.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"], ["pull-request", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [[read, base], [noted, base]]));
-
-    write(a.worktree, "feature.txt", "Another greeting\n");
-    commitAll(a.worktree, "feat: greet again");
-    const third = await again(c, a.id, "rested");
-    expect(third.stages.slice(8).map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 2, "finished"], ["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"]]);
-    const second = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [[read, base], [noted, base], [second, base]]));
-    expect(commitsAfterMain(a.worktree).slice(-3)).toEqual([{ subject: "chore: record review round 2", body: TRAILER, paths: [`${DIRECTORY}/trail/rounds/round-2.md`] }, GATE_COMMIT, INSPECTION_COMMIT]);
-    // Each inspection names the commit its gate passed on, and the three sections stand in the order of their runs.
-    expect([...readFileSync(join(a.worktree, DIRECTORY, "inspection.md"), "utf8").matchAll(/^(?:## Run \d+|target: [0-9a-f]{40})/gmu)].map(([line]) => line)).toEqual(["## Run 1", `target: ${read}`, "## Run 2", `target: ${noted}`, "## Run 3", `target: ${second}`]);
-    expect(await gateEntries(c, a.id, 7)).toHaveLength(3);
-  });
-
-  it("stops the chain where the command exits with another code: no record is written and nothing is committed, the chain's sentence says the code, the gate's stage has failed, what the command printed is kept in the run folder for the user alone and a daemon started later on that folder answers it too, the other work item's chain goes on, and a later start runs the gate again and no round", async () => {
-    const gate = 'echo "one case failed"; if [ -e passes ]; then exit 0; fi; exit 3';
-    const stood = await standing(cleanups, ["Cleared work", "Other work"], { gate, roleAdapter: roles({ proofer: clean }) });
-    const { c } = stood;
-    const [a, b] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
-    write(b.worktree, "passes", "");
-    commitAll(b.worktree, "test: let the gate pass");
-    expect(await c.startChain(a.id)).toBe("done");
-    expect(await c.startChain(b.id)).toBe("done");
-    const stopped = await c.chain(a.id, "stopped");
-    const failed = gateStage({ state: "failed", failure: "the command exited with code 3", gate: { command: gate, exitCode: 3, output: true } });
-    expect(stopped).toEqual({ state: "stopped", says: "The broad gate failed: the command exited with code 3.", since: NOW, stages: [ended(1, stopped.stages[0]?.headlessId), failed] });
-    expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
-    expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
-    expect(status(a.worktree)).toEqual([]);
-    expect(await output(c, a.id, 3)).toEqual({ text: "one case failed\n", cut: false });
-    expect(await gateEntries(c, a.id, 4)).toMatchObject([{ stage: { role: null, stage: "gate" }, state: "failed", stopped: null, usage: null }]);
-    const file = join(stood.runDir, "gate-output", `${String(a.id)}.txt`);
-    expect([readFileSync(file, "utf8"), statSync(file).mode & 0o777, statSync(join(stood.runDir, "gate-output")).mode & 0o777]).toEqual(["one case failed\n", 0o600, 0o700]);
-
-    expect(kinds(await c.chain(b.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    expect(await output(c, b.id, 5)).toEqual({ text: "one case failed\n", cut: false });
-
-    expect(kinds(await again(c, a.id, "stopped"))).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "failed"]]);
-    expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
-    expect(await output(c, 99, 7)).toBe("no work item 99");
-
-    const later = await client(await stood.start(), cleanups);
-    await later.message("ready");
-    expect(await output(later, a.id, 8)).toEqual({ text: "one case failed\n", cut: false });
-  });
-
-  it("ends the command at a client's stopGate: the shell and the process it started have exited, the chain stops with what ended the run, nothing is committed, the run's entry of the ledger says a request stopped it, and a stopGate where no gate runs is refused", async () => {
-    const out = outside();
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate: SLEEPS, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
-    const a = workItems[0]!;
-    expect((await c.asked({ type: "stopGate", requestId: 9, workItemId: a.id })) as unknown).toEqual({ type: "error", requestId: 9, message: "No broad gate of work item 1 is running." });
-    expect(await c.startChain(a.id)).toBe("done");
-    expect(await gateRuns(c, a.id)).toEqual(gateStage({ state: "working", endedAt: null, gate: { command: SLEEPS, exitCode: null, output: false } }));
-    expect(c.workItem(a.id)?.chain).toMatchObject({ state: "running", says: "The broad gate is running." });
-    const pids = await pidsIn(out);
-    expect(await output(c, a.id, 2)).toBe("Owlery keeps no output of a broad gate of work item 1.");
-    expect((await c.asked({ type: "stopGate", requestId: 3, workItemId: a.id })).type).toBe("done");
-    const chain = await c.chain(a.id, "stopped");
-    expect(chain.says).toBe("The broad gate failed: the command was stopped at a request before it ended.");
-    expect(chain.stages.at(-1)).toEqual(gateStage({ state: "failed", failure: "the command was stopped at a request before it ended", gate: { command: SLEEPS, exitCode: null, output: false } }));
-    expect(await untilGone(pids, 5_000)).toEqual([]);
-    expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
-    expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
-    expect(await gateEntries(c, a.id, 4)).toMatchObject([{ state: "failed", stopped: "request", usage: null }]);
-    expect((await c.asked({ type: "stopGate", requestId: 5, workItemId: a.id })).type).toBe("error");
-    expect((await c.asked({ type: "stopGate", requestId: 6, workItemId: "1" as unknown as number })).type).toBe("error");
-  });
-
-  describe("the machine's turn", () => {
-    /** A command that marks its start in `$OUT` with its worktree folder's name, waits until a file of that name ending `.go` stands there, and marks its end. */
-    const WAITS_ON_A_FILE = 'touch "$OUT/$(basename "$PWD").started"; while [ ! -e "$OUT/$(basename "$PWD").go" ]; do sleep 0.05; done; touch "$OUT/$(basename "$PWD").ended"';
-    const mark = (out: string, worktree: string, what: "started" | "go" | "ended"): string => join(out, `${basename(worktree)}.${what}`);
-    /** Once the command of the worktree's gate has marked its start. */
-    const startsIn = (c: Client, out: string, worktree: string): Promise<true> => c.until(() => (existsSync(mark(out, worktree, "started")) ? true : undefined));
-    /** The chain's newest stage once it is a gate that waits for the machine. */
-    const gateWaits = (c: Client, id: number): Promise<ChainStage> =>
-      c.until(() => {
-        const stage = c.workItem(id)?.chain?.stages.at(-1);
-        return stage?.kind === "gate" && stage.gate?.waits === true ? stage : undefined;
-      });
-
-    it("runs one broad gate at a time across repositories: a gate that asks while another runs is listed as the chain's stage that waits, its chain says so and its work item carries the wait, its command starts once the other's has ended, and each gate then passes with one stage and one entry of the ledger", async () => {
-      const out = outside();
-      const stood = await standing(cleanups, ["Cleared work", "Other work"], { apart: true, gate: WAITS_ON_A_FILE, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
-      const { c } = stood;
-      const [a, b] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
-      expect(a.repo).not.toBe(b.repo);
-      expect(await c.startChain(a.id)).toBe("done");
-      await startsIn(c, out, a.worktree);
-      expect(await c.startChain(b.id)).toBe("done");
-      expect(await gateWaits(c, b.id)).toEqual(gateStage({ state: "working", endedAt: null, gate: { command: WAITS_ON_A_FILE, exitCode: null, output: false, waits: true } }));
-      expect(c.workItem(b.id)?.chain?.says).toBe("The broad gate waits for the machine.");
-      expect(c.workItem(b.id)?.machineWait).toEqual({ name: "Broad gate", since: NOW, ahead: 0 });
-      expect(c.workItem(a.id)?.machineWait).toBeNull();
-      expect(existsSync(mark(out, b.worktree, "started"))).toBe(false);
-
-      // The commit of the first gate's record is held, so the turn has to pass when the command ends and not when the stage does.
-      const held = heldGit(cleanups, stood.made.base, '[ "$1" = commit ]');
-      writeFileSync(mark(out, a.worktree, "go"), "");
-      await startsIn(c, out, b.worktree);
-      // The turn passed when the first command ended, not before.
-      expect(existsSync(mark(out, a.worktree, "ended"))).toBe(true);
-      await c.until(() => (held.waiting() ? true : undefined));
-      held.release();
-      await c.until(() => (c.workItem(b.id)?.machineWait === null ? true : undefined));
-      expect(c.workItem(b.id)?.chain?.stages.at(-1)).toEqual(gateStage({ state: "working", endedAt: null, gate: { command: WAITS_ON_A_FILE, exitCode: null, output: false } }));
-      writeFileSync(mark(out, b.worktree, "go"), "");
-      for (const item of [a, b]) {
-        expect(kinds(await c.chain(item.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-        expect(await gateEntries(c, item.id, item.id + 10)).toMatchObject([{ state: "finished", stopped: null }]);
-      }
-    });
-
-    /** A command that fails on its first run in a worktree, once `go` stands in `$OUT`, and passes on every later one. */
-    const FAILS_ONCE = 'if [ -e "$OUT/$(basename "$PWD").failed" ]; then exit 0; fi; touch "$OUT/$(basename "$PWD").failed"; while [ ! -e "$OUT/go" ]; do sleep 0.05; done; exit 3';
-
-    it("runs a broad gate that failed while the machine was over its load once more, alone, once the command that took the turn meanwhile has ended and the load is at or under the cores, and records the pass with a sentence that names the earlier run above its run block, each run a stage and an entry of the ledger of its own (scenario F)", async () => {
-      const out = outside();
-      const load = { now: 9 };
-      const stood = await standing(cleanups, ["Cleared work"], { gate: FAILS_ONCE, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), load: () => load.now, cores: 4, calm: { waitMs: 20_000, pollMs: 20 } });
-      const { c } = stood;
-      const [item] = stood.workItems as [(typeof stood.workItems)[number]];
-      expect(await c.startChain(item.id)).toBe("done");
-      await c.until(() => (existsSync(join(out, `${basename(item.worktree)}.failed`)) ? true : undefined));
-      // A command that asks while the first run runs takes the turn after it, and the second run waits for it to end and then for the load.
-      const other = stood.d.turnGiver().ask({ folder: out, name: "test", place: "build", alone: false });
-      writeFileSync(join(out, "go"), "");
-      const waiting = await c.until(() => {
-        const stages = c.workItem(item.id)?.chain?.stages ?? [];
-        return stages.filter((stage) => stage.kind === "gate").length === 2 ? stages : undefined;
-      });
-      expect(waiting.at(-2)).toEqual(gateStage({ state: "failed", failure: "the command exited with code 3", gate: { command: FAILS_ONCE, exitCode: 3, output: false } }));
-      expect(waiting.at(-1)).toMatchObject({ kind: "gate", state: "working", gate: { exitCode: null, waits: true } });
-      expect(c.workItem(item.id)?.chain?.says).toBe(GATE_AGAIN_SAYS);
-      const held = await other.turn;
-      // The second run holds no turn while the other command does, whatever the load.
-      load.now = 3;
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      expect(kinds(c.workItem(item.id)?.chain as Chain).at(-1)).toEqual(["gate", "working"]);
-      expect(existsSync(join(item.worktree, GATE_PATH))).toBe(false);
-      held?.end();
-      expect(kinds(await c.chain(item.id, "rested"))).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-      const record = readFileSync(join(item.worktree, GATE_PATH), "utf8");
-      expect(record).toContain(`\n\n${earlierRunSays({ commit: /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "", ended: "exit code 3", load: 9, cores: 4, beside: 0 })}\n\n\`\`\`iadd\nrun: `);
-      expect(await gateEntries(c, item.id, 11)).toMatchObject([{ state: "failed" }, { state: "finished" }]);
-      // Each run has its line in the runs' file: the first over the load it started at, with the memory read while it waited for `go`, and the second alone, which ends too soon for a reading to be sure.
-      expect(readHeavyRuns(stood.runDir).filter((run) => run.name === BROAD_GATE_NAME)).toMatchObject([
-        { workItemId: item.id, exitCode: 3, load: 9, beside: false, alone: false, peakMemory: expect.any(Number) },
-        { workItemId: item.id, exitCode: 0, load: 3, beside: false, alone: true },
-      ]);
-    });
-
-    it("stops the chain as before where the gate failed with the machine calm, and names both runs where the second run, alone, failed too (scenarios G and H)", async () => {
-      const out = outside();
-      const load = { now: 1 };
-      const stood = await standing(cleanups, ["Calm work", "Loaded work"], { apart: true, gate: "exit 3", gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), load: () => load.now, cores: 4, calm: { waitMs: 200, pollMs: 20 } });
-      const { c } = stood;
-      const [calm, loaded] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
-      expect(await c.startChain(calm.id)).toBe("done");
-      const once = await c.chain(calm.id, "stopped");
-      expect(once.says).toBe("The broad gate failed: the command exited with code 3.");
-      expect(kinds(once)).toEqual([["round", "finished"], ["gate", "failed"]]);
-      expect(await gateEntries(c, calm.id, 11)).toHaveLength(1);
-
-      // A load that stays above the cores holds the second run for the calm wait, and the run then fails whatever the load.
-      load.now = 9;
-      expect(await c.startChain(loaded.id)).toBe("done");
-      const twice = await c.chain(loaded.id, "stopped");
-      expect(twice.says).toBe(stoppedSays("gate", 1, twiceFailedWhy("the command exited with code 3", "the command exited with code 3")));
-      expect(twice.says).toBe("The broad gate failed: the command exited with code 3 on its first run, while the machine was over its load, and the command exited with code 3 on its second, which ran alone.");
-      expect(kinds(twice)).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "failed"]]);
-      expect(await gateEntries(c, loaded.id, 12)).toMatchObject([{ state: "failed" }, { state: "failed" }]);
-      // No gate record was written in either worktree.
-      expect(execFileSync("git", ["ls-files", "--others", "--cached", "--", "agentory/threads"], { cwd: loaded.worktree, encoding: "utf8" })).not.toContain("trail/gate.md");
-    });
-
-    it("ends the ask of a gate that waits and starts no command, where a stopGate arrives or the worktree's head moves during the wait: neither command runs once the turn frees, no record or ledger entry is written, and each chain stops with what ended its wait", async () => {
-      const out = outside();
-      const stood = await standing(cleanups, ["Cleared work", "Stopped work", "Moved work"], { apart: true, gate: WAITS_ON_A_FILE, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
-      const { c } = stood;
-      const [a, stopped, moved] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number], (typeof stood.workItems)[number]];
-      expect(await c.startChain(a.id)).toBe("done");
-      await startsIn(c, out, a.worktree);
-      expect(await c.startChain(stopped.id)).toBe("done");
-      await gateWaits(c, stopped.id);
-      expect(await c.startChain(moved.id)).toBe("done");
-      await gateWaits(c, moved.id);
-      expect(c.workItem(moved.id)?.machineWait).toEqual({ name: "Broad gate", since: NOW, ahead: 1 });
-
-      expect((await c.asked({ type: "stopGate", requestId: 2, workItemId: stopped.id })).type).toBe("done");
-      const chain = await c.chain(stopped.id, "stopped");
-      expect(chain.says).toBe("The broad gate failed: it was stopped before its command started.");
-      expect(chain.stages.at(-1)).toEqual(gateStage({ state: "failed", failure: "it was stopped before its command started", gate: { command: WAITS_ON_A_FILE, exitCode: null, output: false } }));
-      await c.until(() => (c.workItem(moved.id)?.machineWait?.ahead === 0 ? true : undefined));
-      expect(c.workItem(stopped.id)?.machineWait).toBeNull();
-
-      const was = head(moved.worktree);
-      write(moved.worktree, "feature.txt", "Another greeting\n");
-      const now = commitAll(moved.worktree, "feat: greet again");
-      writeFileSync(mark(out, a.worktree, "go"), "");
-      const stoppedMoved = await c.chain(moved.id, "stopped");
-      expect(stoppedMoved.says).toBe(`The broad gate did not run: the worktree's head moved from ${was.slice(0, 7)} to ${now.slice(0, 7)} while Owlery read the records.`);
-      expect(stoppedMoved.stages.at(-1)).toMatchObject({ kind: "gate", state: "failed", gate: { command: WAITS_ON_A_FILE, exitCode: null, output: false } });
-      expect(kinds(await c.chain(a.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-
-      for (const item of [stopped, moved]) {
-        expect(existsSync(mark(out, item.worktree, "started"))).toBe(false);
-        expect(await gateEntries(c, item.id, item.id + 10)).toEqual([]);
-        expect(c.workItem(item.id)?.machineWait).toBeNull();
-        expect(status(item.worktree)).toEqual([]);
-      }
-      expect(subjects(stopped.worktree)).toEqual(TO_ROUND_1);
-      expect(subjects(moved.worktree)).toEqual([...TO_ROUND_1, "feat: greet again"]);
-    });
-  });
-
-  it("ends the command at its time limit, and records no run of a command that was stopped whatever it exited with: one that takes the signal and exits with 0 has failed", async () => {
-    const out = outside();
-    const gate = `trap 'exit 0' TERM; ${SLEEPS}`;
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate, gateEnv: env({ OUT: out }), gateLimitMs: 1_000, roleAdapter: roles({ proofer: clean }) });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    const [, shell = 0] = await pidsIn(out);
-    const chain = await c.chain(a.id, "stopped");
-    expect(chain.says).toBe("The broad gate failed: the command reached its time limit and was stopped.");
-    expect(chain.stages.at(-1)).toEqual(gateStage({ state: "failed", failure: "the command reached its time limit and was stopped", gate: { command: gate, exitCode: 0, output: false } }));
-    expect(await untilGone([shell], 5_000)).toEqual([]);
-    expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
-    expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
-    expect(await gateEntries(c, a.id, 2)).toMatchObject([{ state: "failed", stopped: "limit" }]);
-  });
-
-  it("keeps what first stopped a command as what ended it: a stopGate that arrives after the time limit, while the command that ignores the signal is still being ended, changes neither the chain's sentence nor the run's entry of the ledger", async () => {
-    const out = outside();
-    const gate = `trap '' TERM; ${SLEEPS}`;
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate, gateEnv: env({ OUT: out }), gateLimitMs: 300, roleAdapter: roles({ proofer: clean }) });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    const pids = await pidsIn(out);
-    // The limit has passed, and the daemon kills the command's group two seconds after it.
-    await new Promise((r) => setTimeout(r, 700));
-    expect((await c.asked({ type: "stopGate", requestId: 2, workItemId: a.id })).type).toBe("done");
-    const chain = await c.chain(a.id, "stopped");
-    expect(chain.says).toBe("The broad gate failed: the command reached its time limit and was stopped.");
-    expect(chain.stages.at(-1)).toMatchObject({ kind: "gate", state: "failed", gate: { exitCode: null } });
-    expect(await gateEntries(c, a.id, 3)).toMatchObject([{ state: "failed", stopped: "limit" }]);
-    expect(await untilGone(pids, 5_000)).toEqual([]);
-  });
-
-  it("writes no record where the tree moved under a command that exited with 0: one that edited a tracked file, one that left an untracked file, and one during which a commit landed on the branch, each with a sentence that names the path or the two commits", async () => {
-    const moved = async (gate: string): Promise<{ worktree: string; chain: Chain }> => {
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate, roleAdapter: roles({ proofer: clean }) });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id)).toBe("done");
-      const chain = await c.chain(a.id, "stopped");
-      expect(chain.stages.at(-1)).toMatchObject({ kind: "gate", state: "failed", gate: { command: gate, exitCode: 0 } });
-      expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
-      expect(git(a.worktree, "ls-tree", "-r", "--name-only", "HEAD").split("\n")).not.toContain(GATE_PATH);
-      return { worktree: a.worktree, chain };
-    };
-    const outsideIt = "The broad gate failed: after the run the worktree holds a change no commit holds outside the work item's directory, at";
-    const edited = await moved('echo "A parting" >> feature.txt');
-    expect(edited.chain.says).toBe(`${outsideIt} feature.txt.`);
-    expect(subjects(edited.worktree)).toEqual(TO_ROUND_1);
-    expect((await moved("touch left-behind.txt")).chain.says).toBe(`${outsideIt} left-behind.txt.`);
-    const landed = await moved('git commit --quiet --allow-empty -m "chore: land during the gate"');
-    const [after = "", before = ""] = git(landed.worktree, "log", "-2", "--format=%h").trim().split("\n");
-    expect(landed.chain.says).toBe(`The broad gate failed: the worktree's head moved during the run, from ${before} to ${after}, so the command did not run on one commit.`);
-    expect(subjects(landed.worktree)).toEqual([...TO_ROUND_1, "chore: land during the gate"]);
-  });
-
-  it("refuses a start where the worktree's config.json names no command under the key, an empty one or one of white space alone: the answer names the key, no session starts and nothing is written", async () => {
-    for (const gate of [null, "", " \t"]) {
-      const { adapter, started } = noted(roles());
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate, roleAdapter: adapter });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id), JSON.stringify(gate)).toBe('agentory/config.json of the worktree names no command under "Broad gate", so no broad gate can run on this branch and no inspection can be given. Name the repository\'s check there, and commit it.');
-      expect(started).toEqual([]);
-      expect(c.workItem(a.id)?.chain).toBeNull();
-      expect(subjects(a.worktree)).toEqual(["feat: greet"]);
-      expect(status(a.worktree)).toEqual([]);
-    }
-  });
-
-  it("starts no command where the key lost its command on the branch since the start: the chain stops before the gate, and says so", async () => {
-    const crafter = (cwd: string, prompt: string): void => {
-      fixes(cwd, prompt);
-      write(cwd, "agentory/config.json", "{}\n");
-      git(cwd, "add", "agentory/config.json");
-      git(cwd, "commit", "--quiet", "-m", "chore: name no gate");
-    };
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ crafter }) });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    const chain = await c.chain(a.id, "stopped");
-    expect(chain.says).toBe('The broad gate did not run: the worktree\'s config.json names no command under "Broad gate".');
-    expect(kinds(chain)).toEqual([["round", "finished"], ["fix-pass", "finished"], ["round", "finished"]]);
-    expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
-  });
-
-  it("starts no command where the head moved, or a change came to stand outside the work item's directory, while the records were read: the chain says which, and the command did not run", async () => {
-    const unstarted = async (move: (worktree: string) => void): Promise<{ worktree: string; says: string }> => {
-      const out = outside();
-      const stood = await standing(cleanups, ["Cleared work"], { gate: 'echo ran >> "$OUT/runs"; exit 1', gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
-      const a = stood.workItems[0]!;
-      expect(await stood.c.startChain(a.id)).toBe("done");
-      await stood.c.chain(a.id, "stopped");
-      // The read of the gate's record at the head is held, and the worktree moves before the gate starts.
-      const held = heldGit(cleanups, stood.made.base, 'case "$*" in *trail/gate.md*) true ;; *) false ;; esac');
-      stood.c.messages.length = 0;
-      expect(await stood.c.startChain(a.id)).toBe("done");
-      await stood.c.until(() => (held.waiting() ? true : undefined));
-      move(a.worktree);
-      held.release();
-      const chain = await stood.c.chain(a.id, "stopped");
-      expect(kinds(chain)).toEqual([["round", "finished"], ["gate", "failed"]]);
-      expect(readFileSync(join(out, "runs"), "utf8")).toBe("ran\n");
-      return { worktree: a.worktree, says: chain.says };
-    };
-    const landed = await unstarted((worktree) => void git(worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: land while the records are read"));
-    const [after = "", before = ""] = git(landed.worktree, "log", "-2", "--format=%h").trim().split("\n");
-    expect(landed.says).toBe(`The broad gate did not run: the worktree's head moved from ${before} to ${after} while Owlery read the records.`);
-    const loose = await unstarted((worktree) => write(worktree, "loose.txt", "left by a person\n"));
-    expect(loose.says).toBe("The broad gate did not run: the worktree holds a change no commit holds outside the work item's directory, at loose.txt.");
-  });
-
-  it("counts no run but its own, and keeps what the newest run printed in place of the run before: a run block the worktree holds and no commit does leaves the gate owed, the record the daemon commits is built on the file as the head holds it, and a run that printed nothing leaves no output kept", async () => {
-    const out = outside();
-    // The first run prints and fails, the second prints and passes, and the third passes and prints nothing.
-    const gate = 'n=$(cat "$OUT/n" 2>/dev/null || echo 0); echo $((n + 1)) > "$OUT/n"; [ "$n" -ge 2 ] || echo "run $((n + 1))"; [ "$n" -ge 1 ]';
-    const { c, runDir, workItems } = await standing(cleanups, ["Cleared work"], { gate, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
-    const a = workItems[0]!;
-    const base = a.baseCommit ?? "";
-    expect(await c.startChain(a.id)).toBe("done");
-    expect((await c.chain(a.id, "stopped")).says).toBe("The broad gate failed: the command exited with code 1.");
-    expect(await output(c, a.id, 2)).toEqual({ text: "run 1\n", cut: false });
-    const at = head(a.worktree);
-    write(a.worktree, GATE_PATH, `${gateRecord(NAME, [[at, base]])}\nA run the person wrote by hand.\n`);
-    expect(kinds(await again(c, a.id, "rested"))).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [[at, base]]));
-    expect(readFileSync(join(a.worktree, GATE_PATH), "utf8")).toBe(gateRecord(NAME, [[at, base]]));
-    expect(await output(c, a.id, 4)).toEqual({ text: "run 2\n", cut: false });
-    write(a.worktree, `${DIRECTORY}/notes.md`, "A note of the person's.\n");
-    commitAll(a.worktree, "docs: note the work");
-    expect((await again(c, a.id, "rested")).stages.at(-3)).toMatchObject({ kind: "gate", state: "finished", gate: { exitCode: 0, output: false } });
-    expect(await output(c, a.id, 6)).toBe("Owlery keeps no output of a broad gate of work item 1.");
-    expect(existsSync(join(runDir, "gate-output", `${String(a.id)}.txt`))).toBe(false);
-  });
-
-  it("says which signal ended a command that no stop ended, and records no run of it", async () => {
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate: "kill -KILL $$", roleAdapter: roles({ proofer: clean }) });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    const chain = await c.chain(a.id, "stopped");
-    expect(chain.says).toBe("The broad gate failed: the signal SIGKILL ended the command.");
-    expect(chain.stages.at(-1)).toEqual(gateStage({ state: "failed", failure: "the signal SIGKILL ended the command", gate: { command: "kill -KILL $$", exitCode: null, output: false } }));
-    expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
-    expect(await gateEntries(c, a.id, 2)).toMatchObject([{ state: "failed", stopped: null }]);
-  });
-
-  it("keeps the last characters of a longer output, as many as its bound, and says that the text is cut", async () => {
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate: "printf abcdefghijklmno; exit 1", gateOutputChars: 8, roleAdapter: roles({ proofer: clean }) });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "stopped");
-    expect(await output(c, a.id, 2)).toEqual({ text: "hijklmno", cut: true });
-  });
-
-  it("stops where the reader refuses a line of the gate's record the head holds, with the file and the line, and leaves the file as it is, and runs the gate again where the newest run names a commit the repository does not hold", async () => {
-    const { adapter, started } = noted(roles({ proofer: clean }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-    const a = workItems[0]!;
-    const base = a.baseCommit ?? "";
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
-    const file = join(a.worktree, GATE_PATH);
-    const unread = `${readFileSync(file, "utf8")}\n<!-- a note of the person's -->\n`;
-    writeFileSync(file, unread);
-    commitAll(a.worktree, "docs: note the gate");
-    const stopped = await again(c, a.id, "stopped");
-    expect(stopped.says).toMatch(new RegExp(`^The chain stopped: the reader refuses line 7 of ${DIRECTORY}/trail/gate\\.md: the line begins with \`<!--\``, "u"));
-    expect(kinds(stopped)).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    // The first start's proofer and its inspector, and no session since.
-    expect(started).toHaveLength(2);
-    expect(readFileSync(file, "utf8")).toBe(unread);
-    expect(status(a.worktree)).toEqual([]);
-
-    writeFileSync(file, gateRecord(NAME, [["f".repeat(40), base]]));
-    const rewritten = commitAll(a.worktree, "docs: name a run no commit bears");
-    expect(kinds(await again(c, a.id, "rested")).slice(-3)).toEqual([["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [["f".repeat(40), base], [rewritten, base]]));
-    // No round ran again: the one session more is the inspector's, on the commit the new run names.
-    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "inspector", "inspector"]);
-  });
-
-  it("ends a running command where the daemon closes: the close does not wait for the command's own end, the shell and the process it started have exited, nothing is committed or kept, the run's entry of the ledger says the daemon stopped it, and the next daemon reads the chain as stopped while the broad gate ran", async () => {
-    const out = outside();
-    const stood = await standing(cleanups, ["Cleared work"], { gate: SLEEPS, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
-    const a = stood.workItems[0]!;
-    expect(await stood.c.startChain(a.id)).toBe("done");
-    await gateRuns(stood.c, a.id);
-    const pids = await pidsIn(out);
-    const before = Date.now();
-    await stood.d.close();
-    expect(Date.now() - before).toBeLessThan(5_000);
-    expect(await untilGone(pids, 5_000)).toEqual([]);
-    expect((JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { chain: Chain }[] }[] }).repositories[0]?.workItems[0]?.chain).toMatchObject({ state: "running", says: "The broad gate is running.", stages: [{ kind: "round" }, { kind: "gate", state: "working" }] });
-    const entries = readFileSync(join(stood.runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { stage: unknown; state: string; stopped: string | null });
-    expect(entries.at(-1)).toMatchObject({ stage: { role: null, stage: "gate" }, state: "failed", stopped: "daemon" });
-    expect(existsSync(join(stood.runDir, "gate-output"))).toBe(false);
-    expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
-    const later = await client(await stood.start(), cleanups);
-    expect((await later.message("ready")).workItems[0]?.chain).toMatchObject({ state: "stopped", says: "The daemon ended while the broad gate ran.", stages: [{ kind: "round" }, { kind: "gate", state: "failed", failure: "the daemon ended while the stage ran", gate: { command: SLEEPS, exitCode: null, output: false } }] });
-  });
-
-  it("ends a running command where the work item is archived, with what ended it in the chain's sentence, and removes what a work item's gate printed where the work item is deleted", async () => {
-    const out = outside();
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate: SLEEPS, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    await gateRuns(c, a.id);
-    const pids = await pidsIn(out);
-    expect((await c.asked({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] } })).type).toBe("done");
-    expect((await c.chain(a.id, "stopped")).says).toBe("The broad gate failed: the command was ended when the work item was archived.");
-    expect(await untilGone(pids, 5_000)).toEqual([]);
-
-    const failing = await standing(cleanups, ["Cleared work"], { gate: "echo kept; exit 1", roleAdapter: roles({ proofer: clean }) });
-    const b = failing.workItems[0]!;
-    expect(await failing.c.startChain(b.id)).toBe("done");
-    await failing.c.chain(b.id, "stopped");
-    const file = join(failing.runDir, "gate-output", `${String(b.id)}.txt`);
-    expect(readFileSync(file, "utf8")).toBe("kept\n");
-    const loss = await failing.c.asked({ type: "readLoss", requestId: 2, id: b.id });
-    expect(loss.type).toBe("workItemLoss");
-    const stamp = loss.type === "workItemLoss" ? loss.loss.stamp : "";
-    expect((await failing.c.asked({ type: "deleteWorkItem", requestId: 3, id: b.id, stamp, force: true, running: { panes: [], headless: [] } })).type).toBe("done");
-    expect(existsSync(file)).toBe(false);
-  });
-});
-
-// Each chain is a round, a gate's command and one inspector's session or more, beside the rest of the suite.
-describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
-  const INSPECTION = `${DIRECTORY}/inspection.md`;
-  const DECISIONS = `${DIRECTORY}/decisions.md`;
-  const INSPECTION_COMMIT = { subject: "chore: record the inspector's verdict", body: TRAILER, paths: [INSPECTION] };
-  const subjects = (worktree: string): string[] => commitsAfterMain(worktree).map(({ subject }) => subject);
-  const stagesOf = (chain: Chain): [string, string][] => chain.stages.map(({ kind, state }) => [kind, state]);
-  type Client = Awaited<ReturnType<typeof client>>;
-  type Given = { run: number; heading: string; target: string };
-  /** Starts the chain again and gives it once it rests in the state, read from the messages after the start alone. */
-  async function again(c: Client, id: number, state: Chain["state"]): Promise<Chain> {
-    c.messages.length = 0;
-    expect(await c.startChain(id)).toBe("done");
-    return c.chain(id, state);
-  }
-  /** The inspection as the branch's head holds it, or null where it holds none. */
-  const inspectionAt = (worktree: string): string | null => (git(worktree, "ls-tree", "-r", "--name-only", "HEAD").split("\n").includes(INSPECTION) ? git(worktree, "show", `HEAD:${INSPECTION}`) : null);
-
-  it("stops the chain where the inspector withholds: the inspection is committed with the inspector's block and the daemon's lines, the chain's sentence holds the reason, no stage follows, and a start on the same head runs a second inspector whose section stands below the first, which is unchanged", async () => {
-    const REASON = "the changelog names `gone.ts`, which the tree does not hold";
-    let withholds = true;
-    const { adapter, started } = noted(roles({ proofer: clean, inspector: (given) => runSection(given, withholds ? `withheld reason: ${REASON}` : "cleared") }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    const stopped = await c.chain(a.id, "stopped");
-    // The inspection's stage finished: the daemon wrote and committed the verdict, and the verdict stops the chain.
-    expect([stopped.says, stagesOf(stopped)]).toEqual([`The inspector withheld its verdict: ${REASON}.`, [["round", "finished"], ["gate", "finished"], ["inspection", "finished"]]]);
-    const gate = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    const first = withOwleryLines(runSection({ heading: "## Run 1", target: `${gate} against main` }, `withheld reason: ${REASON}`), "the session", "fake-2");
-    expect(inspectionAt(a.worktree)).toBe(inspectionRecord(NAME, [first]));
-    expect(commitsAfterMain(a.worktree).at(-1)).toEqual(INSPECTION_COMMIT);
-    expect(status(a.worktree)).toEqual([]);
-    // Nothing starts by itself after the verdict.
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "inspector"]);
-
-    // The person's start is the word for another run: the head is the same, so no round and no gate run.
-    withholds = false;
-    const cleared = await again(c, a.id, "rested");
-    expect(stagesOf(cleared)).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    expect(cleared.says).toBe("Pull request #1 is open.");
-    expect(givenInspection(started[2]?.prompt ?? "")).toEqual({ run: 2, heading: "## Run 2", target: `${gate} against main` });
-    const second = withOwleryLines(runSection({ heading: "## Run 2", target: `${gate} against main` }), "the session", "fake-3");
-    expect(inspectionAt(a.worktree)).toBe(inspectionRecord(NAME, [first, second]));
-    expect(subjects(a.worktree).slice(-3)).toEqual(["chore: record the broad gate's run", "chore: record the inspector's verdict", "chore: record the inspector's verdict"]);
-  });
-
-  it("writes no verdict where the inspecting session built the work: an inspector whose session names the id of the fix pass's session is given no verdict block and no commit, whatever its verdict reads, the chain says so, and an inspector of another id is named beside the builders", async () => {
-    let judge = "s-1";
-    const session = (_prompt: string, role?: { role: string }): { id: string; model: string | null } => ({ id: role?.role === "crafter" ? "s-1" : role?.role === "inspector" ? judge : "p-1", model: "owl-large" });
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({}, { session }) });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    const stopped = await c.chain(a.id, "stopped");
-    expect(stopped.says).toBe("The inspector's session failed: the inspecting session, s-1, is one of the sessions that built the work, and a session that built gives no verdict.");
-    expect(stopped.stages.at(-1)).toMatchObject({ kind: "inspection", round: 2, state: "failed", failure: "the inspecting session, s-1, is one of the sessions that built the work, and a session that built gives no verdict" });
-    expect(inspectionAt(a.worktree)).toBeNull();
-    expect(existsSync(join(a.worktree, INSPECTION))).toBe(false);
-    expect(subjects(a.worktree).at(-1)).toBe("chore: record the broad gate's run");
-    expect(commitsAfterMain(a.worktree).find(({ subject }) => subject === "chore: record the fix pass of round 1")?.body).toBe(`${TRAILER}\nIADD-Built-By: s-1`);
-    expect(status(a.worktree)).toEqual([]);
-
-    judge = "s-2";
-    await again(c, a.id, "rested");
-    expect(inspectionAt(a.worktree)).toContain("\nVerdict: cleared\nbuilt-by: the session, s-1\ninspected-by: s-2\nmodel: owl-large\nrules: owlery 0.0.2\nworkflow: owl-chain\ninspector: owl-chain\n```\n");
-  });
-
-  it("writes no verdict of an answer it cannot take, and says which: a target other than the prompt's, two verdict blocks, a line Owlery writes, a line the reader refuses, no section, and a section of another run", async () => {
-    let answer: (given: Given) => string = (given) => runSection(given);
-    const { adapter, started } = noted(roles({ proofer: clean, inspector: (given) => answer(given) }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-    const a = workItems[0]!;
-    const block = (target: string, ...more: string[]): string => ["```iadd", `target: ${target}`, "Verdict: cleared", ...more, "```", ""].join("\n");
-    const refused: [(given: Given) => string, string][] = [
-      [(given) => runSection({ ...given, target: `${A} against main` }), `its verdict's target line reads \`${A} against main\`, and the run was given \``],
-      [(given) => `${runSection(given)}\n${block(given.target)}`, "its section holds 2 verdict blocks, and a run's section holds one"],
-      [(given) => `${given.heading}\n\n${block(given.target, "inspected-by: s-9")}`, "its verdict block holds a `inspected-by:` line, which Owlery writes and an inspector does not"],
-      [(given) => `${given.heading}\n\n${block(given.target, "gate: passed")}`, "its section holds a line Owlery cannot read, line 6: "],
-      [() => "I read the branch, and it holds.", "its answer holds no section of the inspection: no line of it reads `## Run 1`"],
-      [(given) => runSection({ ...given, heading: "## Run 2" }), "its section is headed `## Run 2`, and the run was given `## Run 1`"],
-    ];
-    for (const [says, why] of refused) {
-      answer = says;
-      const stopped = await again(c, a.id, "stopped");
-      expect(stopped.says, why).toContain(`The inspector's session failed: ${why}`);
-      expect(stopped.stages.at(-1), why).toMatchObject({ kind: "inspection", round: 1, state: "failed" });
-      expect([inspectionAt(a.worktree), existsSync(join(a.worktree, INSPECTION)), subjects(a.worktree).at(-1), status(a.worktree)], why).toEqual([null, false, "chore: record the broad gate's run", []]);
-    }
-    // Each start after the first ran the inspection alone, on the gate's commit, as run 1: no verdict stands.
-    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", ...refused.map(() => "inspector")]);
-    expect(started.slice(1).map(({ prompt }) => givenInspection(prompt).run)).toEqual(refused.map(() => 1));
-    // An inspector's block may hold the `original:` line, which both grammars take and no line of the daemon's is.
-    answer = (given) => `${given.heading}\n\n${["```iadd", `target: ${given.target}`, `original: ${B}`, "Verdict: cleared", "```", ""].join("\n")}`;
-    await again(c, a.id, "rested");
-    expect(inspectionAt(a.worktree)).toContain(`\noriginal: ${B}\nVerdict: cleared\nbuilt-by: the session\n`);
-  });
-
-  it("writes no verdict where the daemon cannot name who judged or under which rules, or who built: a session that named no id, one that named no model, a daemon given no version, and a routing whose implementer is a crafter on a branch no fix pass's commit names", async () => {
-    // The session's own name is the adapter's to report, and one adapter of the case reports none for an inspector.
-    const inner = roles({ proofer: clean }, { session: (_prompt, role) => ({ id: `${role?.role ?? "none"}-1`, model: role?.role === "inspector" ? null : "owl-large" }) });
-    const unnamed: RoleAdapter = { ...inner, start: (options, listener) => inner.start(options, (event) => (event.type === "session" && options.role?.role === "inspector" ? undefined : listener(event))) };
-    const cases: [Partial<NonNullable<Parameters<typeof standing>[2]>>, string, ((worktree: string, branch: string) => void)?][] = [
-      [{ roleAdapter: unnamed }, "its session named no id of its own, and a verdict names the session that inspected"],
-      [{ roleAdapter: inner }, "its session named no model, and a verdict names the model that inspected"],
-      [{ roleAdapter: roles({ proofer: clean }), version: undefined }, "this daemon was given no version of Owlery, and a verdict names the version of the rules it was inspected under"],
-      [
-        { roleAdapter: roles({ proofer: clean }) },
-        "no session is named as having built the work, and a verdict names one or more",
-        (worktree, branch) => {
-          write(worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branch, TODAY).replace("| Implementation | the session |", "| Implementation | crafter |"));
-          commitAll(worktree, "chore: declare the work item's routing");
-        },
-      ],
-    ];
-    for (const [options, why, prepare] of cases) {
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], options);
-      const a = workItems[0]!;
-      prepare?.(a.worktree, branchOf(a));
-      expect(await c.startChain(a.id)).toBe("done");
-      expect((await c.chain(a.id, "stopped")).says, why).toBe(`The inspector's session failed: ${why}.`);
-      expect([inspectionAt(a.worktree), existsSync(join(a.worktree, INSPECTION)), subjects(a.worktree).at(-1), status(a.worktree)], why).toEqual([null, false, "chore: record the broad gate's run", []]);
-    }
-  });
-
-  it("writes no verdict where the tree moved under the inspector: a commit that landed on the branch during the inspection, and a file the inspector's session left outside the work item's directory, each with a sentence that names the two commits or the path", async () => {
-    const landed = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }, { work: (cwd, _prompt, role) => (role?.role === "inspector" ? void commitFix(cwd) : undefined) }) });
-    const a = landed.workItems[0]!;
-    expect(await landed.c.startChain(a.id)).toBe("done");
-    const moved = await landed.c.chain(a.id, "stopped");
-    const [after = "", before = ""] = git(a.worktree, "log", "-2", "--format=%h").trim().split("\n");
-    expect(moved.says).toBe(`The inspector's session failed: the worktree's head moved during the inspection, from ${before} to ${after}, so the broad gate no longer holds at the head the inspector read.`);
-    expect([inspectionAt(a.worktree), existsSync(join(a.worktree, INSPECTION))]).toEqual([null, false]);
-
-    const left = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }, { work: (cwd, _prompt, role) => (role?.role === "inspector" ? write(cwd, "notes.txt", "a note\n") : undefined) }) });
-    const b = left.workItems[0]!;
-    expect(await left.c.startChain(b.id)).toBe("done");
-    expect((await left.c.chain(b.id, "stopped")).says).toBe("The inspector's session failed: the worktree holds a change no commit holds outside the work item's directory, at notes.txt.");
-    expect([inspectionAt(b.worktree), existsSync(join(b.worktree, INSPECTION)), subjects(b.worktree).at(-1)]).toEqual([null, false, "chore: record the broad gate's run"]);
-  });
-
-  it("refuses an inspector's write by the inspector's grant and allows its command, which the sandbox bounds: the inspection's stage counts one refused call, trail/refusals.md holds its row in the commit that carries the inspection, and nothing is written (#127)", async () => {
-    const asks = (_prompt: string, role?: { role: string }) => (role?.role === "inspector" ? [{ tool: "Write", action: "write" as const, path: "notes.md", text: "notes.md" }, { tool: "Bash", action: "run" as const, path: null, text: "pnpm -r run check" }] : []);
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }, { asks }) });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    const chain = await c.chain(a.id, "rested");
-    expect(chain.stages.map(({ kind, refusals }) => [kind, refusals])).toEqual([["round", 0], ["gate", 0], ["inspection", 1], ["pull-request", 0]]);
-    const refusals = `${DIRECTORY}/trail/refusals.md`;
-    expect(git(a.worktree, "show", `HEAD:${refusals}`).split("\n")).toEqual([`# Refused calls: ${NAME}`, "", "| Stage | Role | Tool | What the call does | Rule |", "|---|---|---|---|---|", "| inspection 1 | inspector | Write | writes a file | no-write |", ""]);
-    expect(commitsAfterMain(a.worktree).at(-1)).toEqual({ ...INSPECTION_COMMIT, paths: [INSPECTION, refusals] });
-    expect(existsSync(join(a.worktree, "notes.md"))).toBe(false);
-    expect(status(a.worktree)).toEqual([]);
-    // Both files of the verdict's commit are closing records, so the gate holds at the head and nothing more is owed.
-    expect(stagesOf(await again(c, a.id, "rested"))).toEqual(stagesOf(chain));
-  });
-
-  it("has the question of an undecided verdict ruled on by the orchestrator: the inspection and then the decision are committed, the gate runs again on the head that holds the decision, and the second inspector's prompt names the record of decisions", async () => {
-    const QUESTION = "Does the frame's item 4 cover a renamed branch?";
-    const inspector = (given: Given): string => runSection(given, given.run === 1 ? `undecided question: ${QUESTION}` : "cleared");
-    const orchestrator = (prompt: string): string => {
-      expect(givenQuestions(prompt)).toBe(1);
-      return rulingBlock(1, "answered", "Item 4 covers a renamed branch.", "Read in `frame/design.md`.");
-    };
-    const { adapter, started } = noted(roles({ proofer: clean, inspector, orchestrator }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    const chain = await c.chain(a.id, "rested");
-    expect(chain.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 1, "finished"], ["gate", 1, "finished"], ["inspection", 1, "finished"], ["ruling", 1, "finished"], ["gate", 1, "finished"], ["inspection", 1, "finished"], ["pull-request", 1, "finished"]]);
-    expect(started.map(({ role }) => role)).toEqual([{ role: "proofer", stage: "round" }, { role: "inspector", stage: "inspection" }, { role: "orchestrator", stage: "judgment" }, { role: "inspector", stage: "inspection" }]);
-    expect(started[2]?.prompt.split("\n")[0]).toBe(`The judgment after review round 1 of the work item \`${NAME}\`, in its worktree \`${a.worktree}\`. Every path below is from that worktree's top.`);
-    expect(started[2]?.prompt).toContain(`- Who asks: the inspector, in the inspector's session\n\nIts question:\n\n1. ${QUESTION}\n   - Why the inspector cannot answer it: The inspector asked it in place of a verdict, in run 1 of inspection.md.\n`);
-    expect(commitsAfterMain(a.worktree).slice(3)).toEqual([
-      { subject: "chore: record the broad gate's run", body: TRAILER, paths: [`${DIRECTORY}/trail/gate.md`] },
-      INSPECTION_COMMIT,
-      { subject: "chore: record the orchestrator's ruling on the inspector's question", body: TRAILER, paths: [DECISIONS] },
-      { subject: "chore: record the broad gate's run", body: TRAILER, paths: [`${DIRECTORY}/trail/gate.md`] },
-      INSPECTION_COMMIT,
-    ]);
-    expect(readDecisionRecord(readFileSync(join(a.worktree, DECISIONS), "utf8"))).toMatchObject({ decisions: [{ id: 1, kind: "answered", decided: "Item 4 covers a renamed branch.", grounds: "Read in `frame/design.md`.", by: "orchestrator", state: { is: "decided" } }], questions: [] });
-    // The second gate ran on the commit that holds the decision, and the second verdict names that commit.
-    const ruled = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    expect(givenInspection(started[3]?.prompt ?? "")).toEqual({ run: 2, heading: "## Run 2", target: `${ruled} against main` });
-    expect(started[1]?.prompt).not.toContain("decisions.md");
-    expect(started[3]?.prompt).toContain(`- The decisions and the answers to hold to: \`${DECISIONS}\`\n`);
-    const inspection = inspectionAt(a.worktree) ?? "";
-    expect(inspection).toContain(`\nVerdict: undecided question: ${QUESTION}\nbuilt-by: the session\ninspected-by: fake-2\n`);
-    expect(inspection).toContain(`\n## Run 2\n`);
-    expect(inspection).toContain(`\ntarget: ${ruled} against main\nVerdict: cleared\nbuilt-by: the session\ninspected-by: fake-4\n`);
-  });
-
-  it("parks the work item where the orchestrator cannot decide an inspector's question: the record holds one open question by inspector, the chain is parked, and the person's answer runs the gate and then the inspection", async () => {
-    const QUESTION = "May the run push the branch to `origin`?";
-    const inspector = (given: Given): string => runSection(given, given.run === 1 ? `undecided question: ${QUESTION}` : "cleared");
-    const { adapter, started } = noted(roles({ proofer: clean, inspector, orchestrator: () => rulingBlock(1, "park", null, "Only the person approves a push.") }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    const parked = await c.chain(a.id, "parked");
-    expect([parked.says, stagesOf(parked)]).toEqual(["The chain waits for the answers to the work item's open questions.", [["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["ruling", "finished"]]]);
-    expect(readDecisionRecord(readFileSync(join(a.worktree, DECISIONS), "utf8"))).toMatchObject({
-      decisions: [],
-      questions: [{ id: 1, asks: QUESTION, grounds: "The inspector asked it in place of a verdict, in run 1 of inspection.md. The code and the policy do not decide it: Only the person approves a push.", by: "inspector", options: [], default: null, state: { is: "open" } }],
-    });
-    expect(subjects(a.worktree).slice(-2)).toEqual(["chore: record the inspector's verdict", "chore: record the orchestrator's ruling on the inspector's question"]);
-    expect(status(a.worktree)).toEqual([]);
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(started).toHaveLength(3);
-
-    c.send({ type: "answerQuestions", requestId: 2, workItemId: a.id, answers: [{ questionId: 1, answer: "It may not." }] });
-    const chain = await c.chain(a.id, "rested");
-    expect(stagesOf(chain).slice(4)).toEqual([["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    expect(subjects(a.worktree).slice(-3)).toEqual(["chore: record the person's answers", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
-    // The gate ran on the commit of the answer, which the second verdict names.
-    const answered = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    expect(git(a.worktree, "log", "-1", "--format=%s", answered).trim()).toBe("chore: record the person's answers");
-    expect(givenInspection(started[3]?.prompt ?? "")).toEqual({ run: 2, heading: "## Run 2", target: `${answered} against main` });
-  });
-
-  it("asks no ruling past the ceiling of undecided verdicts, and counts the undecided ones alone: a verdict that withheld is none of them, and where the inspection holds as many undecided verdicts as the ceiling, the next one's question parks the work item in the commit that carries the verdict, with no orchestrator started", async () => {
-    const inspector = (given: Given): string => runSection(given, given.run === 1 ? "withheld reason: the changelog is missing" : `undecided question: Does run ${String(given.run)} read the frame as the build does?`);
-    const { adapter, started } = noted(roles({ proofer: clean, inspector }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter, undecidedCeiling: 1 });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "stopped");
-    const parked = await again(c, a.id, "parked");
-    // The withheld verdict stopped the chain. The first question after it was ruled on, which owed the gate and the inspection again, and the second parked with no ruling.
-    expect(stagesOf(parked)).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["inspection", "finished"], ["ruling", "finished"], ["gate", "finished"], ["inspection", "finished"]]);
-    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "inspector", "inspector", "orchestrator", "inspector"]);
-    expect(commitsAfterMain(a.worktree).at(-1)).toEqual({ ...INSPECTION_COMMIT, paths: [DECISIONS, INSPECTION] });
-    expect(readDecisionRecord(readFileSync(join(a.worktree, DECISIONS), "utf8"))).toMatchObject({
-      decisions: [{ id: 1, kind: "answered", by: "orchestrator" }],
-      questions: [{ id: 2, asks: "Does run 3 read the frame as the build does?", grounds: "The inspector asked it in place of a verdict, in run 3 of inspection.md. The inspection already holds one verdict that asked, and Owlery asks the orchestrator for a ruling on no more than that.", by: "inspector", state: { is: "open" } }],
-    });
-    expect(status(a.worktree)).toEqual([]);
-  });
-
-  it("counts no verdict but one a commit holds, and builds the inspection on the file as the head holds it: an inspection the worktree holds and no commit does leaves the inspection owed, and is not committed with the daemon's section", async () => {
-    let withholds = true;
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, withholds ? "withheld reason: the changelog is missing" : "cleared") }) });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "stopped");
-    const committed = inspectionAt(a.worktree) ?? "";
-    const target = `${git(a.worktree, "rev-parse", "HEAD~2").trim()} against main`;
-    // An inspection of the gate's commit that the person wrote by hand, in the worktree alone.
-    writeFileSync(join(a.worktree, INSPECTION), `${committed}\n${withOwleryLines(runSection({ heading: "## Run 2", target }), "the session", "by-hand")}`);
-    withholds = false;
-    const cleared = await again(c, a.id, "rested");
-    expect(stagesOf(cleared)).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    const now = inspectionAt(a.worktree);
-    expect(now).toBe(`${committed}\n${withOwleryLines(runSection({ heading: "## Run 2", target }), "the session", "fake-3")}`);
-    expect([readFileSync(join(a.worktree, INSPECTION), "utf8"), status(a.worktree)]).toEqual([now, []]);
-  });
-
-  it("asks a ruling for the first two undecided verdicts of an inspection where the daemon's options name no ceiling, and parks the third's question with none", async () => {
-    const inspector = (given: Given): string => runSection(given, `undecided question: Does run ${String(given.run)} read the frame as the build does?`);
-    const { adapter, started } = noted(roles({ proofer: clean, inspector }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-    const a = workItems[0]!;
-    expect(UNDECIDED_CEILING).toBe(2);
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "parked");
-    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "inspector", "orchestrator", "inspector", "orchestrator", "inspector"]);
-    expect(readDecisionRecord(readFileSync(join(a.worktree, DECISIONS), "utf8")).questions).toMatchObject([{ asks: "Does run 3 read the frame as the build does?", grounds: "The inspector asked it in place of a verdict, in run 3 of inspection.md. The inspection already holds 2 verdicts that asked, and Owlery asks the orchestrator for a ruling on no more than that.", by: "inspector" }]);
-  });
-
-  it("names no session a verdict block cannot name, and gives the inspector the frame, the phase records and the changelog where the directory holds them: a fix pass whose session named an id of two words is recorded with the routing's trailer alone, a trailer written by hand with such a value is passed over, and one with an id is taken", async () => {
-    const session = (_prompt: string, role?: { role: string }): { id: string; model: string | null } => ({ id: role?.role === "crafter" ? "two words" : `${role?.role ?? "none"}-1`, model: "owl-large" });
-    const { adapter, started } = noted(roles({}, { session }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-    const a = workItems[0]!;
-    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
-    write(a.worktree, `${DIRECTORY}/frame/design.md`, "# Design\n");
-    write(a.worktree, `${DIRECTORY}/trail/phases/phase-1.md`, "# Phase 1\n");
-    write(a.worktree, `${DIRECTORY}/changelog.md`, "- A greeting.\n");
-    git(a.worktree, "add", "--all");
-    git(a.worktree, "commit", "--quiet", "-m", "chore: declare the work item's routing", "-m", "IADD-Built-By: s-7\nIADD-Built-By: by hand, twice");
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
-    expect(commitsAfterMain(a.worktree).find(({ subject }) => subject === "chore: record the fix pass of round 1")?.body).toBe(TRAILER);
-    expect(inspectionAt(a.worktree)).toContain("\nVerdict: cleared\nbuilt-by: the session, s-7\ninspected-by: inspector-1\nmodel: owl-large\n");
-    expect(started.at(-1)?.prompt).toContain(`- The broad gate's record: \`${DIRECTORY}/trail/gate.md\`\n- The frame: \`${DIRECTORY}/frame/\`\n- The phase records: \`${DIRECTORY}/trail/phases/\`\n- The changelog fragment: \`${DIRECTORY}/changelog.md\`\n- The issue: `);
-  });
-
-  it("names a fix pass's session that a commit written before the rename carries in the trailer `Seal-Built-By:`, which no commit can rewrite, beside one the trailer `IADD-Built-By:` names, in the order of their commits", async () => {
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({}) });
-    const a = workItems[0]!;
-    write(a.worktree, "earlier.txt", "A pass before the rename\n");
-    git(a.worktree, "add", "--all");
-    git(a.worktree, "commit", "--quiet", "-m", "fix: a pass recorded before the rename", "-m", "Seal-Built-By: s-8");
-    write(a.worktree, "later.txt", "A pass after the rename\n");
-    git(a.worktree, "add", "--all");
-    git(a.worktree, "commit", "--quiet", "-m", "fix: a pass recorded after the rename", "-m", "IADD-Built-By: s-9");
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
-    expect(inspectionAt(a.worktree)).toContain("\nVerdict: cleared\nbuilt-by: the session, s-8, s-9, fake-2\ninspected-by: ");
-  });
-
-  it("names no session of another work item whose fix pass's commit a rebase onto the base put on the branch's own line", async () => {
-    const { made, c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({}) });
-    const a = workItems[0]!;
-    write(made.repo, "other.txt", "Another work item\n");
-    git(made.repo, "add", "other.txt");
-    git(made.repo, "commit", "--quiet", "-m", "fix: another work item's fix pass", "-m", "IADD-Routing: 1795388600-other-work\nIADD-Built-By: s-other");
-    git(a.worktree, "rebase", "--quiet", "main");
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
-    expect(inspectionAt(a.worktree)).toContain("\nVerdict: cleared\nbuilt-by: the session, fake-2\ninspected-by: ");
-  });
-
-  it("stops where the reader refuses a line of the inspection the head holds, with the file and the line, and leaves the file as it is", async () => {
-    const { adapter, started } = noted(roles({ proofer: clean }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
-    const file = join(a.worktree, INSPECTION);
-    const unread = `${readFileSync(file, "utf8")}\n<!-- a note of the person's -->\n`;
-    writeFileSync(file, unread);
-    commitAll(a.worktree, "docs: note the inspection");
-    const stopped = await again(c, a.id, "stopped");
-    expect(stopped.says).toMatch(new RegExp(`^The chain stopped: the reader refuses line \\d+ of ${DIRECTORY}/inspection\\.md: the line begins with \`<!--\``, "u"));
-    expect(stagesOf(stopped)).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    expect(started).toHaveLength(2);
-    expect([readFileSync(file, "utf8"), git(a.worktree, "show", `HEAD:${INSPECTION}`), status(a.worktree)]).toEqual([unread, unread, []]);
-  });
-
-  it("reads a chain an earlier build stored as reviewed as no chain: the daemon lists every repository and every work item of the file, and a start runs the step the records owe", async () => {
-    const { adapter, started } = noted(roles({ proofer: clean }));
-    const stood = await standing(cleanups, ["Cleared work", "Other work"], { roleAdapter: adapter });
-    const [a, b] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
-    // The records of a branch whose chain an earlier build rested: one round and the gate's run, and no inspection.
-    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
-    const target = commitAll(a.worktree, "chore: declare the work item's routing");
-    write(a.worktree, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${target} against main`));
-    const read = commitAll(a.worktree, "chore: record review round 1");
-    write(a.worktree, `${DIRECTORY}/trail/gate.md`, gateRecord(NAME, [[read, a.baseCommit ?? ""]]));
-    const gated = commitAll(a.worktree, "chore: record the broad gate's run");
-    // A change of a work item has the store write its file, which the case then gives the chain of the earlier build.
-    expect((await stood.c.asked({ type: "setWorkItem", requestId: 9, id: b.id, pinned: true })).type).toBe("done");
-    await stood.d.close();
-    const file = join(stood.runDir, "repositories.json");
-    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; chain?: unknown }[] }[] };
-    const item = stored.repositories[0]?.workItems.find(({ id }) => id === a.id);
-    expect(item).toBeDefined();
-    Object.assign(item ?? {}, { chain: { state: "reviewed", says: `The review rounds settled at ${gated.slice(0, 7)}, after round 1.`, reviewedAt: gated, since: 3, stages: [{ kind: "round", round: 1, state: "finished", failure: null, startedAt: 1, endedAt: 2, headlessId: 1, refusals: 0 }] } });
-    writeFileSync(file, JSON.stringify(stored));
-    const c = await client(await stood.start(), cleanups);
-    const ready = await c.message("ready");
-    expect([ready.repositories.length, ready.workItems.map(({ id, chain }) => [id, chain])]).toEqual([1, [[a.id, null], [b.id, null]]]);
-    // The records owe the inspection alone: the gate holds at the head, and no verdict stands.
-    expect(await c.startChain(a.id)).toBe("done");
-    const chain = await c.chain(a.id, "rested");
-    expect([chain.says, stagesOf(chain)]).toEqual(["Pull request #1 is open.", [["inspection", "finished"], ["pull-request", "finished"]]]);
-    expect(started.map(({ role }) => role?.role)).toEqual(["inspector"]);
-  });
-
-  it("reads a chain an earlier build of this release stored as sealed as no chain: the daemon lists every repository and every work item of the file, keeps the work item's pull request, and a start on the head that pull request was pushed at runs no stage and opens no pull request", async () => {
-    const { adapter, started } = noted(roles({ proofer: clean }));
-    const stood = await standing(cleanups, ["Cleared work", "Other work"], { roleAdapter: adapter });
-    const [a, b] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
-    expect(await stood.c.startChain(a.id)).toBe("done");
-    const rested = await stood.c.chain(a.id, "rested");
-    // The store's file holds the chain that rests, and the case gives it the state an earlier build wrote.
-    await stood.d.close();
-    const file = join(stood.runDir, "repositories.json");
-    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; chain?: { state: string } | null }[] }[] };
-    const item = stored.repositories[0]?.workItems.find(({ id }) => id === a.id);
-    expect(item?.chain).toMatchObject({ state: "rested", says: rested.says });
-    Object.assign(item?.chain ?? {}, { state: "sealed" });
-    writeFileSync(file, JSON.stringify(stored));
-    const c = await client(await stood.start(), cleanups);
-    const ready = await c.message("ready");
-    expect([ready.repositories.length, ready.workItems.map(({ id, chain }) => [id, chain])]).toEqual([1, [[a.id, null], [b.id, null]]]);
-    expect(ready.workItems.find(({ id }) => id === a.id)?.pullRequest).toMatchObject({ number: 1, state: "open", pushed: head(a.worktree) });
-    // Nothing is owed at the head, and the stored pull request carries it.
-    const writes = (): string[] => stood.gh.calls().flatMap((call) => (call[1] === "view" ? [] : [call[1] ?? ""]));
-    expect(writes()).toEqual(["list", "create"]);
-    expect(await c.startChain(a.id)).toBe("done");
-    const again = await c.chain(a.id, "rested");
-    expect([again.says, again.stages]).toEqual(["Pull request #1 is open.", []]);
-    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "inspector"]);
-    expect(writes()).toEqual(["list", "create"]);
-  });
-
-  it("sends the inspection its stages committed once the chain rests, with no wait of one interval of the read of the branches", async () => {
-    // One read of the branches at the hello, and the next a minute later, three times the case's wait.
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), commitPollMs: 60_000 });
-    const a = workItems[0]!;
-    // The hello's read gives the head no inspection; a `ready` sent before that read ended carries no `inspection`, and the inbox after it carries the null.
-    expect(await c.until(() => {
-      const item = c.workItem(a.id);
-      return item !== undefined && "inspection" in item ? item.inspection : undefined;
-    })).toBeNull();
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
-    expect(subjects(a.worktree).slice(-2)).toEqual(["chore: record the broad gate's run", "chore: record the inspector's verdict"]);
-    const gate = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    expect(await c.until(() => c.workItem(a.id)?.inspection ?? undefined)).toEqual({ state: "cleared", commit: gate, why: null });
-  });
-
-  /** The chain once it rests with as many stages as given, read from the newest lists, so a list sent before the start is passed over. */
-  const restedWith = (c: Client, id: number, stages: number): Promise<Chain> =>
-    c.until(() => {
-      const chain = c.workItem(id)?.chain;
-      return chain?.state === "rested" && chain.stages.length === stages ? chain : undefined;
-    });
-
-  it("hands the inspector that follows a lapsed inspection the part that changed since the cleared commit: a commit after the inspection owes a verifying round on the commits after round 1's target, the gate and the inspection, whose prompt names run 1 and its cleared commit and holds the paths that differ since that commit and no other path of the source, and the second verdict names the new gate's commit against the base, where the inspection holds again and the pull request the first start opened carries it", async () => {
-    const { adapter, started } = noted(roles({ proofer: clean }));
-    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter, commitPollMs: 100 });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    // The routing the daemon writes sends the work to a pull request, so the first start rests after the stage that opens it.
-    expect(stagesOf(await restedWith(c, a.id, 4))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    const cleared = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    // The stand-in for gh lists that pull request open from here on, with the body the stage created.
-    gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: head(a.worktree), body: gh.bodies()[1] ?? "" }]) });
-    // A commit of a source file the branch did not change before the inspection lapses it.
-    write(a.worktree, "later.txt", "Said later\n");
-    const lapsedBy = commitAll(a.worktree, "feat: say more");
-    expect(await c.until(() => (c.workItem(a.id)?.inspection?.state === "lapsed" ? c.workItem(a.id)?.inspection : undefined))).toMatchObject({ commit: cleared });
-
-    expect(await c.startChain(a.id)).toBe("done");
-    const chain = await restedWith(c, a.id, 8);
-    expect(stagesOf(chain).slice(4)).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    // The stage is no session, so the sessions started are the two rounds and the two inspections.
-    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "inspector", "proofer", "inspector"]);
-    // Round 1 read the commit of the routing, the one before the cleared commit, and round 2 reads the commits after it.
-    const routed = git(a.worktree, "rev-parse", `${cleared}~1`).trim();
-    expect(givenRound(started[2]?.prompt ?? "")).toMatchObject({ round: 2, target: `${lapsedBy}, fixes ${routed}..${lapsedBy}` });
-    const base = a.baseBranch ?? a.baseCommit ?? "";
-    const gate = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    const prompt = started[3]?.prompt ?? "";
-    expect(givenInspection(prompt)).toEqual({ run: 2, heading: "## Run 2", target: `${gate} against ${base}` });
-    expect(prompt).toContain(`\n- The inspection this run follows: run 1 of \`${DIRECTORY}/inspection.md\` cleared \`${cleared}\`, and a commit after it lapsed that inspection\n`);
-    // Git lists the paths in their order, and `agentory/` comes before `later.txt`.
-    expect(prompt).toContain(`\nThe branch changed these paths since the commit run 1 cleared:\n- \`${DIRECTORY}/inspection.md\`\n- \`${DIRECTORY}/trail/gate.md\`\n- \`${DIRECTORY}/trail/rounds/round-2.md\`\n- \`later.txt\`\n\nTheir diff:\n\ndiff --git a/${DIRECTORY}/inspection.md b/${DIRECTORY}/inspection.md\n`);
-    expect(prompt).toContain("\ndiff --git a/later.txt b/later.txt\n");
-    // The branch changed `feature.txt` before the inspection, and nothing of it since.
-    expect(prompt).not.toContain("- `feature.txt`");
-    expect(prompt).not.toContain("diff --git a/feature.txt");
-    expect(inspectionAt(a.worktree)).toContain(`\n## Run 2\n`);
-    expect(inspectionAt(a.worktree)).toContain(`\ntarget: ${gate} against ${base}\nVerdict: cleared\n`);
-    expect(chain.says).toBe(`Pull request #1 carries the inspection at ${gate.slice(0, 7)}.`);
-    expect(await c.until(() => (c.workItem(a.id)?.inspection?.commit === gate ? c.workItem(a.id)?.inspection : undefined))).toEqual({ state: "cleared", commit: gate, why: null });
-  });
-
-  it("hands the inspector the whole branch since its base where the commit the newest inspection names is no ancestor of the gate's commit: a rebase onto a base that gained a commit leaves the cleared commit off the branch, in a work item whose routing stops before the pull request", async () => {
-    const { adapter, started } = noted(roles({ proofer: clean }));
-    const { made, c, workItems, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: adapter });
-    const a = workItems[0]!;
-    // With the routing the daemon writes, the second start would stop at the pull request stage: the rebase replaced the head the first stage pushed, and the stage never forces a push.
-    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY).replace("| Destination | open the pull request |", "| Destination | stop before the pull request |"));
-    commitAll(a.worktree, "chore: declare the work item's routing");
-    expect(await c.startChain(a.id)).toBe("done");
-    await restedWith(c, a.id, 3);
-    const cleared = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    write(made.repo, "on-main.txt", "on main\n");
-    commitAll(made.repo, "feat: on main");
-    git(a.worktree, "rebase", "--quiet", "main");
-    expect(git(a.worktree, "cat-file", "-t", cleared).trim()).toBe("commit");
-
-    expect(await c.startChain(a.id)).toBe("done");
-    await restedWith(c, a.id, 6);
-    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "inspector", "proofer", "inspector"]);
-    const prompt = started[3]?.prompt ?? "";
-    expect(givenInspection(prompt).run).toBe(2);
-    expect(prompt).not.toContain("The inspection this run follows");
-    expect(prompt).toMatch(/\nThe branch changed these paths since it left its base:\n(?:- `[^`\n]+`\n)*- `feature\.txt`\n/u);
-    expect(prompt).toMatch(/\nTheir diff:\n\n(?:[^\n]*\n)*?diff --git a\/feature\.txt b\/feature\.txt\n/u);
-    expect(prompt).not.toContain("on-main.txt");
-    expect(gh.calls()).toEqual([]);
-  });
-});
-
-// Each chain is a round, a gate's command, a inspector's session and the pull request stage, against a bare remote and a stand-in for `gh`, beside the rest of the suite.
-describe("the pull request stage of a work item's chain", { timeout: 60_000 }, () => {
-  const INSPECTION = `${DIRECTORY}/inspection.md`;
-  const kinds = (chain: Chain): [string, string][] => chain.stages.map(({ kind, state }) => [kind, state]);
-  type Client = Awaited<ReturnType<typeof client>>;
-  /** Starts the chain again and gives it once it rests in the state, read from the messages after the start alone. */
-  async function again(c: Client, id: number, state: Chain["state"]): Promise<Chain> {
-    c.messages.length = 0;
-    expect(await c.startChain(id)).toBe("done");
-    return c.chain(id, state);
-  }
-  /** The branches a bare remote holds, each as `<name> <commit>`. */
-  const branchesOf = (remote: string): string[] => git(remote, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads").split("\n").filter((line) => line !== "");
-  /** The newest verdict block of the inspection the worktree's head holds, from its opening fence to its closing fence. */
-  const newestBlock = (worktree: string): string => {
-    const blocks = git(worktree, "show", `HEAD:${INSPECTION}`).match(/^```iadd\n(?:.*\n)*?```$/gmu) ?? [];
-    return blocks.at(-1) ?? "";
-  };
-  /** The inspection section the stage writes over a verdict block. */
-  const sectionOf = (block: string): string => ["<!-- owlery:inspection -->", "## Inspection", "", `The newest verdict of \`${INSPECTION}\`. An inspection binds the commit it names, and the check \`inspection\` says whether it holds at this pull request's head commit:`, "", block, "<!-- /owlery:inspection -->"].join("\n");
-  /** The stage of a pull request after the round given, listed as no session. */
-  const pullRequestStage = (round: number, more: Partial<ChainStage> = {}): ChainStage => ({ kind: "pull-request", round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId: null, refusals: 0, gate: null, ...more });
-  /**
-   * A cleared chain whose pull request stage failed as `make` arranges: the
-   * chain stopped with the sentence `says` matches, the stage is its last,
-   * failed, nothing was committed after the verdict, and the work item holds
-   * no pull request. Each such chain runs a round, a gate and an inspection before
-   * the stage, so a case runs a few of them and not every failure at once.
-   */
-  const failing = async (options: Partial<DaemonOptions> & { gate?: string }, make: (stood: Awaited<ReturnType<typeof standing>>) => void, says: RegExp): Promise<Awaited<ReturnType<typeof standing>>> => {
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), ...options });
-    make(stood);
-    const a = stood.workItems[0]!;
-    expect(await stood.c.startChain(a.id)).toBe("done");
-    const chain = await stood.c.chain(a.id, "stopped");
-    expect(chain.says).toMatch(says);
-    expect(kinds(chain)).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "failed"]]);
-    expect(chain.stages.at(-1)).toMatchObject({ kind: "pull-request", round: 1, headlessId: null, refusals: 0, gate: null });
-    expect(chain.stages.at(-1)?.failure).toBe(chain.says.replace(/^The pull request stage failed: /u, "").replace(/\.$/u, ""));
-    expect(commitsAfterMain(a.worktree).at(-1)?.subject).toBe("chore: record the inspector's verdict");
-    expect(status(a.worktree)).toEqual([]);
-    expect(stood.c.workItem(a.id)?.pullRequest).toBeNull();
-    return stood;
-  };
-
-  it("pushes the head the stage checked, by its id, and not a commit that lands on the branch between the check and the push", async () => {
-    // A git first on the stage's PATH that commits in the worktree just before it pushes, as a person's terminal could.
-    const shims = mkdtempSync(join(tmpdir(), "owlery-git-shim-"));
-    cleanups.push(() => rmSync(shims, { recursive: true, force: true }));
-    const real = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-    writeFileSync(join(shims, "git"), `#!/bin/sh\nif [ "$1" = push ]; then "${real}" commit --quiet --allow-empty -m "feat: a commit after the check"; fi\nexec "${real}" "$@"\n`, { mode: 0o755 });
-    const { c, workItems, remote } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), gateEnv: { PATH: `${shims}:${process.env.PATH ?? "/usr/bin:/bin"}` } });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
-    expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(-2)).toEqual(["chore: record the inspector's verdict", "feat: a commit after the check"]);
-    const checked = git(a.worktree, "rev-parse", "HEAD~1").trim();
-    expect(branchesOf(remote)).toEqual([`${a.branch} ${checked}`]);
-    expect(c.workItem(a.id)?.pullRequest?.pushed).toBe(checked);
-  });
-
-  it("follows the base round 1's record names, whatever base the work item stores: the inspector's target names it, and the pull request is opened against it", async () => {
-    const targets: string[] = [];
-    const { c, workItems, made, gh } = await standing(cleanups, ["Rebased work"], { roleAdapter: roles({ inspector: (given) => (targets.push(given.target), runSection(given)) }) });
-    const a = workItems[0]!;
-    expect(a.baseBranch).toBe("main");
-    // The records of a first round that a pane's chain ran against another base: the routing, and round 1 with no finding, whose target names `release/x`.
-    git(made.repo, "branch", "release/x", "main");
-    const directory = "agentory/threads/1795388700-rebased-work";
-    write(a.worktree, `${directory}/routing.md`, routingText("1795388700-rebased-work", branchOf(a), TODAY));
-    const routed = commitAll(a.worktree, "chore: declare the work item's routing");
-    write(a.worktree, `${directory}/trail/rounds/round-1.md`, roundRecord("# Review round 1: 1795388700-rebased-work", `${routed} against release/x`));
-    const gate = commitAll(a.worktree, "chore: record review round 1");
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
-    expect(targets).toEqual([`${gate} against release/x`]);
-    const create = gh.calls().find((call) => call[1] === "create") ?? [];
-    expect(create.slice(create.indexOf("--base"))).toEqual(["--base", "release/x"]);
-  });
-
-  it("pushes the cleared branch to its remote and opens its pull request through gh: a list, a create with the branch, the base, the title and a body that opens with the inspection section, then a view; the work item carries the pull request, the stage commits nothing, and the chain rests with the pull request's number", async () => {
-    const { c, workItems, remote, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
-    const a = workItems[0]!;
-    expect(c.workItem(a.id)?.pullRequest).toBeNull();
-    expect(await c.startChain(a.id)).toBe("done");
-    const chain = await c.chain(a.id, "rested");
-    const at = head(a.worktree);
-    // The verdict's commit is the head: the stage committed nothing, and the worktree holds no file it wrote.
-    expect(commitsAfterMain(a.worktree).at(-1)?.subject).toBe("chore: record the inspector's verdict");
-    expect(status(a.worktree)).toEqual([]);
-    expect(branchesOf(remote)).toEqual([`${a.branch} ${at}`]);
-    expect(git(a.worktree, "rev-parse", "--abbrev-ref", "@{upstream}").trim()).toBe(`origin/${a.branch}`);
-    const calls = gh.calls();
-    expect(calls.map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr create", "pr view"]);
-    expect(calls[0]).toEqual(["pr", "list", "--head", a.branch, "--state", "open", "--json", "number,url,headRefOid,body"]);
-    const file = calls[1]?.[calls[1].indexOf("--body-file") + 1] ?? "";
-    expect(calls[1]).toEqual(["pr", "create", "--head", a.branch, "--title", "Cleared work", "--body-file", file, "--base", "main"]);
-    expect(calls[2]).toEqual(["pr", "view", PULL_REQUEST_URL, "--json", "number,url,state,isDraft,headRefOid,mergedAt,statusCheckRollup"]);
-    // gh asks nothing and colours nothing.
-    expect(gh.environments()).toEqual(["1 1", "1 1", "1 1"]);
-    // The body's file was the daemon's, outside the worktree, and is gone once the stage ended.
-    expect(file.startsWith(a.worktree)).toBe(false);
-    expect(existsSync(file)).toBe(false);
-    const body = gh.bodies()[1] ?? "";
-    expect(body.startsWith(`${sectionOf(newestBlock(a.worktree))}\n`)).toBe(true);
-    expect(newestBlock(a.worktree)).toContain("\nVerdict: cleared\nbuilt-by: the session\ninspected-by: fake-2\nmodel: fake\nrules: owlery 0.0.2\nworkflow: owl-chain\ninspector: owl-chain\n```");
-    expect(c.workItem(a.id)?.pullRequest).toEqual({ number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: NOW, failure: null });
-    expect(chain).toEqual({ state: "rested", says: "Pull request #1 is open.", since: NOW, stages: [chain.stages[0]!, chain.stages[1]!, chain.stages[2]!, pullRequestStage(1)] });
-    expect(kinds(chain)).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-  });
-
-  it("writes the back of the inspection below the inspection section, composed from the records the head commit holds and the ledger's entries as the window composes it: each round's findings with their places and fixes, and each stage's cost with its sum", async () => {
-    const usage: Usage = { costUsd: 0.25, converted: true, models: [{ model: "fake", inputTokens: 1000, outputTokens: 200, cacheReadTokens: 3000, cacheWriteTokens: 400, costUsd: 0.25 }] };
-    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({}, { usage: () => usage }) });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
-    const body = gh.bodies()[gh.calls().findIndex((call) => call[1] === "create")] ?? "";
-    const records = await c.asked({ type: "readBackRecords", requestId: 2, workItemId: a.id });
-    const ledger = await c.asked({ type: "readLedger", requestId: 3, workItemId: a.id });
-    if (records.type !== "backRecords" || ledger.type !== "ledger") throw new Error(`the daemon answered ${records.type} and ${ledger.type}`);
-    const back = backSection(composeBack(records.records, ledger.entries, ledger.unread), DIRECTORY);
-    expect(body.startsWith(`${sectionOf(newestBlock(a.worktree))}\n\n${back}\n\n`)).toBe(true);
-    expect(body.split("\n").filter((line) => line === BACK_OPEN || line === BACK_CLOSE)).toEqual([BACK_OPEN, BACK_CLOSE]);
-    // The back the body holds says the chain's two rounds, the fix of round 1's finding, and each stage that ran with its cost.
-    const fix = git(a.worktree, "log", "--format=%H", "--grep=^fix: ", "-1").trim().slice(0, 7);
-    expect(back).toContain(`\n- 1. The greeting of line 1 misses its full stop. \`feature.txt:1\`. must. Fixed in \`${fix}\`.\n`);
-    expect(back).toContain("\nThe review rounds caught 1 defect that was fixed before the inspection. Findings by round: 1, 0.\n");
-    expect(back.split("\n").filter((line) => line.startsWith("| ")).map((line) => line.split(" | ")[0])).toEqual(["| Stage", "| Round 1", "| Fix pass on round 1", "| Round 2", "| Broad gate", "| Inspector"]);
-    expect(back).toContain("\n| Inspector | | under 1 min | 1,000 / 200 | 3,000 / 400 | $0.25 converted |\n");
-    expect(back).toContain("\nThe chain's stages cost $1.00 converted. A converted cost is the usage priced at API prices, and it is not a charge.\n");
-  });
-
-  it("updates the open pull request of a branch cleared again at a later head, and opens no second one: it replaces the inspection section and the back's section of the body gh listed and keeps a person's lines around them, and names the new cleared commit", async () => {
-    const { c, workItems, remote, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
-    const first = gh.bodies()[1] ?? "";
-    const firstBlock = newestBlock(a.worktree);
-    const firstBack = first.slice(first.indexOf(`${BACK_OPEN}\n`), first.indexOf(`${BACK_CLOSE}\n`) + BACK_CLOSE.length);
-    expect(firstBack).toContain("\n### Round 1, on `");
-    expect(firstBack).not.toContain("\n### Round 2, on `");
-    // A person edited the body on GitHub, and the branch gains a commit.
-    const edited = `A person's line above.\n\n${sectionOf(firstBlock)}\n\n${firstBack}\n\nA person's line below.\n`;
-    const earlier = head(a.worktree);
-    gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: earlier, body: edited }]) });
-    // GitHub has not taken the push in yet when the stage reads the pull request back.
-    gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: earlier, mergedAt: null, statusCheckRollup: [] }) });
-    write(a.worktree, "feature.txt", "A greeting, edited\n");
-    commitAll(a.worktree, "feat: edit the greeting");
-    const before = gh.calls().length;
-    const chain = await again(c, a.id, "rested");
-    const at = head(a.worktree);
-    const cleared = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    expect(gh.calls().slice(before).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr edit", "pr view"]);
-    const file = gh.calls()[before + 1]?.at(-1) ?? "";
-    expect(gh.calls()[before + 1]).toEqual(["pr", "edit", PULL_REQUEST_URL, "--body-file", file]);
-    const body = gh.bodies()[before + 1] ?? "";
-    const records = await c.asked({ type: "readBackRecords", requestId: 3, workItemId: a.id });
-    const ledger = await c.asked({ type: "readLedger", requestId: 4, workItemId: a.id });
-    if (records.type !== "backRecords" || ledger.type !== "ledger") throw new Error(`the daemon answered ${records.type} and ${ledger.type}`);
-    const back = backSection(composeBack(records.records, ledger.entries, ledger.unread), DIRECTORY);
-    expect(body).toBe(`A person's line above.\n\n${sectionOf(newestBlock(a.worktree))}\n\n${back}\n\nA person's line below.\n`);
-    // The new back holds the round run after the first inspection.
-    expect(back).toContain("\n### Round 2, on `");
-    expect(back).not.toBe(firstBack);
-    expect(newestBlock(a.worktree)).toContain(`target: ${cleared} against main\n`);
-    expect(newestBlock(a.worktree)).not.toBe(firstBlock);
-    expect(first).not.toBe(body);
-    expect(branchesOf(remote)).toEqual([`${a.branch} ${at}`]);
-    expect(chain.says).toBe(`Pull request #1 carries the inspection at ${cleared.slice(0, 7)}.`);
-    expect(c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "open", head: earlier, pushed: at });
-    expect(kinds(chain).slice(-4)).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-  });
-
-  it("stores the checks its read of the pull request gives, and the watch reads the pull request again a short wait after the stage, though it listed no check, since GitHub lists the checks a push starts only later", async () => {
-    const rollup = (status: string, conclusion: string | null = null) => [{ __typename: "CheckRun", name: "inspection", status, conclusion, detailsUrl: "https://github.com/owner/project/runs/1", workflowName: "inspection" }];
-    const viewed = (at: string, status: string, conclusion: string | null = null) => ({ out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, mergedAt: null, statusCheckRollup: rollup(status, conclusion) }) });
-    const queued = await standing(cleanups, ["Queued work"], { roleAdapter: roles({ proofer: clean }) });
-    queued.gh.answer("view", viewed("a".repeat(40), "QUEUED"));
-    expect(await queued.c.startChain(queued.workItems[0]!.id)).toBe("done");
-    await queued.c.chain(queued.workItems[0]!.id, "rested");
-    expect(queued.c.workItem(queued.workItems[0]!.id)?.pullRequest).toMatchObject({ checks: "pending", list: [{ name: "inspection", state: "pending", link: "https://github.com/owner/project/runs/1" }], listCount: 1 });
-    // The stand-in's own answer lists no check, at the head the stage pushed.
-    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), prPollMs: 300 });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
-    expect(c.workItem(a.id)?.pullRequest).toMatchObject({ checks: "none", head: head(a.worktree), pushed: head(a.worktree) });
-    gh.answer("view", viewed(head(a.worktree), "COMPLETED", "SUCCESS"));
-    await c.until(() => (c.workItem(a.id)?.pullRequest?.checks === "passed" ? true : undefined));
-    expect(gh.calls().map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr create", "pr view", "pr view"]);
-  });
-
-  it("runs no stage and calls no gh where the stored pull request was pushed at the branch's head", async () => {
-    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
-    const a = workItems[0]!;
-    expect(await c.startChain(a.id)).toBe("done");
-    const chain = await c.chain(a.id, "rested");
-    const calls = gh.calls().length;
-    const second = await again(c, a.id, "rested");
-    expect([second.says, second.stages]).toEqual([chain.says, chain.stages]);
-    expect(gh.calls()).toHaveLength(calls);
-  });
-
-  it("opens no pull request and pushes nothing where the chain ends without an inspection: a failed broad gate, an inspector that withholds, a parked chain, and a cleared chain whose routing stops before the pull request", async () => {
-    const failed = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), gate: "false" });
-    expect(await failed.c.startChain(failed.workItems[0]!.id)).toBe("done");
-    await failed.c.chain(failed.workItems[0]!.id, "stopped");
-    const withheld = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, "withheld reason: the changelog is missing") }) });
-    expect(await withheld.c.startChain(withheld.workItems[0]!.id)).toBe("done");
-    await withheld.c.chain(withheld.workItems[0]!.id, "stopped");
-    const parked = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, "undecided question: May the release wait?") }), undecidedCeiling: 0 });
-    expect(await parked.c.startChain(parked.workItems[0]!.id)).toBe("done");
-    await parked.c.chain(parked.workItems[0]!.id, "parked");
-    const stops = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
-    const a = stops.workItems[0]!;
-    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY).replace("| Destination | open the pull request |", "| Destination | stop before the pull request |"));
-    commitAll(a.worktree, "chore: declare the work item's routing");
-    expect(await stops.c.startChain(a.id)).toBe("done");
-    const cleared = await stops.c.chain(a.id, "rested");
-    expect([cleared.says, kinds(cleared)]).toEqual([`The inspector cleared ${git(a.worktree, "rev-parse", "HEAD~2").trim().slice(0, 7)}, after round 1.`, [["round", "finished"], ["gate", "finished"], ["inspection", "finished"]]]);
-    for (const stood of [failed, withheld, parked, stops]) {
-      expect(stood.gh.calls()).toEqual([]);
-      expect(branchesOf(stood.remote)).toEqual([]);
-      expect(stood.c.workItem(stood.workItems[0]!.id)?.pullRequest).toBeNull();
-    }
-  });
-
-  it("pushes nothing more and calls gh no more where a branch cleared once, whose pull request is open, rests at a later head with no inspection: a failed broad gate, an inspector that withholds, and a parked chain", async () => {
-    for (const ends of ["gate", "withheld", "parked"] as const) {
-      let later = false;
-      const inspector = (given: { run: number; heading: string; target: string }): string => runSection(given, !later ? "cleared" : ends === "withheld" ? "withheld reason: the changelog is missing" : "undecided question: May the release wait?");
-      const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean, inspector }), gate: "if [ -e fails ]; then exit 1; fi", undecidedCeiling: 0 });
-      const a = stood.workItems[0]!;
-      expect(await stood.c.startChain(a.id)).toBe("done");
-      await stood.c.chain(a.id, "rested");
-      const pushed = head(a.worktree);
-      later = true;
-      write(a.worktree, ends === "gate" ? "fails" : "feature.txt", "A later change\n");
-      commitAll(a.worktree, "feat: change the greeting");
-      const chain = await again(stood.c, a.id, ends === "parked" ? "parked" : "stopped");
-      expect(stood.gh.calls().map((call) => call[1]), ends).toEqual(["list", "create", "view"]);
-      expect(branchesOf(stood.remote), ends).toEqual([`${a.branch} ${pushed}`]);
-      expect(stood.c.workItem(a.id)?.pullRequest, ends).toMatchObject({ pushed });
-      expect(chain.stages.filter(({ kind }) => kind === "pull-request"), ends).toHaveLength(1);
-    }
-  });
-
-  // The failures of the stage are split by kind into the cases below: each runs a cleared chain before its stage, and all of them in one case came near the case's limit on a slow runner (issue #295).
-  it("stops the chain where the stage fails, with a sentence that names the stage and says why, commits nothing and keeps the pull request as it was: no gh on the path", async () => {
-    const noGh = await failing({ gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } }, () => undefined, /^The pull request stage failed: no gh stands on the PATH of the login shell, so Owlery cannot open the pull request; GitHub's CLI is at https:\/\/cli\.github\.com\.$/u);
-    expect(branchesOf(noGh.remote)).toEqual([]);
-  });
-
-  it("stops the chain where gh fails at the list and at the create, with a sentence that names the stage and gives what gh said, commits nothing and keeps the pull request as it was, and runs the stage alone at the next start once gh answers", async () => {
-    await failing({}, ({ gh }) => gh.answer("list", { err: "To get started with GitHub CLI, please run:  gh auth login\nmore\n", exit: 4 }), /^The pull request stage failed: gh pr list exited with code 4: To get started with GitHub CLI, please run: {2}gh auth login\.$/u);
-    const create = await failing({}, ({ gh }) => gh.answer("create", { err: "\npull request create failed: GraphQL: Head sha can't be blank\n", exit: 1 }), /^The pull request stage failed: gh pr create exited with code 1: pull request create failed: GraphQL: Head sha can't be blank\.$/u);
-    // Once gh answers, a start runs the stage again, and no round, no gate and no inspection.
-    create.gh.answer("create", {});
-    const a = create.workItems[0]!;
-    const chain = await again(create.c, a.id, "rested");
-    expect(kinds(chain)).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "failed"], ["pull-request", "finished"]]);
-    expect(chain.says).toBe("Pull request #1 is open.");
-    expect(create.c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "open", pushed: head(a.worktree) });
-    expect(create.gh.calls().map((call) => call[1])).toEqual(["list", "create", "list", "create", "view"]);
-  });
-
-  it("stops the chain where the push fails, with a sentence that names the stage and says why, commits nothing, keeps the pull request as it was and calls no gh: a push the remote refuses, a branch of the remote another clone moved, and a clone whose remotes name none to push to", async () => {
-    const refused = await failing({}, ({ remote }) => writeFileSync(join(remote, "hooks", "pre-receive"), "#!/bin/sh\necho 'the branch is refused here'\nexit 1\n", { mode: 0o755 }), /^The pull request stage failed: git push to origin failed: remote: the branch is refused here\.$/u);
-    expect(branchesOf(refused.remote)).toEqual([]);
-    expect(refused.gh.calls()).toEqual([]);
-    // A second clone moved the remote's branch: git prints its `To <address>` line first, and the sentence holds the line that says why.
-    let moved = "";
-    const behind = await failing(
-      {},
-      ({ made, workItems }) => {
-        moved = git(made.repo, "commit-tree", "main^{tree}", "-p", "main", "-m", "feat: pushed from another clone").trim();
-        git(made.repo, "push", "--quiet", "origin", `${moved}:refs/heads/${workItems[0]!.branch}`);
-      },
-      /^The pull request stage failed: git push to origin failed: ! \[rejected\] .*\((?:fetch first|non-fast-forward)\)\.$/u,
-    );
-    expect(branchesOf(behind.remote)).toEqual([`${behind.workItems[0]!.branch} ${moved}`]);
-    expect(behind.gh.calls()).toEqual([]);
-    const remotes = await failing(
-      {},
-      ({ made }) => {
-        git(made.repo, "remote", "rename", "origin", "upstream");
-        bareRemote(made.base, made.repo, "fork");
-      },
-      /^The pull request stage failed: the clone has the remotes fork and upstream, none of them named origin, and the work item's base branch main is on none of them, so Owlery cannot tell which to push to\.$/u,
-    );
-    expect(remotes.gh.calls()).toEqual([]);
-  });
-
-  it("stops the chain where gh lists what the stage does not take, with a sentence that names the stage and says why, commits nothing, keeps the pull request as it was and calls gh no more after the list: two open pull requests of the branch, and a listed body with two inspection sections and one with two sections of the back", async () => {
-    const several = await failing({}, ({ gh }) => gh.answer("list", { out: JSON.stringify([3, 5].map((number) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, headRefOid: "a".repeat(40), body: "" }))) }), /^The pull request stage failed: the branch has the open pull requests #3, #5, and Owlery opens or updates one\.$/u);
-    expect(several.gh.calls().map((call) => call[1])).toEqual(["list"]);
-    const twice = await failing({}, ({ gh }) => gh.answer("list", { out: JSON.stringify([{ number: 4, url: "https://github.com/owner/project/pull/4", headRefOid: "a".repeat(40), body: "<!-- owlery:inspection -->\nx\n<!-- owlery:inspection -->\n<!-- /owlery:inspection -->\n" }]) }), /^The pull request stage failed: the body of pull request #4 holds 2 `<!-- owlery:inspection -->` lines, and Owlery replaces one inspection section\.$/u);
-    expect(twice.gh.calls().map((call) => call[1])).toEqual(["list"]);
-    const twiceBack = await failing({}, ({ gh }) => gh.answer("list", { out: JSON.stringify([{ number: 4, url: "https://github.com/owner/project/pull/4", headRefOid: "a".repeat(40), body: "<!-- owlery:inspection -->\nx\n<!-- /owlery:inspection -->\n<!-- owlery:back -->\n<!-- owlery:back -->\n<!-- /owlery:back -->\n" }]) }), /^The pull request stage failed: the body of pull request #4 holds 2 `<!-- owlery:back -->` lines, and Owlery replaces one section of the inspection sheet\.$/u);
-    expect(twiceBack.gh.calls().map((call) => call[1])).toEqual(["list"]);
-  });
-
-  it("stops the chain where an answer of gh does not read, with a sentence that names the stage and the call, commits nothing and keeps the pull request as it was: at the list, at the create and at the view", async () => {
-    await failing({}, ({ gh }) => gh.answer("list", { out: "Showing 0 of 0 pull requests\n" }), /^The pull request stage failed: gh pr list printed no list Owlery reads\.$/u);
-    await failing({}, ({ gh }) => gh.answer("create", { out: "Creating pull request\n" }), /^The pull request stage failed: gh pr create printed no address of a pull request\.$/u);
-    await failing({}, ({ gh }) => gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "QUEUED", headRefOid: "a".repeat(40) }) }), /^The pull request stage failed: gh pr view printed no pull request Owlery reads\.$/u);
-  });
-
-  it("stops the chain where gh never ends, with a sentence that names the stage and the bound, commits nothing and keeps the pull request as it was: gh that ends at the signal, and gh that ignores it", async () => {
-    // The stand-in sleeps 30 seconds, so a stage that ends sooner ended it: by the signal, and by the kill 2 seconds after it where the signal is ignored. The limit leaves a busy machine the time to start the stand-in's shell.
-    for (const answer of [{ hangs: true }, { stubborn: true }]) {
-      const began = Date.now();
-      const hangs = await failing({ githubLimitMs: 2000 }, ({ gh }) => gh.answer("list", answer), /^The pull request stage failed: gh pr list did not end within 2 seconds and was stopped\.$/u);
-      expect(Date.now() - began, JSON.stringify(answer)).toBeLessThan(25_000);
-      expect(hangs.gh.calls().map((call) => call[1])).toEqual(["list"]);
-    }
-  });
-
-  it("stops the stage, pushes nothing and calls no gh where the worktree's head moved after the records were read", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
-    const a = stood.workItems[0]!;
-    // The inspection's stage reads routing.md first, and the pull request stage second: the second read waits until the case has committed.
-    const seen = join(stood.made.base, "routing-read");
-    const held = heldGit(cleanups, stood.made.base, `[ "$1" = show ] && case "$2" in *routing.md) if [ -e '${seen}' ]; then true; else touch '${seen}'; false; fi ;; *) false ;; esac`);
-    expect(await stood.c.startChain(a.id)).toBe("done");
-    await stood.c.until(() => (held.waiting() ? true : undefined));
-    const cleared = head(a.worktree);
-    write(a.worktree, "late.txt", "A commit that lands while the stage reads.\n");
-    held.release();
-    const moved = commitAll(a.worktree, "feat: land late");
-    const chain = await stood.c.chain(a.id, "stopped");
-    expect(chain.says).toBe(`The pull request stage failed: the worktree's head moved from ${cleared.slice(0, 7)} to ${moved.slice(0, 7)} while Owlery read the records.`);
-    expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);
-  });
-
-  it("finds gh on the PATH of the broad gate's environment where the daemon's options name none", async () => {
-    const made = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
-    await made.d.close();
-    const late = await client(await made.start({ gh: undefined, gateEnv: { PATH: `${dirname(made.gh.gh[0])}:${process.env.PATH ?? "/usr/bin:/bin"}` } }), cleanups);
-    await late.message("ready");
-    const a = made.workItems[0]!;
-    expect(await late.startChain(a.id)).toBe("done");
-    expect((await late.chain(a.id, "rested")).says).toBe("Pull request #1 is open.");
-    expect(made.gh.calls().map((call) => call[1])).toEqual(["list", "create", "view"]);
   });
 });

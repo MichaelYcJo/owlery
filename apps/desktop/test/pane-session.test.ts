@@ -1,3 +1,4 @@
+// layer: app
 // A real pane: the person's own `claude`, on their login, started as the
 // daemon starts a Claude Code pane that carries the owl chain, with the built
 // bundle, the pane's head, the hook settings and the chain command's
@@ -17,12 +18,11 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { HookServer, paneCommands, writeHookSettings, type HookEvent } from "../src/daemon/hooks";
 import { carriedIn, paneHead, writePaneChain } from "../src/daemon/pane-chain";
 import { TerminalSession, terminalEnv } from "../src/daemon/pty";
 import { MARKER, workflowText } from "../src/daemon/records-place";
-import { buildApp } from "./built-app";
 import { git, temporaryRepository } from "./repositories";
 
 /** The run, started by `pnpm run pane:run`. */
@@ -43,7 +43,6 @@ describe.skipIf(!RUN)("a real Claude Code pane on the owl chain, on the person's
   /** What each session started, to end after the cases: its pane, its hook socket and its repository. */
   const cleanups: (() => Promise<void> | void)[] = [];
 
-  beforeAll(() => buildApp(), 60_000);
   afterAll(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });

@@ -1,3 +1,4 @@
+// layer: app
 // The menu's two entries that end the daemon, the status line's sentence
 // for a daemon of another build, and the load's replacement of one that
 // runs nothing, in the built app. The app is started
@@ -22,7 +23,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { alive, BuiltApp, buildApp, freePort, untilGone } from "./built-app";
+import { alive, BuiltApp, freePort, untilGone } from "./built-app";
 import { openReceiverPane, Received, RECEIVER } from "./korean-pane";
 import { type Cleanups, clean, client, commitInspection, roles, standing } from "./chain-run";
 import { branchOf, git, temporaryRepository } from "./repositories";
@@ -95,7 +96,6 @@ describe("a restart of the daemon in the built app", { timeout: 60_000 }, () => 
   let bystanderDir: string;
 
   beforeAll(async () => {
-    buildApp();
     bystanderDir = realpathSync(mkdtempSync(join(tmpdir(), "owlery-bystander-")));
     // The daemon's own script, on the suite's binary as Node. `SHELL` is the receiver, so nothing of the person's starts where this daemon looks for a shell.
     bystander = spawn(process.execPath, [join(__dirname, "..", "dist", "daemon.js")], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: bystanderDir, SHELL: RECEIVER }, stdio: "ignore" });
@@ -218,7 +218,6 @@ describe("a complete quit in the built app", { timeout: 60_000 }, () => {
   let received: string;
 
   beforeAll(async () => {
-    buildApp();
     ({ app, repository, received } = await startWithPane());
   }, 120_000);
 
@@ -251,7 +250,6 @@ describe("a request a daemon of an earlier build leaves unanswered, in the built
   let standIn: ChildProcess | undefined;
   let standInDir: string | undefined;
 
-  beforeAll(() => buildApp(), 120_000);
   afterAll(async () => {
     await app?.stop();
     if (standIn?.pid !== undefined && alive(standIn.pid)) {
@@ -320,7 +318,6 @@ describe("the daemon's log of how a daemon ended", { timeout: 60_000 }, () => {
   const started: number[] = [];
   const folders: string[] = [];
 
-  beforeAll(() => buildApp(), 120_000);
   afterEach(async () => {
     const pids = started.splice(0);
     for (const pid of pids) if (alive(pid)) process.kill(pid, "SIGTERM");

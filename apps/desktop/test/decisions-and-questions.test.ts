@@ -1,3 +1,4 @@
+// layer: app
 // The decisions made without asking, the questions a work item is parked
 // with and an inspection given since the look, in the built app. No message of the
 // protocol records a decision or parks a work item, so the case writes both
@@ -19,15 +20,16 @@
 // commits once more in its worktree, which lapses the inspection. The login shell is a script
 // that names no CLI, and the case opens no pane. The last case archives the
 // second work item as a second client of the daemon.
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RECORD_FILE, type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withDecision, withQuestion, withReversal } from "../src/daemon/decision-record";
 import { MARKER } from "../src/daemon/records-place";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
-import { atRestAfterFailure, BuiltApp, buildApp } from "./built-app";
+import { atRestAfterFailure, BuiltApp } from "./built-app";
 import { type Cleanups, commitInspection, heldGit } from "./chain-run";
 import { commitFile, git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 
 const DECISION = { kind: "default", decided: "Start the branch from main.", grounds: "frame/questions.md Q1 states main as its default.", by: "orchestrator" } as const;
 /** A decision a person reversed before the app started, and a stage then took the reversal in. */
@@ -84,12 +86,10 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
   }
 
   beforeAll(async () => {
-    buildApp();
     made = temporaryRepository();
     // The login shell names no CLI and a pane it would start ends at once.
     const shell = join(made.base, "shell");
-    writeFileSync(shell, "#!/bin/sh\nexit 0\n");
-    chmodSync(shell, 0o755);
+    standIn(shell, "exit 0");
     const workItem = (id: number, title: string, name: string) => {
       const worktree = join(made.root, name);
       git(made.repo, "worktree", "add", "--quiet", "-b", `owlery/${name}`, worktree);

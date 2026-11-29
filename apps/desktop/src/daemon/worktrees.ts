@@ -244,19 +244,122 @@ async function branchOfHead(folder: string): Promise<string | null> {
  * only inside a full ref.
  */
 export async function baseRef(repo: string, base: string): Promise<string | null> {
-  const local = `refs/heads/${base}`;
-  const remote = `refs/remotes/${base}`;
-  let refs: string;
   try {
-    // A pattern also matches the refs under it, as `feat` matches `feat/login`, so each line's ref is compared whole.
-    refs = await git(repo, ["for-each-ref", "--format=%(refname) %(symref)", local, remote], BRANCH_OUTPUT_BYTES);
+    return baseRefIn(refLines(await git(repo, ["for-each-ref", "--format=%(refname) %(symref)", ...basePatterns(base)], BRANCH_OUTPUT_BYTES)), base);
   } catch {
     return null;
   }
-  const lines = refs.split("\n");
-  if (lines.includes(`${local} `)) return local;
-  // A ref that names another, as a remote's `HEAD` does, has that ref after its own name on its line, so neither comparison holds for one.
-  return lines.includes(`${remote} `) ? remote : null;
+}
+
+/** What `for-each-ref` prints of each ref before any count: its name, the ref it names or nothing, and its commit. */
+const REF_FIELDS = "%(refname) %(symref) %(objectname)";
+
+/** One ref as `REF_FIELDS`, or its first fields alone, printed it, with the numbers of the `ahead-behind` atoms that follow them, in their order. */
+interface RefLine {
+  ref: string;
+  symref: string;
+  commit: string;
+  counts: number[];
+}
+
+/** The lines `for-each-ref` printed with `REF_FIELDS`, or its first fields, and any atoms after them, one ref each. */
+function refLines(output: string): RefLine[] {
+  return output
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [ref = "", symref = "", commit = "", ...counts] = line.split(" ");
+      return { ref, symref, commit, counts: counts.map(Number) };
+    });
+}
+
+/** The patterns that list the refs a base's name can be read as: its local branch, then its remote's branch. A pattern also matches the refs under it, as `feat` matches `feat/login`, so a reader of what they list compares each line's ref whole. */
+function basePatterns(base: string): [local: string, remote: string] {
+  return [`refs/heads/${base}`, `refs/remotes/${base}`];
+}
+
+/**
+ * The ref a base's name is read as among the refs listed, by `baseRef`'s
+ * rule: the local branch of that name where one is listed, and the remote's
+ * branch of that name otherwise. A ref that names another ref, as a remote's
+ * `HEAD` does, is neither, and null is given where no line is either.
+ */
+function baseRefIn(lines: readonly RefLine[], base: string): string | null {
+  const [local, remote] = basePatterns(base);
+  const stands = (name: string): boolean => lines.some(({ ref, symref }) => ref === name && symref === "");
+  if (stands(local)) return local;
+  return stands(remote) ? remote : null;
+}
+
+/** What `readBranches` is asked of one work item: its branch, the commit its count starts after, and its base branch's name, or null where it has none. */
+export interface BranchAsk {
+  branch: string;
+  baseCommit: string;
+  baseBranch: string | null;
+}
+
+/** What `readBranches` gives of one work item: what `branchHead`, `newCommits` and `baseDistance` at that head give of it. */
+export interface BranchRead {
+  head: string | null;
+  count: number | null;
+  distance: { ahead: number; behind: number } | null;
+}
+
+/**
+ * Reads, for each work item of one repository that has a branch, the
+ * branch's head, how many commits it holds after its base commit
+ * (`newCommits`) and how far that head is from its base branch
+ * (`baseDistance`), with one `for-each-ref` whose `ahead-behind` atoms count
+ * each branch against each base commit and each base against each branch.
+ * The answers are in the order of the asks. The head is null where the
+ * branch is gone, and the distance where there is no head, no base branch
+ * or no ref the base's name is read as. Nothing is kept from one read to the
+ * next.
+ *
+ * Where that one process fails, as it does on a git older than 2.41, which
+ * knows no `ahead-behind`, and where a ref or a commit an atom names is not
+ * in the repository, and where a branch's name holds `)`, which would end
+ * its atom, the refs are read with `for-each-ref` alone, and each count with
+ * the command `newCommits` and `baseDistance` run, at the commits that read
+ * gave. A count git cannot give is then null, as theirs is.
+ */
+export async function readBranches(repo: string, asks: readonly BranchAsk[]): Promise<BranchRead[]> {
+  if (asks.length === 0) return [];
+  const commits = [...new Set(asks.map(({ baseCommit }) => baseCommit))];
+  const branches = [...new Set(asks.map(({ branch }) => branch))];
+  const patterns = [...new Set([...branches.map((branch) => `refs/heads/${branch}`), ...asks.flatMap(({ baseBranch }) => (baseBranch === null ? [] : basePatterns(baseBranch)))])];
+  if (!branches.some((branch) => branch.includes(")"))) {
+    const atoms = [...commits, ...branches.map((branch) => `refs/heads/${branch}`)].map((name) => ` %(ahead-behind:${name})`).join("");
+    const counted = await git(repo, ["for-each-ref", `--format=${REF_FIELDS}${atoms}`, ...patterns], BRANCH_OUTPUT_BYTES).then(refLines, () => null);
+    if (counted !== null) {
+      return asks.map(({ branch, baseCommit, baseBranch }) => {
+        const line = counted.find(({ ref }) => ref === `refs/heads/${branch}`);
+        if (line === undefined) return { head: null, count: null, distance: null };
+        const base = baseBranch === null ? null : baseRefIn(counted, baseBranch);
+        const baseLine = base === null ? undefined : counted.find(({ ref }) => ref === base);
+        // Against the branch, the base's line counts the base's own commits first and the branch's second.
+        const at = 2 * (commits.length + branches.indexOf(branch));
+        const distance = baseLine === undefined ? null : { ahead: baseLine.counts[at + 1]!, behind: baseLine.counts[at]! };
+        return { head: line.commit, count: line.counts[2 * commits.indexOf(baseCommit)]!, distance };
+      });
+    }
+  }
+  let lines: RefLine[];
+  try {
+    lines = refLines(await git(repo, ["for-each-ref", `--format=${REF_FIELDS}`, ...patterns], BRANCH_OUTPUT_BYTES));
+  } catch {
+    return asks.map(() => ({ head: null, count: null, distance: null }));
+  }
+  return Promise.all(
+    asks.map(async ({ branch, baseCommit, baseBranch }) => {
+      const head = lines.find(({ ref }) => ref === `refs/heads/${branch}`)?.commit ?? null;
+      if (head === null) return { head, count: null, distance: null };
+      const base = baseBranch === null ? null : baseRefIn(lines, baseBranch);
+      const baseAt = base === null ? undefined : lines.find(({ ref }) => ref === base)?.commit;
+      const [count, distance] = await Promise.all([commitsAfter(repo, baseCommit, head), baseAt === undefined ? null : distanceBetween(repo, baseAt, head)]);
+      return { head, count, distance };
+    }),
+  );
 }
 
 /** How long, in milliseconds, the result of a fetch of a remote's branch serves a creation from that branch, where the keeper of the fetches is given no other time. */
@@ -460,9 +563,9 @@ function firstIn(names: string[], held: Set<string>): string | undefined {
  * on.
  */
 async function basesOf(repo: string, chosenBase?: ChosenBase): Promise<Pick<WorktreePlan, "localBases" | "remoteBases" | "defaultBase">> {
-  const [refs, checkout, configured, remoteNames] = await Promise.all([
-    git(repo, ["for-each-ref", "--sort=-committerdate", "--format=%(refname) %(symref)", "refs/heads", "refs/remotes"], BRANCH_OUTPUT_BYTES),
-    branchOfHead(repo),
+  const [refs, configured, remoteNames] = await Promise.all([
+    // `%(HEAD)` is `*` on the line of the branch the checkout's `HEAD` names and a space on every other line, so this list also says which branch the checkout stands on.
+    git(repo, ["for-each-ref", "--sort=-committerdate", "--format=%(HEAD) %(refname) %(symref)", "refs/heads", "refs/remotes"], BRANCH_OUTPUT_BYTES),
     git(repo, ["config", "--get", "init.defaultBranch"]).then((value) => value.trim(), () => ""),
     git(repo, ["remote"]).then((names) => names.split("\n").filter((name) => name !== ""), () => []),
   ]);
@@ -470,8 +573,11 @@ async function basesOf(repo: string, chosenBase?: ChosenBase): Promise<Pick<Work
   const remote: string[] = [];
   // What each remote's `HEAD` names, by the entry's own name, such as `origin/HEAD`.
   const heads = new Map<string, string>();
+  // The branch the checkout stands on, which no line marks before its first commit.
+  let checkout: string | null = null;
   for (const line of refs.split("\n")) {
-    const [ref = "", symref = ""] = line.split(" ");
+    const [ref = "", symref = ""] = line.slice(2).split(" ");
+    if (line.startsWith("* ") && ref.startsWith("refs/heads/")) checkout = ref.slice("refs/heads/".length);
     if (ref.startsWith("refs/heads/")) {
       // A local branch that names another ref, as an alias `main` of `master` does, is no base: `baseRef` reads a base's name as a branch of its own, and the alias's target stands in the list.
       if (symref === "") local.push(ref.slice("refs/heads/".length));
@@ -805,7 +911,11 @@ export async function headCounts(repo: string, worktree: string, baseCommit: str
  */
 export async function baseDistance(repo: string, baseBranch: string, head: string): Promise<{ ahead: number; behind: number } | null> {
   const base = await baseRef(repo, baseBranch);
-  if (base === null) return null;
+  return base === null ? null : distanceBetween(repo, base, head);
+}
+
+/** How many commits `head` holds that `base`, a ref or a commit, does not, and how many `base` holds that `head` does not, by one `rev-list`, or null where git gives no two counts. */
+async function distanceBetween(repo: string, base: string, head: string): Promise<{ ahead: number; behind: number } | null> {
   try {
     // The symmetric difference counted by side: the base's side first, then the head's.
     const counts = /^(\d+)\t(\d+)\n?$/.exec(await git(repo, ["rev-list", "--left-right", "--count", `${base}...${head}`, "--"]));
@@ -1037,7 +1147,58 @@ async function underWay(worktree: string): Promise<string | null> {
   // Git prints each marker's path in the worktree's own git folder, a line for each, relative to the worktree where it prints a relative one.
   const markers = await gitIn(worktree, ["rev-parse", ...UNDER_WAY.flatMap(([marker]) => ["--git-path", marker])]);
   if (markers.failed || markers.printed.length !== UNDER_WAY.length) throw new Error(markers.said);
-  return UNDER_WAY.find((_, index) => existsSync(resolve(worktree, markers.printed[index] ?? "")))?.[1] ?? null;
+  return underOf(worktree, markers.printed);
+}
+
+/** The words `UNDER_WAY` gives for the first of its markers whose path git printed stands, or null where none does. */
+function underOf(worktree: string, paths: readonly string[]): string | null {
+  return UNDER_WAY.find((_, index) => existsSync(resolve(worktree, paths[index] ?? "")))?.[1] ?? null;
+}
+
+/** Where a worktree stands, as one `standsAt` reads it. */
+export interface Stands {
+  /** The commit `HEAD` names, whole. */
+  head: string;
+  /** The ref `HEAD` names, as `symbolic-ref --quiet HEAD` prints it, or null where `HEAD` is detached. */
+  full: string | null;
+  /** That ref's short name, as `symbolic-ref --quiet --short HEAD` prints it, or null where `HEAD` is detached. */
+  short: string | null;
+  /** The words `UNDER_WAY` gives for what is under way in the worktree, or null where nothing is. */
+  under: string | null;
+  /** The commit the base's name gives, whole, as `commitNamed` gives it, or null where no base was asked. */
+  base: string | null;
+}
+
+/** A base's name `standsAt` asks git for: a branch's name, which opens with no `-` and holds nothing `rev-parse` reads as a range, a path, a suffix or another name. */
+const ASKED_BASE = /^(?!-)(?!.*\.\.)(?!.*@\{)[^\s~^:?*[\\]+$/u;
+
+/**
+ * Where a worktree stands, read with one `git rev-parse`: what is under way
+ * in it, its head, the ref its `HEAD` names in full and in short, and, where
+ * a base's name is given, the commit that name gives. Each field is what the
+ * command of today gives in that state: `underWay`'s, `worktreeHead`'s,
+ * `symbolic-ref --quiet HEAD`'s and its `--short`'s, and `commitNamed`'s.
+ * The short name is git's `--abbrev-ref=loose`, since the strict one prints
+ * `heads/<name>` where a remote of that name has a `HEAD`, and
+ * `symbolic-ref --short` does not.
+ *
+ * Null where git fails, which a `HEAD` on a branch with no commit, a base's
+ * name that names nothing and a folder that is gone each make it do, and
+ * where it prints other lines than those asked. A caller given null asks
+ * the commands of today, each for itself, so each refusal keeps its
+ * sentence. A base's name `ASKED_BASE` refuses is not asked, and `base` is
+ * then null.
+ */
+export async function standsAt(worktree: string, base?: string): Promise<Stands | null> {
+  const asked = base !== undefined && ASKED_BASE.test(base) ? base : null;
+  // The base is named before the two flags: git prints each name after them as a ref's name, and nothing for a name with a suffix.
+  const read = await gitIn(worktree, ["rev-parse", ...UNDER_WAY.flatMap(([marker]) => ["--git-path", marker]), "HEAD^{commit}", ...(asked === null ? [] : [`${asked}^{commit}`]), "--symbolic-full-name", "HEAD", "--abbrev-ref=loose", "HEAD"]);
+  if (read.failed || read.printed.length !== UNDER_WAY.length + (asked === null ? 3 : 4)) return null;
+  const [head = "", ...names] = read.printed.slice(UNDER_WAY.length);
+  const commit = asked === null ? null : (names.shift() ?? null);
+  // A detached HEAD prints `HEAD` for both names.
+  const [full = null, short = null] = names.map((name) => (name === "HEAD" ? null : name));
+  return { head, full, short, under: underOf(worktree, read.printed), base: commit };
 }
 
 /** Runs git in a worktree, and gives whether it failed, its words, and the lines it printed. */
@@ -1174,19 +1335,33 @@ export function commitRunner(bounds: CommitBounds = {}): (folder: string, args: 
  * cannot say, its words are the reason. A change written in the middle of a
  * rebase goes with the rebase where it is aborted and holds its continue
  * while it is not staged, a commit made there is dropped with it, and a
- * commit made on a detached HEAD is on no branch.
+ * commit made on a detached HEAD is on no branch. It reads where the
+ * worktree stands with one `standsAt`.
  */
 export async function whyNoCommit(worktree: string, branch: string): Promise<string | null> {
-  let under: string | null;
-  try {
-    under = await underWay(worktree);
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+  return whyNoCommitFrom(worktree, branch, await standsAt(worktree));
+}
+
+/**
+ * Why a file of a worktree cannot now be written and committed on the
+ * branch named, as `whyNoCommit` states, from the read of where it stands
+ * the caller made with `standsAt`. Where that read is null, git is asked
+ * with the commands of today: what is under way, and then the ref `HEAD`
+ * names.
+ */
+export async function whyNoCommitFrom(worktree: string, branch: string, stands: Stands | null): Promise<string | null> {
+  let under = stands?.under ?? null;
+  if (stands === null) {
+    try {
+      under = await underWay(worktree);
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
   }
   // A rebase is read first, since HEAD is detached for its length and the reason then names the rebase.
   if (under !== null) return `${under} is under way in the worktree`;
-  const head = await gitIn(worktree, ["symbolic-ref", "--quiet", "HEAD"]);
-  if (head.failed || head.printed[0] !== `refs/heads/${branch}`) return `the worktree is not on the branch ${branch}`;
+  const full = stands === null ? await gitIn(worktree, ["symbolic-ref", "--quiet", "HEAD"]).then((head) => (head.failed ? null : (head.printed[0] ?? null))) : stands.full;
+  if (full !== `refs/heads/${branch}`) return `the worktree is not on the branch ${branch}`;
   return null;
 }
 
@@ -1278,6 +1453,42 @@ export async function holdsCommit(worktree: string, holder: string, held: string
 export async function sharedCommit(worktree: string, one: string, other: string): Promise<string | null> {
   const asked = await gitIn(worktree, ["merge-base", one, other]);
   return asked.failed ? null : (asked.printed[0] ?? null);
+}
+
+/** What a chain asks git of its base at one head, each question as the function of its name states it. */
+export interface BaseReads {
+  commitNamed(name: string): Promise<string | null>;
+  baseRef(name: string): Promise<string | null>;
+  sharedCommit(one: string, other: string): Promise<string | null>;
+  holdsCommit(holder: string, held: string): Promise<boolean>;
+}
+
+/**
+ * The reads of a chain's base in a worktree for one stage or one command:
+ * each starts the command of `commitNamed`, `baseRef`, `sharedCommit` or
+ * `holdsCommit` the first time it is asked a question, and gives the same
+ * answer, or throws the same error, when the same question comes again.
+ * `known` is a name whose commit the caller already read, with `standsAt`,
+ * which `commitNamed` then gives without asking git. The caller makes one
+ * for one step and drops it, so no answer outlives the step.
+ */
+export function readsAt(worktree: string, known?: { name: string; commit: string | null }): BaseReads {
+  const answers = new Map<string, Promise<unknown>>();
+  const once = <T>(question: readonly string[], ask: () => Promise<T>): Promise<T> => {
+    const key = JSON.stringify(question);
+    const answered = answers.get(key) as Promise<T> | undefined;
+    if (answered !== undefined) return answered;
+    const answer = ask();
+    answers.set(key, answer);
+    return answer;
+  };
+  if (known !== undefined) answers.set(JSON.stringify(["commitNamed", known.name]), Promise.resolve(known.commit));
+  return {
+    commitNamed: (name) => once(["commitNamed", name], () => commitNamed(worktree, name)),
+    baseRef: (name) => once(["baseRef", name], () => baseRef(worktree, name)),
+    sharedCommit: (one, other) => once(["sharedCommit", one, other], () => sharedCommit(worktree, one, other)),
+    holdsCommit: (holder, held) => once(["holdsCommit", holder, held], () => holdsCommit(worktree, holder, held)),
+  };
 }
 
 /** The paths git prints between NUL characters, in its order, each once. */

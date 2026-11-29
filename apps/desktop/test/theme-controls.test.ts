@@ -1,22 +1,25 @@
+// layer: app
 // The controls of the sidebar's foot in the built app: the one that chooses
 // the theme, the one that chooses the appearance, and the one that opens the
 // Accounts dialog, where an account is added with no folder. The app starts
 // once, in the background, on a temporary repository with one work item and
 // one shell pane, so a case reads a terminal's colours too. The pane's
 // process is the receiver, so no shell of the person's and no agent starts,
-// and the CLI the daemon's lookup finds is a copy of the stand-in for
-// `claude auth`, so a press of "Add an account" opens no browser and reads no
-// login of the person's. The last case presses an account's Rename button
+// and the CLI the daemon's lookup finds is the stand-in for `claude auth`,
+// made from its fixture (`stand-ins.ts#standInFrom`), so a press of "Add an
+// account" opens no browser and reads no login of the person's. The last case
+// presses an account's Rename button
 // and holds it while a second client of the daemon adds an account, and then
 // releases on the same point.
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { GROUNDS } from "../src/main/appearance";
 import { REFRESH_SAYS } from "../src/renderer/view";
-import { atRestAfterFailure, BuiltApp, buildApp, formPlanOf } from "./built-app";
+import { atRestAfterFailure, BuiltApp, formPlanOf } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
+import { standInFrom } from "./stand-ins";
 
 /** A colour of six hexadecimal digits as the page's style reads one back. */
 function rgb(hex: string): string {
@@ -65,12 +68,10 @@ describe("the theme and the appearance in the built app", { timeout: 60_000 }, (
   const system = (appearance: "dark" | "light"): Promise<unknown> => app.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: appearance }] });
 
   beforeAll(async () => {
-    buildApp();
     made = temporaryRepository();
     standIn = join(made.base, "claude-stand-in");
     mkdirSync(standIn);
-    copyFileSync(join(__dirname, "fixtures", "claude-auth-stand-in", "claude"), join(standIn, "claude"));
-    chmodSync(join(standIn, "claude"), 0o755);
+    standInFrom(join(standIn, "claude"), join(__dirname, "fixtures", "claude-auth-stand-in", "claude"));
     app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_RECEIVER_CLI: join(standIn, "claude"), OWLERY_WORKTREES: made.root, OWLERY_RECEIVER_FILE: join(made.base, "received") }, { inspectMain: true });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
     await app.click("#new-work-item");

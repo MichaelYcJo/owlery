@@ -51,7 +51,7 @@ import { type Stage, loadWorkflow, stageFor } from "./workflow";
 import { type Ran, type RunEnd, type StageLine, TURN_SOCKET, type TurnRequest, takeTurn, tellStage } from "./turn-socket";
 import { type Place, declaredDirectory, fixPassStage, gateOwed, recordFixPass, recordGate, recordRound, recordVerdict, roundStage, inspectionStage } from "./stage-records";
 import { writeWholeFile } from "./whole-file";
-import { baseRef, commitNamed, newCommits, sharedCommit, uncommittedPaths, whyNoCommit, worktreeHead } from "./worktrees";
+import { newCommits, readsAt, standsAt, uncommittedPaths, whyNoCommitFrom, worktreeHead } from "./worktrees";
 
 /** What a run of the command is given: the folder it is run in, its environment, the bundle the build put beside its script, the version the build wrote into it, and its clock. */
 export interface CommandContext {
@@ -166,7 +166,9 @@ const NO_BRANCH_HERE = "The worktree's HEAD names no branch yet. Owlery makes th
 
 /**
  * Reads where the command is run: the worktree's top, the branch its HEAD
- * names, and the work item's directory. It throws a `Refusal` where the
+ * names, and the work item's directory. It reads the branch, the head and
+ * what is under way with one `worktrees.ts#standsAt`, and with the commands
+ * of today where that read gives nothing. It throws a `Refusal` where the
  * folder is in no worktree, where HEAD names no branch, where the worktree
  * cannot take a commit (`worktrees.ts#whyNoCommit`), where its records
  * stand in the earlier form (`records-migration.ts#earlierRecordsSays`),
@@ -177,9 +179,10 @@ const NO_BRANCH_HERE = "The worktree's HEAD names no branch yet. Owlery makes th
 async function here(context: CommandContext): Promise<Here> {
   const worktree = await gitSays(context.cwd, ["rev-parse", "--show-toplevel"]);
   if (worktree === null || worktree === "") throw new Refusal(`${context.cwd} is in no worktree of a repository, and the chain command runs in a work item's worktree.`);
-  const branch = await gitSays(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  const stands = await standsAt(worktree);
+  const branch = stands === null ? await gitSays(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]) : stands.short;
   if (branch === null || branch === "") throw new Refusal(NO_BRANCH_HERE);
-  const why = await whyNoCommit(worktree, branch);
+  const why = await whyNoCommitFrom(worktree, branch, stands);
   if (why !== null) throw new Refusal(`Owlery cannot commit a record in the worktree now: ${why}.`);
   const earlier = earlierRecordsSays(worktree, branch);
   if (earlier !== null) throw new Refusal(earlier);
@@ -187,7 +190,7 @@ async function here(context: CommandContext): Promise<Here> {
   if (root === null) throw new Refusal("The worktree holds no place for work records, so a round's record has nowhere to stand. Set up the records in the repository, and bring them onto this branch.");
   const directories = workItemDirectories(worktree, branch);
   if (directories.length > 1) throw new Refusal(`Two directories of the worktree's records name the branch ${branch}: ${directories.map((directory) => relative(worktree, directory)).join(" and ")}. Owlery cannot tell which is the work item's.`);
-  return { worktree, branch, head: await worktreeHead(worktree), directory: directories[0] ?? null };
+  return { worktree, branch, head: stands?.head ?? (await worktreeHead(worktree)), directory: directories[0] ?? null };
 }
 
 /**
@@ -202,6 +205,7 @@ async function here(context: CommandContext): Promise<Here> {
  */
 async function baseHere(context: CommandContext, at: Here, option: string | undefined): Promise<ChainBase> {
   const { worktree, head } = at;
+  const reads = readsAt(worktree);
   const recorded = at.directory === null ? null : await recordedBase(worktree, at.directory, head);
   const given = option ?? context.env.OWLERY_BASE ?? null;
   let stated: ChainBase;
@@ -209,18 +213,18 @@ async function baseHere(context: CommandContext, at: Here, option: string | unde
     if (recorded === null) throw new Refusal(`Nothing names the base the branch is read against: the pane's environment holds no OWLERY_BASE. ${BASE_OPTION.replace("another", "it")}`);
     stated = { named: recorded, commit: null, reads: head, branch: null };
   } else {
-    const commit = await commitNamed(worktree, given);
+    const commit = await reads.commitNamed(given);
     if (commit === null) {
       if (recorded === null) throw new Refusal(`The repository holds no branch and no commit named ${given}, so a round has no base to read the branch against. ${BASE_OPTION}`);
       stated = { named: recorded, commit: null, reads: head, branch: null };
     } else {
-      const branch = (await baseRef(worktree, given)) === null ? null : given;
+      const branch = (await reads.baseRef(given)) === null ? null : given;
       // A name the round block's `target:` line does not take is named by its commit, as the daemon names one (`chain.ts#roundBase`).
-      stated = { named: ROUND_BASE.test(given) ? given : commit, commit: branch === null ? commit : await sharedCommit(worktree, given, head), reads: given, branch };
+      stated = { named: ROUND_BASE.test(given) ? given : commit, commit: branch === null ? commit : await reads.sharedCommit(given, head), reads: given, branch };
     }
   }
-  const base = await baseOf(worktree, head, recorded, stated);
-  const left = await whyNoBase(worktree, head, base, recorded === null ? BASE_OPTION : BASE_RECORDED);
+  const base = await baseOf(reads, head, recorded, stated);
+  const left = await whyNoBase(reads, head, base, recorded === null ? BASE_OPTION : BASE_RECORDED);
   if (left !== null) throw new Refusal(left);
   return base;
 }
@@ -748,9 +752,10 @@ async function migrate(context: CommandContext, args: readonly string[]): Promis
   parsed(args, []);
   const worktree = await gitSays(context.cwd, ["rev-parse", "--show-toplevel"]);
   if (worktree === null || worktree === "") throw new Refusal(`${context.cwd} is in no worktree of a repository, and \`migrate\` moves a worktree's records.`);
-  const branch = await gitSays(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  const stands = await standsAt(worktree);
+  const branch = stands === null ? await gitSays(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]) : stands.short;
   if (branch === null || branch === "") throw new Refusal(NO_BRANCH_HERE);
-  const why = await whyNoCommit(worktree, branch);
+  const why = await whyNoCommitFrom(worktree, branch, stands);
   if (why !== null) throw new Refusal(`Owlery cannot commit a record in the worktree now: ${why}.`);
   if (earlierRecordsSays(worktree, branch) === null) throw new Refusal("No work record of the worktree stands in the earlier form, so `migrate` has nothing to move.");
   if (context.version === undefined) throw new Refusal("The chain command was built with no version, so it cannot write the workflow of the pull request check the move writes.");

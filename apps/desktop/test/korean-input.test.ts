@@ -1,3 +1,4 @@
+// layer: app
 // The Korean input regression test's replayed case. It starts the built app,
 // opens a shell pane whose process is the receiver, replays each line's
 // composition into the pane through Electron's debugging port, and reads the
@@ -7,7 +8,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BuiltApp, buildApp, endNow, untilGone } from "./built-app";
+import { BuiltApp, endNow, untilGone } from "./built-app";
 import {
   barText,
   compositionView,
@@ -62,7 +63,6 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", { timeout: 30_000 },
   let received: Received;
 
   beforeAll(async () => {
-    buildApp();
     repository = temporaryRepository("korean-input");
     const receivedFile = join(repository.base, "received");
     app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: repository.root, OWLERY_RECEIVER_FILE: receivedFile });
@@ -320,7 +320,6 @@ describe.skipIf(TYPED)("the typed run, without a person", () => {
 
 describe.runIf(TYPED)("the typed run", () => {
   it("receives every line a person types as typed, and records what the typing produced", async () => {
-    buildApp();
     const repository = temporaryRepository("korean-typed");
     const receivedFile = join(repository.base, "received");
     // `OWLERY_BACKGROUND` stays as the command's own environment has it: a person's run opens the app as it ships, with the keyboard.

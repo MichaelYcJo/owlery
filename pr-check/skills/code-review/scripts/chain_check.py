@@ -367,16 +367,28 @@ OPEN_SAYS = (
 )
 
 
+# What `git` answered in this run, by its root and its arguments. A run of
+# the check is one process, so each run starts with none.
+ANSWERS = {}
+
+
 def git(root, *args):
-    """`git -C root <args>`'s stdout, or None where git exited non-zero."""
-    r = subprocess.run(
-        GITCMD.argv("-C", root, *args),
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-    )
-    return r.stdout if r.returncode == 0 else None
+    """`git -C root <args>`'s stdout, or None where git exited non-zero.
+
+    A call whose root and arguments `git` already answered in this run is
+    given that answer, and starts no process. The check writes nothing git
+    reads, so the answer given again is the one git would give."""
+    key = (root, args)
+    if key not in ANSWERS:
+        r = subprocess.run(
+            GITCMD.argv("-C", root, *args),
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+        ANSWERS[key] = r.stdout if r.returncode == 0 else None
+    return ANSWERS[key]
 
 
 # Set once by `main`: read the records from the working tree, not HEAD.
@@ -1024,11 +1036,7 @@ def records_only(root, item, commit):
 
 def is_ancestor(root, sha, ref):
     """True where `sha` is `ref` or an ancestor of it."""
-    r = subprocess.run(
-        ["git", "-C", root, "merge-base", "--is-ancestor", sha, ref],
-        capture_output=True,
-    )
-    return r.returncode == 0
+    return git(root, "merge-base", "--is-ancestor", sha, ref) is not None
 
 
 def follows(root, sha, base, item):

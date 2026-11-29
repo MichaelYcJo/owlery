@@ -1,3 +1,4 @@
+// layer: app
 // The launch measurement: what a launch of the built app costs, against a
 // reset of one app left open, as many times each as the run names.
 // `pnpm run measure:launch` sets `OWLERY_MEASURE_LAUNCH` and takes it. Without
@@ -153,7 +154,7 @@ describe.runIf(MEASURE)("the launch measurement", () => {
   const env = (): Record<string, string> => ({ SHELL: "/usr/bin/true", OWLERY_WORKTREES: worktrees });
 
   beforeAll(() => {
-    // Each file of the suite builds after the file before it built, so the system has the files a build reads cached. This build, which is not timed, makes the first timed one such a build.
+    // This build, which is not timed, has the system cache the files a build reads, so the first timed build finds them cached as each later one does.
     buildApp();
     tree = treeNow();
     worktrees = mkdtempSync(join(tmpdir(), "owlery-launch-"));

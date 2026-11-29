@@ -1,3 +1,4 @@
+// layer: app
 // The inspection sheet in the built app. It starts the app once, in the
 // background, on a temporary repository that holds the place for work
 // records. The login shell is a script that names a script CLI, so no real
@@ -18,14 +19,15 @@
 // item's line of the sidebar and holds the button while the window takes an
 // `inbox`, which the second client asks for by pinning another work item,
 // and then releases at the same point.
-import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MARKER } from "../src/daemon/records-place";
 import type { ServerMessage, WorkItem } from "../src/shared/protocol";
-import { BuiltApp, buildApp } from "./built-app";
+import { BuiltApp } from "./built-app";
 import { chainEntry, commitInspection, commitClearedAfterAFix } from "./chain-run";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
 
 /** The work items of the case, and the folder of each one's records. */
 const CLEARED = { title: "Export the history", records: "1795400731-export-the-history" };
@@ -50,9 +52,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
 
   function script(name: string, body: string): string {
     const path = join(made.base, name);
-    writeFileSync(path, `#!/bin/sh\n${body}\n`);
-    chmodSync(path, 0o755);
-    return path;
+    return standIn(path, body);
   }
 
   /** The expression that is true while the view of the work item named `title` is in front. */
@@ -75,7 +75,6 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     app.evaluate(`[...document.querySelectorAll("#tabs .tab")].map((tab) => ({ label: tab.querySelector(".label").textContent, active: tab.classList.contains("active"), closes: tab.querySelector(".close") !== null }))`);
 
   beforeAll(async () => {
-    buildApp();
     made = temporaryRepository();
     // The place for work records stands on the branch the work items are cut from.
     mkdirSync(join(made.repo, "agentory"));

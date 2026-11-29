@@ -10,13 +10,15 @@
 // case names, `true` where it names none, and it runs with the suite's own
 // `PATH`, so no case runs a repository's check or asks a login shell. The
 // repository's remote is a bare repository in the case's temporary folder,
-// and `gh` is a stand-in the case writes, so no case reaches GitHub.
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+// and `gh` is a stand-in the case makes (`test/stand-ins.ts`), so no case
+// reaches GitHub.
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import WebSocket from "ws";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { type FakeAdapterOptions, fakeAdapter } from "../src/daemon/adapters/fake";
-import { PARKED_SAYS, routingText } from "../src/daemon/chain";
+import { PARKED_SAYS, type RoundStanding, routingText } from "../src/daemon/chain";
+import { readRoundRecord } from "../src/daemon/round-record";
 import { RECORD_FILE, readDecisionRecord, withQuestion } from "../src/daemon/decision-record";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
@@ -25,6 +27,7 @@ import { gateText, inspectionText } from "../src/daemon/inspection-records";
 import { createWorktree } from "../src/daemon/worktrees";
 import type { Chain, ClientMessage, LedgerEntry, RoleStage, ServerMessage, WorkItem } from "../src/shared/protocol";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
+import { standIn } from "./stand-ins";
 
 /** The token the cases' daemons take. */
 export const TOKEN = "t".repeat(64);
@@ -34,6 +37,22 @@ export const NOW = 1_795_388_700_000;
 
 /** The day of the daemon's clock in the cases, as the machine's own time zone has it, which a routing the daemon writes is answered on. */
 export const TODAY = ((at: Date): string => `${String(at.getFullYear())}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`)(new Date(NOW));
+
+/** The name of the directory the daemon makes for the work item `Cleared work` at the cases' clock. */
+export const NAME = "1795388700-cleared-work";
+
+/** That work item's directory, from the worktree's top. */
+export const DIRECTORY = `agentory/threads/${NAME}`;
+
+/** The trailer each commit of the daemon's in that work item carries. */
+export const TRAILER = `IADD-Routing: ${NAME}`;
+
+/** The heading of the record of a round of that work item. */
+export const HEADING = (round: number): string => `# Review round ${String(round)}: ${NAME}`;
+
+/** Two commits no repository of a case holds. */
+export const A = "a".repeat(40);
+export const B = "b".repeat(40);
 
 /** The version the cases' daemons are given, which a verdict block's `rules:` line names. */
 export const VERSION = "0.0.2";
@@ -130,8 +149,8 @@ export function heldGit(cleanups: Cleanups, base: string, when: string): { relea
   const arrived = join(bin, "arrived");
   const path = process.env.PATH ?? "";
   mkdirSync(bin);
-  // A held command also ends its wait once this script is gone, with the temporary folder of a case that failed before its release.
-  writeFileSync(join(bin, "git"), `#!/bin/sh\nif ${when}; then touch '${arrived}'; while [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done; fi\nPATH='${path}' exec git "$@"\n`, { mode: 0o755 });
+  // A held command also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release.
+  standIn(join(bin, "git"), `if ${when}; then touch '${arrived}'; while [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done; fi\nPATH='${path}' exec git "$@"`);
   process.env.PATH = `${bin}:${path}`;
   const release = (): void => {
     writeFileSync(released, "");
@@ -141,7 +160,14 @@ export function heldGit(cleanups: Cleanups, base: string, when: string): { relea
   return { release, waiting: () => existsSync(arrived) };
 }
 
-/** What the stand-in for `gh` answers one kind of call with: what it prints on each stream and its exit code, after `seconds` where given, or that it never exits, and with `stubborn` that it also ignores the signal to end. */
+/**
+ * What the stand-in for `gh` answers one kind of call with: what it prints on
+ * each stream and its exit code, after `seconds` where given, or that it
+ * never exits, and with `stubborn` that it also ignores the signal to end.
+ * With `held`, the next call of the kind notes its call, then waits until
+ * the case's `release` of that kind, and then answers as the kind's answer
+ * says at that moment. A release lets one held call go.
+ */
 export interface GhAnswer {
   out?: string;
   err?: string;
@@ -149,6 +175,7 @@ export interface GhAnswer {
   exit?: number;
   hangs?: boolean;
   stubborn?: boolean;
+  held?: boolean;
 }
 
 /** The four calls Owlery makes of `gh`, each a `pr` subcommand. */
@@ -166,15 +193,18 @@ export interface GhStandIn {
   environments: () => string[];
   /** Has every later call of the kind answer so. */
   answer: (call: (typeof GH_CALLS)[number], answer: GhAnswer) => void;
+  /** Lets the call of the kind that a `held` answer holds go on, or the next one to be held where none is held yet. */
+  release: (call: (typeof GH_CALLS)[number]) => void;
 }
 
 /** The address the stand-in for `gh` gives the pull request it opens or views where the case set no answer. */
 export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
 
 /**
- * A stand-in for the person's `gh`, in a folder under `base`: a shell script
- * that notes each call's arguments and the text of the file its
- * `--body-file` names, and answers from the files `answer` writes. Where the
+ * A stand-in for the person's `gh`, in a folder under `base`: a stand-in
+ * (`test/stand-ins.ts`) that notes each call's arguments and the text of the
+ * file its `--body-file` names, and answers from the files `answer` writes,
+ * a call that a `held` answer holds once the case releases it. Where the
  * case set no answer, `pr list` lists no pull request, `pr create` and `pr
  * edit` print the address `PULL_REQUEST_URL`, and `pr view` answers that
  * pull request open, with the worktree's head as its head and no check. A
@@ -183,25 +213,34 @@ export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
  */
 export function ghStandIn(cleanups: Cleanups, base: string): GhStandIn {
   const folder = join(base, `gh-${String(cleanups.length)}`);
+  writeGhStandIn(folder);
+  return ghStandInAt(folder, cleanups);
+}
+
+/** Writes the stand-in for `gh` (`ghStandIn`) in a new folder, which no call has reached yet. */
+function writeGhStandIn(folder: string): void {
   mkdirSync(folder);
   const script = join(folder, "gh");
   const view = `{"number":1,"url":"${PULL_REQUEST_URL}","state":"OPEN","isDraft":false,"headRefOid":"%s","mergedAt":null,"statusCheckRollup":[]}`;
-  writeFileSync(
+  standIn(
     script,
     [
-      "#!/bin/sh",
       `d='${folder}'`,
+      'a="$d/answer-$2"',
       // The watch calls gh for several pull requests at once, so a call takes its number under a lock, and the count names it once its arguments are noted.
       'until mkdir "$d/lock" 2>/dev/null; do sleep 0.01; done',
       'n=$(($(cat "$d/count" 2>/dev/null || echo 0) + 1))',
       'printf \'%s\\n\' "$@" > "$d/call-$n"',
       'printf \'%s %s\' "$GH_PROMPT_DISABLED" "$NO_COLOR" > "$d/env-$n"',
+      // One call takes a held answer, before the count lets the case see the call.
+      'if [ -e "$a.held" ]; then mv "$a.held" "$d/held-$n"; fi',
       'echo "$n" > "$d/count"',
       'rmdir "$d/lock"',
       'prev=""',
       'for arg in "$@"; do if [ "$prev" = "--body-file" ]; then cat "$arg" > "$d/body-$n"; fi; prev=$arg; done',
       'case "$1 $2" in "pr list"|"pr create"|"pr edit"|"pr view") ;; *) exit 97 ;; esac',
-      'a="$d/answer-$2"',
+      // A held call takes the release, and also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release.
+      'if [ -e "$d/held-$n" ]; then while [ ! -e "$d/released-$2" ] && [ -e "$0" ]; do sleep 0.02; done; rm -f "$d/released-$2"; fi',
       'if [ -e "$a.stubborn" ]; then trap "" TERM; exec sleep 30; fi',
       'if [ -e "$a.hangs" ]; then exec sleep 30; fi',
       'if [ -e "$a.seconds" ]; then sleep "$(cat "$a.seconds")"; fi',
@@ -212,10 +251,13 @@ export function ghStandIn(cleanups: Cleanups, base: string): GhStandIn {
       `else echo '${PULL_REQUEST_URL}'`,
       "fi",
       'exit "$(cat "$a.exit" 2>/dev/null || echo 0)"',
-      "",
     ].join("\n"),
-    { mode: 0o755 },
   );
+}
+
+/** The stand-in for `gh` that `writeGhStandIn` made in the folder, whose calls the case's cleanup checks. */
+function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
+  const script = join(folder, "gh");
   const count = (): number => (existsSync(join(folder, "count")) ? Number(readFileSync(join(folder, "count"), "utf8").trim()) : 0);
   const noted = (): string[][] => Array.from({ length: count() }, (_, index) => readFileSync(join(folder, `call-${String(index + 1)}`), "utf8").replace(/\n$/u, "").split("\n"));
   const calls = (): string[][] => {
@@ -232,14 +274,19 @@ export function ghStandIn(cleanups: Cleanups, base: string): GhStandIn {
     bodies: () => Array.from({ length: count() }, (_, index) => (existsSync(join(folder, `body-${String(index + 1)}`)) ? readFileSync(join(folder, `body-${String(index + 1)}`), "utf8") : null)),
     answer: (call, answer) => {
       const at = join(folder, `answer-${call}`);
-      for (const end of ["out", "err", "seconds", "exit", "hangs", "stubborn"]) rmSync(`${at}.${end}`, { force: true });
+      for (const end of ["out", "err", "seconds", "exit", "hangs", "stubborn", "held"]) rmSync(`${at}.${end}`, { force: true });
       if (answer.out !== undefined) writeFileSync(`${at}.out`, answer.out);
       if (answer.err !== undefined) writeFileSync(`${at}.err`, answer.err);
       if (answer.seconds !== undefined) writeFileSync(`${at}.seconds`, String(answer.seconds));
       if (answer.exit !== undefined) writeFileSync(`${at}.exit`, String(answer.exit));
       if (answer.hangs === true) writeFileSync(`${at}.hangs`, "");
       if (answer.stubborn === true) writeFileSync(`${at}.stubborn`, "");
+      if (answer.held === true) {
+        rmSync(join(folder, `released-${call}`), { force: true });
+        writeFileSync(`${at}.held`, "");
+      }
     },
+    release: (call) => writeFileSync(join(folder, `released-${call}`), ""),
   };
 }
 
@@ -304,39 +351,27 @@ export const status = (folder: string): string[] => git(folder, "status", "--por
  * reads holds no branch for it. Without it each work item's branch is the one
  * Owlery makes at a first commit or a rename (`branchedWorktree`), made
  * before the commit.
+ *
+ * `world` names a world of `standingWorld` or `stageWorld` that the case's
+ * file or group built once (`worlds.ts#world`): the daemon then starts on a
+ * copy of it, which the titles name, and no option of the build is given.
  */
-export async function standing(cleanups: Cleanups, titles: string[], options: Partial<DaemonOptions> & { root?: boolean; gate?: string | null; apart?: boolean; linked?: boolean; branchless?: boolean } = {}) {
-  const { root = true, gate = "true", apart = false, linked = false, branchless = false, ...daemonOptions } = options;
-  const repository = (): ReturnType<typeof temporaryRepository> => {
-    const repo = temporaryRepository();
-    cleanups.push(repo.remove);
-    if (root) {
-      write(repo.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
-      write(repo.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", ...(gate === null ? {} : { "Broad gate": gate }) }, null, 2)}\n`);
-      commitAll(repo.repo, "chore: add the place for work records");
-    }
-    return repo;
-  };
-  const made = repository();
-  const runDir = join(made.base, "run");
-  mkdirSync(runDir);
-  const workItems = [];
-  for (const [index, title] of titles.entries()) {
-    const own = apart && index > 0 ? repository() : made;
-    const place = branchless ? await createWorktree({ folder: own.repo, title, root: own.root }) : await branchedWorktree({ folder: own.repo, title, root: own.root });
-    write(place.worktree, "feature.txt", "A greeting\n");
-    commitAll(place.worktree, "feat: greet");
-    const link = join(own.base, `linked-${String(index + 1)}`);
-    if (linked) symlinkSync(place.worktree, link);
-    // The tag keeps a read from making the branch of a work item with no branch yet at its commit.
-    if (branchless) git(place.worktree, "tag", `held-${String(index + 1)}`);
-    workItems.push({ id: index + 1, title, createdAt: 1, ...place, worktree: linked ? link : place.worktree });
-    if (own !== made) bareRemote(own.base, own.repo);
+export async function standing(cleanups: Cleanups, titles: string[], options: Partial<DaemonOptions> & BuildOptions & { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> } } = {}) {
+  const { root, gate, apart, linked, branchless, world: from, ...daemonOptions } = options;
+  const building: BuildOptions = { root, gate, apart, linked, branchless };
+  let built: StandingWorld;
+  if (from === undefined) {
+    built = await standingWorld(titles, building);
+    cleanups.push(() => rmSync(built.base, { recursive: true, force: true }));
+  } else {
+    const given = Object.entries(building).filter(([, value]) => value !== undefined);
+    if (given.length > 0) throw new Error(`A case that takes a copy of a world gives none of the world's build, and this one gives ${given.map(([key]) => key).join(", ")}.`);
+    built = await from.copy(cleanups);
+    if (JSON.stringify(built.workItems.map(({ title }) => title)) !== JSON.stringify(titles)) throw new Error(`The world holds the work items ${JSON.stringify(built.workItems.map(({ title }) => title))}, and the case names ${JSON.stringify(titles)}.`);
   }
-  if (branchless) writeStore(runDir, made.repo, workItems);
-  else writeFileSync(join(runDir, "work-items.json"), JSON.stringify(workItems));
-  const remote = bareRemote(made.base, made.repo);
-  const gh = ghStandIn(cleanups, made.base);
+  const { runDir, workItems, remote } = built;
+  const made = { ...built.made, remove: () => rmSync(built.base, { recursive: true, force: true }) };
+  const gh = ghStandInAt(built.gh, cleanups);
   const start = async (more: Partial<DaemonOptions> = {}) => {
     const d = new Daemon({
       token: TOKEN,
@@ -360,6 +395,144 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
   const c = await client({ url, d }, cleanups);
   await c.message("ready");
   return { made, runDir, d, url, c, workItems, start, remote, gh };
+}
+
+/** The options of what `standing` builds before its daemon starts. */
+export interface BuildOptions {
+  root?: boolean;
+  gate?: string | null;
+  apart?: boolean;
+  linked?: boolean;
+  branchless?: boolean;
+}
+
+/** What `standingWorld` builds: everything under one temporary folder, `base`, and the folder of the stand-in for `gh`, which no call has reached. */
+export type StandingWorld = Awaited<ReturnType<typeof standingWorld>>;
+
+/**
+ * Builds what `standing` starts its daemon on, by the options it gives the
+ * build, with no daemon: the repositories, the work items' worktrees and the
+ * run folder that lists them, the remotes and the stand-in for `gh`, all
+ * under the first repository's temporary folder, so a world of it is that
+ * folder (`worlds.ts#world`). A repository of `apart: true` stands in a
+ * folder of its own inside it. It removes what it made where it throws.
+ */
+export async function standingWorld(titles: string[], options: BuildOptions = {}) {
+  const { root = true, gate = "true", apart = false, linked = false, branchless = false } = options;
+  let base: string | undefined;
+  try {
+    const repository = (at?: string): { base: string; repo: string; root: string } => {
+      const made = temporaryRepository();
+      // Moved before any worktree names it, so every path the world holds stands under the first repository's folder.
+      if (at !== undefined) renameSync(made.base, at);
+      const place = at === undefined ? { base: made.base, repo: made.repo, root: made.root } : { base: at, repo: join(at, basename(made.repo)), root: join(at, basename(made.root)) };
+      if (root) {
+        write(place.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+        write(place.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", ...(gate === null ? {} : { "Broad gate": gate }) }, null, 2)}\n`);
+        commitAll(place.repo, "chore: add the place for work records");
+      }
+      return place;
+    };
+    const made = repository();
+    base = made.base;
+    const runDir = join(made.base, "run");
+    mkdirSync(runDir);
+    const workItems = [];
+    for (const [index, title] of titles.entries()) {
+      const own = apart && index > 0 ? repository(join(made.base, `apart-${String(index + 1)}`)) : made;
+      const place = branchless ? await createWorktree({ folder: own.repo, title, root: own.root }) : await branchedWorktree({ folder: own.repo, title, root: own.root });
+      write(place.worktree, "feature.txt", "A greeting\n");
+      commitAll(place.worktree, "feat: greet");
+      const link = join(own.base, `linked-${String(index + 1)}`);
+      if (linked) symlinkSync(place.worktree, link);
+      // The tag keeps a read from making the branch of a work item with no branch yet at its commit.
+      if (branchless) git(place.worktree, "tag", `held-${String(index + 1)}`);
+      workItems.push({ id: index + 1, title, createdAt: 1, ...place, worktree: linked ? link : place.worktree });
+      if (own !== made) bareRemote(own.base, own.repo);
+    }
+    if (branchless) writeStore(runDir, made.repo, workItems);
+    else writeFileSync(join(runDir, "work-items.json"), JSON.stringify(workItems));
+    const remote = bareRemote(made.base, made.repo);
+    const gh = join(made.base, "gh");
+    writeGhStandIn(gh);
+    return { base: made.base, made, runDir, workItems, remote, gh };
+  } catch (error) {
+    if (base !== undefined) rmSync(base, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+/** The stages a world of a work item's chain stands at, `stageWorld`'s. */
+export type Stage = "built" | "settled" | "gated" | "cleared";
+
+/** The subject of the last commit of each worktree of a world at the stage. */
+const STAGE_SUBJECTS: Record<Stage, string> = { built: "feat: greet", settled: "chore: record review round 1", gated: "chore: record the broad gate's run", cleared: "chore: record the inspector's verdict" };
+
+/**
+ * The world `standingWorld` builds, with one work item for each title, at a
+ * stage of its chain. `built` is that world. `settled` also holds
+ * the routing and round 1's record, with no finding. `gated` also holds the
+ * broad gate's run on round 1's commit, and `cleared` the inspector's cleared
+ * verdict on that commit. The records are the ones the daemon's own chain
+ * writes, on the fake adapter with the proofer that finds nothing, which the
+ * build runs once and stops at the stage: at the gate, which waits for the
+ * machine's turn the build holds while it stops the gate; at the inspection,
+ * whose inspector answers with no section; or at the pull request stage,
+ * which finds no `gh` on its `PATH`, before anything is pushed. The run
+ * folder then holds what `standingWorld` wrote and nothing else, so a case's
+ * daemon starts with no chain and no ledger, and reads the chain's place
+ * from the records. It throws where a worktree's last commit is not the
+ * stage's or a worktree holds a change. `building` is what `standingWorld`
+ * is given, a broad gate that passes on the build's run among it.
+ */
+export async function stageWorld(stage: Stage, titles = ["Cleared work"], building: BuildOptions = {}): Promise<StandingWorld> {
+  const built = await standingWorld(titles, building);
+  try {
+    if (stage === "built") return built;
+    const kept = new Map(readdirSync(built.runDir).map((name) => [name, readFileSync(join(built.runDir, name))]));
+    const cleanups: Cleanups = [];
+    try {
+      const d = new Daemon({
+        token: TOKEN,
+        paneKinds: PANE_KINDS,
+        roleAdapter: roles({ proofer: clean, ...(stage === "gated" ? { inspector: () => "" } : {}) }),
+        commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }),
+        runDir: built.runDir,
+        worktreesRoot: built.made.root,
+        now: () => NOW,
+        version: VERSION,
+        // No `gh` stands on this PATH, so the pull request stage stops before it pushes.
+        gateEnv: { PATH: "/bin" },
+      });
+      const port = await d.listen(0);
+      cleanups.push(() => d.close());
+      const c = await client({ url: `ws://127.0.0.1:${String(port)}`, d }, cleanups);
+      await c.message("ready");
+      const turn = stage === "settled" ? await d.turnGiver().ask({ folder: built.base, name: "the build of a world", place: "build", alone: false }).turn : undefined;
+      for (const [index, { id }] of built.workItems.entries()) {
+        const started = await c.startChain(id);
+        if (started !== "done") throw new Error(`The chain of the world's work item ${String(id)} did not start: ${started}`);
+        if (stage === "settled") {
+          await c.until(() => (c.workItem(id)?.chain?.stages.at(-1)?.gate?.waits === true ? true : undefined));
+          await c.asked({ type: "stopGate", requestId: index + 1, workItemId: id });
+        }
+        await c.chain(id, "stopped");
+      }
+      turn?.end();
+    } finally {
+      for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+    }
+    for (const { id, worktree } of built.workItems) {
+      const subject = git(worktree, "log", "-1", "--format=%s").trim();
+      if (subject !== STAGE_SUBJECTS[stage] || git(worktree, "status", "--porcelain") !== "") throw new Error(`The world's work item ${String(id)} stands at the commit "${subject}" with the changes ${JSON.stringify(git(worktree, "status", "--porcelain"))}, and a world at the stage ${stage} stands at "${STAGE_SUBJECTS[stage]}" with none.`);
+    }
+    for (const name of readdirSync(built.runDir)) rmSync(join(built.runDir, name), { recursive: true, force: true });
+    for (const [name, bytes] of kept) writeFileSync(join(built.runDir, name), bytes);
+    return built;
+  } catch (error) {
+    rmSync(built.base, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -408,6 +581,23 @@ export function roundRecord(heading: string, target: string, findings: number[] 
     ...findings.map(findingSection),
     ...(confirms.length === 0 ? [] : ["## Confirmations", "", ...confirms.flatMap((reference) => ["```iadd", `confirms: ${reference}`, "```", "What holds: the full stop stands at `feature.txt:1`, read.", ""])]),
   ].join("\n");
+}
+
+/** A record of round `round` of the work item `Cleared work`, with a close block under each finding given a verdict. */
+export function closedRecord(round: number, target: string, findings: Record<number, string | null>, confirms: string[] = []): string {
+  let text = roundRecord(HEADING(round), target, Object.keys(findings).map(Number), confirms);
+  for (const [finding, verdict] of Object.entries(findings)) {
+    const end = `finding ${finding} leaves a sentence with no end.\n`;
+    if (verdict !== null) text = text.replace(end, `${end}${closeBlock(verdict)}`);
+  }
+  return text;
+}
+
+/** A round as the order reads it, from a record's text, which the reader refuses no line of. */
+export function round(number: number, text: string): RoundStanding {
+  const record = readRoundRecord(text);
+  if (record.refusals.length > 0) throw new Error(`the reader refuses the record: ${JSON.stringify(record.refusals)}`);
+  return { round: number, target: record.target!, findings: record.findings };
 }
 
 /** The answer of the proofer that finds nothing: a round record with no finding. */

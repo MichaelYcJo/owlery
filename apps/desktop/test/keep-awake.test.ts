@@ -1,11 +1,13 @@
+// layer: app
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { holdAwakeFor, wakeDisplayFor, wantsAwake } from "../src/daemon/keep-awake";
 import type { HeadlessInfo } from "../src/shared/protocol";
-import { BuiltApp, buildApp } from "./built-app";
+import { BuiltApp } from "./built-app";
+import { standIn } from "./stand-ins";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -107,7 +109,7 @@ describe.skipIf(process.platform !== "darwin")("the hold on the Mac's idle sleep
     const folder = mkdtempSync(join(tmpdir(), "owlery-wake-"));
     cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
     const program = join(folder, "caffeinate");
-    writeFileSync(program, `#!/bin/sh\necho "$@" >> "${folder}/woken"\n`, { mode: 0o700 });
+    standIn(program, `echo "$@" >> "${folder}/woken"`);
     const wake = wakeDisplayFor(program);
     wake();
     wake();
@@ -149,7 +151,6 @@ describe.skipIf(process.platform !== "darwin")("the hold on the Mac's idle sleep
 // The window's control and its status line against the daemon the app starts, which holds through the real program.
 describe.skipIf(process.platform !== "darwin")("keeping the Mac awake in the built app", { timeout: 120_000 }, () => {
   it("offers the three choices in the sidebar's foot, shows the daemon's, and says in the status line that the daemon holds while its one `caffeinate` child runs", async () => {
-    buildApp();
     // No work item and no pane: the app starts once, in the background, with a user data folder of its own.
     // `SHELL` is a program that prints nothing, so the daemon's lookup at its start finds no `claude`, and the status line does not depend on the person's Claude Code.
     const app = await BuiltApp.start({ SHELL: "/usr/bin/true" });

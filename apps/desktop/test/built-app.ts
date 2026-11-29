@@ -24,10 +24,26 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
  */
 const SUITE_MACHINE = { memoryBytes: 38_654_705_664, cores: 12, performanceCores: 6, freeBytes: 25_088_950_272, totalBytes: 494_384_795_648 };
 
-/** Builds `dist/` from the tree as it stands, so a case never reads a stale build. */
-export function buildApp(): void {
+/** The guard of the `pty` layer (scripts/layers.mjs): it throws unless the running file is of the layer `app`, whose project sets `OWLERY_TEST_LAYER`. */
+function appLayerOnly(what: string): void {
+  const layer = process.env.OWLERY_TEST_LAYER;
+  if (layer !== "app") throw new Error(`A case of a \`${layer}\` file started the built app with ${what}. A file whose cases start the built app opens with \`// layer: app\`.`);
+}
+
+/**
+ * Builds the app from the tree as it stands into `folder`, as `node build.mjs <folder>` does. The `app` project's global setup
+ * (`test/app-build.ts`) builds `dist/` with it once a run, before the first built-app file, and a case whose fact is the build
+ * builds into a folder of its own with it, since every app the run starts loads `dist/`.
+ */
+export function buildInto(folder: string): void {
   // The suite's binary is Electron, which runs the build script as Node while the variable is set.
-  execFileSync(process.execPath, ["build.mjs"], { cwd: APP_DIR, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "pipe" });
+  execFileSync(process.execPath, ["build.mjs", folder], { cwd: APP_DIR, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "pipe" });
+}
+
+/** Builds `dist/` from the tree as it stands, as the launch measurement times a build. */
+export function buildApp(): void {
+  appLayerOnly("buildApp");
+  buildInto(join(APP_DIR, "dist"));
 }
 
 /** A port the system gave as free at this moment, so two worktrees that run the suite at once do not meet on one. Nothing listens on it once it is given. */
@@ -199,6 +215,7 @@ export class BuiltApp {
    * function wrote there.
    */
   static async start(env: Record<string, string>, { keepBackground = false, inspectMain = false, writeRun }: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void } = {}): Promise<BuiltApp> {
+    appLayerOnly("BuiltApp.start");
     const userData = realpathSync(mkdtempSync(join(tmpdir(), "owlery-app-")));
     if (writeRun) {
       const runDir = join(userData, "run");

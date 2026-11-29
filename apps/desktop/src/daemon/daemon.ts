@@ -104,7 +104,7 @@ import { refusedAt, workItemInspection } from "./inspection-state";
 import type { StopCounts } from "./stop-record";
 import { writeWholeFile } from "./whole-file";
 import { INCLUDE_FILE, PANE_ENDED, SETUP_FILE, beginSetup, endedSetup, readSetup, signalEnded } from "./worktree-setup";
-import { BaseFetches, baseDistance, branchChanges, branchCommits, branchHead, branchName, type CommitBounds, commitNamed, commitPaths, createWorktree, fileAt, gitFolderOf, headCounts, headStands, makeBranch, newCommits, planBranchMaking, planBranchRename, planWorktree, readLoss, removeBranch, removeWorktree, renameBranch, repositoryOf, uncommittedPaths, whyNoCommit, worktreeHead, worktreesRoot } from "./worktrees";
+import { BaseFetches, type BaseReads, baseDistance, branchChanges, branchCommits, branchHead, branchName, type BranchAsk, type BranchRead, type CommitBounds, commitPaths, createWorktree, fileAt, gitFolderOf, headCounts, headStands, makeBranch, newCommits, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, type Stands, standsAt, uncommittedPaths, whyNoCommit, whyNoCommitFrom, worktreeHead, worktreesRoot } from "./worktrees";
 
 /** How much of a state's text the daemon keeps, of each text it writes into a work item's record, and of a lapsed inspection's sentence it sends. */
 const STATE_TEXT_CHARS = 2000;
@@ -127,6 +127,12 @@ function removedBranch(item: Pick<StoredWorkItem, "branch" | "ownsBranch">): str
 function chainBranch(item: Pick<StoredWorkItem, "branch">): string {
   if (item.branch === null) throw new ChainStop(NO_BRANCH_FOR_CHAIN);
   return item.branch;
+}
+
+/** The reads of a work item's chain's base at one head (`worktrees.ts#readsAt`), which take the commit of the stored base branch from where the worktree stands, where that read gave one. */
+function baseReads(item: Pick<StoredWorkItem, "worktree" | "baseBranch">, stands: Stands | null): BaseReads {
+  const { worktree, baseBranch } = item;
+  return readsAt(worktree, baseBranch === null || stands === null || stands.base === null ? undefined : { name: baseBranch, commit: stands.base });
 }
 
 /** The first `STATE_TEXT_CHARS` characters of a text, less a half of a character the cut would leave at its end. */
@@ -495,6 +501,12 @@ interface RunningGate {
 /** The features an adapter declares to launch a role: without the first a role session would hold every tool, and without the second no call of it would be answered by its role's rule. */
 const ROLE_FEATURES: readonly RoleFeature[] = ["role-tools", "permission-requests"];
 
+/** What a read of a repository's branches (`worktrees.ts#readBranches`) asked of one work item, and what it gave. */
+interface BranchReadOf {
+  asked: BranchAsk;
+  read: BranchRead;
+}
+
 /**
  * Owns the terminal sessions and their output, and the headless sessions and
  * their answers, and outlives the window. A
@@ -616,6 +628,8 @@ export class Daemon {
   private commitsReadAt = 0;
   // The read of the counts under way, which a hello that arrives meanwhile waits on, and after whose end a `readLists` that arrives meanwhile reads again.
   private readingCommits: Promise<void> | undefined;
+  // The reads of one work item's branch under way that a chain's end asked for (`readBranchNow`), which the close waits for.
+  private readonly branchReads = new Set<Promise<void>>();
   // When the watch next reads each work item's open pull request, by the work item's id, on the system's clock. A pull request with no time here is read at the watch's next turn.
   private readonly pullRequestDue = new Map<number, number>();
   // How many times `readOutside` made every watched pull request due at once. A read that began before the latest of them leaves its pull request due.
@@ -884,7 +898,8 @@ export class Daemon {
 
   /**
    * Closes the daemon: it ends its timers, its panes, its headless runs,
-   * its broad gates and its clients, and resolves once each has ended. It
+   * its broad gates and its clients, and resolves once each has ended and
+   * the reads of git under way, of the commits and of a branch, have. It
    * waits `commitCloseWaitMs` for the person's words being written and for
    * the commits under way in the worktrees, then ends each commit that still
    * runs (`commitBounds`), with its files left written, and waits for it to
@@ -933,7 +948,9 @@ export class Daemon {
     clearTimeout(waitTimer);
     this.ending.abort();
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped.
-    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values()]);
+    // A read of git under way, of the commits or of one branch, is waited for too, so the close leaves no git at work in a worktree; what it throws is the next read's to say.
+    const reads = [this.readingCommits, ...this.branchReads].map((read) => read?.catch(() => undefined));
+    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads]);
   }
 
   private accept(socket: WebSocket): void {
@@ -3692,7 +3709,8 @@ export class Daemon {
     if (this.chains.has(workItemId)) return `The chain of work item ${String(workItemId)} is already running.`;
     if (this.works(workItemId)) return `A session of work item ${String(workItemId)} is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.`;
     if (branch === null) return NO_BRANCH_FOR_CHAIN;
-    const why = await whyNoCommit(worktree, branch);
+    const stands = await standsAt(worktree, held.item.baseBranch ?? undefined);
+    const why = await whyNoCommitFrom(worktree, branch, stands);
     if (why !== null) return `Owlery cannot commit a record in the worktree now: ${why}.`;
     const earlier = earlierRecordsSays(worktree, branch);
     if (earlier !== null) return earlier;
@@ -3705,10 +3723,11 @@ export class Daemon {
     const inside = directory === undefined ? null : relative(worktree, directory);
     const loose = (await uncommittedPaths(worktree)).filter((path) => inside === null || !inFolder(path, inside));
     if (loose.length > 0) return `The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`;
-    const head = await worktreeHead(worktree);
+    const head = stands?.head ?? (await worktreeHead(worktree));
+    const reads = baseReads(held.item, stands);
     const recorded = directory === undefined ? null : await recordedBase(worktree, directory, head);
-    const base = await this.chainBase(held.item, directory ?? null, head);
-    const left = await whyNoBase(worktree, head, base, recorded === null ? BASE_NAMED_IN_A_PANE : BASE_RECORDED);
+    const base = await this.chainBase(held.item, directory ?? null, head, reads);
+    const left = await whyNoBase(reads, head, base, recorded === null ? BASE_NAMED_IN_A_PANE : BASE_RECORDED);
     if (left !== null) return left;
     if (base.commit === null) return "The work item records no commit its branch was cut at, so a round has no base to read the branch against.";
     const ahead = await newCommits(held.repository.folder, branch, base.commit);
@@ -3776,12 +3795,16 @@ export class Daemon {
         const held = this.store.workItem(workItemId);
         if (!held) return;
         const { worktree } = held.item;
-        const why = await whyNoCommit(worktree, chainBranch(held.item));
+        const branch = chainBranch(held.item);
+        const stands = await standsAt(worktree, held.item.baseBranch ?? undefined);
+        const why = await whyNoCommitFrom(worktree, branch, stands);
         if (why !== null) throw new ChainStop(why);
+        // A directory declared now is committed, and the commit moves the head the read above gave.
+        const declared = workItemDirectories(worktree, branch).length > 0;
         const directory = await this.chainDirectory(held);
-        const head = await worktreeHead(worktree);
+        const head = stands !== null && declared ? stands.head : await worktreeHead(worktree);
         // The base follows the records: round 1's record names it once it stands, and the work item's stored base before that.
-        const base = await this.chainBase(held.item, directory, head);
+        const base = await this.chainBase(held.item, directory, head, baseReads(held.item, stands));
         const standing = await standingOf(worktree, directory, head, base.named, "worktree");
         if (this.closed) return;
         const step = stepOwed(standing);
@@ -3855,11 +3878,12 @@ export class Daemon {
    * the work item stores, which git reads as the base branch where that
    * names a commit and as the commit the work starts from (`baseCommit`)
    * where it does not. `directory` is null for a work item with no directory yet.
+   * Git is asked through `reads`, the step's reads at the head (`baseReads`).
    */
-  private async chainBase(item: Held["item"], directory: string | null, head: string): Promise<ChainBase> {
+  private async chainBase(item: Held["item"], directory: string | null, head: string, reads: BaseReads): Promise<ChainBase> {
     const { worktree, baseBranch, baseCommit } = item;
-    const reads = (baseBranch !== null && (await commitNamed(worktree, baseBranch)) !== null ? baseBranch : baseCommit) ?? head;
-    return baseOf(worktree, head, directory === null ? null : await recordedBase(worktree, directory, head), { named: roundBase(baseBranch, baseCommit, head), commit: baseCommit, reads, branch: baseBranch });
+    const named = (baseBranch !== null && (await reads.commitNamed(baseBranch)) !== null ? baseBranch : baseCommit) ?? head;
+    return baseOf(reads, head, directory === null ? null : await recordedBase(worktree, directory, head), { named: roundBase(baseBranch, baseCommit, head), commit: baseCommit, reads: named, branch: baseBranch });
   }
 
   /**
@@ -4824,7 +4848,21 @@ export class Daemon {
     // Every record is read, so `some` is not what gathers the answers: it would stop at the first that changed.
     const recorded = open.map((held) => this.readRecord(held));
     this.flushTimes();
-    const moved = [...recorded, ...(await Promise.all(open.map((held) => this.readBranch(held))))];
+    // The branches of one repository's work items are read together, by one process where git can (`worktrees.ts#readBranches`).
+    const reads = new Map<Held, BranchReadOf>();
+    const byRepository = new Map<string, { held: Held; asked: BranchAsk }[]>();
+    for (const held of open) {
+      const { baseCommit, branch, baseBranch } = held.item;
+      // What was asked is kept beside the answer, since a rename can give the work item another branch before the answer comes.
+      if (baseCommit !== null && branch !== null) byRepository.set(held.repository.folder, [...(byRepository.get(held.repository.folder) ?? []), { held, asked: { branch, baseCommit, baseBranch } }]);
+    }
+    await Promise.all(
+      [...byRepository].map(async ([repo, asks]) => {
+        const read = await readBranches(repo, asks.map(({ asked }) => asked));
+        asks.forEach(({ held, asked }, at) => reads.set(held, { asked, read: read[at]! }));
+      }),
+    );
+    const moved = [...recorded, ...(await Promise.all(open.map((held) => this.readBranch(held, reads.get(held)))))];
     // Every repository is read, so `some` is not what gathers the answers: it would stop at the first that changed.
     const placed = this.store.repositories().map((repository) => this.readRecords(repository));
     const owing = await Promise.all(open.map((held) => this.readOwedAt(held)));
@@ -4845,16 +4883,25 @@ export class Daemon {
    * its worktree's `HEAD` stands at, as its branch's head would be, and its
    * head holds no inspection, since no routing names its directory. Where that
    * `HEAD` names a branch or holds a commit made in the worktree, the work
-   * item is then given its branch (`branchUp`).
+   * item is then given its branch (`branchUp`). A work item with a branch is
+   * read through `worktrees.ts#readBranches`, and `given` is what a read of
+   * its repository's branches already asked and gave of it.
    */
-  private async readBranch({ repository, item }: Held): Promise<boolean> {
+  private async readBranch({ repository, item }: Held, given?: BranchReadOf): Promise<boolean> {
     // A work item from before the base commit was recorded has nothing to count from.
-    const { baseCommit, branch } = item;
+    const { baseCommit, branch } = given?.asked ?? item;
     if (baseCommit === null) return false;
     let changed = false;
     const repo = repository.folder;
-    // A work item with no branch yet is read at its worktree's `HEAD`, which is where its work is.
-    const [count, head] = branch === null ? await headCounts(repo, item.worktree, baseCommit) : await Promise.all([newCommits(repo, branch, baseCommit), branchHead(repo, branch)]);
+    let count: number | null;
+    let head: string | null;
+    let distance: BranchRead["distance"] = null;
+    if (branch === null) {
+      // A work item with no branch yet is read at its worktree's `HEAD`, which is where its work is.
+      [count, head] = await headCounts(repo, item.worktree, baseCommit);
+    } else {
+      ({ count, head, distance } = given?.read ?? (await readBranches(repo, [{ branch, baseCommit, baseBranch: item.baseBranch }]))[0]!);
+    }
     // A rename takes the old name away before the store holds the new one, and a read in between finds no branch. It is dropped, and the next read is of the new name.
     if (this.renaming.has(item.id) || item.branch !== branch) return false;
     // A `HEAD` at the base commit can still name a branch the worktree took up, so `headStands` is asked there too.
@@ -4863,7 +4910,7 @@ export class Daemon {
       this.commitCounts.set(item.id, count);
       changed = true;
     }
-    const distance = item.baseBranch === null || head === null ? null : await baseDistance(repo, item.baseBranch, head);
+    if (branch === null) distance = item.baseBranch === null || head === null ? null : await baseDistance(repo, item.baseBranch, head);
     const known = this.aheadCounts.get(item.id) ?? null;
     if (distance?.ahead !== known?.ahead || distance?.behind !== known?.behind) {
       this.aheadCounts.set(item.id, distance);
@@ -4937,11 +4984,14 @@ export class Daemon {
    */
   private readBranchNow(workItemId: number): void {
     const under = this.readingCommits ?? Promise.resolve();
-    void under.then(async () => {
+    const read = under.then(async () => {
       const held = this.store.workItem(workItemId);
       if (this.closed || !held || held.item.archivedAt !== null) return;
       if (await this.readBranch(held)) this.broadcastInbox();
     });
+    this.branchReads.add(read);
+    // The set lets the read go once it has ended.
+    void read.finally(() => this.branchReads.delete(read));
   }
 
   /**

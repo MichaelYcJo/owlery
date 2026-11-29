@@ -1,3 +1,4 @@
+// layer: app
 // The menus in the built app. It starts the app once, in the background, on a
 // temporary clone with two work items, and drives the window through
 // Electron's debugging port: a work item's menu from the right button and
@@ -31,7 +32,7 @@ import { readDiscovery } from "../src/daemon/discovery";
 import { installedApps } from "../src/main/openers";
 import { SUBMENU_LEAVE_MS } from "../src/renderer/menu";
 import { NEW_WORK_ITEM_SAYS, REGISTER_ONLY_SAYS, deleteSays, rowButtons } from "../src/renderer/view";
-import { BuiltApp, atRestAfterFailure, buildApp, formPlanOf } from "./built-app";
+import { BuiltApp, atRestAfterFailure, formPlanOf } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { slugFor } from "../src/daemon/worktrees";
 import { commitFile, git, temporaryClone, temporaryRepository } from "./repositories";
@@ -256,7 +257,6 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
   }
 
   beforeAll(async () => {
-    buildApp();
     clone = temporaryClone();
     second = temporaryRepository("second");
     third = temporaryRepository("third");

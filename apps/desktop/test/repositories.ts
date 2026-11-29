@@ -1,9 +1,33 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { StoredWorkItem } from "../src/daemon/repositories";
 import { branchName, createWorktree, makeBranch, type Worktree } from "../src/daemon/worktrees";
+import { standIn } from "./stand-ins";
+
+/** The arguments after `git` of each git process `work` started, from the events `GIT_TRACE2_EVENT` has each process write in a folder of its own, which is removed after, and none of a process git started. Where the run already names a folder in `GIT_TRACE2_EVENT`, as a traced run of a whole file does, the events are copied there too, and the variable is given back the value it held. */
+export async function traced(work: () => Promise<void>): Promise<string[][]> {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-trace-")));
+  const outer = process.env.GIT_TRACE2_EVENT;
+  process.env.GIT_TRACE2_EVENT = folder;
+  try {
+    await work();
+    const files = readdirSync(folder);
+    // Git writes one file for each process in a folder, named by the process's session id, so no copy meets another file's name. An outer value that names a file or a socket is left alone.
+    if (outer !== undefined && existsSync(outer) && statSync(outer).isDirectory()) for (const file of files) copyFileSync(join(folder, file), join(outer, file));
+    return files.flatMap((file) => {
+      const events = readFileSync(join(folder, file), "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as { event: string; sid?: string; argv?: string[] });
+      const start = events.find(({ event }) => event === "start");
+      // A process git started names its parent's id before a slash in its own.
+      return start?.argv === undefined || (start.sid ?? "").includes("/") ? [] : [start.argv.slice(1)];
+    });
+  } finally {
+    if (outer === undefined) delete process.env.GIT_TRACE2_EVENT;
+    else process.env.GIT_TRACE2_EVENT = outer;
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
 
 /** Runs git in a temporary repository, never in Owlery's own. */
 export function git(cwd: string, ...args: string[]): string {
@@ -45,11 +69,15 @@ export async function branchedWorktree(options: Parameters<typeof createWorktree
   return { ...place, branch, ownsBranch: true };
 }
 
-/** Gives the repository the name its commits are made under, and no signing. */
+/**
+ * Gives the repository the name its commits are made under, and no signing,
+ * in its own configuration file, written with no process. The suite's git is
+ * given the same in its global configuration (scripts/test-in-electron.mjs),
+ * and a case that hands a command an environment of its own still finds them here.
+ */
 function identify(repo: string): void {
-  git(repo, "config", "user.name", "Owlery Test");
-  git(repo, "config", "user.email", "test@owlery.invalid");
-  git(repo, "config", "commit.gpgsign", "false");
+  // The repository is one `git init` or `git clone` made, so its configuration file is `.git/config`.
+  appendFileSync(join(repo, ".git", "config"), "[user]\n\tname = Owlery Test\n\temail = test@owlery.invalid\n[commit]\n\tgpgsign = false\n");
 }
 
 /**
@@ -118,7 +146,7 @@ export function runs(pid: number): boolean {
 export function unansweringOrigin(made: { base: string; repo: string }): { started: () => number[]; stop: () => void } {
   const script = join(made.base, "ssh-stand-in");
   const noted = join(made.base, "ssh-stand-in-pids.txt");
-  writeFileSync(script, `#!/bin/sh\necho $$ >> '${noted}'\nexec sleep 60\n`, { mode: 0o755 });
+  standIn(script, `echo $$ >> '${noted}'\nexec sleep 60`);
   git(made.repo, "remote", "set-url", "origin", "ssh://owlery.invalid/x.git");
   git(made.repo, "config", "core.sshCommand", `'${script}'`);
   const started = (): number[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
@@ -147,7 +175,7 @@ export function lingeringOrigin(made: { base: string; repo: string }, served: st
   // The parent records the child's id before the stand-in goes on, so the id is there once the fetch has ended.
   const holder = `$p = fork; if ($p) { open(F, ">>", $ARGV[0]); print F "$p\\n"; close(F); exit 0 } setsid; exec "sleep", "60"`;
   // Git first asks the command, with `-G`, which options it takes, as it asks an `ssh`, and that call is answered and leaves nothing behind.
-  writeFileSync(script, `#!/bin/sh\n[ "$1" = -G ] && exit 0\nperl -MPOSIX -e '${holder}' '${noted}' </dev/null >/dev/null\nexec git upload-pack '${served}'\n`, { mode: 0o755 });
+  standIn(script, `[ "$1" = -G ] && exit 0\nperl -MPOSIX -e '${holder}' '${noted}' </dev/null >/dev/null\nexec git upload-pack '${served}'`);
   git(made.repo, "remote", "set-url", "origin", "ssh://owlery.invalid/x.git");
   git(made.repo, "config", "core.sshCommand", `'${script}'`);
   const started = (): number[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
