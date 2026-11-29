@@ -30,11 +30,20 @@ function appLayerOnly(what: string): void {
   if (layer !== "app") throw new Error(`A case of a \`${layer}\` file started the built app with ${what}. A file whose cases start the built app opens with \`// layer: app\`.`);
 }
 
-/** Builds `dist/` from the tree as it stands, so a case never reads a stale build. */
+/**
+ * Builds the app from the tree as it stands into `folder`, as `node build.mjs <folder>` does. The `app` project's global setup
+ * (`test/app-build.ts`) builds `dist/` with it once a run, before the first built-app file, and a case whose fact is the build
+ * builds into a folder of its own with it, since every app the run starts loads `dist/`.
+ */
+export function buildInto(folder: string): void {
+  // The suite's binary is Electron, which runs the build script as Node while the variable is set.
+  execFileSync(process.execPath, ["build.mjs", folder], { cwd: APP_DIR, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "pipe" });
+}
+
+/** Builds `dist/` from the tree as it stands, as the launch measurement times a build. */
 export function buildApp(): void {
   appLayerOnly("buildApp");
-  // The suite's binary is Electron, which runs the build script as Node while the variable is set.
-  execFileSync(process.execPath, ["build.mjs"], { cwd: APP_DIR, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "pipe" });
+  buildInto(join(APP_DIR, "dist"));
 }
 
 /** A port the system gave as free at this moment, so two worktrees that run the suite at once do not meet on one. Nothing listens on it once it is given. */

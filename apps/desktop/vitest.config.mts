@@ -12,6 +12,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 // the check of `test/built-app.ts`, which reads `OWLERY_TEST_LAYER`.
 const processGuard = join(here, "test", "process-guard.ts");
 const ptyGuard = { find: /^node-pty$/, replacement: join(here, "test", "pty-guard.ts") };
+const appBuild = join(here, "test", "app-build.ts");
 
 /**
  * The projects of the suite, one for each layer that holds a test file under
@@ -28,11 +29,13 @@ export function projectsOf(root: string): TestProjectInlineConfiguration[] {
     // (issues #161 and #164). 20 seconds is the time the cases that start several processes already set for themselves.
     { extends: true, test: { name: "process", include: files.process, env: { OWLERY_TEST_LAYER: "process" }, alias: [ptyGuard], testTimeout: 20_000 } },
     { extends: true, test: { name: "pty", include: files.pty, env: { OWLERY_TEST_LAYER: "pty" }, testTimeout: 20_000 } },
-    // Vitest runs files in parallel with up to one worker fewer than the machine's cores, so on a 10-core Mac it started every
-    // built-app file at once, and their cases that wait on a timer in the page missed it (issue #118). The other layers run
-    // first, in parallel, and then these files run one at a time with nothing beside them: Vitest runs a project whose files
-    // are not parallel as a group of its own, after the others.
-    { extends: true, test: { name: "app", include: files.app, env: { OWLERY_TEST_LAYER: "app" }, fileParallelism: false } },
+    // The built-app files run three at a time, after the other layers: Vitest runs the projects of a higher `groupOrder` once
+    // those of a lower one have ended, and the other projects keep 0. Vitest's own count, one worker fewer than the machine's
+    // cores, started every built-app file at once on a 10-core Mac, and their cases that wait on a timer in the page missed it
+    // (issue #118). On 2026-11-29 three at once passed each trial in which no case rebuilt `dist/`, two of them beside eight
+    // busy processes at loads up to 9.5 (issue #376). The run builds `dist/` once, before the first of them
+    // (`test/app-build.ts`), since a build beside a running file rewrites the files its app loads.
+    { extends: true, test: { name: "app", include: files.app, env: { OWLERY_TEST_LAYER: "app" }, globalSetup: [appBuild], maxWorkers: 3, sequence: { groupOrder: 1 } } },
   ];
   return projects.filter(({ test }) => (test?.include?.length ?? 0) > 0);
 }

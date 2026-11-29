@@ -59,7 +59,7 @@ import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { claudeAdapter, lookupCommand, parseLookup } from "../src/daemon/adapters/claude";
 import { toolsOf } from "../src/daemon/adapters/claude-roles";
@@ -68,7 +68,6 @@ import { writeDiscovery } from "../src/daemon/discovery";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { terminalEnv } from "../src/daemon/pty";
 import type { HeadlessInfo, RoleStage, ServerMessage } from "../src/shared/protocol";
-import { buildApp } from "./built-app";
 import { type StandInCall, startModelStandIn, toolResults } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -163,7 +162,6 @@ describe.skipIf(!RUN && !REFUSAL)("a role session of the person's own claude: a 
   let daemon: Daemon | undefined;
   let socket: WebSocket | undefined;
 
-  beforeAll(() => buildApp(), 60_000);
   afterAll(async () => {
     socket?.close();
     await daemon?.close();

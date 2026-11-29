@@ -1,11 +1,13 @@
-// Bundles the main process, the daemon, the chain command, the preload and the renderer into dist/, and copies the page, what it loads and the role bundle.
+// Bundles the main process, the daemon, the chain command, the preload and the renderer into the folder the first argument names, `dist` where none is
+// named, and copies the page, what it loads and the role bundle there. Every path it writes or removes is under that folder.
 import { copyFile, cp, mkdir, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { runInThisContext } from "node:vm";
 import * as esbuild from "esbuild";
 
-await mkdir("dist", { recursive: true });
+const out = process.argv[2] ?? "dist";
+await mkdir(out, { recursive: true });
 
 const common = { bundle: true, sourcemap: true, logLevel: "warning" };
 // The app's version, read from package.json and from nowhere else: the daemon writes it into the workflow of a connected repository, which fetches the pull request check at that version's tag.
@@ -15,7 +17,7 @@ await Promise.all([
   esbuild.build({
     ...common,
     entryPoints: ["src/main/main.ts"],
-    outfile: "dist/main.js",
+    outfile: join(out, "main.js"),
     platform: "node",
     format: "cjs",
     // Native and Electron modules load at run time, never bundled.
@@ -24,7 +26,7 @@ await Promise.all([
   esbuild.build({
     ...common,
     entryPoints: ["src/daemon/main.ts"],
-    outfile: "dist/daemon.js",
+    outfile: join(out, "daemon.js"),
     platform: "node",
     format: "cjs",
     define: { OWLERY_VERSION: JSON.stringify(version) },
@@ -34,7 +36,7 @@ await Promise.all([
   esbuild.build({
     ...common,
     entryPoints: ["src/daemon/chain-main.ts"],
-    outfile: "dist/chain.js",
+    outfile: join(out, "chain.js"),
     platform: "node",
     format: "cjs",
     define: { OWLERY_VERSION: JSON.stringify(version) },
@@ -44,7 +46,7 @@ await Promise.all([
   esbuild.build({
     ...common,
     entryPoints: ["src/preload/preload.ts"],
-    outfile: "dist/preload.js",
+    outfile: join(out, "preload.js"),
     platform: "node",
     format: "cjs",
     external: ["electron"],
@@ -52,23 +54,23 @@ await Promise.all([
   esbuild.build({
     ...common,
     entryPoints: ["src/renderer/renderer.ts"],
-    outfile: "dist/renderer.js",
+    outfile: join(out, "renderer.js"),
     platform: "browser",
     format: "iife",
   }),
 ]);
 
-await copyFile("src/renderer/index.html", "dist/index.html");
-await copyFile("src/renderer/themes.css", "dist/themes.css");
-await copyFile("node_modules/@xterm/xterm/css/xterm.css", "dist/renderer.css");
+await copyFile("src/renderer/index.html", join(out, "index.html"));
+await copyFile("src/renderer/themes.css", join(out, "themes.css"));
+await copyFile("node_modules/@xterm/xterm/css/xterm.css", join(out, "renderer.css"));
 // The drawings of the inspection's mark, which the page's style draws the mark's place from: the large mark, and the small one of a cleared line. They are AgenticSeal's and not under this repository's licence (TRADEMARKS.md).
-await copyFile("assets/marks/owl.svg", "dist/owl.svg");
-await copyFile("assets/marks/owl-icon-cream.svg", "dist/owl-icon-cream.svg");
+await copyFile("assets/marks/owl.svg", join(out, "owl.svg"));
+await copyFile("assets/marks/owl-icon-cream.svg", join(out, "owl-icon-cream.svg"));
 // The app's icon, which the main process of an app started from a checkout gives the macOS Dock, where a packaged app shows its bundle's icon file: Owlery's emblem, the white owl on a black rounded square. It is Owlery's and not under this repository's licence (TRADEMARKS.md).
-await copyFile("assets/icon/app-icon.png", "dist/app-icon.png");
+await copyFile("assets/icon/app-icon.png", join(out, "app-icon.png"));
 // The role bundle, the plugin folder a role session loads for itself alone: the daemon and the chain command each find it beside their own script. The folder is replaced whole, so a file the tree no longer holds does not stay in the build.
-await rm("dist/bundle", { recursive: true, force: true });
-await cp("role-bundle", "dist/bundle", { recursive: true });
+await rm(join(out, "bundle"), { recursive: true, force: true });
+await cp("role-bundle", join(out, "bundle"), { recursive: true });
 // Each stage's model, which the bundle's workflow file and inspector module name and no definition does, written into the built definition of its agent: a
 // pane's session may start the stage's subagent with no model, and the definition's then holds (`writeDefinitionModels` of src/daemon/workflow.ts, which
 // loads the built bundle's workflow first, so a file its loader refuses stops the build). The module is bundled and run from memory, as scripts/settle.mjs
@@ -78,5 +80,5 @@ await cp("role-bundle", "dist/bundle", { recursive: true });
   const built = await esbuild.build({ entryPoints: [entry], bundle: true, platform: "node", format: "cjs", write: false, logLevel: "warning" });
   const module = { exports: {} };
   runInThisContext(`(function (require, module, exports) {${built.outputFiles[0].text}\n})`, { filename: `${entry}, bundled` })(createRequire(entry), module, module.exports);
-  module.exports.writeDefinitionModels(join(resolve("dist"), "bundle"));
+  module.exports.writeDefinitionModels(join(resolve(out), "bundle"));
 }

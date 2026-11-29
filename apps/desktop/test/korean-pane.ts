@@ -227,6 +227,19 @@ export class Received {
     return this.take();
   }
 
+  /**
+   * The bytes handed over since the last call, once they end with `last`,
+   * five seconds at most, and no moment longer. A case sends `last` after an
+   * act whose bytes would travel ahead of it, so what came before `last` is
+   * all the act sent. Where `last` never came it answers with what there is.
+   */
+  async through(last: string): Promise<Buffer> {
+    const end = Buffer.from(last);
+    const deadline = Date.now() + 5_000;
+    while (!readFileSync(this.file).subarray(this.read).subarray(-end.length).equals(end) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+    return this.take();
+  }
+
   private take(): Buffer {
     const bytes = readFileSync(this.file);
     const got = bytes.subarray(this.read);

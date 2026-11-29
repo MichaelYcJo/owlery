@@ -26,7 +26,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MARKER, workflowText } from "../src/daemon/records-place";
 import { APPEARANCES, THEMES } from "../src/shared/appearance";
 import type { ClientMessage, ServerMessage, SessionInfo, WorkItem } from "../src/shared/protocol";
-import { BuiltApp, buildApp } from "./built-app";
+import { BuiltApp } from "./built-app";
 import { commitInspection } from "./chain-run";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -103,7 +103,6 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
   };
 
   beforeAll(async () => {
-    buildApp();
     made = temporaryRepository();
     // The place for work records stands on the branch the work items are cut from.
     mkdirSync(join(made.repo, "agentory"));
