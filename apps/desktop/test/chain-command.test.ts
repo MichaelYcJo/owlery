@@ -856,6 +856,35 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await yes.run(["ask"], {}, question)).toEqual(LET_THROUGH);
   });
 
+  it("refuses an `AskUserQuestion` call before `start` where the person left the route to the orchestrator, in the daemon's store or in `OWLERY_ROUTE`, in a worktree on its branch or one whose HEAD names no branch, saying where the question's row goes once the directory stands, and lets through a call that opens with `No default can be taken: `, and every call under another route, under none and with no daemon (scenario 8)", async () => {
+    const question = asked("Which file holds the greeting?");
+    const refused = {
+      code: 2,
+      out: "",
+      err: "The person left this work item's route to the orchestrator, so this run does not stop for a question. Go on with the question's default, and once `start` has made the work item's directory, write the question with that default as a row of its frame/questions.md. Where no default can be taken, ask again with the question opening `No default can be taken: ` and the reason after those words.\n",
+    };
+    const on = await commandOn(cleanups, { world: greetWork });
+    expect(await on.run(["ask"], {}, question)).toEqual(LET_THROUGH);
+    const { keeper } = await routesKept(on);
+    expect(await on.run(["ask"], {}, question)).toEqual(LET_THROUGH);
+    keeper.stored = { route: "left", destination: "pull-request", answered: "2026-11-29", in: "pane" };
+    expect(await on.run(["ask"], {}, question)).toEqual(refused);
+    expect(await on.run(["ask"], {}, asked(`${NO_DEFAULT}the person alone names the greeting.`))).toEqual(LET_THROUGH);
+    git(on.repo, "checkout", "--quiet", "--detach");
+    expect(await on.run(["ask"], {}, question)).toEqual(refused);
+    git(on.repo, "checkout", "--quiet", BRANCH);
+    for (const route of ["whole", "inspection"] as const) {
+      keeper.stored = { route, destination: "pull-request", answered: "2026-11-29", in: "pane" };
+      expect(await on.run(["ask"], {}, question), route).toEqual(LET_THROUGH);
+    }
+    keeper.stored = null;
+    expect(await on.run(["ask"], { OWLERY_ROUTE: '{"route":"left","destination":"stop","answered":"2026-11-29"}' }, question)).toEqual(refused);
+    expect(await on.run(["ask"], { OWLERY_ROUTE: '{"route":"review","destination":"stop","answered":"2026-11-29"}' }, question)).toEqual(LET_THROUGH);
+    // Once a routing names the branch, its `Automation` row decides, as before.
+    await on.said(["start"], { OWLERY_ROUTE: '{"route":"left","destination":"stop","answered":"2026-11-29"}' });
+    expect((await on.run(["ask"], {}, question)).err).toContain(`${DIRECTORY}/routing.md answers \`Automation\` \`yes\``);
+  });
+
   it("refuses every subcommand of the chain in a worktree whose own records stand under the earlier root beside IADD's, naming `migrate`, which moves them in one commit that `owed` then reads, and refuses a second `migrate` with nothing to move", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     const earlier = "seal/threads/1795388700-greet";

@@ -457,9 +457,9 @@ function standsSays(route: RouteName): string {
 /**
  * The route and the destination the labels the person chose name, as
  * `route` printed them: one route's label, and at most one label of where
- * the run ends. "Review only" takes the branch whatever was chosen, the
+ * the run ends. The review alone takes the branch whatever was chosen, the
  * direct route takes no destination, and a route of the three others with
- * no destination's label takes "Open the pull request", the form's default.
+ * no destination's label takes the pull request, the form's default.
  * It throws a `Refusal` for the label of the two routes outside IADD, for
  * a label `route` did not print, and for labels that name no route, two
  * routes or two destinations.
@@ -774,13 +774,18 @@ function questionsAsked(input: string): string[] | null {
  * refuses it and hands the session what the command wrote to its error
  * output. It refuses where the `routing.md` of the one directory that names
  * the worktree's branch answers `Automation` `yes`, unless a question of the
- * call opens with `NO_DEFAULT` and a reason. It lets every other call
- * through: outside a worktree, where HEAD names no branch, where no
- * directory or more than one names the branch, and where the routing holds
- * no such row or another answer. An input it cannot read as the call's event
- * is named as not read, with exit code 1, which refuses nothing. It does not
- * judge whether a question is the person's to answer: the form makes the
- * session write why no default can be taken.
+ * call opens with `NO_DEFAULT` and a reason. Where HEAD names no branch,
+ * and where no directory or more than one names the branch, it reads the
+ * route that stands as `start` does (`routeStanding`), and refuses the same
+ * way under a route left to the orchestrator, with a sentence that says
+ * where the question's row goes once `start` has made the directory. It
+ * lets every other call through: outside a worktree, where no route stands
+ * there, the route question itself among them, under another route, where
+ * no daemon answers, and where the routing holds no such row or another
+ * answer. An input it cannot read as the call's event is named as not read,
+ * with exit code 1, which refuses nothing. It does not judge whether a
+ * question is the person's to answer: the form makes the session write why
+ * no default can be taken.
  */
 async function ask(context: CommandContext, args: readonly string[]): Promise<CommandEnd> {
   parsed(args, []);
@@ -788,20 +793,22 @@ async function ask(context: CommandContext, args: readonly string[]): Promise<Co
   const worktree = await gitSays(context.cwd, ["rev-parse", "--show-toplevel"]);
   if (worktree === null || worktree === "") return through;
   const branch = await gitSays(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
-  if (branch === null || branch === "") return through;
-  const directories = workItemDirectories(worktree, branch);
+  const directories = branch === null || branch === "" ? [] : workItemDirectories(worktree, branch);
   const [directory] = directories;
-  if (directory === undefined || directories.length > 1) return through;
-  if (routingAnswer(repositoryFileText(join(directory, ROUTING_FILE)) ?? "", "Automation") !== "yes") return through;
+  let why: string;
+  if (directory !== undefined && directories.length === 1) {
+    if (routingAnswer(repositoryFileText(join(directory, ROUTING_FILE)) ?? "", "Automation") !== "yes") return through;
+    const inside = relative(worktree, directory);
+    why = `${inside}/${ROUTING_FILE} answers \`Automation\` \`yes\`, so this run does not stop for a question. Go on with the question's default, and write the question with that default as a row of ${inside}/frame/questions.md.`;
+  } else {
+    const standing = await routeStanding(context, worktree);
+    if (standing.is !== "stands" || standing.answer === "direct" || standing.answer.route !== "left") return through;
+    why = "The person left this work item's route to the orchestrator, so this run does not stop for a question. Go on with the question's default, and once `start` has made the work item's directory, write the question with that default as a row of its frame/questions.md.";
+  }
   const questions = questionsAsked(context.input === undefined ? "" : await context.input());
   if (questions === null) return { code: 1, out: "", err: "The input of `ask` is not the event of an `AskUserQuestion` call, a JSON object whose `tool_input.questions` holds each question's text, so `ask` decides nothing on it.\n" };
   if (questions.some((question) => question.startsWith(NO_DEFAULT) && question.slice(NO_DEFAULT.length).trim() !== "")) return through;
-  const inside = relative(worktree, directory);
-  return {
-    code: 2,
-    out: "",
-    err: `${inside}/${ROUTING_FILE} answers \`Automation\` \`yes\`, so this run does not stop for a question. Go on with the question's default, and write the question with that default as a row of ${inside}/frame/questions.md. Where no default can be taken, ask again with the question opening \`${NO_DEFAULT}\` and the reason after those words.\n`,
-  };
+  return { code: 2, out: "", err: `${why} Where no default can be taken, ask again with the question opening \`${NO_DEFAULT}\` and the reason after those words.\n` };
 }
 
 /** The exit code of a refusal of the runner's, which runs no command: a run with no name, words not after `--`, a folder in no worktree, and a name the repository does not hold. 64 is the code of a usage error, so it is told apart from a command's own failure. */

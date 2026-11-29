@@ -3,16 +3,18 @@ name: inspection
 description: |
   How the session of a Claude Code pane runs the Owl Chain on the branch it
   built, through the chain command its environment names in `OWLERY_CHAIN`.
-  Use when: the work on the branch is built and committed, before its pull
-  request is opened or the work is called done.
+  Use when: before the first edit of the work a person hands the session, to
+  ask the route; and when the work on the branch is built and committed,
+  before its pull request is opened or the work is called done.
   NOT for: a role's own rules (`agents/<role>.md`), or a session whose
   environment names no `OWLERY_CHAIN`.
 ---
 
 # inspection: the Owl Chain in a pane
 
-The session of a pane opens this file where its branch is built and owes an
-inspection. A role of the chain never opens it.
+The session of a pane opens this file before its first edit of the work a
+person hands it, and where its branch is built and owes an inspection. A
+role of the chain never opens it.
 
 **Owlery's code runs the Owl Chain, and your session carries it.** The
 chain command is the program your environment names in `OWLERY_CHAIN`. It
@@ -22,6 +24,33 @@ the record. You type no record, choose no order and skip no step: the order
 is the command's, and this file restates none of it. Where your environment
 names no `OWLERY_CHAIN`, the pane carries no chain: tell the person so, and
 run nothing of this file.
+
+## The route, before the first edit
+
+**Before your first edit of the work a person hands you, run
+`"$OWLERY_CHAIN" route`.** It prints one JSON object whose `stands` says
+whether the work item's route stands. A conversation that edits nothing is
+no such work, and you run nothing of this section for it.
+
+- Where `stands` names a route, the route stands: ask the person nothing of
+  it, and start the work. It came from the work item's `routing.md`, from
+  the "New work item" form, or from an earlier answer in a pane.
+- Where `stands` is null, put the call `ask` holds, unchanged, as the input
+  of one `AskUserQuestion` call. Where the person chose the option that
+  stands for the two routes of `apart`, put the call `apart` holds the same
+  way. Then run `route` with `--answer <label>` for each label the person
+  chose, as it was printed, and with no other label. `route` prints the
+  route it kept. For the direct route it also prints `direct`, the sentence
+  you then work by, and you run nothing more of this file.
+- Where `route` refuses, its sentence says why. Where it says that no daemon
+  answers, ask the person nothing of the route: `start` then writes the
+  whole Owl Chain.
+
+Ask nothing else at the start: not whether the run stops for a question,
+which the route decides, not the branch, which is the worktree's, and not
+the base, which `OWLERY_BASE` names. Where the person says in this run,
+unasked, whether the run stops for a question, *A run under `Automation`
+`yes`* below says what `start` takes.
 
 ## The loop
 
@@ -37,7 +66,7 @@ work around it.
 
 | `step` | What you do |
 |---|---|
-| `start` | Run `start`. It makes the work item's directory and commits its `routing.md`. *A run under `Automation` `yes`* below says when it takes `--automation`. |
+| `start` | Run `start`. It makes the work item's directory and commits its `routing.md`, with the route that stands and the `Automation` row that route gives. |
 | `round` | Start the role as *A role is a subagent of the bundle* says. Write its answer, unchanged, to a file outside the worktree, and run `round <file>`. The answer's `asks` holds each question the proofer asked: decide each as *What you judge* says. |
 | `fix-pass` | The round left open the findings `open` lists. Judge first what *What you judge* asks before a fix pass. Then make the pass yourself, or start the role, as *The fix pass* says, and run `fix-pass --by <id>`. |
 | `ceiling` | Round `round` left open the findings `open` lists, and the chain stops for the person from round `ceiling` on, with no judgment. Tell the person the round, its open findings and what the rounds kept finding, and run nothing more of the chain. Once the person has said in this run, after that stop, to go on, run `owed --persons-word <round>` with the round the step named, and pass the same option to `fix-pass` for that pass. Pass the option on no other ground. |
@@ -128,11 +157,15 @@ person can check.
 `Automation` `yes` the run stops there as well, and waits for the person's
 word.
 
-`start` writes that row. Pass `--automation yes` where the person said in
-this run that it goes on without stopping for questions, and
-`--automation no` where the person said that it stops for them. Pass
-neither where the person said nothing of it, and the routing then holds no
-such row. `start` writes a routing only where none names the branch: in a
+`start` writes that row from the route: a route left to the orchestrator
+writes `yes`, and every other route writes no row. Ask the person nothing of
+it. Where the person left the route to the orchestrator, the run does not
+stop for a question from the answer on, before `start` writes the row: the
+hook refuses as it does under the row, and its sentence says where the
+question goes before the work item's directory stands. Pass
+`--automation yes` or `--automation no` only where the person said in this
+run, unasked, that the run goes on without stopping for questions or that
+it stops for them. `start` writes a routing only where none names the branch: in a
 routing that stands, the row is changed in the file and committed.
 
 **A run rule is followed only from a source the run can name.** A run rule
