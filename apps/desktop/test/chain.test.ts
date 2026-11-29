@@ -2441,6 +2441,41 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(requestBatch(listed(), 1)).toMatchObject({ workItems: [{ id: a.id }], open: 0, ready: false });
     });
 
+    it("gives a work item whose chain was stored running and holds no batch a request of its own at the next daemon's start, before any client reads it, so the request it left holds no other work item for it, and a later start gives it no other (scenario 14)", async () => {
+      const stood = await standing(cleanups, ["Framed first", "Still framing"], { roleAdapter: roles() });
+      const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
+      const left = (name: string, branch: string): string => routingText(name, branch, TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }, 7);
+      for (const [item, name, routing] of [[a, "1795388700-framed-first", plain], [b, "1795388701-still-framing", left]] as const) {
+        write(item.worktree, `agentory/threads/${name}/routing.md`, routing(name, branchOf(item)));
+        write(item.worktree, `agentory/threads/${name}/issue.md`, "# Issue #7: start from an issue\n");
+        commitAll(item.worktree, "chore: declare the routing by hand");
+      }
+      write(a.worktree, "agentory/threads/1795388700-framed-first/decisions.md", NONE);
+      // The store as a daemon that ended during the second's judgment left it: the two in one request, the second's chain stored running.
+      await stood.d.close();
+      writeStore(stood.runDir, stood.made.repo, stood.workItems.map(({ id, title, createdAt, worktree, baseCommit, baseBranch, branch }) => ({ id, title, createdAt, worktree, baseCommit, baseBranch, branch, ownsBranch: true, request: 1 })));
+      const file = join(stood.runDir, "repositories.json");
+      const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; chain: unknown }[] }[] };
+      for (const item of store.repositories[0]?.workItems ?? []) if (item.id === b.id) item.chain = { state: "running", says: "The orchestrator's judgment of the route is running.", since: NOW, stages: [] };
+      writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
+      const requestsIn = (): Record<number, number | null> => Object.fromEntries((JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; request: number | null }[] }[] }).repositories[0]?.workItems.map(({ id, request }) => [id, request]) ?? []);
+      const first = await stood.start({ roleAdapter: roles() });
+      // The first lists a client reads already hold the second in a request of its own, as the store does.
+      const c = await client(first, cleanups);
+      const ready = await c.message("ready");
+      const own = ready.workItems.find(({ id }) => id === b.id)?.request ?? null;
+      expect([ready.workItems.find(({ id }) => id === a.id)?.request, own === null || own === 1, ready.workItems.find(({ id }) => id === b.id)?.chain?.state]).toEqual([1, false, "stopped"]);
+      expect(requestsIn()).toEqual({ [a.id]: 1, [b.id]: own });
+      // The first is held by nothing of the second, and runs its round.
+      expect(await c.startChain(a.id)).toBe("done");
+      expect((await endedOf(c, a.id)).stages.map(({ kind, round }) => [kind, round])).toContainEqual(["round", 1]);
+      // A later daemon on the same store finds the second alone in its request, and gives it no other.
+      await first.d.close();
+      const later = await client(await stood.start({ roleAdapter: roles() }), cleanups);
+      expect((await later.message("ready")).workItems.find(({ id }) => id === b.id)?.request).toBe(own);
+      expect(requestsIn()).toEqual({ [a.id]: 1, [b.id]: own });
+    });
+
     /** The batch the daemon writes before the build, as `decisions.md` holds it. */
     const BEFORE_BUILD = "\n```iadd\nbatch: none\ngrounds: No step before the build asked the person: the records owed no judgment of the route and no frame.\n```\n";
     /** The chain of a work item once it no longer runs. */

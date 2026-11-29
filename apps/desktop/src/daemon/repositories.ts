@@ -41,7 +41,7 @@ export interface StoredWorkItem {
   worktreeSize: WorktreeSize | null;
   /** The person's answer on its route, in the "New work item" form with the daemon's clock at the creation, or in a Claude Code pane of the work item with the daemon's clock at the answer (`RepositoryStore#answerRoute`), or null where neither carried one. A pane's answer sets it once where the creation carried none, and nothing changes it after that. */
   route: StoredRoute | null;
-  /** The request its creation handed it over in, by the id `RepositoryStore#newRequest` gave, which the work items one creation hands over share, or null where its creation handed over none. The creation sets it. It changes once more where the work item's chain stops before its batch, which gives it a request of its own (`Daemon#chainSet`), and at no other write. */
+  /** The request its creation handed it over in, by the id `RepositoryStore#newRequest` gave, which the work items one creation hands over share, or null where its creation handed over none. The creation sets it. It changes once more where the work item's chain stops before its batch, which gives it a request of its own: at the write of the stopped chain (`Daemon#chainSet`), or at the next daemon's start where its daemon ended during the stage (the `Daemon` constructor). It changes at no other write. */
   request: number | null;
 }
 
@@ -485,7 +485,8 @@ export class RepositoryStore {
    * account's id or null for none; and the setup of its
    * worktree, its chain, its pull request, its worktree's size, whether
    * Owlery made its branch, and its request where its chain stops before its
-   * batch (`Daemon#chainSet`), which the daemon sets. It answers whether
+   * batch (`Daemon#chainSet`, and the `Daemon` constructor's leave at the
+   * start), which the daemon sets. It answers whether
    * the work item is another than it was, and writes the store only where
    * it is. Undefined where no work item has the id. Whether a group is one
    * of the work item's repository is the caller's to hold.

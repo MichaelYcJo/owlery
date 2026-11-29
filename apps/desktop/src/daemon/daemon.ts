@@ -769,6 +769,17 @@ export class Daemon {
     // next one above is taken and an account added later under that id takes no setting it was never given.
     for (const repository of this.store.repositories()) if (repository.accountId !== null && !this.accounts.holds(repository.accountId)) this.store.setRepository(repository.id, { accountId: null });
     for (const { item } of this.store.workItems()) if (item.accountId !== null && !this.accounts.holds(item.accountId)) this.store.setWorkItem(item.id, { accountId: null });
+    // The leave at the daemon's start. The load reads a chain stored `running` as `stopped` (`chain.ts#chainRead`) and writes nothing
+    // through `chainSet`, so a work item whose daemon ended before its batch would still hold its request's other work items as
+    // framing. A work item that is not archived, whose chain reads `stopped`, whose request another work item of the store, archived
+    // or not, names, and that holds no batch, read as `chainSet` reads it, takes a request of its own here, before `listen`, so no
+    // client and no chain reads it in the request it left. A work item alone in its request keeps its id at every start.
+    for (const held of this.store.workItems()) {
+      const { item } = held;
+      if (item.archivedAt !== null || item.chain?.state !== "stopped" || item.request === null) continue;
+      if (!this.store.workItems().some((other) => other.item.id !== item.id && other.item.request === item.request)) continue;
+      if (!holdsBatch(this.batchItemOf(held))) this.store.setWorkItem(item.id, { request: this.store.newRequest() });
+    }
     this.lastLook = new LastLook(options.runDir);
     this.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now });
     this.keepAwake = new KeepAwakeStore(options.runDir);
@@ -4419,7 +4430,8 @@ export class Daemon {
    * its request's other work items to be framed: <titles>."; and null where
    * neither holds or the work item was handed over in no request. A work item
    * archived holds no other, and one whose chain stopped before its batch
-   * has taken a request of its own (`chainSet`) and holds none of the
+   * has taken a request of its own (`chainSet`, or the constructor's leave
+   * at the start) and holds none of the
    * request it left.
    */
   private batchHeld(workItemId: number): string | null {
