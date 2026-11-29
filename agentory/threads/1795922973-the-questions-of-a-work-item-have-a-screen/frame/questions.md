@@ -33,6 +33,10 @@ The fold after review round 1 left these open, and the tree answered each:
 - How the leave reaches a work item whose daemon ended during its judgment or its frame: the next daemon's start gives it a request of its own. `frame/plan.md` *Alternatives considered* row 18a.
 - Where the commit of a person's word carries `routing.md`: wherever HEAD holds a routing and the worktree's differs from it. `frame/plan.md` *Alternatives considered* row 17a.
 
+The fold after review round 2 left this open, and the tree answered it:
+
+- Whether an answer that takes the judged route keeps the routing's `route` block, so that #453's judgment again on the built diff and its step of the person's look follow: it does. `frame/plan.md` *Alternatives considered* row 5h.
+
 | # | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|
 | Q1 | Does a batch nobody answers ever go on with its defaults by itself? The tree cannot answer it: `docs/product.md` *What we promise* asks what needs the person "once, in one batch, before the first edit", and says nothing of a batch the person never answers, while IADD's principle 1 reads "A question never holds the work". Each reading builds something else, and which one Owlery promises is the owner's. | a person | (a) Never: the batch waits, its lines say "Waiting for answers", and nothing of the hand-over is built until the person sends. (b) After a time the person sets in the settings, each open question of the batch takes its default, recorded as a decision made without asking, and the work goes on; this work adds the setting and its timer. (c) After a time Owlery fixes, the same as (b) with no setting. | (a). This work builds no timer, and *What the daemon could do beyond the issue* files (b) as an issue. | answered 2026-11-29 by the owner: "a로 하자", (a): a batch waits for the person, its lines say "Waiting for answers", and nothing of the hand-over is built until the person sends; no timer is built |
