@@ -88,9 +88,20 @@ export interface NewQuestion {
 // ---------------------------------------------------------------------------
 // The work item's directory.
 
-/** The answers that make a `routing.md` a declaration, as `pr-check/lib/routing.py` spells them. */
-const REVIEW_ANSWERS = ["through the review chain", "straight to the PR"];
-const DESTINATION_ANSWERS = ["open the pull request", "stop before the pull request"];
+/** The answers of each row of a route, as `pr-check/lib/routing.py` spells them: `Review` and `Destination` make a `routing.md` a declaration, and `Inspection` and `Merge` are optional, their first answer being what an absent or unreadable row reads as. */
+const REVIEW_ANSWERS = ["through the review chain", "straight to the PR"] as const;
+const DESTINATION_ANSWERS = ["open the pull request", "stop before the pull request"] as const;
+const INSPECTION_ANSWERS = ["the inspector", "none"] as const;
+const MERGE_ANSWERS = ["the person", "Owlery"] as const;
+
+/** A work item's route as its `routing.md` answers it (`docs/iadd.md` *A work item's route*), with the branch it declares. */
+export interface RouteRows {
+  review: (typeof REVIEW_ANSWERS)[number];
+  destination: (typeof DESTINATION_ANSWERS)[number];
+  inspection: (typeof INSPECTION_ANSWERS)[number];
+  merge: (typeof MERGE_ANSWERS)[number];
+  branch: string;
+}
 
 /** A file's text, or null where it is not read: where none stands, and where `repositoryFileText` refuses what stands, a link and a file over its bound among it. */
 function textOf(file: string): string | null {
@@ -125,7 +136,8 @@ function routingRows(text: string): Map<string, { value: string; index: number }
 /**
  * What a `routing.md` answers on one axis: the value of the row whose first
  * cell is the label, or null where no such row stands or the label is
- * written twice, as `declaredBranch` reads a row.
+ * written twice, as `routeRows` reads a row. A row of the route is read
+ * through `routeRows`, which holds each row's answers.
  */
 export function routingAnswer(text: string, label: string): string | null {
   const values = routingRows(text).get(label) ?? [];
@@ -133,20 +145,39 @@ export function routingAnswer(text: string, label: string): string | null {
 }
 
 /**
- * The branch a `routing.md` declares, or null where the text is no
+ * The route a `routing.md` declares, or null where the text is no
  * declaration, as `pr-check/lib/routing.py#parse` reads it: the rows of two
  * cells or more that a renderer shows, a label written twice holding no value,
  * and a declaration only where `Review` and `Destination` each hold an answer
- * the check knows and `Branch` holds a name.
+ * the check knows and `Branch` holds a name. `Inspection` and `Merge` are
+ * optional: a row that is absent, written twice or holds neither of its two
+ * answers reads as `the inspector` and `the person`, and so does `Merge` under
+ * `stop before the pull request`, where the check gives no answer. The
+ * daemon and the chain command read a route through it alone.
  */
-export function declaredBranch(text: string): string | null {
+export function routeRows(text: string): RouteRows | null {
   const rows = routingRows(text);
   const one = (label: string): string => {
     const values = rows.get(label) ?? [];
     return values.length === 1 ? (values[0]?.value ?? "") : "";
   };
-  if (!REVIEW_ANSWERS.includes(one("Review")) || !DESTINATION_ANSWERS.includes(one("Destination"))) return null;
-  return one("Branch") || null;
+  const answer = <T extends string>(answers: readonly T[], label: string): T | null => answers.find((known) => known === one(label)) ?? null;
+  const review = answer(REVIEW_ANSWERS, "Review");
+  const destination = answer(DESTINATION_ANSWERS, "Destination");
+  const branch = one("Branch");
+  if (review === null || destination === null || branch === "") return null;
+  return {
+    review,
+    destination,
+    inspection: answer(INSPECTION_ANSWERS, "Inspection") ?? "the inspector",
+    merge: (destination === "open the pull request" ? answer(MERGE_ANSWERS, "Merge") : null) ?? "the person",
+    branch,
+  };
+}
+
+/** The branch a `routing.md` declares, or null where the text is no declaration, as `routeRows` reads it. */
+export function declaredBranch(text: string): string | null {
+  return routeRows(text)?.branch ?? null;
 }
 
 /**

@@ -53,6 +53,7 @@ pnpm --filter @owlery/desktop start
 | 통과 | "Cleared by the Owl Chain at"과 검수한 커밋. 워크플로를 밝히지 않은 검수에는 "Cleared at"과 검수한 커밋 | head 커밋에 합격한 검수가 있는 ready 상태의 PR, 그리고 ready가 되면 통과할 draft |
 | 실패 | "Inspection of the Owl Chain lapsed: a commit landed after"와 검수한 커밋. 워크플로를 밝히지 않은 검수에는 "Inspection lapsed: a commit landed after"와 검수한 커밋 | 검수 뒤에 들어온 커밋이 검수의 효력을 잃게 한 ready 상태의 PR. 베이스를 머지한 커밋도 검수의 효력을 잃게 합니다 |
 | 실패 | "Not cleared: no inspection at the head commit" | head 커밋에 합격한 검수가 없는 ready 상태의 PR |
+| 실패 | "Not cleared: the work item's route takes no inspection" | 같은 PR에서, 합격한 검수가 없는 작업마다 그 `routing.md`의 `Inspection`이 `none`일 때([docs/iadd.ko.md](docs/iadd.ko.md#작업의-경로)) |
 | 실패 | "The records are refused" | 기록이 검사의 다른 부분에서 거절된 ready 상태의 PR |
 | 중립 | "Draft: judged when it is ready" | ready가 되면 거절될 draft |
 | 통과 | "Not judged: no work item is declared" | 작업을 하나도 밝히지 않은 PR |
@@ -62,7 +63,7 @@ pnpm --filter @owlery/desktop start
 
 **예전 Owlery로 연결한 저장소는 커밋 하나로 IADD의 형식으로 옮깁니다.** Owlery는 예전 형식의 기록을 하나도 읽지 않고 거기서 체인을 돌리지 않으며, 저장소의 줄은 기록이 예전 형식이라고 말합니다. "Records and check" 대화 상자는 기록을 IADD의 형식으로 `agentory/`에 옮기고 예전 워크플로를 `owlery-inspection.yml`로 바꾸는 커밋을 보여 주고, 사람이 확인할 때까지 아무것도 쓰지 않습니다. 옮기기 전에 합격한 검수는 옮기는 커밋에서 효력을 잃습니다. 예전 워크플로가 올리던 검사를 요구하던 규칙은 그 자리에 `inspection`을 요구해야 합니다. 옮긴 뒤에는 어떤 워크플로도 그 검사를 올리지 않기 때문입니다. 옮기기 전에 기록을 가졌던 작업의 브랜치는 체인 명령의 `migrate`로 자기 기록을 옮깁니다. 예전 형식이 무엇인지는 [docs/architecture.ko.md](docs/architecture.ko.md#기록은-저장소에-커밋합니다)가 밝힙니다.
 
-**판정은 검사이고, 승인 리뷰가 아닙니다.** Owlery는 리뷰를 쓰지 않고 아무것도 머지하지 않습니다. 머지는 사람이 합니다.
+**판정은 검사이고, 승인 리뷰가 아닙니다.** Owlery는 리뷰를 쓰지 않으며, PR을 머지하는 것은 사람이 그 작업의 목적지로 머지를 골랐고, 그 PR이 사람이 그때 고른 base로 가고 그 base가 사람이 머지하는 브랜치(저장소의 기본 브랜치는 설정이 무엇을 담든 늘 들고, 저장소 설정이 담은 패턴에 맞는 브랜치가 더해집니다)가 아니며, PR의 head에서 검수가 합격이고 GitHub가 그 head에 늘어놓는 검사가 모두 통과했으며 그중 검사 `inspection`이 `SUCCESS`로 끝난 동안뿐입니다. `NEUTRAL`이나 `SKIPPED`로 끝난 것은 아무것도 판정하지 않았기 때문입니다([docs/iadd.ko.md](docs/iadd.ko.md#작업의-경로)).
 
 ## 문서
 

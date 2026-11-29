@@ -1,6 +1,0 @@
-apps/desktop/test/built-app.ts:export function buildApp(): void {
-apps/desktop/test/launch.test.ts:    buildApp();
-apps/desktop/test/launch.ts:    buildApp();
-apps/desktop/test/layers.test.ts:        'it("logic: the built app", () => { buildApp(); });',
-apps/desktop/test/layers.test.ts:        'it("process: the built app", () => { buildApp(); });',
-apps/desktop/test/layers.test.ts:        'it("pty: the built app", () => { buildApp(); });',

@@ -8,17 +8,18 @@
 // session's event is read, so an edit, a file git ignores and a record
 // written and not committed decide nothing. The same reading says what the
 // readers refuse of those records (`refusedAt`), which the plan that moves a
-// repository's check names.
+// repository's check names, and what the routing at the head says of the
+// work item's route (`routeAt`), which the window shows.
 //
 // Whether an inspection holds is the order's own answer (`chain.ts#stepOwed`):
 // it holds where the order owes nothing more at the head. This module holds no
 // rule of its own on what may follow an inspection, and stores nothing; the daemon
 // reads it again each time a branch's head moves and when it starts.
 import { join, relative } from "node:path";
-import type { Inspection, WorkItem } from "../shared/protocol";
+import type { Inspection, RouteChoice, WorkItem } from "../shared/protocol";
 import { ChainStop, type Step, closingRecord, roundBase, stageName, standingOf, stepOwed } from "./chain";
 import { lastVerdict } from "./chain-records";
-import { workItemDirectory } from "./decision-record";
+import { ROUTING_FILE, routeRows, workItemDirectory } from "./decision-record";
 import { INSPECTION_FILE } from "./inspection-records";
 import { commitNamed, fileAt, holdsCommit, pathsBetween } from "./worktrees";
 
@@ -36,6 +37,7 @@ function lapsed(commit: string, why: string): Inspection {
 function owedSays(step: Exclude<Step, { is: "cleared" }>, commit: string): string {
   const after = `after the cleared commit \`${shown(commit)}\``;
   if (step.is === "parked") return `The work item waits for the answers to its open questions ${after}.`;
+  if (step.is === "reviewed") return `The work item's route takes no inspection, so the order owes none ${after}.`;
   return `${stageName(step.is, step.round)} is owed ${after}.`;
 }
 
@@ -93,6 +95,36 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
   const directory = workItemDirectory(item.worktree, item.branch);
   if (directory === null) return null;
   return inspectionAt(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head));
+}
+
+/**
+ * What the routing the commit `head` of a work item's branch holds says of
+ * its route, found as `workItemInspection` finds the directory: `route`, the
+ * route the window shows (`WorkItem.route`), as the whole Owl Chain, the
+ * inspection alone or the review alone, with the destination its rows give,
+ * and `reviewed`, the head itself where the route takes no inspection and
+ * the order owes the step `reviewed` there (`chain.ts#stepOwed`). Both are
+ * null where the worktree holds no directory the routing of the branch
+ * names, where the head holds no routing there that declares a work item,
+ * and `reviewed` is null where the records at the head do not read
+ * (`standingOf` throws a `ChainStop`), which the inspection says where one
+ * stands. The order is read only where the routing answers `Inspection`
+ * `none`. It throws what git throws other than through a `ChainStop`.
+ */
+export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string): Promise<{ route: RouteChoice | null; reviewed: string | null }> {
+  const directory = workItemDirectory(item.worktree, item.branch);
+  const rows = directory === null ? null : routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
+  if (directory === null || rows === null) return { route: null, reviewed: null };
+  const route = rows.review === "straight to the PR" ? "inspection" : rows.inspection === "none" ? "review" : "whole";
+  const destination = rows.destination === "stop before the pull request" ? "stop" : rows.merge === "Owlery" ? "merge" : "pull-request";
+  if (rows.inspection !== "none") return { route: { route, destination }, reviewed: null };
+  try {
+    const step = stepOwed(await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head"));
+    return { route: { route, destination }, reviewed: step.is === "reviewed" ? head : null };
+  } catch (error) {
+    if (!(error instanceof ChainStop)) throw error;
+    return { route: { route, destination }, reviewed: null };
+  }
 }
 
 /**
