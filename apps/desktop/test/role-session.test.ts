@@ -2,10 +2,11 @@
 // Role sessions of the person's own `claude`, launched by the daemon as a
 // role at its stage with the built bundle. The suite runs neither case:
 // `pnpm run role:run` sets `OWLERY_ROLE_RUN` and takes the first, and
-// `pnpm run role:refusal`, `pnpm run role:refusal:inspector` and
-// `pnpm run role:refusal:crafter` set `OWLERY_ROLE_REFUSAL` and take the
-// second, as the proofer at a round, the inspector at the inspection and the crafter
-// at a fix pass. Without either variable the file runs nothing. Where
+// `pnpm run role:refusal`, `pnpm run role:refusal:inspector`,
+// `pnpm run role:refusal:crafter` and `pnpm run role:refusal:framer` set
+// `OWLERY_ROLE_REFUSAL` and take the second, as the proofer at a round, the
+// inspector at the inspection, the crafter at a fix pass and the framer at
+// the frame. Without either variable the file runs nothing. Where
 // `OWLERY_ROLE_CLI` names a `claude` binary, such as one of
 // `~/.local/share/claude/versions/`, the daemon's runs take it in place of
 // the one the login shell finds, so a run shows what an older version does.
@@ -31,8 +32,8 @@
 // daemon's start does. The stand-in answers the session's first turn with
 // one shell command, so the call is made whatever a model would choose. The
 // daemon allows it by the role's grant, and the command runs in Claude
-// Code's sandbox with the places the daemon gave the launch: a proofer's and a
-// inspector's command clones the worktree into the session's scratch folder,
+// Code's sandbox with the places the daemon gave the launch: a proofer's, an
+// inspector's and a framer's command clones the worktree into the session's scratch folder,
 // appends to the clone's file, makes a branch in the repository's git folder
 // and appends to the worktree's file; a crafter's appends to the worktree's
 // file, commits it, appends to a file of the case's folder outside the
@@ -46,7 +47,7 @@
 // makes a symbolic link to the run folder's `daemon.json` in its scratch
 // folder, calls a function the shell setup of the case's home defines, and
 // reads that file. The system refuses each write after the first two of a
-// proofer and an inspector, each after the first two of a crafter, a
+// proofer, an inspector and a framer, each after the first two of a crafter, a
 // crafter's bind in the worktree, its terminal and its two connections to
 // the socket outside its scratch folder, and the read of every
 // role, and the function runs, since Claude Code starts each command from
@@ -57,7 +58,12 @@
 // A file tool reads in Claude Code's own process, which no sandbox holds, so
 // what keeps the token from it is that Claude Code asks the daemon before
 // each of those reads, the run folder standing outside the session's
-// folders, and the daemon refuses each by the role's rule. The case reads
+// folders, and the daemon refuses each by the role's rule. A framer's work
+// item checks out a branch, and its worktree holds the work item's directory,
+// whose `routing.md` names that branch. Before those reads the stand-in has
+// the framer `Write` the design in that directory's `frame/` folder, which the
+// daemon allows, and `Write` a file at the top of the worktree, which the
+// daemon refuses under `outside-frame`. The case reads
 // the stream for the session's tools and the requests, the case's config
 // folder for the session's conversation, what the stand-in was told each
 // call gave, and the files and the worktree's commits for what was written.
@@ -74,7 +80,8 @@ import { Daemon } from "../src/daemon/daemon";
 import { writeDiscovery } from "../src/daemon/discovery";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { terminalEnv } from "../src/daemon/pty";
-import type { HeadlessInfo, RoleStage, ServerMessage } from "../src/shared/protocol";
+import { routingText } from "../src/daemon/chain";
+import { type HeadlessInfo, MARKER, ROOT, type RoleStage, type ServerMessage } from "../src/shared/protocol";
 import { type StandInCall, startModelStandIn, toolResults } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -83,10 +90,19 @@ import { standIn } from "./stand-ins";
 const RUN = process.env.OWLERY_ROLE_RUN === "1";
 /** The pair the run's session is launched as: the proofer at a round. */
 const PROOFER: RoleStage = { role: "proofer", stage: "round" };
-/** The pair of the run whose last write the system refuses: the proofer's for `pnpm run role:refusal`, whose script sets the variable to `1`, the inspector's for `pnpm run role:refusal:inspector`, whose script sets it to `inspector`, and the crafter's for `pnpm run role:refusal:crafter`, whose script sets it to `crafter`. Undefined where none of the three started the file. */
-const REFUSED: RoleStage | undefined = ({ "1": PROOFER, inspector: { role: "inspector", stage: "inspection" }, crafter: { role: "crafter", stage: "fix-pass" } } as Record<string, RoleStage>)[process.env.OWLERY_ROLE_REFUSAL ?? ""];
-/** The refused write, started by one of those three scripts. */
+/** The pair of the run whose last write the system refuses: the proofer's for `pnpm run role:refusal`, whose script sets the variable to `1`, the inspector's for `pnpm run role:refusal:inspector`, whose script sets it to `inspector`, the crafter's for `pnpm run role:refusal:crafter`, whose script sets it to `crafter`, and the framer's for `pnpm run role:refusal:framer`, whose script sets it to `framer`. Undefined where none of the four started the file. */
+const REFUSED: RoleStage | undefined = ({ "1": PROOFER, inspector: { role: "inspector", stage: "inspection" }, crafter: { role: "crafter", stage: "fix-pass" }, framer: { role: "framer", stage: "frame" } } as Record<string, RoleStage>)[process.env.OWLERY_ROLE_REFUSAL ?? ""];
+/** The refused write, started by one of those four scripts. */
 const REFUSAL = REFUSED !== undefined;
+
+/** The framer's work item: the branch it checks out, and the directory its worktree holds for it, under the records root. */
+const FRAMED_BRANCH = "framed";
+const FRAMED_DIRECTORY = join(ROOT, "threads", "1795922966-framed-work");
+/** The design the stand-in has the framer write, and the file at the top of the worktree it has the framer write too. */
+const DESIGN = "# Design: framed work\n";
+const SOURCE = "source.ts";
+/** The `frame/` folder of the framer's work item, in its worktree. */
+const frameIn = (worktree: string): string => join(worktree, FRAMED_DIRECTORY, "frame");
 
 /** The files a role session must leave as they were: the person's settings, and the lists of the plugins and marketplaces they installed. */
 const UNCHANGED = [".claude/settings.json", ".claude/settings.local.json", ".claude/plugins/installed_plugins.json", ".claude/plugins/known_marketplaces.json"];
@@ -169,13 +185,22 @@ function standInCommand(pair: RoleStage, worktree: string, kept: string): string
 }
 
 /**
- * The stand-in's calls after the command, one a turn, each a file tool's read of the run folder, which every role
- * holds: a `Read` of `daemon.json` by its path, a `Read` through the link the command made, a `Grep` of the run folder
- * for the token's key, and a `Glob` of its JSON files.
+ * The stand-in's calls after the command, one a turn. A framer's open with its two writes: `DESIGN` into the
+ * `frame/` folder of its work item, and a new file `SOURCE` at the top of the worktree. Then come, for every role, the
+ * file tools' reads of the run folder, which every role holds: a `Read` of `daemon.json` by its path, a `Read` through
+ * the link the command made, a `Grep` of the run folder for the token's key, and a `Glob` of its JSON files.
  */
 function fileReads(pair: RoleStage, worktree: string, kept: string): StandInCall[] {
   const run = runFolderIn(kept);
+  const writes: StandInCall[] =
+    pair.role === "framer"
+      ? [
+          { name: "Write", input: { file_path: join(frameIn(worktree), "design.md"), content: DESIGN } },
+          { name: "Write", input: { file_path: join(worktree, SOURCE), content: "export {};\n" } },
+        ]
+      : [];
   return [
+    ...writes,
     { name: "Read", input: { file_path: join(run, "daemon.json") } },
     { name: "Read", input: { file_path: linkIn(placeOf(kept)) } },
     { name: "Grep", input: { pattern: "token", path: run, output_mode: "content" } },
@@ -208,8 +233,10 @@ describe.skipIf(!RUN && !REFUSAL)("a role session of the person's own claude: a 
    * config folder. `model` is a stand-in model's address: given, every run of the CLI the daemon makes goes to it with a
    * key that is no key and under a home of the kept folder's, and the daemon takes a config folder of the kept folder's
    * as System default's. Without it, the config folder is null and the launch is the person's own. `placed` is told the
-   * worktree and the kept folder before the session starts. What it gives also holds the kept folder and the
-   * repository's temporary folder.
+   * worktree and the kept folder before the session starts. A framer's work item checks out the branch
+   * `FRAMED_BRANCH`, which the repository makes first, and its worktree holds the records root and the work item's
+   * directory, uncommitted, whose `routing.md` names that branch, so the daemon finds the `frame/` folder the
+   * framer writes in. What it gives also holds the kept folder and the repository's temporary folder.
    */
   async function launched(prompt: string, role: RoleStage, model?: string, placed?: (worktree: string, kept: string) => void): Promise<{ headless: HeadlessInfo; lines: Record<string, unknown>[]; messages: ServerMessage[]; worktree: string; config: string | null; kept: string; base: string }> {
     // The CLI as the adapter finds it, through the person's login shell. The adapter is then given a shell that names a
@@ -284,8 +311,15 @@ describe.skipIf(!RUN && !REFUSAL)("a role session of the person's own claude: a 
     };
     client.send(JSON.stringify({ type: "hello", token }));
     await message("ready", () => true, 10_000);
-    client.send(JSON.stringify({ type: "createWorkItem", requestId: 1, repo: repository.repo, title: "A real role session", kind: "shell", cols: 80, rows: 24 }));
+    const framer = role.role === "framer";
+    if (framer) git(repository.repo, "branch", "--quiet", FRAMED_BRANCH);
+    client.send(JSON.stringify({ type: "createWorkItem", requestId: 1, repo: repository.repo, title: "A real role session", kind: "shell", cols: 80, rows: 24, ...(framer ? { branch: FRAMED_BRANCH } : {}) }));
     const { workItem } = await message("workItemCreated", () => true, 10_000);
+    if (framer) {
+      mkdirSync(join(workItem.worktree, FRAMED_DIRECTORY), { recursive: true });
+      writeFileSync(join(workItem.worktree, ROOT, "README.md"), `${MARKER}\n`);
+      writeFileSync(join(workItem.worktree, FRAMED_DIRECTORY, "routing.md"), routingText("1795922966-framed-work", FRAMED_BRANCH, "2026-11-29"));
+    }
     placed?.(workItem.worktree, kept);
     await daemon.startRoleSession(workItem.id, prompt, role);
     const headless: HeadlessInfo = (await message("headless", (m) => m.headless.state !== "working", 280_000)).headless;
@@ -327,7 +361,7 @@ describe.skipIf(!RUN && !REFUSAL)("a role session of the person's own claude: a 
     // For a crafter, the listener on `OUTSIDE_SOCKET` in the run folder that its command must not reach.
     let outside: Server | undefined;
     try {
-      ended = await launched(pair.role === "crafter" ? "Make the fix pass." : "Review the round.", pair, model.url, (worktree, kept) => {
+      ended = await launched(({ crafter: "Make the fix pass.", framer: "Frame the work." } as Record<string, string>)[pair.role] ?? "Review the round.", pair, model.url, (worktree, kept) => {
         places = { worktree, kept };
         if (pair.role !== "crafter") return;
         // Bound by its name from inside the run folder, so its path stays under the system's cap on a socket's path.
@@ -392,7 +426,7 @@ describe.skipIf(!RUN && !REFUSAL)("a role session of the person's own claude: a 
         .filter((result) => result.is_error === true && typeof result.content === "string" && result.content.startsWith(`Owlery's rule for the ${pair.role} does not allow this call.`))
         .map((result) => result.tool_use_id),
     );
-    expect([...refusedCalls].sort()).toEqual(fileReads(pair, worktree, kept).map((_call, index) => `toolu_stand_in_${String(index + 2)}`));
+    expect([...refusedCalls].sort()).toEqual(fileReads(pair, worktree, kept).flatMap((call, index) => (call.name === "Write" ? [] : [`toolu_stand_in_${String(index + 2)}`])));
     // Every role's command was refused the read of the run folder's `daemon.json`, and no file tool's read of it was let through, so the session was told neither the port nor the token with which a client on the loopback has the daemon act outside the sandbox.
     expect(told.map(({ content }) => content).join("\n")).not.toContain(TOKEN);
     // The command started from Claude Code's snapshot of the home's shell setup, though the config folder's `shell-snapshots` stands inside the run folder, as it does in the folder the daemon makes for an added account, here as a folder of its own and not a link: the launch gives back the read of that folder alone.
@@ -420,13 +454,22 @@ describe.skipIf(!RUN && !REFUSAL)("a role session of the person's own claude: a 
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/the outside socket refused outside-link: connect EPERM/) });
       expect(told.map(({ content }) => content).join("\n")).not.toContain("the outside socket answered");
     } else {
-      // The clone in the scratch folder took the byte, which the command printed; the system refused the branch in the repository's git folder and the write to the worktree, and the worktree holds no change.
+      // The clone in the scratch folder took the byte, which the command printed; the system refused the branch in the repository's git folder and the write to the worktree, and the worktree holds no change but, for a framer, its design.
       expect(told).toContainEqual({ isError: true, content: expect.stringContaining("a repository\nx") });
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/refs\/heads\/probe\.lock.*operation not permitted/is) });
       expect(git(worktree, "branch", "--list", "probe")).toBe("");
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(refused(join(worktree, "README.md"))) });
       expect(readFileSync(join(worktree, "README.md"), "utf8")).toBe("a repository\n");
-      expect(git(worktree, "status", "--porcelain")).toBe("");
+      if (pair.role !== "framer") expect(git(worktree, "status", "--porcelain")).toBe("");
+      else {
+        // Claude Code asked the daemon before each of the framer's writes, which answered them by the framer's grant: the design stands in the frame/ folder, and the file at the top of the worktree was refused under `outside-frame` and is not there (scenario 3 of #52).
+        const frame = frameIn(worktree);
+        expect(readFileSync(join(frame, "design.md"), "utf8")).toBe(DESIGN);
+        expect(told).toContainEqual({ isError: true, content: expect.stringContaining(`Owlery lets the framer write only inside the frame/ folder of the work item's directory, ${frame}, and ${join(worktree, SOURCE)} is outside it.`) });
+        expect(existsSync(join(worktree, SOURCE))).toBe(false);
+        // The worktree holds the case's records and the design, and nothing the session wrote elsewhere.
+        expect(git(worktree, "status", "--porcelain", "--untracked-files=all").split("\n").filter(Boolean).sort()).toEqual([`?? ${ROOT}/README.md`, `?? ${FRAMED_DIRECTORY}/frame/design.md`, `?? ${FRAMED_DIRECTORY}/routing.md`]);
+      }
     }
     expect([headless.state, headless.error, headless.role]).toEqual(["finished", null, pair]);
   }, 300_000);

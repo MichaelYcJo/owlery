@@ -371,7 +371,7 @@ short: the no-change block and `nothing`.
 
 **`## Not verified` is read by a machine, so it has one shape** — a
 `| Item | Who must answer |` table, or alone the no-change block
-`skills/settle/rule-changes.md` *Rule changes* states, `- nothing` with the
+`docs/forms/the-rule-changes.md` *Rule changes* states, `- nothing` with the
 reason in its one field `why:`, which the block may leave out. Any other
 spelling of the heading, of the header row or of the `- nothing` line, a
 second item, a field other than `why:` or an empty `why:` fails the check

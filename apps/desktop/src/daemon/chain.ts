@@ -121,9 +121,10 @@ export class ChainStop extends Error {}
 /** A stage that failed: its message is the chain's whole sentence, which names the stage and says why. */
 export class StageStopped extends Error {}
 
-/** What a stage is called in a sentence. The broad gate, the inspection and the pull request stage are named without their round: a chain runs each after its rounds. The judgment of the route is named without its round too: it is owed before any round. */
+/** What a stage is called in a sentence. The broad gate, the inspection and the pull request stage are named without their round: a chain runs each after its rounds. The judgment of the route and the frame stage are named without their round too: each is owed before any round. */
 export function stageName(kind: ChainStageKind, round: number): string {
   if (kind === "route") return "The orchestrator's judgment of the route";
+  if (kind === "frame") return "The frame stage";
   if (kind === "gate") return "The broad gate";
   if (kind === "inspection") return "The inspector's session";
   if (kind === "pull-request") return "The pull request stage";
@@ -744,8 +745,9 @@ const DESTINATIONS: Record<DestinationChoice, { destination: RouteRows["destinat
 
 /**
  * The `routing.md` of a directory a first start makes for a work item. The
- * planner and the implementer are `the session`, since the bundle holds no
- * framer and no crafter stage. With no answer given, the branch was built
+ * planner and the implementer are `the session`, since a first start and a
+ * creation make the directory of a branch the person's own session frames
+ * and builds. With no answer given, the branch was built
  * in the person's own session and its chain was started for an inspection
  * of it: the routing holds the rows of the whole Owl Chain with no
  * `Inspection` and no `Merge` row, as before routes were offered. With the

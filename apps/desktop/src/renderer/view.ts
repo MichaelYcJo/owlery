@@ -558,6 +558,7 @@ export const GATE_HEAD = "Broad gate";
  */
 const STAGES: Record<ChainStageKind, { short: (round: number) => string; marks: { role: Role; note: (round: number) => string; label: (round: number) => string; failed?: Pick<ApprovalPlace, "state" | "note" | "label"> } | null }> = {
   route: { short: () => "Orchestrator, route", marks: null },
+  frame: { short: () => "Framer, frame", marks: { role: "framer", note: () => "Framing", label: () => "Framing" } },
   round: { short: (round) => `Proofer, round ${round}`, marks: { role: "proofer", note: (round) => `Round ${round}`, label: (round) => `Round ${round}` } },
   "fix-pass": { short: () => "Crafter, fix pass", marks: { role: "crafter", note: () => "Fix pass", label: (round) => `Fix pass on round ${round}` } },
   judgment: { short: () => "Orchestrator, judgment", marks: null },

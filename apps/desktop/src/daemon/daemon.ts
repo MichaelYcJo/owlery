@@ -156,6 +156,9 @@ function removedBranch(item: Pick<StoredWorkItem, "branch" | "ownsBranch">): str
   return item.ownsBranch ? item.branch : null;
 }
 
+/** Why a session of a role that writes the frame does not start: its file tools would have no folder to write in. A clause with no capital and no full stop, as a chain's stop and a refused start both take one. */
+const NO_FRAME_FOLDER = "the framer writes only in the frame/ folder of the work item's directory, and the worktree holds no directory whose routing.md names the work item's branch";
+
 /** The branch a chain's stage commits on. It throws a `ChainStop` with `NO_BRANCH_FOR_CHAIN` where the work item has none, which stops the chain. */
 function chainBranch(item: Pick<StoredWorkItem, "branch">): string {
   if (item.branch === null) throw new ChainStop(NO_BRANCH_FOR_CHAIN);
@@ -522,6 +525,8 @@ interface HeadlessSession {
   entered: boolean;
   /** The scratch folder the daemon made for the session's commands to write in, from its start until its process has ended and the folder is being removed, and null otherwise and for a session whose grant names none. */
   scratch: string | null;
+  /** The folder a write of the session's file tools may land in, which its role's rule reads (`role-grants.ts#verdictOn`), resolved as the session began (`writableOf`). */
+  writable: string;
 }
 
 /** How often the daemon reads the resident memory of the agents while one lives. */
@@ -2649,13 +2654,27 @@ export class Daemon {
   }
 
   /**
+   * The folder a write of a session of `role`'s file tools may land in, by
+   * its grant: the `frame/` folder of the work item's directory in the
+   * worktree under `frame`, which the branch's `routing.md` names
+   * (`decision-record.ts#workItemDirectory`), and the worktree under every
+   * other grant. Null under `frame` where the worktree holds no directory for
+   * the branch, so the framer would have nowhere to write.
+   */
+  private writableOf(role: RoleStage, worktree: string, branch: string | null): string | null {
+    if (grantOf(role).writes !== "frame") return worktree;
+    const directory = workItemDirectory(worktree, branch);
+    return directory === null ? null : join(directory, "frame");
+  }
+
+  /**
    * The folders a role session's commands may write in and are refused, by
    * the role's grant, as real paths, and the scratch folder made for it, or
    * null where the grant names none. A crafter's commands write in the
    * worktree and the repository's git folder, which a commit in a linked
    * worktree writes, and in a scratch folder of the session's own, and are
    * refused the git folder's `hooks` and `config`, so a command plants no
-   * hook through either. A proofer's and an inspector's are given the
+   * hook through either. A framer's, a proofer's and an inspector's are given the
    * scratch folder alone, and the orchestrator's no folder; each of those
    * is refused the worktree and the repository's git folder, which Claude
    * Code 2.1.332's sandbox let a command write by
@@ -2748,7 +2767,7 @@ export class Daemon {
       }
       if (event.type === "permission") {
         // The adapter reports no event before its run is held (`RoleAdapter.start`), so the answer has a run to go to.
-        const verdict = verdictOn(session.role, event, cwd);
+        const verdict = verdictOn(session.role, event, cwd, session.writable);
         if (verdict.answer === "allow") session.run?.answer(event.id, { allow: true });
         else {
           session.refusals.push({ tool: event.tool, action: event.action, rule: verdict.rule });
@@ -2807,7 +2826,9 @@ export class Daemon {
    * adapter. A stage of a chain and `startRoleSession` both begin here, so
    * the limit, the stop, the bound of the ended sessions and the answers by
    * the role's grant are one for both. `prompt.given` is what the agent is
-   * given and `prompt.shown` what the session lists as its prompt. Where the
+   * given and `prompt.shown` what the session lists as its prompt, and
+   * `writable` the folder its file tools' writes may land in
+   * (`writableOf`). Where the
    * daemon keeps a cap on agents and the agents that run are at it or over
    * it, the session is listed `queued` as `rank`, with no limit and no run,
    * and `started` is called with it once a place frees and it starts
@@ -2823,7 +2844,7 @@ export class Daemon {
    * account and names none in its entry, and its limit values are kept as
    * System default's.
    */
-  private beginHeadless({ item, repository }: Held, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, own: number | null, rank: QueueRank, started?: (info: HeadlessInfo) => void): HeadlessSession {
+  private beginHeadless({ item, repository }: Held, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, writable: string, own: number | null, rank: QueueRank, started?: (info: HeadlessInfo) => void): HeadlessSession {
     let end = (): void => {};
     const ended = new Promise<void>((resolve) => {
       end = resolve;
@@ -2851,6 +2872,7 @@ export class Daemon {
       account: accountId === null ? null : { id: accountId, name: account?.name ?? SYSTEM_DEFAULT_NAME },
       entered: false,
       scratch: null,
+      writable,
     };
     const start = (): void => {
       session.limit = setTimeout(() => void this.stopHeadless(session, "the session reached its time limit and was stopped", "limit"), this.options.headlessLimitMs ?? HEADLESS_LIMIT_MS);
@@ -3812,8 +3834,9 @@ export class Daemon {
    * a session: a stage of a chain starts its own (`runStage`), and the cases
    * hold the daemon and call this, as they call `startChain`. It rejects with a sentence,
    * and starts nothing, for a work item nothing runs in (`whyNoRun`), an
-   * empty prompt, an account the daemon keeps none under, and an adapter
-   * that cannot launch a role. `accountId` is the session's own account, as
+   * empty prompt, an account the daemon keeps none under, an adapter
+   * that cannot launch a role, and a role that writes the frame where the
+   * worktree holds no directory for the branch (`NO_FRAME_FOLDER`). `accountId` is the session's own account, as
    * `accountSetting` reads it; without it the session takes the account
    * `accountFor` gives. Where the cap on agents is reached the session waits
    * at the queue's last rank, behind every stage of a chain that runs.
@@ -3831,7 +3854,9 @@ export class Daemon {
     if (gone !== null) throw new Error(gone);
     const held = this.store.workItem(workItemId);
     if (!held) throw new Error(`no work item ${String(workItemId)}`);
-    return { ...this.beginHeadless(held, { shown: prompt, given: prompt }, role, null, held.item.worktree, own, "first-stage").info };
+    const writable = this.writableOf(role, held.item.worktree, held.item.branch);
+    if (writable === null) throw new Error(NO_FRAME_FOLDER);
+    return { ...this.beginHeadless(held, { shown: prompt, given: prompt }, role, null, held.item.worktree, writable, own, "first-stage").info };
   }
 
   /**
@@ -4187,12 +4212,14 @@ export class Daemon {
     const held = this.store.workItem(workItemId);
     const before = held?.item.chain;
     if (!held || !before) throw new ChainStop("the daemon no longer keeps the work item");
+    const writable = this.writableOf(role, worktree, held.item.branch);
+    if (writable === null) throw new ChainStop(NO_FRAME_FOLDER);
     // A chain's first stage waits for the machine after a stage of a chain that already ran one in its run.
     const rank: QueueRank = this.chainStaged.has(workItemId) ? "running-chain" : "first-stage";
     this.chainStaged.add(workItemId);
     // The stage as the chain lists it. Where the session waited for the machine, its start replaces the stage with one whose `startedAt` is the start's.
     let working!: ChainStage;
-    const session = this.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, null, rank, (info) => {
+    const session = this.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, writable, null, rank, (info) => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       const was = working;
       working = { ...was, startedAt: info.startedAt };

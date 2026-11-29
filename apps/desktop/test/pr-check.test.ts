@@ -1103,4 +1103,38 @@ describe("the pr-check folder", () => {
     const notice = read("README.md");
     for (const named of ["AgenticSeal", "https://github.com/MichaelYcJo/AgenticSeal", "0.38.4", "MIT License", "`LICENSE`"]) expect(notice, named).toContain(named);
   });
+
+  it("reads each example block of the role bundle's form of `## Rule changes` with the reader the check parses a design's section with, and refuses none: the framer writes the section from that form (scenario 12 of #52)", () => {
+    const form = readFileSync(join(__dirname, "..", "role-bundle", "docs", "forms", "the-rule-changes.md"), "utf8");
+    const section = form.slice(form.indexOf("\n## Rule changes\n"));
+    const blocks = [...section.matchAll(/^```\n([\s\S]*?)^```$/gmu)].map(([, block = ""]) => block);
+    // The form's blocks: the change its opening paragraph shows, an add and a remove, and the no-change block.
+    expect(blocks.map((block) => block.split("\n")[0])).toEqual(["- change", "- add", "- nothing"]);
+    const script = [
+      "import json, sys",
+      "sys.path.insert(0, sys.argv[1])",
+      "sys.path.insert(0, sys.argv[2])",
+      "import rule_changes",
+      "out = []",
+      "for block in json.load(sys.stdin):",
+      "    parsed = rule_changes.parse('# Design\\n\\n## Rule changes\\n\\n' + block, 'docs')",
+      "    out.append({'ops': [[op.kind, op.file, op.section] for op in parsed.ops or []], 'errors': parsed.errors, 'unread': parsed.unread})",
+      "sys.stdout.write(json.dumps(out))",
+    ].join("\n");
+    const run = spawnSync("python3", ["-c", script, join(PR_CHECK, "lib"), join(PR_CHECK, "skills", "settle", "scripts")], { input: JSON.stringify(blocks), encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", PYTHONPYCACHEPREFIX: bytecode } });
+    if (run.error) throw run.error;
+    expect(run.status, run.stderr).toBe(0);
+    expect(JSON.parse(run.stdout)).toEqual([
+      { ops: [["change", "docs/forms/the-round-record.md", "The round record"]], errors: [], unread: [] },
+      {
+        ops: [
+          ["add", "docs/architecture.md", "Code runs the order, the orchestrator judges"],
+          ["remove", "docs/roadmap.md", "Releases and the tracker"],
+        ],
+        errors: [],
+        unread: [],
+      },
+      { ops: [], errors: [], unread: [] },
+    ]);
+  });
 });

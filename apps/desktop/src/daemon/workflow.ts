@@ -39,6 +39,7 @@ const PROVIDERS = ["claude"] as const;
 
 /** The pairs of the skeleton whose content the workflow file's `stages` holds, each under its stage kind, in the order the file states them. */
 const WORKFLOW_PAIRS: readonly RoleStage[] = [
+  { role: "framer", stage: "frame" },
   { role: "proofer", stage: "round" },
   { role: "crafter", stage: "fix-pass" },
   { role: "orchestrator", stage: "judgment" },

@@ -9,15 +9,16 @@ import type { RoleStage } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
 
 /**
- * What a role may do at a stage: where it may write a file, whether a
- * command of its session that asks permission is allowed, and where the
- * session's commands may write, which the operating system's sandbox holds
- * them to: the worktree, which comes with a scratch folder of the session's
- * own, that scratch folder alone, or nowhere. The daemon resolves the
- * folders each of the three names (`Daemon#commandsOf`).
+ * What a role may do at a stage: where its file tools may write, the
+ * worktree, the `frame/` folder of the work item's directory or nowhere;
+ * whether a command of its session that asks permission is allowed; and
+ * where the session's commands may write, which the operating system's
+ * sandbox holds them to: the worktree, which comes with a scratch folder of
+ * the session's own, that scratch folder alone, or nowhere. The daemon
+ * resolves the folders each names (`Daemon#writableOf`, `Daemon#commandsOf`).
  */
 export interface RoleGrant {
-  writes: "worktree" | "nowhere";
+  writes: "worktree" | "frame" | "nowhere";
   runs: boolean;
   commands: "worktree" | "scratch" | "nowhere";
 }
@@ -32,7 +33,11 @@ export function pairKey(role: RoleStage): PairKey {
 }
 
 /**
- * The grants. A crafter at a fix pass changes the work item's worktree. A
+ * The grants. A framer at the frame writes the work item's frame and no
+ * other file: its file tools write in the `frame/` folder of the work item's
+ * directory alone, and its commands, as a proofer's, write in a scratch
+ * folder of the session's own. A crafter at a fix pass changes the work
+ * item's worktree. A
  * proofer at a round, an inspector at the inspection and the orchestrator at
  * a judgment judge a tree or its records, and change nothing of it: the
  * proofer's and the inspector's commands run and write in a scratch folder of
@@ -41,6 +46,7 @@ export function pairKey(role: RoleStage): PairKey {
  * as in the worktree.
  */
 const GRANTS: Record<PairKey, RoleGrant> = {
+  "framer at frame": { writes: "frame", runs: true, commands: "scratch" },
   "proofer at round": { writes: "nowhere", runs: true, commands: "scratch" },
   "crafter at fix-pass": { writes: "worktree", runs: true, commands: "worktree" },
   "inspector at inspection": { writes: "nowhere", runs: true, commands: "scratch" },
@@ -55,10 +61,11 @@ export function grantOf(role: RoleStage): RoleGrant {
 /**
  * The rules a role's request is refused by, each by its name in a work
  * item's records: the role's grant writes nowhere, the write names a path
- * outside the worktree, the grant runs no command that asks, and every other
- * call.
+ * outside the worktree, the write of a grant that writes the frame names a
+ * path outside the `frame/` folder, the grant runs no command that asks, and
+ * every other call.
  */
-export const REFUSAL_RULES = ["no-write", "outside-worktree", "no-command", "other"] as const;
+export const REFUSAL_RULES = ["no-write", "outside-worktree", "outside-frame", "no-command", "other"] as const;
 
 /** One of `REFUSAL_RULES`. */
 export type RefusalRule = (typeof REFUSAL_RULES)[number];
@@ -102,10 +109,14 @@ function realLocation(path: string): string | null {
 }
 
 /**
- * Whether a path is inside the worktree, by where both really are. The rule
+ * Whether a path is inside `folder`, the worktree or a folder in it, by
+ * where both really are. The folder need not stand yet, since a write makes
+ * it, and it holds no write where a link on its path from the worktree leads
+ * elsewhere, since the files written through it would land outside the place
+ * its name says. The rule
  * does not know how the agent that asks reads a path's text before it
  * writes, so the path is inside only where every reading of it is. A
- * relative path is read from the worktree. The text is read as it is
+ * relative path is read from the worktree, where the session works. The text is read as it is
  * written, and again without the white space around it, which an agent may
  * drop. Each of the two is read as the system reads it, so a `..` after a
  * link is taken from where the link points, and again with each `..`
@@ -115,16 +126,18 @@ function realLocation(path: string): string | null {
  * character names what nothing here can read: both are outside. A file of
  * the worktree whose name opens with `~` is inside as `./~name`.
  */
-function insideWorktree(path: string, worktree: string): boolean {
+function insideFolder(path: string, worktree: string, folder: string): boolean {
   if (path.includes("\0")) return false;
   const trimmed = path.trim();
   if (trimmed.startsWith("~")) return false;
-  let root: string;
+  let top: string;
   try {
-    root = realpathSync.native(worktree);
+    top = realpathSync.native(worktree);
   } catch {
     return false;
   }
+  const root = realLocation(folder);
+  if (root === null || root !== join(top, relative(worktree, folder))) return false;
   return [path, trimmed].every((text) =>
     [isAbsolute(text) ? text : `${worktree}${sep}${text}`, resolve(worktree, text)].every((reading) => {
       const real = realLocation(reading);
@@ -137,20 +150,28 @@ function insideWorktree(path: string, worktree: string): boolean {
 
 /**
  * The daemon's rule: the answer to a request of a session launched as `role`
- * that works in `worktree`. The daemon starts no session without a role, so
+ * that works in `worktree`, where `writable` is the folder its grant's
+ * writes may land in, which the daemon resolved at the session's start: the
+ * worktree under `worktree`, and the `frame/` folder of the work item's
+ * directory under `frame`. The daemon starts no session without a role, so
  * every request is answered by a grant and none reaches the person: a write
  * inside the place the grant names is allowed, a command is allowed where
  * the grant runs commands, and every other call is refused, with the name
  * of the rule that refused it. The rule reads no command's text: it
  * answers a command by the role alone.
  */
-export function verdictOn(role: RoleStage, request: { action: PermissionAction; path: string | null }, worktree: string): Verdict {
+export function verdictOn(role: RoleStage, request: { action: PermissionAction; path: string | null }, worktree: string, writable: string): Verdict {
   const grant = grantOf(role);
   const refuse = (rule: RefusalRule, what: string, needed: string): Verdict => ({ answer: "refuse", reason: `${what} Do not work around it: say in your report which step needed ${needed}.`, rule });
   if (request.action === "write") {
     if (grant.writes === "nowhere") return refuse("no-write", `Owlery gives the ${role.role} no call that writes a file.`, "the write");
     // A write that names no file is no write the rule can place.
-    if (request.path !== null) return insideWorktree(request.path, worktree) ? { answer: "allow" } : refuse("outside-worktree", `Owlery lets the ${role.role} write only inside the work item's worktree, and ${request.path} is outside it.`, "the write");
+    if (request.path !== null) {
+      if (insideFolder(request.path, worktree, writable)) return { answer: "allow" };
+      return grant.writes === "frame"
+        ? refuse("outside-frame", `Owlery lets the ${role.role} write only inside the frame/ folder of the work item's directory, ${writable}, and ${request.path} is outside it.`, "the write")
+        : refuse("outside-worktree", `Owlery lets the ${role.role} write only inside the work item's worktree, and ${request.path} is outside it.`, "the write");
+    }
   }
   if (request.action === "run") return grant.runs ? { answer: "allow" } : refuse("no-command", `Owlery gives the ${role.role} no command that asks for permission.`, "the command");
   return refuse("other", `Owlery's rule for the ${role.role} does not allow this call.`, "it");
