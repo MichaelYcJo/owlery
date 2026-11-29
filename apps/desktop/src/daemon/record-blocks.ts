@@ -501,6 +501,16 @@ export const QUESTION_BLOCK = kind(
   },
 );
 
+/** A step left for the person: what the step does, how the person takes it and why it is theirs, who left it, and whether the person took it. No check reads it, so the pull request check spells none of it. */
+export const STEP_BLOCK = kind("step", [
+  ["step:", spec(`(?<id>${ID})`, "one", `it is the id, ${ID_SAYS}`)],
+  ["does:", spec(TEXT, "one", TEXT_SAYS)],
+  ["how:", spec(TEXT, "one", TEXT_SAYS)],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+  ["by:", spec(TEXT, "at most one", TEXT_SAYS)],
+  ["state:", spec("left|taken", "one", "a step's state is `left` or `taken`")],
+]);
+
 /** The four lines a route block holds once the orchestrator judged the route, in their order. */
 const JUDGED_KEYS = ["judged:", "read:", "by:", "grounds:"] as const;
 

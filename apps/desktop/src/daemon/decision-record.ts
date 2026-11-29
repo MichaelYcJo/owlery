@@ -1,8 +1,8 @@
-// A work item's record of the decisions made for it without asking the person
-// and of the questions it was parked with: the file `decisions.md` of the
-// work item's directory, beside `routing.md`. Each decision and each question
-// is one `iadd` block, read and built through `record-blocks.ts`, and a line
-// outside every block is prose.
+// A work item's record of the decisions made for it without asking the person,
+// of the questions it was parked with and of the steps left for the person:
+// the file `decisions.md` of the work item's directory, beside `routing.md`.
+// Each decision, each question and each step is one `iadd` block, read and
+// built through `record-blocks.ts`, and a line outside every block is prose.
 //
 // This module finds the work item's directory by the branch its `routing.md`
 // names, rewrites that name for a renamed branch, writes the orchestrator's
@@ -16,9 +16,9 @@
 // The record holds no clock and nothing of what the person has seen: both are
 // the daemon's state.
 import { readdirSync } from "node:fs";
-import type { RouteJudgment } from "../shared/protocol";
+import type { LeftStep, RouteJudgment } from "../shared/protocol";
 import { basename, join } from "node:path";
-import { DECISION_BLOCK, QUESTION_BLOCK, ROUTE_BLOCK, assemble, field, gfmLines, read, stripped, walk, type Block, type Kind } from "./record-blocks";
+import { DECISION_BLOCK, QUESTION_BLOCK, ROUTE_BLOCK, STEP_BLOCK, assemble, field, gfmLines, read, stripped, walk, type Block, type Kind } from "./record-blocks";
 import { rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { writeRecordFile } from "./record-writer";
@@ -28,7 +28,7 @@ export const RECORD_FILE = "decisions.md";
 /** The file name of a work item's routing declaration, in its directory. */
 export const ROUTING_FILE = "routing.md";
 
-const KINDS = [DECISION_BLOCK, QUESTION_BLOCK];
+const KINDS = [DECISION_BLOCK, QUESTION_BLOCK, STEP_BLOCK];
 
 export type DecisionKind = "route" | "default" | "scope" | "answered";
 
@@ -62,10 +62,11 @@ export interface QuestionBlock {
   line: number;
 }
 
-/** What a record holds: its decisions and its questions, each in the file's order, each refusal of the reader at its line, and each thing named as not read. */
+/** What a record holds: its decisions, its questions and its steps left for the person, each in the file's order, each refusal of the reader at its line, and each thing named as not read. */
 export interface DecisionRecord {
   decisions: DecisionBlock[];
   questions: QuestionBlock[];
+  steps: LeftStep[];
   refusals: { line: number; why: string }[];
   notices: { line: number; why: string }[];
 }
@@ -278,7 +279,7 @@ export function workItemDirectory(worktree: string, branch: string | null): stri
 // ---------------------------------------------------------------------------
 // The reader.
 
-/** The id a decision block or a question block holds. */
+/** The id a decision block, a question block or a step block holds. */
 function idOf(block: Block): number {
   return Number(field(block, block.kind.opener)?.groups.id);
 }
@@ -339,6 +340,11 @@ function questionOf(block: Block): QuestionBlock {
   };
 }
 
+function stepOf(block: Block): LeftStep {
+  const value = (key: string): string => field(block, key)?.value ?? "";
+  return { id: idOf(block), does: value("does:"), how: value("how:"), grounds: value("grounds:"), by: field(block, "by:")?.value ?? null, state: value("state:") === "taken" ? "taken" : "left" };
+}
+
 /**
  * What the text of a `decisions.md` holds. A block the reader refuses is not
  * returned: its refusal names it at its line, and the blocks around it are
@@ -349,38 +355,42 @@ export function readDecisionRecord(text: string): DecisionRecord {
   return {
     decisions: got.blocks.filter((block) => block.kind === DECISION_BLOCK).map(decisionOf),
     questions: got.blocks.filter((block) => block.kind === QUESTION_BLOCK).map(questionOf),
+    steps: got.blocks.filter((block) => block.kind === STEP_BLOCK).map(stepOf),
     refusals: got.refusals.map(({ line, why }) => ({ line, why })),
     notices: got.notices,
   };
 }
 
-/** The ids of the person's words a record holds that a commit of it does not: its reversals and its answers, each in the order of the file. */
+/** The ids of the person's words a record holds that a commit of it does not: its reversals, its answers and the steps the person marked taken, each in the order of the file. */
 export interface OwedWords {
   reversed: number[];
   answered: number[];
+  taken: number[];
 }
 
-/** Whether a record holds a word of the person's: a decision that stands `reversed`, or a question that stands `answered`. */
-export function holdsWords(record: Pick<DecisionRecord, "decisions" | "questions">): boolean {
-  return record.decisions.some((decision) => decision.state.is === "reversed") || record.questions.some((question) => question.state.is === "answered");
+/** Whether a record holds a word of the person's: a decision that stands `reversed`, a question that stands `answered`, or a step that stands `taken`. */
+export function holdsWords(record: Pick<DecisionRecord, "decisions" | "questions" | "steps">): boolean {
+  return record.decisions.some((decision) => decision.state.is === "reversed") || record.questions.some((question) => question.state.is === "answered") || record.steps.some((step) => step.state === "taken");
 }
 
 /**
  * The person's words the written text of a record holds and its committed
  * text does not: each decision that stands `reversed` in the written text
- * and in no such state, or not at all, in the committed one, and each
- * question that stands `answered` in the written text and in no such state,
- * or not at all, in the committed one. A block is the same block in both
- * where it bears the same id. `committed` is null where no commit holds the
- * record. A word the commit holds in the same state is not owed, though its
- * message differs.
+ * and in no such state, or not at all, in the committed one, each question
+ * that stands `answered` in the written text and in no such state, or not
+ * at all, in the committed one, and each step that stands `taken` in the
+ * written text and in no such state, or not at all, in the committed one. A
+ * block is the same block in both where it bears the same id. `committed`
+ * is null where no commit holds the record. A word the commit holds in the
+ * same state is not owed, though its message differs.
  */
 export function owedWords(committed: string | null, written: string): OwedWords {
-  const before = committed === null ? { decisions: [], questions: [] } : readDecisionRecord(committed);
+  const before = committed === null ? { decisions: [], questions: [], steps: [] } : readDecisionRecord(committed);
   const now = readDecisionRecord(written);
   return {
     reversed: now.decisions.filter((decision) => decision.state.is === "reversed" && before.decisions.find((held) => held.id === decision.id)?.state.is !== "reversed").map((decision) => decision.id),
     answered: now.questions.filter((question) => question.state.is === "answered" && before.questions.find((held) => held.id === question.id)?.state.is !== "answered").map((question) => question.id),
+    taken: now.steps.filter((step) => step.state === "taken" && before.steps.find((held) => held.id === step.id)?.state !== "taken").map((step) => step.id),
   };
 }
 
@@ -475,7 +485,7 @@ function nextId(text: string): number {
   const ids = got.blocks.map(idOf);
   for (const refusal of got.refusals) {
     if (refusal.block === null) continue;
-    const named = /^(?:decision|question): ([1-9][0-9]{0,14})(?: |$)/.exec(lines[refusal.block] ?? "")?.[1];
+    const named = /^(?:decision|question|step): ([1-9][0-9]{0,14})(?: |$)/.exec(lines[refusal.block] ?? "")?.[1];
     if (named !== undefined) ids.push(Number(named));
   }
   return Math.max(0, ...ids) + 1;
@@ -577,24 +587,56 @@ export function withAnswer(text: string, id: number, answer: string): string {
   return rewritten(text, block, moved(block, "answered", [["answer:", oneLine(answer)]]));
 }
 
+/** The text with a new step left for the person at its end, written `left`. */
+export function withStep(text: string, step: Omit<LeftStep, "id" | "state">): string {
+  const id = nextId(text);
+  return appended(text, id, [
+    ["step:", `${id}`],
+    ["does:", oneLine(step.does)],
+    ["how:", oneLine(step.how)],
+    ["grounds:", oneLine(step.grounds)],
+    ...(step.by === null ? [] : ([["by:", oneLine(step.by)]] as [string, string][])),
+    ["state:", "left"],
+  ]);
+}
+
+/** The text with the person's mark on a step that stands `left`: the state becomes `taken`. It throws, in the words the window shows, where the record holds no step of that id that the reader returns, and where the step is taken already. */
+export function withStepTaken(text: string, id: number): string {
+  const block = blocksOf(text).blocks.find((each) => each.kind === STEP_BLOCK && idOf(each) === id);
+  if (block === undefined) throw new Error(`No step ${String(id)} stands in the work item's record.`);
+  if (stepOf(block).state === "taken") throw new Error(`Step ${String(id)} is taken already.`);
+  return rewritten(text, block, moved(block, "taken"));
+}
+
 /** What a record the module creates opens with. */
 function head(workItem: string): string {
   return [
     `# Decisions and questions: ${workItem}`,
     "",
-    "Each `iadd` block below is one decision made for this work item without asking the person, or one question it was parked with. A line outside a block is prose.",
+    "Each `iadd` block below is one decision made for this work item without asking the person, one question it was parked with, or one step left for the person. A line outside a block is prose.",
     "",
   ].join("\n");
 }
 
 /**
+ * The text of the record of the work item's directory as the change leaves
+ * it, beside the text that stood, or null where none stood, and writes
+ * nothing. Where no record stands, the change is given the head of a new
+ * one. A record that stands and cannot be read throws: one that is a link,
+ * one that is no plain file and one over `REPOSITORY_FILE_BYTES` among them,
+ * as `repositoryFileText` refuses each. It throws what the change throws.
+ */
+export function changedRecord(directory: string, change: (text: string) => string): { before: string | null; after: string } {
+  const before = repositoryFileText(join(directory, RECORD_FILE));
+  return { before, after: change(before ?? head(basename(directory))) };
+}
+
+/**
  * Reads the record of the work item's directory, a folder of the worktree,
  * applies the change and puts the whole file back, then returns the record
- * as it now reads. Where no record stands, the change is given the head of a
- * new one. A record that stands and cannot be read throws, and is left as it
- * is: one that is a link, one that is no plain file and one over
- * `REPOSITORY_FILE_BYTES` among them, as `repositoryFileText` refuses each,
- * so a write never replaces a link it read with a file. The write goes
+ * as it now reads (`changedRecord`). A record that stands and cannot be read
+ * throws, and is left as it is, so a write never replaces a link it read
+ * with a file. The write goes
  * through `record-writer.ts#writeRecordFile`, which throws, with nothing
  * written, where the directory or a folder above it is a link or a link
  * stands at the partial file's path. The write's rename does replace a link
@@ -602,9 +644,7 @@ function head(workItem: string): string {
  * leaves the file as it is, and creates none.
  */
 export function writeRecord(worktree: string, directory: string, change: (text: string) => string): DecisionRecord {
-  const file = join(directory, RECORD_FILE);
-  const before = repositoryFileText(file);
-  const after = change(before ?? head(basename(directory)));
-  if (after !== before) writeRecordFile(worktree, file, after);
+  const { before, after } = changedRecord(directory, change);
+  if (after !== before) writeRecordFile(worktree, join(directory, RECORD_FILE), after);
   return readDecisionRecord(after);
 }

@@ -14,7 +14,7 @@ import type { DestinationChoice, RouteName } from "../src/shared/protocol";
 import { BROAD_GATE_NAME, MachineTurns } from "../src/daemon/machine-turns";
 import { inside } from "../src/daemon/hooks";
 import { NO_ROUTES_SAYS, type RouteLine, type RouteReply, type StageLine, type StoredAnswer, TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
-import { routingAnswer } from "../src/daemon/decision-record";
+import { readDecisionRecord, routeRows, routingAnswer } from "../src/daemon/decision-record";
 import { rulesText } from "../src/daemon/adapters/claude-roles";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { BACK_OPEN, SECTION_OPEN } from "../src/daemon/github";
@@ -684,6 +684,29 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.said(["owed"])).toEqual({ step: "gate", round: 0, head: head(on.repo) });
     expect(await on.run(["route", refused])).toEqual({ code: 1, out: "", err: "The records owe the broad gate, and `route` records the orchestrator's judgment of the route. Ask `owed` for the step.\n" });
     expect(status(on.repo)).toEqual([]);
+  });
+
+  it("commits a judgment of direct on a built branch with the step of the person's look in the same commit, and `owed` then prints `reviewed` with no round; a judgment of the review alone commits its two rows and no record, and `owed` then prints round 1", async () => {
+    const LEFT = '{"route":"left","destination":"pull-request","answered":"2026-11-29"}';
+    const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: LEFT } });
+    await on.said(["start"]);
+    const judged = await on.said(["route", on.answer("route.md", "```iadd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Read the greeting in `feature.txt`.\n```\n")]);
+    expect(judged).toEqual({ recorded: "route", route: "direct", commit: head(on.repo), says: "The orchestrator judged the route: direct, and your look decides that the work is done." });
+    expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the orchestrator's judgment of the work item's route", paths: [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/routing.md`] });
+    expect(routeRows(read(join(on.repo, DIRECTORY, "routing.md")))).toMatchObject({ review: "straight to the PR", inspection: "none", destination: "open the pull request" });
+    expect(readDecisionRecord(read(join(on.repo, DIRECTORY, "decisions.md"))).steps).toEqual([
+      { id: 1, does: "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.", how: "Read the greeting in `feature.txt`.", grounds: "Done is the person's eye.", by: "orchestrator", state: "left" },
+    ]);
+    expect(await on.said(["owed"])).toEqual({ step: "reviewed", round: 0 });
+    expect(status(on.repo)).toEqual([]);
+
+    const review = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: LEFT } });
+    await review.said(["start"]);
+    await review.said(["route", review.answer("route.md", "```iadd\nroute: review\ngrounds: A reviewer's reading of the greeting decides it.\n```\n")]);
+    expect(commitsAfterMain(review.repo).at(-1)).toMatchObject({ subject: "chore: record the orchestrator's judgment of the work item's route", paths: [`${DIRECTORY}/routing.md`] });
+    expect(routeRows(read(join(review.repo, DIRECTORY, "routing.md")))).toMatchObject({ review: "through the review chain", inspection: "none" });
+    expect(existsSync(join(review.repo, DIRECTORY, "decisions.md"))).toBe(false);
+    expect(await review.said(["owed"])).toMatchObject({ step: "round", round: 1 });
   });
 
   it("records a judgment of the whole Owl Chain made with nothing built as read on nothing built, says that the chain goes on once the work is built, and does not wait for the build: the next `owed` prints round 1, which the pane's skill tells the session to build before", async () => {

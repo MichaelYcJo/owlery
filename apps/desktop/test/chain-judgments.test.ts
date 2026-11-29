@@ -6,8 +6,8 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ChainStop, reviewedSays, roundRecordOf, routingText, standingOf, stepOwed, stoppedSays } from "../src/daemon/chain";
-import { readDecisionRecord, routeRows } from "../src/daemon/decision-record";
+import { ChainStop, lookStep, reviewedSays, roundRecordOf, routeJudgedSays, routingText, standingOf, stepOwed, stoppedSays } from "../src/daemon/chain";
+import { readDecisionRecord, routeRows, withDecision, withReversal } from "../src/daemon/decision-record";
 import { MARKER } from "../src/daemon/records-place";
 import { recordRouteJudgment, routeStage } from "../src/daemon/stage-records";
 import type { Chain } from "../src/shared/protocol";
@@ -587,6 +587,52 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       return { repo: made.repo, place, read };
     };
     const judgedAt = (repo: string) => routeRows(git(repo, "show", `HEAD:${ROUTING}`));
+    const RECORD = `${DIRECTORY}/decisions.md`;
+    const LOOKED = { route: "direct" as const, grounds: "Done is the person's eye: the greeting's words change, and nothing another program reads.", look: "Open `feature.txt` and read the greeting." };
+    /** Commits a build on the branch, a file outside the work item's directory, and gives the commit. */
+    const built = (repo: string): string => {
+      write(repo, "feature.txt", "A greeting\n");
+      git(repo, "add", "feature.txt");
+      git(repo, "commit", "--quiet", "-m", "feat: greet");
+      return head(repo);
+    };
+
+    it("leaves the person's look as a step `left` in the record, in the commit of the judged routing, where it judges direct on a built branch, and writes no step where nothing is built until a build follows", async () => {
+      const { repo, place, read } = routed();
+      await recordRouteJudgment(place, await read(), LOOKED, NOW);
+      expect(commitsAfterMain(repo).at(-1)).toEqual({ subject: "chore: record the orchestrator's judgment of the work item's route", body: TRAILER, paths: [ROUTING] });
+      expect(judgedAt(repo)).toMatchObject({ review: "straight to the PR", inspection: "none", left: { judged: { read: null } } });
+      expect(existsSync(join(repo, RECORD))).toBe(false);
+
+      const build = built(repo);
+      const again = await read();
+      expect(stepOwed(again)).toEqual({ is: "route", built: true });
+      await recordRouteJudgment(place, again, LOOKED, NOW);
+      expect(commitsAfterMain(repo).at(-1)).toEqual({ subject: "chore: record the orchestrator's judgment of the work item's route", body: TRAILER, paths: [RECORD, ROUTING] });
+      expect(judgedAt(repo)).toMatchObject({ review: "straight to the PR", inspection: "none", left: { judged: { read: build, grounds: LOOKED.grounds } } });
+      const record = readDecisionRecord(git(repo, "show", `HEAD:${RECORD}`));
+      expect(record.refusals).toEqual([]);
+      expect(record.steps).toEqual([{ id: 1, does: "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.", how: LOOKED.look, grounds: LOOKED.grounds, by: "orchestrator", state: "left" }]);
+      expect(record.steps).toEqual([{ id: 1, ...lookStep(LOOKED), state: "left" }]);
+      expect(stepOwed(await read())).toEqual({ is: "reviewed", round: 0 });
+      expect(git(repo, "status", "--porcelain").trim()).toBe("");
+    });
+
+    it("builds the step of a judgment of direct on the record as the worktree holds it, so a word of the person's that no commit holds yet stands under it and the commit carries both", async () => {
+      const { repo, place, read } = routed();
+      write(repo, RECORD, withDecision("", { kind: "default", decided: "Start from main.", grounds: "The default base.", by: "orchestrator" }));
+      commitAll(repo, "chore: record a decision");
+      built(repo);
+      const reversed = withReversal(readFileSync(join(repo, RECORD), "utf8"), 1, "Start from the release branch.");
+      write(repo, RECORD, reversed);
+      await recordRouteJudgment(place, await read(), LOOKED, NOW);
+      expect(commitsAfterMain(repo).at(-1)?.paths).toEqual([RECORD, ROUTING]);
+      const record = readDecisionRecord(git(repo, "show", `HEAD:${RECORD}`));
+      expect(record.decisions.map(({ id, state }) => [id, state])).toEqual([[1, { is: "reversed", message: "Start from the release branch." }]]);
+      expect(record.steps.map(({ id, state }) => [id, state])).toEqual([[2, "left"]]);
+      expect(git(repo, "show", `HEAD:${RECORD}`).startsWith(reversed)).toBe(true);
+      expect(git(repo, "status", "--porcelain").trim()).toBe("");
+    });
 
     it("is written into the routing and committed with the records alone, naming nothing built on a branch of records, and the head once a build follows a judgment of the inspection alone, which the order then owes again", async () => {
       const { repo, place, read } = routed();
@@ -733,6 +779,47 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(chain.says).toBe(reviewedSays(last));
       expect(started.map(({ role }) => role?.role)).not.toContain("inspector");
       expect(routeRows(git(a.worktree, "show", `HEAD:${ROUTING}`))).toMatchObject({ review: "through the review chain", inspection: "none", destination: "open the pull request", merge: "the person", left: { judged: { grounds: "One file's greeting changes." } } });
+    });
+
+    it("leaves the person's look as a step after the judgment of direct on a built branch, in the commit of the judged routing, runs no round, broad gate or inspection, and rests at `reviewed` with no round; with nothing built it writes no step, rests with the route chosen, and judges again once a build is committed", async () => {
+      const looked = (route: string) => (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `\`\`\`iadd\nroute: ${route}\ngrounds: Done is the person's eye.\nlook: Open \`feature.txt\` and read the greeting.\n\`\`\`\n` : judges(prompt));
+      const record = `${DIRECTORY}/decisions.md`;
+      const run = async (before: (worktree: string) => void = () => undefined) => {
+        const noting = noted(roles({ orchestrator: looked("direct") }));
+        const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noting.adapter });
+        const a = stood.workItems[0]!;
+        before(a.worktree);
+        write(a.worktree, ROUTING, routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }));
+        const routed = commitAll(a.worktree, "chore: declare the work item's routing");
+        expect(await stood.c.startChain(a.id)).toBe("done");
+        return { ...stood, a, routed, started: noting.started };
+      };
+      const { c, a, routed, started } = await run();
+      const chain = await c.chain(a.id, "rested");
+      expect(stagesOf(chain)).toEqual([["route", 0, "finished"]]);
+      expect(chain.says).toBe(reviewedSays(0));
+      expect(started.map(({ role }) => role?.role)).toEqual(["orchestrator"]);
+      const last = commitsAfterMain(a.worktree).at(-1);
+      expect(last).toMatchObject({ subject: "chore: record the orchestrator's judgment of the work item's route", paths: [record, ROUTING] });
+      expect(routeRows(git(a.worktree, "show", `HEAD:${ROUTING}`))).toMatchObject({ review: "straight to the PR", inspection: "none", destination: "open the pull request", left: { judged: { read: routed, grounds: "Done is the person's eye." } } });
+      expect(readDecisionRecord(git(a.worktree, "show", `HEAD:${record}`)).steps).toEqual([{ id: 1, does: "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.", how: "Open `feature.txt` and read the greeting.", grounds: "Done is the person's eye.", by: "orchestrator", state: "left" }]);
+      // The inbox carries the step once the daemon has read the record again.
+      expect(await c.until(() => (c.workItem(a.id)?.steps?.length === 1 ? c.workItem(a.id)?.steps : undefined))).toEqual(readDecisionRecord(git(a.worktree, "show", `HEAD:${record}`)).steps);
+
+      const bare = await run((worktree) => git(worktree, "reset", "--quiet", "--hard", "HEAD~1"));
+      const rested = await bare.c.chain(bare.a.id, "rested");
+      expect(rested.says).toBe(routeJudgedSays("direct", false));
+      expect(stagesOf(rested)).toEqual([["route", 0, "finished"]]);
+      expect(existsSync(join(bare.a.worktree, record))).toBe(false);
+      write(bare.a.worktree, "feature.txt", "A greeting\n");
+      const build = commitAll(bare.a.worktree, "feat: greet");
+      bare.c.messages.length = 0;
+      expect(await bare.c.startChain(bare.a.id)).toBe("done");
+      const again = await bare.c.chain(bare.a.id, "rested");
+      expect(again.says).toBe(reviewedSays(0));
+      expect(bare.started.filter(({ role }) => role?.role === "orchestrator")).toHaveLength(2);
+      expect(routeRows(git(bare.a.worktree, "show", `HEAD:${ROUTING}`))?.left?.judged?.read).toBe(build);
+      expect(readDecisionRecord(git(bare.a.worktree, "show", `HEAD:${record}`)).steps.map(({ id, state }) => [id, state])).toEqual([[1, "left"]]);
     });
 
     it("rests once the orchestrator judged a branch that holds the records alone, with the route chosen and that the chain goes on once the work is built, and runs no round on the records", async () => {

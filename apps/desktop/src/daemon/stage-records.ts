@@ -41,6 +41,7 @@ import {
   inFolder,
   issueRecordPath,
   judgedRoutingText,
+  lookStep,
   refusalsText,
   roundFile,
   roundPrompt,
@@ -50,7 +51,7 @@ import {
   inspectionPrompt,
   stepOwed,
 } from "./chain";
-import { RECORD_FILE, ROUTING_FILE, routeRows, routingAnswer, withApplied, workItemDirectories, writeRecord } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, changedRecord, routeRows, routingAnswer, withApplied, withStep, workItemDirectories, writeRecord } from "./decision-record";
 import { ISSUE_FILE, issueRecordText } from "./issue-record";
 import type { PickedIssue } from "./issues";
 import { THE_SESSION, isSessionId } from "./record-blocks";
@@ -243,7 +244,16 @@ export async function routeStage(place: Place, standing: Standing, base: ChainBa
  * head holds it, with the route judged and the block's four lines
  * (`chain.ts#judgedRoutingText`), its `read:` naming the head where the
  * branch holds a build (`Standing.built`) and `nothing built` otherwise, and
- * its day the day of `now` on the person's clock. It refuses, with nothing
+ * its day the day of `now` on the person's clock. A judgment of direct on a
+ * built branch also leaves the person's look as a step `left` in the work
+ * item's record (`chain.ts#lookStep`, `decision-record.ts#withStep`), in the
+ * same commit; one made with nothing built writes none, since nothing stands
+ * to look at and the order owes the judgment again once a build does. The
+ * step is built on the record as the worktree holds it, so a word of the
+ * person's that no commit holds yet stands under it, and the commit carries
+ * both, as every stage's commit carries the record (`commitRecords`). It
+ * computes the step before it writes the routing, so a record the step
+ * cannot be written into stops the judgment with nothing written. It refuses, with nothing
  * written, where the worktree's head is no longer the one the standing was
  * read at, and where the standing owes another step than `route`, so a
  * second judgment that raced the first writes nothing, and where the
@@ -271,10 +281,14 @@ export async function recordRouteJudgment(place: Place, standing: Standing, judg
   } catch (error) {
     throw new ChainStop(error instanceof Error ? error.message : String(error));
   }
+  // The person's look is a step only where something stands to look at.
+  const step = judged.route === "direct" && owed.built ? lookStep({ route: "direct", grounds: judged.grounds, look: judged.look }) : null;
   // Read again in the worktree's turn: an edit saved, or committed, while the commit waited for its turn is neither written over nor committed with the judgment.
   const write = (): void => {
     if (repositoryFileText(file) !== stood) throw new Error(`${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`);
+    const record = step === null ? null : changedRecord(directory, (held) => withStep(held, step)).after;
     writeRecordFile(worktree, file, text);
+    if (record !== null) writeRecordFile(worktree, join(directory, RECORD_FILE), record);
   };
   await commitRecords(place, [file], ROUTE_SUBJECT, { write, refused }, inTurn);
 }

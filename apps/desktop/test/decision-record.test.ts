@@ -24,6 +24,8 @@ import {
   withQuestion,
   withReversal,
   withRouteJudgment,
+  withStep,
+  withStepTaken,
   workItemDirectories,
   workItemDirectory,
   writeRecord,
@@ -41,7 +43,7 @@ const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, "", ""].
 const HEAD = [
   "# Decisions and questions: 1-x",
   "",
-  "Each `iadd` block below is one decision made for this work item without asking the person, or one question it was parked with. A line outside a block is prose.",
+  "Each `iadd` block below is one decision made for this work item without asking the person, one question it was parked with, or one step left for the person. A line outside a block is prose.",
   "",
   "",
 ].join("\n");
@@ -87,6 +89,12 @@ const ANSWERED = block(
 );
 const TOKEN = block("question: 6", "asks: Which token signs the release?", "grounds: No file of the repository holds one.", "state: answered", "answer: The one in the keychain item `owlery-release`.");
 const RECORD = `${HEAD}${ROUTE}Prose between two blocks.\n\n${PUSH}${SCOPE}${DEFAULT}${ANSWERED}${TOKEN}`;
+/** What the person's look at a judged direct route does, as the step's `does:` line reads. */
+const LOOK_DOES = "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.";
+const LOOK_HOW = "Open `site/index.html` in a browser and read the hero's heading and its two lines.";
+const LOOK_GROUNDS = "Done is the person's eye: the hero's two lines change, and nothing another program reads.";
+const LOOK = block("step: 7", `does: ${LOOK_DOES}`, `how: ${LOOK_HOW}`, `grounds: ${LOOK_GROUNDS}`, "by: orchestrator", "state: left");
+const TAKEN = block("step: 8", "does: Publish the page.", "how: `pnpm run deploy` after the merge.", "grounds: A publication leaves the machine.", "state: taken");
 
 /** The 1-based line of the first line of the text that is exactly this one. */
 const lineOf = (text: string, line: string): number => text.split("\n").indexOf(line) + 1;
@@ -164,16 +172,29 @@ describe("the reader of a work item's record", () => {
   });
 
   it("returns nothing for a text with no block, and an option with nothing after its label as one that implies nothing", () => {
-    expect(readDecisionRecord("")).toEqual({ decisions: [], questions: [], refusals: [], notices: [] });
-    expect(readDecisionRecord(HEAD)).toEqual({ decisions: [], questions: [], refusals: [], notices: [] });
+    expect(readDecisionRecord("")).toEqual({ decisions: [], questions: [], steps: [], refusals: [], notices: [] });
+    expect(readDecisionRecord(HEAD)).toEqual({ decisions: [], questions: [], steps: [], refusals: [], notices: [] });
     const bare = readDecisionRecord(block("question: 1", "asks: Go on?", "grounds: None stands.", "option: `yes`", "state: open"));
     expect(bare.questions.map((question) => question.options)).toEqual([[{ label: "yes", implies: "" }]]);
+  });
+
+  it("returns each step left for the person, left and taken, with its fields, beside the decisions and the questions, from the one sequence of ids", () => {
+    const text = `${RECORD}${LOOK}${TAKEN}`;
+    const record = readDecisionRecord(text);
+    expect(record.refusals).toEqual([]);
+    expect(record.steps).toEqual([
+      { id: 7, does: LOOK_DOES, how: LOOK_HOW, grounds: LOOK_GROUNDS, by: "orchestrator", state: "left" },
+      { id: 8, does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine.", by: null, state: "taken" },
+    ]);
+    expect(record.decisions.map((decision) => decision.id)).toEqual([1, 3, 4, 5]);
+    expect(record.questions.map((question) => question.id)).toEqual([2, 6]);
   });
 
   /** Each block the reader refuses at its opener, with a word of the refusal's sentence. */
   const REFUSED: { name: string; lines: string[]; says: string }[] = [
     { name: "a decision whose id a block above holds", lines: ["decision: 1 scope", "decided: Again.", "grounds: None.", "state: decided"], says: "a block above holds the id 1" },
     { name: "a question whose id a decision above holds", lines: ["question: 1", "asks: Again?", "grounds: None.", "state: open"], says: "a block above holds the id 1" },
+    { name: "a step whose id a decision above holds", lines: ["step: 1", "does: Again.", "how: Again.", "grounds: None.", "state: left"], says: "a block above holds the id 1" },
     { name: "a reversal on a decided block", lines: ["decision: 7 scope", "decided: X.", "grounds: Y.", "state: decided", "reversal: No."], says: "holds a `reversal:` line and its state is `decided`" },
     { name: "a reversed block with no reversal", lines: ["decision: 7 scope", "decided: X.", "grounds: Y.", "state: reversed"], says: "state is `reversed` and it holds no `reversal:` line" },
     { name: "an applied block with no reversal", lines: ["decision: 7 scope", "decided: X.", "grounds: Y.", "state: applied 0123abc"], says: "state is `applied` and it holds no `reversal:` line" },
@@ -281,6 +302,29 @@ describe("the writer of a work item's record", () => {
     expect(readDecisionRecord(text).decisions.map((decision) => decision.id)).toEqual([1]);
     const next = withDecision(text, { kind: "scope", decided: "Y.", grounds: "Z." });
     expect(readDecisionRecord(next).decisions.map((decision) => decision.id)).toEqual([1, 13]);
+    const step = withDecision(`${text}${block("step: 20", "does: X.")}`, { kind: "scope", decided: "Y.", grounds: "Z." });
+    expect(readDecisionRecord(step).decisions.map((decision) => decision.id)).toEqual([1, 21]);
+  });
+
+  it("adds a step left for the person as a block after a blank line, with the id one above the highest of every kind, `left`, and no `by:` where none is given", () => {
+    const next = withStep(RECORD, { does: LOOK_DOES, how: LOOK_HOW, grounds: LOOK_GROUNDS, by: "orchestrator" });
+    expect(next.startsWith(RECORD)).toBe(true);
+    expect(next.slice(RECORD.length)).toBe(`${LOOK.trimEnd()}\n`);
+    const after = withStep(`${next}\n`, { does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine.", by: null });
+    expect(readDecisionRecord(after).steps.map(({ id, by, state }) => [id, by, state])).toEqual([[7, "orchestrator", "left"], [8, null, "left"]]);
+    expect(() => withStep(RECORD, { does: LOOK_DOES, how: "", grounds: LOOK_GROUNDS, by: null })).toThrow("does not read whole as `how: <value>`");
+  });
+
+  it("marks a step left as taken: the state's line changes and every other line is the same, and it refuses an id that names no step and a step taken already, in the words the window shows", () => {
+    const text = `${RECORD}${LOOK}${TAKEN}`;
+    const next = withStepTaken(text, 7);
+    const lines = next.split("\n");
+    expect(lines).toHaveLength(text.split("\n").length);
+    expect(lines.filter((line, at) => line !== text.split("\n")[at])).toEqual(["state: taken"]);
+    expect(readDecisionRecord(next).steps.map(({ id, state }) => [id, state])).toEqual([[7, "taken"], [8, "taken"]]);
+    expect(() => withStepTaken(text, 9)).toThrow(new Error("No step 9 stands in the work item's record."));
+    expect(() => withStepTaken(text, 1)).toThrow(new Error("No step 1 stands in the work item's record."));
+    expect(() => withStepTaken(text, 8)).toThrow(new Error("Step 8 is taken already."));
   });
 
   it("reverses a decided decision: the state's line changes, the message follows it, and every other line is the same", () => {
@@ -453,27 +497,34 @@ describe("the writer of a work item's record", () => {
 describe("the person's words no commit holds", () => {
   it("gives a decision the written record holds `reversed` and the committed one holds `decided`", () => {
     const committed = `${HEAD}${ROUTE}${PUSH}`;
-    expect(owedWords(committed, withReversal(committed, 1, "No."))).toEqual({ reversed: [1], answered: [] });
+    expect(owedWords(committed, withReversal(committed, 1, "No."))).toEqual({ reversed: [1], answered: [], taken: [] });
   });
 
   it("gives a question the written record holds `answered` and the committed one holds `open`", () => {
     const committed = `${HEAD}${ROUTE}${PUSH}`;
-    expect(owedWords(committed, withAnswer(committed, 2, "`yes`"))).toEqual({ reversed: [], answered: [2] });
+    expect(owedWords(committed, withAnswer(committed, 2, "`yes`"))).toEqual({ reversed: [], answered: [2], taken: [] });
   });
 
   it("gives nothing for a reversal and an answer the committed record holds in the same state, though its message differs", () => {
     const committed = `${HEAD}${SCOPE}${TOKEN}`;
     const written = committed.replace("reversal: Ask it: the team writes Korean.", "reversal: Ask it.").replace("answer: The one in the keychain item `owlery-release`.", "answer: Another.");
-    expect(owedWords(committed, written)).toEqual({ reversed: [], answered: [] });
+    expect(owedWords(committed, written)).toEqual({ reversed: [], answered: [], taken: [] });
   });
 
-  it("gives every `reversed` decision and every `answered` question, in the order of the file, where no commit holds the record, and no decision that stands `applied` or `carried`", () => {
-    expect(owedWords(null, RECORD)).toEqual({ reversed: [3], answered: [6] });
-    expect(owedWords(null, `${HEAD}${TOKEN}${SCOPE}`)).toEqual({ reversed: [3], answered: [6] });
+  it("gives every `reversed` decision, every `answered` question and every `taken` step, in the order of the file, where no commit holds the record, and no decision that stands `applied` or `carried`", () => {
+    expect(owedWords(null, RECORD)).toEqual({ reversed: [3], answered: [6], taken: [] });
+    expect(owedWords(null, `${HEAD}${TOKEN}${SCOPE}`)).toEqual({ reversed: [3], answered: [6], taken: [] });
+    expect(owedWords(null, `${HEAD}${LOOK}${TAKEN}`)).toEqual({ reversed: [], answered: [], taken: [8] });
   });
 
-  it("gives nothing for a record whose decisions stand `decided`, `applied` or `carried` and whose questions stand `open`, though no commit holds it", () => {
-    expect(owedWords(null, `${HEAD}${ROUTE}${PUSH}${DEFAULT}${ANSWERED}`)).toEqual({ reversed: [], answered: [] });
+  it("gives nothing for a record whose decisions stand `decided`, `applied` or `carried`, whose questions stand `open` and whose steps stand `left`, though no commit holds it", () => {
+    expect(owedWords(null, `${HEAD}${ROUTE}${PUSH}${DEFAULT}${ANSWERED}${LOOK}`)).toEqual({ reversed: [], answered: [], taken: [] });
+  });
+
+  it("gives a step the written record holds `taken` and the committed one holds `left`, and none the committed one holds `taken` already", () => {
+    const committed = `${HEAD}${ROUTE}${LOOK}`;
+    expect(owedWords(committed, withStepTaken(committed, 7))).toEqual({ reversed: [], answered: [], taken: [7] });
+    expect(owedWords(withStepTaken(committed, 7), withStepTaken(committed, 7))).toEqual({ reversed: [], answered: [], taken: [] });
   });
 });
 

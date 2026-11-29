@@ -1315,7 +1315,7 @@ describe("the decisions made without asking", () => {
     expect(said).toEqual([]);
     expect(readdirSync(join(none.worktree)).includes("agentory")).toBe(false);
     expect(["decisions.json", "asked.json"].map((file) => existsSync(join(runDir, file)))).toEqual([false, false]);
-    expect((await (await client(url)).message("ready")).workItems.map(({ decisions, questions, unread, issue }) => ({ decisions, questions, unread, issue }))).toEqual([NO_RECORD, NO_RECORD, NO_RECORD]);
+    expect((await (await client(url)).message("ready")).workItems.map(({ decisions, questions, steps, unread, issue }) => ({ decisions, questions, steps, unread, issue }))).toEqual([NO_RECORD, NO_RECORD, NO_RECORD]);
     // The call as the refusals above would have it taken, so the method is the one under test.
     expect(loose(a.id, DEFAULT)).toMatchObject({ id: 1 });
   });
@@ -1387,7 +1387,7 @@ describe("the decisions made without asking", () => {
     writeFileSync(join(directory, RECORD_FILE), `${fence}iadd\n${fence}\n`);
     const inbox = await c.message("inbox", (m) => (itemOf(m, a.id)?.unread.length ?? 0) > 1);
     expect(itemOf(inbox, a.id)?.unread).toEqual([
-      { line: 1, why: "an empty `iadd` block: its first line opens with `decision:` or `question:`" },
+      { line: 1, why: "an empty `iadd` block: its first line opens with `decision:`, `question:` or `step:`" },
       { line: 7, why: "the route block holds `judged:` and not `read:`, `by:` or `grounds:`: a judgment writes the four lines together, and a route not judged yet holds none of them", file: "routing.md" },
     ]);
   });
@@ -2278,8 +2278,8 @@ describe("the last look", () => {
 
   /** The look a client that says hello now is given. */
   const lookNow = async (url: string) => (await (await client(url)).message("ready")).lastLook;
-  /** A work item as the look keeps it: without what its records say of the chain or of the issue it was picked from, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch and without the stage a pane's session runs, which the look does not keep, and with its inspection reading. */
-  const asLooked = ({ recorded: _recorded, issue: _issue, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, ...kept }: WorkItem): WorkItem => kept;
+  /** A work item as the look keeps it: without what its records say of the chain, of the issue it was picked from or of the steps left for the person, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch and without the stage a pane's session runs, which the look does not keep, and with its inspection reading. */
+  const asLooked = ({ recorded: _recorded, issue: _issue, steps: _steps, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, ...kept }: WorkItem): WorkItem => kept;
 
   it("gives a client no look where no client ever sent `looked`", async () => {
     const { url } = await daemon();

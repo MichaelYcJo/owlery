@@ -44,7 +44,7 @@
 // it parks the work item. An inspector's `undecided` verdict is such a
 // question.
 import { join, relative } from "node:path";
-import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, LedgerEntry, PullRequest, RoleStage, RouteName } from "../shared/protocol";
+import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, LedgerEntry, LeftStep, PullRequest, RoleStage, RouteName } from "../shared/protocol";
 import { CHAIN_STAGE_KINDS, DESTINATION_LABELS, matchesBranch, mergesInto, ROUTE_OPTIONS, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
 import { RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows, withRouteJudgment } from "./decision-record";
@@ -1406,6 +1406,14 @@ const JUDGED_SAYS: Record<OrchestratorRoute["route"], string> = {
 /** What is said once the orchestrator judged a route left to it: the route it chose, and, where the branch holds no build yet, that the chain goes on once the work is built. A chain of the daemon rests with it where nothing is built. */
 export function routeJudgedSays(route: OrchestratorRoute["route"], built: boolean): string {
   return `The orchestrator judged the route: ${JUDGED_SAYS[route]}.${built ? "" : " The chain goes on once the work is built."}`;
+}
+
+/** What the person's look does, as the step a judgment of direct leaves reads it (`lookStep`). */
+const LOOK_DOES = "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.";
+
+/** The step a judgment of direct on a built branch leaves for the person (`stage-records.ts#recordRouteJudgment`): the look, how to look as the answer's `look:` line says it, the judgment's grounds, and the orchestrator, who left it. */
+export function lookStep(judged: Pick<OrchestratorRoute, "grounds" | "look"> & { route: "direct" }): Omit<LeftStep, "id" | "state"> {
+  return { does: LOOK_DOES, how: judged.look ?? "", grounds: judged.grounds, by: "orchestrator" };
 }
 
 /** What the daemon records of the judgment of convergence, as a decision's text. */

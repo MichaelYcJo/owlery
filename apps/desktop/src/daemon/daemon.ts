@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { TerminalSession } from "./pty";
 import { isKeepAwakeChoice } from "../shared/keep-awake";
-import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup, DESTINATION_LABELS, ROUTE_OPTIONS } from "../shared/protocol";
+import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, type LeftStep, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup, DESTINATION_LABELS, ROUTE_OPTIONS } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import type { AccountLogins, LoginStatus, RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
@@ -84,7 +84,7 @@ import {
   whyNoBase,
   withheldSays,
 } from "./chain";
-import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, routeUnread, withAnswer, withBranch, withDecision, withQuestion, withReversal, workItemDirectories, workItemDirectory, writeRecord } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, routeUnread, withAnswer, withBranch, withDecision, withQuestion, withReversal, withStepTaken, workItemDirectories, workItemDirectory, writeRecord } from "./decision-record";
 import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, gateEnvironment, loginPath, outputCut, startGate } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
 import { setupPaneCommand, shellQuote, withoutPaneVariables } from "./hooks";
@@ -148,7 +148,7 @@ function personMergesSetting(value: unknown): string[] | null | undefined {
 /** Why no chain runs for a work item whose person chose the direct route in the "New work item" form, where no directory of the records names its branch. */
 export const DIRECT_NO_CHAIN = "The work item's route makes no IADD records, so no chain runs for it.";
 
-/** Why a person's word, a reversal or an answer, is refused for a work item with no branch yet: it is committed on the work item's branch, and no routing names a directory of one. */
+/** Why a person's word, a reversal, an answer or a step marked taken, is refused for a work item with no branch yet: it is committed on the work item's branch, and no routing names a directory of one. */
 const NO_BRANCH_TO_WRITE = "Nothing was written: the work item has no branch yet.";
 
 /** The branch a delete of the work item removes: its branch where Owlery made it, and none where it has none or its branch is one Owlery did not make, which stays. */
@@ -257,12 +257,19 @@ export const WORD_RETRY_MS = 60_000;
 /** The longest wait between two tries to commit a word of the person's. */
 export const WORD_RETRY_MAX_MS = 60 * 60_000;
 
-/** The subject of the commit of the person's words a record owes: one reversal alone names its decision, answers alone are the answers, and anything else is the person's word. */
-function wordSubject({ reversed, answered }: OwedWords): string {
+/** The subject of the commit of the person's words a record owes: one reversal alone names its decision, answers alone are the answers, one step taken alone names its step, and anything else is the person's word. */
+function wordSubject({ reversed, answered, taken }: OwedWords): string {
   const [only] = reversed;
-  if (answered.length === 0 && reversed.length === 1 && only !== undefined) return `chore: record the person's reversal of decision ${String(only)}`;
-  if (reversed.length === 0) return "chore: record the person's answers";
+  const [step] = taken;
+  if (answered.length === 0 && taken.length === 0 && reversed.length === 1 && only !== undefined) return `chore: record the person's reversal of decision ${String(only)}`;
+  if (reversed.length === 0 && taken.length === 0) return "chore: record the person's answers";
+  if (reversed.length === 0 && answered.length === 0 && taken.length === 1 && step !== undefined) return `chore: record that the person took step ${String(step)}`;
   return "chore: record the person's word";
+}
+
+/** How many words of the person's a reading of a record owes. */
+function owedCount({ reversed, answered, taken }: OwedWords): number {
+  return reversed.length + answered.length + taken.length;
 }
 
 /** Why a commit failed, as the second half of a sentence: the first line that is not empty of what it said, cut at `STATE_TEXT_CHARS`, without the periods and the colon at its end. */
@@ -301,6 +308,7 @@ const DECISION_KINDS: readonly DecisionKind[] = ["route", "default", "scope", "a
 interface RecordRead {
   decisions: Decision[];
   questions: Question[];
+  steps: LeftStep[];
   unread: Unread[];
   issue: WorkItemIssue | null;
   recorded: Recorded;
@@ -352,7 +360,7 @@ function recordedOf(recorded: Recorded): Recorded {
 }
 
 /** What a work item holds of its records where its worktree holds none. */
-const NO_RECORD: RecordRead = { decisions: [], questions: [], unread: [], issue: null, recorded: NOTHING_RECORDED };
+const NO_RECORD: RecordRead = { decisions: [], questions: [], steps: [], unread: [], issue: null, recorded: NOTHING_RECORDED };
 
 export interface PaneCommand {
   command: string;
@@ -898,12 +906,12 @@ export class Daemon {
   }
 
   /**
-   * Reads a work item's record of decisions and questions from its worktree,
+   * Reads a work item's record of decisions, questions and steps from its worktree,
    * committed or not, and answers whether it reads otherwise than at the last
    * read. A work item whose worktree holds no directory of its own, or whose
-   * directory holds no record, has no decision and no question. A block the
-   * reader refuses and a fence it names as not read are no decision and no
-   * question: each is kept as an unread line with the reader's reason, and
+   * directory holds no record, has no decision, no question and no step. A block the
+   * reader refuses and a fence it names as not read are no decision, no
+   * question and no step: each is kept as an unread line with the reader's reason, and
    * nothing is decided on it. A record that stands and cannot be read is one
    * unread line that says why: a record that is a link, one that is no plain
    * file and one over `REPOSITORY_FILE_BYTES` among them, as
@@ -921,7 +929,7 @@ export class Daemon {
    */
   private readRecord({ item }: Held): boolean {
     const directory = workItemDirectory(item.worktree, item.branch);
-    let record: Pick<DecisionRecord, "decisions" | "questions" | "refusals" | "notices"> = { decisions: [], questions: [], refusals: [], notices: [] };
+    let record: Pick<DecisionRecord, "decisions" | "questions" | "steps" | "refusals" | "notices"> = { decisions: [], questions: [], steps: [], refusals: [], notices: [] };
     if (directory !== null) {
       try {
         const text = repositoryFileText(join(directory, RECORD_FILE));
@@ -955,6 +963,7 @@ export class Daemon {
         since: since.get(id) ?? null,
       })),
       questions: record.questions.map(({ id, asks, grounds, by, options, default: taken, state }) => ({ id, asks, grounds, by, options: options.map(({ label, implies }) => ({ label, implies })), default: taken, answer: state.is === "answered" ? state.answer : null, since: since.get(id) ?? null })),
+      steps: record.steps.map(({ id, does, how, grounds, by, state }) => ({ id, does, how, grounds, by, state })),
       unread: [...[...record.refusals, ...record.notices].map(({ line, why }) => ({ line, why })).sort((a, b) => a.line - b.line), ...this.routeUnreadOf(directory)],
       issue,
       recorded: recordedOf(readChainRecords(directory)),
@@ -1553,6 +1562,24 @@ export class Daemon {
         };
         // Git says where the worktree stands before the word is written, so the answer comes after this call has returned.
         void reverse();
+        return;
+      }
+      case "markStepTaken": {
+        const mark = async (): Promise<void> => {
+          try {
+            const { workItemId, stepId } = message as { workItemId: unknown; stepId: unknown };
+            if (typeof workItemId !== "number" || typeof stepId !== "number") throw new Error("a mark names a work item and a step of it");
+            // The writer refuses an id the record holds no step of and a step taken already, in the words the window shows.
+            await this.personWrote(workItemId, (text) => withStepTaken(text, stepId));
+            // The answer first, so the client that asked knows its request was carried out when the inbox carries the mark.
+            this.send(socket, { type: "done", requestId: message.requestId });
+            this.broadcastInbox();
+          } catch (error) {
+            this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+          }
+        };
+        // As a reversal is: the answer comes after git has said where the worktree stands.
+        void mark();
         return;
       }
       case "answerQuestions": {
@@ -3518,7 +3545,7 @@ export class Daemon {
   }
 
   /**
-   * Writes a person's word, a reversal or their answers, into the record of
+   * Writes a person's word, a reversal, their answers or a step marked taken, into the record of
    * a work item, through the record's writer, reads the record again for
    * the lists, and has the words the record owes committed (`tryWord`),
    * under a subject made from what is owed. It first asks git where the worktree stands
@@ -3629,8 +3656,8 @@ export class Daemon {
    * worktree holds that the record at the worktree's HEAD does not
    * (`decision-record.ts#owedWords`), keeps the reading, and gives it where
    * a word is owed, or null where none is. Git is asked only where the
-   * record holds a decision that stands `reversed` or a question that
-   * stands `answered`, and, unless `fresh`, only where the record's text or
+   * record holds a decision that stands `reversed`, a question that stands
+   * `answered` or a step that stands `taken`, and, unless `fresh`, only where the record's text or
    * the branch's head, as the daemon last read it, is another than when it
    * last asked. Where nothing is owed, the failed tries of the work item
    * are forgotten. A record that cannot be read owes nothing, as a work item
@@ -3653,7 +3680,7 @@ export class Daemon {
     } else {
       this.owed.delete(item.id);
     }
-    const owes = read !== undefined && read.words.reversed.length + read.words.answered.length > 0;
+    const owes = read !== undefined && owedCount(read.words) > 0;
     if (!owes) {
       this.wordTries.delete(item.id);
       this.wordHeld.delete(item.id);
@@ -3679,7 +3706,7 @@ export class Daemon {
   /** Whether the daemon last read a word of the person's in the work item's record that no commit holds. */
   private owesWord(workItemId: number): boolean {
     const read = this.owed.get(workItemId);
-    return read !== undefined && read.words.reversed.length + read.words.answered.length > 0;
+    return read !== undefined && owedCount(read.words) > 0;
   }
 
   /** What the commit of the work item's owed words waits for, as the lists carry it (`WorkItem.wordOwed`): a session where its chain runs or a session of it works, the last failed try's reason where one failed, and null where nothing is owed, where it is archived, and before the first try has failed. */
@@ -4323,7 +4350,8 @@ export class Daemon {
    * round 0, with the costs of the repository's earlier work items from the
    * ledger (`chain.ts#routeHistory`). Its answer's one `route:` block is the
    * judgment (`chain.ts#routeJudgmentOf`), which the daemon writes into the
-   * routing and commits in the worktree's turn
+   * routing, with the step of the person's look in the record for a
+   * judgment of direct on a built branch, and commits in the worktree's turn
    * (`stage-records.ts#recordRouteJudgment`), and it gives the route chosen.
    * An answer that names another route, or holds no such block or more than
    * one, fails the stage, and the routing stays as it was.

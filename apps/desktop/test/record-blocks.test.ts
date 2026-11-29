@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { earlierRunSays, endedWith } from "../src/daemon/chain";
 import { gateText } from "../src/daemon/inspection-records";
-import { ASK_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, ISSUE_BLOCK, QUESTION_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read, type BlocksRead } from "../src/daemon/record-blocks";
+import { ASK_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, ISSUE_BLOCK, QUESTION_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, STEP_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read, type BlocksRead } from "../src/daemon/record-blocks";
 
 const PR_CHECK_LIB = join(__dirname, "..", "..", "..", "pr-check", "lib");
 
@@ -317,6 +317,21 @@ describe("the reader of an iadd block", () => {
     expect(refusal(block("route: left to the orchestrator", ...four().slice(0, 2), "by: proofer", ...four().slice(3)))).toBe("5: `by: proofer` does not read whole as `by: <value>`: it reads `orchestrator`");
     expect(refusal(block("route: left to the orchestrator", "judged: 2026-11-29", "by: orchestrator"))).toBe("1: the route block holds `judged:` and `by:` and not `read:` or `grounds:`: a judgment writes the four lines together, and a route not judged yet holds none of them");
     expect(refusal(block("route: left to the orchestrator", "grounds: Small."))).toBe("1: the route block holds `grounds:` and not `judged:`, `read:` or `by:`: a judgment writes the four lines together, and a route not judged yet holds none of them");
+  });
+
+  it("reads a step left for the person as its id, what it does, how and why, at most one who, and `left` or `taken`, and refuses another state, a key twice and a step that names nothing it does", () => {
+    const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, ""].join("\n");
+    const refusal = (text: string): string => read(text, [STEP_BLOCK]).refusals.map(({ line, why }) => `${String(line)}: ${why}`).join("; ");
+    const STEP = ["step: 4", "does: Look at the work.", "how: Open `site/index.html` in a browser and read the hero.", "grounds: The person's eye decides that the page is done.", "by: orchestrator", "state: left"];
+    const got = read(`${block(...STEP)}\n${block(...STEP.slice(0, 4), "state: taken")}`, [STEP_BLOCK]);
+    expect(got.refusals).toEqual([]);
+    expect(got.blocks.map((each) => [each.kind.name, field(each, "step:")?.groups.id, field(each, "does:")?.value, field(each, "how:")?.value, field(each, "grounds:")?.value, field(each, "by:")?.value, field(each, "state:")?.value])).toEqual([
+      ["step", "4", "Look at the work.", "Open `site/index.html` in a browser and read the hero.", "The person's eye decides that the page is done.", "orchestrator", "left"],
+      ["step", "4", "Look at the work.", "Open `site/index.html` in a browser and read the hero.", "The person's eye decides that the page is done.", undefined, "taken"],
+    ]);
+    expect(refusal(block(...STEP.slice(0, 5), "state: done"))).toBe("7: `state: done` does not read whole as `state: <value>`: a step's state is `left` or `taken`");
+    expect(refusal(block(...STEP.slice(0, 2), "does: Look again.", ...STEP.slice(2)))).toBe("4: a second `does:` line: a step block holds one");
+    expect(refusal(block(STEP[0] ?? "", ...STEP.slice(2)))).toBe("1: the step block holds no `does:` line, and it holds one");
   });
 
   describe("the kinds a stage's answer holds", () => {

@@ -483,7 +483,7 @@ export function unreadLines(workItem: WorkItem): string[] {
 
 /**
  * What the preview and a work item's view say, above the decisions, of a
- * word of the person's, a reversal or an answer, that the work item's
+ * word of the person's, a reversal, an answer or a step marked taken, that the work item's
  * record holds and no commit holds yet (`WorkItem.wordOwed`), and whether
  * it is a failure. While the word waits for a session: why, and that
  * Owlery commits it once that has ended. Where its commit failed: git's
