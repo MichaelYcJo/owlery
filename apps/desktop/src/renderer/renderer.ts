@@ -1155,6 +1155,16 @@ function openReverse(workItemId: number, decisionId: number): void {
   reverseMessage.focus();
 }
 
+/**
+ * Sends the person's mark that a step left for them on a work item is taken,
+ * as a press of "Mark taken" on the step's line in its work item's view
+ * asks. The daemon's `done` is followed by the `inbox` that carries the step
+ * as taken, and its refusal is said in the status line.
+ */
+function markTaken(workItemId: number, stepId: number): void {
+  send({ type: "markStepTaken", requestId: request(), workItemId, stepId });
+}
+
 function openHidden(): void {
   if (dialogOpen()) return;
   showHidden();
@@ -2226,7 +2236,7 @@ initSidebar(
   MAC,
 );
 initSummary({ openInbox: () => openList("inbox"), openView });
-initView(() => openList("inbox"), MAC, openView, openReverse);
+initView(() => openList("inbox"), MAC, openView, openReverse, markTaken);
 initKeepAwake();
 const THEME_NOT_SAVED = "The theme could not be saved.";
 initTheme(window.owlery.appearance, {
