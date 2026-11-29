@@ -77,9 +77,10 @@ not judged (`carried_by`). The arms are nine:
                 still changes moved at HEAD outside the closing records
                 (`trail/gate.md`, `inspection.md` and `trail/refusals.md`),
                 or on the base outside the work item's own directory, and
-                no path outside them that the base never moved was taken
-                back at HEAD, so a merge of the base that brought the
-                base's own content keeps it (`since_cleared`),
+                at no path outside the closing records that the base never
+                moved did HEAD take the pull request's change back, so a
+                merge of the base that brought the base's own content keeps
+                it (`since_cleared`),
                 its `Verdict:` reads `cleared`, and its `inspected-by:`
                 session is none of its `built-by:` sessions; an inspection
                 with no
@@ -1151,9 +1152,10 @@ def since_cleared(root, sha, item, base):
         if path in based and not under(path, item):
             return ("dropped", full, path)
     # The loop above returned at each path of `moved` the pull request still
-    # changes. At any other, HEAD holds the base's fork's content, so where
-    # the base never moved it, a commit after `sha`, a merge's own resolution
-    # among them, took the pull request's change there back.
+    # changes, the closing records aside. At any other, HEAD holds the base's
+    # fork's content, so where the base never moved it, a commit after `sha`,
+    # a merge's own resolution among them, took the pull request's change
+    # there back.
     for path in moved:
         if path not in allowed and path not in based:
             return ("differs", full, path)

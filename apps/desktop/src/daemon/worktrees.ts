@@ -1613,11 +1613,12 @@ export interface LapsedPath {
  * `head`): a commit after `cleared`, a merge's own resolution among them,
  * took the change there back. A path `to` holds as the base holds it, where
  * the base moved it, is the base's own, which the base's own pull request
- * cleared, so a merge of the base that brought it is none. Where `base` names no commit, or git names no commit
- * that `to` or `cleared` shares with it, each path at which the trees of
- * `cleared` and `to` differ is one, `on` `head`. The closing records are
- * among the paths, and the caller leaves them out. It throws git's words
- * where `cleared` or `to` names no commit.
+ * cleared, so a merge of the base that brought it is none. Where `base`
+ * names no commit, or git names no commit that `to` or `cleared` shares
+ * with it, each path at which the trees of `cleared` and `to` differ is
+ * one, `on` `head`. The closing records are among the paths, and the caller
+ * leaves them out. It throws git's words where `cleared` or `to` names no
+ * commit.
  */
 export async function pathsSinceCleared(worktree: string, cleared: string, to: string, base: string, folder: string): Promise<LapsedPath[]> {
   const moved = await pathsBetween(worktree, cleared, to);
@@ -1632,7 +1633,7 @@ export async function pathsSinceCleared(worktree: string, cleared: string, to: s
   const still = await pathsBetween(worktree, fork, to);
   const kept = new Set(still);
   const lapsed = still.flatMap((path): LapsedPath[] => (held.has(path) ? [{ path, on: "head" }] : based.has(path) && !own(path) ? [{ path, on: "base" }] : []));
-  // A path `to` holds as its fork with the base holds it, whose content moved since `cleared` and that the base never moved: a commit after `cleared`, a merge's own resolution among them, took the change there back.
+  // A path `to` no longer changes against its fork with the base, whose content moved since `cleared` and that the base never moved: a commit after `cleared`, a merge's own resolution among them, took the change there back.
   return [...lapsed, ...moved.filter((path) => !kept.has(path) && !based.has(path)).map((path): LapsedPath => ({ path, on: "head" }))];
 }
 

@@ -157,6 +157,15 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     expect(await inspection()).toEqual({ state: "lapsed", commit: gate, why: "The route was left to the orchestrator, and its judgment is owed on the branch as it stands." });
   });
 
+  it("is lapsed under `Review` `straight to the PR`, which owes no round, where a commit of the branch's own removes the file the work added and the gate runs after it, and names the file, since the head holds the path as the base does only because the commit took the work's change back", async () => {
+    const { repo, base, gate, inspection } = clearedBranch({ route: { route: "inspection", destination: "pull-request", answered: "2026-11-29" } });
+    git(repo, "rm", "--quiet", "feature.txt");
+    commitAll(repo, "revert: drop the greeting");
+    write(repo, `${DIRECTORY}/trail/gate.md`, gateText(git(repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`), NAME, { head: head(repo), base }));
+    commitAll(repo, "chore: record the broad gate's run");
+    expect(await inspection()).toEqual({ state: "lapsed", commit: gate, why: changedAfter("feature.txt", gate) });
+  });
+
   it("is lapsed where the head holds an open question that the cleared commit held too, as records written by hand can, and says that the work item waits for its answers", async () => {
     const { repo, gate, inspection } = clearedBranch({
       before: (folder) => {
