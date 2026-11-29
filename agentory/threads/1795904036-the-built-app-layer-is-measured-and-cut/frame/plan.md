@@ -56,3 +56,6 @@ No migration, no new environment variable a deployer sets, no new dependency. `n
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-11-29 | Phase 3's runs of `test:app` start once the 1-minute load is under 6, in interleaved pairs of the base and the head, each pair compared within itself, and the record states the load. The machine has 10 cores and held a load of 4 to 5 from Spotlight's indexing and other work items' agents, so a run alone on the machine could not be had in the work's time, and a pair taken in one window compares like with like | `trail/phases/phase-3.md`; `uptime` at 2026-11-29 09:48 | `docs/testing.md` *How a run is measured* |
+| 2026-11-29 | A build that fails inside the `app` project's `globalSetup` stops the whole run before any layer's first case, where before the built-app files failed alone. It stands: a build that fails is a defect of the tree, the broad gate fails either way, and the run prints the build's error first | round 1 *Not judged* | `docs/testing.md` *The layers* |
+| 2026-11-29 | The cut of `handedBeforeKey` rests on handlers that send within the act's own event handler, which the code holds today; the rule text and each cut call's comment say so, and a handler that awaits before it sends keeps the timed wait | round 1, finding 1 | `docs/testing.md` *Waits* |
