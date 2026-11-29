@@ -1607,9 +1607,13 @@ export interface LapsedPath {
  * `base`, in git's order, whose content at `to` moved since `cleared` (`on`
  * `head`), or, outside `folder`, a folder from the worktree's top, whose
  * content on the base moved since the commit `cleared` last shared with it
- * (`on` `base`). A path `to` holds as the base holds it is the base's own,
- * which the base's own pull request cleared, so a merge of the base that
- * brought it is none. Where `base` names no commit, or git names no commit
+ * (`on` `base`); then, in git's order, each path `to` no longer changes
+ * whose content at `to` moved since `cleared` and whose content on the base
+ * did not move since the commit `cleared` last shared with it (`on`
+ * `head`): a commit after `cleared`, a merge's own resolution among them,
+ * took the change there back. A path `to` holds as the base holds it, where
+ * the base moved it, is the base's own, which the base's own pull request
+ * cleared, so a merge of the base that brought it is none. Where `base` names no commit, or git names no commit
  * that `to` or `cleared` shares with it, each path at which the trees of
  * `cleared` and `to` differ is one, `on` `head`. The closing records are
  * among the paths, and the caller leaves them out. It throws git's words
@@ -1625,7 +1629,11 @@ export async function pathsSinceCleared(worktree: string, cleared: string, to: s
   // A path of the folder, as `chain.ts#inFolder` reads one, which imports this module.
   const top = folder.split("\\").join("/").replace(/\/+$/u, "");
   const own = (path: string): boolean => path === top || path.startsWith(`${top}/`);
-  return (await pathsBetween(worktree, fork, to)).flatMap((path): LapsedPath[] => (held.has(path) ? [{ path, on: "head" }] : based.has(path) && !own(path) ? [{ path, on: "base" }] : []));
+  const still = await pathsBetween(worktree, fork, to);
+  const kept = new Set(still);
+  const lapsed = still.flatMap((path): LapsedPath[] => (held.has(path) ? [{ path, on: "head" }] : based.has(path) && !own(path) ? [{ path, on: "base" }] : []));
+  // A path `to` holds as its fork with the base holds it, whose content moved since `cleared` and that the base never moved: a commit after `cleared`, a merge's own resolution among them, took the change there back.
+  return [...lapsed, ...moved.filter((path) => !kept.has(path) && !based.has(path)).map((path): LapsedPath => ({ path, on: "head" }))];
 }
 
 /**

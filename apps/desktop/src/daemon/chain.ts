@@ -563,7 +563,8 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  *   and a path that is no closing record lapsed that inspection by the head
  *   (`Standing.sinceCleared`), as a commit of the branch's own or a merge
  *   commit's own change does where it moves a path the pull request still
- *   changes. The inspection, on the gate's commit.
+ *   changes, or takes the pull request's change back at a path the base
+ *   never moved. The inspection, on the gate's commit.
  * - Otherwise the step is `cleared`, at the commit the verdict clears. A
  *   merge of the base that brought the base's own content owes the gate
  *   again and no inspection.

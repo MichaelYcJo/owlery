@@ -76,9 +76,10 @@ not judged (`carried_by`). The arms are nine:
                 HEAD descends from after which no path the pull request
                 still changes moved at HEAD outside the closing records
                 (`trail/gate.md`, `inspection.md` and `trail/refusals.md`),
-                or on the base outside the work item's own directory, so a
-                merge of the base that brought the base's own content keeps
-                it (`since_cleared`),
+                or on the base outside the work item's own directory, and
+                no path outside them that the base never moved was taken
+                back at HEAD, so a merge of the base that brought the
+                base's own content keeps it (`since_cleared`),
                 its `Verdict:` reads `cleared`, and its `inspected-by:`
                 session is none of its `built-by:` sessions; an inspection
                 with no
@@ -1103,9 +1104,14 @@ def since_cleared(root, sha, item, base):
     moved since `sha` (`git diff <sha> HEAD` names it), or, outside `item/`,
     whose content on the base moved since `sha` forked from it (`git diff
     <sha's fork> <fork>` names it, `<sha's fork>` being `git merge-base
-    <sha> <base>`). A path HEAD holds as the base holds it at the fork is
-    the base's own, which the base's own pull request cleared, so a merge of
-    the base that brought it keeps the inspection, and the broad gate arm
+    <sha> <base>`). It also lapses at a path the pull request no longer
+    changes, that is no closing record, whose content at HEAD moved since
+    `sha`, and whose content on the base did not move since `sha` forked
+    from it: a commit after `sha`, a merge's own resolution among them, took
+    the pull request's change there back. A path HEAD holds as the base
+    holds it at the fork, where the base moved it, is the base's own, which
+    the base's own pull request cleared, so a merge of the base that brought
+    it keeps the inspection, and the broad gate arm
     reads the tree the merge left (`broad_gate`); the branch's own commits
     after `sha` are read by the rounds arm and the broad gate arm as well
     (`follows`). Owlery's daemon reads
@@ -1115,9 +1121,10 @@ def since_cleared(root, sha, item, base):
     of `sha` and HEAD differ lapses the inspection. `("unseen", sha, "")`
     for a commit this repository cannot resolve, `("off", sha, "")` for one
     HEAD does not descend from, and for the first path that lapses it, in
-    the order `git diff <fork> HEAD` prints them, `("differs", sha, path)`
-    where HEAD's content there moved and `("dropped", sha, path)` where the
-    base's did."""
+    the order `git diff <fork> HEAD` prints them and then, of the paths the
+    pull request no longer changes, in the order `git diff <sha> HEAD`
+    prints them, `("differs", sha, path)` where HEAD's content there moved
+    and `("dropped", sha, path)` where the base's did."""
     allowed = {f"{item}/{name}" for name in CLOSING_RECORDS}
     full = git(root, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
     if full is None:
@@ -1143,6 +1150,13 @@ def since_cleared(root, sha, item, base):
             return ("differs", full, path)
         if path in based and not under(path, item):
             return ("dropped", full, path)
+    # The loop above returned at each path of `moved` the pull request still
+    # changes. At any other, HEAD holds the base's fork's content, so where
+    # the base never moved it, a commit after `sha`, a merge's own resolution
+    # among them, took the pull request's change there back.
+    for path in moved:
+        if path not in allowed and path not in based:
+            return ("differs", full, path)
     return None
 
 
@@ -1889,7 +1903,8 @@ def inspection(reader, root, item, base, notices=None, behind=None):
     last, naming a commit HEAD does not hold, or one after which a path the
     pull request still changes against BASE, the check's baseline, moved at
     HEAD outside the closing records, or on the base outside the work item's
-    records (`since_cleared`), a verdict other than `cleared`, or
+    records, or one the base never moved that HEAD took back outside the
+    closing records (`since_cleared`), a verdict other than `cleared`, or
     as its inspector one of the sessions its `built-by:` line names. A fence
     named as not read goes to NOTICES, and what `since_cleared` answered of
     a newest block that does not hold to BEHIND."""

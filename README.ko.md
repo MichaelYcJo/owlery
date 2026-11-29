@@ -51,7 +51,7 @@ pnpm --filter @owlery/desktop start
 | `inspection`의 결과 | 제목 | 언제 |
 |---|---|---|
 | 통과 | "Cleared by the Owl Chain at"과 검수한 커밋. 워크플로를 밝히지 않은 검수에는 "Cleared at"과 검수한 커밋 | head 커밋에 합격한 검수가 있는 ready 상태의 PR, 그리고 ready가 되면 통과할 draft |
-| 실패 | "Inspection of the Owl Chain lapsed: a commit landed after"와 검수한 커밋. 워크플로를 밝히지 않은 검수에는 "Inspection lapsed: a commit landed after"와 검수한 커밋 | 검수 뒤에 들어온 커밋이 검수의 효력을 잃게 한 ready 상태의 PR, 그리고 베이스 머지가 전체 검사의 가장 새 실행을 head 뒤에 남긴 PR. 베이스 머지가 검수 자체의 효력을 잃게 하는 곳은 PR이 여전히 바꾸는 경로 가운데, 검수한 커밋 뒤로 head의 내용이 바뀐 경로나 검수한 커밋이 갈라진 뒤로 베이스의 내용이 바뀐 경로뿐입니다 |
+| 실패 | "Inspection of the Owl Chain lapsed: a commit landed after"와 검수한 커밋. 워크플로를 밝히지 않은 검수에는 "Inspection lapsed: a commit landed after"와 검수한 커밋 | 검수 뒤에 들어온 커밋이 검수의 효력을 잃게 한 ready 상태의 PR, 그리고 베이스 머지가 전체 검사의 가장 새 실행을 head 뒤에 남긴 PR. 베이스 머지가 검수 자체의 효력을 잃게 하는 곳은 PR이 여전히 바꾸는 경로 가운데, 검수한 커밋 뒤로 head의 내용이 바뀐 경로나 검수한 커밋이 갈라진 뒤로 베이스의 내용이 바뀐 경로, 그리고 베이스가 바꾼 적 없는 경로 가운데 머지가 PR의 변경을 되돌린 경로뿐입니다 |
 | 실패 | "Not cleared: no inspection at the head commit" | head 커밋에 합격한 검수가 없는 ready 상태의 PR |
 | 실패 | "Not cleared: the work item's route takes no inspection" | 같은 PR에서, 합격한 검수가 없는 작업마다 그 `routing.md`의 `Inspection`이 `none`일 때([docs/iadd.ko.md](docs/iadd.ko.md#작업의-경로)) |
 | 실패 | "The records are refused" | 기록이 검사의 다른 부분에서 거절된 ready 상태의 PR |

@@ -899,6 +899,15 @@ describe("the pull request check", { timeout: 30_000 }, () => {
       mergeMain(repo, () => undefined, [], (at) => write(at, "x", "x, edited in the merge\n"));
       gatedAtHead(repo);
     }, (gate) => LAPSED_AT("x", gate), (gate) => CHANGED_AFTER("x", gate)],
+    // The base never changed the path, so the head holds it as the base does only because the resolution took the work's change there back.
+    ["a merge commit that itself writes a file the branch changed back to the base's content, with a run of the gate at the merge", ({ repo }) => {
+      mergeMain(repo, () => undefined, [], (at) => write(at, "shared.txt", nine("one", "nine")));
+      gatedAtHead(repo);
+    }, (gate) => LAPSED_AT("shared.txt", gate), (gate) => CHANGED_AFTER("shared.txt", gate)],
+    ["a merge commit that itself removes a file the branch added, with a run of the gate at the merge", ({ repo }) => {
+      mergeMain(repo, () => undefined, [], (at) => git(at, "rm", "--quiet", "x"));
+      gatedAtHead(repo);
+    }, (gate) => LAPSED_AT("x", gate), (gate) => CHANGED_AFTER("x", gate)],
     ["a clean merge of a branch hunk and a base hunk of one file, with a run of the gate at the merge", ({ repo }) => {
       mergeMain(repo, (at) => write(at, "shared.txt", nine("one", "nine, on the base")));
       expect(git(repo, "show", "HEAD:shared.txt")).toBe(nine("one, on the branch", "nine, on the base"));
@@ -922,7 +931,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     ["a merge that keeps the branch's tree over the base's change of a file of the work item's directory", ({ repo }) => mergeMain(repo, (at) => write(at, "agentory/threads/1-x/notes.md", "notes\n"), ["-s", "ours"]), null, null],
   ];
 
-  it("gives one answer, in the check and in the daemon, for each merge of the base after the inspection: the base's own change keeps the inspection and owes the gate at the merge, and a path the pull request still changes whose content the merge moved, or whose content on the base the head does not hold, lapses it", async () => {
+  it("gives one answer, in the check and in the daemon, for each merge of the base after the inspection: the base's own change keeps the inspection and owes the gate at the merge, and a path the pull request still changes whose content the merge moved, or whose content on the base the head does not hold, lapses it, as does a path the base never moved at which the merge took the work's change back", async () => {
     const answers = [];
     const owed = [];
     for (const [name, make, line, says] of MERGES) {
