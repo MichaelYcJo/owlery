@@ -72,3 +72,4 @@ No migration, no environment variable and no dependency. The key is optional: a 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-11-30 | The `## Rule changes` `change` of `docs/architecture.md` *Code runs the order, the orchestrator judges*, in both editions, is folded onto #454's unsettled `to:` of the same sentence, which the settle writes first: its `from:` takes #454's `to:`, and its `to:` keeps #454's clause on a commit of the branch's own and the base's commits. | Phase 2's hand-back; #454's `agentory/threads/1795946109-a-base-merge-keeps-the-inspection/frame/design.md`, merged into this branch at `72617357`; the framer's fold also restates onto #454's `to:` the other operations whose sentences state the same fact | `skills/settle/SKILL.md`, which writes each section as its group's latest decision in merge order; `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* |
