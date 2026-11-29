@@ -203,7 +203,7 @@ import { MARKER, workflowText } from "../src/daemon/records-place";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { copyIncluded } from "../src/daemon/worktree-setup";
 import { WINDOW_SIZE } from "../src/main/window-size";
-import { type Chain, type ChainStage, type ClientMessage, JUDGED_LABEL, type Machine, type PullRequest, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type WorkItem, type WorktreeSetup } from "../src/shared/protocol";
+import { type Chain, type ChainStage, type ClientMessage, JUDGED_LABEL, type Machine, type PullRequest, ROLE_STAGES, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type WorkItem, type WorktreeSetup } from "../src/shared/protocol";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { chainEntry, commitAll, commitInspection, commitClearedAfterAFix, parkedOnAQuestion, roundRecord, TODAY, write } from "./chain-run";
@@ -855,10 +855,10 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await app.evaluate(`document.querySelector("#view-detail section.decisions").scrollIntoView({ block: "end" })`);
     },
     batch: async () => {
-      // The request's first work item, whose route question waits: its view lists the batch without fields, under the head that says it waits, with the button that opens the screen.
+      // The request's first work item, whose route question and question of a model wait: its view lists the batch without fields, under the head that says it waits, with the button that opens the screen.
       const [first] = HANDED_OVER;
       await app.click(`#repositories button[data-work-item="${String(HANDED_IDS[0])}"]`);
-      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(first?.issue.title)} && !document.getElementById("batch").hidden && document.getElementById("batch-head").textContent === "Waiting for your answers" && document.querySelectorAll("#batch-list .asks").length === 1 && !document.getElementById("batch-open").hidden`, "the view of the request's first work item, with its batch waiting");
+      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(first?.issue.title)} && !document.getElementById("batch").hidden && document.getElementById("batch-head").textContent === "Waiting for your answers" && document.querySelectorAll("#batch-list .asks").length === ${String(1 + (first?.recommends.length ?? 0))} && !document.getElementById("batch-open").hidden`, "the view of the request's first work item, with its batch waiting");
       // The right column keeps the scroll the view before left it at. The batch stands first in it, under the work item's head, so asking for the batch's end at the column's foot scrolls the column back to its top, and the head shows above the batch.
       await app.evaluate(`document.getElementById("batch").scrollIntoView({ block: "end" })`);
     },
@@ -1008,7 +1008,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await show.inbox();
       // The dialog opens from "Settings…" of the application menu, which the main process holds.
       await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
-      await app.until(`document.getElementById("app-settings-dialog").open && document.getElementById("app-settings-editor").options.length > 0 && document.querySelectorAll("#app-settings-stages .stage").length === 4`, "the Settings dialog with its editors and Finder, and a row for each stage");
+      await app.until(`document.getElementById("app-settings-dialog").open && document.getElementById("app-settings-editor").options.length > 0 && document.querySelectorAll("#app-settings-stages .stage").length === ${String(ROLE_STAGES.length)}`, "the Settings dialog with its editors and Finder, and a row for each stage");
     },
     delete: async () => {
       await show.inbox();
