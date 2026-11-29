@@ -8,8 +8,9 @@
 //
 // The daemon keeps no position of a chain. Before each stage it reads the
 // work item's round records as the branch's head holds them, its record of
-// decisions and questions, and the commits after the last round's target,
-// and `stepOwed` says from those values alone which stage is next. So a
+// decisions and questions, the commits after the last round's target and the
+// route its routing names at the head, and `stepOwed` says from those values
+// alone which stage is next. So a
 // chain that failed, was stopped or was cut by the daemon's end starts again
 // from the records (docs/architecture.md, "Code runs the order, the
 // orchestrator judges").
@@ -24,6 +25,11 @@
 // does not carry the branch's head (`pullRequestOwed`): no step of the order,
 // since what GitHub holds is no record. `Daemon#runPullRequest` runs it, and
 // commits nothing, so the inspection it carries stands.
+//
+// The route (`docs/iadd.md` *A work item's route*) takes parts of that
+// order away and adds none: under the inspection alone no round is owed and
+// the gate comes first, and under the review alone the chain ends at the
+// step `reviewed` where the gate would be owed.
 //
 // The order is code and two things are the orchestrator agent's: whether the
 // rounds are converging, asked before a fix pass on the record of round 2 or
@@ -367,13 +373,14 @@ export type Step =
   | { is: "round"; round: number; target: string; from: string | null }
   // `round` is the record the pass answers, `open` the numbers of its findings with no close block.
   | { is: "fix-pass"; round: number; open: number[]; reversals: Reversal[] }
-  // `round` is the last round, and `head` the branch's head, which the command runs on.
+  // In the three steps below and in `reviewed`, `round` is the last round, and 0 where the route takes no review round.
+  // `head` is the branch's head, which the command runs on.
   | { is: "gate"; round: number; head: string }
-  // `round` is the last round, `commit` the gate's commit, which the verdict names, and `run` the inspector's run: one more than the verdict blocks that stand.
+  // `commit` is the gate's commit, which the verdict names, and `run` the inspector's run: one more than the verdict blocks that stand.
   | { is: "inspection"; round: number; commit: string; run: number }
-  // `round` is the last round, and `at` the gate's commit, which the newest verdict block clears.
+  // `at` is the gate's commit, which the newest verdict block clears.
   | { is: "cleared"; round: number; at: string }
-  // The rounds hold and the route takes no inspection, so the chain ends: `round` is the last round.
+  // The rounds hold and the route takes no inspection, so the chain ends.
   | { is: "reviewed"; round: number };
 
 /** Whether a path is the folder's own or below it. Both are read from the worktree's top, with `/` between their parts, as git prints them. */
@@ -611,7 +618,7 @@ const ROUTES: Record<RouteAnswer["route"], { review: RouteRows["review"]; inspec
   review: { review: "through the review chain", inspection: "none", words: "Review only" },
 };
 
-/** The rows of each destination, and its words, as the same section gives them: no `Merge` row under a destination that stops before the pull request. */
+/** The rows of each destination, as the same section gives them, with no `Merge` row under a destination that stops before the pull request, and its words in the window, where the merge names the release branch in place of the base's name, which a routing is not given. */
 const DESTINATIONS: Record<DestinationChoice, { destination: RouteRows["destination"]; merge: RouteRows["merge"] | null; words: string }> = {
   stop: { destination: "stop before the pull request", merge: null, words: "Stop at the branch" },
   "pull-request": { destination: OPEN_PULL_REQUEST, merge: "the person", words: "Open the pull request" },

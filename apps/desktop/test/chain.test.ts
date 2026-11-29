@@ -803,7 +803,7 @@ describe("the routing a first start writes", () => {
   const answer = (route: RouteAnswer["route"], destination: RouteAnswer["destination"]): RouteAnswer => ({ route, destination, answered: "2026-11-29" });
 
   it("writes the rows of the route and the destination the person chose, as `docs/iadd.md` *A work item's route* gives them, with the day of the answer and the window's words, and today's text where no answer is given", () => {
-    const rows = (route: RouteAnswer["route"], destination: RouteAnswer["destination"], automation: "yes" | "no" | null = null) => routeRows(routingText(NAME, "owlery/cleared-work", "2026-11-23", automation, answer(route, destination)));
+    const rows = (route: RouteAnswer["route"], destination: RouteAnswer["destination"]) => routeRows(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination)));
     const whole = { review: "through the review chain", destination: "open the pull request", inspection: "the inspector", merge: "the person", branch: "owlery/cleared-work" };
     expect(rows("whole", "pull-request")).toEqual(whole);
     expect(rows("whole", "stop")).toEqual({ ...whole, destination: "stop before the pull request" });
