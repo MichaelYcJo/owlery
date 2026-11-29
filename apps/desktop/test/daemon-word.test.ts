@@ -24,6 +24,7 @@ import { VIEW_FIELDS } from "../src/daemon/github";
 import { NO_MARKS, cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, logged, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
+import { leastSpan } from "./timer-bounds";
 
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
@@ -603,7 +604,8 @@ describe("the commit of a person's word", () => {
     const from = Date.now();
     await d.close();
     const took = Date.now() - from;
-    expect(took).toBeGreaterThanOrEqual(WAIT_MS);
+    // The close's one timer of the wait.
+    expect(took).toBeGreaterThanOrEqual(leastSpan(WAIT_MS));
     expect(took).toBeLessThan(WAIT_MS + COMMIT_END_GRACE_MS);
     await gone(started);
     expect(recordIn(directory)?.decisions[0]?.state).toEqual({ is: "reversed", message: "Not 1." });
@@ -833,7 +835,8 @@ describe("the watch of an open pull request", () => {
     const sent = Date.now();
     c.send({ type: "readLists", requestId: 1 });
     await c.message("done", (m) => m.requestId === 1);
-    expect(Date.now() - sent).toBeGreaterThanOrEqual(300);
+    // The one timer of `listsWaitMs`.
+    expect(Date.now() - sent).toBeGreaterThanOrEqual(leastSpan(300));
     expect(w.gh.calls()).toHaveLength(2);
     expect(answered(c)).toEqual({ before: passed, last: { type: "done", requestId: 1 } });
   });
