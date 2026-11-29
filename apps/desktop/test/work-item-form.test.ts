@@ -97,9 +97,11 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
   /** The commit a worktree's HEAD stands at. A creation with no branch picked leaves it detached at the base. */
   const headOf = (worktree: string): string => git(worktree, "rev-parse", "HEAD").trim();
   /**
-   * How far a creation went, read from what it leaves outside the window: each read of an issue the stand-in for `gh` noted,
-   * whether the worktree's folder stands, the branch it holds, and the subject of its last commit. A miss that names a folder,
-   * a branch and a commit is a creation whose answer did not reach the window; one that names none of them stalled before.
+   * How far a creation went, read from what it leaves outside the window: each read of an issue the stand-in for `gh` noted
+   * (the form's own reads of a typed number among them), whether the worktree's folder stands, the branch it holds, and the
+   * subject of its last commit. A miss that names no folder stalled before the worktree was made. One that names the folder
+   * and the branch with the issue's record as the last commit went past the record's commit: it stalled in the setup, the
+   * read of the branch or the start of the pane, or its answer did not reach the window, which this message does not tell apart.
    */
   const howFar = (worktree: string): string => {
     const reads = ghCalls().filter((call) => call.startsWith("issue view "));
