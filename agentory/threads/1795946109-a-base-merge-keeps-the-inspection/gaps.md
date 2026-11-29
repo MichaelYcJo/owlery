@@ -1,0 +1,13 @@
+# Closing memo: 1795946109-a-base-merge-keeps-the-inspection
+
+## Not verified
+
+| Item | Who must answer |
+|---|---|
+| Phase 1: the whole suite, the typecheck over the repository and the broad gate at the phase's head | the orchestrator, at the broad gate |
+| Phase 1: the built-app files that read the inspection's state, `approval-line.test.ts`, `daemon-restart.test.ts`, `decisions-and-questions.test.ts`, `inspection-sheet-view.test.ts`, `role-bundle.test.ts` and `screenshots.test.ts`, which run under `test:app`, a command the spawn of phase 1 withheld | the orchestrator, at the broad gate |
+| Phase 1: the check's answer in CI, where `.github/workflows/owlery-inspection.yml` checks out the pull request's head merged into the base's tip: the gate arm then refuses at each move of the base after the newest gate run, as `trail/phases/phase-1.md` says. No run on GitHub read the fixed check, since the workflow clones it at `v0.2.2` | the orchestrator, at the first pull request whose workflow clones the release that carries this fix |
+
+## Not done
+
+nothing
