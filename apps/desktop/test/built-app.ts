@@ -470,8 +470,13 @@ export class BuiltApp {
   }
 }
 
-/** What the window shows open that keeps it from opening another: each modal dialog by its id, and each menu by its label. */
-const LEFT_OPEN = `[...document.querySelectorAll('dialog[open], [role="menu"]')].map((part) => part.tagName === "DIALOG" ? "the dialog " + (part.id || "with no id") : "the menu " + JSON.stringify(part.getAttribute("aria-label") ?? part.id))`;
+/**
+ * What the window shows open that Escape closes: each modal dialog by its id, each menu by its label, and each combobox whose
+ * list is expanded by its id, such as the "Issue" field of the "New work item" form. Escape closes such a list before the
+ * dialog it stands in, so a press that closed only the list counts as one that closed something (issue #440). A combobox is
+ * named alone, since a fold of the sidebar is expanded too and Escape does not fold it.
+ */
+const LEFT_OPEN = `[...document.querySelectorAll('dialog[open], [role="menu"], [role="combobox"][aria-expanded="true"]')].map((part) => part.tagName === "DIALOG" ? "the dialog " + (part.id || "with no id") : part.getAttribute("role") === "combobox" ? "the list of " + (part.id || "a field with no id") : "the menu " + JSON.stringify(part.getAttribute("aria-label") ?? part.id))`;
 /** Escape, as `Input.dispatchKeyEvent` takes it. */
 const ESCAPE = { code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 };
 
@@ -480,7 +485,8 @@ const ESCAPE = { code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 };
  * `app` gives. The window opens no dialog and no menu while one stands
  * open, so a case that fails with one open would fail every later case that
  * opens one. After a case that failed, it presses Escape, as a person closes
- * a dialog or a menu, until nothing stands open, and it throws with what
+ * a dialog, a menu or a field's list, until nothing `LEFT_OPEN` names stands
+ * open, and it throws with what
  * stays open where a press closes nothing. After a case that passed it does
  * nothing: a passing case that leaves something open still fails the next.
  */
