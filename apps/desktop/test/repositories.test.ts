@@ -258,6 +258,24 @@ describe("RepositoryStore", () => {
     }
   });
 
+  it("keeps a pull request's base, whether it is a draft and why Owlery holds its merge, reads one held by nothing as holding no sentence, and refuses a file where one of them is of another kind (scenario 9)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    const { item } = store.addWorkItem(PLACE);
+    const pullRequest: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "none", list: [], listCount: 0, readAt: 5, failure: null, base: "release/x", draft: true, held: "The pull request is a draft, and Owlery merges none." };
+    expect(store.setWorkItem(item.id, { pullRequest })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
+    const { held: _held, ...unheld } = pullRequest;
+    expect(store.setWorkItem(item.id, { pullRequest: { ...unheld, held: null } })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(unheld);
+    const { pullRequest: _none, ...before } = { id: 1, ...OWN, createdAt: 1, ...UNSET };
+    const file = (workItem: object): string => JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [workItem] }] });
+    for (const wrong of [{ ...pullRequest, base: 3 }, { ...pullRequest, draft: "no" }, { ...pullRequest, held: 1 }]) {
+      writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: wrong }));
+      expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
+    }
+  });
+
   it("adds a group to a repository under an id no group bears, after the groups it has, writes the store, and gives a group's id to no group made after, though its repository was removed", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);
