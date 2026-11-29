@@ -635,7 +635,7 @@ describe("a work item made from an issue", () => {
     expect(gh.calls()).toEqual(["issue list --state open --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt,body,author,createdAt,comments"]);
   });
 
-  it("refuses an issue that is no whole number from 1, and a number gh answers with a pull request, before anything is made", async () => {
+  it("refuses an issue that is no whole number from 1, and a number gh answers with a pull request, before anything is made, and a read or a list that names no whole number or no whole folder", async () => {
     const { repo, root, gh, c } = await picking();
     for (const [requestId, issue] of [[1, 0], [2, 1.5], [3, "7"]] as const) {
       c.send(create(repo, requestId, { issue }));
@@ -646,6 +646,12 @@ describe("a work item made from an issue", () => {
     expect((await c.message("error", (m) => m.requestId === 4)).message).toBe("#7 is a pull request's number, and a work item starts from an issue");
     c.send({ type: "readIssue", requestId: 5, repo, number: 7 });
     expect((await c.message("error", (m) => m.requestId === 5)).message).toBe("#7 is a pull request's number, and a work item starts from an issue");
+    // A read names a whole number from 1, and a list or a read names a whole folder's path.
+    c.send({ type: "readIssue", requestId: 6, repo, number: 0 });
+    expect((await c.message("error", (m) => m.requestId === 6)).message).toBe("an issue is read by its number, and 0 is none");
+    c.send({ type: "listIssues", requestId: 7, repo: "project" });
+    expect((await c.message("error", (m) => m.requestId === 7)).message).toBe('the repository folder has to be a whole path from /, and "project" is not');
+    expect(gh.calls().filter((call) => call.startsWith("issue list"))).toEqual([]);
     expect(existsSync(root)).toBe(false);
     expect(git(repo, "branch", "--list", "owlery/*").trim()).toBe("");
   });
