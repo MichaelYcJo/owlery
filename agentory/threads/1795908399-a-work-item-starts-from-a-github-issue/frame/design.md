@@ -135,17 +135,15 @@ The record holds no cost, no state of the daemon and nothing of the person's mac
 
 ## Rule changes
 
-The rows of `docs/design.md` and `docs/design.ko.md` this work changes are written in this pull request (`docs/design.md` principle 8), and stand in neither edition's ops below.
-
 - add
   file: docs/product.md
   section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
-  to: **A work item can start from an open issue of its repository on GitHub, and it carries the issue as the issue stood when the work item was made.** The "New work item" form has a field "Issue" above the name. Where the person puts the focus in it, the daemon lists the repository's open issues through the person's `gh`, the open issues assigned to the person first, under "Assigned to you", then the newest under "Newest open issues", each issue once and 100 at most of each; where none is assigned, the newest stand with no heading, and the person picks one by keyboard or pointer. Words filter the list by a title, a label or a login, and a number typed or an issue's address pasted reaches an issue the list does not hold. A pull request's number is refused. The pick fills the name with the issue's title. The creation reads the issue again, makes the branch at once, writes the work item's directory with its `routing.md` and its `issue.md`, the issue's title, body and comments as `gh` gave them, and commits the two before the setup runs, so a verdict reads the issue as it was picked and no later edit of it. Where the base holds no records place, or the commit fails as a hook can make it fail, the creation removes the worktree and the branch it made a moment ago and says why, and the form keeps the pick. An issue another work item already carries says so in the list, and can still be picked. The work item's line shows the issue's number after its title, its view lists the issue among its facts, and each opens the issue on GitHub. Where `gh` is missing, is not logged in or finds no remote on GitHub, the field says so in a sentence the person can act on, and a work item can still be made with no issue. Owlery writes nothing to an issue: it calls `gh issue list` and `gh issue view`, and no other command of `gh issue`.
+  to: **A work item can start from an open issue of its repository on GitHub, and it carries the issue as the issue stood when the work item was made.** The "New work item" form has a field "Issue" above the name. Where the person puts the focus in it, the daemon lists the repository's open issues through the person's `gh`, the open issues assigned to the person first, under "Assigned to you", then the newest under "Newest open issues", each issue once and 100 at most of each; where none is assigned, the newest stand with no heading, and the person picks one by keyboard or pointer. Words filter the list by a title, a label or a login, and a number typed or an issue's address pasted reaches an issue the list does not hold. A pull request's number is refused. The pick fills the name with the issue's title. The creation reads the issue again, makes the branch at once where no branch is picked, writes the work item's directory with its `routing.md` and its `issue.md`, the issue's title, body and comments as `gh` gave them, or the `issue.md` alone into the directory that names a picked branch, and commits what it wrote before the setup runs, so a verdict reads the issue as it was picked and no later edit of it. Where the base holds no records place, or the commit fails as a hook can make it fail, the creation removes the worktree and the branch it made a moment ago and says why, and the form keeps the pick. An issue another work item already carries says so in the list, and can still be picked. The work item's line shows the issue's number after its title, its view lists the issue among its facts, and each opens the issue on GitHub. Where `gh` is missing, is not logged in or finds no remote on GitHub, the field says so in a sentence the person can act on, and a work item can still be made with no issue. Owlery writes nothing to an issue: it calls `gh issue list` and `gh issue view`, and no other command of `gh issue`.
     check: apps/desktop/test/issues.test.ts apps/desktop/test/issue-record.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/view.test.ts apps/desktop/test/work-item-form.test.ts
 - add
   file: docs/product.ko.md
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
-  to: **작업은 GitHub에 있는 저장소의 열린 이슈에서 시작할 수 있고, 작업을 만든 때의 이슈를 그대로 지닙니다.** "New work item" 양식은 이름 위에 "Issue" 칸을 둡니다. 사람이 그 칸에 초점을 두면 데몬은 사람의 `gh`로 저장소의 열린 이슈 가운데 사람에게 할당된 것을 "Assigned to you" 아래 먼저, 그다음 새것을 "Newest open issues" 아래 보이고(이슈마다 한 번, 각각 100개까지, 할당된 것이 없으면 새것만 제목 없이), 사람은 키보드나 포인터로 하나를 고릅니다. 낱말을 치면 제목, 라벨, 로그인으로 목록을 거르고, 번호를 치거나 이슈의 주소를 붙여 넣으면 목록에 없는 이슈에도 닿습니다. PR의 번호는 받지 않습니다. 고르면 이름 칸에 이슈의 제목이 들어갑니다. 만들 때 데몬은 이슈를 다시 읽고, 브랜치를 바로 만들고, 작업의 디렉터리에 `routing.md`와, `gh`가 준 이슈의 제목과 본문과 댓글을 담은 `issue.md`를 쓰며, setup이 돌기 전에 둘을 커밋합니다. 그래서 판정은 고른 때의 이슈를 읽고, 나중에 고친 이슈에 기대지 않습니다. 바탕에 기록 자리가 없거나, hook이 그렇게 만들 수 있듯 커밋이 실패하면, 만들기는 방금 만든 worktree와 브랜치를 지우고 까닭을 말하며, 양식은 고른 이슈를 그대로 둡니다. 다른 작업이 이미 지닌 이슈는 목록에서 그렇다고 말하고, 그래도 고를 수 있습니다. 작업의 줄은 제목 뒤에 이슈 번호를 보이고, 작업 화면은 사실 목록에 이슈를 적으며, 둘 다 GitHub의 이슈를 엽니다. `gh`가 없거나, 로그인하지 않았거나, GitHub의 원격을 찾지 못하면 칸이 사람이 손쓸 수 있는 문장으로 그렇다고 말하고, 이슈 없이도 작업을 만들 수 있습니다. Owlery는 이슈에 아무것도 쓰지 않습니다. `gh issue list`와 `gh issue view`를 부르고, `gh issue`의 다른 명령은 부르지 않습니다.
+  to: **작업은 GitHub에 있는 저장소의 열린 이슈에서 시작할 수 있고, 작업을 만든 때의 이슈를 그대로 지닙니다.** "New work item" 양식은 이름 위에 "Issue" 칸을 둡니다. 사람이 그 칸에 초점을 두면 데몬은 사람의 `gh`로 저장소의 열린 이슈 가운데 사람에게 할당된 것을 "Assigned to you" 아래 먼저, 그다음 새것을 "Newest open issues" 아래 보이고(이슈마다 한 번, 각각 100개까지, 할당된 것이 없으면 새것만 제목 없이), 사람은 키보드나 포인터로 하나를 고릅니다. 낱말을 치면 제목, 라벨, 로그인으로 목록을 거르고, 번호를 치거나 이슈의 주소를 붙여 넣으면 목록에 없는 이슈에도 닿습니다. PR의 번호는 받지 않습니다. 고르면 이름 칸에 이슈의 제목이 들어갑니다. 만들 때 데몬은 이슈를 다시 읽고, 브랜치를 고르지 않았으면 브랜치를 바로 만들고, 작업의 디렉터리에 `routing.md`와, `gh`가 준 이슈의 제목과 본문과 댓글을 담은 `issue.md`를 쓰며(고른 브랜치를 가리키는 디렉터리가 이미 있으면 그 디렉터리에 `issue.md`만), setup이 돌기 전에 쓴 것을 커밋합니다. 그래서 판정은 고른 때의 이슈를 읽고, 나중에 고친 이슈에 기대지 않습니다. 바탕에 기록 자리가 없거나, hook이 그렇게 만들 수 있듯 커밋이 실패하면, 만들기는 방금 만든 worktree와 브랜치를 지우고 까닭을 말하며, 양식은 고른 이슈를 그대로 둡니다. 다른 작업이 이미 지닌 이슈는 목록에서 그렇다고 말하고, 그래도 고를 수 있습니다. 작업의 줄은 제목 뒤에 이슈 번호를 보이고, 작업 화면은 사실 목록에 이슈를 적으며, 둘 다 GitHub의 이슈를 엽니다. `gh`가 없거나, 로그인하지 않았거나, GitHub의 원격을 찾지 못하면 칸이 사람이 손쓸 수 있는 문장으로 그렇다고 말하고, 이슈 없이도 작업을 만들 수 있습니다. Owlery는 이슈에 아무것도 쓰지 않습니다. `gh issue list`와 `gh issue view`를 부르고, `gh issue`의 다른 명령은 부르지 않습니다.
     check: apps/desktop/test/issues.test.ts apps/desktop/test/issue-record.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/view.test.ts apps/desktop/test/work-item-form.test.ts
 - change
   file: docs/product.md
@@ -160,13 +158,13 @@ The rows of `docs/design.md` and `docs/design.ko.md` this work changes are writt
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
-  from: The daemon calls `gh` to list, create, edit and read a pull request and for nothing else: it writes no review and merges nothing.
-  to: The daemon calls `gh` to list, create, edit and read a pull request, and to list a repository's open issues and read one where a person picks a work item's issue, and for nothing else: it writes no review, merges nothing and writes nothing to an issue.
+  from: The daemon calls `gh` to list, create, edit, read and merge a pull request and to read the repository's default branch and merge method, and for nothing else: it writes no review.
+  to: The daemon calls `gh` to list, create, edit, read and merge a pull request, to read the repository's default branch and merge method, and to list a repository's open issues and read one where a person picks a work item's issue, and for nothing else: it writes no review and writes nothing to an issue.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  from: `gh`는 PR을 찾고, 만들고, 고치고, 읽는 데에만 부르며, 리뷰를 쓰지 않고 머지하지 않습니다.
-  to: `gh`는 PR을 찾고, 만들고, 고치고, 읽는 데와, 사람이 작업의 이슈를 고를 때 저장소의 열린 이슈를 찾고 이슈 하나를 읽는 데에만 부르며, 리뷰를 쓰지 않고, 머지하지 않고, 이슈에 아무것도 쓰지 않습니다.
+  from: `gh`는 PR을 찾고, 만들고, 고치고, 읽고, 머지하는 데와 저장소의 기본 브랜치와 머지 방식을 읽는 데에만 부르며, 리뷰를 쓰지 않습니다.
+  to: `gh`는 PR을 찾고, 만들고, 고치고, 읽고, 머지하는 데와, 저장소의 기본 브랜치와 머지 방식을 읽는 데와, 사람이 작업의 이슈를 고를 때 저장소의 열린 이슈를 찾고 이슈 하나를 읽는 데에만 부르며, 리뷰를 쓰지 않고 이슈에 아무것도 쓰지 않습니다.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
@@ -205,6 +203,26 @@ The rows of `docs/design.md` and `docs/design.ko.md` this work changes are writt
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   to: 이슈를 고르고 "Direct, no records" 경로를 고르면 무엇을 읽거나 만들기 전에 거절합니다. direct 경로는 기록을 만들지 않는데, 이슈의 기록은 그 안에 서기 때문입니다. 양식은 그렇다고 말하고 고른 것을 그대로 둡니다.
     check: apps/desktop/test/daemon-work-items.test.ts
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: Owlery keeps the answer with its time, writes its rows into `routing.md` at the chain's first start, and names it to each Claude Code pane of the work item.
+  to: Owlery keeps the answer with its time, writes its rows into `routing.md` at the chain's first start, or, for a work item picked from an issue whose branch no directory names, at its creation, and names it to each Claude Code pane of the work item.
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: Owlery는 그 답을 시각과 함께 간직하고, 체인을 처음 시작할 때 그 행을 `routing.md`에 쓰며, 작업의 Claude Code 칸마다 그 답을 알립니다.
+  to: Owlery는 그 답을 시각과 함께 간직하고, 체인을 처음 시작할 때, 또는 이슈에서 고른 작업이고 그 브랜치를 가리키는 디렉터리가 없으면 작업을 만들 때 그 행을 `routing.md`에 쓰며, 작업의 Claude Code 칸마다 그 답을 알립니다.
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: The first step of a chain makes the work item's directory and its `routing.md`, which names the implementer as `the session`: the first stage of the daemon's chain, and the chain command's `start` in a pane, which writes the `Automation` row too where it is given `--automation`.
+  to: Where no directory names the branch, the first step of a chain makes the work item's directory and its `routing.md`, which names the implementer as `the session`: the first stage of the daemon's chain, and the chain command's `start` in a pane, which writes the `Automation` row too where it is given `--automation`. The creation of a work item picked from an issue makes both at once, so its chain's first step finds them.
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: 체인의 첫 단계가 작업 디렉터리와 `routing.md`를 만들고, 그 파일은 구현한 쪽을 `the session`으로 적습니다.
+  to: 브랜치를 가리키는 디렉터리가 없으면 체인의 첫 단계가 작업 디렉터리와 `routing.md`를 만들고(이슈에서 고른 작업은 만들 때 이미 그 둘을 만듭니다), 그 파일은 구현한 쪽을 `the session`으로 적습니다.
 
 ## Removes
 
