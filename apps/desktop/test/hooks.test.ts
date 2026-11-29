@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { claudePaneCommand, HOOK_EVENTS, HookServer, hookSettings, paneCommands, setupPaneCommand, withoutPaneVariables, writeHookSettings, type HookEvent } from "../src/daemon/hooks";
+import { claudePaneCommand, HOOK_EVENTS, HookServer, hookSettings, paneCommands, setupPaneCommand, shellQuote, withoutPaneVariables, writeHookSettings, type HookEvent } from "../src/daemon/hooks";
+import { issueRecordSays } from "../src/daemon/issue-record";
 
 const dirs: string[] = [];
 function scratch(): string {
@@ -229,6 +230,19 @@ describe("claudePaneCommand", () => {
     expect(claudePaneCommand({ SHELL: "/bin/zsh" }, "/x/hooks.json", true, chain, "/accounts/2", id).args).toEqual(["-l", "-i", "-c", `exec env CLAUDE_CONFIG_DIR='/accounts/2' claude --settings '/x/hooks.json' --plugin-dir '/app/dist/bundle' --append-system-prompt-file '/x/pane-head.md' --resume '${id}'`]);
     expect(claudePaneCommand({ SHELL: "/bin/zsh" }, "/x/hooks.json", false, null, null, id).args[3]).toBe(`exec claude --settings '/x/hooks.json' --resume '${id}'`);
   });
+
+  it("appends the paragraph of an issue's record to the system prompt, quoted, after the head's file where the pane carries the owl chain or the direct head, alone where it carries nothing, and before --continue or --resume (scenario 10, #399)", () => {
+    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain", directHeadFile: "/x/pane-direct-head.md" };
+    const direct = { headFile: "/x/pane-direct-head.md" };
+    const id = "a99099b6-accd-47d0-853b-547820b31e6d";
+    const told = "The issue's record is `a b/issue.md`.";
+    const quoted = `'The issue'\\''s record is \`a b/issue.md\`.'`;
+    expect(claudePaneCommand({ SHELL: "/bin/zsh" }, "/x/hooks.json", false, null, null, null, told).args).toEqual(["-l", "-i", "-c", `exec claude --settings '/x/hooks.json' --append-system-prompt ${quoted}`]);
+    expect(claudePaneCommand({ SHELL: "/bin/zsh" }, "/x/hooks.json", true, chain, null, null, told).args[3]).toBe(`exec claude --settings '/x/hooks.json' --plugin-dir '/app/dist/bundle' --append-system-prompt-file '/x/pane-head.md' --append-system-prompt ${quoted} --continue`);
+    expect(claudePaneCommand({ SHELL: "/bin/zsh" }, "/x/hooks.json", true, direct, "/accounts/2", id, told).args[3]).toBe(`exec env CLAUDE_CONFIG_DIR='/accounts/2' claude --settings '/x/hooks.json' --append-system-prompt-file '/x/pane-direct-head.md' --append-system-prompt ${quoted} --resume '${id}'`);
+    // A pane told nothing is launched as it was.
+    expect(claudePaneCommand({ SHELL: "/bin/zsh" }, "/x/hooks.json", true, chain, null, null, null).args[3]).toBe("exec claude --settings '/x/hooks.json' --plugin-dir '/app/dist/bundle' --append-system-prompt-file '/x/pane-head.md' --continue");
+  });
 });
 
 describe("paneCommands", () => {
@@ -324,6 +338,19 @@ describe("paneCommands", () => {
     expect(commandFor("claude", 3, { ...start, folder: "/w/owl" }).env).toEqual({ ...env(3), OWLERY_CHAIN: "/x/owl-chain" });
     const without = paneCommands({ SHELL: "/bin/zsh" }, "/x/hooks.json", "/x/hooks.sock");
     expect(without("shell", 4, { ...start, folder: "/w/other" }).env).toEqual({ OWLERY_PANE_ID: "4", OWLERY_HOOK_SOCKET: "/x/hooks.sock" });
+  });
+
+  it("tells a Claude Code pane whose start names an issue's record the record's paragraph, on the owl chain, on the direct route and in a folder on none, and tells a shell nothing (scenario 10, #399)", () => {
+    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain", directHeadFile: "/x/pane-direct-head.md" };
+    const commandFor = paneCommands({ SHELL: "/bin/zsh" }, "/x/hooks.json", "/x/hooks.sock", ({ folder, route }) => (folder !== "/w/owl" ? null : route?.route === "direct" ? { headFile: chain.directHeadFile } : chain));
+    const env = (id: number) => ({ OWLERY_PANE_ID: String(id), OWLERY_HOOK_SOCKET: "/x/hooks.sock" });
+    const issueRecord = { number: 7, path: "agentory/threads/1795925898-start-from-an-issue/issue.md" };
+    const told = ` --append-system-prompt ${shellQuote(issueRecordSays(7, issueRecord.path))}`;
+    const start = { continueLatest: false, base: null, accountDir: null, issueRecord };
+    expect(commandFor("claude", 1, { ...start, folder: "/w/owl" })).toEqual({ command: "/bin/zsh", args: ["-l", "-i", "-c", `exec claude --settings '/x/hooks.json' --plugin-dir '/app/dist/bundle' --append-system-prompt-file '/x/pane-head.md'${told}`], env: { ...env(1), OWLERY_CHAIN: "/x/owl-chain" } });
+    expect(commandFor("claude", 2, { ...start, folder: "/w/owl", route: { route: "direct", destination: null, answered: "2026-11-29" } }).args[3]).toBe(`exec claude --settings '/x/hooks.json' --append-system-prompt-file '/x/pane-direct-head.md'${told}`);
+    expect(commandFor("claude", 3, { ...start, folder: "/w/other", continueLatest: true }).args[3]).toBe(`exec claude --settings '/x/hooks.json'${told} --continue`);
+    expect(commandFor("shell", 4, { ...start, folder: "/w/owl" })).toEqual({ command: "/bin/zsh", args: ["-l"], env: env(4) });
   });
 });
 

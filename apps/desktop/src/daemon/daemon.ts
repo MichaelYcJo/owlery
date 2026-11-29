@@ -370,6 +370,8 @@ export interface PaneStart {
   resume?: string;
   /** The person's answer on the work item's route, in the "New work item" form or, with `in` `pane`, in a Claude Code pane, with the day it was given on the person's clock, `YYYY-MM-DD`, or null where the work item stores none (`paneRoute`). Absent where the start names no work item's route at all, which reads as null. */
   route?: (RouteChoice & { answered: string; in?: "pane" }) | null;
+  /** The issue the work item was made from and the path of its record, `issue.md`, relative to the worktree the pane opens in (`paneIssue`). Present only where the daemon's last read of the record named an issue, so the start of a work item with no issue holds no such field. */
+  issueRecord?: { number: number; path: string };
 }
 
 export interface DaemonOptions {
@@ -2294,7 +2296,7 @@ export class Daemon {
       session.interrupted = false;
       session.logUnread = false;
       try {
-        const launch = this.options.commandFor(info.kind, id, { continueLatest: false, folder: session.cwd, base: this.paneBase(held.item.id), route: this.paneRoute(held.item.id), accountDir: this.foldersOf(to).accountDir, ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
+        const launch = this.options.commandFor(info.kind, id, { continueLatest: false, folder: session.cwd, base: this.paneBase(held.item.id), route: this.paneRoute(held.item.id), accountDir: this.foldersOf(to).accountDir, ...(session.conversation === undefined ? {} : { resume: session.conversation }), ...this.paneIssue(held.item.id) });
         session.terminal = this.spawnPane(launch, session.cwd, session.size);
       } catch (error) {
         this.standsEnded(session, `\r\n[the pane could not start under "${this.accountNamed(to)}": ${error instanceof Error ? error.message : String(error)}]\r\n`);
@@ -2961,6 +2963,21 @@ export class Daemon {
   }
 
   /**
+   * What a pane of the work item is started with of its issue
+   * (`PaneStart.issueRecord`): the issue the daemon last read from the
+   * record (`readRecord`) and the path of `issue.md` in the work item's
+   * directory, relative to its worktree, spread into the start. Nothing where
+   * that read named no issue, the record being absent or refused, or where no
+   * single directory names the work item's branch now.
+   */
+  private paneIssue(workItemId: number): Pick<PaneStart, "issueRecord"> {
+    const item = this.store.workItem(workItemId)?.item;
+    const issue = this.recordsRead.get(workItemId)?.issue ?? null;
+    const directory = item === undefined || issue === null ? null : workItemDirectory(item.worktree, item.branch);
+    return item === undefined || issue === null || directory === null ? {} : { issueRecord: { number: issue.number, path: relative(item.worktree, join(directory, ISSUE_FILE)) } };
+  }
+
+  /**
    * Starts a pane's process in `cwd`, and sends its output to the client that
    * asked for it. `continueLatest` is true only for a `start` that asked it of
    * a kind that continues. A pane of a kind that declares `accounts` runs
@@ -2979,7 +2996,7 @@ export class Daemon {
     const held = workItemId === null ? undefined : this.store.workItem(workItemId);
     const accountId = signsIn ?? (commandOf || !held || !this.options.paneKinds.some((offered) => offered.kind === pane.kind && offered.accounts === true) ? null : accountFor(own, held.item, held.repository, this.accounts.defaultId()));
     this.furnish(accountId);
-    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, { continueLatest, folder: cwd, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir: this.foldersOf(accountId).accountDir });
+    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, { continueLatest, folder: cwd, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir: this.foldersOf(accountId).accountDir, ...this.paneIssue(workItemId) });
     // Only a pane that runs a command of its own opens in no work item.
     if (launch === undefined) throw new Error("a pane opens in a work item");
     const size = { cols: pane.cols, rows: pane.rows };

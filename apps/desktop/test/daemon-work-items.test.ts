@@ -669,6 +669,28 @@ describe("a work item made from an issue", () => {
     expect(gh.calls().filter((call) => !call.startsWith("issue list ") && !call.startsWith("issue view "))).toEqual([]);
   });
 
+  it("starts each pane of a work item made from an issue with the issue's number and the path of the issue.md its creation committed, its first pane among them, and names none for a work item made with no issue or once the reader refuses the record (scenario 12, #399)", async () => {
+    const starts: PaneStart[] = [];
+    const { repo, root, c } = await picking(true, { commitPollMs: 100, commandFor: (_kind, _id, start) => (starts.push(start), { command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }) });
+    c.send(create(repo, 1));
+    const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
+    const issueRecord = { number: 7, path: `agentory/threads/${String(Math.floor(NOW / 1000))}-start-from-an-issue/issue.md` };
+    expect(starts.map((start) => start.issueRecord)).toEqual([issueRecord]);
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 2, workItemId: workItem.id });
+    await c.message("started", (m) => m.requestId === 2);
+    expect(starts.at(-1)?.issueRecord).toEqual(issueRecord);
+    // A work item made with no issue names no record, so its starts compare as they did before.
+    c.send(create(repo, 3, { title: "Made with no issue", issue: undefined }));
+    await c.message("workItemCreated", (m) => m.requestId === 3);
+    expect("issueRecord" in (starts.at(-1) ?? {})).toBe(false);
+    // A record the reader refuses names no issue, so a later pane is told of none.
+    writeFileSync(join(root, "project", "start-from-an-issue", issueRecord.path), "# Issue\n");
+    await c.message("inbox", (m) => m.workItems.some((item) => item.id === workItem.id && item.issue === null));
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 4, workItemId: workItem.id });
+    await c.message("started", (m) => m.requestId === 4);
+    expect("issueRecord" in (starts.at(-1) ?? {})).toBe(false);
+  });
+
   it("judges, right after a creation from an issue whose route is left to the orchestrator, that route alone: the routing's block reads nothing built, no round runs, and the chain rests saying that it goes on once the work is built; an answer the stage refuses leaves the work item and the unjudged block, and its line says why (scenario 7)", async () => {
     const answers = ["inspection", "review"];
     const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `\`\`\`iadd\nroute: ${answers.shift() ?? "whole"}\ngrounds: The issue names one heading's words.\n\`\`\`\n` : judges(prompt));
