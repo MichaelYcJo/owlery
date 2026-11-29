@@ -21,16 +21,17 @@
 // does not hold, closed, by the pointer, a pull request's number, a pasted
 // address and Escape; the search of the words typed, once for each words,
 // which shows no issue of another repository and no closed one, and a
-// refused search, said under the field and asked again; and a `gh` that is
-// not logged in, with List again. No call of the
+// refused search, said under the field and asked again; a `gh` that is not
+// logged in, with List again; and the hook after a case that failed with the
+// list open, which closes the list and then the form. No call of the
 // stand-in reaches GitHub, and each is a list, a search or a read.
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, type TestContext } from "vitest";
 import { MARKER } from "../src/daemon/records-place";
 import { slugFor } from "../src/daemon/worktrees";
 import { FIRST_WORDS, SECOND_WORDS } from "../src/shared/names";
-import { atRestAfterFailure, BuiltApp } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { commitFile, git, temporaryClone, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -49,7 +50,15 @@ const PULL = { number: 12, title: "Read the settings from JSON", url: "https://g
 /** What a read of an open issue adds to its list's fields, which the creation's read asks for. */
 const PICKED = { state: "OPEN", body: "Steps:\n1. Sign in from /history?sort=date\n2. Land on /history", author: { login: "dana" }, createdAt: "2026-11-20T09:00:00Z", comments: [] };
 
-describe("the new work item form in the built app", { timeout: 30_000 }, () => {
+/**
+ * How long a case waits for the view of the work item it created. On the hosted runner a creation from an issue had not shown its
+ * view after 15 s, `until`'s default, while two runs on the owner's Mac at loads up to 141 showed it within 0.8 s (issue #440).
+ * No step of the creation was measured against 15 s.
+ */
+const CREATION_MS = 30_000;
+
+// A case that creates a work item waits `CREATION_MS` for its view, and the case's own other waits around it.
+describe("the new work item form in the built app", { timeout: CREATION_MS + 30_000 }, () => {
   let app: BuiltApp;
   let clone: ReturnType<typeof temporaryClone>;
   /** The commit of the checkout's branch `feature`, one ahead of the remote's `main`. */
@@ -93,14 +102,37 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
   };
   /** The commit a worktree's HEAD stands at. A creation with no branch picked leaves it detached at the base. */
   const headOf = (worktree: string): string => git(worktree, "rev-parse", "HEAD").trim();
-  /** Presses Create with a shell as the pane, and waits for the view of the work item `name`. */
-  const create = async (name: string, ms?: number): Promise<void> => {
+  /**
+   * How far a creation went, read from what it leaves outside the window: each read of an issue the stand-in for `gh` noted
+   * (the form's own reads of a typed number among them), whether the worktree's folder stands, the branch it holds, and the
+   * subject of its last commit. A miss that names no folder stalled before the worktree was made. One that names the folder
+   * and the branch with the issue's record as the last commit went past the record's commit: it stalled in the setup, the
+   * read of the branch or the start of the pane, or its answer did not reach the window, which this message does not tell apart.
+   */
+  const howFar = (worktree: string): string => {
+    const reads = ghCalls().filter((call) => call.startsWith("issue view "));
+    const read = reads.length === 0 ? "gh was asked to read no issue" : `gh was asked ${reads.map((call) => JSON.stringify(call)).join(", ")}`;
+    if (!existsSync(worktree)) return `${read}, and the worktree ${worktree} does not stand`;
+    const asked = (...args: string[]): string => {
+      try {
+        return git(worktree, ...args).trim();
+      } catch (error) {
+        return `unread (${(error as Error).message.split("\n")[0] ?? ""})`;
+      }
+    };
+    const branch = asked("branch", "--show-current");
+    return `${read}; the worktree ${worktree} stands ${branch === "" ? "with no branch" : `on the branch ${branch}`}, and its last commit is ${JSON.stringify(asked("log", "-1", "--format=%s"))}`;
+  };
+  /** Presses Create with a shell as the pane, and waits for the view of the work item `name`, `CREATION_MS` unless `ms` names another wait. Where it does not come, it says what the form says and how far the creation went. */
+  const create = async (name: string, ms = CREATION_MS): Promise<void> => {
     await app.evaluate(`document.getElementById("work-item-kind").value = "shell"`);
+    // The folder the form's plan names, which the creation makes.
+    const worktree = await text("work-item-worktree");
     await app.click("#work-item-create");
     try {
       await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(name)}`, `the view of the work item ${name}`, ms);
     } catch (error) {
-      throw new Error(`${(error as Error).message}; the form says: ${(await text("work-item-error")) || "nothing"}`);
+      throw new Error(`${(error as Error).message}; the form says: ${(await text("work-item-error")) || "nothing"}; ${howFar(worktree)}`);
     }
   };
 
@@ -143,7 +175,7 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
     await app?.stop();
     unanswering?.stop();
     clone?.remove();
-  }, 30_000);
+  }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
   afterEach(atRestAfterFailure(() => app));
@@ -481,6 +513,18 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
     expect(calls.filter((call) => !call.startsWith("issue list ") && !call.startsWith("issue view "))).toEqual([]);
   });
 
+  it("is left at rest by the hook after a case that failed with the Issue field's list open: Escape closes the list and then the form, and the next case opens the form", async () => {
+    await openForm();
+    await app.click("#work-item-issue");
+    await app.until(`${ROWS}.length === 2 && document.getElementById("work-item-issue").getAttribute("aria-expanded") === "true"`, "the two open issues, listed under the field");
+    // The hook this file runs after each case, called as it is after a case that failed here.
+    await atRestAfterFailure(() => app)({ task: { result: { state: "fail" } } } as unknown as TestContext);
+    expect(await app.evaluate<boolean[]>(`[document.getElementById("work-item-dialog").open, document.getElementById("work-item-issue-list").hidden]`)).toEqual([false, true]);
+    await openForm();
+    await app.click("#work-item-cancel");
+    await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
+  });
+
   it("names the repository's setup before the creation and creates nothing before it does, and shows its pane's tab, its words on the line and its section in the view, which names the command and runs it again", async () => {
     // The two files stand untracked in the main checkout. The setup pane's process is the receiver too, so the setup runs until its pane is closed.
     writeFileSync(join(clone.repo, ".worktreeinclude"), "notes.txt\n");
@@ -589,14 +633,14 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
     expect(await app.evaluate<boolean>(`document.getElementById("status").classList.contains("notice")`)).toBe(false);
   });
 
-  it("creates while the fetch is under way, and says in the status line that the branch could not be fetched", async () => {
+  it("creates while the fetch is under way, and says in the status line that the branch could not be fetched", { timeout: CREATION_MS + 40_000 }, async () => {
     unanswering = unansweringOrigin(clone);
     const { name, worktree } = await openForm();
     await says("Fetching origin/main…");
     // The button does not wait for the fetch.
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-create").disabled`)).toBe(false);
     // The daemon gives the remote ten seconds, and the creation joins that fetch.
-    await create(name, 20_000);
+    await create(name, CREATION_MS + 10_000);
     expect(headOf(worktree)).toBe(laterCommit);
     const status = await text("status");
     expect(status.startsWith(`origin/main could not be fetched (origin did not answer in 10 seconds). It starts as last fetched, at ${laterCommit.slice(0, 7)}, which the clone has held for `)).toBe(true);

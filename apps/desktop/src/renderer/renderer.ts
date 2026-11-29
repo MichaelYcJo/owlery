@@ -19,7 +19,7 @@
 // decides is a function of ./view.
 import type { DaemonEnd, OwleryApi } from "../shared/ipc";
 import { generateName } from "../shared/names";
-import { type AgentState, type ClientMessage, type DestinationChoice, type HeadlessInfo, PERSON_MERGES_DEFAULT, type Repository, type RouteName, type ServerMessage, type SessionInfo, type WorkItem, type WorkItemLoss } from "../shared/protocol";
+import { type AgentState, type ClientMessage, type DestinationChoice, type HeadlessInfo, PERSON_MERGES_DEFAULT, type Repository, ROUTE_OPTIONS, type RouteName, type ServerMessage, type SessionInfo, type WorkItem, type WorkItemLoss } from "../shared/protocol";
 import { listScreen, type ListScreen } from "./list";
 import { initSettings, readEditorState } from "./app-settings";
 import { initKeepAwake, showKeepAwake } from "./keep-awake";
@@ -39,7 +39,6 @@ import {
   asksFetch,
   mergesHint,
   mergesText,
-  ROUTE_OPTIONS,
   routeFields,
   routeOf,
   BASE_ANSWER_MS,

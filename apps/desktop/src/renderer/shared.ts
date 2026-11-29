@@ -5,7 +5,7 @@
 import type { InstalledApp } from "../shared/ipc";
 import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, SETUP_HEAD, setupSection, stateHeading, stateSays, stateWithAge, unreadLines, wordOwedSays, workItemEntries, type Change, type ChangedSet, type Entry, type StateFilter } from "./view";
+import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, SETUP_HEAD, setupSection, stateHeading, stateSays, stateWithAge, unreadLines, wordOwedSays, workItemEntries, type Change, type ChangedSet, type Entry, type StateFilter } from "./view";
 
 export const held = {
   /** True from the daemon's `ready` on. No screen is shown before it. */
@@ -326,12 +326,14 @@ function item(className: string, ...parts: HTMLElement[]): HTMLElement {
 
 /**
  * The approval line's section, or null for a work item that carries no
- * record of its chain: the four places in order, each its mark, which says
- * the place's whole words, the role's name and a note under the name. A
- * rule after each name joins it to the next place, where the theme draws
- * one, and the inspector's place holds the inspection's place. Under the places
- * stands each place's line of text, plain text and never markup, in the
- * colour of a failure for a place that failed.
+ * record of its chain and for one on the direct route: the route's words
+ * after the heading where the work item carries a route, and the places in
+ * order (./view, `approvalPlaces`), each its mark, which says the place's
+ * whole words, the role's name and a note under the name. A rule after
+ * each name but the last place's joins it to the next place, where the
+ * theme draws one, and the inspector's place holds the inspection's place
+ * there. Under the places stands each place's line of text, plain text and
+ * never markup, in the colour of a failure for a place that failed.
  */
 function approvalSection(entry: Entry): HTMLElement | null {
   const places = approvalPlaces(entry.workItem);
@@ -340,15 +342,17 @@ function approvalSection(entry: Entry): HTMLElement | null {
   const line = document.createElement("ol");
   line.className = "places";
   line.append(
-    ...places.map((place) => {
-      const head = row(iconOf(place.state, placeWords(place, now)), part("name", place.name), place.role === "inspector" ? markPlace("line", entry.workItem.inspection) : part("join", ""));
+    ...places.map((place, index) => {
+      const after = place.role === "inspector" ? [markPlace("line", entry.workItem.inspection)] : index < places.length - 1 ? [part("join", "")] : [];
+      const head = row(iconOf(place.state, placeWords(place, now)), part("name", place.name), ...after);
       const element = item(`place ${place.state}`, head, part("note", place.note));
       element.dataset.role = place.role;
       return element;
     }),
   );
   const under = places.flatMap((place) => (place.under === null ? [] : [part(place.state === "failed" ? "under failed" : "under", place.under)]));
-  return section("approval", heading(APPROVAL_HEAD), line, ...under);
+  const route = approvalRoute(entry.workItem);
+  return section("approval", heading(APPROVAL_HEAD, ...(route === null ? [] : [part("route", route)])), line, ...under);
 }
 
 /**

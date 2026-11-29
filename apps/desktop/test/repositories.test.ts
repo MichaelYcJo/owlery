@@ -191,6 +191,35 @@ describe("RepositoryStore", () => {
     }
   });
 
+  it("keeps a pane's answer as the route of a work item that stores none, once, with the store's clock and `in` `pane`, writes it, and keeps nothing for a work item that stores a route, a choice that is no route, the merge or an id of no work item (scenarios 4 and 5)", () => {
+    const dir = runDir();
+    let now = 7;
+    const store = new RepositoryStore(dir, () => now);
+    const { item } = store.addWorkItem(PLACE);
+    const formed = store.addWorkItem(PLACE, { route: "whole", destination: "pull-request" }).item;
+    now = 9;
+    expect(store.answerRoute(item.id, { route: "inspection", destination: "merge" }, "pane")).toBe(false);
+    expect(store.answerRoute(item.id, { route: "review", destination: "pull-request" }, "pane")).toBe(false);
+    expect(store.answerRoute(formed.id, { route: "inspection", destination: "stop" }, "pane")).toBe(false);
+    expect(store.answerRoute(99, { route: "inspection", destination: "stop" }, "pane")).toBe(false);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.route).toBeNull();
+    expect(store.answerRoute(item.id, { route: "inspection", destination: "stop" }, "pane")).toBe(true);
+    expect(store.answerRoute(item.id, { route: "whole", destination: "stop" }, "pane")).toBe(false);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.route).toEqual({ route: "inspection", destination: "stop", answeredAt: 9, in: "pane" });
+    expect(new RepositoryStore(dir).workItem(formed.id)?.item.route).toStrictEqual({ route: "whole", destination: "pull-request", answeredAt: 7 });
+    // The direct route a pane answers is kept, with its null destination.
+    const direct = store.addWorkItem(PLACE).item;
+    expect(store.answerRoute(direct.id, { route: "direct", destination: null }, "pane")).toBe(true);
+    expect(new RepositoryStore(dir).workItem(direct.id)?.item.route).toEqual({ route: "direct", destination: null, answeredAt: 9, in: "pane" });
+    // A file's `in` reads as `pane` alone; any other value refuses the file.
+    const { route: _none, ...before } = { id: 1, ...OWN, createdAt: 1, ...UNSET };
+    const file = (workItem: object): string => JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [workItem] }] });
+    for (const by of ["form", "window", null, 1]) {
+      writeFileSync(join(dir, "repositories.json"), file({ ...before, route: { route: "review", destination: "stop", answeredAt: 3, in: by } }));
+      expect(new RepositoryStore(dir).repositories(), String(by)).toEqual([]);
+    }
+  });
+
   it("reads a setup that was running when the daemon stopped as failed, and says why, keeps one that ended as it ended, and names the pane of neither", () => {
     const dir = runDir();
     const running: WorktreeSetup = { ...SETUP, state: "running", exitCode: null, endedAt: null };

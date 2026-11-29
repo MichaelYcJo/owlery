@@ -4,7 +4,7 @@
 import { KEEP_AWAKE_CHOICES } from "../shared/keep-awake";
 import type { DaemonEnd, InstalledApp } from "../shared/ipc";
 import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, PANES_WITHOUT_CAP, panesSays, planWarning, readingSays, SCROLLBACK_WITHOUT_DAEMON, scrollbackSays, worktreesSays } from "../shared/machine";
-import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, type KeepAwake, type KeepAwakeChoice, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss } from "../shared/protocol";
+import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, type KeepAwake, type KeepAwakeChoice, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
 import { type Back, composeBack, costWords } from "../shared/inspection-sheet";
 
 /**
@@ -469,14 +469,16 @@ export function decisionLines(workItem: WorkItem, now: number): DecisionLine[] {
 
 /**
  * What the preview and a work item's view say, under the list of the
- * decisions, of each block and line of the work item's record that the
- * daemon's reader did not read: its line in `decisions.md` and the reader's
- * reason, in the order the daemon sends them. Nothing was decided on such a
- * line, and no decision and no question was read from it. None for a daemon
- * of an earlier build, which sends no such field.
+ * decisions, of each block and line the daemon's reader did not read: its
+ * line in the file it stands in, `decisions.md` for the work item's record
+ * and `routing.md` for a `route` block of its routing (`Unread.file`), and
+ * the reader's reason, in the order the daemon sends them. Nothing was
+ * decided on such a line, and no decision, question or judgment of the
+ * route was read from it. None for a daemon of an earlier build, which
+ * sends no such field.
  */
 export function unreadLines(workItem: WorkItem): string[] {
-  return ((workItem.unread as Unread[] | undefined) ?? []).map(({ line, why }) => `Line ${line} of decisions.md was not read: ${why}`);
+  return ((workItem.unread as Unread[] | undefined) ?? []).map(({ line, why, file }) => `Line ${line} of ${file ?? "decisions.md"} was not read: ${why}`);
 }
 
 /**
@@ -507,6 +509,14 @@ export const APPROVAL_HEAD = "Approval line";
 /** The four roles of the approval line, in its order. */
 const ROLES = ["framer", "crafter", "proofer", "inspector"] as const;
 export type Role = (typeof ROLES)[number];
+
+/** The roles whose stages each route runs, in the line's order (`docs/iadd.md` *A work item's route*). No route holds the framer: the role bundle holds none. The direct route makes no records and draws no line. A route added to `RouteName` without its row here does not compile. */
+const ROUTE_PLACES: Record<Exclude<RouteName, "direct">, readonly Role[]> = {
+  whole: ["crafter", "proofer", "inspector"],
+  left: ["crafter", "proofer", "inspector"],
+  inspection: ["crafter", "inspector"],
+  review: ["crafter", "proofer"],
+};
 
 /** Each role as a person reads its name: with one capital. */
 const ROLE_NAME: Record<Role, string> = { framer: "Framer", crafter: "Crafter", proofer: "Proofer", inspector: "Inspector" };
@@ -547,6 +557,7 @@ export const GATE_HEAD = "Broad gate";
  * protocol without its row here does not compile.
  */
 const STAGES: Record<ChainStageKind, { short: (round: number) => string; marks: { role: Role; note: (round: number) => string; label: (round: number) => string; failed?: Pick<ApprovalPlace, "state" | "note" | "label"> } | null }> = {
+  route: { short: () => "Orchestrator, route", marks: null },
   round: { short: (round) => `Proofer, round ${round}`, marks: { role: "proofer", note: (round) => `Round ${round}`, label: (round) => `Round ${round}` } },
   "fix-pass": { short: () => "Crafter, fix pass", marks: { role: "crafter", note: () => "Fix pass", label: (round) => `Fix pass on round ${round}` } },
   judgment: { short: () => "Orchestrator, judgment", marks: null },
@@ -750,10 +761,20 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
 }
 
 /**
- * The four places of a work item's approval line, framer, crafter, proofer
- * and inspector in that order, or null for a work item that carries no
- * `recorded`: one a daemon of an earlier build sent, or one of the look. A
- * place's state is the first of these that holds. It waits where an open
+ * The places of a work item's approval line, in the order framer, crafter,
+ * proofer and inspector, or null for a work item that carries no
+ * `recorded`, one a daemon of an earlier build sent or one of the look, and
+ * for a work item on the direct route. A work item that carries no route,
+ * as one made before routes were offered or in a repository not on the Owl
+ * Chain, holds the places of the whole Owl Chain's roles, the crafter's, the
+ * proofer's and the inspector's, and the framer's only where something says
+ * of it, since no route of Owlery's runs a framer. A work
+ * item whose `route` names one holds the place of each role whose stages
+ * the route runs (`ROUTE_PLACES`), and the place of each other role where
+ * something says of it: every state below but the records' "Not started"
+ * (`NOT_STARTED`), so a frame, an inspection, a gate's run, a question or a
+ * stage of a role out of the route still stands. A place's state is the
+ * first of these that holds. It waits where an open
  * question of the work item names its role, exactly, as the asker, with
  * that question's text under the line. It works where the work item's chain
  * runs a stage of its role, and where the daemon's chain runs no stage and
@@ -770,15 +791,24 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
  */
 export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {
   const recorded = workItem.recorded;
-  if (recorded === undefined) return null;
+  const route = workItem.route?.route ?? null;
+  if (recorded === undefined || route === "direct") return null;
+  const inRoute: readonly Role[] = ROUTE_PLACES[route ?? "whole"];
   const open = parkedWith(workItem) ?? [];
-  return ROLES.map((role) => {
+  return ROLES.flatMap((role) => {
     const asked = open.find(({ by }) => by === role);
     const reached: Reached = asked ? { state: "waiting", note: "Needs you", label: "Needs you", since: asked.since, text: asked.asks } : (byChain(role, workItem, "working") ?? byPane(role, workItem) ?? byChain(role, workItem, "failed") ?? byRecords(role, workItem, recorded));
+    if (!inRoute.includes(role) && reached === NOT_STARTED) return [];
     const name = ROLE_NAME[role];
     const { text, ...shown } = reached;
-    return { role, name, ...shown, under: text === null ? null : `${name}: ${text}` };
+    return [{ role, name, ...shown, under: text === null ? null : `${name}: ${text}` }];
   });
+}
+
+/** The words of a work item's route on the head of its approval line, as the form's "Route" field names the route (`ROUTE_OPTIONS`), or null where the work item carries no route and for the direct route, which draws no line. */
+export function approvalRoute(workItem: WorkItem): string | null {
+  const route = workItem.route?.route;
+  return route === "direct" ? null : (ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? null);
 }
 
 /** What a place's mark says to a pointer and to a screen reader: the role's name, a colon, and its words, with the age where it has one, as in "Proofer: Needs you, 12 min". */
@@ -2130,17 +2160,35 @@ export function fileLines(workItem: WorkItem): { sum: string; lines: { path: str
   };
 }
 
-/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base and its worktree. */
+/**
+ * What the fact "Route" of a work item's view says, or null where the work
+ * item carries no route. A route the orchestrator judged names the route it
+ * chose, the day and the grounds; a route left to it and not judged yet
+ * says that the whole Owl Chain stands until it judges; a route the person
+ * chose is its label in `ROUTE_OPTIONS`.
+ */
+export function routeFact(route: WorkItemRoute | null | undefined): string | null {
+  if (!route) return null;
+  const label = (name: RouteName): string => ROUTE_OPTIONS.find((option) => option.value === name)?.label ?? name;
+  const judged = route.left?.judged ?? null;
+  if (judged !== null) return `${label(route.route)}, judged by the orchestrator on ${judged.day}: ${judged.grounds}`;
+  if (route.left || route.route === "left") return "Left to the orchestrator, not judged yet. The whole Owl Chain stands until it judges.";
+  return label(route.route);
+}
+
+/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), and its worktree. */
 export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now: number, account = ""): { label: string; value: string; link?: { url: string; says: string } }[] {
   const kind = paneKinds.find((offered) => offered.kind === entry.session?.kind);
   const { issue } = entry.workItem;
   const mark = issueMark(entry.workItem);
+  const route = routeFact(entry.workItem.route);
   return [
     ...(issue && mark ? [{ label: "Issue", value: `${mark.text} ${issue.title}`, link: { url: mark.url, says: mark.says } }] : []),
     { label: "Agent", value: kind ? kind.label : "None" },
     ...(account === "" ? [] : [{ label: "Account", value: account }]),
     { label: "Started", value: `${ageOf(entry.workItem.createdAt, now)} ago` },
     { label: "Base", value: ahead(entry.workItem).fact },
+    ...(route === null ? [] : [{ label: "Route", value: route }]),
     { label: "Worktree", value: entry.workItem.worktree },
   ];
 }
@@ -3791,15 +3839,6 @@ export function asksFetch(plan: FormPlan | null, base: string | null, repo: stri
   return shown.remoteBases.includes(base) && !shown.localBases.includes(base) && !asked.has(baseKey(repo, base));
 }
 
-/** The routes the form's "Route" field offers, in order, each with its words and the hint under the field while it is chosen (`docs/iadd.md` *A work item's route*). The first is chosen when the form opens. */
-export const ROUTE_OPTIONS: readonly { value: RouteName; label: string; hint: string }[] = [
-  { value: "whole", label: "Whole Owl Chain", hint: "Review rounds, the broad gate, and an inspection by an agent that built none of the work." },
-  { value: "left", label: "Leave it to the orchestrator", hint: "The orchestrator chooses the whole chain or the inspection only, and writes why. Until it can judge, it takes the whole chain." },
-  { value: "inspection", label: "Inspection only", hint: "The broad gate and an inspection, with no review round." },
-  { value: "review", label: "Review only", hint: "Review rounds and nothing after them. The pull request's check fails, since no inspection clears it." },
-  { value: "direct", label: "Direct, no records", hint: "One agent makes the change in this pane, with no records. Its pull request is not judged, and the pane's agent opens it." },
-];
-
 /** What the form's "Route" and "When it is done" fields show and send (`routeFields`). */
 export interface RouteFields {
   /** Whether the two fields stand: not where the form registers a repository alone, not before the plan of the repository field's text answers, and not where the plan says the repository is not on the owl chain. */
@@ -3835,7 +3874,7 @@ export function routeFields(plan: FormPlan | null, repo: string, only: boolean, 
   const into = base === null ? null : remote ? localOf(base) : base;
   const merges = answered !== null && base !== null && mergesInto(base, remote, answered.personMerges, answered.defaultBranch);
   const destinations: RouteFields["destinations"] =
-    route === "direct" ? [] : route === "review" ? [{ value: "stop", label: "Stop at the branch" }] : [{ value: "pull-request", label: "Open the pull request" }, { value: "stop", label: "Stop at the branch" }, ...(merges ? [{ value: "merge" as const, label: `Merge into ${into ?? ""}` }] : [])];
+    route === "direct" ? [] : route === "review" ? [{ value: "stop", label: DESTINATION_LABELS.stop }] : [{ value: "pull-request", label: DESTINATION_LABELS["pull-request"] }, { value: "stop", label: DESTINATION_LABELS.stop }, ...(merges ? [{ value: "merge" as const, label: `Merge into ${into ?? ""}` }] : [])];
   const chosen = destinations.find((offered) => offered.value === destination)?.value ?? destinations[0]?.value ?? null;
   const hints: Record<DestinationChoice, string> = {
     "pull-request": "Owlery opens the pull request once the inspection is cleared.",

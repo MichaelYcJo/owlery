@@ -23,8 +23,10 @@ import {
   type ChainBase,
   ChainStop,
   GATE_SUBJECT,
+  type OrchestratorRoute,
   REFUSALS_FILE,
   ROUNDS_FOLDER,
+  ROUTE_SUBJECT,
   type StagePrompt,
   type StageRefusals,
   type Standing,
@@ -37,12 +39,16 @@ import {
   fixPassRecord,
   fixedCommitsHeld,
   inFolder,
+  issueRecordPath,
+  judgedRoutingText,
   refusalsText,
   roundFile,
   roundPrompt,
   roundRecordOf,
+  routePrompt,
   routingText,
   inspectionPrompt,
+  stepOwed,
 } from "./chain";
 import { RECORD_FILE, ROUTING_FILE, routingAnswer, withApplied, workItemDirectories, writeRecord } from "./decision-record";
 import { ISSUE_FILE, issueRecordText } from "./issue-record";
@@ -52,7 +58,7 @@ import { writeRecordFile } from "./record-writer";
 import { readRecordsPlace, rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, inspectionText, readInspection, sectionOf } from "./inspection-records";
-import { type CommitBounds, commitPaths, diffBetween, fileAt, holdsCommit, slugFor, trailerValues, uncommittedPaths, worktreeHead } from "./worktrees";
+import { type CommitBounds, changedOutside, commitPaths, diffBetween, fileAt, holdsCommit, slugFor, trailerValues, uncommittedPaths, worktreeHead } from "./worktrees";
 
 /** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktrees.ts#commitPaths`), the default limit and no signal where none are given. */
 export interface Place {
@@ -206,6 +212,66 @@ export async function recordIssue(worktree: string, branch: string, issue: Picke
     throw new ChainStop(`the commit of the issue's record failed: ${said ?? ""}`);
   }
   return directory;
+}
+
+// ---------------------------------------------------------------------------
+// The orchestrator's judgment of a route left to it.
+
+/**
+ * The prompt of the orchestrator's judgment of a route left to it
+ * (`chain.ts#routePrompt`): the record of the issue where the directory
+ * holds one (`chain.ts#issueRecordPath`), and what the branch changed
+ * outside the work item's directory since it left its base, each path with
+ * its lines, and the diff, which is nothing where it holds no build.
+ * `history` is the costs of the repository's earlier work items
+ * (`chain.ts#routeHistory`), or null where the caller reads no ledger.
+ */
+export async function routeStage(place: Place, standing: Standing, base: ChainBase, history: readonly string[] | null): Promise<StagePrompt> {
+  const changed = await changedOutside(place.worktree, base.reads, standing.head, standing.directory);
+  return routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history });
+}
+
+/**
+ * Writes the orchestrator's judgment of a route the person left to it into
+ * the work item's `routing.md` and commits it (`chain.ts#ROUTE_SUBJECT`),
+ * for the daemon's chain and the chain command alike: the routing as the
+ * head holds it, with the route judged and the block's four lines
+ * (`chain.ts#judgedRoutingText`), its `read:` naming the head where the
+ * branch holds a build (`Standing.built`) and `nothing built` otherwise, and
+ * its day the day of `now` on the person's clock. It refuses, with nothing
+ * written, where the worktree's head is no longer the one the standing was
+ * read at, and where the standing owes another step than `route`, so a
+ * second judgment that raced the first writes nothing, and where the
+ * worktree's routing differs from the head's: the person steps in by an
+ * edit of the routing (`docs/iadd.md` *A work item's route*), and an edit
+ * not committed yet is the person's word on its way. It compares the two
+ * again in the worktree's turn, before it writes, so an edit saved while
+ * the commit waited is refused the same way. A change outside the
+ * work item's directory is no refusal: the judgment made after a creation
+ * runs while the person builds, and the commit holds the records alone.
+ */
+export async function recordRouteJudgment(place: Place, standing: Standing, judged: OrchestratorRoute, now: number, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<void> {
+  const { worktree, directory } = place;
+  const file = join(directory, ROUTING_FILE);
+  const head = await worktreeHead(worktree);
+  if (head !== standing.head) throw new ChainStop(`the worktree's head moved during the judgment of the route, from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)}, so the judgment read another tree than the one it would be written on`);
+  const owed = stepOwed(standing);
+  if (owed.is !== "route") throw new ChainStop("the records owe another step than the orchestrator's judgment of the route, so its answer is not written");
+  // The person steps in by an edit of the routing, so an edit no commit holds yet is neither written over nor committed with the judgment.
+  const stood = (await fileAt(worktree, head, relative(worktree, file))) ?? "";
+  if (repositoryFileText(file) !== stood) throw new ChainStop(`${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`);
+  let text: string;
+  try {
+    text = judgedRoutingText(stood, judged, owed.built ? head : null, dayOf(now));
+  } catch (error) {
+    throw new ChainStop(error instanceof Error ? error.message : String(error));
+  }
+  // Read again in the worktree's turn: an edit saved, or committed, while the commit waited for its turn is neither written over nor committed with the judgment.
+  const write = (): void => {
+    if (repositoryFileText(file) !== stood) throw new Error(`${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`);
+    writeRecordFile(worktree, file, text);
+  };
+  await commitRecords(place, [file], ROUTE_SUBJECT, { write, refused }, inTurn);
 }
 
 // ---------------------------------------------------------------------------

@@ -28,29 +28,34 @@
 // delegates the merge, the watch (`Daemon#readPullRequest`) then merges the
 // open pull request where `mergeOwed` owes it, from values alone as well.
 //
-// The route (`docs/iadd.md` *A work item's route*) takes parts of that
-// order away and adds none: under the inspection alone no round is owed and
+// The route's rows (`docs/iadd.md` *A work item's route*) take parts of that
+// order away and add none: under the inspection alone no round is owed and
 // the gate comes first, and under the review alone the chain ends at the
-// step `reviewed` where the gate would be owed.
+// step `reviewed` where the gate would be owed. A route left to the
+// orchestrator adds one step before them, the orchestrator's judgment,
+// which writes those rows.
 //
-// The order is code and two things are the orchestrator agent's: whether the
-// rounds are converging, asked before a fix pass on the record of round 2 or
-// a later round (`gateBefore`), and what a stage's question is decided as,
-// from the code and the policy, or whether it parks the work item. An
-// inspector's `undecided` verdict is such a question.
+// The order is code and three things are the orchestrator agent's: which
+// route a work item takes where the person left it to the orchestrator,
+// owed as the step `route` before the first stage that route changes
+// (`stepOwed`); whether the rounds are converging, asked before a fix pass
+// on the record of round 2 or a later round (`gateBefore`); and what a
+// stage's question is decided as, from the code and the policy, or whether
+// it parks the work item. An inspector's `undecided` verdict is such a
+// question.
 import { join, relative } from "node:path";
-import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, PullRequest, RoleStage, RouteName } from "../shared/protocol";
-import { CHAIN_STAGE_KINDS, matchesBranch, mergesInto, roleStageOf } from "../shared/protocol";
+import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, LedgerEntry, PullRequest, RoleStage, RouteName } from "../shared/protocol";
+import { CHAIN_STAGE_KINDS, DESTINATION_LABELS, matchesBranch, mergesInto, ROUTE_OPTIONS, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
-import { RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows, withRouteJudgment } from "./decision-record";
 import { shellQuote } from "./hooks";
 import { ISSUE_FILE } from "./issue-record";
-import { ASK_BLOCK, CONVERGENCE_BLOCK, ROUND_BASE, RULING_BLOCK, type Block, type Kind, field, gfmLines, read, stripped } from "./record-blocks";
+import { ASK_BLOCK, CONVERGENCE_BLOCK, ROUND_BASE, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, type Block, type Kind, assemble, field, gfmLines, read, stripped } from "./record-blocks";
 import { repositoryFileText } from "./repository-file";
 import { REFUSAL_RULES, type RefusalRule } from "./role-grants";
 import { type Close, type Finding, type Reference, type RoundRecord, type Target, readRoundRecord } from "./round-record";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, readGate, readInspection, runHeading } from "./inspection-records";
-import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, pathsBetween, pathsOfCommit, pathsOfCommits } from "./worktrees";
+import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceFork } from "./worktrees";
 
 /** How many of a chain's stages the daemon keeps with its work item, the newest. A chain of two rounds and one fix pass is three, and each round after them adds two or three. */
 export const CHAIN_STAGES_KEPT = 50;
@@ -84,6 +89,9 @@ export const GATE_SUBJECT = "chore: record the broad gate's run";
 /** The subject of the commit that records an inspector's verdict. */
 export const VERDICT_SUBJECT = "chore: record the inspector's verdict";
 
+/** The subject of the commit that records the orchestrator's judgment of a route the person left to it. */
+export const ROUTE_SUBJECT = "chore: record the orchestrator's judgment of the work item's route";
+
 /** The subject of the commit that records the orchestrator's ruling on the question of an inspector's `undecided` verdict. */
 export const INSPECTION_RULING_SUBJECT = "chore: record the orchestrator's ruling on the inspector's question";
 
@@ -113,8 +121,9 @@ export class ChainStop extends Error {}
 /** A stage that failed: its message is the chain's whole sentence, which names the stage and says why. */
 export class StageStopped extends Error {}
 
-/** What a stage is called in a sentence. The broad gate, the inspection and the pull request stage are named without their round: a chain runs each after its rounds. */
+/** What a stage is called in a sentence. The broad gate, the inspection and the pull request stage are named without their round: a chain runs each after its rounds. The judgment of the route is named without its round too: it is owed before any round. */
 export function stageName(kind: ChainStageKind, round: number): string {
+  if (kind === "route") return "The orchestrator's judgment of the route";
   if (kind === "gate") return "The broad gate";
   if (kind === "inspection") return "The inspector's session";
   if (kind === "pull-request") return "The pull request stage";
@@ -172,6 +181,12 @@ export const READING_SAYS = "Owlery is reading the work item's records.";
 
 /** The sentence of a chain that waits for the person's answers. */
 export const PARKED_SAYS = "The chain waits for the answers to the work item's open questions.";
+
+/** The sentence of a chain run for the judgment of the route alone (`Daemon#judgeRoute`) where the records owe another step, as where the creation checked out a picked branch whose own routing holds no `route` block, or a person's edit took the block away before the run began. */
+export const ROUTE_NOT_OWED_SAYS = "The records owe no judgment of the route, so the chain ran no stage.";
+
+/** The sentence of a work item whose records owe the step `route`: no judgment of the orchestrator's stands, or the one that stands chose the inspection alone before the branch held a build. */
+export const ROUTE_OWED_SAYS = "The route was left to the orchestrator, and its judgment is owed on the branch as it stands.";
 
 /** The sentence of a chain that rests at the step `cleared` with no pull request stage owed: the commit the inspector cleared, which the broad gate passed on, and the last round, or that no round ran where the route takes none (round 0). It says what that run ended with, and stays after a later commit lapses the inspection. */
 export function clearedSays(round: number, commit: string): string {
@@ -361,6 +376,10 @@ export interface Standing {
   review: RouteRows["review"];
   /** The route's `Inspection` answer, read as `review` is, and `the inspector` where the head holds no such routing. */
   inspection: RouteRows["inspection"];
+  /** The route the person left to the orchestrator, read as `review` is (`RouteRows.left`), and null where the head holds no such routing. */
+  left: RouteRows["left"];
+  /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`worktrees.ts#changedOutside`), and true where the base names no commit. It is read only where `left` stands, and is false otherwise. */
+  built: boolean;
 }
 
 /**
@@ -446,6 +465,8 @@ export const BASE_RECORDED = "Round 1's record names that base, and a chain foll
 /** The stage a chain runs next, or the state it rests in. */
 export type Step =
   | { is: "parked" }
+  // The orchestrator's judgment of a route the person left to it. `built` is `Standing.built`, so the judgment names the head it read or that nothing is built.
+  | { is: "route"; built: boolean }
   // `from` is the last record's target in a verifying round, and null in round 1.
   | { is: "round"; round: number; target: string; from: string | null }
   // `round` is the record the pass answers, `open` the numbers of its findings with no close block.
@@ -489,6 +510,12 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  * else: the first of these that holds decides.
  *
  * - The record holds an `open` question: the chain is parked.
+ * - The routing leaves the route to the orchestrator (`Standing.left`), and
+ *   its block holds no judgment, or the judgment was made with nothing
+ *   built, chose the inspection alone (`Review` `straight to the PR`), and
+ *   the branch now holds a build (`Standing.built`): the orchestrator's
+ *   judgment of the route. A judgment that skips the review rounds stands
+ *   on the built diff.
  * - No round record stands: round 1, on the branch against its base.
  * - The last record holds a finding with no close block, or a decision
  *   stands `reversed`: a fix pass on that record.
@@ -514,6 +541,8 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  */
 export function stepOwed(standing: Standing): Step {
   if (standing.openQuestion) return { is: "parked" };
+  const judged = standing.left?.judged;
+  if (judged === null || (judged !== undefined && judged.read === null && standing.review === "straight to the PR" && standing.built)) return { is: "route", built: standing.built };
   const reviewing = standing.review !== "straight to the PR";
   const last = reviewing ? standing.rounds.at(-1) : undefined;
   if (reviewing && last === undefined) return { is: "round", round: 1, target: `${standing.head} against ${standing.base}`, from: null };
@@ -607,9 +636,13 @@ function firstRefusal(record: Pick<RoundRecord, "refusals">, what: string): stri
  * record's target changed, the gate's commit with the paths that differ
  * between it and the head, from the gate's record as the commit `head`
  * holds it, the verdicts of the inspection as that commit holds it, and the
- * route's `Review` and `Inspection` from the routing as that commit holds it
- * (`decision-record.ts#routeRows`), so a route edited and not committed
- * changes no step. A
+ * route's `Review`, `Inspection` and `route` block from the routing as that
+ * commit holds it (`decision-record.ts#routeRows`), so a route edited and
+ * not committed changes no step. Where the block stands, whether the branch
+ * holds a build is read too: whether the head's tree differs from the
+ * commit it last shared with the base at a path outside the work item's
+ * directory, as the judgment's prompt reads it, and a base that names no
+ * commit reads as built. A
  * round record that only the worktree holds is not read: a round reads a
  * committed tree, and the next round reads what a commit holds. The record
  * of decisions is read as the worktree holds it, committed or not, where
@@ -659,13 +692,18 @@ export async function standingOf(worktree: string, directory: string, head: stri
   if (unreadVerdict !== null) throw new ChainStop(unreadVerdict);
   const verdict = inspection.verdicts.at(-1);
   const route = routeRows((await fileAt(worktree, head, join(from(directory), ROUTING_FILE))) ?? "");
+  // The base follows the records: once round 1's record stands, the base it names is the chain's, whatever the caller holds.
+  const against = rounds.find(({ round }) => round === 1)?.target.base ?? base;
+  const left = route?.left ?? null;
+  // A base that names no commit leaves the build unknown, which is read as built, so a judgment that skipped the rounds is made again rather than kept.
+  const forked = left === null ? null : await commitNamed(worktree, against);
+  const built = left !== null && (forked === null || (await pathsSinceFork(worktree, forked, head)).some((path) => !inFolder(path, from(directory))));
   return {
     rounds,
     openQuestion: decisions?.questions.some((question) => question.state.is === "open") ?? false,
     reversals: (decisions?.decisions ?? []).flatMap(({ id, decided, state }) => (state.is === "reversed" ? [{ id, decided, message: state.message }] : [])),
     head,
-    // The base follows the records: once round 1's record stands, the base it names is the chain's, whatever the caller holds.
-    base: rounds.find(({ round }) => round === 1)?.target.base ?? base,
+    base: against,
     changed,
     directory: from(directory),
     gateCommit,
@@ -674,33 +712,89 @@ export async function standingOf(worktree: string, directory: string, head: stri
     clearedCommit: verdict?.is === "cleared" ? await commitNamed(worktree, verdict.commit) : null,
     review: route?.review ?? "through the review chain",
     inspection: route?.inspection ?? "the inspector",
+    left,
+    built,
   };
 }
 
 // ---------------------------------------------------------------------------
 // The routing a first start writes.
 
-/** The person's answer on a work item's route that a routing is written from: the route, which is never the direct one, since that route makes no records, the destination, and the day it was answered, `YYYY-MM-DD`. */
+/** The person's answer on a work item's route that a routing is written from: the route, which is never the direct one, since that route makes no records, the destination, the day it was answered, `YYYY-MM-DD`, and `in` `pane` where the person answered in a Claude Code pane, which is absent where the person answered in the "New work item" form. */
 export interface RouteAnswer {
   route: Exclude<RouteName, "direct">;
   destination: DestinationChoice;
   answered: string;
+  in?: "pane";
 }
 
-/** The rows of each route a routing is written with, and the route's words in the window, as `docs/iadd.md` *A work item's route* gives them. A route left to the orchestrator writes the whole Owl Chain's rows, since Owlery's code holds no judgment of the route yet (#51). */
+/** The words of each route, as the form and a pane's route question offer them (`shared/protocol.ts#ROUTE_OPTIONS`). */
+function routeWords(route: RouteName): string {
+  return ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? "";
+}
+
+/** The rows of each route a routing is written with, and the route's words in the window, as `docs/iadd.md` *A work item's route* gives them. A route left to the orchestrator writes the whole Owl Chain's rows, which stand until the orchestrator's judgment rewrites `Review` (`judgedRoutingText`). */
 const ROUTES: Record<RouteAnswer["route"], { review: RouteRows["review"]; inspection: RouteRows["inspection"]; words: string }> = {
-  whole: { review: "through the review chain", inspection: "the inspector", words: "Whole Owl Chain" },
-  left: { review: "through the review chain", inspection: "the inspector", words: "Leave it to the orchestrator" },
-  inspection: { review: "straight to the PR", inspection: "the inspector", words: "Inspection only" },
-  review: { review: "through the review chain", inspection: "none", words: "Review only" },
+  whole: { review: "through the review chain", inspection: "the inspector", words: routeWords("whole") },
+  left: { review: "through the review chain", inspection: "the inspector", words: routeWords("left") },
+  inspection: { review: "straight to the PR", inspection: "the inspector", words: routeWords("inspection") },
+  review: { review: "through the review chain", inspection: "none", words: routeWords("review") },
 };
 
-/** The rows of each destination, as the same section gives them, with no `Merge` row under a destination that stops before the pull request, and its words in the window, where the merge names the work item's base in place of the base's name, which a routing is not given. */
+/** The rows of each destination, as the same section gives them, with no `Merge` row under a destination that stops before the pull request, and its words in the window (`shared/protocol.ts#DESTINATION_LABELS`), where the merge names the work item's base in place of the base's name, which a routing is not given. */
 const DESTINATIONS: Record<DestinationChoice, { destination: RouteRows["destination"]; merge: RouteRows["merge"] | null; words: string }> = {
-  stop: { destination: "stop before the pull request", merge: null, words: "Stop at the branch" },
-  "pull-request": { destination: OPEN_PULL_REQUEST, merge: "the person", words: "Open the pull request" },
+  stop: { destination: "stop before the pull request", merge: null, words: DESTINATION_LABELS.stop },
+  "pull-request": { destination: OPEN_PULL_REQUEST, merge: "the person", words: DESTINATION_LABELS["pull-request"] },
   merge: { destination: OPEN_PULL_REQUEST, merge: "Owlery", words: "Merge into the work item's base" },
 };
+
+/** One question of an `AskUserQuestion` call, in the tool's input shape: the question, the short header Claude Code shows as its tab, two to four options, and one answer. */
+export interface RouteQuestion {
+  question: string;
+  header: string;
+  options: { label: string; description: string }[];
+  multiSelect: false;
+}
+
+/** The option of a pane's first route question that stands for the review alone and the direct route, which the second call, `apart`, chooses between. */
+export const APART_LABEL = "Review only, or direct";
+
+/**
+ * The route question a Claude Code pane puts before its first edit, as the
+ * input of two `AskUserQuestion` calls, from the form's own words
+ * (`shared/protocol.ts#ROUTE_OPTIONS`, `#DESTINATION_LABELS`). The tool
+ * takes two to four options a question, so `ask` holds two questions, the
+ * route and where the run ends, and its route question offers the whole
+ * Owl Chain, a route left to the orchestrator and the inspection alone,
+ * with one option for the two routes outside IADD, which `apart` then
+ * chooses between. Where the run ends offers no merge: only the form grants
+ * one.
+ */
+export function routeQuestions(): { ask: { questions: RouteQuestion[] }; apart: { questions: RouteQuestion[] } } {
+  const offered = (routes: readonly RouteName[]) => ROUTE_OPTIONS.filter(({ value }) => routes.includes(value)).map(({ label, hint }) => ({ label, description: hint }));
+  return {
+    ask: {
+      questions: [
+        {
+          question: "Which route does this work take?",
+          header: "Route",
+          options: [...offered(["whole", "left", "inspection"]), { label: APART_LABEL, description: "A route outside IADD, which you alone choose: review rounds with no inspection, or one agent with no records. The next question chooses one." }],
+          multiSelect: false,
+        },
+        {
+          question: `Where does the run end? Owlery merges a pull request only where the "New work item" form chose it, so this pane offers no merge. The answer is not read under "${routeWords("review")}", which stops at the branch, or under "${routeWords("direct")}".`,
+          header: "Done",
+          options: [
+            { label: DESTINATION_LABELS["pull-request"], description: "This session opens the pull request once the inspection is cleared." },
+            { label: DESTINATION_LABELS.stop, description: "The branch stays where the chain leaves it." },
+          ],
+          multiSelect: false,
+        },
+      ],
+    },
+    apart: { questions: [{ question: "Which route outside IADD does this work take?", header: "Route", options: offered(["review", "direct"]), multiSelect: false }] },
+  };
+}
 
 /**
  * The `routing.md` of a directory a first start makes for a work item. The
@@ -711,8 +805,12 @@ const DESTINATIONS: Record<DestinationChoice, { destination: RouteRows["destinat
  * `Inspection` and no `Merge` row, as before routes were offered. With the
  * person's answer it holds the rows of the route and the destination
  * (`ROUTES`, `DESTINATIONS`), the day of the answer, and a *Why this way*
- * in the window's words, and a route left to the orchestrator holds
- * `Automation` `yes` and says why it holds the whole Owl Chain. Otherwise
+ * in the window's words, which says where the person answered: in the
+ * "New work item" form, or in a Claude Code pane before its first edit,
+ * where the answer's `in` is `pane`. A route left to the orchestrator holds
+ * `Automation` `yes`, and ends *Why this way* with `LEFT_SAYS` and the
+ * `route` block that waits for the orchestrator's judgment
+ * (`record-blocks.ts#ROUTE_BLOCK`). Otherwise
  * it holds the `Automation` row with the answer given, which the chain
  * command's `start` takes from a pane's session, and no such row where none
  * is given: nothing the daemon reads says whether a run stops for a
@@ -732,6 +830,7 @@ export function routingText(workItem: string, branch: string, date: string, auto
   // A route left to the orchestrator says why it holds `Automation` `yes` in its own sentence.
   const gave = automation === null ? "" : " The session that started the chain gave the answer on `Automation`.";
   const session = " The person's own session plans and builds the work.";
+  const pane = answer?.in === "pane" ? " in a Claude Code pane of Owlery" : "";
   // The issue `issue.md` holds, which closes the Why this way of a work item made from one.
   const picked = issue === null ? "" : ` The work item was made from issue #${String(issue)}, which \`issue.md\` beside this file holds as it stood then.`;
   const why =
@@ -740,9 +839,10 @@ export function routingText(workItem: string, branch: string, date: string, auto
         ? `The branch was built in the person's own session, and its chain was started for an inspection of it.${gave}`
         : `${picked.trimStart()} The person's own session plans and builds the work, and the work goes through the review chain to a pull request.`
       : left
-        ? `The person left the route to the orchestrator and chose "${destination?.words ?? ""}". Owlery's code holds no judgment of the route yet (#51), so it wrote the rows of the whole Owl Chain, and the run goes on without stopping for a question.${session}${picked}`
-        : `The person chose the route "${route?.words ?? ""}" and "${destination?.words ?? ""}".${session}${gave}${picked}`;
-  return [
+        ? `The person left the route to the orchestrator${pane} and chose "${destination?.words ?? ""}". The run goes on without stopping for a question.${session} ${LEFT_SAYS}${picked}`
+        : `The person chose the route "${route?.words ?? ""}" and "${destination?.words ?? ""}"${pane === "" ? "" : `${pane}, before its first edit`}.${session}${gave}${picked}`;
+  const answeredBy = answer === null ? "" : left ? `Answered ${answer.answered} by the person, who left the route to the orchestrator${pane}.` : pane === "" ? `Answered ${answer.answered} by the person, in the "New work item" form of Owlery's window.` : `Answered ${answer.answered} by the person,${pane}.`;
+  const text = [
     `# Routing: ${workItem}`,
     "",
     "| Axis | Answer |",
@@ -756,19 +856,41 @@ export function routingText(workItem: string, branch: string, date: string, auto
     ...(automated === null ? [] : [`| Automation | ${automated} |`]),
     `| Branch | ${branch} |`,
     "",
-    answer === null ? `Answered ${date} by Owlery, at ${issue === null ? "the first start of the work item's chain" : `the work item's creation from issue #${String(issue)}`}.` : left ? `Answered ${answer.answered} by the person, who left the route to the orchestrator.` : `Answered ${answer.answered} by the person, in the "New work item" form of Owlery's window.`,
+    answer === null ? `Answered ${date} by Owlery, at ${issue === null ? "the first start of the work item's chain" : `the work item's creation from issue #${String(issue)}`}.` : answeredBy,
     "",
     "## Why this way",
     "",
     why,
     "",
   ].join("\n");
+  return left ? `${text}\n${assemble([["route:", "left to the orchestrator"]], [ROUTE_BLOCK])}` : text;
+}
+
+/** What *Why this way* of a routing whose route was left to the orchestrator says above its `route` block. */
+const LEFT_SAYS = "The orchestrator judges the route, and the block below holds its judgment once it is made. Until then the rows hold the whole Owl Chain.";
+
+/**
+ * The text of a routing whose route was left to the orchestrator, with the
+ * orchestrator's judgment written in (`decision-record.ts#withRouteJudgment`):
+ * the `Review` row of the route judged, as `ROUTES` holds it, and the block's
+ * four lines, the day, the commit `read` or `nothing built` where it is
+ * null, `orchestrator` and the grounds. It throws what that writer throws.
+ */
+export function judgedRoutingText(text: string, judged: OrchestratorRoute, read: string | null, day: string): string {
+  return withRouteJudgment(text, ROUTES[judged.route].review, { day, read, by: "orchestrator", grounds: judged.grounds });
 }
 
 /** The day of a time as the person's own clock has it, `YYYY-MM-DD`, as a routing names the day of an answer. */
 export function dayOf(now: number): string {
   const at = new Date(now);
   return `${String(at.getFullYear())}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+}
+
+/** The route and the destination the rows of a routing declare (`decision-record.ts#routeRows`): the inspection alone where the review goes straight to the pull request, the review alone where no inspection follows, and the whole Owl Chain otherwise, which a route left to the orchestrator also writes; the branch where the run stops before the pull request, the merge where Owlery merges, and the pull request otherwise. */
+export function routeChoiceOf(rows: RouteRows): { route: Exclude<RouteName, "left" | "direct">; destination: DestinationChoice } {
+  const route = rows.review === "straight to the PR" ? "inspection" : rows.inspection === "none" ? "review" : "whole";
+  const destination = rows.destination === "stop before the pull request" ? "stop" : rows.merge === "Owlery" ? "merge" : "pull-request";
+  return { route, destination };
 }
 
 /** The day an answer of `OWLERY_ROUTE` names, `YYYY-MM-DD`. */
@@ -780,7 +902,10 @@ const ANSWERED = /^\d{4}-\d{2}-\d{2}$/u;
  * the answer, `direct` for the direct route, whose destination is null, or
  * null where the value does not read. A value reads where it names one of
  * the routes, a destination that route takes (the review alone takes the
- * branch alone, and the direct route none) and a day.
+ * branch alone, and the direct route none) and a day, and where its
+ * optional `in`, who answered, is `pane` or `form`. The answer holds `in`
+ * `pane` where the value says `pane`, and no `in` otherwise, as the form's
+ * answer and every value an earlier build wrote hold none.
  */
 export function routeAnswerOf(value: string): RouteAnswer | "direct" | null {
   let read: unknown;
@@ -790,14 +915,15 @@ export function routeAnswerOf(value: string): RouteAnswer | "direct" | null {
     return null;
   }
   if (typeof read !== "object" || read === null || Array.isArray(read)) return null;
-  const { route, destination, answered } = read as Record<string, unknown>;
+  const { route, destination, answered, in: by } = read as Record<string, unknown>;
   if (typeof answered !== "string" || !ANSWERED.test(answered)) return null;
+  if (by !== undefined && by !== "pane" && by !== "form") return null;
   if (route === "direct") return destination === null ? "direct" : null;
   const named = Object.keys(ROUTES).find((name) => name === route) as RouteAnswer["route"] | undefined;
   const going = Object.keys(DESTINATIONS).find((name) => name === destination) as DestinationChoice | undefined;
   if (named === undefined || going === undefined) return null;
   if (named === "review" && going !== "stop") return null;
-  return { route: named, destination: going, answered };
+  return { route: named, destination: going, answered, ...(by === "pane" ? { in: by } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -1021,6 +1147,60 @@ export function rulingPrompt(given: { round: number; worktree: string; directory
   return { shown, diff: "" };
 }
 
+/** The path of the record of the issue a work item was picked from (`issue-record.ts#ISSUE_FILE`) in the work item's directory, given and returned from the worktree's top. */
+export function issueRecordPath(directory: string): string {
+  return `${directory}/${ISSUE_FILE}`;
+}
+
+/**
+ * The prompt of the judgment of a route the person left to the
+ * orchestrator: the work item's worktree and directory, its routing, the
+ * record of the issue it was picked from where `issue` says one stands, and
+ * that it names none otherwise, the folder of the records of the
+ * repository's earlier work items, the form of the answer, the costs of
+ * those work items as `history` gives them, one line each, or that Owlery
+ * read none where it is null, as for the chain command, which reads no
+ * ledger, and what the branch changed outside the work item's directory
+ * against `base`: each path with the lines it added and removed, and the
+ * diff, cut at `PROMPT_DIFF_CHARS` characters with a line that says so.
+ * `built` is the order's reading (`Standing.built`), which the judgment's
+ * `read:` line records: where it is false the prompt says nothing is built
+ * and holds no diff, and where it is true and `paths` is empty the prompt
+ * says the branch holds a build whose paths Owlery did not read, so it
+ * never calls a branch unbuilt that the judgment records as built. Every path but the worktree's is from the top of the
+ * worktree the prompt names (`openingLine`).
+ */
+export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; built: boolean; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null }): StagePrompt {
+  const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
+  const threads = given.directory.slice(0, given.directory.lastIndexOf("/"));
+  const { built } = given;
+  const shown = [
+    openingLine(`The judgment of the route of the work item \`${workItem}\``, given.worktree),
+    "",
+    `- The work item's directory: \`${given.directory}\``,
+    `- The routing: \`${given.directory}/${ROUTING_FILE}\``,
+    given.issue ? `- The issue: \`${issueRecordPath(given.directory)}\`` : "- The issue: the work item names none, so no issue's text is among what you read",
+    `- The records of the repository's earlier work items: \`${threads}/\``,
+    "",
+    "The person left the route to you: choose the whole Owl Chain or the inspection alone, by the rule of your definition. Your answer holds one `iadd` block, written so:",
+    "",
+    "```iadd",
+    "route: <whole or inspection>",
+    "grounds: <what decided it, on one line>",
+    "```",
+    "",
+    "Owlery writes the route you chose into the routing's rows and your grounds into its `route` block, and commits it. Write no file and run no command: read the files of that worktree.",
+    "",
+    given.history === null ? "Owlery read no cost of this repository's earlier work items: the chain runs in a pane." : given.history.length === 0 ? "Owlery holds no cost of this repository's earlier work items." : "What the repository's earlier work items cost, the most recent first:",
+    ...(given.history ?? []).map((line) => `- ${line}`),
+    "",
+    !built ? `Nothing is built yet: the branch changed no path outside the work item's directory against \`${given.base}\`.` : given.paths.length === 0 ? `The branch holds a build, and Owlery read no path it changed outside the work item's directory against \`${given.base}\`: read its commits.` : `The branch changed these paths outside the work item's directory against \`${given.base}\`, with the lines each added and removed:`,
+    ...given.paths.map(({ path, added, removed }) => `- \`${path}\`: ${String(added)} added, ${String(removed)} removed`),
+    "",
+  ].join("\n");
+  return { shown, diff: built ? diffGiven(given.diff) : "" };
+}
+
 // ---------------------------------------------------------------------------
 // The reading of a stage's answer.
 
@@ -1114,6 +1294,77 @@ export function rulingsOf(answer: string, questions: number): Ruling[] {
   const unruled = asked.filter((question) => !rulings.has(question));
   if (unruled.length > 0) throw new ChainStop(`its answer holds no ruling on ${unruled.length === 1 ? "question" : "questions"} ${listed(unruled)}: no \`iadd\` block of it opens with \`rules: ${String(unruled[0] ?? 0)} \``);
   return asked.flatMap((question) => rulings.get(question) ?? []);
+}
+
+/** The orchestrator's judgment of a route the person left to it: the whole Owl Chain or the inspection alone, and its grounds. */
+export interface OrchestratorRoute {
+  route: "whole" | "inspection";
+  grounds: string;
+}
+
+/**
+ * The orchestrator's judgment of a route left to it, from its answer's one
+ * `route:` block. It throws a `ChainStop` where the reader refuses such a
+ * block, where the answer holds none or more than one, and where the block
+ * names a route other than `whole` and `inspection`: a route outside IADD,
+ * the review alone or the direct route, is never the orchestrator's choice.
+ */
+export function routeJudgmentOf(answer: string): OrchestratorRoute {
+  const blocks = blocksOf(answer, ROUTE_ANSWER_BLOCK, "its judgment of the route");
+  const [block] = blocks;
+  if (block === undefined) throw new ChainStop("its answer names no route: no `iadd` block of it opens with `route:`");
+  if (blocks.length > 1) throw new ChainStop(`its answer holds ${String(blocks.length)} blocks that open with \`route:\`, and a judgment is one`);
+  const route = field(block, "route:")?.value ?? "";
+  if (route !== "whole" && route !== "inspection") throw new ChainStop(`the orchestrator chooses the whole Owl Chain or the inspection alone, and the answer named \`${route}\``);
+  return { route, grounds: field(block, "grounds:")?.value ?? "" };
+}
+
+/** How many earlier work items of a repository the judgment of a route is given the costs of, the most recent first. */
+export const ROUTE_HISTORY_ITEMS = 20;
+
+/** The kinds of stage whose cost `routeHistory` counts as the review's, and as the gate's and the inspection's. */
+const REVIEW_COSTS: readonly ChainStageKind[] = ["route", "round", "fix-pass", "judgment", "ruling"];
+const CLOSING_COSTS: readonly ChainStageKind[] = ["gate", "inspection"];
+
+/** A sum of costs in US dollars, as a line of `routeHistory` gives it, marked where a usage in it was converted at API prices. */
+function costLine(entries: readonly LedgerEntry[]): string {
+  const reported = entries.flatMap(({ usage }) => (usage === null || usage.costUsd === null ? [] : [usage]));
+  const sum = reported.reduce((total, usage) => total + (usage.costUsd ?? 0), 0);
+  return `$${sum.toFixed(2)}${reported.some((usage) => usage.converted) ? ", converted at API prices" : ""}`;
+}
+
+/**
+ * One line for each earlier work item of the repository `repo` in the
+ * ledger's entries, the most recent first by its last stage's end, at most
+ * `ROUTE_HISTORY_ITEMS` of them: its branch, its review rounds, counted as
+ * the highest round of a `round` entry, the cost of its judgments of the
+ * route, rounds, fix passes, judgments and rulings, and the cost of its broad
+ * gate and inspection, each marked where a usage in it was converted. The
+ * work item `workItemId` names has no line, nor has one with no entry that
+ * names a chain's stage. A cost no entry reported counts as none.
+ */
+export function routeHistory(entries: readonly LedgerEntry[], repo: string, workItemId: number): string[] {
+  const items = new Map<number, LedgerEntry[]>();
+  for (const entry of entries) {
+    if (entry.repo !== repo || entry.workItemId === workItemId || entry.chain === null) continue;
+    items.set(entry.workItemId, [...(items.get(entry.workItemId) ?? []), entry]);
+  }
+  const last = (held: readonly LedgerEntry[]): number => Math.max(...held.map(({ endedAt }) => endedAt));
+  return [...items.values()]
+    .sort((a, b) => last(b) - last(a))
+    .slice(0, ROUTE_HISTORY_ITEMS)
+    .map((held) => {
+      const rounds = Math.max(0, ...held.flatMap(({ chain }) => (chain?.kind === "round" ? [chain.round] : [])));
+      const branch = [...held].reverse().find(({ branch: named }) => named !== null)?.branch ?? "no branch";
+      const of = (kinds: readonly ChainStageKind[]): LedgerEntry[] => held.filter(({ chain }) => chain !== null && kinds.includes(chain.kind));
+      const counted = rounds === 0 ? "no review round" : rounds === 1 ? "1 review round" : `${String(rounds)} review rounds`;
+      return `${branch}: ${counted}; rounds, fix passes and judgments ${costLine(of(REVIEW_COSTS))}; broad gate and inspection ${costLine(of(CLOSING_COSTS))}`;
+    });
+}
+
+/** What is said once the orchestrator judged a route left to it: the route it chose, and, where the branch holds no build yet, that the chain goes on once the work is built. A chain of the daemon rests with it where nothing is built. */
+export function routeJudgedSays(route: OrchestratorRoute["route"], built: boolean): string {
+  return `The orchestrator judged the route: ${route === "whole" ? "the whole Owl Chain" : "the inspection alone"}.${built ? "" : " The chain goes on once the work is built."}`;
 }
 
 /** What the daemon records of the judgment of convergence, as a decision's text. */

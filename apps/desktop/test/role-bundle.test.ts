@@ -13,11 +13,11 @@ import { claudeArgs, versionNotice } from "../src/daemon/adapters/claude";
 import { PLUGIN_NAME, roleDocuments, rulesText, toolsOf } from "../src/daemon/adapters/claude-roles";
 import { NO_DEFAULT, SUBCOMMANDS } from "../src/daemon/chain-command";
 import { paneHead } from "../src/daemon/pane-chain";
-import { RULING_BLOCK } from "../src/daemon/record-blocks";
+import { ROUTE_ANSWER_BLOCK, RULING_BLOCK } from "../src/daemon/record-blocks";
 import { MARKER } from "../src/daemon/records-place";
 import { sectionOf } from "../src/daemon/inspection-records";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
-import { ROLE_STAGES, type ServerMessage } from "../src/shared/protocol";
+import { DESTINATION_LABELS, ROLE_STAGES, ROUTE_OPTIONS, type ServerMessage } from "../src/shared/protocol";
 import { alive, buildInto, BuiltApp, untilGone } from "./built-app";
 import { parkedOnAQuestion } from "./chain-run";
 import { git, temporaryRepository } from "./repositories";
@@ -151,7 +151,7 @@ describe("the role bundle", () => {
       ["skills/implement/fix-pass.md", "Owlery commits the round record as the pass left it"],
       ["docs/forms/the-round-record.md", "Owlery writes that answer unchanged to `agentory/threads/<id>/trail/rounds/round-N.md`"],
       ["docs/forms/the-inspection.md", "Owlery writes six lines more into the block"],
-      ["agents/orchestrator.md", "In a pane that carries the Owl Chain, Owlery spawns no agent for these judgments: the pane's session makes them itself"],
+      ["agents/orchestrator.md", "In a pane that carries the Owl Chain, the pane's session judges the convergence and the questions itself, by the rules below"],
       ["README.md", "A Claude Code pane of a repository on the Owl Chain loads the same folder"],
     ] as const) expect(flat(file), `${file}: ${named}`).toContain(named);
 
@@ -191,6 +191,34 @@ describe("the role bundle", () => {
       "| `cleared` | The branch is cleared at the commit `commit` names. Where the work goes to a pull request,",
     ])
       expect(flat, said).toContain(said);
+  });
+
+  it("tells a pane's session to run `choose-route` before its first edit, to put the calls it prints unchanged, to pass the labels the person chose and no other, to ask nothing where a route stands, and to ask no `Automation`, branch or base, and states no route, label or hint of its own (scenario 9)", () => {
+    const text = read("skills/inspection/SKILL.md");
+    const flat = text.replace(/\s+/gu, " ");
+    expect(text).toContain("\n## The route, before the first edit\n");
+    expect(flat).toContain("Use when: before the first edit of the work a person hands the session, to ask the route;");
+    for (const said of [
+      'Before your first edit of the work a person hands you, run `"$OWLERY_CHAIN" choose-route`.',
+      "Where `stands` names a route, the route stands: ask the person nothing of it, and start the work.",
+      "Where `stands` is null, put the call `ask` holds, unchanged, as the input of one `AskUserQuestion` call.",
+      "Where the person chose the option that stands for the two routes of `apart`, put the call `apart` holds the same way.",
+      "Then run `choose-route` with `--answer <label>` for each label the person chose, as it was printed, and with no other label.",
+      "Ask nothing else at the start: not whether the run stops for a question, which the route decides, not the branch, which is the worktree's, and not the base, which `OWLERY_BASE` names.",
+      "| `start` | Run `start`. It makes the work item's directory and commits its `routing.md`, with the route that stands and the `Automation` row that route gives. |",
+      "`start` writes that row from the route: a route left to the orchestrator writes `yes`, and every other route writes no row. Ask the person nothing of it.",
+    ])
+      expect(flat, said).toContain(said);
+    for (const gone of [
+      "*A run under `Automation` `yes`* below says when it takes `--automation`.",
+      "Pass `--automation yes` where the person said in this run that it goes on without stopping for questions, and `--automation no` where the person said that it stops for them. Pass neither where the person said nothing of it, and the routing then holds no such row.",
+    ])
+      expect(flat, gone).not.toContain(gone);
+    for (const { label, hint } of ROUTE_OPTIONS) {
+      expect(flat, label).not.toContain(`"${label}"`);
+      expect(flat, hint).not.toContain(hint);
+    }
+    for (const label of Object.values(DESTINATION_LABELS)) expect(flat, label).not.toContain(`"${label}"`);
   });
 
   it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected", () => {
@@ -238,11 +266,23 @@ describe("the role bundle", () => {
     }
   });
 
-  it("holds the orchestrator's definition for its two judgments: the signals that say the rounds are not converging, none of the first four held by a finding located in the work item's records alone, what a no buys for the stop it costs, how a question is decided from the code and the policy, what alone parks a work item, and the blocks of its answer by the keys the daemon reads", () => {
+  it("holds the orchestrator's definition for its three judgments: what decides the route of a work item left to it, the signals that say the rounds are not converging, none of the first four held by a finding located in the work item's records alone, what a no buys for the stop it costs, how a question is decided from the code and the policy, what alone parks a work item, and the blocks of its answer by the keys the daemon reads", () => {
     const definition = read("agents/orchestrator.md");
+    const asks = definition.replace(/\s+/gu, " ");
+    for (const named of ["You write no file and run no command", "Your prompt asks one of three judgments", "the route of a work item the person left to you, whether the review rounds are converging, or a ruling on each question a stage asked"]) expect(asks, named).toContain(named);
+    // The route's rule, its answer's block, and that a pane's session starts the orchestrator's subagent for it (issue #51).
+    for (const said of [
+      "**The three forms of an answer.** The judgment of a route is one block, whose first line reads `route: whole` or `route: inspection`:",
+      "**The route is judged by what the review rounds would catch against what they cost.**",
+      "Choose the inspection alone only where each of these holds:",
+      "It changes no contract another part or another program reads: a protocol, a record form, a check, a hook, a permission, a role's grant, a migration, or a rule of the policy documents.",
+      "Where you cannot tell whether one holds, choose the whole Owl Chain",
+      "Name `whole` or `inspection` and nothing else: the review alone and the direct route are the person's choice, never yours, and Owlery refuses any other answer.",
+      "The route is judged by you in a pane too: the session starts you on the prompt the chain command writes",
+    ]) expect(asks, said).toContain(said);
+    expect(definition).not.toMatch(/\btwo (?:forms|judg)/u);
+    expect([...ROUTE_ANSWER_BLOCK.keys.keys()]).toEqual(["route:", "grounds:"]);
     for (const named of [
-      "whether the review rounds are converging",
-      "a ruling on each\nquestion a stage asked",
       "These signals say the rounds are not\nconverging",
       "`reopens:`",
       "`regression:`",
@@ -250,7 +290,6 @@ describe("the role bundle", () => {
       "**Only what a person alone can give parks a work item.**",
       "`decided:`",
       "`grounds:`",
-      "You write no file and run no command",
     ]) expect(definition, named).toContain(named);
     // A finding located in the work item's records alone holds none of the first four signals, and a `no` argues for the stop it costs (issue #236).
     const flat = definition.replace(/\s+/gu, " ");
@@ -273,7 +312,18 @@ describe("the role bundle", () => {
     // The words of a ruling are the ones the daemon's reader takes.
     expect(RULING_BLOCK.keys.get("rules:")?.shape.source).toContain("default|scope|answered|park");
     // The README no longer says that the bundle holds no definition of the orchestrator.
-    expect(read("README.md")).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the two judgments the daemon asks of its orchestrator agent and a pane's session makes itself");
+    const readme = read("README.md").replace(/\s+/gu, " ");
+    expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the three judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, which a pane's session asks of the orchestrator's subagent");
+    expect(readme).toContain("The session judges the convergence of the rounds and a stage's questions itself, and the route never");
+    expect(readme).not.toMatch(/\btwo judg/u);
+    const pane = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
+    expect(pane).toContain("| `route` | The person left the work item's route to the orchestrator, and its judgment is owed on the branch as it stands.");
+    // The command does not wait for the build after a judgment made with nothing built, so the session builds first (round 1, finding 2).
+    expect(pane).toContain("Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1 or the broad gate on the records alone.");
+    expect(pane).toContain("run `route <file>`");
+    expect(pane).toContain("For `route`, `round`, `fix-pass` and `inspection`, `owed` prints four more values:");
+    expect(pane).toContain("The route of a work item the person left to the orchestrator is the orchestrator's subagent's to judge, at the step `route`, and never yours");
+    expect(pane).not.toMatch(/\btwo judg/u);
   });
 
   it("has the inspector queue and draw no stamp", () => {
