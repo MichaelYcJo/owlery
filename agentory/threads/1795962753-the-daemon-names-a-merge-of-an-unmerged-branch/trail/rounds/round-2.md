@@ -54,6 +54,11 @@ The fix below rewords both statements to what the code does. The other repair is
 , so the base commit alone bounds the reading. Until round 1's record names a base, the line and the chain's refusal then read the same range (`trail/rounds/round-1.md` finding 2); from then on the chain reads the recorded base (`chain.ts#baseOf`) and the line still reads the stored one (`trail/rounds/round-2.md` finding 1).
 ```
 
+```iadd
+verdict: fixed 69c8a631
+answer: `Daemon#tookOf`'s docstring now says: the line reads the stored base; the chain also reads it until round 1's record names another; until then the line and the chain's refusal read the same range, and from then on the chain reads the recorded base (`chain.ts#baseOf`) while the line still reads the stored one. This is the narrower wording of the framer's fold of *Scope* item 2 at `55ef1159`. The code stays, as the orchestrator's row of round 2 in `frame/plan.md` *Judgments of the run* and *Alternatives considered* L decide. I ran the evidence's search again at `69c8a631`, over `apps` and `docs`: `git grep -n -F 'read the same range' -- apps docs` (executed). It prints only `apps/desktop/src/daemon/daemon.ts:5616`, the new sentence, which bounds the claim to the time before round 1's record names a base. A wider search, `git grep -n -F -e 'read the same range' -e 'as the chain does' -e "as it bounds the chain's" -e 'name the same commit' -- .` (executed), also prints `frame/design.md:36`, `frame/plan.md:41` and `frame/questions.md:13-14`, the framer's fold, already narrowed; `trail/rounds/round-1.md:86`, round 1's close block, which stays as history; and the name of the case at `apps/desktop/test/daemon-inbox.test.ts:2090` ("as it bounds the chain's"), which stays, since that case's repository has no round record and there the chain reads the stored base too, as this finding's own text says. No case was run: the change is a comment and reaches no case.
+```
+
 ### 2. Scenario 9 says the screenshot run's wait holds the preview's sentence, and no wait or shot holds it
 
 ```iadd
@@ -77,6 +82,11 @@ The cheaper fix is to rewrite the cell to what holds each part. Adding a wait th
 ```md
 <!-- frame/design.md:75, the Verifiable how cell of scenario 9 -->
 `view.test.ts`, calls of `inboxLine`, `lineText`, `lineSince` and `tookUnmerged`; the view's sentence in `screenshots.test.ts`'s wait for the view "took", since `shared.ts` draws the DOM. The preview draws it by the same `detail` (`list.ts:129`), which no wait or shot reads, since the inbox's preview shows another work item (*Scope* item 10)
+```
+
+```iadd
+verdict: fixed 55ef1159
+answer: The framer's fold at `55ef1159` rewrote the *Verifiable how* cell of scenario 9 (`frame/design.md:75`) to the round's narrower wording. It adds that no case holds the preview's own rule in `index.html`, nor that `detail` draws nothing once the pull request has merged. The fix pass changed nothing in `apps/desktop/test/screenshots.test.ts`. Its comment at `:823`, "The whole sentence stands after the approval line, which the line of the inbox cuts at its width.", and the wait at `:824` both name only the view. `git diff 7aca9744 HEAD -- apps/desktop/test/screenshots.test.ts apps/desktop/test/screenshots.ts | grep '^+' | grep -i preview` prints nothing (executed), so no line the fixes added claims the preview. I ran the evidence's searches again at `69c8a631` (executed): `git grep -n -F "#view-detail .took" -- apps` prints `screenshots.test.ts:824` alone; `git grep -n -F "the preview's and the view's sentence" -- .` prints only this round record's `:62` and `:66`, the proofer's words; and `grep -rln 'from "../src/renderer/shared"' apps/desktop/test` prints nothing, so the absence of a unit case for `detail` stands as the folded cell says.
 ```
 
 ## Confirmations
