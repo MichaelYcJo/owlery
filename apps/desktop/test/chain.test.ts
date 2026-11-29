@@ -2304,8 +2304,12 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const second = { ...stood, c };
       await refusedWith(second, a.id, "The work item waits for the answers of its batch, on the question screen.", stands(a.worktree));
       await refusedWith(second, b.id, "The work item waits for its request's answers: Asked.", stands(b.worktree));
+      // The lists carry the grounds of a batch that held no question, and nothing of it for a work item whose batch held one.
+      expect([c.workItem(b.id)?.noBatch, c.workItem(a.id)?.noBatch]).toEqual(["The person chose the route in the form, and the route runs no design stage.", undefined]);
       c.send({ type: "answerBatch", requestId: 50, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: "Whole Owl Chain" }] });
       await c.message("done", (m) => m.requestId === 50);
+      // The route answered is the one the routing holds, and no block leaves it to the orchestrator, so the routing is the one it was.
+      expect(readFileSync(join(a.worktree, "agentory/threads/1795388700-asked/routing.md"), "utf8")).toBe(routingText("1795388700-asked", branchOf(a), TODAY));
       expect(await c.startChain(b.id)).toBe("done");
       expect(await c.startChain(a.id)).toBe("done");
     });
