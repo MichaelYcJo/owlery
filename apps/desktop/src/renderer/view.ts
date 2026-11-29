@@ -1007,7 +1007,7 @@ function openLine({ id, asks, grounds, by, options, default: taken, answer }: Qu
   };
 }
 
-/** A question of the batch as the question screen draws it: as a park's form draws an open question (`openLine`), and whether it takes the person's own words under "Another answer", which a question whose answer sets the route does not, since a route is an option's label. */
+/** A question of the batch as the question screen draws it: as a park's form draws an open question (`openLine`), and whether it takes the person's own words under "Another answer", which a question whose answer sets the route or a stage's model does not, since a route and a model are each an option's label. */
 export interface BatchQuestionLine extends QuestionLine {
   other: boolean;
 }

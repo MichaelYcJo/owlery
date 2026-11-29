@@ -831,8 +831,8 @@ export function withQuestion(text: string, question: NewQuestion): string {
  * The text with a new question of the batch at its end, written `open`, with
  * `asked: batch` and the `sets:` line its question names. It throws where the
  * record holds `batch: none`, which the reader would then no longer read,
- * and with the reader's refusal for a question that sets the route and
- * offers no option.
+ * and with the reader's refusal for a question that sets the route or a
+ * stage's model and offers no option.
  */
 export function withBatchQuestion(text: string, question: NewBatchQuestion): string {
   if (readDecisionRecord(text).noBatch !== null) throw new Error("the record holds `batch: none`, so no question is added to its batch");

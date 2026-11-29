@@ -375,7 +375,7 @@ export async function recordIssue(worktree: string, branch: string, issue: Picke
  * (`decision-record.ts#routeRows`). It throws a `ChainStop` where the
  * head's routing declares no route, which no step `route` is owed on.
  * `history` is the costs of the repository's earlier work items
- * (`chain.ts#routeHistory`), or null where the caller reads no ledger.
+ * (`chain.ts#routeHistory`), or null where the caller gives none, as the chain command does.
  * `models` is the stages' models in force and the record of the models they
  * ran on, which the prompt lists where the batch will ask a recommendation
  * (`modelsAsked`), and not otherwise.

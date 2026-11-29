@@ -1434,8 +1434,8 @@ export function issueRecordPath(directory: string): string {
  * destination, the form of the answer, whose `look:` line stands under
  * `direct` alone, the costs of
  * those work items as `history` gives them, one line each, or that Owlery
- * read none where it is null, as for the chain command, which reads no
- * ledger, and what the branch changed outside the work item's directory
+ * read none where it is null, as for the chain command, which gives no
+ * work item's costs, and what the branch changed outside the work item's directory
  * against `base`: each path with the lines it added and removed, and the
  * diff, cut at `PROMPT_DIFF_CHARS` characters with a line that says so.
  * `built` is the order's reading (`Standing.built`), which the judgment's
