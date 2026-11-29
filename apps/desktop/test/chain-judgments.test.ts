@@ -623,7 +623,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
         return made;
       };
       const { repo, place, read } = issued();
-      await recordRouteJudgment(place, await read(), SMALL, NOW);
+      // It says that its commit holds the question, so its caller says that the route is asked in the batch.
+      expect(await recordRouteJudgment(place, await read(), SMALL, NOW)).toBe(true);
       expect(commitsAfterMain(repo).at(-1)).toEqual({ subject: "chore: record the orchestrator's judgment of the work item's route", body: TRAILER, paths: [RECORD, ROUTING] });
       const record = readDecisionRecord(git(repo, "show", `HEAD:${RECORD}`));
       expect(record.refusals).toEqual([]);
@@ -640,7 +641,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       commitAll(repo, "feat: greet");
       const again = await read();
       expect(stepOwed(again)).toEqual({ is: "route", built: true });
-      await recordRouteJudgment(place, again, { route: "whole", grounds: "The greeting reaches the protocol." }, NOW);
+      expect(await recordRouteJudgment(place, again, { route: "whole", grounds: "The greeting reaches the protocol." }, NOW)).toBe(false);
       expect(commitsAfterMain(repo).at(-1)?.paths).toEqual([ROUTING]);
       expect(readDecisionRecord(git(repo, "show", `HEAD:${RECORD}`)).questions.map(({ id, state }) => [id, state.is])).toEqual([[1, "answered"]]);
 
@@ -661,7 +662,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
         const before = existsSync(join(other.repo, RECORD)) ? readFileSync(join(other.repo, RECORD), "utf8") : null;
         const standing = await other.read();
         expect(stepOwed(standing), name).toMatchObject({ is: "route" });
-        await recordRouteJudgment(other.place, standing, SMALL, NOW);
+        expect(await recordRouteJudgment(other.place, standing, SMALL, NOW), name).toBe(false);
         expect(existsSync(join(other.repo, RECORD)) ? readFileSync(join(other.repo, RECORD), "utf8") : null, name).toBe(before);
         expect(commitsAfterMain(other.repo).at(-1)?.paths, name).toEqual([ROUTING]);
       }

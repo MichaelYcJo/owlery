@@ -843,11 +843,13 @@ describe("a judgment's prompt", () => {
     expect(routeHistory(many, "/repos/owlery", 0)[0]).toBe(`owlery/item-${String(ROUTE_HISTORY_ITEMS + 11)}: 1 review round; rounds, fix passes and judgments $0.10; broad gate and inspection $0.00`);
   });
 
-  it("names the judgment of the route in the chain's sentences, and says what it judged and that the chain goes on once the work is built where nothing is", () => {
+  it("names the judgment of the route in the chain's sentences, and says what it judged, that the route is asked in the batch where its commit wrote the route question, built or not, and otherwise that the chain goes on once the work is built where nothing is", () => {
     expect(stageName("route", 0)).toBe("The orchestrator's judgment of the route");
     expect(stoppedSays("route", 0, "its answer names no route")).toBe("The orchestrator's judgment of the route failed: its answer names no route.");
-    expect(routeJudgedSays("inspection", false)).toBe("The orchestrator judged the route: the inspection alone. The chain goes on once the work is built.");
-    expect(routeJudgedSays("whole", true)).toBe("The orchestrator judged the route: the whole Owl Chain.");
+    expect(routeJudgedSays("inspection", false, false)).toBe("The orchestrator judged the route: the inspection alone. The chain goes on once the work is built.");
+    expect(routeJudgedSays("whole", true, false)).toBe("The orchestrator judged the route: the whole Owl Chain.");
+    expect(routeJudgedSays("inspection", false, true)).toBe("The orchestrator judged the route: the inspection alone. The route is asked in the work item's batch, on the question screen.");
+    expect(routeJudgedSays("whole", true, true)).toBe("The orchestrator judged the route: the whole Owl Chain. The route is asked in the work item's batch, on the question screen.");
   });
 });
 
@@ -1472,7 +1474,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(status(a.worktree)).toEqual([]);
       for (const [file, text] of Object.entries(FRAME)) expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/frame/${file}`), file).toBe(text);
       // The work item was made from an issue, and its framer left no question for the person, so the frame's commit holds a batch that held none.
-      expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/decisions.md`)).toContain("\n```iadd\nbatch: none\ngrounds: The framer left no question for the person, and the person chose the route.\n```\n");
+      expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/decisions.md`)).toContain("\n```iadd\nbatch: none\ngrounds: The framer left no question for the person, and the routing holds no judgment of the route to ask about.\n```\n");
       // The session was launched as the framer at the frame, in the worktree, and its prompt names the issue's record, the directory and the frame/ folder.
       expect(started.map(({ role, cwd }) => [role, cwd])).toEqual([[{ role: "framer", stage: "frame" }, a.worktree]]);
       for (const said of [`- The work item's directory: \`${DIRECTORY}\``, `- The folder you write the frame in: \`${DIRECTORY}/frame/\``, `- The issue: \`${DIRECTORY}/issue.md\``, "The folder holds no file an earlier frame stage left."]) expect(started[0]?.prompt, said).toContain(said);
@@ -2392,21 +2394,39 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(record).toContain("\ndefault: `Whole Owl Chain`\nstate: open\n");
     });
 
-    it("stops before its round a work item of a request that holds no batch and whose records owe no step that writes one, with its sentence, after which the other work item's start is no longer refused (scenario 14)", async () => {
+    /** The batch the daemon writes before the build, as `decisions.md` holds it. */
+    const BEFORE_BUILD = "\n```iadd\nbatch: none\ngrounds: No step before the build asked the person: the records owed no judgment of the route and no frame.\n```\n";
+    /** The chain of a work item once it no longer runs. */
+    const endedOf = (c: Awaited<ReturnType<typeof client>>, id: number) =>
+      c.until(() => {
+        const chain = c.workItem(id)?.chain;
+        return chain !== null && chain !== undefined && chain.state !== "running" ? chain : undefined;
+      });
+
+    it("writes before its round the batch of a work item of a request whose records owe no step that writes one, in a commit of its record alone, and rests with the hold's sentence while the other work item holds no batch, which then refuses each start of it; the other's start is not refused for it, and once the other holds its batch with no open question, its start runs round 1 (scenario 14)", async () => {
       const stood = await handedOver(roles(), [
-        { routing: plain, issue: true, record: NONE },
+        { routing: plain, issue: true, record: null },
         { routing: plain, issue: false, record: null },
       ]);
       const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
-      await refusedWith(stood, a.id, "The work item waits for its request's other work items to be framed: Still framing.", stands(a.worktree));
-      const at = head(b.worktree);
-      expect(await stood.c.startChain(b.id)).toBe("done");
-      expect(await stood.c.chain(b.id, "stopped")).toMatchObject({ state: "stopped", says: "The work item holds no questions for its request yet, and its records owe no judgment of the route and no frame that would write them.", stages: [] });
-      expect(head(b.worktree)).toBe(at);
+      const [first, second] = stood.names as [string, string];
+      const at = head(a.worktree);
       expect(await stood.c.startChain(a.id)).toBe("done");
+      expect(await stood.c.chain(a.id, "rested")).toMatchObject({ says: "The work item waits for its request's other work items to be framed: Still framing.", stages: [] });
+      // One commit after the head the start read, of the record alone, which holds the batch with its grounds.
+      expect(git(a.worktree, "log", "--format=%s", `${at}..HEAD`).trim().split("\n")).toEqual(["chore: record that no step before the build asked the person"]);
+      expect(commitsAfterMain(a.worktree).at(-1)?.paths).toEqual([`agentory/threads/${first}/decisions.md`]);
+      expect(git(a.worktree, "show", `HEAD:agentory/threads/${first}/decisions.md`)).toContain(BEFORE_BUILD);
+      await refusedWith(stood, a.id, "The work item waits for its request's other work items to be framed: Still framing.", stands(a.worktree));
+      // The first holds its batch now, so the second's start is not refused for it; its own chain writes its batch, finds nothing of its request open, and runs round 1.
+      expect(await stood.c.startChain(b.id)).toBe("done");
+      expect((await endedOf(stood.c, b.id)).stages.map(({ kind, round }) => [kind, round])).toContainEqual(["round", 1]);
+      expect(git(b.worktree, "show", `HEAD:agentory/threads/${second}/decisions.md`)).toContain(BEFORE_BUILD);
+      expect(await stood.c.startChain(a.id)).toBe("done");
+      expect((await endedOf(stood.c, a.id)).stages.map(({ kind, round }) => [kind, round])).toContainEqual(["round", 1]);
     });
 
-    it("runs a work item that holds no batch and owes a round where its request holds no other work item, since nothing of the request waits on it", async () => {
+    it("writes before its round the batch of a work item that holds none and owes a round where its request holds no other work item, and runs round 1, since nothing of the request waits on it", async () => {
       const stood = await standing(cleanups, ["Alone"], { roleAdapter: roles() });
       const a = stood.workItems[0]!;
       write(a.worktree, "agentory/threads/1795388700-alone/routing.md", plain("1795388700-alone", branchOf(a)));
@@ -2416,12 +2436,10 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const c = await client(await stood.start(), cleanups);
       await c.message("ready");
       expect(await c.startChain(a.id)).toBe("done");
-      const ended = await c.until(() => {
-        const chain = c.workItem(a.id)?.chain;
-        return chain !== null && chain !== undefined && chain.state !== "running" ? chain : undefined;
-      });
-      expect(ended.says).not.toBe("The work item holds no questions for its request yet, and its records owe no judgment of the route and no frame that would write them.");
-      expect(ended.stages.map(({ kind, round }) => [kind, round])).toContainEqual(["round", 1]);
+      expect((await endedOf(c, a.id)).stages.map(({ kind, round }) => [kind, round])).toContainEqual(["round", 1]);
+      const subjects = commitsAfterMain(a.worktree).map(({ subject }) => subject);
+      expect(subjects.indexOf("chore: record that no step before the build asked the person")).toBe(subjects.indexOf("chore: record review round 1") - 1);
+      expect(git(a.worktree, "show", "HEAD:agentory/threads/1795388700-alone/decisions.md")).toContain(BEFORE_BUILD);
     });
   });
 

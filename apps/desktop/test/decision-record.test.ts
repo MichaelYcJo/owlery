@@ -423,9 +423,9 @@ describe("the batch of a work item's record", () => {
 
     it("writes `batch: none` where no open row asks a person and the routing holds no judgment, and nothing where the record holds its batch already", () => {
       const none = batchAtFrame(HEAD, questions(ANSWERED_ROW, MEASURED, WORK), leftRouting(null));
-      expect(readDecisionRecord(none ?? "")).toMatchObject({ refusals: [], questions: [], noBatch: "The framer left no question for the person, and the person chose the route." });
+      expect(readDecisionRecord(none ?? "")).toMatchObject({ refusals: [], questions: [], noBatch: "The framer left no question for the person, and the routing holds no judgment of the route to ask about." });
       // A questions file with no table holds no row.
-      expect(readDecisionRecord(batchAtFrame(HEAD, "# Questions for the planner: b\n", "") ?? "").noBatch).toBe("The framer left no question for the person, and the person chose the route.");
+      expect(readDecisionRecord(batchAtFrame(HEAD, "# Questions for the planner: b\n", "") ?? "").noBatch).toBe("The framer left no question for the person, and the routing holds no judgment of the route to ask about.");
       expect(batchAtFrame(none ?? "", questions(PERSON), leftRouting("whole"))).toBeNull();
       expect(batchAtFrame(withBatchQuestion(HEAD, { asks: "X?", grounds: "Y." }), questions(PERSON), "")).toBeNull();
       // A question that parks is no batch.

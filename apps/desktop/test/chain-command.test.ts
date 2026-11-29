@@ -690,7 +690,9 @@ describe("the chain command", { timeout: 60_000 }, () => {
     write(on.repo, `${DIRECTORY}/issue.md`, "# Issue #7: start from an issue\n");
     commitAll(on.repo, "chore: declare the routing of the work item made from issue #7, and record the issue");
     expect(await on.said(["owed"])).toMatchObject({ step: "route" });
-    await on.said(["route", on.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n")]);
+    const judged = await on.said<{ says: string }>(["route", on.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n")]);
+    // The sentence the daemon's chain rests parked with, since the commit asks the route in the batch.
+    expect(judged.says).toBe("The orchestrator judged the route: the inspection alone. The route is asked in the work item's batch, on the question screen.");
     expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the orchestrator's judgment of the work item's route", paths: [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/routing.md`] });
     const record = git(on.repo, "show", `HEAD:${DIRECTORY}/decisions.md`);
     expect(record).toContain("\nasks: Which route does this work item take?\ngrounds: One file's greeting changes.\nby: orchestrator\nasked: batch\nsets: route\n");

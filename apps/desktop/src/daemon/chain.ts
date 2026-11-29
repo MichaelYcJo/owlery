@@ -1491,9 +1491,19 @@ export function routeHistory(entries: readonly LedgerEntry[], repo: string, work
     });
 }
 
-/** What is said once the orchestrator judged a route left to it: the route it chose, and, where the branch holds no build yet, that the chain goes on once the work is built. A chain of the daemon rests with it where nothing is built. */
-export function routeJudgedSays(route: OrchestratorRoute["route"], built: boolean): string {
-  return `The orchestrator judged the route: ${route === "whole" ? "the whole Owl Chain" : "the inspection alone"}.${built ? "" : " The chain goes on once the work is built."}`;
+/**
+ * What is said once the orchestrator judged a route left to it: the route it
+ * chose, then, where the judgment's commit wrote the route question of the
+ * batch (`asked`, `stage-records.ts#recordRouteJudgment`), that the route is
+ * asked in the batch on the question screen, whether or not the branch
+ * holds a build, and otherwise, where the branch holds no build yet, that
+ * the chain goes on once the work is built. A chain of the daemon rests
+ * `parked` with it where the question was written, and `rested` where
+ * nothing is built.
+ */
+export function routeJudgedSays(route: OrchestratorRoute["route"], built: boolean, asked: boolean): string {
+  const then = asked ? " The route is asked in the work item's batch, on the question screen." : built ? "" : " The chain goes on once the work is built.";
+  return `The orchestrator judged the route: ${route === "whole" ? "the whole Owl Chain" : "the inspection alone"}.${then}`;
 }
 
 /** What the daemon records of the judgment of convergence, as a decision's text. */

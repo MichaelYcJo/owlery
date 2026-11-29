@@ -90,7 +90,7 @@ import {
   rerouted,
   routeChoiceOf,
 } from "./chain";
-import { type BatchItem, type RequestBatch, openInBatch, requestBatch } from "../shared/batch";
+import { type BatchItem, type RequestBatch, holdsBatch, openInBatch, requestBatch } from "../shared/batch";
 import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, routeUnread, withAnswer, withBranch, withDecision, withQuestion, withReversal, workItemDirectories, workItemDirectory, writeRecord } from "./decision-record";
 import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, gateEnvironment, loginPath, outputCut, startGate } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
@@ -113,7 +113,7 @@ import { earlierRecordsSays, earlierRootOf, migrateRecords, planMigration } from
 import { type Held, RepositoryStore, setAsideNotice, type StoredRepository, type StoredWorkItem } from "./repositories";
 import { writeRecordFile } from "./record-writer";
 import { SessionLogWatch } from "./session-log";
-import { type InTurn, type Place, commitRecords, declaredDirectory, fixPassStage, frameStage, gateOwed, recordFixPass, recordFrame, recordGate, recordIssue, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
+import { type InTurn, type Place, commitRecords, declaredDirectory, fixPassStage, frameStage, gateOwed, recordFixPass, recordFrame, recordGate, recordIssue, recordNoBatch, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
 import { repositoryFileText } from "./repository-file";
 import { grantOf, verdictOn } from "./role-grants";
 import type { Verdict } from "./inspection-records";
@@ -157,9 +157,6 @@ export const DIRECT_NO_CHAIN = "The work item's route makes no IADD records, so 
 
 /** Why no chain starts for a work item whose record holds an open question of its batch. */
 export const BATCH_WAITS = "The work item waits for the answers of its batch, on the question screen.";
-
-/** Why a chain stops before a stage that builds on the work, for a work item of a request that holds no batch and whose records owe no step that would write one (`Daemon#batchUnwritten`). */
-export const NO_BATCH_STOPS = "The work item holds no questions for its request yet, and its records owe no judgment of the route and no frame that would write them.";
 
 /** Why an `answerQuestions` does not answer a question of the batch. */
 function inBatchSays(questionId: number): string {
@@ -4160,7 +4157,8 @@ export class Daemon {
    * creation from an issue whose route the person left to the orchestrator
    * committed its records: the chain's one stage of the kind `route`
    * (`runChain` with `routeOnly`), which rests with
-   * `chain.ts#routeJudgedSays` and runs no other stage, whether or not the
+   * `chain.ts#routeJudgedSays`, `parked` where its commit wrote the route
+   * question of the batch, and runs no other stage, whether or not the
    * branch holds a build: a branch the person picked can hold one. Where the
    * records owe another step, as a picked branch's own routing can, it rests
    * with `chain.ts#ROUTE_NOT_OWED_SAYS`. It waits behind the creations, as a
@@ -4346,22 +4344,17 @@ export class Daemon {
   }
 
   /**
-   * Whether a chain stops before a stage that builds on the work, a round, a
-   * fix pass, the gate, the inspection or the pull request stage, for a work
-   * item that holds no batch, with `NO_BATCH_STOPS`: its request holds
-   * another work item that has not left it (`othersOfRequest`), which the
-   * work item would otherwise hold for as long as it stands, and its records
-   * owe none of the steps whose commits write a batch, as after a person's
-   * edit took the routing's `route` block out before the judgment. Once
-   * stopped before its batch it leaves its request, which goes on without
-   * it. A work item whose request holds no other one runs on, since nothing
-   * waits on it.
+   * Whether the daemon writes a work item's batch before a stage that builds
+   * on the work, a round, a fix pass, the gate, the inspection or the pull
+   * request stage (`stage-records.ts#recordNoBatch`): the work item was
+   * handed over in a request, and its record, as its worktree holds it,
+   * holds no batch, so its records owed none of the steps whose commits
+   * write one, as after a person's edit took the routing's `route` block out
+   * before the judgment, or on a picked branch whose routing holds a `route`
+   * block judged before.
    */
-  private batchUnwritten(held: Held): boolean {
-    const others = this.othersOfRequest(held.item.id);
-    if (others === null || others.workItems.length === 0) return false;
-    const own = this.batchItemOf(held);
-    return !(own.noBatch !== null || own.questions.some((question) => question.asked === "batch"));
+  private batchOwedBeforeBuild(held: Held): boolean {
+    return held.item.request !== null && !holdsBatch(this.batchItemOf(held));
   }
 
   /** Stores a work item's chain and sends every client the lists that carry it. The store holds the chain whether or not its file was written, and the log then says so. */
@@ -4386,16 +4379,23 @@ export class Daemon {
    * (`runPullRequest`), and rests with that stage's sentence once it ended
    * well. Where the records owe the step `route`, it runs the orchestrator's
    * judgment of the route (`runRoute`) and goes on with the step the judged
-   * rows owe, and it rests `rested` with `chain.ts#routeJudgedSays` where the
-   * judgment was made with nothing built. A run for the judgment alone
+   * rows owe. It rests `parked` with `chain.ts#routeJudgedSays` where the
+   * judgment's commit wrote the route question of the batch, whether or not
+   * the branch holds a build, and `rested` with it where the judgment was
+   * made with nothing built. A run for the judgment alone
    * (`judgeRoute`, `routeOnly`) runs that stage and rests after it, and
    * rests with `chain.ts#ROUTE_NOT_OWED_SAYS` where the records owe another
    * step. Where the records owe the step `frame`, it runs the frame stage
    * (`runFrame`) and reads the step again, and at the step `framed` it rests
    * `rested` with `chain.ts#framedSays`, since no stage of it builds from a
    * frame. Before a round, a fix pass, the gate, the inspection or the pull
-   * request stage it stops with `NO_BATCH_STOPS` a work item of a request
-   * that holds no batch and owes no step that writes one (`batchUnwritten`).
+   * request stage it writes and commits the batch of a work item of a
+   * request that holds none (`batchOwedBeforeBuild`,
+   * `stage-records.ts#recordNoBatch`), and reads the step again. In that run
+   * it then rests `rested` with the sentence of the request's hold
+   * (`batchHeld`) where another work item of its request holds an open
+   * question of its batch or no batch yet, and otherwise goes on to the
+   * stage; each later start is refused with that sentence (`whyNoChain`).
    * No state of the chain says whether an inspection holds: `WorkItem.inspection`
    * does, read from the branch's head. An inspector's `withheld` verdict stops
    * the chain with its reason.
@@ -4451,13 +4451,21 @@ export class Daemon {
         if (routeOnly && step.is !== "route") return rest("rested", ROUTE_NOT_OWED_SAYS);
         if (step.is === "route") {
           const judged = await this.runRoute(held, directory, standing, base);
+          // The route question the judgment's commit wrote parks the work item until the person answers it with its request.
+          if (judged.asked) return rest("parked", routeJudgedSays(judged.route, step.built, true));
           // With nothing built, a round or a gate would read records alone, so the chain waits for the build.
-          if (!step.built || routeOnly) return rest("rested", routeJudgedSays(judged, step.built));
+          if (!step.built || routeOnly) return rest("rested", routeJudgedSays(judged.route, step.built, false));
           first = false;
           continue;
         }
-        // A work item of a request that can write no batch would hold the rest of its request while it builds, so it stops and leaves the request.
-        if ((step.is === "round" || step.is === "fix-pass" || step.is === "gate" || step.is === "inspection" || step.is === "cleared") && this.batchUnwritten(held)) return rest("stopped", NO_BATCH_STOPS);
+        // A work item of a request whose records owed no step that writes its batch has it written now, so it holds no other work item of its request, and waits as one that holds its batch.
+        if ((step.is === "round" || step.is === "fix-pass" || step.is === "gate" || step.is === "inspection" || step.is === "cleared") && this.batchOwedBeforeBuild(held)) {
+          await recordNoBatch(this.placeOf(held.item, directory), this.turnOf(held.item));
+          const waits = this.batchHeld(workItemId);
+          if (waits !== null) return rest("rested", waits);
+          first = false;
+          continue;
+        }
         // The step `cleared` owes the pull request stage where the routing sends the work to one and the stored pull request does not carry the head.
         if (step.is === "cleared") return rest("rested", (await this.runPullRequest(held, directory, standing, step, base)) ?? clearedSays(step.round, step.at));
         if (step.is === "reviewed") return rest("rested", reviewedSays(step.round));
@@ -4702,18 +4710,19 @@ export class Daemon {
    * ledger (`chain.ts#routeHistory`). Its answer's one `route:` block is the
    * judgment (`chain.ts#routeJudgmentOf`), which the daemon writes into the
    * routing and commits in the worktree's turn
-   * (`stage-records.ts#recordRouteJudgment`), and it gives the route chosen.
+   * (`stage-records.ts#recordRouteJudgment`), and it gives the route chosen
+   * and whether that commit wrote the route question of the batch.
    * An answer that names another route, or holds no such block or more than
    * one, fails the stage, and the routing stays as it was.
    */
-  private async runRoute(held: Held, directory: string, standing: Standing, base: ChainBase): Promise<OrchestratorRoute["route"]> {
+  private async runRoute(held: Held, directory: string, standing: Standing, base: ChainBase): Promise<{ route: OrchestratorRoute["route"]; asked: boolean }> {
     const { item, repository } = held;
     const history = routeHistory(this.ledger.ofRepository(repository.folder), repository.folder, item.id);
     const prompt = await routeStage(this.placeOf(item, directory), standing, base, history);
     return this.runStage(item.id, "route", 0, ORCHESTRATOR, item.worktree, prompt, async (answer, refused) => {
       const judged = routeJudgmentOf(answer);
-      await recordRouteJudgment(this.placeOf(item, directory), standing, judged, (this.options.now ?? Date.now)(), refused, this.turnOf(item));
-      return judged.route;
+      const asked = await recordRouteJudgment(this.placeOf(item, directory), standing, judged, (this.options.now ?? Date.now)(), refused, this.turnOf(item));
+      return { route: judged.route, asked };
     });
   }
 

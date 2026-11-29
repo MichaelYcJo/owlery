@@ -691,7 +691,7 @@ describe("a work item made from an issue", () => {
     expect("issueRecord" in (starts.at(-1) ?? {})).toBe(false);
   });
 
-  it("judges, right after a creation from an issue whose route is left to the orchestrator, that route alone: the routing's block reads nothing built, no round runs, and the chain rests saying that it goes on once the work is built; an answer the stage refuses leaves the work item and the unjudged block, and its line says why (scenario 7)", async () => {
+  it("judges, right after a creation from an issue whose route is left to the orchestrator, that route alone: the routing's block reads nothing built, no round runs, and the chain rests parked saying that the route is asked in the batch, on the question screen; an answer the stage refuses leaves the work item and the unjudged block, and its line says why (scenario 7)", async () => {
     const answers = ["inspection", "review"];
     const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `\`\`\`iadd\nroute: ${answers.shift() ?? "whole"}\ngrounds: The issue names one heading's words.\n\`\`\`\n` : judges(prompt));
     const { repo, c } = await picking(true, { roleAdapter: roles({ orchestrator }) }, { "Record language": "English", "Broad gate": "true" });
@@ -699,9 +699,9 @@ describe("a work item made from an issue", () => {
     const chainOf = async (id: number, state: string) => (await c.message("inbox", (m) => m.workItems.some((item) => item.id === id && item.chain?.state === state))).workItems.find((item) => item.id === id)?.chain;
     c.send(create(repo, 1, { title: "Judged at its creation", route: left }));
     const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
-    const rested = await chainOf(workItem.id, "rested");
-    expect(rested?.says).toBe("The orchestrator judged the route: the inspection alone. The chain goes on once the work is built.");
-    expect(rested?.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["route", 0, "finished"]]);
+    const parked = await chainOf(workItem.id, "parked");
+    expect(parked?.says).toBe("The orchestrator judged the route: the inspection alone. The route is asked in the work item's batch, on the question screen.");
+    expect(parked?.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["route", 0, "finished"]]);
     const branch = workItem.branch ?? "";
     const name = `${String(Math.floor(NOW / 1000))}-judged-at-its-creation`;
     const judged = git(repo, "show", `${branch}:agentory/threads/${name}/routing.md`);
@@ -726,13 +726,13 @@ describe("a work item made from an issue", () => {
     const chosen = (await c.message("workItemCreated", (m) => m.requestId === 1)).workItem;
     const chosenAt = directoryOf("Chosen");
     expect(git(repo, "show", "--name-only", "--format=", chosen.branch ?? "").trim().split("\n")).toEqual([`${chosenAt}/${RECORD_FILE}`, `${chosenAt}/issue.md`, `${chosenAt}/routing.md`]);
-    expect(git(repo, "show", `${chosen.branch ?? ""}:${chosenAt}/${RECORD_FILE}`)).toContain("\n```iadd\nbatch: none\ngrounds: The person chose the route, and the route runs no design stage.\n```\n");
-    expect(chosen.noBatch).toBe("The person chose the route, and the route runs no design stage.");
+    expect(git(repo, "show", `${chosen.branch ?? ""}:${chosenAt}/${RECORD_FILE}`)).toContain("\n```iadd\nbatch: none\ngrounds: The routing declares the work item's route, and the route runs no design stage.\n```\n");
+    expect(chosen.noBatch).toBe("The routing declares the work item's route, and the route runs no design stage.");
 
     c.send(create(repo, 2, { title: "Left", route: { route: "left", destination: "pull-request" } }));
     const left = (await c.message("workItemCreated", (m) => m.requestId === 2)).workItem;
     const leftAt = directoryOf("Left");
-    await c.message("inbox", (m) => m.workItems.some((item) => item.id === left.id && item.chain?.state === "rested"));
+    await c.message("inbox", (m) => m.workItems.some((item) => item.id === left.id && item.chain?.state === "parked"));
     const [judgment, creation] = git(repo, "log", "--format=%H", `main..${left.branch ?? ""}`).trim().split("\n");
     expect(git(repo, "show", "--name-only", "--format=", creation ?? "").trim().split("\n")).toEqual([`${leftAt}/issue.md`, `${leftAt}/routing.md`]);
     expect(git(repo, "show", "--name-only", "--format=%s", judgment ?? "").trim().split("\n").filter(Boolean)).toEqual(["chore: record the orchestrator's judgment of the work item's route", `${leftAt}/${RECORD_FILE}`, `${leftAt}/routing.md`]);

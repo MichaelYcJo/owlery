@@ -145,11 +145,36 @@ function holdsBatch(record: DecisionRecord): boolean {
   return record.noBatch !== null || record.questions.some((question) => question.asked === "batch");
 }
 
-/** The grounds of the batch a creation writes where the person chose the route and the routing names no framer. */
-export const CHOSEN_NO_BATCH = "The person chose the route, and the route runs no design stage.";
+/** The grounds of the batch a creation writes where the routing declares the route and names no framer. The routing's rows may hold the person's answer in the form, the rows a creation writes where its client sent no route, or a picked branch's own, so the grounds name the routing and no one who chose it. */
+export const CHOSEN_NO_BATCH = "The routing declares the work item's route, and the route runs no design stage.";
 
 /** The grounds of the batch a frame writes where the framer left no question for the person and no judgment of the route stands. */
-export const FRAMED_NO_BATCH = "The framer left no question for the person, and the person chose the route.";
+export const FRAMED_NO_BATCH = "The framer left no question for the person, and the routing holds no judgment of the route to ask about.";
+
+/** The grounds of the batch the daemon writes before the first stage that builds, where the records owed no step that writes one (`recordNoBatch`). */
+export const BEFORE_BUILD_NO_BATCH = "No step before the build asked the person: the records owed no judgment of the route and no frame.";
+
+/** The subject of the commit of the batch the daemon writes before the first stage that builds. */
+export const BEFORE_BUILD_SUBJECT = "chore: record that no step before the build asked the person";
+
+/**
+ * Writes the batch of a work item of a request whose records owe no step
+ * that writes one, the judgment of a route left to the orchestrator and the
+ * frame, before its first stage that builds: the block `batch: none` with
+ * `BEFORE_BUILD_NO_BATCH` (`decision-record.ts#withNoBatch`), into the
+ * directory's `decisions.md` as the worktree holds it, in a new record where
+ * none stands, through the writer of a work item's records in the
+ * worktree's turn, and a commit of that file alone (`commitRecords`) with
+ * `BEFORE_BUILD_SUBJECT`. The work item then holds its batch, so it waits
+ * only for the answers its request's other work items hold, and holds none
+ * of them. A record that stands and cannot be read, one that holds a batch
+ * by then, which the writer refuses, and a commit that fails throw a
+ * `ChainStop`, with nothing committed.
+ */
+export async function recordNoBatch(place: Place, inTurn: InTurn = AT_ONCE): Promise<void> {
+  const write = (): void => void writeRecord(place.worktree, place.directory, (text) => withNoBatch(text, BEFORE_BUILD_NO_BATCH));
+  await commitRecords(place, [join(place.directory, RECORD_FILE)], BEFORE_BUILD_SUBJECT, { write }, inTurn);
+}
 
 /** The values a `Who can answer` cell of `frame/questions.md` takes, as the framer's form gives them. */
 const ANSWERERS = ["a person", "a measurement", "the work"] as const;
@@ -379,8 +404,10 @@ export async function routeStage(place: Place, standing: Standing, base: ChainBa
  * writes the same batch as the daemon's chain. The question is an open
  * question, so the order then owes `parked` (`chain.ts#stepOwed`). A record
  * that stands and cannot be read refuses the commit with nothing written.
+ * It gives whether the commit holds the route question, so its caller says
+ * that the route is asked in the batch (`chain.ts#routeJudgedSays`).
  */
-export async function recordRouteJudgment(place: Place, standing: Standing, judged: OrchestratorRoute, now: number, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<void> {
+export async function recordRouteJudgment(place: Place, standing: Standing, judged: OrchestratorRoute, now: number, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<boolean> {
   const { worktree, directory } = place;
   const file = join(directory, ROUTING_FILE);
   const head = await worktreeHead(worktree);
@@ -399,14 +426,22 @@ export async function recordRouteJudgment(place: Place, standing: Standing, judg
   // The first judgment of a work item handed over from an issue asks its route in the batch, unless a frame writes that batch.
   const handedOver = standing.left?.judged === null && standing.planning !== "framer" && (await fileAt(worktree, head, issueRecordPath(standing.directory))) !== null;
   const asked = handedOver ? routeQuestion(text) : null;
+  // Whether the record took the question, read in the worktree's turn: a record that holds its batch by then takes none.
+  let wrote = false;
   // Read again in the worktree's turn: an edit saved, or committed, while the commit waited for its turn is neither written over nor committed with the judgment.
   const write = (): void => {
     if (repositoryFileText(file) !== stood) throw new Error(`${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`);
     // The record first: one that cannot be read refuses the commit before the routing is written.
-    if (asked !== null) writeRecord(worktree, directory, (record) => (holdsBatch(readDecisionRecord(record)) ? record : withBatchQuestion(record, asked)));
+    if (asked !== null)
+      writeRecord(worktree, directory, (record) => {
+        if (holdsBatch(readDecisionRecord(record))) return record;
+        wrote = true;
+        return withBatchQuestion(record, asked);
+      });
     writeRecordFile(worktree, file, text);
   };
   await commitRecords(place, [file], ROUTE_SUBJECT, { write, refused }, inTurn);
+  return wrote;
 }
 
 // ---------------------------------------------------------------------------

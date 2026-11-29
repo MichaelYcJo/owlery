@@ -616,7 +616,8 @@ async function start(context: CommandContext, args: readonly string[]): Promise<
  * ended. It refuses, with nothing
  * committed, where the records owe another step and where the answer names
  * no route the orchestrator may choose. It prints the route judged, the
- * commit, and `chain.ts#routeJudgedSays`.
+ * commit, and `chain.ts#routeJudgedSays`, which says that the route is asked
+ * in the batch where the commit holds the route question.
  */
 async function route(context: CommandContext, args: readonly string[]): Promise<object> {
   const { positional, options } = parsed(args, ["--base"]);
@@ -627,10 +628,10 @@ async function route(context: CommandContext, args: readonly string[]): Promise<
   const step = owes(stepOwed(standing), "route", "route");
   try {
     const judged = routeJudgmentOf(answer);
-    await recordRouteJudgment(placeOf(at), standing, judged, context.now());
+    const asked = await recordRouteJudgment(placeOf(at), standing, judged, context.now());
     const commit = await worktreeHead(at.worktree);
     await tell(context, { is: "stage-ended", folder: at.worktree });
-    return { recorded: "route", route: judged.route, commit, says: routeJudgedSays(judged.route, step.built) };
+    return { recorded: "route", route: judged.route, commit, says: routeJudgedSays(judged.route, step.built, asked) };
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
     throw new Refusal(stoppedSays("route", 0, error.message));
