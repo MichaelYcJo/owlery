@@ -64,6 +64,12 @@ frame/design.md:119, the third sentence of the `to:` text, in place of "페이�
     // Its byte is the first the process receives, so no modifier key pressed by itself sent one in its key handler: a key's byte goes the way `handedBeforeKey` says, in the order the keys were pressed.
 ```
 
+```iadd
+verdict: fixed 2c131053
+answer: Fixed by the orchestrator's `a76f4e36` and this pass's `2c131053` together. `a76f4e36` took the frame's part: *Scope* item 7 and both editions of the *Waits* rule change now state the condition, the handler that sends within the act's own event handler with no timer and no awaited call before the send, and `frame/plan.md` *Judgments of the run* records the cut's grounds. `2c131053` rewrote the `handedBeforeKey` docstring (`terminal-basics.test.ts:803-820`) to say the socket keeps the order of sends and not of acts, that the read rests on `takesDrops`, `takesPastes` and the terminal's key handling with `attachCustomKeyEventHandler` sending within the act's handler, that a byte sent later than the key passes the read, and that an act whose handler awaits before it sends keeps `handedMeanwhile`'s wait. Each cut call's comment now names the handler it rests on: the drop of a file whose name holds a control character and the text drag at `takesDrops`'s `drop` listener (lines 907 and 921), the drop outside a pane at `takesDrops` (930), the modifier keys before the key A at the terminal's key handling and `attachCustomKeyEventHandler` (1043), the menu's keys at the `keydown` listener of `openMenu` and the terminal's key handling (1451), and the empty paste at the terminal's `paste` listener and `takesPastes` (1599). The paste-ready docstring was read against `work-item-view.ts` and written in this pass's words: it stated as a fact of every act that each is sent in its handler, where the docstring now states it as the condition the read rests on, and the menu case's comment names `openMenu`'s listener, which *Scope* item 7's list of handlers does not. No case was added: the round's `mutate-late` probe is the red of the late send, and nothing in the code's behaviour changed. The evidence search, run again at `88c494b6` with this round record left out, prints `frame/design.md:36`, `:115`, `:119` and `terminal-basics.test.ts:930`, `:1043`, `:1599`. Line 36 is a *Grounding* row dated to `959c31ba` that already names the condition. Lines 115 and 119 are the rule changes `a76f4e36` rewrote with the condition. Lines 930, 1043 and 1599 are the comments this pass wrote, each naming the handler. The docstring no longer holds "arrives before the key". `terminal-basics.test.ts` ran alone at `2c131053`'s test file, which HEAD keeps: 40 of 40 passed in 54.27 s, load 3.45 before and 2.95 after (executed).
+location: `agentory/threads/1795904036-the-built-app-layer-is-measured-and-cut/frame/design.md:62`, `agentory/threads/1795904036-the-built-app-layer-is-measured-and-cut/frame/design.md:115`, `agentory/threads/1795904036-the-built-app-layer-is-measured-and-cut/frame/design.md:119`, `agentory/threads/1795904036-the-built-app-layer-is-measured-and-cut/frame/plan.md:61`, `apps/desktop/test/terminal-basics.test.ts:803-820`
+```
+
 ### 2. The frame's *Removes* says the released answer's second 500 ms landed in a key the case sends, and it landed in the 500 ms above it
 
 ```iadd
@@ -77,6 +83,12 @@ Why it matters: the inspector reads *Removes* against the diff to see where each
 ```markdown
 | The 500 ms of `handedMeanwhile` after an act whose bytes would take the page's path | `apps/desktop/test/terminal-basics.test.ts#handedMeanwhile` and its callers at lines 843, 852, 864, 969, 1377 and 1525 at `959c31ba` | a key the case sends after the act, whose byte it waits for (*Scope* item 7) |
 | The second 500 ms after the main process's held answer is released, which waited for the fact the 500 ms above it holds | `apps/desktop/test/terminal-basics.test.ts`, the image paste case, line 1579 at `959c31ba` | the 500 ms above it, which now reads both panes and carries the comment *Waits* asks for (line 1645 at `62023b76`) |
+```
+
+```iadd
+verdict: fixed a76f4e36
+answer: The orchestrator's `a76f4e36` applied the paste-ready rows: the *Removes* row of `handedMeanwhile` names the callers at lines 843, 852, 864, 969, 1377 and 1525 at `959c31ba` alone, and a row of its own says line 1579's wait landed in the 500 ms above it. The search for `1579`, run again at `88c494b6` over the work item's directory without this round record, prints `frame/design.md:174`, the new row, and `trail/phases/phase-2.md:47`, the phase's account, which stays as written.
+location: `agentory/threads/1795904036-the-built-app-layer-is-measured-and-cut/frame/design.md:173-174`
 ```
 
 ### 3. The measurement section says the four runs had the default reporter, and the runs replaced it
@@ -93,6 +105,11 @@ Why it matters: `suite-times.md` is the record a later work item repeats a measu
 Each run is `OWLERY_BACKGROUND=1 pnpm run test:app` in `apps/desktop` of a `git clone --no-local` of the work's worktree, with three reporters in place of the configuration's: vitest's verbose reporter, its JSON report, and a probe reporter that wrote each case's end as it came.
 ```
 
+```iadd
+verdict: fixed 39d462e1
+answer: `39d462e1` rewrote the sentence at `suite-times.md:103` in this pass's words from the paste-ready one: each run named three reporters on its command line in place of the configuration's `default` and `scripts/test-times.mjs`, vitest's verbose reporter, its JSON report and a probe reporter that wrote each case's end as the case ended, so no run printed the times report of `scripts/test-times.mjs`. It names the configuration's two reporters, which the snippet left as "the configuration's", and adds the missing times report that the finding's `grep` of `base-1.log` showed. The evidence search `git grep -n -F "beside the default one" -- apps docs agentory`, run again at `88c494b6` without this round record, prints nothing. A wider search at the same commit, `git grep -n -F -e "beside the default one" -e "verbose reporter" -e "beside its default reporter" -- apps docs agentory`, also prints `suite-times.md:18`, which says #200's whole runs had "vitest's JSON report beside its default reporter". Those are #200's runs, whose command lines this pass did not open, so the line stands as it is, and whether those runs named `default` on their command line is open.
+```
+
 ### 4. The measuring runs left `docs/testing.md`'s rule that a measuring run runs alone, under a judgment the orchestrator recorded nowhere
 
 ```iadd
@@ -105,6 +122,12 @@ Why it matters: `docs/testing.md` *How a run is measured* opens "A run that meas
 
 ```markdown
 | 2026-11-29 | Phase 3's four `test:app` runs start once the 1-minute load is under 6, run base and head interleaved, B1, A1, B2, A2, and compare within each pair, though other work items' agents and Spotlight's indexing ran on the machine | The machine is shared with other work items for the whole release, so no run here could be alone. A pair made one run after the other meets nearly the same load, so the difference within a pair is the work's. Each run started under 4, and `suite-times.md` states the load during each | `docs/testing.md` *How a run is measured* |
+```
+
+```iadd
+verdict: fixed a76f4e36
+answer: The orchestrator's `a76f4e36` wrote the judgment in its own words as the first filled row of `frame/plan.md` *Judgments of the run*: phase 3's runs start once the 1-minute load is under 6, in interleaved pairs of base and head compared within each pair, with the load stated, on the grounds that the 10-core machine held a load of 4 to 5 from Spotlight's indexing and other work items' agents, judged against `docs/testing.md` *How a run is measured*. Read at `88c494b6`: `suite-times.md:103` says each run started under 4 and states the load during the runs, which meets the row, and `trail/phases/phase-3.md:20` says the same. `sysctl -n hw.ncpu` printed 10 (executed).
+location: `agentory/threads/1795904036-the-built-app-layer-is-measured-and-cut/frame/plan.md:59`
 ```
 
 ## Confirmations
