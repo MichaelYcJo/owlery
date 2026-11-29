@@ -57,3 +57,4 @@ None. No migration, no environment variable, no dependency and no change of a re
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-11-29 | The broad gate and the inspection wait for #376: it changes how every built-app file starts, in files this work changes too (`screenshots.test.ts`, `decisions-and-questions.test.ts`), and it merges into `release/v0.2.2` and then into `release/v0.3.0` first. This work then takes the base, and its gate and inspection run on the merged tree, so neither lapses at the merge | *Overlap with the release* | `CLAUDE.md` *Work items across sessions and machines*; skills/core/SKILL.md *Judgment is not licence to skip a party*, row *No inspection without the broad run* |
