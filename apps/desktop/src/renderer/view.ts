@@ -441,7 +441,7 @@ function stepsOf(workItem: WorkItem): readonly LeftStep[] {
   return workItem.steps ?? [];
 }
 
-/** The head a work item's view lists the steps left for the person under. */
+/** The head the preview and a work item's view list the steps left for the person under. */
 export const STEPS_HEAD = "Steps for you";
 
 export interface StepLine {

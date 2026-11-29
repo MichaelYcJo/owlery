@@ -407,6 +407,8 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
   });
 
   it("counts a step left for the person first on its work item's line, lists it in the work item's view under its head with \"Mark taken\", and reads it \"Taken\" once the daemon's answer to the press arrives, the count gone from the line and the mark in the record", async () => {
+    // Run alone, the case meets the first case's hold on the fourth's inspection, which keeps every later read of the branches waiting, so it lets the hold go as that case does.
+    heldInspection.release();
     const record = join(directoryOf("gamma"), RECORD_FILE);
     writeFileSync(record, withStep(readFileSync(record, "utf8"), LOOK));
     await app.click("#nav-inbox");
