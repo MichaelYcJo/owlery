@@ -106,6 +106,7 @@ Every run below is `executed`, in `apps/desktop`, with `ELECTRON_OVERRIDE_DIST_P
 - `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs <file>`, each alone: `test/work-item-form.test.ts` 14 passed; `test/work-item-menu.test.ts` 33 passed and `test/screenshots.test.ts` without the run 7 passed and 1 skipped, both at `d0b29780`, before the Q1 change, which touches neither the menu nor the screenshot file's own cases.
 - `OWLERY_BACKGROUND=1 OWLERY_SCREENSHOT_DIR=<scratch> pnpm run screenshots`, alone: "42 screenshots in <scratch>", 1 passed and 7 skipped. The ten files of the views this phase changed are committed in `ce9dac6c` under `screenshots/` of this work item.
 - `npx tsc --noEmit -p .`: exit 0 at `259d9168`.
+- After the read of the range corrected the plan's Status cell, three comments and the field's unused `draw`, at the commit that made those corrections: `npx tsc --noEmit -p .` exit 0, `node scripts/test-in-electron.mjs test/view.test.ts test/issues.test.ts` 638 passed, and `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/work-item-form.test.ts` alone 14 passed.
 
 `test/daemon-inbox.test.ts`, `test/navigation.test.ts`, `test/refresh.test.ts` and `test/themes.test.ts` are not in the phase's *Verified by* cell. Each reads a path the phase changed, so each ran under the unit suite's command above.
 

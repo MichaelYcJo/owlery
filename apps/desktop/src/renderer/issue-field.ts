@@ -1,7 +1,7 @@
 // The "Issue" field of the "New work item" form: the list of the
-// repository's open issues the daemon reads through the person's `gh`, which
-// the field asks for once it has the focus, once for each opening of the
-// form, the words typed that filter it, a number or an issue's address read
+// repository's open issues the daemon reads through the person's `gh`, the
+// ones assigned to the person first, which the field asks for once it has
+// the focus, once for each opening of the form, the words typed that filter it, a number or an issue's address read
 // on its own, and the pick, which fills the name. What the field says and
 // which rows it shows are ./view's (`issueRows`, `issueSays`, `issueKey`); this
 // module draws them and sends the requests.
@@ -35,8 +35,6 @@ export interface IssueField {
   take(message: ServerMessage): boolean;
   /** Takes the refusal of a list or a read the field asked, and answers whether it was one. */
   refused(refusal: { requestId?: number; message: string; unknown?: true }): boolean;
-  /** Draws the field again, as after the form's repository or its records place changed. */
-  draw(): void;
 }
 
 export function issueField(world: IssueFieldWorld): IssueField {
@@ -268,6 +266,5 @@ export function issueField(world: IssueFieldWorld): IssueField {
       draw();
       return true;
     },
-    draw,
   };
 }

@@ -1,6 +1,7 @@
 // The reach to a repository's issues on GitHub, where a person picks the
 // issue a work item starts from: the list of the open issues, the newest
-// and the ones assigned to the person, and the read of one, through the person's `gh`, run as the pull request's calls are run
+// and the ones assigned to the person, and the read of one, through the
+// person's `gh`, run as the pull request's calls are run
 // (`github.ts#runProcess`). Owlery writes nothing to an issue, so it calls
 // `gh issue list` and `gh issue view` and no other command of `gh issue`
 // (docs/product.md, "What we promise").

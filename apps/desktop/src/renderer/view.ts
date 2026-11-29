@@ -3580,7 +3580,7 @@ export function issueListHead(list: IssueList): string {
   return repo === null ? "" : `Open issues of ${repo}`;
 }
 
-/** What stands under the list's last row: where the daemon cut the list and the person typed no number, how many it holds and that a number reaches another. */
+/** What stands under the list's last row: where the daemon cut the newest open issues and the person typed no number, how many of them the list holds and that a number reaches another. */
 export function issueListFoot(list: IssueList, typed: string): string {
   return list.state === "listed" && list.cut && typedIssue(typed) === null ? `The ${String(list.issues.length)} newest open issues. Type a number for another.` : "";
 }
