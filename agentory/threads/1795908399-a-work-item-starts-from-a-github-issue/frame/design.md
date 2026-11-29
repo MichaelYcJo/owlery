@@ -217,7 +217,7 @@ The record holds no cost, no state of the daemon and nothing of the person's mac
   file: docs/architecture.md
   section: Records are committed to the repository
   from: The first step of a chain makes the work item's directory and its `routing.md`, which names the implementer as `the session`: the first stage of the daemon's chain, and the chain command's `start` in a pane, which writes the `Automation` row too where it is given `--automation`.
-  to: Where no directory names the branch, the first step of a chain makes the work item's directory and its `routing.md`, which names the implementer as `the session`: the first stage of the daemon's chain, and the chain command's `start` in a pane, which writes the `Automation` row too where it is given `--automation`. The creation of a work item picked from an issue makes both at once, so its chain's first step finds them.
+  to: Where no directory names the branch, the first step of a chain makes the work item's directory and its `routing.md`, which names the implementer as `the session`: the first stage of the daemon's chain, and the chain command's `start` in a pane, which writes the `Automation` row too where it is given `--automation`. There, the creation of a work item picked from an issue makes both at once, so its chain's first step finds them; a picked branch whose directory stands gets only `issue.md`.
 - change
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
