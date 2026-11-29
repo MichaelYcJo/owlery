@@ -188,7 +188,9 @@ export async function routeStage(place: Place, standing: Standing, base: ChainBa
  * second judgment that raced the first writes nothing, and where the
  * worktree's routing differs from the head's: the person steps in by an
  * edit of the routing (`docs/iadd.md` *A work item's route*), and an edit
- * not committed yet is the person's word on its way. A change outside the
+ * not committed yet is the person's word on its way. It compares the two
+ * again in the worktree's turn, before it writes, so an edit saved while
+ * the commit waited is refused the same way. A change outside the
  * work item's directory is no refusal: the judgment made after a creation
  * runs while the person builds, and the commit holds the records alone.
  */
@@ -208,7 +210,12 @@ export async function recordRouteJudgment(place: Place, standing: Standing, judg
   } catch (error) {
     throw new ChainStop(error instanceof Error ? error.message : String(error));
   }
-  await commitRecords(place, [file], ROUTE_SUBJECT, { write: () => writeRecordFile(worktree, file, text), refused }, inTurn);
+  // Read again in the worktree's turn: an edit saved, or committed, while the commit waited for its turn is neither written over nor committed with the judgment.
+  const write = (): void => {
+    if (repositoryFileText(file) !== stood) throw new Error(`${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`);
+    writeRecordFile(worktree, file, text);
+  };
+  await commitRecords(place, [file], ROUTE_SUBJECT, { write, refused }, inTurn);
 }
 
 // ---------------------------------------------------------------------------

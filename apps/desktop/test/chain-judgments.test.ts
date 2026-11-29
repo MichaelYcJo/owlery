@@ -654,6 +654,18 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       await expect(recordRouteJudgment(place, await read(), SMALL, NOW)).rejects.toThrow(new ChainStop(`${ROUTING} holds a change no commit holds, so the orchestrator's judgment is not written over it`));
       expect(head(repo)).toBe(at);
       expect(readFileSync(join(repo, ROUTING), "utf8")).toBe(stepped);
+      // An edit saved while the commit waits for the worktree's turn is read again in that turn, and is neither written over nor committed (round 1, finding 4).
+      const late = routed();
+      const waited = late.place.worktree;
+      const before = head(waited);
+      const saved = git(waited, "show", `HEAD:${ROUTING}`).replace("| Review | through the review chain |", "| Review | straight to the PR |");
+      const turn = <T,>(act: () => Promise<T>): Promise<T> => {
+        write(waited, ROUTING, saved);
+        return act();
+      };
+      await expect(recordRouteJudgment(late.place, await late.read(), SMALL, NOW, undefined, turn)).rejects.toThrow(new ChainStop(`${ROUTING} holds a change no commit holds, so the orchestrator's judgment is not written over it`));
+      expect(head(waited)).toBe(before);
+      expect(readFileSync(join(waited, ROUTING), "utf8")).toBe(saved);
     });
   });
 
