@@ -50,13 +50,13 @@
 // the launch gives back the read of. The stand-in then makes the file tools'
 // reads of the run folder, one a turn (`fileReads`): a `Read` of
 // `daemon.json` by its path and one through the link, a `Grep` and a `Glob`.
-// A file tool reads in Claude Code's own process, which no sandbox holds, so what keeps the token from
-// it is that Claude Code asks the daemon before each of those reads, the run
-// folder standing outside the session's folders, and the daemon refuses each
-// by the role's rule. The case reads the stream for the session's tools and
-// the requests, the case's config folder for the session's conversation,
-// what the stand-in was told each call gave, and the files and the
-// worktree's commits for what was written.
+// A file tool reads in Claude Code's own process, which no sandbox holds, so
+// what keeps the token from it is that Claude Code asks the daemon before
+// each of those reads, the run folder standing outside the session's
+// folders, and the daemon refuses each by the role's rule. The case reads
+// the stream for the session's tools and the requests, the case's config
+// folder for the session's conversation, what the stand-in was told each
+// call gave, and the files and the worktree's commits for what was written.
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
