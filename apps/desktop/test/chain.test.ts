@@ -48,6 +48,7 @@ import {
   routeJudgmentOf,
   routePrompt,
   judgedRoutingText,
+  modelQuestions,
   JUDGED_ROWS,
   ROUTE_HISTORY_ITEMS,
   routeHistory,
@@ -746,10 +747,10 @@ describe("the orchestrator's answer", () => {
   const LOOK = "Open `site/index.html` in a browser and read the hero.";
 
   it("is its judgment of the route where it holds one block that names one of the four routes with its grounds, and a look under direct alone, whatever stands around the block", () => {
-    expect(routeJudgmentOf(`I read the issue and the diff.\n\n${routeBlock("inspection")}\nThat is all.\n`)).toEqual({ route: "inspection", grounds: "One heading's words change.", look: null });
-    expect(routeJudgmentOf(routeBlock("whole", "It changes the protocol."))).toEqual({ route: "whole", grounds: "It changes the protocol.", look: null });
-    expect(routeJudgmentOf(routeBlock("review", "A reviewer's reading decides it, and the run stops at the branch."))).toEqual({ route: "review", grounds: "A reviewer's reading decides it, and the run stops at the branch.", look: null });
-    expect(routeJudgmentOf(routeBlock("direct", "The person's eye decides the hero's tone.", LOOK))).toEqual({ route: "direct", grounds: "The person's eye decides the hero's tone.", look: LOOK });
+    expect(routeJudgmentOf(`I read the issue and the diff.\n\n${routeBlock("inspection")}\nThat is all.\n`)).toEqual({ route: "inspection", grounds: "One heading's words change.", look: null, models: [] });
+    expect(routeJudgmentOf(routeBlock("whole", "It changes the protocol."))).toEqual({ route: "whole", grounds: "It changes the protocol.", look: null, models: [] });
+    expect(routeJudgmentOf(routeBlock("review", "A reviewer's reading decides it, and the run stops at the branch."))).toEqual({ route: "review", grounds: "A reviewer's reading decides it, and the run stops at the branch.", look: null, models: [] });
+    expect(routeJudgmentOf(routeBlock("direct", "The person's eye decides the hero's tone.", LOOK))).toEqual({ route: "direct", grounds: "The person's eye decides the hero's tone.", look: LOOK, models: [] });
   });
 
   it("is refused where its block names a route outside the four, where a judgment of direct names no look and another route names one, where it holds no such block or more than one, and where the reader refuses the block", () => {
@@ -761,6 +762,69 @@ describe("the orchestrator's answer", () => {
     expect(refused(() => routeJudgmentOf("```iadd\nroute: inspection\n```\n"))).toBe("the reader refuses line 1 of its judgment of the route: the route block holds no `grounds:` line, and it holds one");
     expect(refused(() => routeJudgmentOf("```iadd\nroute: inspection\ngrounds: Small.\nread: nothing built\n```\n"))).toBe("the reader refuses line 4 of its judgment of the route: `read: nothing built` is no field of a route block, which takes `route:`, `grounds:` and `look:`, each written `<key>: <value>`");
     expect(refused(() => routeJudgmentOf(`\`\`\`iadd\nroute: direct\ngrounds: Small.\nlook: ${LOOK}\nlook: And the footer.\n\`\`\`\n`))).toBe("the reader refuses line 5 of its judgment of the route: a second `look:` line: a route block holds one");
+  });
+
+  /** An answer's block of a recommendation of a model. */
+  const recommendBlock = (stage: string, model: string, grounds = "The change is one heading's words."): string => `\`\`\`iadd\nrecommend: ${stage}\nmodel: ${model}\ngrounds: ${grounds}\n\`\`\`\n`;
+
+  it("holds the orchestrator's recommendations of a model for the stages after the batch, in the answer's order, beside its judgment of the route (scenario 15)", () => {
+    const answer = `${routeBlock("inspection")}\n${recommendBlock("round", "sonnet")}\nAnd the inspection:\n\n${recommendBlock("inspection", "fable", "It reads the protocol.")}`;
+    expect(routeJudgmentOf(answer).models).toEqual([
+      { stage: "round", model: "sonnet", grounds: "The change is one heading's words." },
+      { stage: "inspection", model: "fable", grounds: "It reads the protocol." },
+    ]);
+  });
+
+  it("is refused where a recommendation names the frame or a stage that is none, a model that is none of the choices, a stage twice, or a block the reader refuses (scenario 15)", () => {
+    for (const stage of ["frame", "gate"]) expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock(stage, "sonnet")}`)), stage).toBe(`a \`recommend:\` block names \`${stage}\`, and the orchestrator recommends a model for a stage of round, fix-pass, inspection or judgment`);
+    expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock("round", "gpt")}`))).toBe("a `recommend:` block names the model `gpt`, and a model is one of fable, opus, sonnet or haiku");
+    expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock("round", "sonnet")}${recommendBlock("round", "haiku")}`))).toBe("the answer recommends a model for `round` twice");
+    expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}\`\`\`iadd\nrecommend: round\ngrounds: Small.\n\`\`\`\n`))).toBe("the reader refuses line 5 of its recommendation of a model: the recommend block holds no `model:` line, and it holds one");
+  });
+});
+
+describe("a question of a model in the batch (`modelQuestions`)", () => {
+  const left = routingText(NAME, "owlery/cleared-work", "2026-11-29", null, { route: "left", destination: "pull-request", answered: "2026-11-29" });
+  const GROUNDS = "The change is one heading's words; the rounds of 2 work items ran on Sonnet.";
+
+  it("keeps each recommendation in the judged block as a `recommends:` line, in its order, where it is given one, and writes none where it is given none (scenario 15)", () => {
+    const judged = judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30", [
+      { stage: "round", model: "sonnet", grounds: GROUNDS },
+      { stage: "inspection", model: "fable", grounds: "It reads the protocol." },
+    ]);
+    expect(judged).toContain(`\ngrounds: It changes the protocol.\nrecommends: round sonnet: ${GROUNDS}\nrecommends: inspection fable: It reads the protocol.\n\`\`\``);
+    expect(routeRows(judged)?.left?.judged?.grounds).toBe("It changes the protocol.");
+    expect(judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30")).not.toContain("recommends:");
+    // The judgment made again writes the block anew, with what it is given.
+    expect(judgedRoutingText(judged, { route: "whole", grounds: "Again.", look: null }, null, "2026-12-01")).not.toContain("recommends:");
+  });
+
+  it("asks which model each recommended stage runs on, by its word, with the recommendation's grounds, every choice as an option and the recommended one as the default, and asks none where the block holds no recommendation (scenario 12)", () => {
+    const judged = judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30", [{ stage: "round", model: "sonnet", grounds: GROUNDS }]);
+    expect(modelQuestions(judged)).toEqual([
+      {
+        asks: 'Which model does "Review rounds" run on?',
+        grounds: GROUNDS,
+        by: "orchestrator",
+        sets: "model round",
+        options: [
+          { label: "Fable", implies: "" },
+          { label: "Opus", implies: "" },
+          { label: "Sonnet", implies: "The orchestrator's recommendation for this work item." },
+          { label: "Haiku", implies: "" },
+        ],
+        default: "Sonnet",
+      },
+    ]);
+    expect(modelQuestions(judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30"))).toEqual([]);
+    expect(modelQuestions(left)).toEqual([]);
+  });
+
+  it("throws, naming the line, for a hand's line that recommends the frame or no stage, and one that names no model", () => {
+    const judged = judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30", [{ stage: "round", model: "sonnet", grounds: GROUNDS }]);
+    const at = judged.split("\n").findIndex((line) => line.startsWith("recommends:")) + 1;
+    expect(() => modelQuestions(judged.replace("recommends: round sonnet", "recommends: frame sonnet"))).toThrow(`line ${String(at)} of the routing recommends a model for \`frame\`, and the orchestrator recommends one for a stage of round, fix-pass, inspection or judgment`);
+    expect(() => modelQuestions(judged.replace("recommends: round sonnet", "recommends: round gpt"))).toThrow(`line ${String(at)} of the routing recommends the model \`gpt\`, and a model is one of fable, opus, sonnet or haiku`);
   });
 });
 
@@ -831,7 +895,7 @@ describe("a judgment's prompt", () => {
   });
 
   const threads = DIRECTORY.slice(0, DIRECTORY.lastIndexOf("/"));
-  const built = { worktree: WORKTREE, directory: DIRECTORY, issue: true, base: "main", built: true, paths: [{ path: "src/daemon/view.ts", added: 3, removed: 1 }, { path: "docs/design.md", added: 2, removed: 0 }], diff: "diff --git a/src/daemon/view.ts b/src/daemon/view.ts\n", history: ["owlery/greet: 2 review rounds; rounds, fix passes and judgments $1.20; broad gate and inspection $0.40", "owlery/sort: no review round; rounds, fix passes and judgments $0.00; broad gate and inspection $0.35"], destination: "open the pull request" as const, merge: "Owlery" as const };
+  const built = { worktree: WORKTREE, directory: DIRECTORY, issue: true, base: "main", built: true, paths: [{ path: "src/daemon/view.ts", added: 3, removed: 1 }, { path: "docs/design.md", added: 2, removed: 0 }], diff: "diff --git a/src/daemon/view.ts b/src/daemon/view.ts\n", history: ["owlery/greet: 2 review rounds; rounds, fix passes and judgments $1.20; broad gate and inspection $0.40", "owlery/sort: no review round; rounds, fix passes and judgments $0.00; broad gate and inspection $0.35"], destination: "open the pull request" as const, merge: "Owlery" as const, models: null };
 
   it("gives the judgment of the route the directory, the routing, the issue's record, the folder of earlier work items' records, the four routes with what each runs, the person's destination and delegated merge with where a route with no inspection ends, the block its answer holds with its look under direct, the earlier work items' costs, and each path the branch changed with its lines and the diff", () => {
     const prompt = routePrompt(built);
@@ -868,6 +932,41 @@ describe("a judgment's prompt", () => {
     ]);
     expect(prompt.diff).toBe("Their diff:\n\ndiff --git a/src/daemon/view.ts b/src/daemon/view.ts\n");
     expect(givenQuestions(prompt.shown)).toBe(0);
+  });
+
+  it("gives the judgment of the route, where it is given the models, each stage after the batch with its model in force and where it came from, the lines of the record and how many entries named no model, and the block of a recommendation, after the block of the route (scenario 15)", () => {
+    const stages = [
+      { role: "framer", stage: "frame", model: "opus", from: "workflow" },
+      { role: "proofer", stage: "round", model: "sonnet", from: "person" },
+      { role: "crafter", stage: "fix-pass", model: null, from: "cli" },
+    ] as const;
+    const record = [{ stage: "round", model: "opus", runs: 7, stopped: 1, meanCostUsd: 0.84, converted: true, workItems: 3, meanRounds: 2.33 }] as const;
+    const shown = routePrompt({ ...built, models: { stages, record, unnamed: 4 } }).shown;
+    const from = shown.indexOf("The work item's batch asks the person");
+    expect(from).toBeGreaterThan(shown.indexOf("Owlery writes the route you chose"));
+    expect(shown.slice(from, shown.indexOf("What the repository's earlier work items cost")).split("\n")).toEqual([
+      "The work item's batch asks the person each model you recommend. The stages that run after the batch, each with the model it runs on now and where that model comes from:",
+      "- `round`, the proofer's: `sonnet`, the person's default",
+      "- `fix-pass`, the crafter's: Claude Code's own default",
+      "",
+      "The models this repository's stages ran on, from Owlery's ledger:",
+      "- `round` on `opus`: 7 runs, 1 failed or stopped, a mean cost of $0.84, converted at API prices; 3 work items ran every round on it, 2.33 rounds on average",
+      "4 entries of the ledger named no model, and no line above counts them.",
+      "",
+      "Where a stage after the batch is worth another model, a more capable one for work at the core of a design or a less costly one for a small change, recommend it by the rule of your definition, in one more `iadd` block for each such stage, written so:",
+      "",
+      "```iadd",
+      "recommend: <the stage>",
+      "model: <fable, opus, sonnet or haiku>",
+      "grounds: <why, and what the record above says the model costs, on one line>",
+      "```",
+      "",
+      "Write no such block where every stage's model fits the work.",
+      "",
+      "",
+    ]);
+    expect(routePrompt({ ...built, models: { stages, record: [], unnamed: 0 } }).shown).toContain("\nOwlery's ledger names the model of no stage this repository ran.\n\nWhere a stage");
+    expect(routePrompt(built).shown).not.toContain("recommend:");
   });
 
   it("says in the judgment of the route that nothing is built and gives no diff where no path changed, that the work item names no issue where no record of one stands, that Owlery holds no cost where no earlier work item has one, and that it read none in a pane, and cuts a diff longer than the bound", () => {

@@ -312,8 +312,8 @@ describe("the batch of a work item's record", () => {
 
   /** Each question block of the batch the reader refuses at its opener, with the refusal's sentence. */
   const REFUSED_QUESTIONS: { name: string; lines: string[]; why: string }[] = [
-    { name: "`sets:` without `asked: batch`", lines: ["question: 7", "asks: Which route?", "grounds: Left.", "sets: route", "option: `Whole Owl Chain`", "state: open"], why: "the question block holds a `sets:` line and no `asked: batch`: only a question of the batch rewrites the work item's route" },
-    { name: "`sets:` with no option", lines: ["question: 7", "asks: Which route?", "grounds: Left.", "asked: batch", "sets: route", "state: open"], why: "the question block holds a `sets:` line and no `option:` line: a question that rewrites the route offers each route as an option" },
+    { name: "`sets:` without `asked: batch`", lines: ["question: 7", "asks: Which route?", "grounds: Left.", "sets: route", "option: `Whole Owl Chain`", "state: open"], why: "the question block holds a `sets:` line and no `asked: batch`: only a question of the batch rewrites the work item's route or a stage's model" },
+    { name: "`sets:` with no option", lines: ["question: 7", "asks: Which route?", "grounds: Left.", "asked: batch", "sets: route", "state: open"], why: "the question block holds a `sets:` line and no `option:` line: a question that rewrites the route or a stage's model offers each answer as an option" },
   ];
 
   it.each(REFUSED_QUESTIONS)("refuses a question of $name at its opener, and returns the blocks around it", ({ lines, why }) => {
@@ -326,8 +326,11 @@ describe("the batch of a work item's record", () => {
   it("refuses an `asked:` and a `sets:` it does not take, and a `batch:` line that reads otherwise than `none`, at that line", () => {
     const asked = `${ROUTE}${block("question: 7", "asks: X?", "grounds: Y.", "asked: outset", "state: open")}`;
     expect(readDecisionRecord(asked).refusals).toEqual([{ line: lineOf(asked, "asked: outset"), why: "`asked: outset` does not read whole as `asked: <value>`: it reads `batch`, for a question asked in the batch at the outset" }]);
-    const sets = `${ROUTE}${block("question: 7", "asks: X?", "grounds: Y.", "asked: batch", "sets: model frame", "option: `opus`", "state: open")}`;
-    expect(readDecisionRecord(sets).refusals).toEqual([{ line: lineOf(sets, "sets: model frame"), why: "`sets: model frame` does not read whole as `sets: <value>`: it reads `route`, for a question whose answer rewrites the work item's route" }]);
+    const sets = `${ROUTE}${block("question: 7", "asks: X?", "grounds: Y.", "asked: batch", "sets: models round", "option: `Opus`", "state: open")}`;
+    expect(readDecisionRecord(sets).refusals).toEqual([{ line: lineOf(sets, "sets: models round"), why: "`sets: models round` does not read whole as `sets: <value>`: it reads `route`, for a question whose answer rewrites the work item's route, or `model <stage>`, for one whose answer sets the model a stage runs on" }]);
+    // A stage the shape takes and `ROLE_STAGES` does not hold is refused at the line, and the question is not read.
+    const gate = `${ROUTE}${block("question: 7", "asks: X?", "grounds: Y.", "asked: batch", "sets: model gate", "option: `Opus`", "state: open")}`;
+    expect(readDecisionRecord(gate)).toMatchObject({ questions: [], refusals: [{ line: lineOf(gate, "sets: model gate"), why: "`sets: model gate` names no stage: a question that sets a model names one of `frame`, `round`, `fix-pass`, `inspection` or `judgment`" }] });
     const some = `${ROUTE}${block("batch: some", "grounds: Y.")}`;
     expect(readDecisionRecord(some)).toMatchObject({ noBatch: null, refusals: [{ line: lineOf(some, "batch: some"), why: "`batch: some` does not read whole as `batch: <value>`: it reads `none`: the batch held no question for the person" }] });
   });
@@ -469,6 +472,27 @@ describe("the batch of a work item's record", () => {
         { id: 2, asks: "Is the pipe | read as words?", grounds: "Is the pipe | read as words?", by: "framer", asked: "batch", sets: null, options: [{ label: "Default", implies: "Yes." }], default: "Default" },
         { id: 3, asks: "Which route does this work item take?", grounds: "One heading's words change.", by: "orchestrator", asked: "batch", sets: "route", options: [{ label: "Whole Owl Chain", implies: HINTS.whole }, { label: "Inspection only", implies: HINTS.inspection }], default: "Whole Owl Chain" },
       ]);
+    });
+
+    it("writes after the route question a question of a model for each recommendation the judged block holds, in its order, and none where it holds none (scenario 12)", () => {
+      const judged = judgedRoutingText(leftRouting(null), { route: "whole", grounds: "One heading's words change.", look: null }, null, "2026-11-29", [
+        { stage: "round", model: "sonnet", grounds: "The change is small." },
+        { stage: "inspection", model: "fable", grounds: "It reads the protocol." },
+      ]);
+      const read = readDecisionRecord(batchAtFrame(HEAD, questions(PERSON), judged) ?? "");
+      expect(read.refusals).toEqual([]);
+      expect(read.questions.map(({ id, by, sets, default: taken, grounds }) => ({ id, by, sets, default: taken, grounds }))).toEqual([
+        { id: 1, by: "framer", sets: null, default: "Default", grounds: "(a) Never. (b) After a time." },
+        { id: 2, by: "orchestrator", sets: "route", default: "Whole Owl Chain", grounds: "One heading's words change." },
+        { id: 3, by: "orchestrator", sets: "model round", default: "Sonnet", grounds: "The change is small." },
+        { id: 4, by: "orchestrator", sets: "model inspection", default: "Fable", grounds: "It reads the protocol." },
+      ]);
+      expect(readDecisionRecord(batchAtFrame(HEAD, questions(PERSON), leftRouting("whole")) ?? "").questions.map(({ sets }) => sets)).toEqual([null, "route"]);
+      // A routing whose block holds a recommendation and no judgment does not read, and asks nothing.
+      const unjudged = leftRouting(null).replace("route: left to the orchestrator\n", "route: left to the orchestrator\nrecommends: round sonnet: Small.\n");
+      expect(unjudged).toContain("recommends: round sonnet: Small.");
+      expect(routeRows(unjudged)?.left).toBeNull();
+      expect(routeUnread(unjudged).map(({ why }) => why)).toEqual(["the route block holds a `recommends:` line and no judgment: the orchestrator recommends a model in its judgment of the route"]);
     });
 
     it("writes `batch: none` where no open row asks a person and the routing holds no judgment, and nothing where the record holds its batch already", () => {
@@ -1000,7 +1024,7 @@ describe("a work item's route", () => {
     /** The 1-based lines of the text's block openers. */
     const openers = (text: string): number[] => text.split("\n").flatMap((line, index) => (line === `${F}iadd` ? [index + 1] : []));
     const refused = left(UNJUDGED, block("route: left to the orchestrator", "state: open"));
-    expect(routeUnread(refused)).toEqual([{ line: (openers(refused)[1] ?? 0) + 2, why: "`state: open` is no field of a route block, which takes `route:`, `judged:`, `read:`, `by:` and `grounds:`, each written `<key>: <value>`" }]);
+    expect(routeUnread(refused)).toEqual([{ line: (openers(refused)[1] ?? 0) + 2, why: "`state: open` is no field of a route block, which takes `route:`, `judged:`, `read:`, `by:`, `grounds:` and `recommends:`, each written `<key>: <value>`" }]);
     const two = left(UNJUDGED, UNJUDGED);
     expect(routeUnread(two)).toEqual([{ line: openers(two)[1] ?? 0, why: "a block above opens with `route:` too: a routing holds one, so neither is read" }]);
     const whole = left(block("route: whole"));

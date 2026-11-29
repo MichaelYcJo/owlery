@@ -194,7 +194,8 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync,
 import { dirname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { RECORD_FILE, readDecisionRecord, withBatchQuestion, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record";
-import { PARKED_SAYS, judgedRoutingText, lookStep, pullRequestOpenSays, routeQuestion, routingText, stoppedSays, takenWorkSays } from "../src/daemon/chain";
+import { PARKED_SAYS, judgedRoutingText, lookStep, modelQuestions, pullRequestOpenSays, routeQuestion, routingText, stoppedSays, takenWorkSays } from "../src/daemon/chain";
+import type { ModelRecommendation } from "../src/shared/stage-models";
 import { batchAtFrame } from "../src/daemon/stage-records";
 import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { GATE_OUTPUT_FOLDER } from "../src/daemon/gate";
@@ -385,11 +386,14 @@ const HANDED_OVER = [
     records: "1795396360-show-the-dates-in-the-persons-time-zone",
     grounds: "The dates of every list change, and the change reaches no record or check.",
     questions: [] as { asks: string; options: string; fallback: string }[],
+    // The judgment recommends a model for the review rounds, so the batch asks it after the route (#129).
+    recommends: [{ stage: "round", model: "sonnet", grounds: "The change is the format of one value, and the ledger names the model of no round of this repository." }] as ModelRecommendation[],
   },
   {
     issue: { number: 47, title: "Keep the inbox's filter between launches", url: "https://github.com/owner/project/issues/47", labels: ["enhancement"], assignees: ["dana"], updatedAt: "2026-11-28T12:00:00Z", state: "open" as const, author: "dana", createdAt: "2026-11-27T11:00:00Z", body: "The inbox opens on every work item each launch, though the filter was set to the ones that need me.", comments: [] },
     records: "1795396361-keep-the-inboxs-filter-between-launches",
     grounds: null,
+    recommends: [] as ModelRecommendation[],
     questions: [
       { asks: "Does a filter chosen on one Mac follow the person to another?", options: "Each Mac keeps its own filter, or the filter travels with the person's settings.", fallback: "Each Mac keeps its own filter." },
       { asks: "Is a word typed in the sidebar's search kept with the filter?", options: "A kept word lists fewer work items at the next launch than the person may expect.", fallback: "The word is not kept." },
@@ -667,7 +671,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   /** The ids of the request's two work items, in `HANDED_OVER`'s order. */
   const HANDED_IDS = HANDED_OVER.map(({ issue }) => WORK_ITEMS.findIndex(({ title }) => title === issue.title) + 1);
   /** The questions of the request, every one of its work items' together. */
-  const HANDED_QUESTIONS = HANDED_OVER.reduce((count, { grounds, questions }) => count + questions.length + (grounds === null ? 0 : 1), 0);
+  const HANDED_QUESTIONS = HANDED_OVER.reduce((count, { grounds, questions, recommends }) => count + questions.length + (grounds === null ? 0 : 1 + recommends.length), 0);
   const TOOK_ID = WORK_ITEMS.findIndex(({ title }) => title === TOOK) + 1;
   /** What the line of the work item whose branch merged another work item's commit says, once the run has made the merge. */
   let tookSays = "";
@@ -1219,7 +1223,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     tookSays = takenWorkSays({ at: git(tookAt.worktree, "rev-parse", "HEAD").trim(), commit: taken, workItem: TAKEN_RECORDS });
     // The request's two work items, each in a worktree made from `main`: its routing and its `issue.md` in one commit, as a creation of several commits them, then its batch in the commit of the stage that writes it, the judgment's for the first and the frame's for the second. Both are stored under request 1.
     const handed: (ReturnType<typeof item> & { request: number })[] = [];
-    for (const { issue, records, grounds, questions } of HANDED_OVER) {
+    for (const { issue, records, grounds, questions, recommends } of HANDED_OVER) {
       const at = await branchedWorktree({ folder: made.repo, title: issue.title, root: made.root });
       const directory = `agentory/threads/${records}`;
       const chosen = routingText(records, at.branch, TODAY, null, { route: grounds === null ? "whole" : "left", destination: "pull-request", answered: TODAY }, issue.number);
@@ -1229,11 +1233,12 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       write(at.worktree, `${directory}/${ISSUE_FILE}`, issueRecordText(issue, stored));
       commitAll(at.worktree, "chore: hand over the issue");
       if (grounds !== null) {
-        const judged = judgedRoutingText(routing, { route: "whole", grounds, look: null }, null, TODAY);
+        const judged = judgedRoutingText(routing, { route: "whole", grounds, look: null }, null, TODAY, recommends);
         const asked = routeQuestion(judged);
         if (asked === null) throw new Error(`the judged routing of ${issue.title} asks no route question`);
         write(at.worktree, `${directory}/routing.md`, judged);
-        write(at.worktree, `${directory}/${RECORD_FILE}`, withBatchQuestion("", asked));
+        // The route question, then a question of a model for each recommendation, as the judgment's commit writes them (`stage-records.ts#recordRouteJudgment`).
+        write(at.worktree, `${directory}/${RECORD_FILE}`, [asked, ...modelQuestions(judged)].reduce((text, question) => withBatchQuestion(text, question), ""));
         commitAll(at.worktree, "chore: record the judgment of the route");
       } else {
         const table = `# Questions for the planner: ${records}\n\n| # | Question | Who can answer | Options & what each implies | Default until answered | Status |\n|---|---|---|---|---|---|\n${questions.map(({ asks, options, fallback }, place) => `| Q${String(place + 1)} | ${asks} | a person | ${options} | ${fallback} | open |\n`).join("")}`;

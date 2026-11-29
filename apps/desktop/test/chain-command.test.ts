@@ -850,6 +850,22 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(status(on.repo)).toEqual([]);
   });
 
+  it("gives the judgment of the route of a work item made from an issue the stages' models in force from the run folder, and `route` writes its recommendation into the judged block and its question of a model after the route question, as the daemon's chain does (scenario 15)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    writeFileSync(join(on.runDir, STAGE_MODELS_FILE), JSON.stringify({ "fix-pass": "sonnet" }));
+    write(on.repo, `${DIRECTORY}/routing.md`, routingText(basename(DIRECTORY), BRANCH, TODAY, null, { route: "left", destination: "pull-request", answered: "2026-11-29" }, 7));
+    write(on.repo, `${DIRECTORY}/issue.md`, "# Issue #7: start from an issue\n");
+    commitAll(on.repo, "chore: declare the routing of the work item made from issue #7, and record the issue");
+    const owed = await on.said<{ prompt: string }>(["owed"]);
+    const prompt = read(owed.prompt);
+    expect(prompt).toContain("\n- `round`, the proofer's: `opus`, the workflow's\n- `fix-pass`, the crafter's: `sonnet`, the person's default\n");
+    expect(prompt).toContain("\nOwlery's ledger names the model of no stage this repository ran.\n");
+    await on.said(["route", on.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n\n```iadd\nrecommend: inspection\nmodel: haiku\ngrounds: One file's greeting changes, and the record holds no run.\n```\n")]);
+    expect(git(on.repo, "show", `HEAD:${DIRECTORY}/routing.md`)).toContain("\nrecommends: inspection haiku: One file's greeting changes, and the record holds no run.\n");
+    const record = git(on.repo, "show", `HEAD:${DIRECTORY}/decisions.md`);
+    expect(record).toContain('\nquestion: 2\nasks: Which model does "Inspection" run on?\ngrounds: One file\'s greeting changes, and the record holds no run.\nby: orchestrator\nasked: batch\nsets: model inspection\noption: `Fable`\noption: `Opus`\noption: `Sonnet`\noption: `Haiku` The orchestrator\'s recommendation for this work item.\ndefault: `Haiku`\nstate: open\n');
+  });
+
   it("commits a judgment of direct on a built branch with the step of the person's look in the same commit, and `owed` then prints `reviewed` with no round; a judgment of the review alone commits its two rows and no record, and `owed` then prints round 1", async () => {
     const LEFT = '{"route":"left","destination":"pull-request","answered":"2026-11-29"}';
     const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: LEFT } });

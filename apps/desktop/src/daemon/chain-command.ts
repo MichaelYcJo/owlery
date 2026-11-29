@@ -52,7 +52,7 @@ import { repositoryFileText } from "./repository-file";
 import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
-import { type Rung, StageModelsStore, modelFor, modelRecord, routedModels } from "./stage-models";
+import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, routedModels, stagesInForce } from "./stage-models";
 import { type Stage, type Workflow, loadWorkflow, stageFor } from "./workflow";
 import { DIRECT_SAYS } from "./pane-chain";
 import { type Ran, type RunEnd, type StageLine, type StoredAnswer, TURN_SOCKET, type TurnRequest, askRoute, takeTurn, tellStage } from "./turn-socket";
@@ -433,7 +433,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   // The framer runs in the daemon's chain alone, so a pane is handed no stage of it.
   if (step.is === "frame" || step.is === "framed") return none({ step: step.is, says: FRAME_IN_A_PANE[step.is] });
   // The orchestrator holds no place of the approval line, so the daemon is told of no stage while its subagent judges.
-  if (step.is === "route") return none({ step: "route", built: step.built, ...handed(context, workItem, "route", "route", await routeStage(placeOf(at), standing, base, null), (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
+  if (step.is === "route") return none({ step: "route", built: step.built, ...handed(context, workItem, "route", "route", await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree)), (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
   if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head });
@@ -669,10 +669,22 @@ async function models(context: CommandContext, args: readonly string[]): Promise
   const workflow = workflowHere(context);
   const at = await here(context);
   const store = new StageModelsStore(runFolder(context));
-  const routed = await routedHere(at);
-  const stages = ROLE_STAGES.map((pair) => ({ role: pair.role, stage: pair.stage, ...modelFor(stageFor(workflow, pair), routed.get(pair.stage) ?? null, store.get(pair.stage)) }));
+  const stages = stagesInForce(workflow, await routedHere(at), (stage) => store.get(stage));
   const { record, unnamed } = modelRecord(new Ledger(runFolder(context)).readRepository(await repositoryOf(at.worktree)).entries);
   return { stages, record, unnamed };
+}
+
+/**
+ * The stages' models in force without a work item's `Models` row, from
+ * `stage-models.json` of the run folder and the bundle's workflow, and the
+ * record of the models the stages of the repository whose main checkout
+ * holds the worktree ran on, from `ledger.jsonl` of the run folder, as the
+ * judgment of a route is given them (`stage-records.ts#routeStage`) and as
+ * the daemon's chain gives them (`Daemon#routeModelsOf`).
+ */
+async function routeModelsHere(context: CommandContext, worktree: string): Promise<RouteModels> {
+  const store = new StageModelsStore(runFolder(context));
+  return { stages: stagesInForce(workflowHere(context), new Map(), (stage) => store.get(stage)), ...modelRecord(new Ledger(runFolder(context)).readRepository(await repositoryOf(worktree)).entries) };
 }
 
 /**

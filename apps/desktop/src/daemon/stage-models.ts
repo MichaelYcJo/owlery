@@ -8,7 +8,7 @@
 // names.
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { type LedgerEntry, ROLE_STAGES } from "../shared/protocol";
+import { type LedgerEntry, ROLE_STAGES, type RoleStage } from "../shared/protocol";
 import { MODEL_CHOICES, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
 import { ROUTING_FILE, chosenModels, routeRows } from "./decision-record";
 import { type Stage, type Workflow, stageFor } from "./workflow";
@@ -16,7 +16,7 @@ import { writeWholeFile } from "./whole-file";
 import { fileAt } from "./worktrees";
 
 /** The items of a list as a sentence names them: joined by commas, the last by `last`. */
-function listed(items: readonly string[], last: "and" | "or"): string {
+export function listed(items: readonly string[], last: "and" | "or"): string {
   return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} ${last} ${items.at(-1) ?? ""}`;
 }
 
@@ -103,6 +103,19 @@ export function stageModelsOf(store: StageModelsStore, workflow: Workflow | null
   return { stages: ROLE_STAGES.map((pair) => ({ pair, personal: store.get(pair.stage), workflow: workflow === null ? null : stageFor(workflow, pair).model })) };
 }
 
+/** One pair of `ROLE_STAGES` with the model it runs on now and the rung that came from, as `modelFor` gives them, which a pane's `models` prints and the judgment of a route is given. */
+export interface StageInForce {
+  role: RoleStage["role"];
+  stage: StageName;
+  model: string | null;
+  from: Rung;
+}
+
+/** Each pair of `ROLE_STAGES` in that order with the model in force (`modelFor`): the work item's choice `routed`, the default `personal` gives, and the stage's model in `workflow`, which is none where no workflow was read. */
+export function stagesInForce(workflow: Workflow | null, routed: ReadonlyMap<StageName, ModelChoice>, personal: (stage: StageName) => ModelChoice | null): StageInForce[] {
+  return ROLE_STAGES.map((pair) => ({ role: pair.role, stage: pair.stage, ...modelFor(workflow === null ? { model: null } : stageFor(workflow, pair), routed.get(pair.stage) ?? null, personal(pair.stage)) }));
+}
+
 /**
  * The work item's choice of models, from the `Models` row of its
  * `routing.md` as the commit `head` holds it, so a row edited and not
@@ -173,4 +186,23 @@ export function modelRecord(entries: readonly LedgerEntry[]): { record: ModelLin
     });
   });
   return { record, unnamed };
+}
+
+/** What the orchestrator's judgment of a route is given to recommend a model from: each pair of `ROLE_STAGES` with its model in force, and the record of the models the stages ran on (`modelRecord`). */
+export interface RouteModels {
+  stages: readonly StageInForce[];
+  record: readonly ModelLine[];
+  unnamed: number;
+}
+
+/** A cost in US dollars, as a line of the record says it. */
+const dollars = (value: number): string => `$${value.toFixed(2)}`;
+
+/** One line of the record, as the judgment's prompt says it: the stage and the model, its runs, those that failed or were stopped, the mean cost, and for the round, the work items that ran every round on the model and their mean rounds. */
+export function recordSays(line: ModelLine): string {
+  const runs = `${String(line.runs)} ${line.runs === 1 ? "run" : "runs"}, ${String(line.stopped)} failed or stopped`;
+  const cost = line.meanCostUsd === null ? "no cost reported" : `a mean cost of ${dollars(line.meanCostUsd)}${line.converted ? ", converted at API prices" : ""}`;
+  const counted = line.workItems ?? 0;
+  const rounds = line.stage !== "round" ? "" : counted === 0 || line.meanRounds === undefined || line.meanRounds === null ? "; no work item ran every round on it" : `; ${String(counted)} ${counted === 1 ? "work item" : "work items"} ran every round on it, ${String(line.meanRounds)} rounds on average`;
+  return `\`${line.stage}\` on \`${line.model}\`: ${runs}, ${cost}${rounds}`;
 }

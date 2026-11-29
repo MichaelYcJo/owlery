@@ -253,20 +253,32 @@ describe("the role bundle", () => {
       expect(flat, said).toContain(said);
   });
 
-  it("tells a pane's session to recommend at routing which model each stage still to run is worth, from what `models` prints, and to pass the person's answer to `start` as `--models`, after which nothing moves a stage to another model; and the README names the recommendation among the judgments the session makes itself (scenario 11)", () => {
+  it("tells a pane's session to recommend at routing which model each stage still to run is worth, from what `models` prints, as one question added to the call that asks the route where no route stands and as a sentence where one stands, and to pass the person's answer to `start` as `--models`, after which nothing moves a stage to another model; tells the orchestrator to recommend in a `recommend:` block where its prompt lists the models; and the README names both recommendations (scenarios 11 and 16)", () => {
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     const skill = read("skills/inspection/SKILL.md");
     expect(skill).toContain("\n## The models of the stages\n");
     expect(flat("skills/inspection/SKILL.md")).toContain("| `start` | Run `start`. It makes the work item's directory and commits its `routing.md`, with the route that stands and the `Automation` row that route gives. *The models of the stages* says when it takes `--models`. |");
     for (const said of [
-      "**At routing you recommend which model each stage still to run is worth, and the person decides.** Before `start`, run `models`, which takes no option.",
+      "**At routing you recommend which model each stage still to run is worth, and the person decides.** Before the call that asks the route, run `models`, which takes no option.",
       "Where every stage's model fits the work, say so in one sentence and recommend nothing.",
-      "Where a stage still to run is worth another model, a more capable one for work at the core of a design or a less costly one for a small change, ask the person in the one question you ask before `start`: each such stage, the model you recommend, your grounds and what the record says it costs. Where the record holds too few runs to say, say so, and give the size of the change as your grounds.",
-      "Pass the person's answer to `start` as `--models`, with each stage the person moved to another model, such as `--models 'round: sonnet, inspection: fable'`. Pass no `--models` where the person kept the models.",
+      'Where a stage still to run is worth another model, a more capable one for work at the core of a design or a less costly one for a small change, and `choose-route` printed `stands` null, add one question headed "Models" to the call `ask` holds, after its questions and with them unchanged. What it asks names each stage you recommend as `<stage>: <model>`, with your grounds and what the record says it costs.',
+      'Its options are "Take the recommendation" and "Keep the models", and a person who wants another model for a stage writes it as the tool\'s own other answer.',
+      "Where `stands` named a route, ask nothing at the start, of the models either: say your recommendation in one sentence, and pass `--models` only where the person answers it, unasked, in this run.",
+      "Keep the person's answer until `start`, which is owed after the build, and pass it there as `--models`: the stages you recommended where the person took the recommendation, the stages the person wrote where they wrote their own, such as `--models 'round: sonnet, inspection: fable'`, and no `--models` where the person kept the models.",
       "After `start` nothing moves a stage to another model.",
     ])
       expect(flat("skills/inspection/SKILL.md"), said).toContain(said);
-    expect(flat("README.md")).toContain("At routing it recommends which model each stage still to run is worth (`skills/inspection/SKILL.md` *The models of the stages*).");
+    expect(flat("skills/inspection/SKILL.md")).not.toContain("the one question you ask before `start`");
+    expect(flat("README.md")).toContain("At routing it recommends which model each stage still to run is worth, in the call that asks the route (`skills/inspection/SKILL.md` *The models of the stages*).");
+    expect(flat("README.md")).toContain("the route of a work item the person left to it, with a model for a stage after the batch where the work item was handed over from an issue,");
+    const orchestrator = flat("agents/orchestrator.md");
+    for (const said of [
+      "Where your prompt lists the stages that run after the work item's batch with their models, which it does for a work item handed over from an issue whose batch is still to be written, the judgment of a route also holds one `recommend:` block for each such stage you recommend another model for, after its `route:` block, and none where every stage's model fits the work:",
+      "```iadd recommend: round model: sonnet grounds: ",
+      "**A stage is recommended another model where its work calls for one, and the person decides.**",
+      "Owlery asks the person each recommendation in the work item's batch, and the person's answer sets the stage's model.",
+    ])
+      expect(orchestrator, said).toContain(said);
   });
 
   it("tells a pane's session to run `choose-route` before its first edit, to put the calls it prints unchanged, to pass the labels the person chose and no other, to ask nothing where a route stands, and to ask no `Automation`, branch or base, and states no route, label or hint of its own (scenario 9)", () => {
@@ -277,10 +289,10 @@ describe("the role bundle", () => {
     for (const said of [
       'Before your first edit of the work a person hands you, run `"$OWLERY_CHAIN" choose-route`.',
       "Where `stands` names a route, the route stands: ask the person nothing of it, and start the work.",
-      "Where `stands` is null, put the call `ask` holds, unchanged, as the input of one `AskUserQuestion` call.",
+      "Where `stands` is null, put the call `ask` holds, unchanged, as the input of one `AskUserQuestion` call, with the one question *The models of the stages* below adds after its questions where you recommend a model.",
       "Where the person chose the option that stands for the two routes of `apart`, put the call `apart` holds the same way.",
-      "Then run `choose-route` with `--answer <label>` for each label the person chose, as it was printed, and with no other label.",
-      "Ask nothing else at the start: not whether the run stops for a question, which the route decides, not the branch, which is the worktree's, and not the base, which `OWLERY_BASE` names.",
+      "Then run `choose-route` with `--answer <label>` for each label the person chose in the questions the command printed, as it was printed, and with no other label.",
+      "Ask nothing else at the start but the one question of the models that *The models of the stages* adds to that call: not whether the run stops for a question, which the route decides, not the branch, which is the worktree's, and not the base, which `OWLERY_BASE` names.",
       "| `start` | Run `start`. It makes the work item's directory and commits its `routing.md`, with the route that stands and the `Automation` row that route gives. *The models of the stages* says when it takes `--models`. |",
       "`start` writes that row from the route: a route left to the orchestrator writes `yes`, and every other route writes no row. Ask the person nothing of it.",
     ])

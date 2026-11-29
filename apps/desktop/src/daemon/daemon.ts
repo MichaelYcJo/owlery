@@ -7,8 +7,8 @@ import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { TerminalSession } from "./pty";
 import { isKeepAwakeChoice } from "../shared/keep-awake";
-import { type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
-import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, type LeftStep, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type TakenWork, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup, DESTINATION_LABELS, JUDGED_LABEL, ROUTE_OPTIONS } from "../shared/protocol";
+import { MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
+import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, type LeftStep, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type TakenWork, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup, DESTINATION_LABELS, JUDGED_LABEL, ROLE_STAGES, ROUTE_OPTIONS } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import type { AccountLogins, LoginStatus, RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
@@ -96,14 +96,14 @@ import {
   routeChoiceOf,
 } from "./chain";
 import { type BatchItem, type RequestBatch, holdsBatch, openInBatch, requestBatch } from "../shared/batch";
-import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, routeUnread, withAnswer, withBranch, withDecision, withQuestion, withReversal, withStepTaken, workItemDirectories, workItemDirectory, writeRecord, ModelsRowRefusal } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, routeUnread, withAnswer, withBranch, withDecision, withQuestion, withReversal, withStepTaken, workItemDirectories, workItemDirectory, writeRecord, ModelsRowRefusal, chosenModels, withModels } from "./decision-record";
 import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, gateEnvironment, loginPath, outputCut, startGate } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
 import { setupPaneCommand, shellQuote, withoutPaneVariables } from "./hooks";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
 import { type PickedIssue, listIssues, readIssue, readPickedIssue, searchIssues } from "./issues";
 import { type HoldAwake, KeepAwakeStore, type WakeDisplay, wantsAwake } from "./keep-awake";
-import { type Rung, StageModelsStore, modelFor, noChoiceSays, noStageSays, routedModels, stageModelsOf } from "./stage-models";
+import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, noChoiceSays, noStageSays, routedModels, stageModelsOf, stagesInForce } from "./stage-models";
 import { type Workflow, loadWorkflow, stageFor } from "./workflow";
 import { LastLook } from "./last-look";
 import { addHeavyRun, heavyRan, readHeavyRuns, watchMemory } from "./heavy-runs";
@@ -3864,12 +3864,16 @@ export class Daemon {
    * through `personWrote` in the order of the request's work items, with its
    * routing where a question that sets the route was answered with a route
    * the routing does not hold, or with one it holds while a `route` block
-   * still leaves the route to the orchestrator. It throws, with no file
+   * still leaves the route to the orchestrator, and where an answer to a
+   * question that sets a stage's model moves the routing's `Models` row
+   * (`modelsAnsweredOf`). It throws, with no file
    * written, for a message of another shape, a request no work item bears,
    * a request whose batch is not ready, an answer that names no open
    * question of the batch of a work item of the request, a question answered
-   * twice, an empty answer, an answer to a question that sets the route that
-   * names none of its options or no route the batch rewrites a routing to, an
+   * twice, an empty answer, an answer to a question that sets the route or
+   * a stage's model that names none of its options, one to the route's that
+   * names no route the batch rewrites a routing to, a routing whose `Models`
+   * row does not read where a model is answered, an
    * open question of the batch left without an answer, and each refusal of
    * `personWrote` before it writes. Its checks and its writes do not hold
    * the worktrees between them, so a word another client writes into one of
@@ -3894,7 +3898,7 @@ export class Daemon {
       if (own.has(questionId)) throw new Error(`Question ${String(questionId)} of work item ${String(workItemId)} is answered twice.`);
       const typed = cutText(answer.trim());
       if (typed === "") throw new Error(`Give an answer to question ${String(questionId)} of work item ${String(workItemId)}.`);
-      if (question.sets === "route" && !question.options.some(({ label }) => label === typed)) throw new Error(`Question ${String(questionId)} of work item ${String(workItemId)} takes one of its options: ${joinedWithAnd(question.options.map(({ label }) => label), "or")}.`);
+      if (question.sets !== null && !question.options.some(({ label }) => label === typed)) throw new Error(`Question ${String(questionId)} of work item ${String(workItemId)} takes one of its options: ${joinedWithAnd(question.options.map(({ label }) => label), "or")}.`);
       own.set(questionId, typed);
       said.set(workItemId, own);
     }
@@ -3914,7 +3918,9 @@ export class Daemon {
       const directory = workItemDirectory(worktree, branch);
       if (directory === null) throw new Error(`Work item ${String(id)} has no record of decisions.`);
       const routed = (record?.questions ?? []).find((question) => question.sets === "route" && own.has(question.id));
-      const routing = routed === undefined ? undefined : this.reroutingOf(directory, own.get(routed.id) ?? "", day);
+      const rerouting = routed === undefined ? undefined : this.reroutingOf(directory, own.get(routed.id) ?? "", day);
+      const modelled = (record?.questions ?? []).flatMap((question) => (question.sets !== null && question.sets !== "route" && own.has(question.id) ? [{ stage: question.sets.slice("model ".length) as StageName, label: own.get(question.id) ?? "" }] : []));
+      const routing = modelled.length === 0 ? rerouting : this.modelsAnsweredOf(directory, rerouting, modelled);
       const change = (text: string): string => {
         // The answers are held against the record as it stands at the write, as an answer to a park's are.
         const open = readDecisionRecord(text).questions.filter((question) => question.asked === "batch" && question.state.is === "open");
@@ -3926,6 +3932,52 @@ export class Daemon {
       writes.push({ workItemId: id, change, ...(routing === undefined ? {} : { routing }) });
     }
     for (const { workItemId, change, routing } of writes) await this.personWrote(workItemId, change, routing);
+  }
+
+  /**
+   * The rewrite of a work item's routing the person's answers to the
+   * questions of a model owe (`chain.ts#modelQuestions`), after the rewrite
+   * `before` the route's answer owes where it owes one, or `before` itself
+   * where the answers leave the `Models` row as it stands. Each answer is an
+   * option's label, read back to its model through `MODEL_WORDS`. The
+   * routing's choice, as the route's answer leaves it, takes each answered
+   * stage on the answer's model where that differs from the model the stage
+   * runs on without a row, the person's default or the workflow's
+   * (`stage-models.ts#modelFor`), and leaves the stage out where it is that
+   * model, so the row holds only what the person moved
+   * (`decision-record.ts#withModels`). It reads the routing of the
+   * directory as its worktree holds it and rewrites it once here, so a
+   * routing whose `Models` row does not read throws its sentence before
+   * anything is written, and so does one that declares no route.
+   */
+  private modelsAnsweredOf(directory: string, before: ((text: string) => string) | undefined, answered: readonly { stage: StageName; label: string }[]): ((text: string) => string) | undefined {
+    const workflow = this.workflowNow();
+    const chosen = answered.map(({ stage, label }) => {
+      const model = MODEL_CHOICES.find((choice) => MODEL_WORDS[choice] === label);
+      const pair = ROLE_STAGES.find((each) => each.stage === stage);
+      if (model === undefined || pair === undefined) throw new Error(`The answer ${label} names no model a stage runs on: ${MODEL_CHOICES.map((choice) => MODEL_WORDS[choice]).join(", ")}.`);
+      const fallback = modelFor(workflow === null ? { model: null } : stageFor(workflow, pair), null, this.stageModels.get(stage)).model;
+      return { stage, model, kept: model === fallback };
+    });
+    const apply = (text: string): string => {
+      const rows = routeRows(text);
+      if (rows === null) throw new Error("The routing declares no route, so no model of a stage is written into it.");
+      const choice = new Map(chosenModels(rows.models));
+      for (const { stage, model, kept } of chosen) {
+        if (kept) choice.delete(stage);
+        else choice.set(stage, model);
+      }
+      return withModels(text, choice);
+    };
+    const text = repositoryFileText(join(directory, ROUTING_FILE)) ?? "";
+    const routed = before === undefined ? text : before(text);
+    if (apply(routed) === routed) return before;
+    return (now) => apply(before === undefined ? now : before(now));
+  }
+
+  /** The stages' models in force without a work item's `Models` row, from the person's defaults and the bundle's workflow, and the record of the models the stages of the repository whose main checkout is `repo` ran on, from the ledger, as the judgment of a route is given them (`stage-records.ts#routeStage`). */
+  private routeModelsOf(repo: string): RouteModels {
+    return { stages: stagesInForce(this.workflowNow(), new Map(), (stage) => this.stageModels.get(stage)), ...modelRecord(this.ledger.ofRepository(repo)) };
   }
 
   /**
@@ -4929,7 +4981,8 @@ export class Daemon {
    * Asks the orchestrator to judge a route the person left to it
    * (`stage-records.ts#routeStage`), as a stage of the kind `route` after
    * round 0, with the costs of the repository's earlier work items from the
-   * ledger (`chain.ts#routeHistory`). Its answer's one `route:` block is the
+   * ledger (`chain.ts#routeHistory`), and the stages' models in force with
+   * the record of the models they ran on (`routeModelsOf`). Its answer's one `route:` block is the
    * judgment (`chain.ts#routeJudgmentOf`), which the daemon writes into the
    * routing, with the step of the person's look in the record for a
    * judgment of direct on a built branch, and commits in the worktree's turn
@@ -4941,7 +4994,7 @@ export class Daemon {
   private async runRoute(held: Held, directory: string, standing: Standing, base: ChainBase): Promise<{ route: OrchestratorRoute["route"]; asked: boolean }> {
     const { item, repository } = held;
     const history = routeHistory(this.ledger.ofRepository(repository.folder), repository.folder, item.id);
-    const prompt = await routeStage(this.placeOf(item, directory), standing, base, history);
+    const prompt = await routeStage(this.placeOf(item, directory), standing, base, history, this.routeModelsOf(repository.folder));
     return this.runStage(item.id, "route", 0, ORCHESTRATOR, item.worktree, prompt, async (answer, refused) => {
       const judged = routeJudgmentOf(answer);
       const asked = await recordRouteJudgment(this.placeOf(item, directory), standing, judged, (this.options.now ?? Date.now)(), refused, this.turnOf(item));

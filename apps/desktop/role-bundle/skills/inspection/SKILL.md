@@ -36,19 +36,22 @@ no such work, and you run nothing of this section for it.
   it, and start the work. It came from the work item's `routing.md`, from
   the "New work item" form, or from an earlier answer in a pane.
 - Where `stands` is null, put the call `ask` holds, unchanged, as the input
-  of one `AskUserQuestion` call. Where the person chose the option that
-  stands for the two routes of `apart`, put the call `apart` holds the same
-  way. Then run `choose-route` with `--answer <label>` for each label the person
-  chose, as it was printed, and with no other label. `choose-route` prints the
+  of one `AskUserQuestion` call, with the one question *The models of the
+  stages* below adds after its questions where you recommend a model. Where
+  the person chose the option that stands for the two routes of `apart`, put
+  the call `apart` holds the same way. Then run `choose-route` with
+  `--answer <label>` for each label the person chose in the questions the
+  command printed, as it was printed, and with no other label. `choose-route` prints the
   route it kept. For the direct route it also prints `direct`, the sentence
   you then work by, and you run nothing more of this file.
 - Where `choose-route` refuses, its sentence says why. Where it says that no daemon
   answers, ask the person nothing of the route: `start` then writes the
   whole Owl Chain.
 
-Ask nothing else at the start: not whether the run stops for a question,
-which the route decides, not the branch, which is the worktree's, and not
-the base, which `OWLERY_BASE` names. Where the person says in this run,
+Ask nothing else at the start but the one question of the models that
+*The models of the stages* adds to that call: not whether the run stops for
+a question, which the route decides, not the branch, which is the
+worktree's, and not the base, which `OWLERY_BASE` names. Where the person says in this run,
 unasked, whether the run stops for a question, *A run under `Automation`
 `yes`* below says what `start` takes.
 
@@ -107,8 +110,8 @@ work item, and says to rebuild the branch without the commit that took it.
 ## The models of the stages
 
 **At routing you recommend which model each stage still to run is worth,
-and the person decides.** Before `start`, run `models`, which takes no
-option. It prints `stages`, each stage with the model it runs on now and
+and the person decides.** Before the call that asks the route, run
+`models`, which takes no option. It prints `stages`, each stage with the model it runs on now and
 `from`, as `owed` names them, and `record`, a line for each stage and model
 that Owlery's ledger holds for this repository: `runs`, `stopped`, the runs
 that failed or were stopped, `meanCostUsd`, with `converted` true where a
@@ -121,16 +124,24 @@ make no entry.
 - Where every stage's model fits the work, say so in one sentence and
   recommend nothing.
 - Where a stage still to run is worth another model, a more capable one for
-  work at the core of a design or a less costly one for a small change, ask
-  the person in the one question you ask before `start`: each such stage,
-  the model you recommend, your grounds and what the record says it costs.
-  Where the record holds too few runs to say, say so, and give the size of
-  the change as your grounds.
+  work at the core of a design or a less costly one for a small change, and
+  `choose-route` printed `stands` null, add one question headed "Models" to
+  the call `ask` holds, after its questions and with them unchanged. What it
+  asks names each stage you recommend as `<stage>: <model>`, with your
+  grounds and what the record says it costs. Where the record holds too few
+  runs to say, say so, and give the size of the change as your grounds. Its
+  options are "Take the recommendation" and "Keep the models", and a person
+  who wants another model for a stage writes it as the tool's own other
+  answer.
+- Where `stands` named a route, ask nothing at the start, of the models
+  either: say your recommendation in one sentence, and pass `--models` only
+  where the person answers it, unasked, in this run.
 
-Pass the person's answer to `start` as `--models`, with each stage the
-person moved to another model, such as
-`--models 'round: sonnet, inspection: fable'`. Pass no `--models` where the
-person kept the models. The models are `fable`, `opus`, `sonnet` and
+Keep the person's answer until `start`, which is owed after the build, and
+pass it there as `--models`: the stages you recommended where the person
+took the recommendation, the stages the person wrote where they wrote their
+own, such as `--models 'round: sonnet, inspection: fable'`, and no
+`--models` where the person kept the models. The models are `fable`, `opus`, `sonnet` and
 `haiku`, and the stages are the ones `stages` names. `start` writes the work
 item's `Models` row, and `owed` then prints its model with `from`
 `routing`. After `start` nothing moves a stage to another model. Where the

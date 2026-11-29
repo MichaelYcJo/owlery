@@ -227,8 +227,8 @@ export interface Question {
   by: string | null;
   /** `batch` for a question asked in the batch at the outset, which `answerBatch` answers with its request's. The daemon sends it on a question of the batch alone, and a client reads its absence as `park`: a question the work item is parked with, which `answerQuestions` answers, as every question a daemon of an earlier build sends. */
   asked?: "batch" | "park";
-  /** What the answer of a question of the batch rewrites: `route` for the work item's route, whose answer is one of the options' labels, and null for nothing. The daemon sends it beside `asked: "batch"` alone, and a client reads its absence as null. */
-  sets?: "route" | null;
+  /** What the answer of a question of the batch rewrites: `route` for the work item's route and `model <stage>` for the model a stage runs on, whose answer is one of the options' labels, and null for nothing. The daemon sends it beside `asked: "batch"` alone, and a client reads its absence as null. */
+  sets?: QuestionSets | null;
   /** The answers the asker names, each with what it implies. It may be empty. */
   options: { label: string; implies: string }[];
   /** The label of the option taken where the person gives none, or null. */
@@ -824,6 +824,9 @@ export const ROLE_STAGES = [
 
 /** One pair of `ROLE_STAGES`. */
 export type RoleStage = (typeof ROLE_STAGES)[number];
+
+/** What the answer of a question of the batch rewrites: the work item's route, or the model of one stage of `ROLE_STAGES` in its routing's `Models` row. */
+export type QuestionSets = "route" | `model ${RoleStage["stage"]}`;
 
 /** The pair of `ROLE_STAGES` a value names by its `role` and its `stage`; nothing where it names none. */
 export function roleStageOf(value: unknown): RoleStage | undefined {

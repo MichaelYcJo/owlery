@@ -18,8 +18,19 @@ export const MODEL_WORDS: Readonly<Record<ModelChoice, string>> = { fable: "Fabl
 /** A stage's name, as a pair of `ROLE_STAGES` names it. */
 export type StageName = RoleStage["stage"];
 
-/** The window's name of each stage, which the Settings dialog's rows read. */
+/** The window's name of each stage, which the Settings dialog's rows and the batch's question of a model read. */
 export const STAGE_WORDS: Readonly<Record<StageName, string>> = { frame: "Frames", round: "Review rounds", "fix-pass": "Fix passes", inspection: "Inspection", judgment: "Judgments between rounds" };
+
+/** The pairs of `ROLE_STAGES` that run after a work item's batch, in that order: every pair but the frame's, which runs before the batch is written. The orchestrator recommends a model for these alone. */
+export const AFTER_BATCH: readonly RoleStage[] = ROLE_STAGES.filter(({ stage }) => stage !== "frame");
+
+/** The orchestrator's recommendation of a model for a stage after the batch, in its judgment of a route left to it, which the batch asks the person. */
+export interface ModelRecommendation {
+  stage: StageName;
+  model: ModelChoice;
+  /** The grounds as the orchestrator wrote them, what the record says it costs among them. */
+  grounds: string;
+}
 
 /**
  * The stages as the window and a client read them: each pair of

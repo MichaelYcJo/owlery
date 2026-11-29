@@ -48,6 +48,7 @@ import {
   issueRecordPath,
   judgedRoutingText,
   lookStep,
+  modelQuestions,
   refusalsText,
   roundFile,
   roundPrompt,
@@ -61,6 +62,7 @@ import {
 import type { ModelChoice, StageName } from "../shared/stage-models";
 import { type DecisionRecord, RECORD_FILE, ROUTING_FILE, changedRecord, readDecisionRecord, routeRows, routingAnswer, withApplied, withBatchQuestion, withNoBatch, withStep, workItemDirectories, writeRecord } from "./decision-record";
 import { ISSUE_FILE, issueRecordText } from "./issue-record";
+import type { RouteModels } from "./stage-models";
 import type { PickedIssue } from "./issues";
 import { THE_SESSION, gfmLines, isSessionId, stripped, walk } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
@@ -240,7 +242,9 @@ function personRows(questions: string): { question: string; options: string; fal
  * empty, by `framer`, with one option, `Default`, which implies the `Default
  * until answered` cell and is the default. It then appends the route
  * question where the routing holds a judgment of a route left to the
- * orchestrator (`chain.ts#routeQuestion`), and where it appended neither,
+ * orchestrator (`chain.ts#routeQuestion`), and after it a question of a
+ * model for each recommendation the judged block holds
+ * (`chain.ts#modelQuestions`), and where it appended none of them,
  * the block `batch: none` with `FRAMED_NO_BATCH`. It throws what
  * `personRows` throws, and what the writers throw.
  */
@@ -249,7 +253,7 @@ export function batchAtFrame(record: string, questions: string, routing: string)
   let next = record;
   for (const row of personRows(questions)) next = withBatchQuestion(next, { asks: row.question, grounds: row.options === "" ? row.question : row.options, by: "framer", options: [{ label: "Default", implies: row.fallback }], default: "Default" });
   const route = routeQuestion(routing);
-  if (route !== null) next = withBatchQuestion(next, route);
+  if (route !== null) for (const question of [route, ...modelQuestions(routing)]) next = withBatchQuestion(next, question);
   return next === record ? withNoBatch(record, FRAMED_NO_BATCH) : next;
 }
 
@@ -372,12 +376,28 @@ export async function recordIssue(worktree: string, branch: string, issue: Picke
  * head's routing declares no route, which no step `route` is owed on.
  * `history` is the costs of the repository's earlier work items
  * (`chain.ts#routeHistory`), or null where the caller reads no ledger.
+ * `models` is the stages' models in force and the record of the models they
+ * ran on, which the prompt lists where the batch will ask a recommendation
+ * (`modelsAsked`), and not otherwise.
  */
-export async function routeStage(place: Place, standing: Standing, base: ChainBase, history: readonly string[] | null): Promise<StagePrompt> {
+export async function routeStage(place: Place, standing: Standing, base: ChainBase, history: readonly string[] | null, models: RouteModels): Promise<StagePrompt> {
   const rows = routeRows((await fileAt(place.worktree, standing.head, join(standing.directory, ROUTING_FILE))) ?? "");
   if (rows === null) throw new ChainStop("the routing at the head declares no route, so no judgment of the route is owed");
   const changed = await changedOutside(place.worktree, base.reads, standing.head, standing.directory);
-  return routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history, destination: rows.destination, merge: rows.merge });
+  const asked = await modelsAsked(place, standing);
+  return routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history, destination: rows.destination, merge: rows.merge, models: asked ? models : null });
+}
+
+/**
+ * Whether the orchestrator's judgment of the route is asked to recommend
+ * the stages' models, and its recommendations are written into the judged
+ * block: where the head holds the directory's `issue.md`, so the work item
+ * was handed over from an issue, and the record of decisions the head holds
+ * holds no batch yet, so a batch is still to be written that asks them.
+ */
+export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick<Standing, "head" | "directory">): Promise<boolean> {
+  if ((await fileAt(place.worktree, standing.head, issueRecordPath(standing.directory))) === null) return false;
+  return !holdsBatch(readDecisionRecord((await fileAt(place.worktree, standing.head, join(standing.directory, RECORD_FILE))) ?? ""));
 }
 
 /**
@@ -423,6 +443,13 @@ export async function routeStage(place: Place, standing: Standing, base: ChainBa
  * that stands and cannot be read refuses the commit with nothing written.
  * It gives whether the commit holds the route question, so its caller says
  * that the route is asked in the batch (`chain.ts#routeJudgedSays`).
+ *
+ * Where the judgment's prompt listed the stages' models (`modelsAsked`),
+ * the judged block keeps each of the judgment's recommendations as a
+ * `recommends:` line, and the commit that writes the route question also
+ * writes after it a question of a model for each (`chain.ts#modelQuestions`),
+ * so a frame that writes the batch later reads them from the block. Where
+ * it listed none, the recommendations are written nowhere.
  */
 export async function recordRouteJudgment(place: Place, standing: Standing, judged: OrchestratorRoute, now: number, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<boolean> {
   const { worktree, directory } = place;
@@ -434,9 +461,12 @@ export async function recordRouteJudgment(place: Place, standing: Standing, judg
   // The person steps in by an edit of the routing, so an edit no commit holds yet is neither written over nor committed with the judgment.
   const stood = (await fileAt(worktree, head, relative(worktree, file))) ?? "";
   if (repositoryFileText(file) !== stood) throw new ChainStop(`${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`);
+  const recommends = (await modelsAsked(place, standing)) ? judged.models : [];
   let text: string;
+  let modelled: ReturnType<typeof modelQuestions>;
   try {
-    text = judgedRoutingText(stood, judged, owed.built ? head : null, dayOf(now));
+    text = judgedRoutingText(stood, judged, owed.built ? head : null, dayOf(now), recommends);
+    modelled = modelQuestions(text);
   } catch (error) {
     throw new ChainStop(error instanceof Error ? error.message : String(error));
   }
@@ -456,7 +486,7 @@ export async function recordRouteJudgment(place: Place, standing: Standing, judg
       // A record that holds its batch by then takes no route question.
       if (asked !== null && !holdsBatch(readDecisionRecord(after))) {
         wrote = true;
-        after = withBatchQuestion(after, asked);
+        for (const question of [asked, ...modelled]) after = withBatchQuestion(after, question);
       }
       return step === null ? after : withStep(after, step);
     });
