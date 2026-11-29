@@ -632,9 +632,9 @@ describe("the orchestrator's answer", () => {
     expect(routeJudgmentOf(routeBlock("whole", "It changes the protocol."))).toEqual({ route: "whole", grounds: "It changes the protocol." });
   });
 
-  it("is no judgment of the route where its block names a route outside the two, the review alone and the direct route among them, where it holds no such block or more than one, and where the reader refuses the block", () => {
+  it("is refused where its block names a route outside the two, the review alone and the direct route among them, where it holds no such block or more than one, and where the reader refuses the block", () => {
     for (const named of ["review", "direct", "none", "Whole", "left to the orchestrator"]) expect(refused(() => routeJudgmentOf(routeBlock(named))), named).toBe(`the orchestrator chooses the whole Owl Chain or the inspection alone, and the answer named \`${named}\``);
-    expect(refused(() => routeJudgmentOf("The inspection alone will do."))).toBe("its answer holds no judgment of the route: no `iadd` block of it opens with `route:`");
+    expect(refused(() => routeJudgmentOf("The inspection alone will do."))).toBe("its answer names no route: no `iadd` block of it opens with `route:`");
     expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}\n${routeBlock("inspection")}`))).toBe("its answer holds 2 blocks that open with `route:`, and a judgment is one");
     expect(refused(() => routeJudgmentOf("```iadd\nroute: inspection\n```\n"))).toBe("the reader refuses line 1 of its judgment of the route: the route block holds no `grounds:` line, and it holds one");
     expect(refused(() => routeJudgmentOf("```iadd\nroute: inspection\ngrounds: Small.\nread: nothing built\n```\n"))).toBe("the reader refuses line 4 of its judgment of the route: `read: nothing built` is no field of a route block, which takes `route:` and `grounds:`, each written `<key>: <value>`");

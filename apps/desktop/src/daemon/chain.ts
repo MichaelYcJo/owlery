@@ -1221,7 +1221,7 @@ export interface OrchestratorRoute {
 export function routeJudgmentOf(answer: string): OrchestratorRoute {
   const blocks = blocksOf(answer, ROUTE_ANSWER_BLOCK, "its judgment of the route");
   const [block] = blocks;
-  if (block === undefined) throw new ChainStop("its answer holds no judgment of the route: no `iadd` block of it opens with `route:`");
+  if (block === undefined) throw new ChainStop("its answer names no route: no `iadd` block of it opens with `route:`");
   if (blocks.length > 1) throw new ChainStop(`its answer holds ${String(blocks.length)} blocks that open with \`route:\`, and a judgment is one`);
   const route = field(block, "route:")?.value ?? "";
   if (route !== "whole" && route !== "inspection") throw new ChainStop(`the orchestrator chooses the whole Owl Chain or the inspection alone, and the answer named \`${route}\``);

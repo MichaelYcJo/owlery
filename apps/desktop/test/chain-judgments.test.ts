@@ -619,13 +619,13 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       await recordRouteJudgment(place, stale, SMALL, NOW);
       const at = head(repo);
       await expect(recordRouteJudgment(place, stale, { route: "whole", grounds: "Raced." }, NOW)).rejects.toThrow(new ChainStop(`the worktree's head moved during the judgment of the route, from ${stale.head.slice(0, 7)} to ${at.slice(0, 7)}, so the judgment read another tree than the one it would be written on`));
-      await expect(recordRouteJudgment(place, await read(), { route: "whole", grounds: "Again." }, NOW)).rejects.toThrow(new ChainStop("the records owe no judgment of the route, so the orchestrator's answer is not written"));
+      await expect(recordRouteJudgment(place, await read(), { route: "whole", grounds: "Again." }, NOW)).rejects.toThrow(new ChainStop("the records owe another step than the orchestrator's judgment of the route, so its answer is not written"));
       expect(head(repo)).toBe(at);
       expect(judgedAt(repo)?.left?.judged?.grounds).toBe(SMALL.grounds);
 
       const person = routed(null);
       expect(await person.read()).toMatchObject({ left: null, built: false });
-      await expect(recordRouteJudgment(person.place, await person.read(), SMALL, NOW)).rejects.toThrow(new ChainStop("the records owe no judgment of the route, so the orchestrator's answer is not written"));
+      await expect(recordRouteJudgment(person.place, await person.read(), SMALL, NOW)).rejects.toThrow(new ChainStop("the records owe another step than the orchestrator's judgment of the route, so its answer is not written"));
       expect(git(person.repo, "status", "--porcelain").trim()).toBe("");
     });
 

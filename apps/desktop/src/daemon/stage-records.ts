@@ -182,7 +182,7 @@ export async function recordRouteJudgment(place: Place, standing: Standing, judg
   const head = await worktreeHead(worktree);
   if (head !== standing.head) throw new ChainStop(`the worktree's head moved during the judgment of the route, from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)}, so the judgment read another tree than the one it would be written on`);
   const owed = stepOwed(standing);
-  if (owed.is !== "route") throw new ChainStop("the records owe no judgment of the route, so the orchestrator's answer is not written");
+  if (owed.is !== "route") throw new ChainStop("the records owe another step than the orchestrator's judgment of the route, so its answer is not written");
   // The person steps in by an edit of the routing, so an edit no commit holds yet is neither written over nor committed with the judgment.
   const stood = (await fileAt(worktree, head, relative(worktree, file))) ?? "";
   if (repositoryFileText(file) !== stood) throw new ChainStop(`${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`);
