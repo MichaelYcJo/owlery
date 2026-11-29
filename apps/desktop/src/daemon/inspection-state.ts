@@ -9,7 +9,7 @@
 // written and not committed decide nothing. The same reading says what the
 // readers refuse of those records (`refusedAt`), which the plan that moves a
 // repository's check names, and what the routing at the head says of the
-// work item's route (`routeAt`), which the window shows.
+// work item's route (`routeAt`), which the daemon sends with the work item.
 //
 // Whether an inspection holds is the order's own answer (`chain.ts#stepOwed`):
 // it holds where the order owes nothing more at the head. This module holds no
@@ -100,7 +100,7 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
 /**
  * What the routing the commit `head` of a work item's branch holds says of
  * its route, found as `workItemInspection` finds the directory: `route`, the
- * route the window shows (`WorkItem.route`), as the whole Owl Chain, the
+ * route the daemon sends (`WorkItem.route`), as the whole Owl Chain, the
  * inspection alone or the review alone, with the destination its rows give,
  * and `reviewed`, the head itself where the route takes no inspection and
  * the order owes the step `reviewed` there (`chain.ts#stepOwed`). Both are
