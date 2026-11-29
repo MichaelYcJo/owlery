@@ -3,11 +3,12 @@
 // (`src/daemon/chain-command.ts`): each case calls its subcommands in a
 // temporary repository, in the case's own process, and reads the commits
 // they made. No case starts an agent or reaches a remote.
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BASE_RECORDED, ROUNDS_CEILING, earlierRunSays, routeQuestions, routingText, stoppedSays, twiceFailedWhy } from "../src/daemon/chain";
+import { BASE_RECORDED, ROUNDS_CEILING, earlierRunSays, routeQuestions, routingText, stoppedSays, takenWorkSays, twiceFailedWhy } from "../src/daemon/chain";
 import { BASE_OPTION, FRAME_IN_A_PANE, NO_DAEMON_ROUTE_SAYS, NO_DEFAULT, USAGE, ceilingRefusesSays, noDaemonSays, waitingSays } from "../src/daemon/chain-command";
 import { DIRECT_SAYS } from "../src/daemon/pane-chain";
 import type { DestinationChoice, RouteName } from "../src/shared/protocol";
@@ -507,6 +508,27 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(head(on.repo)).toBe(aside);
     // The base named anew starts the chain.
     expect(await on.said(["start", "--base", "main"])).toMatchObject({ declared: true });
+  });
+
+  it("refuses `owed` on a branch that merged another work item's branch the base does not hold, with the sentence that names the merge, the commit it took and its work item, and commits nothing (scenario 6 of #457)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await on.said(["start"]);
+    // A commit of the work item's own, with its own trailer, which names no other work item.
+    write(on.repo, "own.txt", "Own\n");
+    git(on.repo, "add", "own.txt");
+    git(on.repo, "commit", "--quiet", "-m", "feat: own", "-m", `IADD-Routing: ${basename(DIRECTORY)}`);
+    // Another work item's branch from `main`, whose commit carries its routing trailer.
+    git(on.repo, "checkout", "--quiet", "-b", "other", on.main);
+    write(on.repo, "other.txt", "Other\n");
+    git(on.repo, "add", "other.txt");
+    // Committed a minute after the work item's own commit, so that commit is the oldest the reading lists, as it is where a branch is merged after it was made.
+    execFileSync("git", ["commit", "--quiet", "-m", "feat: other", "-m", "IADD-Routing: 1795388800-other"], { cwd: on.repo, env: { ...process.env, GIT_COMMITTER_DATE: new Date(Date.now() + 60_000).toISOString() } });
+    const taken = head(on.repo);
+    git(on.repo, "checkout", "--quiet", BRANCH);
+    git(on.repo, "merge", "--quiet", "--no-ff", "-m", "merge other", "other");
+    const merge = head(on.repo);
+    expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `${takenWorkSays({ at: merge, commit: taken, workItem: "1795388800-other" })}\n` });
+    expect(head(on.repo)).toBe(merge);
   });
 
   it("refuses a branch that left the commit round 1's record names as its base, with the record's sentence, and commits nothing", async () => {

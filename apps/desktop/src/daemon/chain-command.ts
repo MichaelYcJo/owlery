@@ -38,7 +38,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { DESTINATION_LABELS, type DestinationChoice, JUDGED_LABEL, ROUTE_OPTIONS, type RoleStage, type RouteChoice, type RouteName } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
-import { APART_LABEL, BASE_RECORDED, type ChainBase, ChainStop, ROUNDS_CEILING, type RouteAnswer, type StagePrompt, type Standing, type Step, baseOf, chainStoppedSays, earlierRunSays, endedWith, gateBefore, gateNotRunSays, inFolder, promptText, recordedBase, roundNumber, routeAnswerOf, routeChoiceOf, routeJudgedSays, routeJudgmentOf, routeQuestions, stageName, standingOf, stepOwed, stoppedSays, twiceFailedWhy, whyNoBase } from "./chain";
+import { APART_LABEL, BASE_RECORDED, type ChainBase, ChainStop, ROUNDS_CEILING, type RouteAnswer, type StagePrompt, type Standing, type Step, baseOf, chainStoppedSays, earlierRunSays, endedWith, gateBefore, gateNotRunSays, inFolder, promptText, recordedBase, roundNumber, routeAnswerOf, routeChoiceOf, routeJudgedSays, routeJudgmentOf, routeQuestions, stageName, standingOf, stepOwed, stoppedSays, twiceFailedWhy, whyNoBase, whyTookUnmerged } from "./chain";
 import { ROUTING_FILE, routeRows, routingAnswer, workItemDirectories } from "./decision-record";
 import { GATE_LIMIT_MS, gateEnvironment, startGate } from "./gate";
 import { backSection, bodyRecords, inspectionSection } from "./github";
@@ -210,8 +210,9 @@ async function here(context: CommandContext): Promise<Here> {
  * that is a branch is read from where the branch and the head last shared a
  * commit, and a base that is a commit is that commit. It throws a `Refusal`
  * where no record stands and nothing names a base, where the name given
- * names no commit, and where the branch left the base
- * (`chain.ts#whyNoBase`).
+ * names no commit, where the branch left the base (`chain.ts#whyNoBase`),
+ * and where it took another work item's commit the base does not hold
+ * (`chain.ts#whyTookUnmerged`).
  */
 async function baseHere(context: CommandContext, at: Here, option: string | undefined): Promise<ChainBase> {
   const { worktree, head } = at;
@@ -236,6 +237,8 @@ async function baseHere(context: CommandContext, at: Here, option: string | unde
   const base = await baseOf(reads, head, recorded, stated);
   const left = await whyNoBase(reads, head, base, recorded === null ? BASE_OPTION : BASE_RECORDED);
   if (left !== null) throw new Refusal(left);
+  const took = await whyTookUnmerged(worktree, head, base, at.directory === null ? null : basename(at.directory));
+  if (took !== null) throw new Refusal(took);
   return base;
 }
 

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BaseFetches, type BranchAsk, type BranchRead, COMMIT_END_GRACE_MS, baseDistance, branchChanges, branchCommits, branchHead, branchName, commitNamed, commitPaths, createWorktree, diffBetween, fetchBase, fileAt, filesAt, headStands, holdsCommit, mainCheckout, makeBranch, newCommits, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceCleared, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, repositoryOfSync, slugFor, standsAt, trailerValues, uncommittedPaths, whyNoCommit, worktreeHead, worktreesRoot } from "../src/daemon/worktrees";
+import { BaseFetches, type BranchAsk, type BranchRead, COMMIT_END_GRACE_MS, baseDistance, branchChanges, branchCommits, branchHead, branchName, commitNamed, commitPaths, createWorktree, diffBetween, fetchBase, fileAt, filesAt, headStands, holdsCommit, mainCheckout, makeBranch, newCommits, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceCleared, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, repositoryOfSync, slugFor, standsAt, takenWork, trailerValues, uncommittedPaths, whyNoCommit, worktreeHead, worktreesRoot } from "../src/daemon/worktrees";
 import { generateName } from "../src/shared/names";
 import { branchedWorktree, commitFile, git, lingeringOrigin, runs, temporaryClone, temporaryRepository, traced, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -1642,6 +1642,89 @@ describe("the values of a trailer between two commits", () => {
     commit("c.txt", "chore: record the fix pass of round 1", "IADD-Routing: 3-rebased\nIADD-Built-By: s-rebased");
     git(repo, "rebase", "--quiet", "release");
     expect(await trailerValues(repo, [base, "release"], git(repo, "rev-parse", "HEAD").trim(), ["IADD-Built-By"])).toEqual(["s-rebased"]);
+  });
+});
+
+describe("the work a branch took from another work item's branch before its base held it", () => {
+  const KEYS = ["IADD-Routing", "Seal-Routing"];
+  /** Commits one new file in the repository, each further word a paragraph of the message or, opening with `--`, an option of the commit, and gives the commit. */
+  const committer = (repo: string) => (file: string, ...message: string[]): string => {
+    writeFileSync(join(repo, file), `${file}\n`);
+    git(repo, "add", file);
+    git(repo, "commit", "--quiet", ...message.flatMap((word) => (word.startsWith("--") ? [word] : ["-m", word])));
+    return git(repo, "rev-parse", "HEAD").trim();
+  };
+  /** A repository whose `main` holds one commit, the base; a branch `a` from it whose two commits carry `IADD-Routing: 1-a`; and the branch `b` from the base, checked out, whose one commit carries `IADD-Routing: 2-b`. */
+  function two() {
+    const { repo } = repository();
+    const commit = committer(repo);
+    const base = commit("base.txt", "chore: the base");
+    git(repo, "checkout", "--quiet", "-b", "a");
+    const first = commit("a1.txt", "feat: a's first", "IADD-Routing: 1-a");
+    const second = commit("a2.txt", "feat: a's second", "IADD-Routing: 1-a");
+    git(repo, "checkout", "--quiet", "-b", "b", base);
+    const own = commit("b.txt", "feat: b's own", "IADD-Routing: 2-b");
+    return { repo, commit, base, first, second, own, head: () => git(repo, "rev-parse", "HEAD").trim() };
+  }
+
+  it("names the merge of another work item's branch as the commit that took it, with that branch's oldest commit and its work item (scenario 1)", async () => {
+    const { repo, base, first, head } = two();
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge a", "a");
+    const merge = head();
+    expect(await takenWork(repo, [base, "main"], merge, "2-b", KEYS)).toEqual({ at: merge, commit: first, workItem: "1-a" });
+    // The earlier key names a work item too, as the check reads it.
+    git(repo, "checkout", "--quiet", "-b", "earlier", base);
+    const committed = committer(repo)("e.txt", "feat: e", "Seal-Routing: 3-e");
+    git(repo, "checkout", "--quiet", "b");
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge earlier", "earlier");
+    expect(await takenWork(repo, [base, "main", "a"], head(), "2-b", KEYS)).toEqual({ at: head(), commit: committed, workItem: "3-e" });
+    await expect(takenWork(repo, ["nowhere"], merge, "2-b", KEYS)).rejects.toThrow();
+  });
+
+  it("names nothing the check passes: a merge of the base alone, a commit that names no work item, one its author did not commit, one that names the branch's own work item, and a merge that names another (scenario 2)", async () => {
+    const { repo, commit, base, head } = two();
+    git(repo, "checkout", "--quiet", "main");
+    commit("main.txt", "fix: the base moves", "IADD-Routing: 9-landed");
+    git(repo, "checkout", "--quiet", "b");
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge main", "main");
+    expect(await takenWork(repo, [base, "main"], head(), "2-b", KEYS)).toBeNull();
+    const merged = (branch: string, ...message: string[]): string => {
+      git(repo, "checkout", "--quiet", "-b", branch, base);
+      commit(`${branch}.txt`, ...message);
+      git(repo, "checkout", "--quiet", "b");
+      git(repo, "reset", "--quiet", "--hard", "HEAD^1");
+      git(repo, "merge", "--quiet", "--no-ff", "-m", `merge ${branch}`, branch);
+      return head();
+    };
+    expect(await takenWork(repo, [base, "main"], merged("plain", "chore: no work item", "IADD-Routing: no work item"), "2-b", KEYS)).toBeNull();
+    expect(await takenWork(repo, [base, "main"], merged("picked", "feat: a pick", "IADD-Routing: 1-a", "--author=Someone Else <else@owlery.invalid>"), "2-b", KEYS)).toBeNull();
+    expect(await takenWork(repo, [base, "main"], merged("ours", "feat: b's second line", "IADD-Routing: 2-b"), "2-b", KEYS)).toBeNull();
+    // A branch whose one commit of its own is a merge of the base that carries its work item's trailer, which the check reads no merge for.
+    git(repo, "checkout", "--quiet", "-b", "merging", base);
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge main into merging", "-m", "IADD-Routing: 5-merging", "main");
+    git(repo, "checkout", "--quiet", "b");
+    git(repo, "reset", "--quiet", "--hard", "HEAD^1");
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge merging", "merging");
+    expect(await takenWork(repo, [base, "main"], head(), "2-b", KEYS)).toBeNull();
+  });
+
+  it("still names the merge after the other work squash-merges into the base and the branch merges the base (scenario 3)", async () => {
+    const { repo, base, first, head } = two();
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge a", "a");
+    const merge = head();
+    git(repo, "checkout", "--quiet", "main");
+    git(repo, "merge", "--quiet", "--squash", "a");
+    git(repo, "commit", "--quiet", "-m", "feat: a, squashed (#1)");
+    git(repo, "checkout", "--quiet", "b");
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge main", "main");
+    expect(await takenWork(repo, [base, "main"], head(), "2-b", KEYS)).toEqual({ at: merge, commit: first, workItem: "1-a" });
+  });
+
+  it("names the taken commit itself where a branch with no commit of its own fast-forwards onto another work item's branch, and no work item is its own (scenario 4)", async () => {
+    const { repo, base, first, second } = two();
+    git(repo, "checkout", "--quiet", "-b", "c", base);
+    git(repo, "merge", "--quiet", "--ff-only", "a");
+    expect(await takenWork(repo, [base, "main"], second, null, KEYS)).toEqual({ at: first, commit: first, workItem: "1-a" });
   });
 });
 
