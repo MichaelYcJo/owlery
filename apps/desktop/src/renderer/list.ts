@@ -16,6 +16,7 @@ import {
   historyLines,
   inboxGroups,
   inboxSummary,
+  issueMark,
   keyHints,
   lastHere,
   lineBadge,
@@ -141,16 +142,37 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     showPreview();
   }
 
+  /**
+   * The issue's number after a line's title, for a work item picked from an
+   * issue (./view, `issueMark`). Its press opens the issue on GitHub and
+   * selects no line: the line's button takes neither the press nor the
+   * keyboard, which stays where it was. The line's menu holds the same
+   * opening for the keyboard.
+   */
+  function issuePart(workItem: Entry["workItem"]): HTMLElement[] {
+    const mark = issueMark(workItem);
+    if (mark === null) return [];
+    const number = part("issue", mark.text);
+    number.title = mark.says;
+    number.addEventListener("mousedown", (event) => event.preventDefault());
+    number.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      void window.owlery.openLink(mark.url);
+    });
+    return [number];
+  }
+
   function lineElement({ workItem, line, session }: Entry): HTMLElement {
     const button = document.createElement("button");
     button.className = "line";
     button.title = workItem.worktree;
     button.dataset.workItem = String(workItem.id);
     const first = part("first", "");
-    // A pin and a mute each put a mark after the title.
+    // The issue's number, then a pin and a mute, each stand after the title.
     // The account stands after the age where the work item's, or a running session's, is another than the one its repository gives.
     const account = lineAccount(workItem, held.repositories.find((repository) => repository.id === workItem.repoId), held.sessions, held.headless, held.accounts);
-    first.append(stateIcon(line.state, changedSince(workItem.id)), marked(titleClass(workItem.id), line.title, markRanges(line.title, held.query)), ...lineMarkIcons(workItem), part("age", ageOf(lineSince(workItem, session), Date.now())), ...(account === "" ? [] : [part("account", account)]));
+    first.append(stateIcon(line.state, changedSince(workItem.id)), marked(titleClass(workItem.id), line.title, markRanges(line.title, held.query)), ...issuePart(workItem), ...lineMarkIcons(workItem), part("age", ageOf(lineSince(workItem, session), Date.now())), ...(account === "" ? [] : [part("account", account)]));
     // The second row's text is the branch while a search is typed, with the letters that match marked. A parked work item's is its first question, otherwise the sentence of its chain where the chain stopped, otherwise that a session of it waits for the machine, and otherwise the stage its chain runs, in short.
     const said = lineText(workItem, session, held.query !== "", machineAhead(workItem, held.headless, held.machine));
     const second = part("second", "");

@@ -1550,11 +1550,21 @@ export function showView(): void {
   viewFactsTitle.textContent = line.title;
   showState(viewState, line.state, since);
   viewFactList.replaceChildren(
-    ...viewFacts(entry, held.paneKinds, now, offersAccounts(held.accounts) ? viewAccount(workItem, held.repositories.find((listed) => listed.id === workItem.repoId), held.accounts) : "").flatMap(({ label, value }) => {
+    ...viewFacts(entry, held.paneKinds, now, offersAccounts(held.accounts) ? viewAccount(workItem, held.repositories.find((listed) => listed.id === workItem.repoId), held.accounts) : "").flatMap(({ label, value, link }) => {
       const term = document.createElement("dt");
       term.textContent = label;
       const said = document.createElement("dd");
-      said.textContent = value;
+      if (link === undefined) said.textContent = value;
+      else {
+        // A fact with an address, the issue's, is a button that opens it. The main process opens an `http` or `https` address alone, and none in an app started in the background.
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "fact-link";
+        button.textContent = value;
+        button.title = link.says;
+        button.addEventListener("click", () => void window.owlery.openLink(link.url));
+        said.append(button);
+      }
       return [term, said];
     }),
   );
