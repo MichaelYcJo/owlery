@@ -16,7 +16,8 @@
 //
 // Every process starts with no shell and no terminal, as the leader of a
 // process group of its own, and is ended with that group where it passes its
-// time limit, as a broad gate's command is (`gate.ts#startGate`).
+// time limit or its caller's signal fires, as a broad gate's command is
+// (`gate.ts#startGate`).
 import { spawn } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";

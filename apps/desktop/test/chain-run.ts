@@ -165,7 +165,8 @@ export function heldGit(cleanups: Cleanups, base: string, when: string): { relea
  * What the stand-in for `gh` answers one kind of call with: what it prints on
  * each stream and its exit code, after `seconds` where given, or that it
  * never exits, and with `stubborn` that it also ignores the signal to end.
- * With `held`, the next call of the kind notes its call, then waits until
+ * With `held`, the next call of the kind notes its call and its process id
+ * (`GhStandIn#heldBy`), then waits until
  * the case's `release` of that kind, and then answers as the kind's answer
  * says at that moment. A release lets one held call go.
  */
