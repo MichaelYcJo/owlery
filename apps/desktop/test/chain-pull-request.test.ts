@@ -469,6 +469,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     const first = await client(await stood.start(), cleanups);
     await first.message("ready");
     expect(await first.startChain(a.id)).toBe("done");
+    expect((await first.chain(a.id, "stopped")).says).toMatch(/^The pull request stage failed: no gh stands on the PATH/u);
     const at = head(a.worktree);
     first.socket.close();
     // With no remote, github.ts#pushTarget throws, and every other arm of the merge passes: a cleared head into release/x, every check passed.
