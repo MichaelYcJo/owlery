@@ -48,7 +48,7 @@ The machine is shared with other agents: a phase runs at most three files of the
 git grep --no-color --no-line-number -P 'no judgment of the route|holds no such judgment|Until it can judge|아직 그런 판단이 없|two judgments|of two judgments|two forms of an answer|판단은 두 가지' -- . ':!agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route' | LC_ALL=C sort | diff - agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/frame/keep-4.txt
 ```
 
-It can fail: at `71d01681` it exits 1 and prints 17 lines that open with `<`, the lines *Removes* names (executed). The four lines of `frame/keep-4.txt` are the kept kind of `frame/design.md` *Kept lines*. Where #372's records change before this work's build, the builder writes their lines into `keep-4.txt` as `skills/verify/SKILL.md` *An absence claim is only as good as the search behind it* states.
+It can fail: at `71d01681` it exits 1 and prints 17 lines that open with `<`, the lines *Removes* names (executed). The three lines of `frame/keep-4.txt` are the kept kind of `frame/design.md` *Kept lines*. Where #372's records change before this work's build, the builder writes their lines into `keep-4.txt` as `skills/verify/SKILL.md` *An absence claim is only as good as the search behind it* states.
 
 After phase 4, the orchestrator answers `frame/questions.md` Q1, the measurement of *User scenarios* row 13, before the first review round.
 
