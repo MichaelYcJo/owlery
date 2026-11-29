@@ -289,7 +289,9 @@ describe("the role bundle", () => {
     expect(readme).toContain("The session judges the convergence of the rounds and a stage's questions itself, and the route never");
     expect(readme).not.toMatch(/\btwo judg/u);
     const pane = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
-    expect(pane).toContain("| `route` | The person left the work item's route to the orchestrator");
+    expect(pane).toContain("| `route` | The person left the work item's route to the orchestrator, and its judgment is owed on the branch as it stands.");
+    // The command does not wait for the build after a judgment made with nothing built, so the session builds first (round 1, finding 2).
+    expect(pane).toContain("Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1 or the broad gate on the records alone.");
     expect(pane).toContain("run `route <file>`");
     expect(pane).toContain("For `route`, `round`, `fix-pass` and `inspection`, `owed` prints four more values:");
     expect(pane).toContain("The route of a work item the person left to the orchestrator is the orchestrator's subagent's to judge, at the step `route`, and never yours");

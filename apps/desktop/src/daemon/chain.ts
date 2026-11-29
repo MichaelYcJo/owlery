@@ -181,8 +181,8 @@ export const READING_SAYS = "Owlery is reading the work item's records.";
 /** The sentence of a chain that waits for the person's answers. */
 export const PARKED_SAYS = "The chain waits for the answers to the work item's open questions.";
 
-/** The sentence of a work item whose records owe the step `route`. */
-export const ROUTE_OWED_SAYS = "The route was left to the orchestrator, and it has not judged it on this branch yet.";
+/** The sentence of a work item whose records owe the step `route`: no judgment of the orchestrator's stands, or the one that stands chose the inspection alone before the branch held a build. */
+export const ROUTE_OWED_SAYS = "The route was left to the orchestrator, and its judgment is owed on the branch as it stands.";
 
 /** The sentence of a chain that rests at the step `cleared` with no pull request stage owed: the commit the inspector cleared, which the broad gate passed on, and the last round, or that no round ran where the route takes none (round 0). It says what that run ended with, and stays after a later commit lapses the inspection. */
 export function clearedSays(round: number, commit: string): string {

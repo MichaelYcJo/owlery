@@ -141,9 +141,9 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     expect(await inspection()).toEqual({ state: "lapsed", commit: gate, why: `The work item's route takes no inspection, so the order owes none after the cleared commit \`${gate.slice(0, 7)}\`.` });
   });
 
-  it("is lapsed where the routing the cleared commit held leaves the route to the orchestrator with no judgment, as records written by hand can, and says that the orchestrator has not judged the route", async () => {
+  it("is lapsed where the routing the cleared commit held leaves the route to the orchestrator with no judgment, as records written by hand can, and says that the orchestrator's judgment of the route is owed on the branch as it stands", async () => {
     const { gate, inspection } = clearedBranch({ route: { route: "left", destination: "pull-request", answered: "2026-11-29" } });
-    expect(await inspection()).toEqual({ state: "lapsed", commit: gate, why: "The route was left to the orchestrator, and it has not judged it on this branch yet." });
+    expect(await inspection()).toEqual({ state: "lapsed", commit: gate, why: "The route was left to the orchestrator, and its judgment is owed on the branch as it stands." });
   });
 
   it("is lapsed where the head holds an open question that the cleared commit held too, as records written by hand can, and says that the work item waits for its answers", async () => {
