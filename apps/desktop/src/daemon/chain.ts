@@ -782,7 +782,7 @@ export function routingText(workItem: string, branch: string, date: string, auto
         ? `The branch was built in the person's own session, and its chain was started for an inspection of it.${gave}`
         : `${picked.trimStart()} The person's own session plans and builds the work, and the work goes through the review chain to a pull request.`
       : left
-        ? `The person left the route to the orchestrator and chose "${destination?.words ?? ""}". The run goes on without stopping for a question.${session}${picked} ${LEFT_SAYS}`
+        ? `The person left the route to the orchestrator and chose "${destination?.words ?? ""}". The run goes on without stopping for a question.${session} ${LEFT_SAYS}${picked}`
         : `The person chose the route "${route?.words ?? ""}" and "${destination?.words ?? ""}".${session}${gave}${picked}`;
   const text = [
     `# Routing: ${workItem}`,

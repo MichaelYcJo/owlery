@@ -1023,10 +1023,10 @@ describe("the routing a first start writes", () => {
     for (const route of ["whole", "inspection", "review"] as const) expect(routeRows(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, "stop")))?.left, route).toBeNull();
   });
 
-  it("writes for a creation from an issue whose route is left to the orchestrator the issue it was made from, then who judges the route, then the `route` block that waits for the judgment (*Scope* item 1)", () => {
+  it("writes for a creation from an issue whose route is left to the orchestrator who judges the route, then the issue it was made from, which closes the prose, then the `route` block that waits for the judgment (*Scope* item 1)", () => {
     const left = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("left", "pull-request"), 7);
     expect(left).toContain("\nAnswered 2026-11-29 by the person, who left the route to the orchestrator.\n");
-    expect(left.endsWith("The person's own session plans and builds the work. The work item was made from issue #7, which `issue.md` beside this file holds as it stood then. The orchestrator judges the route, and the block below holds its judgment once it is made. Until then the rows hold the whole Owl Chain.\n\n```iadd\nroute: left to the orchestrator\n```\n")).toBe(true);
+    expect(left.endsWith("The person's own session plans and builds the work. The orchestrator judges the route, and the block below holds its judgment once it is made. Until then the rows hold the whole Owl Chain. The work item was made from issue #7, which `issue.md` beside this file holds as it stood then.\n\n```iadd\nroute: left to the orchestrator\n```\n")).toBe(true);
     expect(routeRows(left)?.left).toEqual({ judged: null });
   });
 
@@ -1066,8 +1066,9 @@ describe("the routing a first start writes", () => {
     const ISSUE = " The work item was made from issue #7, which `issue.md` beside this file holds as it stood then.";
     for (const [route, destination] of [["whole", "pull-request"], ["whole", "merge"], ["left", "stop"], ["inspection", "pull-request"], ["review", "stop"]] as const) {
       const lines = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination)).split("\n");
-      const why = lines.length - 2;
-      expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination), 7).split("\n"), `${route} ${destination}`).toEqual([...lines.slice(0, why), `${lines[why] ?? ""}${ISSUE}`, ""]);
+      // The prose of Why this way stands two lines under its heading; a route left to the orchestrator keeps its `route` block below that prose.
+      const why = lines.indexOf("## Why this way") + 2;
+      expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination), 7).split("\n"), `${route} ${destination}`).toEqual([...lines.slice(0, why), `${lines[why] ?? ""}${ISSUE}`, ...lines.slice(why + 1)]);
     }
   });
 

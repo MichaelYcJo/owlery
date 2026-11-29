@@ -671,6 +671,17 @@ describe("a work item made from an issue", () => {
     expect(git(repo, "rev-list", "--count", `main..${refused.branch ?? ""}`).trim()).toBe("1");
   });
 
+  it("stops the judgment run after a creation from an issue where the chain cannot start, with why on its line, and leaves the routing's block with no judgment", async () => {
+    // The records place names no broad gate, so no chain starts on the branch (`whyNoChain`).
+    const { repo, c } = await picking();
+    c.send(create(repo, 1, { title: "Not judged", route: { route: "left", destination: "pull-request" } }));
+    const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
+    const stopped = (await c.message("inbox", (m) => m.workItems.some((item) => item.id === workItem.id && item.chain?.state === "stopped"))).workItems.find((item) => item.id === workItem.id)?.chain;
+    expect(stopped?.says).toContain('names no command under "Broad gate"');
+    expect(stopped?.stages).toEqual([]);
+    expect(git(repo, "rev-list", "--count", `main..${workItem.branch ?? ""}`).trim()).toBe("1");
+  });
+
   it("commits, for a creation from an issue, the routing of the route the person chose in the form, with each route the form offers that keeps records, and refuses the direct route, which makes no records, before anything is made", async () => {
     const { repo, root, gh, c, url } = await picking();
     const day = dayOf(NOW);
