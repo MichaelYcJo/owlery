@@ -6337,6 +6337,11 @@ describe("the batch of a request", () => {
     const entries = workItemEntries(all, [], KINDS);
     expect(entries.map(({ line }) => line.state)).toEqual(["waiting", "waiting", "waiting"]);
     expect(entries.map(({ workItem, session, waits }) => lineSince(workItem, session, waits ?? null))).toEqual([50, 40, null]);
+    // A line that waits on the others' questions alone takes no age from its pane.
+    expect(lineSince(none, session(9, { workItemId: 3, state: "finished", stateSince: 77 }), { ready: true, open: 0 })).toBeNull();
+    // A work item archived from a ready request has left it, and its line takes nothing of it.
+    const archived = { ...one, archivedAt: 5 };
+    expect(batchWait(archived, [archived, two, none])).toBeNull();
     // A search shows the branch, as it does for a park.
     expect(lineText(one, undefined, true, null, batchWait(one, all)).says).toBe("branch");
     // A work item of the request still being framed holds the request back: each line says so, and the state is the rest's.
