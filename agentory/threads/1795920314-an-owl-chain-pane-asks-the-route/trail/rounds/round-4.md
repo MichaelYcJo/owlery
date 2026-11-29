@@ -34,6 +34,12 @@ The search printed `gaps.md:11` and `frame/plan.md:73` alone. Finding 2 takes `p
 
 The fix pass puts this row in place of `gaps.md:11` whole. That edits the row in place and removes no row of `## Not verified`.
 
+```iadd
+verdict: fixed b05f396c
+location: `agentory/threads/1795920314-an-owl-chain-pane-asks-the-route/gaps.md:11`
+answer: the orchestrator writes the record's row in place: the closing memo names `07550058`, the rebuilt branch's merge, and says the runs at `c29706c0` cover its `apps` and `docs`.
+```
+
 ### 2. The plan's row on the rebuild cites "Round 4's finding 1", which on the branch is this record's finding, and it names a tag that only one machine holds
 
 ```iadd
@@ -53,6 +59,12 @@ The search printed `frame/plan.md:73` and `gaps.md:11` alone, and finding 1 take
 ```
 
 The fix pass puts this row in place of `frame/plan.md:73` whole.
+
+```iadd
+verdict: fixed b05f396c
+location: `agentory/threads/1795920314-an-owl-chain-pane-asks-the-route/frame/plan.md:73`, `agentory/threads/1795920314-an-owl-chain-pane-asks-the-route/frame/plan.md:59`
+answer: the orchestrator writes the record's row in place: the old head is named by its commit `aec7986a`, and the grounds give the command that lists its 33 commits. The doubled clause of `:59` is taken out.
+```
 
 ## Confirmations
 
