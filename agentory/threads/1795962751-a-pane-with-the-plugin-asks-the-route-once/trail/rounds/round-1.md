@@ -44,6 +44,11 @@ The route `choose-route` prints, or keeps from the person's answer, is the work 
 On every route but the direct one, the chain command writes the work item's `routing.md` from it, and at the start the session takes no routing step that other text it holds names, a plugin's among them, such as a question of the route or a `routing.md` the session writes.
 ```
 
+```iadd
+verdict: fixed 2cf6edfd
+answer: The finding holds: `start` refuses the direct route with `DIRECT_ROUTE_SAYS` (`chain-command.ts:592`), so no `routing.md` is written on it. The head's sentence at `pane-chain.ts:59`, its case at `pane-chain.test.ts:35` and the second sentence of `changelog.md:5` now carry the narrowing, and each matches the folded *Data & interfaces* at `frame/design.md:59` word for word. The four frame places (`frame/design.md:29`, `:59`, `:90` and `:95`) were folded by the framer at `fa55f8c3`. The changed case was shown red before the code: with the case edited and `pane-chain.ts` as it stood at `fa55f8c3`, `node scripts/test-in-electron.mjs test/pane-chain.test.ts` exited 1, with 1 failed and 8 passed, at `pane-chain.test.ts:33`, the `toEqual` of the last three lines. After the code it exited 0 with 9 passed. `agentic mutate src/daemon/pane-chain.ts --replace "and on every route but the direct one the chain command" "and the chain command"` with `-t paneHead` read `red`. At `2cf6edfd`, these ran: `pane-chain.test.ts` with `chain-command.test.ts` in one command (exit 0, 52 passed); `daemon-word.test.ts` alone under the machine's lock (exit 0, 54 passed); and `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/role-bundle.test.ts` alone under the lock (exit 0, 31 passed). That last run's build holds the new clause in `dist/daemon.js`. A scoped `tsc -p` over the two changed files exited 0. `chain-command.test.ts` imports `DIRECT_SAYS` from `pane-chain.ts`, and the phase's *Verified by* cell names no command for it. It ran under the `process` command the cell names for `pane-chain.test.ts`. The evidence's `git grep`, run again at `2cf6edfd`, prints the seven places of this work, each now narrowed. It also prints this round's own lines, and lines of other work items (`1795908399-…/frame/design.md:141`, its `round-3.md:120` and `:129`, `1795920314-…/round-1.md:102`) and of other code (`role-grants.ts:36`, `protocol.ts:1059`). Those state other facts, so they stand. `trail/phases/phase-1.md` item 4 keeps the old sentence as the record of what the phase ran, as the finding says.
+```
+
 ### 2. The paragraph the settle writes states the AgenticSeal plugin's behaviour in the present, with no release or date, and MichaelYcJo/AgenticSeal#1691 is filed to change that behaviour
 
 ```iadd
@@ -62,6 +67,12 @@ The AgenticSeal plugin's `SessionStart` hook, in its release 0.42.1 as read on 2
 
 <!-- frame/design.md:104, replacing the three sentences that follow the bold opening -->
 2026-11-29에 읽은 AgenticSeal 플러그인 릴리스 0.42.1의 `SessionStart` 훅은 자기 표지로 시작하는 `agentory/` 뿌리를 가진 저장소의 모든 세션에 자기 core를 찍었고, Owlery의 뿌리도 같은 표지로 시작합니다. 그 훅이 찍은 마지막 줄은 세션에게 처음 고치기 전에 플러그인의 순서를 열라고 말했고, 그 순서는 경로를 묻고 `routing.md`를 썼습니다. 그래서 사람이 그 릴리스를 켠 채 Owl Chain 저장소의 칸을 열면, 첫 단계를 저마다 정하는 글 두 개가 한 세션에 들어왔습니다.
+```
+
+```iadd
+verdict: fixed fa55f8c3
+location: `agentory/threads/1795962751-a-pane-with-the-plugin-asks-the-route-once/changelog.md:3`
+answer: The framer folded both `add` texts at `fa55f8c3` with the paste-ready sentences, and dated *Alternatives considered* row 4 of `frame/plan.md` the same way. This pass also fixed `changelog.md:3`, a path the finding's `location:` does not name, in `2cf6edfd`. Its clause "the plugin's, which asks the route and writes `routing.md`" stated the plugin's behaviour in the present. It now reads "which in its release 0.42.1, as read on 2026-11-29, asked the route and wrote `routing.md`", and "whose person enables" reads "enabled". The evidence's `git grep`, run again at `2cf6edfd`, prints `changelog.md:3`, now dated. It prints `frame/design.md:99` and `:104`, now dated. It prints `frame/design.md:13` and `frame/plan.md:9`, which the finding leaves as frame sections dated by their *Grounding* and *Technical context*. It also prints this round's own lines. `frame/questions.md:13` still says "whose person enables the AgenticSeal plugin", but it is Q1's question about a pane to be measured, not a statement of what the plugin does, so it stands.
 ```
 
 ## Confirmations
