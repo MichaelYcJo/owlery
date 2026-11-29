@@ -22,4 +22,4 @@ The owner's words that delegate the work:
 
 - **Planning: a framer.** **Implementation: a crafter.** **Review: the review chain.** **Destination: a pull request into `release/v0.3.0`.**
 - **Automation: yes.** **Models:** every role on Opus, the default.
-- **Branch:** cut from `origin/release/v0.3.0` at `24a46ff6`. Its frame reads the unmerged works it stands on from their branches; its build waits for them to merge.
+- **Branch:** cut from `origin/release/v0.3.0` at `24a46ff6`. Its frame reads the unmerged works it stands on from their branches; its build starts on the release and does not take their branches, and it merges after #129 (`frame/plan.md` *Judgments of the run*, the row of 2026-11-30 that starts the build before #129 merges).
