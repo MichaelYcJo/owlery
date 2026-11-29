@@ -10,10 +10,13 @@
 | `worktrees.ts#takenWork` as built, run against this repository's two real cases of `frame/design.md` G6 (`aec7986a` against `84985880`, and `5e5a6e46` against `cad8c3c3^`). The framer's probe ran the same reading before the build, and the cases of scenarios 1 to 4 run it in temporary repositories | a measurement: the proofer of round 1, by a probe of the two commits |
 | Phase 2's built-app batch, `OWLERY_BACKGROUND=1 pnpm run test:app` in `apps/desktop`, which `frame/plan.md` row 2 names, since the renderer changed. Among its files are those of the app layer that import `renderer/view.ts` (`machine-dialog.test.ts`, `terminal-basics.test.ts`, `work-item-menu.test.ts`, `theme-controls.test.ts`). Its spawn left it to the broad gate | the orchestrator, at the broad gate |
 | Scenario 10's shots read for what they show: the line of "Filter the history by tag" among those that need the person in both appearances of Night watch, with its sentence on its second row, cut by an ellipsis at the list's width | the proofer of round 1, reading the shots |
+| The fix pass of round 1's view "took" read for what it shows: the whole sentence of the commit the branch took after the approval line and before the commits, wrapped, in `--state-failed`, in both appearances of Night watch. The preview draws it by the same `shared.ts#detail`, and no shot shows the preview of that work item, since the inbox's preview shows another | the proofer of round 2, reading the shots |
 
 ## Not done
 
-- **The shots of phase 2's run of `pnpm run screenshots` other than the inbox's are not committed.** `frame/plan.md` row 2 names the inbox's shots, and the scene's new work item is the subject of no other view. The inbox's shots:
+- **The shots of the fix pass's run of `pnpm run screenshots` other than the inbox's and the view "took"'s are not committed.** `frame/design.md` *Scope* item 10 names those two, and the scene's work item of *Scope* item 10 is the subject of no other view. The shots of both, from one run at `2ac60561`:
 
-  ![Night watch light, inbox](../blob/47bc9482b26a6d20bf42bd80ddde2282422fc3fb/agentory/threads/1795962753-the-daemon-names-a-merge-of-an-unmerged-branch/screenshots/night-watch-light-inbox.png?raw=true)
-  ![Night watch dark, inbox](../blob/47bc9482b26a6d20bf42bd80ddde2282422fc3fb/agentory/threads/1795962753-the-daemon-names-a-merge-of-an-unmerged-branch/screenshots/night-watch-dark-inbox.png?raw=true)
+  ![Night watch light, inbox](../blob/83c1f3643c29aec570e23e22ca9b62eb7e169cab/agentory/threads/1795962753-the-daemon-names-a-merge-of-an-unmerged-branch/screenshots/night-watch-light-inbox.png?raw=true)
+  ![Night watch dark, inbox](../blob/83c1f3643c29aec570e23e22ca9b62eb7e169cab/agentory/threads/1795962753-the-daemon-names-a-merge-of-an-unmerged-branch/screenshots/night-watch-dark-inbox.png?raw=true)
+  ![Night watch light, took](../blob/83c1f3643c29aec570e23e22ca9b62eb7e169cab/agentory/threads/1795962753-the-daemon-names-a-merge-of-an-unmerged-branch/screenshots/night-watch-light-took.png?raw=true)
+  ![Night watch dark, took](../blob/83c1f3643c29aec570e23e22ca9b62eb7e169cab/agentory/threads/1795962753-the-daemon-names-a-merge-of-an-unmerged-branch/screenshots/night-watch-dark-took.png?raw=true)
