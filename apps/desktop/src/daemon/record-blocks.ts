@@ -501,6 +501,16 @@ export const QUESTION_BLOCK = kind(
   },
 );
 
+/** A step left for the person: what the step does, how the person takes it and why it is theirs, who left it, and whether the person took it. No check reads it, so the pull request check spells none of it. */
+export const STEP_BLOCK = kind("step", [
+  ["step:", spec(`(?<id>${ID})`, "one", `it is the id, ${ID_SAYS}`)],
+  ["does:", spec(TEXT, "one", TEXT_SAYS)],
+  ["how:", spec(TEXT, "one", TEXT_SAYS)],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+  ["by:", spec(TEXT, "at most one", TEXT_SAYS)],
+  ["state:", spec("left|taken", "one", "a step's state is `left` or `taken`")],
+]);
+
 /** The four lines a route block holds once the orchestrator judged the route, in their order. */
 const JUDGED_KEYS = ["judged:", "read:", "by:", "grounds:"] as const;
 
@@ -548,10 +558,11 @@ export const CONVERGENCE_BLOCK = kind("judgment", [
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
-/** The orchestrator's judgment of a route the person left to it. The route's name is any text here, so the reader of the answer (`chain.ts#routeJudgmentOf`) names the value it refuses. */
+/** The orchestrator's judgment of a route the person left to it, with at most one `look:` line, what the person looks at under a judgment of direct. The route's name is any text here, and a `look:` line stands under any route, so the reader of the answer (`chain.ts#routeJudgmentOf`) names the value it refuses and the route a look stands under. */
 export const ROUTE_ANSWER_BLOCK = kind("route", [
   ["route:", spec(TEXT, "one", TEXT_SAYS)],
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+  ["look:", spec(TEXT, "at most one", TEXT_SAYS)],
 ]);
 
 /** The orchestrator's ruling on one question of a stage: a decision of one of three kinds, or a park. */
