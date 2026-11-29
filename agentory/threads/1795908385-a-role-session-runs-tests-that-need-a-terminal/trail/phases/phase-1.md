@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase was built on `9aa5a8ab`, the committed frame, in one commit of code and cases, `38dadef5`. The commit after this record's first one, `e2123fc8`, changes two comments that the read of the range found and no code: the doc comment of `Daemon#commandsOf`, whose "that folder's `hooks` and `config`" read as the scratch folder's once the scratch folder came last in the sentence, and the wrap of the opening comment of `role-session.test.ts`. `<scratch>` is the session's scratchpad, and `<p1>` is `<scratch>/1795908385-a-role-session-runs-tests-that-need-a-terminal/phase-1`. Each run below ran on the owner's Mac under Claude Code 2.1.332. Each pty and built-app file ran alone in its command, one command at a time.
+The phase was built on `9aa5a8ab`, the committed frame, in one commit of code and cases, `38dadef5`. `8168e01f`, the commit after `e2123fc8`, which is this record's first, changes two comments that the read of the range found and no code: the doc comment of `Daemon#commandsOf`, whose "that folder's `hooks` and `config`" read as the scratch folder's once the scratch folder came last in the sentence, and the wrap of the opening comment of `role-session.test.ts`. `<scratch>` is the session's scratchpad, and `<p1>` is `<scratch>/1795908385-a-role-session-runs-tests-that-need-a-terminal/phase-1`. Each run below ran on the owner's Mac under Claude Code 2.1.332. Each pty and built-app file ran alone in its command, one command at a time.
 
 ### The frame, judged before the build
 
