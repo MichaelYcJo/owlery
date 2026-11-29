@@ -28,6 +28,7 @@ import {
   ORCHESTRATOR,
   PARKED_SAYS,
   READING_SAYS,
+  ROUTE_OWED_SAYS,
   ROUNDS_CEILING,
   INSPECTOR,
   INSPECTION_RULING_SUBJECT,
@@ -3901,6 +3902,8 @@ export class Daemon {
         if (this.closed) return;
         const step = stepOwed(standing);
         if (step.is === "parked") return rest("parked", PARKED_SAYS);
+        // This build runs no stage of the orchestrator's judgment of the route, so the chain stops where the records owe one.
+        if (step.is === "route") return rest("stopped", ROUTE_OWED_SAYS);
         // The step `cleared` owes the pull request stage where the routing sends the work to one and the stored pull request does not carry the head.
         if (step.is === "cleared") return rest("rested", (await this.runPullRequest(held, directory, standing, step, base)) ?? clearedSays(step.round, step.at));
         if (step.is === "reviewed") return rest("rested", reviewedSays(step.round));

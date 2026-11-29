@@ -22,8 +22,10 @@ import {
   type ChainBase,
   ChainStop,
   GATE_SUBJECT,
+  type OrchestratorRoute,
   REFUSALS_FILE,
   ROUNDS_FOLDER,
+  ROUTE_SUBJECT,
   type StagePrompt,
   type StageRefusals,
   type Standing,
@@ -36,12 +38,14 @@ import {
   fixPassRecord,
   fixedCommitsHeld,
   inFolder,
+  judgedRoutingText,
   refusalsText,
   roundFile,
   roundPrompt,
   roundRecordOf,
   routingText,
   inspectionPrompt,
+  stepOwed,
 } from "./chain";
 import { RECORD_FILE, ROUTING_FILE, routingAnswer, withApplied, workItemDirectories, writeRecord } from "./decision-record";
 import { THE_SESSION, isSessionId } from "./record-blocks";
@@ -150,6 +154,41 @@ export async function declaredDirectory(worktree: string, branch: string, now: n
   const text = routingText(name, branch, dayOf(now), automation, route);
   await commitRecords({ worktree, branch, directory, bounds }, [file], "chore: declare the work item's routing", { write: () => writeRecordFile(worktree, file, text) }, inTurn);
   return directory;
+}
+
+// ---------------------------------------------------------------------------
+// The orchestrator's judgment of a route left to it.
+
+/**
+ * Writes the orchestrator's judgment of a route the person left to it into
+ * the work item's `routing.md` and commits it (`chain.ts#ROUTE_SUBJECT`),
+ * for the daemon's chain and the chain command alike: the routing as the
+ * head holds it, with the route judged and the block's four lines
+ * (`chain.ts#judgedRoutingText`), its `read:` naming the head where the
+ * branch holds a build (`Standing.built`) and `nothing built` otherwise, and
+ * its day the day of `now` on the person's clock. It refuses, with nothing
+ * written, where the worktree's head is no longer the one the standing was
+ * read at, and where the standing owes another step than `route`, so a
+ * second judgment that raced the first writes nothing. A change outside the
+ * work item's directory is no refusal: the judgment made after a creation
+ * runs while the person builds, and the commit holds the records alone.
+ */
+export async function recordRouteJudgment(place: Place, standing: Standing, judged: OrchestratorRoute, now: number, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<void> {
+  const { worktree, directory } = place;
+  const file = join(directory, ROUTING_FILE);
+  const head = await worktreeHead(worktree);
+  if (head !== standing.head) throw new ChainStop(`the worktree's head moved during the judgment of the route, from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)}, so the judgment read another tree than the one it would be written on`);
+  const owed = stepOwed(standing);
+  if (owed.is !== "route") throw new ChainStop("the records owe no judgment of the route, so the orchestrator's answer is not written");
+  // The judgment is written on the routing as the head holds it, so no line the worktree alone holds is committed with it.
+  const stood = (await fileAt(worktree, head, relative(worktree, file))) ?? "";
+  let text: string;
+  try {
+    text = judgedRoutingText(stood, judged, owed.built ? head : null, dayOf(now));
+  } catch (error) {
+    throw new ChainStop(error instanceof Error ? error.message : String(error));
+  }
+  await commitRecords(place, [file], ROUTE_SUBJECT, { write: () => writeRecordFile(worktree, file, text), refused }, inTurn);
 }
 
 // ---------------------------------------------------------------------------

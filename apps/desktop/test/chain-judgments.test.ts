@@ -6,11 +6,13 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ChainStop, roundRecordOf, routingText, stoppedSays } from "../src/daemon/chain";
-import { readDecisionRecord } from "../src/daemon/decision-record";
+import { ChainStop, ROUTE_SUBJECT, roundRecordOf, routingText, standingOf, stepOwed, stoppedSays } from "../src/daemon/chain";
+import { readDecisionRecord, routeRows } from "../src/daemon/decision-record";
+import { MARKER } from "../src/daemon/records-place";
+import { recordRouteJudgment } from "../src/daemon/stage-records";
 import type { Chain } from "../src/shared/protocol";
 import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, givenFix, givenQuestions, head, noted, proofs, roles, round, roundRecord, rulingBlock, stageWorld, standing, status, write } from "./chain-run";
-import { branchOf, git } from "./repositories";
+import { branchOf, git, temporaryRepository } from "./repositories";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -563,6 +565,65 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(git(a.worktree, "show", `${first ?? ""}:${refusals}`).split("\n")).toEqual([...head, ...rows.slice(0, 1), ""]);
       expect(status(a.worktree)).toEqual([]);
       expect(existsSync(join(a.worktree, "notes.md"))).toBe(false);
+    });
+  });
+
+  describe("the orchestrator's judgment of a route left to it", () => {
+    const BRANCH = "owlery/cleared-work";
+    const ROUTING = `${DIRECTORY}/routing.md`;
+    const LEFT = { route: "left" as const, destination: "pull-request" as const, answered: "2026-11-29" };
+    const SMALL = { route: "inspection" as const, grounds: "One heading's words change." };
+    /** A repository whose `main` holds the records root, on the work item's branch, whose one commit after `main` declares the routing the answer gives. */
+    const routed = (answer: typeof LEFT | null = LEFT) => {
+      const made = temporaryRepository();
+      cleanups.push(made.remove);
+      write(made.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+      commitAll(made.repo, "chore: add the place for work records");
+      git(made.repo, "checkout", "--quiet", "-b", BRANCH);
+      write(made.repo, ROUTING, routingText(NAME, BRANCH, TODAY, null, answer));
+      commitAll(made.repo, "chore: declare the work item's routing");
+      const place = { worktree: made.repo, branch: BRANCH, directory: join(made.repo, DIRECTORY) };
+      const read = () => standingOf(made.repo, place.directory, head(made.repo), "main", "worktree");
+      return { repo: made.repo, place, read };
+    };
+    const judgedAt = (repo: string) => routeRows(git(repo, "show", `HEAD:${ROUTING}`));
+
+    it("is written into the routing and committed with the records alone, naming nothing built on a branch of records, and the head once a build follows a judgment of the inspection alone, which the order then owes again", async () => {
+      const { repo, place, read } = routed();
+      // A change of the person's outside the directory is no part of the judgment's commit.
+      write(repo, "draft.txt", "Not committed.\n");
+      const first = await read();
+      expect(stepOwed(first)).toEqual({ is: "route", built: false });
+      await recordRouteJudgment(place, first, SMALL, NOW);
+      expect(commitsAfterMain(repo).slice(1)).toEqual([{ subject: ROUTE_SUBJECT, body: TRAILER, paths: [ROUTING] }]);
+      expect(judgedAt(repo)).toMatchObject({ review: "straight to the PR", inspection: "the inspector", left: { judged: { day: TODAY, read: null, by: "orchestrator", grounds: SMALL.grounds } } });
+      expect(stepOwed(await read())).toEqual({ is: "gate", round: 0, head: head(repo) });
+
+      write(repo, "feature.txt", "A greeting\n");
+      git(repo, "add", "feature.txt");
+      git(repo, "commit", "--quiet", "-m", "feat: greet");
+      const build = head(repo);
+      const again = await read();
+      expect(stepOwed(again)).toEqual({ is: "route", built: true });
+      await recordRouteJudgment(place, again, { route: "whole", grounds: "The greeting reaches the protocol." }, NOW);
+      expect(judgedAt(repo)).toMatchObject({ review: "through the review chain", left: { judged: { read: build, grounds: "The greeting reaches the protocol." } } });
+      expect(stepOwed(await read())).toMatchObject({ is: "round", round: 1 });
+      expect(git(repo, "status", "--porcelain").trim()).toBe("?? draft.txt");
+    });
+
+    it("is refused, with nothing written, where the worktree's head moved after the records were read, as for a second judgment that raced the first, and where the records owe another step", async () => {
+      const { repo, place, read } = routed();
+      const stale = await read();
+      await recordRouteJudgment(place, stale, SMALL, NOW);
+      const at = head(repo);
+      await expect(recordRouteJudgment(place, stale, { route: "whole", grounds: "Raced." }, NOW)).rejects.toThrow(new ChainStop(`the worktree's head moved during the judgment of the route, from ${stale.head.slice(0, 7)} to ${at.slice(0, 7)}, so the judgment read another tree than the one it would be written on`));
+      await expect(recordRouteJudgment(place, await read(), { route: "whole", grounds: "Again." }, NOW)).rejects.toThrow(new ChainStop("the records owe no judgment of the route, so the orchestrator's answer is not written"));
+      expect(head(repo)).toBe(at);
+      expect(judgedAt(repo)?.left?.judged?.grounds).toBe(SMALL.grounds);
+
+      const person = routed(null);
+      await expect(recordRouteJudgment(person.place, await person.read(), SMALL, NOW)).rejects.toThrow(new ChainStop("the records owe no judgment of the route, so the orchestrator's answer is not written"));
+      expect(git(person.repo, "status", "--porcelain").trim()).toBe("");
     });
   });
 });

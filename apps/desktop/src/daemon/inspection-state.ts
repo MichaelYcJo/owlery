@@ -17,7 +17,7 @@
 // reads it again each time a branch's head moves and when it starts.
 import { join, relative } from "node:path";
 import type { Inspection, RouteChoice, WorkItem } from "../shared/protocol";
-import { ChainStop, type Step, closingRecord, roundBase, stageName, standingOf, stepOwed } from "./chain";
+import { ChainStop, ROUTE_OWED_SAYS, type Step, closingRecord, roundBase, stageName, standingOf, stepOwed } from "./chain";
 import { lastVerdict } from "./chain-records";
 import { ROUTING_FILE, routeRows, workItemDirectory } from "./decision-record";
 import { INSPECTION_FILE } from "./inspection-records";
@@ -37,6 +37,7 @@ function lapsed(commit: string, why: string): Inspection {
 function owedSays(step: Exclude<Step, { is: "cleared" }>, commit: string): string {
   const after = `after the cleared commit \`${shown(commit)}\``;
   if (step.is === "parked") return `The work item waits for the answers to its open questions ${after}.`;
+  if (step.is === "route") return ROUTE_OWED_SAYS;
   if (step.is === "reviewed") return `The work item's route takes no inspection, so the order owes none ${after}.`;
   return `${stageName(step.is, step.round)} is owed ${after}.`;
 }

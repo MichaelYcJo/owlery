@@ -282,7 +282,9 @@ function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string): Extr
         ? "nothing more: the branch is cleared"
         : step.is === "reviewed"
           ? "nothing more: the work item's route takes no inspection"
-          : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
+          : step.is === "route"
+            ? "the orchestrator's judgment of the route"
+            : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
   throw new Refusal(`The records owe ${owed}, and \`${subcommand}\` records ${is === "fix-pass" ? "a fix pass" : is === "round" ? "a review round" : is === "gate" ? "the broad gate" : "the inspection"}. Ask \`owed\` for the step.`);
 }
 
@@ -376,6 +378,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   const step = stepOwed(standing);
   const workItem = basename(at.directory);
   if (step.is === "parked") return none({ step: "parked" });
+  if (step.is === "route") return none({ step: "route", built: step.built });
   if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head });

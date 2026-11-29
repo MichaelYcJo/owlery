@@ -501,6 +501,32 @@ export const QUESTION_BLOCK = kind(
   },
 );
 
+/** The four lines a route block holds once the orchestrator judged the route, in their order. */
+const JUDGED_KEYS = ["judged:", "read:", "by:", "grounds:"] as const;
+
+/**
+ * A route the person left to the orchestrator, as `routing.md` of the work
+ * item's directory holds it: `route: left to the orchestrator` alone until
+ * the orchestrator judges, and with the day of the judgment, the commit
+ * whose diff it read or `nothing built`, who judged and the grounds after
+ * it. No check reads it, so the pull request check spells none of it.
+ */
+export const ROUTE_BLOCK = kind(
+  "route",
+  [
+    ["route:", spec("left to the orchestrator", "one", "it reads `left to the orchestrator`")],
+    ["judged:", spec("[0-9]{4}-[0-9]{2}-[0-9]{2}", "at most one", "it is the day of the judgment, written `YYYY-MM-DD`")],
+    ["read:", spec("(?<commit>[0-9a-f]{40})|nothing built", "at most one", "it is the commit whose diff the judgment read, whole, as 40 hex digits, or `nothing built`")],
+    ["by:", spec("orchestrator", "at most one", "it reads `orchestrator`")],
+    ["grounds:", spec(TEXT, "at most one", TEXT_SAYS)],
+  ],
+  (block) => {
+    const held = JUDGED_KEYS.filter((key) => block.fields.has(key));
+    if (held.length === 0 || held.length === JUDGED_KEYS.length) return null;
+    return `the route block holds ${listed([...held])} and not ${listed(JUDGED_KEYS.filter((key) => !block.fields.has(key)), "or")}: a judgment writes the four lines together, and a route not judged yet holds none of them`;
+  },
+);
+
 // The kinds a stage's answer holds. Each is read in an answer and written to
 // no record, so the pull request check spells none of them.
 
@@ -519,6 +545,12 @@ export const ASK_BLOCK = kind(
 /** The orchestrator's judgment of whether a work item's review rounds are converging. */
 export const CONVERGENCE_BLOCK = kind("judgment", [
   ["converging:", spec("(?<converging>yes|no)", "one", "it is `yes` or `no`")],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+]);
+
+/** The orchestrator's judgment of a route the person left to it. The route's name is any text here, so the reader of the answer (`chain.ts#routeJudgmentOf`) names the value it refuses. */
+export const ROUTE_ANSWER_BLOCK = kind("route", [
+  ["route:", spec(TEXT, "one", TEXT_SAYS)],
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
