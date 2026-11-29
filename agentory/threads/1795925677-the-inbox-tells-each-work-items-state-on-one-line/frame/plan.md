@@ -73,3 +73,5 @@ Closes #426
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | 2026-11-29 | #371 merged with #372 in PR #423 (`5467eda3`), so it has no branch of its own; this work reads the base for its words, and Q4 is answered from there at phase 1. The build waits for #55 to merge, since the line reads the values #53 and #55 add. | `gh pr view 423` names `Closes #371`; the design's *Overlap with the release* reads #53's and #55's branches. | `CLAUDE.md` *Work items across sessions and machines* |
+
+| 2026-11-29 | #425 merges before this work. This work reads #425's `BackRecords.left` and `lapsedBy` for #426's marks, read from `origin/feat/425-a-stage-on-the-approval-line-opens-its-record`, and writes no second reader of the commits each round read. The frame's phase 3 folds to it before its build. | #425's frame (*Overlap with the release*) adds the reader; two readers of one fact would be copies. | `frame/design.md` *Overlap with the release* |
