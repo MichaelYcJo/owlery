@@ -37,3 +37,34 @@ Two notes outside the verdict. The issue's *Done when* 1 is a behaviour no party
 target: 90b7177e against 1f591805
 Verdict: withheld reason: gaps.md:9 (the closing memo) names "the orchestrator, in the built app" as who answers whether a real pane with the plugin enabled asks the route once, while frame/questions.md:13 at e6c5186a defers that measurement, Q1, to the owner's walk of the built app by hand in #57; the row's answerer is to name #57's walk
 ```
+
+The audit ran again at `db440ba3`. The base `release/v0.3.0` resolved through `origin/release/v0.3.0` to `1f591805` again (executed: `git rev-parse --verify --quiet`; `release/v0.3.0@{upstream}` and `release/v0.3.0` answered nothing). The newest run of `trail/gate.md` still names `e6c5186a`, an ancestor of HEAD (executed: `git merge-base --is-ancestor`). `git log --ignore-submodules=none --no-merges --name-only e6c5186a..HEAD ^1f591805` printed three commits and one path under the work item's directory for each: `90b7177e` (`trail/gate.md`), `d6858627` (`inspection.md`) and `db440ba3` (`gaps.md`) (executed). `agentic pr-body <item> --body <the prompt's file> --base 1f591805 --check` exited 0 (executed). Since the earlier block's target `90b7177e`, `d6858627` touched only `inspection.md` and `db440ba3` only `gaps.md`, so the one coordinate of a claim a commit touched is `gaps.md:9`, and no claim of the code is re-run.
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The row of whether a real pane with the plugin enabled asks the route once is answered by the owner's walk of the built app by hand in #57, to which Q1 is deferred | `gaps.md:9` at `db440ba3` | `git show db440ba3`; read `frame/questions.md:13`; `gh issue view 57 --json comments` | Holds. The commit changes that one cell and nothing else. Q1's Status reads "deferred 2026-11-30 by the orchestrator to #57, the owner's walk of the built app by hand", and #57 (open, "nobody has worked through milestone 3 in the built app by hand") holds the comment of 2026-11-29T15:21Z that asks the walk for a plugin-enabled pane with one route question and no `routing.md` before `start`, and a direct-route pane asking none. Executed |
+| The statement of that answerer stands nowhere else in the records that state the present | the orchestrator's prompt | `git grep -n -F -e 'in the built app' -e 'Q1' -e '#57' -e 'the orchestrator, in' -- agentory/threads/1795962751-a-pane-with-the-plugin-asks-the-route-once/` (a sample under rule 12) | Holds. The *Not judged* rows at `trail/rounds/round-1.md:103` and `trail/rounds/round-2.md:51` still name "the orchestrator, in the built app"; they state who answered at those rounds' targets `6fcad2a8` and `bc4e8d6a`, before Q1 was deferred at `e6c5186a`, and a round record is not among the records `agents/proofer.md` step 3 reads whole as the present. `frame/design.md:50`, `:70`, `frame/plan.md:17` and `:33` cite Q1 and name no answerer. `frame/questions.md:13`'s *Options* cell still offers the orchestrator's run or #57's walk, as the options and not as the Status. Executed |
+| The frame's beyond-the-issue item "the rest of the plugin's order in a pane on the Owl Chain" is filed | `frame/design.md:72`, the orchestrator's prompt | `gh issue view 467 --json title,body,state` | Holds. #467 (open) says in its second paragraph that the plugin's order runs its own framer, crafter and review subagents beside the bundle's in such a pane and that #455 settles only the route, and its second *Done when* line asks which product's subagents run each stage to be written in `docs/architecture.md` with its grounds. Executed |
+| The chain check refuses nothing but the inspection | `trail/gate.md`, `inspection.md` | `chain_check.py --baseline 1f591805 --root <worktree> --worktree` | Holds: exit 0, naming only the inspection behind HEAD and the earlier `withheld`. Executed |
+
+The earlier block's re-runs of phase 1's and the fix pass's `seen red`, the 52-case run and the `## Rule changes` counts stand on code and docs no commit since `90b7177e` touched, so they were not re-run.
+
+## The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| The design | As the earlier block reads it; unchanged since `90b7177e` | The build, the last round, the changelog, the orchestrator's part | None |
+| The build | Unchanged since `90b7177e` | The design, the tree at HEAD | None |
+| The last round | Round 2 confirms both of round 1's closes and opens no finding; unchanged | The tree at `bc4e8d6a`, whose code is HEAD's | None |
+| The changelog | Unchanged since `90b7177e` | The design, the build | None |
+| The orchestrator's part of the pull request body | `pr.md`, unchanged: `Closes #455` and four quotes at their coordinates | The design and the plan at HEAD | None |
+| The closing memo, a record that states the present | `gaps.md:9`: the owner answers, by the walk of the built app by hand in #57, to which Q1 is deferred | `frame/questions.md:13`'s Status, #57's comment, and the body's *Not verified* and *Questions*, which copy both | None |
+
+The last round names no `fixed` finding, so no fix stands for this inspection to read as a round would. The diff `bc4e8d6a..HEAD -- agentory/threads/1795962751-a-pane-with-the-plugin-asks-the-route-once/` (executed) changes `frame/questions.md`, `gaps.md`, `inspection.md`, `trail/gate.md` and `trail/rounds/round-2.md`; the one sentence it rewrote since the earlier block, `gaps.md:9`, reads true against HEAD. The earlier block's two notes outside the verdict stand: the issue's *Done when* 1 is a behaviour no party measured and #57's walk is to answer it, and `Closes #455` takes effect only where the release branch merges into `main`, the owner's act.
+
+```iadd
+target: db440ba3 against 1f591805
+Verdict: cleared
+```
