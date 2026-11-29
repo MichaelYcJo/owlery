@@ -18,6 +18,7 @@ import {
   archivedIn,
   answersFor,
   approvalPlaces,
+  approvalRoute,
   askedSection,
   asksFetch,
   backKey,
@@ -193,6 +194,22 @@ import {
   workItemEntries,
   workItemFields,
   workItemMenu,
+  ISSUE_NEEDS_RECORDS,
+  ISSUES_OLDER_SAYS,
+  issueActive,
+  issueAddress,
+  issueKey,
+  issueListFoot,
+  issueListHead,
+  issueMark,
+  issueRefusal,
+  issueRowHead,
+  issueRows,
+  issueSays,
+  issueToRead,
+  typedIssue,
+  type IssueList,
+  type IssueRead,
   type FormPlan,
   type HeldAccounts,
   type InboxLine,
@@ -203,8 +220,15 @@ import {
   unreadLines,
   wordOwedMark,
   wordOwedSays,
+  mergePatterns,
+  mergesHint,
+  REVIEWED_LINE,
+  reviewedSays,
+  routeFields,
+  routeOf,
 } from "../src/renderer/view";
-import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type Inspection, type BackRecords, type SessionInfo, type TabColour, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
+import { isRouteChoice, matchesBranch, mergesInto, ROUTE_OPTIONS, unreadPattern } from "../src/shared/protocol";
+import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type RouteName, type Inspection, type BackRecords, type SessionInfo, type TabColour, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
 
 const LOGIN: WorkItem = {
@@ -656,6 +680,16 @@ describe("workItemMenu", () => {
       owned,
       owned,
     ]);
+  });
+
+  it("holds, after Open in, the item that opens the issue a work item was picked from on GitHub, on an archived work item's menu too, and none for a work item with no issue", () => {
+    const picked: WorkItem = { ...LOGIN, issue: { number: 50, title: "A work item cannot start from a GitHub issue", url: "https://github.com/owner/project/issues/50" } };
+    const item = { label: "Open issue #50 on GitHub", action: { do: "link", url: "https://github.com/owner/project/issues/50" }, divides: false };
+    expect(plain(workItemMenu(picked, APPS, [])).slice(1, 3)).toEqual([openIn("/w/project/fix-the-login-bug"), item]);
+    expect(workItemMenu(picked, [], []).find((entry) => entry.label === "Open issue #50 on GitHub")?.description).toBe("Open https://github.com/owner/project/issues/50 in the browser.");
+    expect(plain(workItemMenu({ ...picked, archivedAt: 50 }, APPS, [])).slice(1, 3)).toEqual([openIn("/w/project/fix-the-login-bug"), item]);
+    expect(workItemMenu({ ...LOGIN, issue: null }, [], []).map((entry) => entry.label)).toEqual(workItemMenu(LOGIN, [], []).map((entry) => entry.label));
+    expect(workItemMenu(LOGIN, [], []).some((entry) => entry.label.startsWith("Open issue"))).toBe(false);
   });
 
   it("holds for an archived work item, in this order, Restore, Open in with its submenu of Finder and each installed app, the two copies and Delete: no rename, no pin, no mute, no group and no archive", () => {
@@ -1115,7 +1149,7 @@ describe("archivedHead", () => {
 });
 
 describe("settingsBases", () => {
-  const PLAN = { branch: "owlery/x", worktree: "/w/project/x", localBases: ["main", "develop"], remoteBases: ["origin/main"], held: [], defaultBase: "develop", setupCommand: null, includes: false, disk: null };
+  const PLAN = { branch: "owlery/x", worktree: "/w/project/x", localBases: ["main", "develop"], remoteBases: ["origin/main"], held: [], defaultBase: "develop", setupCommand: null, includes: false, disk: null, owl: false, defaultBranch: "main", personMerges: ["~DEFAULT_BRANCH"] };
 
   it("lists the repository's local and remote bases whole, under a first choice that stores none, and chooses the base the repository has where the plan lists it", () => {
     expect(settingsBases(PLAN, "develop")).toEqual({ local: ["main", "develop"], remote: ["origin/main"], value: "develop" });
@@ -1155,6 +1189,27 @@ describe("settingsFields", () => {
     expect(settingsFields(SET, "", "", "2")).toEqual({});
     expect(settingsFields(SET, "", "", "")).toEqual({ accountId: null });
     expect(settingsFields(SET, "Named", "")).toEqual({ name: "Named" });
+  });
+
+  it("sends the patterns of the branches the person merges where they are other than the repository's, null for an empty field, and nothing where they are the same (scenario 6)", () => {
+    const SET: Repository = { ...PROJECT, personMerges: ["~DEFAULT_BRANCH", "production"] };
+    expect(settingsFields(PROJECT, "", "", "", "main, release/*")).toEqual({ personMerges: ["main", "release/*"] });
+    expect(settingsFields(PROJECT, "", "", "", "  ")).toEqual({});
+    expect(settingsFields(SET, "", "", "", "~DEFAULT_BRANCH production")).toEqual({});
+    expect(settingsFields(SET, "", "", "", "")).toEqual({ personMerges: null });
+    expect(settingsFields(SET, "", "")).toEqual({});
+  });
+});
+
+describe("mergePatterns", () => {
+  it("reads the patterns separated by commas or white space, once each, and none from an empty field (scenario 6)", () => {
+    expect(mergePatterns(" main,release/* ,, hotfix/**  main ")).toEqual(["main", "release/*", "hotfix/**"]);
+    expect(mergePatterns(" , ")).toBeNull();
+  });
+
+  it("says in the field's hint that the default branch is never merged into whatever the patterns hold, naming the one the plan gave (scenario 9)", () => {
+    expect(mergesHint("main")).toBe("Owlery never merges a pull request into the default branch, main, nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.");
+    expect(mergesHint(null)).toBe("Owlery never merges a pull request into the default branch, nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.");
   });
 });
 
@@ -1265,6 +1320,14 @@ describe("the decisions made without asking", () => {
       "Line 19 of decisions.md was not read: a fence opens like an inspection block and is not one",
     ]);
     expect(unreadLines(LOGIN)).toEqual([]);
+  });
+
+  it("names a `route` block of the routing that was not read by its line of `routing.md`, after the record's lines, and a line that names no file as one of `decisions.md`", () => {
+    const why = "a block above opens with `route:` too: a routing holds one, so neither is read";
+    expect(unreadLines({ ...LOGIN, unread: [{ line: 4, why: "the block holds no id" }, { line: 24, why, file: "routing.md" }] })).toEqual([
+      "Line 4 of decisions.md was not read: the block holds no id",
+      `Line 24 of routing.md was not read: ${why}`,
+    ]);
   });
 
   it("reads a work item of a daemon of an earlier build, which sends no decisions and no unread line, as one with none, in the lists and in the look, and throws at none", () => {
@@ -1521,7 +1584,7 @@ describe("the approval line", () => {
   /** The lines of text under the places. */
   const under = (workItem: WorkItem): string[] | null => approvalPlaces(workItem)?.flatMap((place) => (place.under === null ? [] : [place.under])) ?? null;
 
-  it("fills the four places in the order framer, crafter, proofer, inspector from what the records say and the branch's commits, and leaves each not started where they say nothing", () => {
+  it("fills the places of a work item that carries no route, in the order framer, crafter, proofer, inspector, the framer's where its records hold a frame, from what the records say and the branch's commits, and leaves each place of the crafter, the proofer and the inspector not started where they say nothing", () => {
     expect(read(RECORDED)).toEqual([
       ["framer", "finished", "Framed", "Framer: Framed"],
       ["crafter", "finished", "1 commit", "Crafter: 1 commit"],
@@ -1534,27 +1597,27 @@ describe("the approval line", () => {
       ["crafter", "finished", "3 commits", "Crafter: 3 commits"],
       ["proofer", "finished", "1 round", "Proofer: 1 round"],
     ]);
-    expect(read(EMPTY)).toEqual(NONE_STARTED);
+    expect(read(EMPTY)).toEqual(NONE_STARTED.slice(1));
     expect(under(EMPTY)).toEqual([]);
     // A count of commits the daemon has not read leaves the crafter's place not started.
-    expect(read({ ...EMPTY, newCommits: null })).toEqual(NONE_STARTED);
+    expect(read({ ...EMPTY, newCommits: null })).toEqual(NONE_STARTED.slice(1));
   });
 
   it("marks the inspector's place failed at a withheld verdict and waiting at an undecided one, each with the verdict's commit and its reason or question under the line, and says a gate's run where no verdict stands", () => {
     const withheld: WorkItem = { ...EMPTY, recorded: { ...NOTHING, verdict: { is: "withheld", commit: TARGET, says: "The broad gate did not run at the head." } } };
-    expect(read(withheld)?.[3]).toEqual(["inspector", "failed", "Withheld", "Inspector: Withheld at 2222222"]);
+    expect(read(withheld)?.at(-1)).toEqual(["inspector", "failed", "Withheld", "Inspector: Withheld at 2222222"]);
     expect(under(withheld)).toEqual(["Inspector: The broad gate did not run at the head."]);
     const undecided: WorkItem = { ...EMPTY, recorded: { ...NOTHING, verdict: { is: "undecided", commit: TARGET, says: "Which base does the hotfix merge into?" } } };
-    expect(read(undecided)?.[3]).toEqual(["inspector", "waiting", "Undecided", "Inspector: Undecided at 2222222"]);
+    expect(read(undecided)?.at(-1)).toEqual(["inspector", "waiting", "Undecided", "Inspector: Undecided at 2222222"]);
     expect(under(undecided)).toEqual(["Inspector: Which base does the hotfix merge into?"]);
     const gated: WorkItem = { ...EMPTY, recorded: { ...NOTHING, gate: GATE } };
-    expect(read(gated)?.[3]).toEqual(["inspector", "no-agent", "Gate passed", "Inspector: Gate passed at 3333333"]);
+    expect(read(gated)?.at(-1)).toEqual(["inspector", "no-agent", "Gate passed", "Inspector: Gate passed at 3333333"]);
     expect(under(gated)).toEqual([]);
     // A verdict stands over the gate's run, and a verdict whose record gives no text puts no line under the places.
     expect(read({ ...withheld, recorded: { ...CLEARED, verdict: { is: "withheld", commit: TARGET, says: null } } })?.[3]).toEqual(["inspector", "failed", "Withheld", "Inspector: Withheld at 2222222"]);
     expect(under({ ...withheld, recorded: { ...CLEARED, verdict: { is: "withheld", commit: TARGET, says: null } } })).toEqual([]);
-    // The other three places are as the records give them.
-    expect(read(withheld)?.slice(0, 3)).toEqual(NONE_STARTED.slice(0, 3));
+    // The crafter's and the proofer's places are as the records give them, and the records hold no frame, so no framer's place stands.
+    expect(read(withheld)?.slice(0, -1)).toEqual(NONE_STARTED.slice(1, 3));
   });
 
   it("marks the inspector's place finished with the cleared commit where the inspection holds at the branch's head, waiting with the note Inspection lapsed and the inspection's sentence under the line where a later commit lapsed it, and reads a verdict that clears in the worktree while the head holds no inspection as no verdict", () => {
@@ -1619,6 +1682,67 @@ describe("the approval line", () => {
     expect(read({ ...noChain, questions: [ASKS] } as WorkItem)).toEqual(read({ ...RECORDED, questions: [ASKS] }));
   });
 
+  /** A work item whose records hold no frame and one round, with one commit and no gate's run, verdict or inspection. */
+  const UNFRAMED: WorkItem = { ...LOGIN, newCommits: 1, recorded: { ...NOTHING, rounds: 1 } };
+  /** The work item on a route, with a destination that route takes. */
+  const routed = (workItem: WorkItem, route: RouteName): WorkItem => ({ ...workItem, route: { route, destination: route === "direct" ? null : route === "review" ? "stop" : "pull-request" } });
+  const CRAFTED = ["crafter", "finished", "1 commit", "Crafter: 1 commit"];
+  const PROOFED = ["proofer", "finished", "1 round", "Proofer: 1 round"];
+
+  it("draws, for a work item whose route names one, the place of each role whose stages the route runs, in the line's order and with no framer, and names the route in the words of the form's Route field", () => {
+    expect(read(routed(UNFRAMED, "whole"))).toEqual([CRAFTED, PROOFED, NONE_STARTED[3]]);
+    expect(read(routed(UNFRAMED, "left"))).toEqual([CRAFTED, PROOFED, NONE_STARTED[3]]);
+    expect(read(routed({ ...UNFRAMED, recorded: NOTHING }, "inspection"))).toEqual([CRAFTED, NONE_STARTED[3]]);
+    expect(read(routed(UNFRAMED, "review"))).toEqual([CRAFTED, PROOFED]);
+    // A place of the route stands where nothing says of it yet.
+    expect(read(routed(EMPTY, "whole"))).toEqual(NONE_STARTED.slice(1));
+    expect(read(routed(EMPTY, "left"))).toEqual(NONE_STARTED.slice(1));
+    expect(read(routed(EMPTY, "inspection"))).toEqual([NONE_STARTED[1], NONE_STARTED[3]]);
+    expect(read(routed(EMPTY, "review"))).toEqual(NONE_STARTED.slice(1, 3));
+    expect((["whole", "left", "inspection", "review"] as const).map((route) => approvalRoute(routed(UNFRAMED, route)))).toEqual(["Whole Owl Chain", "Leave it to the orchestrator", "Inspection only", "Review only"]);
+  });
+
+  it("draws, for a work item that carries no route, as one made before routes were offered, in a repository not on the Owl Chain, or by a client or a daemon that sends none, the crafter's, the proofer's and the inspector's places, and the framer's only where something says of it, as a frame its records hold or a question the framer asks, and names no route", () => {
+    const { route: _route, ...unrouted } = routed(RECORDED, "review");
+    for (const none of [RECORDED, { ...RECORDED, route: null }, unrouted as WorkItem]) {
+      expect(read(none)?.map(([role]) => role)).toEqual(["framer", "crafter", "proofer", "inspector"]);
+      expect(approvalRoute(none)).toBeNull();
+    }
+    const { route: _none, ...unroutedEmpty } = routed(EMPTY, "review");
+    for (const none of [EMPTY, { ...EMPTY, route: null }, unroutedEmpty as WorkItem]) {
+      expect(read(none)).toEqual(NONE_STARTED.slice(1));
+      expect(approvalRoute(none)).toBeNull();
+    }
+    // A question the framer asks draws the framer's place on a line with no route.
+    expect(read({ ...EMPTY, questions: [{ ...ASKS, by: "framer" }] })).toEqual([["framer", "waiting", "Needs you", "Framer: Needs you, 12 min"], ...NONE_STARTED.slice(1)]);
+  });
+
+  it("gives no places and names no route for a work item on the direct route, whatever its records, its questions or its chain say", () => {
+    for (const direct of [routed(EMPTY, "direct"), routed(RECORDED, "direct"), routed({ ...RUNS_ROUND, questions: [ASKS] }, "direct")]) {
+      expect(approvalPlaces(direct)).toBeNull();
+      expect(approvalRoute(direct)).toBeNull();
+    }
+  });
+
+  it("draws a place out of the route where something says of it, in the line's order: a frame the records hold, an inspection, a gate's run, an open question of the role, and a stage a pane's session runs", () => {
+    const framed: WorkItem = { ...UNFRAMED, recorded: { ...NOTHING, framed: true, rounds: 1 } };
+    const FRAMED = ["framer", "finished", "Framed", "Framer: Framed"];
+    expect(read(routed(framed, "whole"))).toEqual([FRAMED, CRAFTED, PROOFED, NONE_STARTED[3]]);
+    expect(read(routed(framed, "review"))).toEqual([FRAMED, CRAFTED, PROOFED]);
+    // A routing edited to the review alone after an inspection cleared keeps the inspector's place, with the inspection.
+    expect(read(routed({ ...UNFRAMED, inspection: HOLDS }, "review"))).toEqual([CRAFTED, PROOFED, ["inspector", "finished", "Cleared", "Inspector: Cleared at 2222222"]]);
+    // A gate's run says the inspector's place though its state is that of a place not started.
+    expect(read(routed({ ...UNFRAMED, recorded: { ...NOTHING, rounds: 1, gate: GATE } }, "review"))).toEqual([CRAFTED, PROOFED, ["inspector", "no-agent", "Gate passed", "Inspector: Gate passed at 3333333"]]);
+    // An open question of a role out of the route stands, with its text under the line.
+    const asked = routed({ ...UNFRAMED, questions: [ASKS] }, "inspection");
+    expect(read(asked)).toEqual([CRAFTED, ["proofer", "waiting", "Needs you", "Proofer: Needs you, 12 min"], NONE_STARTED[3]]);
+    expect(under(asked)).toEqual(["Proofer: Does a stopped round count as a round?"]);
+    expect(read(routed({ ...UNFRAMED, questions: [{ ...ASKS, by: "framer" }] }, "whole"))?.[0]).toEqual(["framer", "waiting", "Needs you", "Framer: Needs you, 12 min"]);
+    // Round records on the inspection alone, and a round a pane's session runs there.
+    expect(read(routed(UNFRAMED, "inspection"))).toEqual([CRAFTED, PROOFED, NONE_STARTED[3]]);
+    expect(read(routed({ ...EMPTY, paneStage: { kind: "round", round: 1, since: NOW - 4 * MINUTE } }, "inspection"))).toEqual([NONE_STARTED[1], ["proofer", "working", "Round 1", "Proofer: Round 1, 4 min"], NONE_STARTED[3]]);
+  });
+
   it("marks the proofer's place working at the round a running chain's newest stage is, and the crafter's at its fix pass, each with the stage's age in the mark's words, and marks no place for a judgment, for a ruling, for a stage that is not the newest, or for a chain that does not run", () => {
     expect(read(RUNS_ROUND)?.[2]).toEqual(["proofer", "working", "Round 2", "Proofer: Round 2, 4 min"]);
     expect(read(RUNS_ROUND)?.filter((_, place) => place !== 2)).toEqual(read(RECORDED)?.filter((_, place) => place !== 2));
@@ -1635,6 +1759,15 @@ describe("the approval line", () => {
     for (const state of ["stopped", "parked", "rested"] as const) expect(read(chained(state, ROUND_ONE, stage({})))).toEqual(read(RECORDED));
     // An open question of the role stands over the stage that runs.
     expect(read({ ...RUNS_ROUND, questions: [ASKS] })?.[2]).toEqual(["proofer", "waiting", "Needs you", "Proofer: Needs you, 12 min"]);
+  });
+
+  it("marks the framer's place working while the chain's frame stage runs, with the note and the words \"Framing\", and failed where that stage failed, with its failure under the line; over what the records say of it (scenario 8 of #52)", () => {
+    const framing = chained("running", stage({ kind: "frame", round: 0 }));
+    expect(read(framing)).toEqual([["framer", "working", "Framing", "Framer: Framing, 4 min"], ...(read(RECORDED) ?? []).slice(1)]);
+    expect(under(framing)).toEqual([]);
+    const failed = chained("stopped", stage({ kind: "frame", round: 0, state: "failed", failure: "the frame stage left no frame/plan.md", endedAt: NOW - MINUTE }));
+    expect(read(failed)).toEqual([["framer", "failed", "Failed", "Framer: Framing failed"], ...(read(RECORDED) ?? []).slice(1)]);
+    expect(under(failed)).toEqual(["Framer: The frame stage left no frame/plan.md."]);
   });
 
   it("marks the proofer's place failed where the chain's newest stage is a round that failed, and the crafter's where it is a fix pass, each over what the records say and with the stage's failure under the line, and marks no place for a judgment or a ruling that failed or for a failed stage that is not the newest", () => {
@@ -1721,7 +1854,7 @@ describe("the approval line", () => {
     expect(read(gate)?.[3]).toEqual(["inspector", "working", "Broad gate", "Inspector: Broad gate, 4 min"]);
     expect(read(gate)?.slice(0, 3)).toEqual(read(RECORDED)?.slice(0, 3));
     // A work item whose records hold nothing yet: the pane's round stands where the place said "Not started".
-    expect(read(inPane(EMPTY))).toEqual([NONE_STARTED[0], NONE_STARTED[1], ["proofer", "working", "Round 1", "Proofer: Round 1, 4 min"], NONE_STARTED[3]]);
+    expect(read(inPane(EMPTY))).toEqual([NONE_STARTED[1], ["proofer", "working", "Round 1", "Proofer: Round 1, 4 min"], NONE_STARTED[3]]);
     // No stage, and a daemon of an earlier build, which sends no such field: the records say every place.
     expect(read({ ...RECORDED, paneStage: null })).toEqual(read(RECORDED));
     const { paneStage: _paneStage, ...earlier } = round;
@@ -1836,6 +1969,7 @@ describe("a work item's chain", () => {
     expect(lineText(RUNNING, finished, false)).toEqual({ says: "stage", text: "Proofer, round 1" });
     expect(lineText(runs({ kind: "fix-pass" }), finished, false)).toEqual({ says: "stage", text: "Crafter, fix pass" });
     expect(lineText(runs({ kind: "judgment", round: 2 }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, judgment" });
+    expect(lineText(runs({ kind: "route", round: 0 }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, route" });
     expect(lineText(runs({ kind: "ruling" }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, ruling" });
     // The broad gate is no role's session, so its words name no role, and the inspection is the inspector's.
     expect(lineText(runs({ kind: "gate", headlessId: null, gate: { command: "pnpm -r run check", exitCode: null, output: false } }), finished, false)).toEqual({ says: "stage", text: "Broad gate" });
@@ -2988,6 +3122,12 @@ describe("workItemFields", () => {
     expect(workItemFields("/r/project", "", "amber-heron", "main", "feature")).toEqual({ repo: "/r/project", title: "", name: "amber-heron", base: "main", branch: "feature" });
     expect(workItemFields("/r/project", "", "amber-heron", "main", null)).toEqual({ repo: "/r/project", title: "", name: "amber-heron", base: "main" });
   });
+
+  it("gives the number of the issue picked, and none where no issue is picked, so a plan and a creation by hand carry no issue", () => {
+    expect(workItemFields("/r/project", "Start from an issue", "amber-heron", "main", null, 7)).toEqual({ repo: "/r/project", title: "Start from an issue", name: "amber-heron", base: "main", issue: 7 });
+    expect(workItemFields("/r/project", "", "amber-heron", "main", null, null)).not.toHaveProperty("issue");
+    expect(workItemFields("/r/project", "", "amber-heron", "main", null)).not.toHaveProperty("issue");
+  });
 });
 
 // A plan's answer as the form holds it: a clone whose checkout stands on `feature`.
@@ -3002,7 +3142,148 @@ const PLAN: FormPlan = {
   setupCommand: null,
   includes: false,
   disk: null,
+  owl: false,
+  defaultBranch: "main",
+  personMerges: ["~DEFAULT_BRANCH"],
 };
+
+describe("matchesBranch", () => {
+  it("matches a name to itself alone, a dot among its characters (scenario 6)", () => {
+    expect(matchesBranch("main", "main", "main")).toBe(true);
+    expect(matchesBranch("mainline", "main", "main")).toBe(false);
+    expect(matchesBranch("v1.2", "v1.2", "main")).toBe(true);
+    expect(matchesBranch("v1x2", "v1.2", "main")).toBe(false);
+  });
+
+  it("matches * within one part of a name and ** across / (scenario 6)", () => {
+    expect(matchesBranch("release/v1", "release/*", "main")).toBe(true);
+    expect(matchesBranch("release/v1/x", "release/*", "main")).toBe(false);
+    expect(matchesBranch("hotfix/a", "hotfix/**", "main")).toBe(true);
+    expect(matchesBranch("hotfix/a/b", "hotfix/**", "main")).toBe(true);
+    expect(matchesBranch("hotfixes/a", "hotfix/**", "main")).toBe(false);
+  });
+
+  it("matches **/ across zero or more parts of a name, as GitHub's reading does (scenario 11)", () => {
+    expect(matchesBranch("qa/foo", "qa/**/*", "main")).toBe(true);
+    expect(matchesBranch("qa/a/b/foo", "qa/**/*", "main")).toBe(true);
+    expect(matchesBranch("main", "**/main", "main")).toBe(true);
+    expect(matchesBranch("x/y/main", "**/main", "main")).toBe(true);
+    expect(matchesBranch("main", "**/*", "main")).toBe(true);
+    expect(matchesBranch("qafoo", "qa/**/*", "main")).toBe(false);
+  });
+
+  it("reads a brace and a lone ] as themselves, as GitHub's reading without FNM_EXTGLOB does (scenario 11)", () => {
+    expect(matchesBranch("release/a", "release/{a,b}", "main")).toBe(false);
+    expect(matchesBranch("release/{a,b}", "release/{a,b}", "main")).toBe(true);
+    expect(matchesBranch("a]b", "a]b", "main")).toBe(true);
+  });
+
+  it("matches every name to a pattern with a part of the ruleset syntax Owlery does not read, so it never lets a merge through (scenario 11)", () => {
+    for (const pattern of ["release/v?", "release/v[0-9]", "release\\v1", "~ALL", "~OTHER", "refs/heads/release/*"]) {
+      for (const name of ["main", "release/v1", "feature/x/y"]) expect(matchesBranch(name, pattern, "main"), `${pattern} ${name}`).toBe(true);
+    }
+  });
+
+  it("matches ~DEFAULT_BRANCH to the default branch alone, and to every name where the default branch is not known (scenario 6)", () => {
+    expect(matchesBranch("main", "~DEFAULT_BRANCH", "main")).toBe(true);
+    expect(matchesBranch("trunk", "~DEFAULT_BRANCH", "main")).toBe(false);
+    expect(matchesBranch("trunk", "~DEFAULT_BRANCH", null)).toBe(true);
+  });
+});
+
+describe("mergesInto", () => {
+  it("merges into a base, without its remote's name, that matches none of the patterns, and into none that matches one (scenario 6)", () => {
+    expect(mergesInto("release/v0.3.0", false, ["~DEFAULT_BRANCH"], "main")).toBe(true);
+    expect(mergesInto("feature/x", false, ["~DEFAULT_BRANCH"], "main")).toBe(true);
+    expect(mergesInto("origin/main", true, ["~DEFAULT_BRANCH"], "main")).toBe(false);
+    expect(mergesInto("main", false, ["~DEFAULT_BRANCH"], "main")).toBe(false);
+    expect(mergesInto("origin/production", true, ["~DEFAULT_BRANCH", "production"], "main")).toBe(false);
+    // A local branch whose name holds a slash keeps it whole.
+    expect(mergesInto("origin/main", false, ["~DEFAULT_BRANCH"], "main")).toBe(true);
+  });
+
+  it("merges into the default branch under no list of patterns, one without ~DEFAULT_BRANCH and an empty one among them, and into no base where the default branch is not known (scenario 9)", () => {
+    for (const patterns of [["release/*"], ["production"], []]) {
+      expect(mergesInto("main", false, patterns, "main"), patterns.join(",")).toBe(false);
+      expect(mergesInto("origin/main", true, patterns, "main"), patterns.join(",")).toBe(false);
+      expect(mergesInto("feature/x", false, patterns, null), patterns.join(",")).toBe(false);
+    }
+    expect(mergesInto("feature/x", false, ["release/*"], "main")).toBe(true);
+  });
+
+  it("merges into no base where a pattern holds a part of the ruleset syntax Owlery does not read, the four of round 1's probe among them (scenario 11)", () => {
+    for (const pattern of ["~ALL", "refs/heads/release/*", "release/v?", "release/v[0-9]"]) expect(mergesInto("release/v1", false, ["~DEFAULT_BRANCH", pattern], "main"), pattern).toBe(false);
+    expect(mergesInto("release/v1", false, ["~DEFAULT_BRANCH", "release/{a,b}"], "main")).toBe(true);
+  });
+});
+
+describe("unreadPattern", () => {
+  it("names a pattern with ?, a bracket class, a backslash, a ~ name other than ~DEFAULT_BRANCH or the prefix refs/heads/, and none of the syntax Owlery reads (scenario 11)", () => {
+    for (const pattern of ["~ALL", "refs/heads/release/*", "release/v?", "release/v[0-9]", "release\\v1", "~OTHER", "a~b"]) expect(unreadPattern(pattern), pattern).toBe(true);
+    for (const pattern of ["~DEFAULT_BRANCH", "release/*", "hotfix/**", "release/{a,b}", "a]b", "qa/**/*", "main"]) expect(unreadPattern(pattern), pattern).toBe(false);
+  });
+});
+
+describe("isRouteChoice", () => {
+  it("reads each route with a destination it takes, and refuses every other (scenario 6)", () => {
+    for (const route of ["whole", "left", "inspection"]) for (const destination of ["stop", "pull-request", "merge"]) expect(isRouteChoice({ route, destination }), `${route} ${destination}`).toBe(true);
+    expect(isRouteChoice({ route: "review", destination: "stop" })).toBe(true);
+    expect(isRouteChoice({ route: "direct", destination: null })).toBe(true);
+    for (const wrong of [null, "whole", [], { route: "review", destination: "pull-request" }, { route: "direct", destination: "stop" }, { route: "whole", destination: null }, { route: "whole" }, { route: "toString", destination: "stop" }]) expect(isRouteChoice(wrong), JSON.stringify(wrong)).toBe(false);
+  });
+});
+
+describe("routeFields", () => {
+  const OWL: FormPlan = { ...PLAN, owl: true, localBases: [...PLAN.localBases, "release/v0.3.0"] };
+
+  it("stands on the whole Owl Chain and the pull request, with their hints, on a repository on the owl chain, and sends them (scenario 6)", () => {
+    const fields = routeFields(OWL, "/r/project", false, "whole", "pull-request", "origin/main");
+    expect(fields).toEqual({
+      shown: true,
+      route: "whole",
+      routeHint: "Review rounds, the broad gate, and an inspection by an agent that built none of the work.",
+      destinationShown: true,
+      destinations: [
+        { value: "pull-request", label: "Open the pull request" },
+        { value: "stop", label: "Stop at the branch" },
+      ],
+      destination: "pull-request",
+      destinationHint: "Owlery opens the pull request once the inspection is cleared.",
+    });
+    expect(routeOf(fields)).toEqual({ route: "whole", destination: "pull-request" });
+  });
+
+  it("offers a merge into the base, without its remote's name, where the base matches no pattern of the branches the person merges, and names them in the hint (scenario 6)", () => {
+    const fields = routeFields({ ...OWL, personMerges: ["~DEFAULT_BRANCH", "production"] }, "/r/project", false, "inspection", "merge", "origin/release");
+    expect(fields.destinations.at(-1)).toEqual({ value: "merge", label: "Merge into release" });
+    expect(fields.destination).toBe("merge");
+    expect(fields.destinationHint).toBe("Owlery merges the pull request into release once its inspection is cleared at its head and every check has passed. It never merges into a branch you merge: main, production.");
+    expect(routeFields(OWL, "/r/project", false, "whole", "merge", "release/v0.3.0").destinations.at(-1)?.label).toBe("Merge into release/v0.3.0");
+    // Patterns that leave out the default branch keep it among the branches the hint names, first.
+    expect(routeFields({ ...OWL, personMerges: ["production"] }, "/r/project", false, "whole", "merge", "release/v0.3.0").destinationHint).toBe("Owlery merges the pull request into release/v0.3.0 once its inspection is cleared at its head and every check has passed. It never merges into a branch you merge: main, production.");
+    const leftOut = routeFields({ ...OWL, personMerges: ["production"] }, "/r/project", false, "whole", "merge", "origin/main");
+    expect(leftOut.destinations.map(({ value }) => value)).toEqual(["pull-request", "stop"]);
+    // A base the patterns match offers no merge, and a merge chosen gives way to the pull request.
+    const intoMain = routeFields(OWL, "/r/project", false, "whole", "merge", "origin/main");
+    expect([intoMain.destinations.map(({ value }) => value), intoMain.destination]).toEqual([["pull-request", "stop"], "pull-request"]);
+  });
+
+  it("leaves Stop at the branch alone under the review alone, hides When it is done under the direct route, and sends that route with no destination (scenario 6)", () => {
+    const review = routeFields(OWL, "/r/project", false, "review", "pull-request", "release/v0.3.0");
+    expect([review.destinations, review.destination, review.routeHint]).toEqual([[{ value: "stop", label: "Stop at the branch" }], "stop", "Review rounds and nothing after them. The pull request's check fails, since no inspection clears it."]);
+    expect(routeOf(review)).toEqual({ route: "review", destination: "stop" });
+    const direct = routeFields(OWL, "/r/project", false, "direct", "stop", "main");
+    expect([direct.destinationShown, direct.routeHint]).toEqual([false, "One agent makes the change in this pane, with no records. Its pull request is not judged, and the pane's agent opens it."]);
+    expect(routeOf(direct)).toEqual({ route: "direct", destination: null });
+  });
+
+  it("hides both fields and sends no route where the form registers a repository alone, where the repository is not on the owl chain, and before the plan of the folder answers (scenario 6)", () => {
+    for (const [plan, repo, only] of [[OWL, "/r/project", true], [PLAN, "/r/project", false], [OWL, "/r/other", false], [null, "/r/project", false]] as const) {
+      const fields = routeFields(plan, repo, only, "review", "stop", "main");
+      expect([fields.shown, routeOf(fields)], `${repo} ${String(only)}`).toEqual([false, undefined]);
+    }
+  });
+});
 
 describe("planAnswer", () => {
   it("tells the answer to the form's latest plan from the answer to an earlier one, which is not shown", () => {
@@ -3042,6 +3323,13 @@ describe("planLine", () => {
     expect(words("owlery/fix-the-login-bug")).toBe("Checks out [owlery/fix-the-login-bug].");
     expect(words("origin/release")).toBe("Checks out [release], tracking [origin/release].");
     expect(words("origin/main")).toBe("Checks out [main].");
+  });
+
+  it("says, where an issue is picked and no branch, that the creation makes the branch with the issue's record, and checks out a branch picked beside the issue as without one", () => {
+    const words = (picked: string, issue: boolean) => planLine(PLAN, "/r/project", picked, issue).branch.map(({ text, fact }) => (fact ? `[${text}]` : text)).join("");
+    expect(words("", true)).toBe("Makes [owlery/amber-heron] with the issue's record.");
+    expect(words("", false)).toBe("No branch yet. The first commit or a rename makes [owlery/amber-heron].");
+    expect(words("main", true)).toBe("Checks out [main].");
   });
 
   it("shows the plan's branch as a name alone where the plan names no held branches, as a daemon of an earlier build's does, which cuts that branch at the creation", () => {
@@ -4863,6 +5151,17 @@ describe("stateSays", () => {
 describe("lineText", () => {
   const two = { ...LOGIN, newCommits: 2, commits: [commit("b2b2b2b", "Check the token"), commit("a1a1a1a", "Add the form")] };
 
+  it("says that the route took no inspection where the head owes the step reviewed, before a commit's subject, keeps the line's state from its pane, and says it at the view's foot (scenario 8)", () => {
+    const reviewed = { ...two, inspection: null, reviewed: "c".repeat(40) };
+    expect(lineText(reviewed, undefined, false)).toEqual({ says: "inspection", text: "Reviewed: the route takes no inspection" });
+    expect(REVIEWED_LINE).toBe("Reviewed: the route takes no inspection");
+    expect(inboxLine(reviewed, [], KINDS).state).toBeNull();
+    // The line's age is its pane's, since the words give it no state of its own.
+    expect(lineSince(reviewed, session(3, { state: "finished", stateSince: 5 }))).toBe(5);
+    expect(reviewedSays(reviewed)).toBe(REVIEWED_LINE);
+    expect([lineText(two, undefined, false).says, reviewedSays(two), reviewedSays({ ...reviewed, inspection: { state: "cleared", commit: "c".repeat(40), why: null } })]).toEqual(["commit", "", ""]);
+  });
+
   it("says the question a waiting agent asks and the labels of its choices, with how many more questions it asks", () => {
     const asking = (stateQuestions: AskedQuestion[]) => session(3, { state: "waiting", stateText: stateQuestions[0]?.asks ?? null, stateQuestions });
     expect(lineText(two, asking([DATES]), false)).toEqual({ says: "state", text: "Which library formats the dates? date-fns · dayjs" });
@@ -5097,6 +5396,198 @@ describe("viewFacts", () => {
       { label: "Account", value: "Work" },
     ]);
     expect(viewFacts(entry!, KINDS, NOW, "").map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Worktree"]);
+  });
+
+  it("says the work item's route after its base: the route the orchestrator judged with who judged it, the day and the grounds, a route left to it and not judged yet, the person's route by its label, and no fact where the work item carries no route", () => {
+    const factOf = (route: WorkItem["route"]) => {
+      const [entry] = workItemEntries([{ ...item, route }], [], KINDS);
+      return viewFacts(entry!, KINDS, NOW).find((fact) => fact.label === "Route");
+    };
+    const judged = { day: "2026-11-29", read: null, by: "orchestrator" as const, grounds: "One heading's words change." };
+    expect(factOf({ route: "inspection", destination: "pull-request", left: { judged } })).toEqual({ label: "Route", value: "Inspection only, judged by the orchestrator on 2026-11-29: One heading's words change." });
+    expect(factOf({ route: "whole", destination: "merge", left: { judged: { ...judged, grounds: "It changes the protocol." } } })?.value).toBe("Whole Owl Chain, judged by the orchestrator on 2026-11-29: It changes the protocol.");
+    const waiting = "Left to the orchestrator, not judged yet. The whole Owl Chain stands until it judges.";
+    expect(factOf({ route: "whole", destination: "pull-request", left: { judged: null } })?.value).toBe(waiting);
+    expect(factOf({ route: "left", destination: "pull-request" })?.value).toBe(waiting);
+    expect(factOf({ route: "review", destination: "stop" })?.value).toBe("Review only");
+    expect(factOf({ route: "whole", destination: "pull-request", left: null })?.value).toBe("Whole Owl Chain");
+    expect(factOf(null)).toBeUndefined();
+    const [entry] = workItemEntries([{ ...item, route: { route: "review", destination: "stop" } }], [], KINDS);
+    expect(viewFacts(entry!, KINDS, NOW).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Route", "Worktree"]);
+  });
+
+  it("hints under the form's route left to the orchestrator what it chooses from, and no longer that it takes the whole chain until it can judge", () => {
+    expect(ROUTE_OPTIONS.find((option) => option.value === "left")?.hint).toBe("The orchestrator chooses the whole chain or the inspection only from the issue, the change and this repository's earlier work, and writes why.");
+  });
+
+  it("gives first the issue a work item was picked from, as its number and its title, with the address its press opens, and no such row for a work item with none", () => {
+    const [entry] = workItemEntries([{ ...item, issue: { number: 50, title: "A work item cannot start from a GitHub issue", url: "https://github.com/owner/project/issues/50" } }], [], KINDS);
+    expect(viewFacts(entry!, KINDS, NOW)[0]).toEqual({ label: "Issue", value: "#50 A work item cannot start from a GitHub issue", link: { url: "https://github.com/owner/project/issues/50", says: "Open issue #50 on GitHub" } });
+    const [none] = workItemEntries([{ ...item, issue: null }], [], KINDS);
+    expect(viewFacts(none!, KINDS, NOW).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Worktree"]);
+  });
+});
+
+describe("the Issue field of the New work item form", () => {
+  const URL = (number: number) => `https://github.com/owner/project/issues/${String(number)}`;
+  const REDIRECT = { number: 41, title: "The login redirect drops the query string", url: URL(41), labels: ["bug"], assignees: ["dana"], updatedAt: "2026-11-28T00:00:00Z" };
+  const EXPORT = { number: 43, title: "Export the history as CSV", url: URL(43), labels: ["enhancement", "history"], assignees: [], updatedAt: "2026-11-27T00:00:00Z" };
+  const LISTED: IssueList = { state: "listed", issues: [REDIRECT, EXPORT], assigned: [], cut: false };
+  const NO_READS = new Map<number, IssueRead>();
+  const CLOSED = { number: 9, title: "Drop the INI reader", url: URL(9), labels: [], assignees: ["sam"], updatedAt: "2026-10-01T00:00:00Z", state: "closed" as const };
+  const numbers = (rows: { number: number }[]) => rows.map((row) => row.number);
+
+  it("reads a number typed as 7 or #7, and an issue's address with the repository it names, and no number in words, a pull request's address or 0", () => {
+    expect(typedIssue(" 7 ")).toEqual({ number: 7, repo: null });
+    expect(typedIssue("#7")).toEqual({ number: 7, repo: null });
+    expect(typedIssue("https://github.com/owner/project/issues/7")).toEqual({ number: 7, repo: "owner/project" });
+    expect(typedIssue("https://github.com/owner/project/issues/7#issuecomment-1")).toEqual({ number: 7, repo: "owner/project" });
+    expect(typedIssue("https://github.com/owner/project/pull/7")).toBeNull();
+    expect(typedIssue("#0")).toBeNull();
+    expect(typedIssue("login 7")).toBeNull();
+    expect(issueAddress("https://github.com/owner/project/issues/41")).toEqual({ repo: "owner/project", number: 41 });
+  });
+
+  it("lists the issues assigned to the person first, under Assigned to you, then the newest under Newest open issues, each issue once, and the newest alone under no head where none is assigned (Q1)", () => {
+    // Issue 43 is assigned to the person and older than 41, and the newest list holds it too.
+    const mine: IssueList = { state: "listed", issues: [REDIRECT, EXPORT], assigned: [EXPORT], cut: false };
+    const rows = issueRows(mine, "", NO_READS, []);
+    expect(rows.map((row) => [row.number, row.assigned])).toEqual([[43, true], [41, false]]);
+    expect(rows.map((_, at) => issueRowHead(rows, at))).toEqual(["Assigned to you", "Newest open issues"]);
+    // An assigned issue the newest do not hold, past the newest 100, stands first too.
+    const older = { ...CLOSED, number: 3, url: URL(3), title: "Name the settings file" };
+    expect(numbers(issueRows({ state: "listed", issues: [REDIRECT, EXPORT], assigned: [older, EXPORT], cut: true }, "", NO_READS, []))).toEqual([3, 43, 41]);
+    // None assigned: the newest, as the daemon gave them, under no head.
+    const none = issueRows(LISTED, "", NO_READS, []);
+    expect(numbers(none)).toEqual([41, 43]);
+    expect(none.map((_, at) => issueRowHead(none, at))).toEqual(["", ""]);
+    // Words filter both groups, and a head stands above the first row of each group that is left.
+    const left = issueRows(mine, "the", NO_READS, []);
+    expect(left.map((_, at) => issueRowHead(left, at))).toEqual(["Assigned to you", "Newest open issues"]);
+    const newestOnly = issueRows(mine, "login", NO_READS, []);
+    expect(newestOnly.map((_, at) => issueRowHead(newestOnly, at))).toEqual([""]);
+    // A typed number reaches an assigned issue the newest do not hold, and the list names its repository from it.
+    expect(issueRows({ state: "listed", issues: [], assigned: [older], cut: false }, "#3", NO_READS, [])).toEqual([{ number: 3, title: "Name the settings file", url: URL(3), facts: "sam", carriedBy: null, closed: false, assigned: true }]);
+    expect(issueToRead({ state: "listed", issues: [], assigned: [older], cut: false }, "#3", NO_READS)).toBeNull();
+    expect(issueListHead({ state: "listed", issues: [], assigned: [older], cut: false })).toBe("Open issues of owner/project");
+    expect(issueSays({ state: "listed", issues: [], assigned: [older], cut: false }, "", NO_READS, [], null, false).text).toBe("");
+  });
+
+  it("filters the listed issues by every word typed, in the number, the title, a label or an assignee's login, whatever the case, and lists every one for no word", () => {
+    expect(numbers(issueRows(LISTED, "", NO_READS, []))).toEqual([41, 43]);
+    expect(numbers(issueRows(LISTED, "LOGIN query", NO_READS, []))).toEqual([41]);
+    expect(numbers(issueRows(LISTED, "history", NO_READS, []))).toEqual([43]);
+    expect(numbers(issueRows(LISTED, "dana", NO_READS, []))).toEqual([41]);
+    // A number among words is a word, matched in the issue's number as `#41`.
+    expect(numbers(issueRows(LISTED, "#4 export", NO_READS, []))).toEqual([43]);
+    expect(numbers(issueRows(LISTED, "nothing matches", NO_READS, []))).toEqual([]);
+    expect(issueRows(LISTED, "", NO_READS, [])[1]).toEqual({ number: 43, title: "Export the history as CSV", url: URL(43), facts: "enhancement, history", carriedBy: null, closed: false, assigned: false });
+    expect(issueRows(LISTED, "", NO_READS, [])[0]?.facts).toBe("bug · dana");
+  });
+
+  it("offers for a typed number or a pasted address the listed issue of that number, and asks to read a number the list does not hold, once, which it then offers, closed or open", () => {
+    expect(numbers(issueRows(LISTED, "#41", NO_READS, []))).toEqual([41]);
+    expect(issueToRead(LISTED, "#41", NO_READS)).toBeNull();
+    expect(issueToRead(LISTED, "9", NO_READS)).toBe(9);
+    expect(issueToRead(LISTED, URL(9), NO_READS)).toBe(9);
+    expect(issueToRead(LISTED, "export", NO_READS)).toBeNull();
+    const reading = new Map<number, IssueRead>([[9, { state: "reading" }]]);
+    expect(issueToRead(LISTED, "9", reading)).toBeNull();
+    expect(issueRows(LISTED, "9", reading, [])).toEqual([]);
+    expect(issueSays(LISTED, "9", reading, [], null, false)).toEqual({ text: "Reading #9…", again: false });
+    const read = new Map<number, IssueRead>([[9, { state: "read", issue: CLOSED }]]);
+    expect(issueRows(LISTED, URL(9), read, [])).toEqual([{ number: 9, title: "Drop the INI reader", url: URL(9), facts: "sam", carriedBy: null, closed: true, assigned: false }]);
+    // A number the list does not hold is read before the list answers too.
+    expect(issueToRead({ state: "listing" }, "9", NO_READS)).toBe(9);
+  });
+
+  it("offers no issue for an address of another repository than the one the issues are read of, and says so", () => {
+    const read = new Map<number, IssueRead>([[41, { state: "read", issue: { ...REDIRECT, state: "open" } }]]);
+    const typed = "https://github.com/other/tool/issues/41";
+    expect(issueRows(LISTED, typed, read, [])).toEqual([]);
+    expect(issueToRead(LISTED, typed, NO_READS)).toBeNull();
+    // Nor is a read asked for a number the list does not hold, since the read is of the listed issues' repository.
+    expect(issueToRead(LISTED, "https://github.com/other/tool/issues/9", NO_READS)).toBeNull();
+    expect(issueSays(LISTED, typed, read, [], null, false).text).toBe(`${typed} is an issue of other/tool, and the issues read here are of owner/project.`);
+    // The list names its repository, so no read is asked for the address.
+    expect(issueSays(LISTED, typed, NO_READS, [], null, false).text).toBe(`${typed} is an issue of other/tool, and the issues read here are of owner/project.`);
+    expect(issueSays(LISTED, URL(41), NO_READS, issueRows(LISTED, URL(41), NO_READS, []), null, false).text).toBe("");
+  });
+
+  it("names in an issue's row the work item the window holds that carries the issue's address, and the row can still be picked", () => {
+    const carrier = { ...LOGIN, title: "Fix the login redirect", issue: { number: 41, title: REDIRECT.title, url: URL(41) } };
+    const rows = issueRows(LISTED, "", NO_READS, [LOGIN, carrier]);
+    expect(rows.map((row) => row.carriedBy)).toEqual(["Fix the login redirect", null]);
+    expect(issueKey("Enter", true, rows.length, 0)).toEqual({ act: "pick", at: 0 });
+  });
+
+  it("heads the list with the repository its issues' addresses name, and says under a cut list how many it holds and that a number reaches another", () => {
+    expect(issueListHead(LISTED)).toBe("Open issues of owner/project");
+    expect(issueListHead({ state: "listed", issues: [], assigned: [], cut: false })).toBe("");
+    expect(issueListHead({ state: "listing" })).toBe("");
+    const cut: IssueList = { state: "listed", issues: [REDIRECT, EXPORT], assigned: [], cut: true };
+    expect(issueListFoot(cut, "")).toBe("The 2 newest open issues. Type a number for another.");
+    expect(issueListFoot(cut, "#9")).toBe("");
+    expect(issueListFoot(LISTED, "")).toBe("");
+  });
+
+  it("says that the list is read, why it was refused with List again, that no listed issue matches the words, that the repository has no open issue, and that a closed issue picked is closed", () => {
+    expect(issueSays({ state: "listing" }, "", NO_READS, [], null, false)).toEqual({ text: "Listing the open issues…", again: false });
+    const refusal = "gh is not logged in to GitHub, so Owlery cannot list the issues: run `gh auth login` in a terminal, then list again";
+    expect(issueSays({ state: "refused", says: refusal, again: true }, "", NO_READS, [], null, false)).toEqual({ text: refusal, again: true });
+    expect(issueSays(LISTED, "nothing", NO_READS, [], null, false).text).toBe('No listed issue matches "nothing". Type a number for another.');
+    expect(issueSays({ state: "listed", issues: [], assigned: [], cut: false }, "", NO_READS, [], null, false).text).toBe("The repository has no open issue. Type the number of a closed one.");
+    expect(issueSays(LISTED, "", NO_READS, issueRows(LISTED, "", NO_READS, []), null, false)).toEqual({ text: "", again: false });
+    const closed = issueRows(LISTED, "9", new Map([[9, { state: "read", issue: CLOSED }]]), [])[0] ?? null;
+    expect(issueSays(LISTED, "9", NO_READS, [], closed, false).text).toBe("#9 is closed.");
+    expect(issueSays(LISTED, "", NO_READS, [], issueRows(LISTED, "", NO_READS, [])[0] ?? null, false).text).toBe("");
+  });
+
+  it("says why the read of a number was refused, as for a pull request's number, and offers nothing for it", () => {
+    const why = "#12 is a pull request's number, and a work item starts from an issue";
+    const reads = new Map<number, IssueRead>([[12, { state: "refused", says: why }]]);
+    expect(issueRows(LISTED, "#12", reads, [])).toEqual([]);
+    expect(issueSays(LISTED, "#12", reads, [], null, false)).toEqual({ text: why, again: false });
+  });
+
+  it("says after its sentence that a pick needs the records place where the repository lacks it", () => {
+    expect(issueSays(LISTED, "", NO_READS, [], null, true).text).toBe(ISSUE_NEEDS_RECORDS);
+    expect(issueSays({ state: "listing" }, "", NO_READS, [], null, true).text).toBe(`Listing the open issues… ${ISSUE_NEEDS_RECORDS}`);
+  });
+
+  it("says that a daemon of an earlier build lists no issues, where it does not know the request or the window's wait ended it, and offers no List again", () => {
+    expect(issueRefusal({ message: "unknown request listIssues", unknown: true })).toEqual({ says: ISSUES_OLDER_SAYS, older: true });
+    expect(issueRefusal({ message: NOT_ANSWERED_SAYS })).toEqual({ says: ISSUES_OLDER_SAYS, older: true });
+    expect(issueRefusal({ message: "the repository has no remote, so it has no issue on GitHub to pick" })).toEqual({ says: "the repository has no remote, so it has no issue on GitHub to pick", older: false });
+    expect(ISSUES_OLDER_SAYS).toBe(`Owlery's background process is from another build and lists no issues. Choose "Restart Daemon…" from the menu to replace it.`);
+  });
+
+  it("opens the list with ↓, moves the highlight with ↓ and ↑ within the rows, picks with Return, closes with Return where no row is highlighted and with Escape, and leaves every key to the dialog while the list is closed (Q3)", () => {
+    expect(issueKey("ArrowDown", false, 2, null)).toEqual({ act: "open" });
+    expect(issueKey("Enter", false, 2, null)).toBeNull();
+    expect(issueKey("Escape", false, 2, null)).toBeNull();
+    expect(issueKey("ArrowDown", true, 2, null)).toEqual({ act: "move", to: 0 });
+    expect(issueKey("ArrowDown", true, 2, 0)).toEqual({ act: "move", to: 1 });
+    expect(issueKey("ArrowDown", true, 2, 1)).toEqual({ act: "move", to: 1 });
+    expect(issueKey("ArrowUp", true, 2, null)).toEqual({ act: "move", to: 1 });
+    expect(issueKey("ArrowUp", true, 2, 0)).toEqual({ act: "move", to: 0 });
+    expect(issueKey("ArrowDown", true, 0, null)).toEqual({ act: "move", to: null });
+    expect(issueKey("Enter", true, 2, 1)).toEqual({ act: "pick", at: 1 });
+    expect(issueKey("Enter", true, 2, null)).toEqual({ act: "close" });
+    expect(issueKey("Escape", true, 2, 1)).toEqual({ act: "close" });
+    expect(issueKey("a", true, 2, 1)).toBeNull();
+  });
+
+  it("highlights the first row once something is typed and a row matches, so Return picks it, and none for an empty field", () => {
+    expect(issueActive("#41", 1)).toBe(0);
+    expect(issueActive("", 2)).toBeNull();
+    expect(issueActive("nothing", 0)).toBeNull();
+  });
+
+  it("marks a line with the issue's number, its address and what a pointer over it is told, and nothing for a work item with no issue or of a daemon of an earlier build", () => {
+    expect(issueMark({ issue: { number: 50, title: "A title", url: URL(50) } })).toEqual({ text: "#50", url: URL(50), says: "Open issue #50 on GitHub" });
+    expect(issueMark({ issue: null })).toBeNull();
+    expect(issueMark(LOGIN)).toBeNull();
   });
 });
 
@@ -5582,10 +6073,10 @@ describe("a work item's pull request", () => {
     expect(lineText({ ...LOGIN, chain: RESTS }, undefined, false)).toEqual({ says: "branch", text: LOGIN.branch });
   });
 
-  it("lists in the view the pull request's number with its address, its state, the result of its checks, each check with its mark, its state's word and its address, how many more checks there are, and why the last read failed", () => {
+  it("lists in the view the pull request's number with its address, its state, the result of its checks, each check with its mark, its state's word and its address, how many more checks there are, why Owlery held a merge it was delegated, and why the last read failed", () => {
     const passed = { name: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link };
-    expect(pullRequestFacts(PASSED)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks passed", rows: [passed], foot: "", failure: "" });
-    expect(pullRequestFacts(PENDING)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks running", rows: [{ name: "inspection", mark: "working", words: "Running", link: null }], foot: "", failure: "" });
+    expect(pullRequestFacts(PASSED)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks passed", rows: [passed], foot: "", held: "", failure: "" });
+    expect(pullRequestFacts(PENDING)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks running", rows: [{ name: "inspection", mark: "working", words: "Running", link: null }], foot: "", held: "", failure: "" });
     // The checks in the order the daemon keeps them, the failed ones first.
     expect(pullRequestFacts(FAILED)).toMatchObject({ checks: "2 checks failed", rows: [{ name: "build", mark: "failed", words: "Failed", link: BUILD_FAILED.link }, { name: "lint", mark: "failed", words: "Failed", link: null }, passed] });
     expect(pullRequestFacts(with_({ checks: "failed", list: [BUILD_FAILED, INSPECTION_PASSED], listCount: 2 }))?.checks).toBe("1 check failed");
@@ -5597,6 +6088,8 @@ describe("a work item's pull request", () => {
     // A read that failed keeps the facts of the read before it, and the view says so under the rows.
     expect(pullRequestFacts(with_({ checks: "passed", list: [INSPECTION_PASSED], listCount: 1, failure: "gh pr view exited with code 1: HTTP 502" }))?.failure).toBe("The last read failed, so the facts above are from the read before it: gh pr view exited with code 1: HTTP 502.");
     expect(pullRequestFacts(with_({ failure: "gh pr view printed no pull request Owlery reads." }))?.failure).toBe("The last read failed, so the facts above are from the read before it: gh pr view printed no pull request Owlery reads.");
+    // Why Owlery held a merge it was delegated stands under the rows as the daemon said it.
+    expect(pullRequestFacts(with_({ checks: "passed", list: [INSPECTION_PASSED], listCount: 1, held: "Owlery never merges into main, the repository's default branch." }))?.held).toBe("Owlery never merges into main, the repository's default branch.");
     // A work item without a pull request, and one of a daemon of an earlier build, which sends no such field, list none.
     expect(pullRequestFacts(LOGIN)).toBeNull();
     const { pullRequest: _, ...earlier } = LOGIN;

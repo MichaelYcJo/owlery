@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { planRecords, setUpRecords } from "../src/daemon/records-place";
+import { recordFrame } from "../src/daemon/stage-records";
 import { migrateRecords, planMigration } from "../src/daemon/records-migration";
 import { workItemInspection } from "../src/daemon/inspection-state";
 import { type Cleanups, commitInspection, inspectionWith, proofs, roles, roundRecord, standing } from "./chain-run";
@@ -693,6 +694,44 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(sent).toHaveLength(11);
   }, 60_000);
 
+  /** Commits the work item's `routing.md` with the row `Inspection` answered so, beside its other rows. */
+  const routedWith = (made: { repo: string }, item: string, answer: string): void => {
+    write(made.repo, `agentory/threads/${item}/routing.md`, routing(item, "feature").replace("| Automation | yes |", `| Automation | yes |\n| Inspection | ${answer} |`));
+    commitAll(made.repo, `docs: route ${item} with the inspection answered ${answer}`, item);
+  };
+
+  it("posts a ready pull request whose one work item's route takes no inspection, and whose rounds hold with no inspection, as a failure titled with the route", async () => {
+    const { url, sent } = await server();
+    const made = await reviewed();
+    routedWith(made, "1-x", "none");
+    const failed = await run(made, { body: null, args: ["--post"], env: posting(url) });
+    expect(failed.exit, failed.output).toBe(1);
+    expect(sent.at(-1)?.body).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: the work item's route takes no inspection" } });
+    expect(failed.output).toContain("agentory/threads/1-x/inspection.md:0  git carries no inspection file");
+  });
+
+  it("keeps the title of no inspection for the same branch where its routing answers `Inspection` with `the inspector`, or with an answer outside the row's two", async () => {
+    const { url, sent } = await server();
+    for (const answer of ["the inspector", "None"]) {
+      const made = await reviewed();
+      routedWith(made, "1-x", answer);
+      expect((await run(made, { body: null, args: ["--post"], env: posting(url) })).exit).toBe(1);
+      expect(sent.at(-1)?.body, answer).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: no inspection at the head commit" } });
+    }
+  });
+
+  it("keeps the title of no inspection where one of two judged work items with no inspection takes none by its route and the other takes one", async () => {
+    const { url, sent } = await server();
+    const made = await reviewed();
+    routedWith(made, "1-x", "none");
+    write(made.repo, "agentory/threads/2-y/routing.md", routing("2-y", "feature"));
+    commitAll(made.repo, "docs: route the second work item", "2-y");
+    const failed = await run(made, { body: null, args: ["--post"], env: posting(url) });
+    expect(failed.exit).toBe(1);
+    expect(failed.output).toContain("agentory/threads/2-y/inspection.md:0  git carries no inspection file");
+    expect(sent.at(-1)?.body).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: no inspection at the head commit" } });
+  });
+
   it("passes the records the AgenticSeal plugin's process leaves, each commit in them short, as a ready pull request whose body the plugin composed with no inspection section, and posts it as cleared at the verdict's commit: a routing that names a framer and a crafter, a design whose rule changes are none and that ends with the framer's mark, its plan, a round, the gate's run, and a verdict block of a target and a verdict alone", async () => {
     const { url, sent } = await server();
     const made = await rootedRepository();
@@ -722,6 +761,23 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(passed.output).not.toContain("agentory/threads/1-x/");
     expect(sent.map((request) => request.body)).toMatchObject([{ conclusion: "success", output: { title: `Cleared at ${gate}` } }]);
   }, 60_000);
+
+  it("reads a frame Owlery's frame stage committed as its arms `frame` and `rule changes` read one: a routing that names a framer, and the stage's one commit of the three files whose design ends with the framer's mark and holds a block of rule changes, leave neither arm a problem, where the routing alone leaves the frame arm one (scenario 4 of #52)", async () => {
+    const made = await rootedRepository();
+    git(made.repo, "checkout", "--quiet", "-b", "feature");
+    write(made.repo, "agentory/threads/1-x/routing.md", routing("1-x", "feature", "framer", "crafter"));
+    commitAll(made.repo, "chore: declare the routing of the work item", "1-x");
+    const unframed = check(made, "draft");
+    expect(unframed.output).toContain("declares `Planning | framer` and git carries no agentory/threads/1-x/frame/design.md");
+    const design = ["# Design: x (#1)", "", "## Scope", "", "1. **x holds one line.**", "", "## Rule changes", "", "- change", "  file: docs/x.md", "  section: X", "  from: x holds no line.", "  to: **x holds one line.** Its reader reads one.", "", "## Removes", "", "| Removes | Coordinate | Where it lands, or why it can go |", "|---|---|---|", "| nothing | | |", "", "Framed 2026-11-29 by framer, before the build.", ""].join("\n");
+    for (const [file, text] of [["design.md", design], ["plan.md", "# Implementation Plan: x (#1)\n"], ["questions.md", "# Questions for the planner: x (#1)\n"]] as const) write(made.repo, `agentory/threads/1-x/frame/${file}`, text);
+    const at = git(made.repo, "rev-parse", "HEAD").trim();
+    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], directory: "agentory/threads/1-x", gateCommit: null, sinceGate: [], verdicts: [], clearedCommit: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", framed: false, built: false });
+    expect(git(made.repo, "log", "-1", "--format=%s%n%b").trim()).toBe("chore: record the frame of the work item\nIADD-Routing: 1-x");
+    const framed = check(made, "draft");
+    for (const line of framed.output.split("\n").filter((said) => said.includes("frame/") || /rule changes|Rule changes/u.test(said))) expect(line).toBe("");
+    expect(framed.output).not.toContain("declares `Planning | framer`");
+  });
 
   it("starts no git command twice in one run, on a cleared branch and on one whose inspection a later commit lapsed, where several arms read the same records and the same commits: a read the run made before is given its first answer", async () => {
     /** The arguments of each git process a run started, from the events git wrote in `trace`, one file a process. */
@@ -1064,5 +1120,39 @@ describe("the pr-check folder", () => {
     expect(licence).toContain("The above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.");
     const notice = read("README.md");
     for (const named of ["AgenticSeal", "https://github.com/MichaelYcJo/AgenticSeal", "0.38.4", "MIT License", "`LICENSE`"]) expect(notice, named).toContain(named);
+  });
+
+  it("reads each example block of the role bundle's form of `## Rule changes` with the reader the check parses a design's section with, and refuses none: the framer writes the section from that form (scenario 12 of #52)", () => {
+    const form = readFileSync(join(__dirname, "..", "role-bundle", "docs", "forms", "the-rule-changes.md"), "utf8");
+    const section = form.slice(form.indexOf("\n## Rule changes\n"));
+    const blocks = [...section.matchAll(/^```\n([\s\S]*?)^```$/gmu)].map(([, block = ""]) => block);
+    // The form's blocks: the change its opening paragraph shows, an add and a remove, and the no-change block.
+    expect(blocks.map((block) => block.split("\n")[0])).toEqual(["- change", "- add", "- nothing"]);
+    const script = [
+      "import json, sys",
+      "sys.path.insert(0, sys.argv[1])",
+      "sys.path.insert(0, sys.argv[2])",
+      "import rule_changes",
+      "out = []",
+      "for block in json.load(sys.stdin):",
+      "    parsed = rule_changes.parse('# Design\\n\\n## Rule changes\\n\\n' + block, 'docs')",
+      "    out.append({'ops': [[op.kind, op.file, op.section] for op in parsed.ops or []], 'errors': parsed.errors, 'unread': parsed.unread})",
+      "sys.stdout.write(json.dumps(out))",
+    ].join("\n");
+    const run = spawnSync("python3", ["-c", script, join(PR_CHECK, "lib"), join(PR_CHECK, "skills", "settle", "scripts")], { input: JSON.stringify(blocks), encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", PYTHONPYCACHEPREFIX: bytecode } });
+    if (run.error) throw run.error;
+    expect(run.status, run.stderr).toBe(0);
+    expect(JSON.parse(run.stdout)).toEqual([
+      { ops: [["change", "docs/forms/the-round-record.md", "The round record"]], errors: [], unread: [] },
+      {
+        ops: [
+          ["add", "docs/architecture.md", "Code runs the order, the orchestrator judges"],
+          ["remove", "docs/roadmap.md", "Releases and the tracker"],
+        ],
+        errors: [],
+        unread: [],
+      },
+      { ops: [], errors: [], unread: [] },
+    ]);
   });
 });

@@ -4,7 +4,7 @@
 import { KEEP_AWAKE_CHOICES } from "../shared/keep-awake";
 import type { DaemonEnd, InstalledApp } from "../shared/ipc";
 import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, PANES_WITHOUT_CAP, panesSays, planWarning, readingSays, SCROLLBACK_WITHOUT_DAEMON, scrollbackSays, worktreesSays } from "../shared/machine";
-import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, type KeepAwake, type KeepAwakeChoice, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type Running, type Inspection, type BackRecords, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type Unread, type WorkItem, type WorkItemLoss } from "../shared/protocol";
+import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, type KeepAwake, type KeepAwakeChoice, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
 import { type Back, composeBack, costWords } from "../shared/inspection-sheet";
 
 /**
@@ -216,13 +216,17 @@ function pullRequestLine(workItem: WorkItem, pane: AgentState | null): { state: 
  * What the inspection the branch's head holds gives a work item's line where
  * nothing says more (`saysMoreThanTheBranch`): a lapsed inspection waits, "Inspection
  * lapsed", since the work item needs a new inspection, and an inspection that holds
- * finishes, "Cleared". Null for no inspection, an inspection the daemon has not read, and
+ * finishes, "Cleared". A head whose route takes no inspection and whose rounds
+ * hold (`WorkItem.reviewed`) says `REVIEWED_LINE`, and gives the line no state
+ * of its own: it keeps the one the line takes with no inspection, until the
+ * inbox's states say more (#56). Null for no inspection, an inspection the daemon has not read, and
  * a daemon of an earlier build, which sends none. It is read after the
  * pull request (`branchLine`).
  */
-function inspectionLine(workItem: WorkItem, pane: AgentState | null): { state: AgentState; text: string } | null {
+function inspectionLine(workItem: WorkItem, pane: AgentState | null): { state: AgentState | null; text: string } | null {
   const inspection = workItem.inspection;
-  if (!inspection || saysMoreThanTheBranch(workItem, pane)) return null;
+  if (saysMoreThanTheBranch(workItem, pane)) return null;
+  if (!inspection) return workItem.reviewed ? { state: null, text: REVIEWED_LINE } : null;
   return inspection.state === "lapsed" ? { state: "waiting", text: INSPECTION_LAPSED } : { state: "finished", text: CLEARED_LINE };
 }
 
@@ -234,7 +238,7 @@ function inspectionLine(workItem: WorkItem, pane: AgentState | null): { state: A
  * open or closed pull request, and any pull request more than an inspection that
  * holds.
  */
-function branchLine(workItem: WorkItem, pane: AgentState | null): { says: "pull-request" | "inspection"; state: AgentState; text: string } | null {
+function branchLine(workItem: WorkItem, pane: AgentState | null): { says: "pull-request" | "inspection"; state: AgentState | null; text: string } | null {
   const pulled = pullRequestLine(workItem, pane);
   if (pulled) return { says: "pull-request", ...pulled };
   const cleared = inspectionLine(workItem, pane);
@@ -298,7 +302,7 @@ export function lineSince(workItem: WorkItem, session: SessionInfo | undefined):
   const parked = parkedWith(workItem) ?? [];
   const chain = chainOf(workItem);
   if (parked.length === 0 && chain?.state !== "stopped") {
-    if (branchLine(workItem, session?.state ?? null)) return null;
+    if (branchLine(workItem, session?.state ?? null)?.state) return null;
     if (chain?.state === "running" && session?.state !== "waiting") {
       const stage = runningStage(workItem);
       if (stage) return stage.startedAt;
@@ -465,14 +469,16 @@ export function decisionLines(workItem: WorkItem, now: number): DecisionLine[] {
 
 /**
  * What the preview and a work item's view say, under the list of the
- * decisions, of each block and line of the work item's record that the
- * daemon's reader did not read: its line in `decisions.md` and the reader's
- * reason, in the order the daemon sends them. Nothing was decided on such a
- * line, and no decision and no question was read from it. None for a daemon
- * of an earlier build, which sends no such field.
+ * decisions, of each block and line the daemon's reader did not read: its
+ * line in the file it stands in, `decisions.md` for the work item's record
+ * and `routing.md` for a `route` block of its routing (`Unread.file`), and
+ * the reader's reason, in the order the daemon sends them. Nothing was
+ * decided on such a line, and no decision, question or judgment of the
+ * route was read from it. None for a daemon of an earlier build, which
+ * sends no such field.
  */
 export function unreadLines(workItem: WorkItem): string[] {
-  return ((workItem.unread as Unread[] | undefined) ?? []).map(({ line, why }) => `Line ${line} of decisions.md was not read: ${why}`);
+  return ((workItem.unread as Unread[] | undefined) ?? []).map(({ line, why, file }) => `Line ${line} of ${file ?? "decisions.md"} was not read: ${why}`);
 }
 
 /**
@@ -504,6 +510,14 @@ export const APPROVAL_HEAD = "Approval line";
 const ROLES = ["framer", "crafter", "proofer", "inspector"] as const;
 export type Role = (typeof ROLES)[number];
 
+/** The roles whose stages each route runs, in the line's order (`docs/iadd.md` *A work item's route*). No route holds the framer: the role bundle holds none. The direct route makes no records and draws no line. A route added to `RouteName` without its row here does not compile. */
+const ROUTE_PLACES: Record<Exclude<RouteName, "direct">, readonly Role[]> = {
+  whole: ["crafter", "proofer", "inspector"],
+  left: ["crafter", "proofer", "inspector"],
+  inspection: ["crafter", "inspector"],
+  review: ["crafter", "proofer"],
+};
+
 /** Each role as a person reads its name: with one capital. */
 const ROLE_NAME: Record<Role, string> = { framer: "Framer", crafter: "Crafter", proofer: "Proofer", inspector: "Inspector" };
 
@@ -531,7 +545,7 @@ export const GATE_HEAD = "Broad gate";
  * Each kind of stage a chain runs: the stage in short, as a line of the
  * inbox names it while it runs, who runs it and what it is, and the place
  * it marks on the approval line, with the note under the role's name and
- * the mark's words while it works. The orchestrator's two kinds belong to
+ * the mark's words while it works. The orchestrator's kinds belong to
  * none of the four roles and mark no place, and neither does the pull
  * request stage, which the daemon runs after the inspection. The broad gate is no role's
  * session, so its words name no role, and it marks the inspector's place,
@@ -543,6 +557,8 @@ export const GATE_HEAD = "Broad gate";
  * protocol without its row here does not compile.
  */
 const STAGES: Record<ChainStageKind, { short: (round: number) => string; marks: { role: Role; note: (round: number) => string; label: (round: number) => string; failed?: Pick<ApprovalPlace, "state" | "note" | "label"> } | null }> = {
+  route: { short: () => "Orchestrator, route", marks: null },
+  frame: { short: () => "Framer, frame", marks: { role: "framer", note: () => "Framing", label: () => "Framing" } },
   round: { short: (round) => `Proofer, round ${round}`, marks: { role: "proofer", note: (round) => `Round ${round}`, label: (round) => `Round ${round}` } },
   "fix-pass": { short: () => "Crafter, fix pass", marks: { role: "crafter", note: () => "Fix pass", label: (round) => `Fix pass on round ${round}` } },
   judgment: { short: () => "Orchestrator, judgment", marks: null },
@@ -562,6 +578,14 @@ const INSPECTION_LAPSED = "Inspection lapsed";
 
 /** What an inspection that holds says in the second row of a line that holds no pull request. */
 const CLEARED_LINE = "Cleared";
+
+/** What a line's second row and a view's foot say of a head whose route takes no inspection and whose rounds hold (`WorkItem.reviewed`). */
+export const REVIEWED_LINE = "Reviewed: the route takes no inspection";
+
+/** What a view's foot says under the inspection's place, which stays blank, for a work item whose route took no inspection at its head (`WorkItem.reviewed`), and nothing otherwise. */
+export function reviewedSays(workItem: WorkItem): string {
+  return !workItem.inspection && workItem.reviewed ? REVIEWED_LINE : "";
+}
 
 /**
  * The inspection's place for a work item's inspection, which the daemon read from the
@@ -738,10 +762,20 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
 }
 
 /**
- * The four places of a work item's approval line, framer, crafter, proofer
- * and inspector in that order, or null for a work item that carries no
- * `recorded`: one a daemon of an earlier build sent, or one of the look. A
- * place's state is the first of these that holds. It waits where an open
+ * The places of a work item's approval line, in the order framer, crafter,
+ * proofer and inspector, or null for a work item that carries no
+ * `recorded`, one a daemon of an earlier build sent or one of the look, and
+ * for a work item on the direct route. A work item that carries no route,
+ * as one made before routes were offered or in a repository not on the Owl
+ * Chain, holds the places of the whole Owl Chain's roles, the crafter's, the
+ * proofer's and the inspector's, and the framer's only where something says
+ * of it, since no route of Owlery's runs a framer. A work
+ * item whose `route` names one holds the place of each role whose stages
+ * the route runs (`ROUTE_PLACES`), and the place of each other role where
+ * something says of it: every state below but the records' "Not started"
+ * (`NOT_STARTED`), so a frame, an inspection, a gate's run, a question or a
+ * stage of a role out of the route still stands. A place's state is the
+ * first of these that holds. It waits where an open
  * question of the work item names its role, exactly, as the asker, with
  * that question's text under the line. It works where the work item's chain
  * runs a stage of its role, and where the daemon's chain runs no stage and
@@ -758,15 +792,24 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
  */
 export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {
   const recorded = workItem.recorded;
-  if (recorded === undefined) return null;
+  const route = workItem.route?.route ?? null;
+  if (recorded === undefined || route === "direct") return null;
+  const inRoute: readonly Role[] = ROUTE_PLACES[route ?? "whole"];
   const open = parkedWith(workItem) ?? [];
-  return ROLES.map((role) => {
+  return ROLES.flatMap((role) => {
     const asked = open.find(({ by }) => by === role);
     const reached: Reached = asked ? { state: "waiting", note: "Needs you", label: "Needs you", since: asked.since, text: asked.asks } : (byChain(role, workItem, "working") ?? byPane(role, workItem) ?? byChain(role, workItem, "failed") ?? byRecords(role, workItem, recorded));
+    if (!inRoute.includes(role) && reached === NOT_STARTED) return [];
     const name = ROLE_NAME[role];
     const { text, ...shown } = reached;
-    return { role, name, ...shown, under: text === null ? null : `${name}: ${text}` };
+    return [{ role, name, ...shown, under: text === null ? null : `${name}: ${text}` }];
   });
+}
+
+/** The words of a work item's route on the head of its approval line, as the form's "Route" field names the route (`ROUTE_OPTIONS`), or null where the work item carries no route and for the direct route, which draws no line. */
+export function approvalRoute(workItem: WorkItem): string | null {
+  const route = workItem.route?.route;
+  return route === "direct" ? null : (ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? null);
 }
 
 /** What a place's mark says to a pointer and to a screen reader: the role's name, a colon, and its words, with the age where it has one, as in "Proofer: Needs you, 12 min". */
@@ -1176,7 +1219,7 @@ function headlessRuns(session: HeadlessInfo): boolean {
 }
 
 /** How a session of a role is named where no stage of its chain names it: the role and the stage `ROLE_STAGES` pairs it with. */
-const ROLE_STAGE_SAYS: Record<NonNullable<HeadlessInfo["role"]>["role"], string> = { proofer: "Proofer, round", crafter: "Crafter, fix pass", inspector: "Inspector, verdict", orchestrator: "Orchestrator, judgment" };
+const ROLE_STAGE_SAYS: Record<NonNullable<HeadlessInfo["role"]>["role"], string> = { framer: "Framer, frame", proofer: "Proofer, round", crafter: "Crafter, fix pass", inspector: "Inspector, verdict", orchestrator: "Orchestrator, judgment" };
 
 /**
  * The words that name a headless session of `workItem` where the window
@@ -2118,14 +2161,35 @@ export function fileLines(workItem: WorkItem): { sum: string; lines: { path: str
   };
 }
 
-/** The facts of a view's right column, in their order: the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base and its worktree. */
-export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now: number, account = ""): { label: string; value: string }[] {
+/**
+ * What the fact "Route" of a work item's view says, or null where the work
+ * item carries no route. A route the orchestrator judged names the route it
+ * chose, the day and the grounds; a route left to it and not judged yet
+ * says that the whole Owl Chain stands until it judges; a route the person
+ * chose is its label in `ROUTE_OPTIONS`.
+ */
+export function routeFact(route: WorkItemRoute | null | undefined): string | null {
+  if (!route) return null;
+  const label = (name: RouteName): string => ROUTE_OPTIONS.find((option) => option.value === name)?.label ?? name;
+  const judged = route.left?.judged ?? null;
+  if (judged !== null) return `${label(route.route)}, judged by the orchestrator on ${judged.day}: ${judged.grounds}`;
+  if (route.left || route.route === "left") return "Left to the orchestrator, not judged yet. The whole Owl Chain stands until it judges.";
+  return label(route.route);
+}
+
+/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), and its worktree. */
+export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now: number, account = ""): { label: string; value: string; link?: { url: string; says: string } }[] {
   const kind = paneKinds.find((offered) => offered.kind === entry.session?.kind);
+  const { issue } = entry.workItem;
+  const mark = issueMark(entry.workItem);
+  const route = routeFact(entry.workItem.route);
   return [
+    ...(issue && mark ? [{ label: "Issue", value: `${mark.text} ${issue.title}`, link: { url: mark.url, says: mark.says } }] : []),
     { label: "Agent", value: kind ? kind.label : "None" },
     ...(account === "" ? [] : [{ label: "Account", value: account }]),
     { label: "Started", value: `${ageOf(entry.workItem.createdAt, now)} ago` },
     { label: "Base", value: ahead(entry.workItem).fact },
+    ...(route === null ? [] : [{ label: "Route", value: route }]),
     { label: "Worktree", value: entry.workItem.worktree },
   ];
 }
@@ -2143,6 +2207,8 @@ export interface PullRequestFacts {
   rows: { name: string; mark: HeadlessMark; words: string; link: string | null }[];
   /** How many more checks GitHub listed than the daemon kept, or nothing. */
   foot: string;
+  /** Why Owlery did not merge a pull request whose work item delegated the merge to it, or why its merge did not go through, as the daemon said it (`PullRequest.held`), or nothing. */
+  held: string;
   /** Why the last read failed, where it did, or nothing. */
   failure: string;
 }
@@ -2153,9 +2219,10 @@ const CHECK_SAYS: Record<PullRequestCheck["state"], { mark: HeadlessMark; words:
 /**
  * The facts of a work item's pull request as its view lists them, as GitHub
  * last answered the daemon: the number with its address, the state, the
- * result of the checks and each check's row. A read that failed keeps the
- * facts of the read before it, and its sentence stands under the rows. Null
- * for a work item without a pull request.
+ * result of the checks and each check's row. Why Owlery held a merge it was
+ * delegated stands under the rows. A read that failed keeps the facts of the
+ * read before it, and its sentence stands under them. Null for a work item
+ * without a pull request.
  */
 export function pullRequestFacts(workItem: WorkItem): PullRequestFacts | null {
   const pullRequest = pullRequestOf(workItem);
@@ -2170,6 +2237,7 @@ export function pullRequestFacts(workItem: WorkItem): PullRequestFacts | null {
     checks,
     rows: pullRequest.list.map((check) => ({ name: check.name, ...CHECK_SAYS[check.state], link: check.link })),
     foot: listFoot(pullRequest.list.length, pullRequest.listCount, "check", "checks", ""),
+    held: pullRequest.held ?? "",
     failure: failure === "" || /[.?!]$/u.test(failure) ? failure : `${failure}.`,
   };
 }
@@ -2603,7 +2671,8 @@ export function menuTarget(on: { workItem?: number; repository?: number }, selec
  * What the press of a menu's item does. On a work item's menu: opens the
  * rename dialog, sets the work item's pin, its mute or the group it stands
  * in, where `groupId` null is none, archives it, opens
- * the dialog of its delete, or, on an archived one's, restores it. On a
+ * the dialog of its delete, opens the issue it was picked from on GitHub
+ * (`link`), or, on an archived one's, restores it. On a
  * repository's: opens its settings, its
  * icon's dialog or its removal's, hides it, opens the screen of its archived
  * work items, or, for `group`, opens the dialog of a new group. On both:
@@ -2617,6 +2686,7 @@ export function menuTarget(on: { workItem?: number; repository?: number }, selec
 export type MenuAction =
   | { do: "rename" | "account" | "archive" | "restore" | "delete"; id: number }
   | { do: "open"; folder: string; app: string | null }
+  | { do: "link"; url: string }
   | { do: "copy"; text: string }
   | { do: "set"; id: number; pinned?: boolean; muted?: boolean; groupId?: number | null }
   | { do: "settings" | "icon" | "records" | "archived" | "group" | "hide" | "remove"; id: number }
@@ -2694,17 +2764,19 @@ function openEntries(folder: string, whose: string, apps: readonly InstalledApp[
 
 /**
  * A work item's menu, in its order: Rename; "Open in", whose submenu lists
- * Finder and each installed editor and terminal; Copy path, and Copy
+ * Finder and each installed editor and terminal; "Open issue #<number> on
+ * GitHub", where the work item was picked from an issue; Copy path, and Copy
  * branch name where the work item has a branch; "Account…", after Rename, where `accounts` says the window offers a
  * choice of account (`offersAccounts`); Pin or Unpin, and Mute notifications or Unmute notifications; "Move
  * to" for each of `groups`, the groups of its repository, but the one it
  * stands in, and "Move out of" that one; Archive and Delete. The menu of an
- * archived work item holds Restore, "Open in", the two copies and Delete.
+ * archived work item holds Restore, "Open in", the issue's item, the two copies and Delete.
  * The folder that is opened and copied is the work item's worktree.
  */
 export function workItemMenu(workItem: WorkItem, apps: readonly InstalledApp[], groups: readonly Group[], accounts = false): MenuEntry[] {
   const { id, worktree: folder } = workItem;
-  const open = openEntries(folder, "the work item's", apps);
+  const mark = issueMark(workItem);
+  const open: MenuEntry[] = [openEntries(folder, "the work item's", apps), ...(mark === null ? [] : [{ label: mark.says, description: `Open ${mark.url} in the browser.`, action: { do: "link" as const, url: mark.url }, divides: false }])];
   const { branch } = workItem;
   const copies: MenuItem[] = [
     { label: "Copy path", description: "Put the worktree folder's whole path on the clipboard.", action: { do: "copy", text: folder }, divides: true },
@@ -2720,11 +2792,11 @@ export function workItemMenu(workItem: WorkItem, apps: readonly InstalledApp[], 
     ...groups.filter((group) => group !== own).map((group) => ({ label: `Move to ${group.name}`, description: `List the work item under the heading ${group.name} of its repository in the sidebar.`, action: { do: "set" as const, id, groupId: group.id }, divides: false })),
     ...(own ? [{ label: `Move out of ${own.name}`, description: "List the work item among its repository's ungrouped work items again.", action: { do: "set" as const, id, groupId: null }, divides: false }] : []),
   ].map((entry, at) => ({ ...entry, divides: at === 0 }));
-  if (workItem.archivedAt !== null) return [{ label: "Restore", description: "Put the work item back among the repository's work items, with the panes it had.", action: { do: "restore", id }, divides: false }, open, ...copies, remove(true)];
+  if (workItem.archivedAt !== null) return [{ label: "Restore", description: "Put the work item back among the repository's work items, with the panes it had.", action: { do: "restore", id }, divides: false }, ...open, ...copies, remove(true)];
   return [
     { label: "Rename", description: renames, action: { do: "rename", id }, divides: false },
     ...(accounts ? [{ label: "Account…", description: "Choose the account the work item's new sessions run under.", action: { do: "account" as const, id }, divides: false }] : []),
-    open,
+    ...open,
     ...copies,
     workItem.pinned
       ? { label: "Unpin", description: "Let the work item stand among the others of its list again.", action: { do: "set", id, pinned: false }, divides: true }
@@ -3309,13 +3381,15 @@ export function notificationOpens(session: Pick<SessionInfo, "id" | "workItemId"
  * the work item by `name`. `base` is the menu's choice, and null where the
  * menu holds none or the request is a plan. `branch` is the branch picked to
  * check out (`branchMenu`), and null where none is picked or the request is
- * a plan: the daemon then makes the worktree with no branch. An empty folder
+ * a plan: the daemon then makes the worktree with no branch. `issue` is the
+ * number of the issue picked in the "Issue" field, and null where none is
+ * picked or the request is a plan. An empty folder
  * is refused here, in the form's own words. The daemon refuses every folder
  * that is not absolute, since it would run git with one in the daemon's own
  * folder.
  */
-export function workItemFields(repo: string, title: string, name: string, base: string | null, branch: string | null): { repo: string; title: string; name: string; base?: string; branch?: string } | { error: string } {
-  const fields = { repo: repo.trim(), title: title.trim(), name, ...(base === null ? {} : { base }), ...(branch === null ? {} : { branch }) };
+export function workItemFields(repo: string, title: string, name: string, base: string | null, branch: string | null, issue: number | null = null): { repo: string; title: string; name: string; base?: string; branch?: string; issue?: number } | { error: string } {
+  const fields = { repo: repo.trim(), title: title.trim(), name, ...(base === null ? {} : { base }), ...(branch === null ? {} : { branch }), ...(issue === null ? {} : { issue }) };
   if (!fields.repo) return { error: "Choose the repository folder." };
   return fields;
 }
@@ -3332,8 +3406,8 @@ export interface HeldBranch {
   folder: string;
 }
 
-/** What the daemon answered a plan with: what a `workItemPlan` carries, its `disk` null where it sent none, and its `held` null where it sent none, as a daemon of an earlier build, which cuts the plan's branch at the creation; or the error it refused the plan with. */
-export type PlanAnswered = { branch: string; worktree: string; localBases: string[]; remoteBases: string[]; held: HeldBranch[] | null; defaultBase: string | null; setupCommand: string | null; includes: boolean; disk: PlanDisk | null } | { error: string };
+/** What the daemon answered a plan with: what a `workItemPlan` carries, its `disk` null where it sent none, its `held` null where it sent none, as a daemon of an earlier build, which cuts the plan's branch at the creation, and `owl`, `defaultBranch` and `personMerges` false, null and `PERSON_MERGES_DEFAULT` where it sent none; or the error it refused the plan with. */
+export type PlanAnswered = { branch: string; worktree: string; localBases: string[]; remoteBases: string[]; held: HeldBranch[] | null; defaultBase: string | null; setupCommand: string | null; includes: boolean; disk: PlanDisk | null; owl: boolean; defaultBranch: string | null; personMerges: string[] } | { error: string };
 
 /**
  * What the "New work item" form holds of its latest plan: the daemon's
@@ -3377,15 +3451,17 @@ function localOf(remoteBranch: string): string {
  * What the place of the branch says of a creation (`planLine`), where the
  * plan names the branches worktrees hold, given the branch picked in the
  * form's "Branch" menu, or "" for none: that the first commit or a rename
- * makes the branch the plan names, that a local branch is checked out, and
+ * makes the branch the plan names, or, where `issue` says an issue is
+ * picked, that the creation makes it with the issue's record; that a local
+ * branch is checked out, and
  * that a remote's branch is checked out as a local branch of its name that
  * tracks it, or as the local branch of that name where one stands, as the
  * daemon does (../shared/protocol, `createWorkItem`).
  */
-function branchParts(plan: { branch: string; localBases: string[] }, picked: string): PlanPart[] {
+function branchParts(plan: { branch: string; localBases: string[] }, picked: string, issue: boolean): PlanPart[] {
   const words = (text: string): PlanPart => ({ text, fact: false });
   const name = (text: string): PlanPart => ({ text, fact: true });
-  if (picked === "") return [words("No branch yet. The first commit or a rename makes "), name(plan.branch), words(".")];
+  if (picked === "") return issue ? [words("Makes "), name(plan.branch), words(" with the issue's record.")] : [words("No branch yet. The first commit or a rename makes "), name(plan.branch), words(".")];
   if (plan.localBases.includes(picked)) return [words("Checks out "), name(picked), words(".")];
   const local = localOf(picked);
   if (plan.localBases.includes(local)) return [words("Checks out "), name(local), words(".")];
@@ -3395,7 +3471,7 @@ function branchParts(plan: { branch: string; localBases: string[] }, picked: str
 /**
  * What the form shows under the name: what the creation does of the branch,
  * as `branchParts` says it for `picked`, the branch the "Branch" menu holds
- * or "" for none, and the folder the work item will get, and the setup its
+ * or "" for none, and for `issue`, whether an issue is picked; the folder the work item will get, and the setup its
  * repository names, before the person creates it: the copy where
  * `.worktreeinclude` stands, and the command `.worktreesetup` holds; and the
  * warning of the room the worktree would take, where the daemon sent its
@@ -3406,12 +3482,12 @@ function branchParts(plan: { branch: string; localBases: string[] }, picked: str
  * place. Nothing where the form holds no answer for the repository field's
  * text.
  */
-export function planLine(plan: FormPlan | null, repo: string, picked: string): { branch: PlanPart[]; worktree: string; setup: string; warning: string; failed: boolean } {
+export function planLine(plan: FormPlan | null, repo: string, picked: string, issue = false): { branch: PlanPart[]; worktree: string; setup: string; warning: string; failed: boolean } {
   const shown = planOf(plan, repo);
   if (shown === null) return { branch: [], worktree: "", setup: "", warning: "", failed: false };
   if ("error" in shown) return { branch: [{ text: shown.error, fact: false }], worktree: "", setup: "", warning: "", failed: true };
   const setup = [shown.includes ? "Copies the ignored files .worktreeinclude names from the main checkout." : null, shown.setupCommand === null ? null : `Then runs: ${shown.setupCommand.trim()}`].filter((sentence) => sentence !== null).join(" ");
-  const branch = shown.held === null ? [{ text: shown.branch, fact: true }] : branchParts(shown, picked);
+  const branch = shown.held === null ? [{ text: shown.branch, fact: true }] : branchParts(shown, picked, issue);
   return { branch, worktree: shown.worktree, setup, warning: shown.disk === null ? "" : planWarning(shown.disk), failed: false };
 }
 
@@ -3455,6 +3531,189 @@ export function branchMenu(plan: FormPlan | null, choice: BranchChoice | null, r
   const remote = shown.remoteBases.map((branch) => option(branch, localOf(branch)));
   const kept = choice !== null && choice.repo === shown.repo && [...local, ...remote].some((offered) => offered.value === choice.branch && !offered.disabled) ? choice.branch : "";
   return { shown: true, local, remote, value: kept };
+}
+
+/** An issue as a read of one gives it (../shared/protocol, `readIssue`): what a list gives, and its state. */
+export type ReadIssue = ListedIssue & { state: "open" | "closed" };
+
+/** What the "Issue" field of the form holds of its list of the repository's open issues, at one opening: not asked yet, asked, the issues the daemon listed, the newest with whether it cut them and the ones assigned to the person, or the sentence of its refusal, with whether a list asked again could answer otherwise, which it cannot where the daemon is of a build that lists no issues. */
+export type IssueList = { state: "unasked" } | { state: "listing" } | { state: "listed"; issues: ListedIssue[]; assigned: ListedIssue[]; cut: boolean } | { state: "refused"; says: string; again: boolean };
+
+/** What the field holds of the read of one issue by its number: asked, the issue read, or the sentence of its refusal. */
+export type IssueRead = { state: "reading" } | { state: "read"; issue: ReadIssue } | { state: "refused"; says: string };
+
+/** A row of the field's list: the issue's number, its title and its address, its labels and its assignees' logins in one text, the name of the work item the window holds that carries the issue, or null, whether the issue is closed, which only a read reaches, and whether it is assigned to the person. */
+export interface IssueRow {
+  number: number;
+  title: string;
+  url: string;
+  facts: string;
+  carriedBy: string | null;
+  closed: boolean;
+  assigned: boolean;
+}
+
+/** What the field says where the daemon is of a build that lists no issues: its refusal says it does not know the request, or the window's wait ended the request unanswered (`answerWaits`). */
+export const ISSUES_OLDER_SAYS = `Owlery's background process is from another build and lists no issues. Choose "Restart Daemon…" from the menu to replace it.`;
+
+/** What the field says where the repository the form names lacks the records place, which the creation from an issue writes the issue's record into. */
+export const ISSUE_NEEDS_RECORDS = `A work item picked from an issue needs the records place, which this repository does not hold yet. "Records and check…" in its menu sets it up.`;
+
+/** The sentence a refusal of a list or a read of issues is shown with, and whether it says the daemon is of a build that lists no issues. */
+export function issueRefusal(refusal: { message: string; unknown?: true }): { says: string; older: boolean } {
+  const older = refusal.unknown === true || refusal.message === NOT_ANSWERED_SAYS;
+  return { says: older ? ISSUES_OLDER_SAYS : refusal.message, older };
+}
+
+/** The repository, as `owner/name`, and the number an issue's address on GitHub names, or null for a text that is no issue's address, such as a pull request's. */
+export function issueAddress(text: string): { repo: string; number: number } | null {
+  const found = /^https?:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)\/issues\/([0-9]+)\/?(?:[?#]\S*)?$/u.exec(text.trim());
+  if (!found) return null;
+  const number = Number(found[2]);
+  return Number.isSafeInteger(number) && number >= 1 ? { repo: found[1] ?? "", number } : null;
+}
+
+/** The issue a text typed in the field names by its number: `7` or `#7`, with no repository, or an issue's address, with the repository it names. Null where the text names none, so its words filter the list. */
+export function typedIssue(text: string): { number: number; repo: string | null } | null {
+  const typed = /^#?([0-9]+)$/u.exec(text.trim());
+  if (!typed) return issueAddress(text);
+  const number = Number(typed[1]);
+  return Number.isSafeInteger(number) && number >= 1 ? { number, repo: null } : null;
+}
+
+/** Whether an issue's address names the repository `repo`, as GitHub names one, whatever the case of its letters. */
+function ofRepository(url: string, repo: string): boolean {
+  return issueAddress(url)?.repo.toLowerCase() === repo.toLowerCase();
+}
+
+/** A row of the list for an issue, with the work item of `carriers` that carries the issue's address. */
+function issueRow(issue: ListedIssue, closed: boolean, carriers: readonly Pick<WorkItem, "title" | "issue">[], assigned = false): IssueRow {
+  const facts = [issue.labels.join(", "), issue.assignees.join(", ")].filter((part) => part !== "").join(" · ");
+  return { number: issue.number, title: issue.title, url: issue.url, facts, carriedBy: carriers.find((carrier) => carrier.issue?.url === issue.url)?.title ?? null, closed, assigned };
+}
+
+/** The listed issues in the order the list shows them, each once: the ones assigned to the person first, in the daemon's order, then the newest that are not among them. */
+function listedIssues(list: IssueList): { issue: ListedIssue; assigned: boolean }[] {
+  if (list.state !== "listed") return [];
+  const mine = new Set(list.assigned.map((issue) => issue.url));
+  return [...list.assigned.map((issue) => ({ issue, assigned: true })), ...list.issues.filter((issue) => !mine.has(issue.url)).map((issue) => ({ issue, assigned: false }))];
+}
+
+/**
+ * The rows of the field's list for the text typed in it, the issues
+ * assigned to the person first and then the newest, each issue once. A typed number or
+ * address names one issue: the listed one of that number, or else the one
+ * the read of that number gave, which may be closed, and none where the
+ * address names another repository than the issue's own. Otherwise every
+ * word typed filters the listed issues by the number, the title, a label or
+ * an assignee's login, whatever the case of its letters. Each row names the
+ * work item of `carriers`, the work items the window holds, that carries the
+ * issue's address, and the issue can still be picked.
+ */
+export function issueRows(list: IssueList, typed: string, reads: ReadonlyMap<number, IssueRead>, carriers: readonly Pick<WorkItem, "title" | "issue">[]): IssueRow[] {
+  const listed = listedIssues(list);
+  const asked = typedIssue(typed);
+  if (asked !== null) {
+    const fits = (url: string): boolean => asked.repo === null || ofRepository(url, asked.repo);
+    const held = listed.find(({ issue }) => issue.number === asked.number && fits(issue.url));
+    if (held) return [issueRow(held.issue, false, carriers, held.assigned)];
+    const read = reads.get(asked.number);
+    return read?.state === "read" && fits(read.issue.url) ? [issueRow(read.issue, read.issue.state === "closed", carriers)] : [];
+  }
+  const words = typed.trim().toLowerCase().split(/\s+/u).filter((word) => word !== "");
+  return listed.filter(({ issue }) => words.every((word) => [`#${String(issue.number)}`, issue.title, ...issue.labels, ...issue.assignees].some((text) => text.toLowerCase().includes(word)))).map(({ issue, assigned }) => issueRow(issue, false, carriers, assigned));
+}
+
+/** The words that stand above a row of the list, where the rows hold an issue assigned to the person: "Assigned to you" above the first row, an assigned one, and "Newest open issues" above the first row that is not assigned. Nothing above any row where none is assigned. */
+export function issueRowHead(rows: readonly IssueRow[], at: number): string {
+  if (!rows.some((row) => row.assigned)) return "";
+  const row = rows[at];
+  if (row === undefined) return "";
+  if (row.assigned) return at === 0 ? "Assigned to you" : "";
+  return at === 0 || rows[at - 1]?.assigned === true ? "Newest open issues" : "";
+}
+
+/** The repository the listed issues' addresses name, where the list holds one. */
+function listedRepository(list: IssueList): string | null {
+  const first = listedIssues(list)[0]?.issue;
+  return first === undefined ? null : (issueAddress(first.url)?.repo ?? null);
+}
+
+/** The number the field asks the daemon to read for the text typed: a typed number or address that no listed issue holds and that the field has not asked for at this opening, and not an address of another repository than the one the listed issues name. Null otherwise. */
+export function issueToRead(list: IssueList, typed: string, reads: ReadonlyMap<number, IssueRead>): number | null {
+  const asked = typedIssue(typed);
+  if (asked === null || reads.has(asked.number)) return null;
+  if (list.state !== "listed") return asked.number;
+  const listedRepo = listedRepository(list);
+  if (asked.repo !== null && listedRepo !== null && listedRepo.toLowerCase() !== asked.repo.toLowerCase()) return null;
+  return listedIssues(list).some(({ issue }) => issue.number === asked.number) ? null : asked.number;
+}
+
+/** The head of the list: the repository the listed issues' addresses name, where the list holds one. */
+export function issueListHead(list: IssueList): string {
+  const repo = listedRepository(list);
+  return repo === null ? "" : `Open issues of ${repo}`;
+}
+
+/** What stands under the list's last row: where the daemon cut the newest open issues and the person typed no number, how many of them the list holds and that a number reaches another. */
+export function issueListFoot(list: IssueList, typed: string): string {
+  return list.state === "listed" && list.cut && typedIssue(typed) === null ? `The ${String(list.issues.length)} newest open issues. Type a number for another.` : "";
+}
+
+/**
+ * What the field says under itself, and whether it offers "List again":
+ * with an issue picked, that a closed one is closed; otherwise why the list
+ * could not be read, with "List again" where the refusal says another list
+ * could answer otherwise; that it lists; for a typed number or address, that
+ * it is read, why the read was refused, as for a pull request's number, or
+ * that the address is of another repository than the issues the daemon
+ * reads; and that no listed issue matches the words typed, or that the
+ * repository has no open issue. Where `recordsLacking` says the
+ * repository lacks the records place, that sentence follows.
+ */
+export function issueSays(list: IssueList, typed: string, reads: ReadonlyMap<number, IssueRead>, rows: readonly IssueRow[], picked: IssueRow | null, recordsLacking: boolean): { text: string; again: boolean } {
+  const said = (first: string, again = false) => ({ text: [first, recordsLacking ? ISSUE_NEEDS_RECORDS : ""].filter((part) => part !== "").join(" "), again });
+  if (picked !== null) return said(picked.closed ? `#${String(picked.number)} is closed.` : "");
+  if (list.state === "refused") return said(list.says, list.again);
+  if (list.state === "listing") return said("Listing the open issues…");
+  const asked = typedIssue(typed);
+  if (asked !== null) {
+    if (rows.length > 0) return said("");
+    const read = reads.get(asked.number);
+    if (read?.state === "reading") return said(`Reading #${String(asked.number)}…`);
+    if (read?.state === "refused") return said(read.says);
+    const of = (read?.state === "read" ? issueAddress(read.issue.url)?.repo : undefined) ?? listedRepository(list);
+    return said(asked.repo !== null && of !== null && of.toLowerCase() !== asked.repo.toLowerCase() ? `${typed.trim()} is an issue of ${asked.repo}, and the issues read here are of ${of}.` : "");
+  }
+  if (list.state !== "listed") return said("");
+  if (typed.trim() === "") return said(listedIssues(list).length === 0 ? "The repository has no open issue. Type the number of a closed one." : "");
+  return said(rows.length > 0 ? "" : `No listed issue matches "${typed.trim()}". Type a number for another.`);
+}
+
+/** What a key in the "Issue" field does (`issueKey`): open the list, move its highlight to a row or to none, pick a row, or close the list. */
+export type IssueKeyAct = { act: "open" } | { act: "move"; to: number | null } | { act: "pick"; at: number } | { act: "close" };
+
+/** What a key in the field does: where the list is closed, ↓ opens it, and every other key is the dialog's, so Return presses "Create" and Escape closes the form. While it is open, ↓ and ↑ move the highlight among `count` rows from `active`, the highlighted row or null for none, Return picks the highlighted row or closes the list where none is, and Escape closes the list. Null for a key the field leaves to the dialog. */
+export function issueKey(key: string, open: boolean, count: number, active: number | null): IssueKeyAct | null {
+  if (!open) return key === "ArrowDown" ? { act: "open" } : null;
+  if (key === "ArrowDown") return { act: "move", to: count === 0 ? null : active === null ? 0 : Math.min(active + 1, count - 1) };
+  if (key === "ArrowUp") return { act: "move", to: count === 0 ? null : active === null ? count - 1 : Math.max(active - 1, 0) };
+  if (key === "Enter") return active !== null && active < count ? { act: "pick", at: active } : { act: "close" };
+  if (key === "Escape") return { act: "close" };
+  return null;
+}
+
+/** The row highlighted once the text typed changed: the first, where something is typed and a row matches, so Return picks it, and none for an empty field, where ↓ highlights the first. */
+export function issueActive(typed: string, count: number): number | null {
+  return typed.trim() !== "" && count > 0 ? 0 : null;
+}
+
+/** What a work item's line, its menu and its view show of the issue it was picked from: its number as `#50`, its address, and what a pointer over it is told. Null for a work item with none, and for one of a daemon of an earlier build, which sends no issue. */
+export function issueMark(workItem: Pick<WorkItem, "issue">): { text: string; url: string; says: string } | null {
+  const issue: WorkItemIssue | null | undefined = workItem.issue;
+  if (!issue) return null;
+  const text = `#${String(issue.number)}`;
+  return { text, url: issue.url, says: `Open issue ${text} on GitHub` };
 }
 
 /** What the form says where Create is pressed before it shows the plan of the repository field's text. */
@@ -3529,6 +3788,56 @@ export function asksFetch(plan: FormPlan | null, base: string | null, repo: stri
   return shown.remoteBases.includes(base) && !shown.localBases.includes(base) && !asked.has(baseKey(repo, base));
 }
 
+/** What the form's "Route" and "When it is done" fields show and send (`routeFields`). */
+export interface RouteFields {
+  /** Whether the two fields stand: not where the form registers a repository alone, not before the plan of the repository field's text answers, and not where the plan says the repository is not on the owl chain. */
+  shown: boolean;
+  route: RouteName;
+  routeHint: string;
+  /** Whether "When it is done" stands: not for the direct route. */
+  destinationShown: boolean;
+  destinations: { value: DestinationChoice; label: string }[];
+  destination: DestinationChoice | null;
+  destinationHint: string;
+}
+
+/**
+ * The form's "Route" and "When it is done", from the route and the
+ * destination the fields hold and the base the menu holds (`baseMenu`).
+ * "When it is done" offers "Open the pull request", which it holds when the
+ * form opens, "Stop at the branch", and "Merge into <base>" where the base,
+ * without a remote's name, is not the default branch and matches none of the
+ * patterns of the branches the person merges (`shared/protocol.ts#mergesInto`),
+ * the base named without the remote's name, as GitHub names the branch the
+ * pull request merges into. The merge's hint names the default branch first
+ * among the branches the person merges, whatever the patterns hold. Under the
+ * review alone it offers "Stop at the branch" alone, and
+ * under the direct route it does not stand. A destination the field no
+ * longer offers gives way to the first one offered.
+ */
+export function routeFields(plan: FormPlan | null, repo: string, only: boolean, route: RouteName, destination: DestinationChoice | null, base: string | null): RouteFields {
+  const shown = planOf(plan, repo);
+  const answered = shown !== null && !("error" in shown) ? shown : null;
+  const routeHint = ROUTE_OPTIONS.find((option) => option.value === route)?.hint ?? "";
+  const remote = answered !== null && base !== null && answered.remoteBases.includes(base) && !answered.localBases.includes(base);
+  const into = base === null ? null : remote ? localOf(base) : base;
+  const merges = answered !== null && base !== null && mergesInto(base, remote, answered.personMerges, answered.defaultBranch);
+  const destinations: RouteFields["destinations"] =
+    route === "direct" ? [] : route === "review" ? [{ value: "stop", label: DESTINATION_LABELS.stop }] : [{ value: "pull-request", label: DESTINATION_LABELS["pull-request"] }, { value: "stop", label: DESTINATION_LABELS.stop }, ...(merges ? [{ value: "merge" as const, label: `Merge into ${into ?? ""}` }] : [])];
+  const chosen = destinations.find((offered) => offered.value === destination)?.value ?? destinations[0]?.value ?? null;
+  const hints: Record<DestinationChoice, string> = {
+    "pull-request": "Owlery opens the pull request once the inspection is cleared.",
+    stop: "The branch stays where the chain leaves it.",
+    merge: `Owlery merges the pull request into ${into ?? ""} once its inspection is cleared at its head and every check has passed. It never merges into a branch you merge: ${[DEFAULT_BRANCH_PATTERN, ...(answered?.personMerges ?? PERSON_MERGES_DEFAULT).filter((pattern) => pattern !== DEFAULT_BRANCH_PATTERN)].map((pattern) => (pattern === DEFAULT_BRANCH_PATTERN ? (answered?.defaultBranch ?? "the default branch") : pattern)).join(", ")}.`,
+  };
+  return { shown: !only && answered !== null && answered.owl, route, routeHint, destinationShown: route !== "direct", destinations, destination: chosen, destinationHint: chosen === null ? "" : hints[chosen] };
+}
+
+/** What a creation sends of the two fields: the route and the destination where they stand, and nothing where they do not, so the work item stores no route. */
+export function routeOf(fields: RouteFields): RouteChoice | undefined {
+  return fields.shown ? { route: fields.route, destination: fields.route === "direct" ? null : fields.destination } : undefined;
+}
+
 /**
  * What the form says under its menu "Starts from" of `base`, the menu's
  * value, from what it holds of that base's fetch: that the branch is being
@@ -3580,18 +3889,38 @@ export function settingsBases(plan: PlanAnswered | null, chosen: string | null):
  * where the menu's value is another than the repository's, null for the
  * first choice, and the account where the menu's value, an account's id, is another than the one
  * set on the repository, null for the first choice, which leaves it to the
- * default. A field that did not change is left out, and an object with
- * none is nothing to send.
+ * default, and the patterns of the branches the person merges where the
+ * field's patterns (`mergePatterns`) are other than the repository's, null
+ * for an empty field, which leaves the default branch alone. A field that
+ * did not change is left out, and an object with none is nothing to send.
  */
-export function settingsFields(repository: Repository, name: string, base: string, account: string = String(repository.accountId ?? "")): { name?: string | null; defaultBase?: string | null; accountId?: number | null } {
+export function settingsFields(repository: Repository, name: string, base: string, account: string = String(repository.accountId ?? ""), merges: string = mergesText(repository)): { name?: string | null; defaultBase?: string | null; accountId?: number | null; personMerges?: string[] | null } {
   const named = name.trim() || null;
   const chosen = base || null;
   const set = account === "" ? null : Number(account);
+  const patterns = mergePatterns(merges);
   return {
     ...(named === repository.customName ? {} : { name: named }),
     ...(chosen === repository.defaultBase ? {} : { defaultBase: chosen }),
     ...(set === (repository.accountId ?? null) ? {} : { accountId: set }),
+    ...(JSON.stringify(patterns) === JSON.stringify(repository.personMerges ?? null) ? {} : { personMerges: patterns }),
   };
+}
+
+/** The patterns of the branches the person merges as the settings field holds them: separated by commas or white space, the blank ones and one written twice left out, and null where none is left. */
+export function mergePatterns(text: string): string[] | null {
+  const patterns = [...new Set(text.split(/[\s,]+/u).filter((pattern) => pattern !== ""))];
+  return patterns.length === 0 ? null : patterns;
+}
+
+/** What the settings field of the branches the person merges holds when the dialog opens: the repository's patterns with a comma and a space between them, and nothing where it holds none, so the field's placeholder names the default. */
+export function mergesText(repository: Pick<Repository, "personMerges">): string {
+  return (repository.personMerges ?? []).join(", ");
+}
+
+/** What the settings dialog says under the field of the branches the person merges: that the default branch is never merged into whatever the patterns hold (`shared/protocol.ts#mergesInto`), naming the one the plan gave where it gave one, how a pattern is written, and that the daemon refuses a pattern with the rest of a ruleset's syntax (`shared/protocol.ts#unreadPattern`). */
+export function mergesHint(defaultBranch: string | null): string {
+  return `Owlery never merges a pull request into the default branch${defaultBranch === null ? "," : `, ${defaultBranch},`} nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ${DEFAULT_BRANCH_PATTERN} names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.`;
 }
 
 /** The accounts a daemon keeps and the id of the default one, as the window holds them. */

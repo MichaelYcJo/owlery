@@ -7,6 +7,7 @@ import { BaseFetches, type BranchAsk, type BranchRead, COMMIT_END_GRACE_MS, base
 import { generateName } from "../src/shared/names";
 import { branchedWorktree, commitFile, git, lingeringOrigin, runs, temporaryClone, temporaryRepository, traced, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
+import { leastSpan } from "./timer-bounds";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -202,6 +203,19 @@ describe("createWorktree", () => {
       expect(await defaultBase(made)).toBe("alpha/dev");
       git(made.repo, "symbolic-ref", "--delete", "refs/remotes/alpha/HEAD");
       expect(await defaultBase(made)).toBe("beta/dev");
+    });
+
+    it("gives in a plan the default branch, the branch a remote's HEAD names without the remote's name, origin's first and the other remotes' in the order of their names, and none where no remote's HEAD stands (scenario 6)", async () => {
+      const made = onFeature();
+      const plan = () => planWorktree({ folder: made.repo, title: "Default", root: made.root });
+      remotes(made, ["beta", "origin", "alpha"], ["origin/main", "alpha/dev", "beta/release/v1"]);
+      expect((await plan()).defaultBranch).toBeNull();
+      git(made.repo, "symbolic-ref", "refs/remotes/beta/HEAD", "refs/remotes/beta/release/v1");
+      expect((await plan()).defaultBranch).toBe("release/v1");
+      git(made.repo, "symbolic-ref", "refs/remotes/alpha/HEAD", "refs/remotes/alpha/dev");
+      expect((await plan()).defaultBranch).toBe("dev");
+      git(made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+      expect((await plan()).defaultBranch).toBe("main");
     });
 
     it("is, where no remote's HEAD names one, a remote's branch of the name init.defaultBranch gives, then `main`, then `master`: every name in origin before any in another remote, and all before a local branch", async () => {
@@ -1478,7 +1492,8 @@ describe("committing files of a worktree", () => {
     const hook = program(made, ".git/hooks/pre-commit", never(made));
     const commit = await timed(commitPaths(made.repo, "main", ["a.md"], "chore: record", [TRAILER], { limitMs: LIMIT_MS }));
     expect(commit.said).toBe("git commit did not end in 2 seconds and was ended");
-    expect(commit.took).toBeGreaterThanOrEqual(LIMIT_MS);
+    // The limit's one timer.
+    expect(commit.took).toBeGreaterThanOrEqual(leastSpan(LIMIT_MS));
     // SIGTERM ends this hook, so no SIGKILL is waited for.
     expect(commit.took).toBeLessThan(LIMIT_MS + COMMIT_END_GRACE_MS);
     expect(hook()).toHaveLength(1);
@@ -1508,7 +1523,8 @@ describe("committing files of a worktree", () => {
     const hook = program(made, ".git/hooks/pre-commit", `trap '' TERM\n${never(made)}`);
     const commit = await timed(commitPaths(made.repo, "main", ["a.md"], "chore: record", [TRAILER], { limitMs: LIMIT_MS }));
     expect(commit.said).toBe("git commit did not end in 2 seconds and was ended");
-    expect(commit.took).toBeGreaterThanOrEqual(LIMIT_MS + COMMIT_END_GRACE_MS);
+    // The limit's timer, and the grace's timer after the signal.
+    expect(commit.took).toBeGreaterThanOrEqual(leastSpan(LIMIT_MS, COMMIT_END_GRACE_MS));
     expect(commit.took).toBeLessThan(LIMIT_MS + COMMIT_END_GRACE_MS + 3000);
     await gone(hook);
     expect(commitsIn(made.repo)).toBe(1);

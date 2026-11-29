@@ -91,6 +91,20 @@ describe("Ledger", () => {
     expect(new Ledger(runDir).read(9, 0)).toEqual({ entries: [], unread: 0 });
   });
 
+  it("gives a repository's entries of every work item in the order they were added, and none of another repository, from the file and from what it holds since an append failed", () => {
+    const runDir = runFolder();
+    const ledger = new Ledger(runDir);
+    const first = entry(1000);
+    const other = entry(1100, { workItemId: 8 });
+    const elsewhere = entry(1200, { repo: "/repos/other" });
+    for (const added of [first, other, elsewhere]) ledger.add(added);
+    expect(new Ledger(runDir).ofRepository("/repos/project")).toEqual([first, other]);
+    expect(new Ledger(runDir).ofRepository("/repos/none")).toEqual([]);
+    const held = new Ledger(undefined);
+    held.add(other);
+    expect(held.ofRepository("/repos/project")).toEqual([other]);
+  });
+
   it("gives an empty ledger where its file does not exist", () => {
     const said = errors();
     expect(new Ledger(runFolder()).read(7, 0)).toEqual({ entries: [], unread: 0 });

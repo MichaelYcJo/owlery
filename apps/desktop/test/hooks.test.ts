@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { claudePaneCommand, HOOK_EVENTS, HookServer, hookSettings, paneCommands, setupPaneCommand, writeHookSettings, type HookEvent } from "../src/daemon/hooks";
+import { claudePaneCommand, HOOK_EVENTS, HookServer, hookSettings, paneCommands, setupPaneCommand, withoutPaneVariables, writeHookSettings, type HookEvent } from "../src/daemon/hooks";
 
 const dirs: string[] = [];
 function scratch(): string {
@@ -203,15 +203,20 @@ describe("claudePaneCommand", () => {
   });
 
   it("loads the role bundle as a plugin of the session and appends the pane's head to its system prompt where the pane carries the owl chain, before --continue, each path quoted", () => {
-    const chain = { bundleDir: "/app/dist/bundle", headFile: "/Users/a b/pane-head.md", launcher: "/x/owl-chain" };
+    const chain = { bundleDir: "/app/dist/bundle", headFile: "/Users/a b/pane-head.md", launcher: "/x/owl-chain", directHeadFile: "/x/pane-direct-head.md" };
     expect(claudePaneCommand({ SHELL: "/bin/zsh" }, "/x/hooks.json", false, chain).args).toEqual(["-l", "-i", "-c", "exec claude --settings '/x/hooks.json' --plugin-dir '/app/dist/bundle' --append-system-prompt-file '/Users/a b/pane-head.md'"]);
     expect(claudePaneCommand({ SHELL: "/bin/zsh" }, "/x/hooks.json", true, chain).args[3]).toBe("exec claude --settings '/x/hooks.json' --plugin-dir '/app/dist/bundle' --append-system-prompt-file '/Users/a b/pane-head.md' --continue");
     // A pane that carries nothing is launched with the settings alone.
     expect(claudePaneCommand({ SHELL: "/bin/zsh" }, "/x/hooks.json", false, null).args[3]).toBe("exec claude --settings '/x/hooks.json'");
   });
 
+  it("appends the direct head to the system prompt of a pane on the direct route and loads no bundle, before --continue (scenario 7)", () => {
+    const direct = { headFile: "/Users/a b/pane-direct-head.md" };
+    expect(claudePaneCommand({ SHELL: "/bin/zsh" }, "/x/hooks.json", true, direct).args[3]).toBe("exec claude --settings '/x/hooks.json' --append-system-prompt-file '/Users/a b/pane-direct-head.md' --continue");
+  });
+
   it("sets CLAUDE_CONFIG_DIR to the account's folder between exec and claude, quoted for the shell, so the login profile's own export does not replace it, and writes no env where no folder is given (scenario 4)", () => {
-    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain" };
+    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain", directHeadFile: "/x/pane-direct-head.md" };
     expect(claudePaneCommand({ SHELL: "/bin/zsh" }, "/x/hooks.json", false, null, "/Users/a b/it's").args).toEqual(["-l", "-i", "-c", `exec env CLAUDE_CONFIG_DIR='/Users/a b/it'\\''s' claude --settings '/x/hooks.json'`]);
     // The options the owl chain gives a pane, and --continue, follow claude as they do under System default.
     expect(claudePaneCommand({ SHELL: "/bin/zsh" }, "/x/hooks.json", true, chain, "/accounts/1").args[3]).toBe("exec env CLAUDE_CONFIG_DIR='/accounts/1' claude --settings '/x/hooks.json' --plugin-dir '/app/dist/bundle' --append-system-prompt-file '/x/pane-head.md' --continue");
@@ -219,7 +224,7 @@ describe("claudePaneCommand", () => {
   });
 
   it("ends with --resume and the conversation's id, quoted, after the options the owl chain gives, and never holds --continue beside it (scenario 8)", () => {
-    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain" };
+    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain", directHeadFile: "/x/pane-direct-head.md" };
     const id = "a99099b6-accd-47d0-853b-547820b31e6d";
     expect(claudePaneCommand({ SHELL: "/bin/zsh" }, "/x/hooks.json", true, chain, "/accounts/2", id).args).toEqual(["-l", "-i", "-c", `exec env CLAUDE_CONFIG_DIR='/accounts/2' claude --settings '/x/hooks.json' --plugin-dir '/app/dist/bundle' --append-system-prompt-file '/x/pane-head.md' --resume '${id}'`]);
     expect(claudePaneCommand({ SHELL: "/bin/zsh" }, "/x/hooks.json", false, null, null, id).args[3]).toBe(`exec claude --settings '/x/hooks.json' --resume '${id}'`);
@@ -241,7 +246,7 @@ describe("paneCommands", () => {
   });
 
   it("gives a Claude Code pane of a folder that carries the owl chain the bundle, the head, the chain command's launcher and the work item's base, and every other pane what it had: a Claude Code pane of another folder, and a shell in the carrying folder", () => {
-    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain" };
+    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain", directHeadFile: "/x/pane-direct-head.md" };
     const asked: string[] = [];
     const commandFor = paneCommands({ SHELL: "/bin/zsh" }, "/x/hooks.json", "/x/hooks.sock", ({ folder }) => {
       asked.push(folder);
@@ -260,11 +265,27 @@ describe("paneCommands", () => {
     expect(asked).toEqual(["/w/owl", "/w/owl", "/w/owl", "/w/other"]);
   });
 
+  it("names the work item's route in OWLERY_ROUTE on a pane that carries the owl chain, as one line of JSON with the day of the answer, names none where the work item stores no route, and gives a pane on the direct route its head and none of the chain's variables (scenario 7)", () => {
+    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain", directHeadFile: "/x/pane-direct-head.md" };
+    const commandFor = paneCommands({ SHELL: "/bin/zsh" }, "/x/hooks.json", "/x/hooks.sock", ({ route }) => (route?.route === "direct" ? { headFile: chain.directHeadFile } : chain));
+    const env = (id: number) => ({ OWLERY_PANE_ID: String(id), OWLERY_HOOK_SOCKET: "/x/hooks.sock" });
+    const start = { continueLatest: false, folder: "/w/owl", base: "main", accountDir: null };
+    const review = { route: "review" as const, destination: "stop" as const, answered: "2026-11-29" };
+    expect(commandFor("claude", 1, { ...start, route: review }).env).toEqual({ ...env(1), OWLERY_CHAIN: "/x/owl-chain", OWLERY_BASE: "main", OWLERY_ROUTE: '{"route":"review","destination":"stop","answered":"2026-11-29"}' });
+    expect(commandFor("claude", 2, { ...start, route: null }).env).toEqual({ ...env(2), OWLERY_CHAIN: "/x/owl-chain", OWLERY_BASE: "main" });
+    // A route the person answered in a pane says so in `in`.
+    expect(commandFor("claude", 5, { ...start, route: { ...review, in: "pane" } }).env).toEqual({ ...env(5), OWLERY_CHAIN: "/x/owl-chain", OWLERY_BASE: "main", OWLERY_ROUTE: '{"route":"review","destination":"stop","answered":"2026-11-29","in":"pane"}' });
+    // A shell carries nothing of the chain, whatever the route.
+    expect(commandFor("shell", 3, { ...start, route: review }).env).toEqual(env(3));
+    const direct = commandFor("claude", 4, { ...start, route: { route: "direct", destination: null, answered: "2026-11-29" } });
+    expect(direct).toEqual({ command: "/bin/zsh", args: ["-l", "-i", "-c", "exec claude --settings '/x/hooks.json' --append-system-prompt-file '/x/pane-direct-head.md'"], env: env(4) });
+  });
+
   it("gives every Claude Code pane the settings file every pane shares, the one that carries the owl chain among them, and writes no file of its own beside it", () => {
     const dir = scratch();
     const shared = writeHookSettings(dir);
     const before = readFileSync(shared, "utf8");
-    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain" };
+    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain", directHeadFile: "/x/pane-direct-head.md" };
     const commandFor = paneCommands({ SHELL: "/bin/zsh" }, shared, "/x/hooks.sock", ({ folder }) => (folder === "/w/owl" ? chain : null));
     const start = { continueLatest: false, base: "main", accountDir: null };
     expect(commandFor("claude", 7, { ...start, folder: "/w/owl" }).args[3]).toBe(`exec claude --settings '${shared}' --plugin-dir '/app/dist/bundle' --append-system-prompt-file '/x/pane-head.md'`);
@@ -275,7 +296,7 @@ describe("paneCommands", () => {
   });
 
   it("gives a Claude Code pane of an account the folder in its command and none in its environment, a shell of that account the folder in its environment, a pane under System default what it had, and hands what a pane carries the whole start, its account's folder among it (scenarios 3 and 4)", () => {
-    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain" };
+    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain", directHeadFile: "/x/pane-direct-head.md" };
     const asked: unknown[] = [];
     const commandFor = paneCommands({ SHELL: "/bin/zsh" }, "/x/hooks.json", "/x/hooks.sock", (start) => {
       asked.push(start);
@@ -294,7 +315,7 @@ describe("paneCommands", () => {
   });
 
   it("names the runner of heavy commands in OWLERY_RUN in the environment of a shell, of a Claude Code pane and of one that carries the owl chain, and names none where the daemon wrote no runner", () => {
-    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain" };
+    const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain", directHeadFile: "/x/pane-direct-head.md" };
     const commandFor = paneCommands({ SHELL: "/bin/zsh" }, "/x/hooks.json", "/x/hooks.sock", ({ folder }) => (folder === "/w/owl" ? chain : null), "/x/owl-run");
     const env = (id: number) => ({ OWLERY_PANE_ID: String(id), OWLERY_HOOK_SOCKET: "/x/hooks.sock", OWLERY_RUN: "/x/owl-run" });
     const start = { continueLatest: false, base: null, accountDir: null };
@@ -303,6 +324,13 @@ describe("paneCommands", () => {
     expect(commandFor("claude", 3, { ...start, folder: "/w/owl" }).env).toEqual({ ...env(3), OWLERY_CHAIN: "/x/owl-chain" });
     const without = paneCommands({ SHELL: "/bin/zsh" }, "/x/hooks.json", "/x/hooks.sock");
     expect(without("shell", 4, { ...start, folder: "/w/other" }).env).toEqual({ OWLERY_PANE_ID: "4", OWLERY_HOOK_SOCKET: "/x/hooks.sock" });
+  });
+});
+
+describe("withoutPaneVariables", () => {
+  it("drops every variable a pane's command sets, the route among them, and keeps the run folder and every other variable (scenario 7)", () => {
+    const outer = { OWLERY_PANE_ID: "9", OWLERY_HOOK_SOCKET: "/x/hooks.sock", OWLERY_RUN: "/x/owl-run", OWLERY_CHAIN: "/x/owl-chain", OWLERY_BASE: "main", OWLERY_ROUTE: '{"route":"whole","destination":"pull-request","answered":"2026-11-29"}', OWLERY_RUN_DIR: "/x/run", PATH: "/usr/bin" };
+    expect(withoutPaneVariables(outer)).toEqual({ OWLERY_RUN_DIR: "/x/run", PATH: "/usr/bin" });
   });
 });
 
