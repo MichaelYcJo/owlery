@@ -38,6 +38,12 @@ frame/plan.md *Judgments of the run*, a row after the row at :64:
 | 2026-11-29 | *Scope* item 3's class of hooks also holds each hook that awaits the app's start, since the start's cleanup waits `APP_END_MS`. | Round 1's finding 3 and its close. | `frame/design.md` *Scope* item 3; contract rule 12 |
 ```
 
+```iadd
+verdict: fixed 5fa77480
+location: `agentory/threads/1795938782-load-flaky-cases-find-their-causes/frame/design.md:49`, `agentory/threads/1795938782-load-flaky-cases-find-their-causes/frame/plan.md`
+answer: the orchestrator writes the record's sentence, which names `machine-dialog.test.ts:56`, `:264` and `:368` alone, and adds the judgment row on *Scope* 3's reach.
+```
+
 ## Confirmations
 
 ```iadd
