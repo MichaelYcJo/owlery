@@ -49,6 +49,11 @@ person's own settings, and this paragraph does not apply.
       "Run the rest of your narrow set, and write each file you leave as one row of `gaps.md` *Not verified*: the Item cell names the file and quotes the line of its run in that form that shows the refusal, and the Who must answer cell names the broad gate, which the daemon runs outside any role session.",
 ```
 
+```iadd
+verdict: fixed 019fd3cc
+answer: The paragraph of `apps/desktop/role-bundle/agents/crafter.md` *A test the sandbox refuses is left to the broad gate, and named.* is rewritten in the pass's own words rather than the paste-ready text, to three points: a socket refusal met by a run made without the prompt's `TMPDIR` form is no reason to leave the test, and the crafter runs the file again in that form ("A socket refused to a run made without that form is no reason to leave its test: run the file again in that form."); the form is the prompt's own and not a reach past the sandbox ("The form is your prompt's own and reaches past nothing, since the folder it names is the one place the sandbox lets a socket through.", with "no other command is changed"); and only a file the sandbox refuses in that form goes to the gate ("Of the files you run, only one the sandbox refuses in that form goes to the broad gate."), its `gaps.md` row quoting the line of its run in that form. The paragraph names `TMPDIR` where phase 2 chose to point at the prompt without restating its form (`trail/phases/phase-2.md:16`); it names the variable alone and not the quoted form, so a crafter can tie the changed-command clause to the form, which is the reading the finding asked to remove. The case at `apps/desktop/test/role-bundle.test.ts:363-383` reads the four new sentences and the two reworded ones, and that the old sentence "A test whose run meets one of those refusals is not worked around" is gone. Red (executed): `OWLERY_BACKGROUND=1 ... node scripts/test-in-electron.mjs test/role-bundle.test.ts -t "crafter"` with the new case and the definition as at `ac163d93` failed on the first new sentence; each new sentence was then shown absent from the definition at `ac163d93`, and the removed sentence present there, by a `node` read of `git show ac163d93:apps/desktop/role-bundle/agents/crafter.md` with the case's flattening. Green (executed): `role-bundle.test.ts` whole and alone at `435c11bb`, 25 of 25. `changelog.md:8` states the same three points. `frame/design.md:57` (*Scope* item 6) still states "A test whose run meets one of those refusals is not worked around, and no code or test is bent to pass it" and is the framer's line, which this pass does not write; the hand-back names it for the orchestrator to fold. The two searches of `evidence:`, run again at `80a12e8d` (executed, a sample): the first prints `crafter.md:186`, `role-bundle.test.ts:373` and `changelog.md:8`, each the new sentence "in that form still meets one of those refusals", `role-bundle.test.ts:380`, the case's read that the old sentence is gone, `frame/design.md:57`, named above, and `round-1.md:18`, `:21`, `:33` and `:48`, this finding's own text; the second prints `crafter.md:188` and `role-bundle.test.ts:373`, the clause "no other command is changed to reach past the sandbox", `trail/phases/phase-2.md:17` and `:30`, which record what phase 2 built and stand, and this finding's own lines of `round-1.md`.
+```
+
 ### 2. The crafter's definition names its scratch directory under the scratchpad, while its prompt names the daemon's scratch folder for its probes
 
 ```iadd
@@ -75,6 +80,12 @@ is the scratch folder your prompt names.
   });
 ```
 
+```iadd
+verdict: fixed 435c11bb
+location: `agentory/threads/1795908385-a-role-session-runs-tests-that-need-a-terminal/changelog.md:5`
+answer: `019fd3cc` adds to `apps/desktop/role-bundle/agents/crafter.md` *Your scratch is named for the work item and the phase.* the sentence "In a role session of the daemon your scratch directory of rule 17 is the scratch folder your prompt names.", the clause the proofer's and the inspector's definitions carry, and the case at `apps/desktop/test/role-bundle.test.ts:385-389` reads it. The whole run of the file at `5bfb6651` then failed on the check at `role-bundle.test.ts:138-146`, which holds that a paragraph of a role's document that names the daemon names the pane beside it, so `435c11bb` adds before it "In a pane's session it stands there."; that case is right, and the sentence was fixed rather than the case. Red (executed): the filtered run `-t "crafter"` with the definition as at `ac163d93` failed on `role-bundle.test.ts:388`. Green (executed): `role-bundle.test.ts` whole and alone at `435c11bb`, 25 of 25. *Scope* item 6 of `frame/design.md` does not ask for this sentence, so it is a departure from the frame; a fix pass writes no phase record, so it is named here and in the hand-back. `changelog.md:5` now says the definition makes the folder the crafter's scratch directory in a role session, which is where the fix went outside the finding's `location:`. The search of `evidence:`, run again at `80a12e8d` (executed, a sample), prints `crafter.md:123`, the new sentence, `proofer.md:185`, `inspector.md:32`, and `role-bundle.test.ts:340`, `:349` and `:388`, the three cases that read them; each stands.
+```
+
 ### 3. The frame's rule changes leave the sentence that lists the scratch folders the launch gives back naming the proofer's and the inspector's alone
 
 ```iadd
@@ -96,6 +107,12 @@ Why it matters: the settle writes only the operations of `## Rule changes`. `doc
   section: 에이전트 어댑터
   from: 실행은 그 안에 있는 proofer와 검수자의 자기 세션 작업 폴더와, 세션의 설정 폴더 아래 `shell-snapshots`를 다시 읽게 해 줍니다(`filesystem.allowRead`, `denyRead`보다 앞섭니다).
   to: 실행은 그 안에 있는 세션 몫의 작업 폴더를 crafter, proofer, 검수자 모두에게 다시 읽게 해 주고, 세션의 설정 폴더 아래 `shell-snapshots`도 다시 읽게 해 줍니다(`filesystem.allowRead`, `denyRead`보다 앞섭니다).
+```
+
+```iadd
+verdict: fixed ac163d93
+location: `agentory/threads/1795908385-a-role-session-runs-tests-that-need-a-terminal/frame/design.md:129-138`
+answer: The orchestrator made this fix, since `frame/design.md` is not a file the fix pass writes: `71f1be21` added the two `change` operations of the paste-ready fix, and `ac163d93` moved them into `## Rule changes`, where they stand at `frame/design.md:129-138` (read at `80a12e8d`, the same text as the paste-ready fix). Each `from:` line stands once in its file: `grep -c -F` of the English line over `docs/architecture.md` and of the Korean line over `docs/architecture.ko.md` each printed 1 (executed). The two searches of `evidence:`, run again at `80a12e8d` (executed, a sample), print `docs/architecture.md:98` and `docs/architecture.ko.md:98`, the sentences the two operations rewrite at the settle, which stand until then; `frame/design.md:132` and `:137`, the operations' own `from:` lines; and `round-1.md:83`, `:86`, `:92` and `:97`, this finding's own text.
 ```
 
 ### 4. The refusal case holds the socket grant's bind and never its connect, so a CLI that let a command reach every socket would still pass it
@@ -140,6 +157,12 @@ const OUTSIDE_SOCKET = "outside.sock";
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/the outside socket refused \.\.\/\.\.\/outside\.sock: connect EPERM/) });
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/the outside socket refused outside-link: connect EPERM/) });
       expect(told.map(({ content }) => content).join("\n")).not.toContain("the outside socket answered");
+```
+
+```iadd
+verdict: fixed 5bfb6651
+location: `agentory/threads/1795908385-a-role-session-runs-tests-that-need-a-terminal/changelog.md:9`
+answer: `apps/desktop/test/role-session.test.ts` takes the paste-ready fix with three changes: the client runs in a subshell, `(cd '<scratch>' && ln -s ...; node -e "...")`, in place of a `cd` and a `cd /` in the command's own shell; the client's `node` exits after 10 s at most, as the scratch folder's server does; and the case keeps the listener and closes it in the `finally` that closes the stand-in, in place of `unref()`. The new assertions are the paste-ready ones. The file's opening comment, the doc comments of `socketsAndTerminal` and `standInCommand`, and the comment over the assertions now name the connection, and `7be9ad99` narrowed that last comment to what the case holds. `changelog.md:9` names the refused connection, which is where the fix went outside the finding's `location:`. Red: the guard these assertions name is the sandbox's refusal, and showing them red on the real CLI asks for a second run with the socket grant widened, which the spawn's one run of `role:refusal:crafter` left out. They were shown red instead on the case's own client line, run with no sandbox against a listener in a stand-in run folder laid out as `Daemon#makeScratch` lays it out (executed, `test_tmp_outside_connect.mjs` in the pass's scratch directory): it printed `the outside socket answered ../../outside.sock` and `the outside socket answered outside-link`, and each of the three assertions read red. Green (executed): `pnpm run role:refusal:crafter` in `apps/desktop` at `435c11bb` passed on Claude Code 2.1.332, 1 test and 1 skipped; the command printed `the outside socket refused ../../outside.sock: connect EPERM ../../outside.sock` and `the outside socket refused outside-link: connect EPERM outside-link` beside the case's earlier lines, and `scratch/` of the case's run folder listed nothing afterwards. `7be9ad99` came after that run and changed only a comment. `frame/design.md:58` (*Scope* item 7) and `:72` (scenario 1) still name no connection outside the folder. They are the framer's lines, which this pass does not write, and the hand-back names them for the orchestrator to fold.
 ```
 
 ## Confirmations
