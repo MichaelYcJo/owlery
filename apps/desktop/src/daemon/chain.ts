@@ -182,7 +182,7 @@ export const READING_SAYS = "Owlery is reading the work item's records.";
 /** The sentence of a chain that waits for the person's answers. */
 export const PARKED_SAYS = "The chain waits for the answers to the work item's open questions.";
 
-/** The sentence of a chain run for the judgment of the route alone (`Daemon#judgeRoute`) where the records owe another step, as where a person's edit took the routing's block away before the run began. */
+/** The sentence of a chain run for the judgment of the route alone (`Daemon#judgeRoute`) where the records owe another step, as where the creation checked out a picked branch whose own routing holds no `route` block, or a person's edit took the block away before the run began. */
 export const ROUTE_NOT_OWED_SAYS = "The records owe no judgment of the route, so the chain ran no stage.";
 
 /** The sentence of a work item whose records owe the step `route`: no judgment of the orchestrator's stands, or the one that stands chose the inspection alone before the branch held a build. */

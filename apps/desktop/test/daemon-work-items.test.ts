@@ -682,6 +682,38 @@ describe("a work item made from an issue", () => {
     expect(git(repo, "rev-list", "--count", `main..${workItem.branch ?? ""}`).trim()).toBe("1");
   });
 
+  it("judges the route alone after a creation from an issue on a picked branch that holds a build, and rests with the judgment's sentence and no stage after it (*Scope* item 6)", async () => {
+    const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```iadd\nroute: inspection\ngrounds: The issue names one heading's words.\n```\n" : judges(prompt));
+    const { repo, c } = await picking(true, { roleAdapter: roles({ orchestrator }) }, { "Record language": "English", "Broad gate": "true" });
+    git(repo, "switch", "--quiet", "-c", "built", "main");
+    writeFileSync(join(repo, "feature.txt"), "A greeting\n");
+    git(repo, "add", "feature.txt");
+    git(repo, "commit", "--quiet", "-m", "feat: a greeting");
+    git(repo, "switch", "--quiet", "main");
+    c.send(create(repo, 1, { title: "Built", branch: "built", route: { route: "left", destination: "pull-request" } }));
+    const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
+    const ended = (await c.message("inbox", (m) => m.workItems.some((item) => item.id === workItem.id && item.chain !== null && item.chain !== undefined && item.chain.state !== "running"))).workItems.find((item) => item.id === workItem.id)?.chain;
+    expect(ended?.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["route", 0, "finished"]]);
+    expect(ended?.says).toBe("The orchestrator judged the route: the inspection alone.");
+  });
+
+  it("runs no stage after a creation from an issue left to the orchestrator on a picked branch whose own routing holds no `route` block, and rests saying that no judgment is owed", async () => {
+    const { repo, c } = await picking(true, { roleAdapter: roles({}) }, { "Record language": "English", "Broad gate": "true" });
+    git(repo, "switch", "--quiet", "-c", "declared", "main");
+    const directory = join(repo, "agentory", "threads", "1-declared");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "routing.md"), routingText("1-declared", "declared", "2026-11-29"));
+    writeFileSync(join(repo, "feature.txt"), "A greeting\n");
+    git(repo, "add", "agentory", "feature.txt");
+    git(repo, "commit", "--quiet", "-m", "feat: declared, with a greeting");
+    git(repo, "switch", "--quiet", "main");
+    c.send(create(repo, 1, { title: "Declared", branch: "declared", route: { route: "left", destination: "pull-request" } }));
+    const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
+    const ended = (await c.message("inbox", (m) => m.workItems.some((item) => item.id === workItem.id && item.chain !== null && item.chain !== undefined && item.chain.state !== "running"))).workItems.find((item) => item.id === workItem.id)?.chain;
+    expect(ended?.stages).toEqual([]);
+    expect(ended?.says).toBe("The records owe no judgment of the route, so the chain ran no stage.");
+  });
+
   it("commits, for a creation from an issue, the routing of the route the person chose in the form, with each route the form offers that keeps records, and refuses the direct route, which makes no records, before anything is made", async () => {
     const { repo, root, gh, c, url } = await picking();
     const day = dayOf(NOW);

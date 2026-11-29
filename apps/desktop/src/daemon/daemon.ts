@@ -3887,8 +3887,11 @@ export class Daemon {
    * creation from an issue whose route the person left to the orchestrator
    * committed its records: the chain's one stage of the kind `route`
    * (`runChain` with `routeOnly`), which rests with
-   * `chain.ts#routeJudgedSays` and runs no round, since the branch holds no
-   * build yet. It waits behind the creations, as a start does. Where the start
+   * `chain.ts#routeJudgedSays` and runs no other stage, whether or not the
+   * branch holds a build: a branch the person picked can hold one. Where the
+   * records owe another step, as a picked branch's own routing can, it rests
+   * with `chain.ts#ROUTE_NOT_OWED_SAYS`. It waits behind the creations, as a
+   * start does. Where the start
    * is refused (`whyNoChain`) or the stage fails, the routing keeps the
    * whole Owl Chain's rows and the block with no judgment, the step stays
    * owed at the chain's next start, and the chain is `stopped` with a
@@ -4076,7 +4079,7 @@ export class Daemon {
         if (this.closed) return;
         const step = stepOwed(standing);
         if (step.is === "parked") return rest("parked", PARKED_SAYS);
-        // A run for the judgment of the route alone runs no other stage, as where a person's edit of the routing took the block away before it began.
+        // A run for the judgment of the route alone runs no other stage: a picked branch's own routing, or an edit of it, can leave the records owing another step.
         if (routeOnly && step.is !== "route") return rest("rested", ROUTE_NOT_OWED_SAYS);
         if (step.is === "route") {
           const judged = await this.runRoute(held, directory, standing, base);
