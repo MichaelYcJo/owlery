@@ -453,6 +453,8 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     await late.message("ready");
     await late.until(() => (late.workItem(a.id)?.pullRequest?.state === "merged" ? true : undefined));
     expect(late.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "merged", head: at, pushed: at, base: "release/x" });
+    // Whether the inspection succeeded is the merge's to read, and the store does not keep it.
+    expect(late.workItem(a.id)?.pullRequest).not.toHaveProperty("inspected");
     const calls = stood.gh.calls().length;
     // A wait that measures time on purpose: a merged pull request is read no more, and merged no more.
     await new Promise((r) => setTimeout(r, 500));
