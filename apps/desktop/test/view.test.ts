@@ -6321,12 +6321,14 @@ describe("the batch of a request", () => {
     expect(requestBatch([asked, framing], 7)).toEqual({ request: 7, workItems: [asked, framing], framing: [framing], open: 1, ready: false });
   });
 
-  it("leaves out a work item whose chain stopped before its batch and one that is archived, so neither holds the others, and keeps one whose chain stopped after its batch", () => {
+  it("leaves out a work item that is archived, so it holds no other, and reads no chain's state: a work item that still names the request is one of it, stopped or not", () => {
     const asked = of(1, { questions: [ROUTE_QUESTION] });
+    // A work item whose chain stopped before its batch names a request of its own from that stop on (`Daemon#chainSet`), so one that still names this request is framing in it.
     const stopped = of(2, { chain: STOPPED_CHAIN });
     const archived = of(3, { archivedAt: 40, questions: [FRAMERS] });
     const stoppedAfter = of(4, { chain: STOPPED_CHAIN, questions: [FRAMERS] });
-    expect(requestBatch([asked, stopped, archived, stoppedAfter], 7)).toEqual({ request: 7, workItems: [asked, stoppedAfter], framing: [], open: 2, ready: true });
+    expect(requestBatch([asked, stopped, archived, stoppedAfter], 7)).toEqual({ request: 7, workItems: [asked, stopped, stoppedAfter], framing: [stopped], open: 2, ready: false });
+    expect(requestBatch([asked, archived, stoppedAfter], 7)).toEqual({ request: 7, workItems: [asked, stoppedAfter], framing: [], open: 2, ready: true });
   });
 
   it("is not ready where every question of its batch is answered, nor where it holds no work item, and reads a work item and a question of an earlier daemon, which send neither the request nor where a question was asked, as of no request and parked", () => {

@@ -4402,7 +4402,6 @@ export class Daemon {
     return {
       id: item.id,
       archivedAt: item.archivedAt,
-      chain: item.chain,
       request: item.request,
       noBatch: record?.noBatch ?? null,
       questions: (record?.questions ?? []).map(({ asked, state }) => ({ asked, answer: state.is === "answered" ? state.answer : null })),
@@ -4419,8 +4418,9 @@ export class Daemon {
    * that names each of them that holds no batch yet, "The work item waits for
    * its request's other work items to be framed: <titles>."; and null where
    * neither holds or the work item was handed over in no request. A work item
-   * archived, or stopped before its batch, has left its request and holds
-   * no other.
+   * archived holds no other, and one whose chain stopped before its batch
+   * has taken a request of its own (`chainSet`) and holds none of the
+   * request it left.
    */
   private batchHeld(workItemId: number): string | null {
     const batch = this.othersOfRequest(workItemId);
@@ -4453,10 +4453,23 @@ export class Daemon {
     return held.item.request !== null && !holdsBatch(this.batchItemOf(held));
   }
 
-  /** Stores a work item's chain and sends every client the lists that carry it. The store holds the chain whether or not its file was written, and the log then says so. */
+  /**
+   * Stores a work item's chain and sends every client the lists that carry
+   * it. The store holds the chain whether or not its file was written, and
+   * the log then says so. Where the chain is `stopped` and the work item, as
+   * the store held it before this write, was handed over in a request and
+   * holds no batch (`batch.ts#holdsBatch` of `batchItemOf`), the same write
+   * gives it a request of its own (`RepositoryStore#newRequest`): it leaves
+   * the request for good, so one stopped stage holds no other work item, and
+   * its batch, once a later run writes one, is asked on its own. A work item
+   * that holds its batch keeps its request at a stop, since its batch is
+   * part of the request's answers.
+   */
   private chainSet(workItemId: number, chain: Chain): void {
     try {
-      if (this.store.setWorkItem(workItemId, { chain }) === undefined) return;
+      const held = chain.state === "stopped" ? this.store.workItem(workItemId) : undefined;
+      const leaves = held !== undefined && held.item.request !== null && !holdsBatch(this.batchItemOf(held));
+      if (this.store.setWorkItem(workItemId, { chain, ...(leaves ? { request: this.store.newRequest() } : {}) }) === undefined) return;
     } catch (error) {
       console.error(`the chain of work item ${String(workItemId)} was not written: ${error instanceof Error ? error.message : String(error)}`);
     }

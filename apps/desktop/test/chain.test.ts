@@ -72,6 +72,7 @@ import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, ask
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { branchOf, git, temporaryRepository, traced, writeStore } from "./repositories";
 import { frameMarkOf, recordFrame } from "../src/daemon/stage-records";
+import { requestBatch } from "../src/shared/batch";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -2403,6 +2404,38 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const record = git(b.worktree, "show", `HEAD:agentory/threads/${stood.names[1]!}/decisions.md`);
       expect(record).toContain("\nasks: Which route does this work item take?\ngrounds: The issue names a change of the protocol.\nby: orchestrator\nasked: batch\nsets: route\n");
       expect(record).toContain("\ndefault: `Whole Owl Chain`\nstate: open\n");
+    });
+
+    it("gives a work item whose chain stops before its batch a request of its own, so once it starts again its judgment and its open route question hold no work item of the request it left, and its batch is ready in its own request (scenario 14)", async () => {
+      // The orchestrator first names a route outside IADD, which stops the judgment, and then the whole Owl Chain.
+      let named = "review";
+      const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `\`\`\`iadd\nroute: ${named}\ngrounds: The issue names a change of the protocol.\n\`\`\`\n` : judges(prompt));
+      const left = (name: string, branch: string): string => routingText(name, branch, TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }, 7);
+      const stood = await handedOver(roles({ orchestrator }), [
+        { routing: plain, issue: true, record: NONE },
+        { routing: left, issue: true, record: null },
+      ]);
+      const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
+      expect(await stood.c.startChain(b.id)).toBe("done");
+      expect((await stood.c.chain(b.id, "stopped")).stages.map(({ kind, state }) => [kind, state])).toEqual([["route", "failed"]]);
+      // The stop gave the second a request of its own, and the first keeps the request they were handed over in.
+      const own = stood.c.workItem(b.id)?.request ?? null;
+      expect(stood.c.workItem(a.id)?.request).toBe(1);
+      expect(own).not.toBeNull();
+      expect(own).not.toBe(1);
+      // The second starts again: its judgment writes its route question, which stands open in its own request.
+      named = "whole";
+      expect(await stood.c.startChain(b.id)).toBe("done");
+      await stood.c.chain(b.id, "parked");
+      expect(stood.c.workItem(b.id)?.request).toBe(own);
+      // The first is held by nothing of the second, and runs its round.
+      expect(await stood.c.startChain(a.id)).toBe("done");
+      expect((await endedOf(stood.c, a.id)).stages.map(({ kind, round }) => [kind, round])).toContainEqual(["round", 1]);
+      // The lists carry the second's question once the daemon has read its record again.
+      const listed = (): NonNullable<ReturnType<typeof stood.c.workItem>>[] => [a, b].flatMap(({ id }) => stood.c.workItem(id) ?? []);
+      await stood.c.until(() => (requestBatch(listed(), own ?? 0).ready ? true : undefined));
+      expect(requestBatch(listed(), own ?? 0)).toMatchObject({ workItems: [{ id: b.id }], framing: [], open: 1, ready: true });
+      expect(requestBatch(listed(), 1)).toMatchObject({ workItems: [{ id: a.id }], open: 0, ready: false });
     });
 
     /** The batch the daemon writes before the build, as `decisions.md` holds it. */

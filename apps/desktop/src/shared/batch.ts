@@ -2,13 +2,12 @@
 // creation hands over, asked once before the first work item's first edit.
 // The daemon and the window both read a request through `requestBatch`, so the
 // hold the daemon keeps and what the window shows follow one rule.
-import type { Chain, Question, WorkItem } from "./protocol";
+import type { Question, WorkItem } from "./protocol";
 
 /** What the reading of a request reads of a work item: a `WorkItem` the lists carry, or what the daemon reads of one in its worktree. */
 export interface BatchItem {
   id: number;
   archivedAt: number | null;
-  chain: Pick<Chain, "state"> | null;
   questions: readonly Pick<Question, "asked" | "answer">[];
   request?: number | null;
   noBatch?: string | null;
@@ -17,7 +16,7 @@ export interface BatchItem {
 /** A request's batch as `requestBatch` reads it. */
 export interface RequestBatch<T extends BatchItem = WorkItem> {
   request: number;
-  /** The request's work items that are neither archived nor stopped before their batch, in the order they were made. */
+  /** The request's work items that are not archived, in the order they were made. A work item whose chain stopped before its batch names a request of its own from that stop on (`Daemon#chainSet`), so the request it left does not list it. */
   workItems: T[];
   /** Those among them that hold no batch yet: no question asked in the batch and no `batch: none`. */
   framing: T[];
@@ -44,16 +43,15 @@ export function holdsBatch(item: Pick<BatchItem, "questions" | "noBatch">): bool
 
 /**
  * The batch of the request given, from the work items given: the work items
- * of that request, without each that is archived and each whose chain
- * stopped before its batch, which leaves its request so that one stopped
- * stage holds no other work item, in the order of their ids, which is the
- * order they were made; those among them that hold no batch yet; how many
+ * of that request, without each that is archived, in the order of their
+ * ids, which is the order they were made; those among them that hold no
+ * batch yet; how many
  * questions of the batch stand open across them; and whether the request is
  * ready, no work item framing and a question open. A work item that names no
  * request is of none.
  */
 export function requestBatch<T extends BatchItem>(workItems: readonly T[], request: number): RequestBatch<T> {
-  const members = workItems.filter((item) => (item.request ?? null) === request && item.archivedAt === null && !(item.chain?.state === "stopped" && !holdsBatch(item))).sort((a, b) => a.id - b.id);
+  const members = workItems.filter((item) => (item.request ?? null) === request && item.archivedAt === null).sort((a, b) => a.id - b.id);
   const framing = members.filter((item) => !holdsBatch(item));
   const open = members.reduce((count, item) => count + openInBatch(item.questions).length, 0);
   return { request, workItems: members, framing, open, ready: framing.length === 0 && open > 0 };
