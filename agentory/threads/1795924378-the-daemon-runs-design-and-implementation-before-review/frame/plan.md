@@ -85,3 +85,4 @@ The spawn names #372, #50, #51, #52, #53 and #54, and the merge order the orches
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-11-29 | The build carries #51's judgment alone through a resume: where a work item made from an issue with its route left to the orchestrator waits on a question while its judgment alone runs, the person's answer resumes that judgment alone (`routeOnly`), and no round, gate or inspection that no person started. This work removes park, and the resume of a question answered stands on #53's batch; both keep `routeOnly`. | #51's inspection (2026-11-29) found that a picked branch with an open question parks the judgment alone and `resumeChain` resumes the whole chain, past `docs/architecture.md`'s "Nothing in the window starts its rounds". | #51's `frame/design.md` *Scope* 6; `docs/architecture.md` *Code runs the order* |
