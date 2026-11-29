@@ -270,7 +270,6 @@ describe("the role bundle", () => {
       expect(flat("skills/inspection/SKILL.md"), said).toContain(said);
     expect(flat("skills/inspection/SKILL.md")).not.toContain("the one question you ask before `start`");
     expect(flat("README.md")).toContain("At routing it recommends which model each stage still to run is worth, in the call that asks the route (`skills/inspection/SKILL.md` *The models of the stages*).");
-    expect(flat("README.md")).toContain("the route of a work item the person left to it, with a model for a stage after the batch where the work item was handed over from an issue,");
     const orchestrator = flat("agents/orchestrator.md");
     for (const said of [
       "Where your prompt lists the stages that run after the work item's batch with their models, which it does for a work item handed over from an issue whose batch is still to be written, the judgment of a route also holds one `recommend:` block for each such stage you recommend another model for, after its `route:` block, and none where every stage's model fits the work:",
@@ -429,7 +428,7 @@ describe("the role bundle", () => {
     expect(RULING_BLOCK.keys.get("rules:")?.shape.source).toContain("default|scope|answered|park");
     // The README no longer says that the bundle holds no definition of the orchestrator.
     const readme = read("README.md").replace(/\s+/gu, " ");
-    expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the three judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, which a pane's session asks of the orchestrator's subagent");
+    expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the three judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, with a model for a stage after the batch where the work item was handed over from an issue, which a pane's session asks of the orchestrator's subagent");
     expect(readme).toContain("The session judges the convergence of the rounds and a stage's questions itself, and the route never");
     expect(readme).not.toMatch(/\btwo judg/u);
     const pane = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
