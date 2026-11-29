@@ -66,4 +66,6 @@ No migration: a stored route an earlier build wrote reads with no `in`, as the f
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-11-29 | `RouteAnswer.in` is `in?: "pane"`, absent for the form's answer, and the frame is folded to it. | It is the shape the same section gives `StoredRoute`, and a required `in` would rewrite `daemon.ts`'s `startChain` and seven test files' literals with no change of behaviour, several of which #50 touches. | `frame/design.md` *Data & interfaces* |
+| 2026-11-29 | This work also takes the four refusals of `daemon.ts#createWorkItem` that spell "Open the pull request" by hand, in phase 2: they read the label from `DESTINATION_LABELS`. | They are copies of the labels phase 1 puts in one place; leaving them keeps a second copy the design removes. | `frame/design.md` *Removes*; `CLAUDE.md`'s core rule that a fact has one source |
+| 2026-11-29 | Phase 2 builds before #50 and #222 merge. #222's `approvalRoute` imports `ROUTE_OPTIONS` from `./view`, and the merge that brings #222 here changes that import to `shared/protocol`. | Phase 2 touches `startChain`, `hooks.ts` and the pane, which neither changes beyond text; the parallel rule starts what can start. | `CLAUDE.md` *Work items across sessions and machines* |

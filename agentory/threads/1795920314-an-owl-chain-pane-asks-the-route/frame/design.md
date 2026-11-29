@@ -146,7 +146,7 @@ A server given no `routes` answers each route line with `{ is: "refused", why }`
 ```ts
 // StoredRoute: RouteChoice & { answeredAt: number; in?: "pane" }   // absent: the form's, and every store an earlier build wrote
 // RepositoryStore#answerRoute(id: number, choice: RouteChoice, at: "pane"): boolean   // false where the work item stores a route, or where the choice is the merge
-// RouteAnswer gains: in: "form" | "pane"
+// RouteAnswer gains: in?: "pane", absent for the form's answer, as StoredRoute has it
 // OWLERY_ROUTE: {"route":"inspection","destination":"stop","answered":"2026-11-29","in":"pane"}   // "in" absent reads as "form"
 ```
 
