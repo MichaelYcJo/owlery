@@ -243,7 +243,7 @@ const IGNORED: Record<string, string> = {
 };
 /** What the main checkout's `.worktreeinclude` and `.worktreesetup` hold where a work item is made with a setup. No pane of the run runs the command. */
 const SETUP_FILES = { ".worktreeinclude": ".env\n**/.env.local\nnode_modules/\n*.pem\n", ".worktreesetup": "pnpm install\n" };
-/** The code the command of a setup that succeeds ends with: the stored setup of the view's work item records it, and the run types it into the setup pane of a work item it makes with a setup that succeeds. */
+/** The code the command of a setup ends with: the stored setup of the view's work item records it, and so does the stored setup of the work item whose copy failed, and the run types it into the setup pane of a work item it makes with a setup that succeeds. */
 const SETUP_ENDS_WITH = 0;
 /** The work item whose view and menu are captured, which the run stores with its setup succeeded and a chain that stopped where its broad gate failed. */
 const SHOWN = "Fix the login redirect";
@@ -921,7 +921,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     chmodSync(unreadable, 0o000);
     const uploadsCopy = await copyIncluded(made.repo, uploadsAt.worktree).finally(() => chmodSync(unreadable, readable));
     uploadsNotCopied = uploadsCopy.failed.map(({ path }) => path).join();
-    if (uploadsCopy.failure !== null || uploadsCopy.failed.length === 0 || uploadsCopy.copied.length === 0) throw new Error(`the setup of ${UPLOADS} did not copy its paths but ${UNREADABLE}: ${JSON.stringify(uploadsCopy)}`);
+    if (uploadsCopy.failure !== null || uploadsNotCopied !== UNREADABLE || uploadsCopy.copied.length === 0) throw new Error(`the setup of ${UPLOADS} did not copy its paths but ${UNREADABLE}: ${JSON.stringify(uploadsCopy)}`);
     const uploadsSetup: WorktreeSetup = { copied: uploadsCopy.copied, copiedCount: uploadsCopy.copiedCount, failedCopies: uploadsCopy.failed, command: SETUP_FILES[".worktreesetup"], paneId: null, state: "failed", exitCode: SETUP_ENDS_WITH, failure: null, startedAt: stored - 100 * 60_000, endedAt: stored - 99 * 60_000 };
     const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }] };
     app = await BuiltApp.start(
