@@ -17,6 +17,11 @@
 
 ## Not done
 
+The frame stage on the approval line, as the screenshot scene draws it (a failed frame stage, since the scene cannot hold a running one):
+
+![Night watch, dark, the frame stage](../blob/17f51363/agentory/threads/1795922966-a-role-session-frames-the-work/screenshots/night-watch-dark-frame.png?raw=true)
+![Night watch, light, the frame stage](../blob/17f51363/agentory/threads/1795922966-a-role-session-frames-the-work/screenshots/night-watch-light-frame.png?raw=true)
+
 Phase 1. The form `docs/forms/the-rule-changes.md` holds the section *Rule changes* and not *A rule has one shape*, which says how a `check:` line is written. *Scope* item 6 takes the one section. So the bundle's `skills/implement/SKILL.md` still cites `skills/settle/rule-changes.md` *A rule has one shape*, which the bundle does not hold, and a framer that writes a `check:` line in a `to` value reads no form of it. Whether the form takes that section is the framer's fold.
 
 Phase 1. Phase 1's keep search prints 14 lines of kinds `frame/design.md` *Kept lines* does not name. This phase wrote none of them into `frame/keep-1.txt`, since a new kind is a departure the framer folds (`trail/phases/phase-1.md`).
