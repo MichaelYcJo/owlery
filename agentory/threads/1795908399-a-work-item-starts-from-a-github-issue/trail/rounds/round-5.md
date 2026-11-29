@@ -77,6 +77,12 @@ gaps.md:19, the second sentence becomes:
 This work fixes the removal of `traced`'s folder alone, by the retry #410's added *Done when* allows there, and `test/remove-folder.test.ts` holds the retry and the cut of a line git has not ended, as the same line of #410 asks.
 ```
 
+```iadd
+verdict: fixed 8105fd24
+location: `apps/desktop/test/remove-folder.test.ts`, `agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/gaps.md:19`
+answer: `8105fd24` adds `apps/desktop/test/remove-folder.test.ts` as the round gave it, and the clause of `gaps.md:19`; `gaps.md:15` now names the case where it named the probe. Each case was seen red with its one guard removed, by `agentic mutate` on the committed tree with `node scripts/test-in-electron.mjs test/remove-folder.test.ts`: with `removeFolder`'s retry replaced by `throw error;` the first case failed at `remove-folder.test.ts:27` with "ENOTEMPTY, Directory not empty", and with `.slice(0, -1)` removed from `traced`'s reader the second failed at `remove-folder.test.ts:41`, "expected [ [ 'ended' ], [ 'unended' ] ] to deeply equal [ [ 'ended' ] ]"; the file passes whole, 2 passed. The comment at `remove-folder.ts:7-12` now names the Node.js of each measure of `maxRetries`: ten in ten under Node.js 22.14, this pass's probe, and three in ten under Electron 45.3.3's Node.js 24.22.3, this round's probe. `git grep -n -F "removeFolder" -- apps/desktop/test apps/desktop/src` prints `remove-folder.test.ts` beside the helper and its caller; `git grep -n -F "added *Done when*" -- agentory` prints `gaps.md:19`, now with the case, and this record's lines. The read of the range ran at `8105fd24`: `agentic range agentory/threads/1795908399-a-work-item-starts-from-a-github-issue --from e6682ca2 --out <scratch>/fix-5/range.txt` printed "agentic range: e6682ca2374b40a09de2774d901199555206f0c5..8105fd24596c99c851e3bfa5a7e972c9f5cb10eb" and "wrote: <scratch>/fix-5/range.txt, 651 lines", read to its last line: the hunks of `gaps.md`, this record, `remove-folder.test.ts` and `remove-folder.ts`, then `routing.md`, `frame/design.md`, `frame/plan.md`, `frame/questions.md`, `gaps.md` and `changelog.md` whole. It leaves standing the first paragraph of `traced`'s docstring, which says the list holds the processes `work` started, as this round's confirmations judged; the searches above are a sample, and the same claims in other words are the part they did not reach.
+```
+
 ## Confirmations
 
 ```iadd
