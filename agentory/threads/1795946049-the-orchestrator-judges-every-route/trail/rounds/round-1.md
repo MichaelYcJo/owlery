@@ -51,6 +51,12 @@ function personsDirect(route: WorkItemRoute | null | undefined): boolean {
 
 The docstrings of `judgedRoute`, `reviewedLine`, `approvalPlaces`, `approvalRoute` and `routeFact` say "the direct route the person chose" and "a route the orchestrator judged direct"; each owes the routing's direct with no block in the same pass.
 
+```iadd
+verdict: fixed 30c08417
+answer: The finding holds: `chain.ts:936-937` gives `direct` for the rows whatever the block, `inspection-state.ts:123-124` sends it with no `left` where the block is gone, and the view and `standsSays` told the person's direct by the judgment alone. The fix keys on the destination, as the finding proposes, but in the fix pass's own words: it adds neither `personsDirect` nor `fromRouting`, which are names `frame/design.md` *Scope* and *Data & interfaces* and `frame/plan.md` phase 3's row hold nowhere (`skills/implement/fix-pass.md` *A fix that needs a unit the frame does not name waits for the fold*), and writes the test `destination === null` into the bodies the tree holds. `reviewedLine`, `approvalPlaces`, `approvalRoute` and `routeFact` read a direct that carries a destination as a routing's direct, `JUDGED_LABEL.direct` with the crafter's place and `DIRECT_LINE`; `standsSays` takes the `Stands` and names such a direct by `JUDGED_LABEL.direct`. The words are `frame/design.md` *The words*' `JUDGED_LABEL.direct`, "Direct, left to your look", so *The words* needs no new row; `docs/design.md` and its twin name the routing's direct in the rows "The approval line" and "The route of a work item's view", and `changelog.md` says it. The docstrings of `ROUTE_PLACES`, `judgedRoute`, `DIRECT_LINE`, `reviewedLine`, `approvalPlaces`, `approvalRoute`, `routeFact` and `standsSays` say it, and `8fa3ce07` corrected `JUDGED_LABEL`'s, which the read of the range found naming judged routes alone. New cases: `test/view.test.ts` "draws the crafter's place and names direct by its judged words for a routing whose rows read direct and that holds no `route` block, …", and in `test/chain-command.test.ts` "prints the route that stands and asks nothing: …" the person's edit that removes the block, then `choose-route --answer` refused with "Direct, left to your look". Each was shown red against the code of `eb157812`, with the cases written and no line of the fix, the view's at `approvalPlaces` giving null and the chain command's at "Direct, no records" (executed), and `agentic mutate` turned each of the four view branches and `standsSays`' branch back, each red (executed). `frame/design.md` *Scope* item 7 still says the line is drawn "where `route.left` holds a judgment", which HEAD widens to a routing's direct with no block; that line is the framer's, and the hand-back names it.
+location: `apps/desktop/test/chain-command.test.ts`, `apps/desktop/src/shared/protocol.ts:304`, `docs/design.md:473-474`, `docs/design.ko.md:473-474`, `agentory/threads/1795946049-the-orchestrator-judges-every-route/changelog.md`
+```
+
 ### 2. The second ground of the route's rule reads two ways, and the definition's one example of the inspection alone fits only the reading the definition does not state
 
 ```iadd
@@ -78,6 +84,12 @@ grounds: How large and how well specified: the issue names the one change, a gua
 
 The fix pass owes the pin of `test/role-bundle.test.ts:346`, which quotes the old sentence whole, and the bullet of `frame/design.md:176` in the same words.
 
+```iadd
+verdict: fixed 3de08e28
+answer: The fold `eb157812` settled the reading in `frame/design.md` *Data & interfaces* *The rule the orchestrator judges the route by*, *Scope* item 9 and *User scenarios* row 12, and the bullet of `frame/design.md:176` is the fold's. `orchestrator.md`'s second ground now says that a wrong result that breaks something another part or another program reads, "whether a behaviour, data or a contract", takes the whole Owl Chain, and that where nothing but the repository's own tests reads the behaviour or the data, the ground chooses no route and the third weighs the work. The example of `route: inspection` is the guard in `src/import.ts` the fold names, with `grounds:` that open with the third ground and say no other part reads the change. This departs from `trail/phases/phase-4.md` *Decisions settled while building* 2, whose example was a rounding of a total; the fold replaced it, since a total is data a display or another program may read (`frame/design.md` *Scope* item 9). `test/role-bundle.test.ts` pins both sentences of the second ground and the example's grounds, and pins "a rounding of the total" as gone; the case was shown red against the definition of `eb157812` at the first new pin (executed), and `agentic mutate` that removed the sentence of the tests, put the rounding back and dropped "whether" was red for each (executed). `changelog.md` states the ground. `git grep -n -F "Where a wrong result breaks" -- apps agentory/threads/1795946049-the-orchestrator-judges-every-route`, run again after `3de08e28`, prints `orchestrator.md:142` and `test/role-bundle.test.ts:347`, both the new sentence, `trail/rounds/round-1.md`, this record, and `trail/phases/phase-4.md:15`, phase 4's record of the sentence it wrote, which states that phase and stays.
+location: `agentory/threads/1795946049-the-orchestrator-judges-every-route/changelog.md`
+```
+
 ### 3. The protocol's comment of `WorkItem.route` names three routes the window shows, and the window is now sent direct too
 
 ```iadd
@@ -90,6 +102,11 @@ Why it matters: the comment of the field the daemon sends the window says the ro
 
 ```ts
   /** The route the window shows for the work item: the one `routing.md` at its branch's head names, as the whole Owl Chain, the inspection alone, the review alone or direct (`daemon/chain.ts#routeChoiceOf`), with `left` where its `route` block leaves the route to the orchestrator, where the daemon read a directory of the branch there, and otherwise the route the work item stores: the person's answer in the "New work item" form, or in a Claude Code pane of the work item before routing stood. Absent where neither stands, as for a work item made before routes were offered, and from a daemon of an earlier build: a client reads its absence as no route. */
+```
+
+```iadd
+verdict: fixed 06a6a7a4
+answer: The comment names the four routes as the finding's text does, and in the fix pass's own words also says that each route read from a routing carries the destination its rows give and that the person's stored direct carries none (`isRouteChoice`), which is how a client tells the two directs apart since finding 1's fix. No case reads the comment. `git grep -n -F "the inspection alone or the review alone" -- apps docs pr-check`, run again after `06a6a7a4`, prints nothing.
 ```
 
 ### 4. The list of the views says the judged direct's view is scrolled until the steps are the last thing in its column, and the shot shows the commits and the changes under them
@@ -113,6 +130,11 @@ apps/desktop/test/screenshots.test.ts:788
       // The steps stand under the approval line, so the column is scrolled until the steps stand in it whole.
 ```
 
+```iadd
+verdict: fixed a341069e
+answer: The shot was read and holds the finding: the column stands at its top and "Commits" and "Changes" follow "Steps for you". `docs/design.md` and its twin now say the step stands above the commits and the changes, in the finding's words. The case's comment says, in the fix pass's own words, that the scroll brings the steps in whole and that at the window's size the column stays at its top with the commits and the changes under the steps; the scroll stays, so the run draws no other shot, and no view's shot changes. `grep -o "the view of the one judged direct shows[^|]*" docs/design.md` and `grep -o '"Mark taken"과 함께 선 단계를[^.]*\.' docs/design.ko.md`, run after `a341069e`, print the new endings; `git grep -n -F -e "the steps are the last thing" -e "단계가 맨 끝에"` prints this record alone. `node scripts/documents-check.mjs` exits 0 (executed).
+```
+
 ### 5. Three rows of `gaps.md` state the frame and the follow-up as they stood before the fold `d05b3cd4` and the issues it filed
 
 ```iadd
@@ -133,6 +155,11 @@ Row 9's answer: `routeStage`'s throw is reached by no caller. Its two callers, `
 - The orchestrator's rule **A question is first decided from the code and the policy** reads the policy documents "under `docs/`", which is no policy root of a repository whose `config.json` names another `Policy root`. ... Phase 4 left the question's rule, since `frame/design.md` *Scope* item 9 names the route's rule alone. The fold filed it as #463.
 ```
 
+```iadd
+verdict: fixed 925c7d55
+answer: Each row stated what the finding says: *Scope* item 5 and *Alternatives considered* row 13 at `d05b3cd4` say the opposite of row 11, *Scope* item 8 names the preview, and `gh issue view 463 --json title,state` printed #463 open (executed). Rows 9, 11 and 13 are closed with the answers the finding gives, which the fix pass read against `stage-records.ts:238-240`, `chain.ts:569` and `chain.ts:718-724` for row 9 (read), and the *Not done* row names #463 by `frame/plan.md` *Judgments of the run* row 2. The fix pass's later commit `a216e42d` added its own rows and closed phase 4's row of the bundle-reading files, which it ran.
+```
+
 ### 6. `frame/plan.md` says the orchestrator answers Q1 before the first review round, and the run deferred it past the merge
 
 ```iadd
@@ -145,6 +172,11 @@ Why it matters: the paragraph under *Phase 4's search* reads "After phase 4, the
 
 ```markdown
 After phase 4, `frame/questions.md` Q1, the measurement of `frame/design.md` *User scenarios* row 14, is left to the real-login measurement #51's *Done when* 5 owes after the merge, as *Judgments of the run* row 3 decides.
+```
+
+```iadd
+verdict: fixed eb157812
+answer: The framer's fold rewrote the paragraph under *Phase 4's search* with the finding's sentence, now `frame/plan.md:56`. `grep -rn -F "before the first review round" agentory/threads/1795946049-the-orchestrator-judges-every-route/`, run again after the fix pass's last commit, prints only this record's lines.
 ```
 
 ## Confirmations
