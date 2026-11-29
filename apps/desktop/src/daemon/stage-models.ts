@@ -48,10 +48,11 @@ export function modelFor(stage: Pick<Stage, "model">, routed: ModelChoice | null
  * The person's default model of each stage. It is the daemon's state: it
  * lives in `stage-models.json` in the run folder, as `{"round":"sonnet"}`, one
  * key for each stage that holds a choice, readable by the user alone, and is
- * read at the store's start, so the defaults outlive the daemon. A key that
- * names no stage of `ROLE_STAGES`, and a value that is no choice, are read as
- * no default for that stage, and a file that holds no object, or none, as no
- * default at all. Given no run folder, the defaults are kept in memory alone.
+ * read at the store's start, so the defaults outlive the daemon. Only the
+ * keys of the stages of `ROLE_STAGES` are read, a value that is no choice is
+ * read as no default for its stage, and a file that holds no object, or none,
+ * as no default at all. Given no run folder, the defaults are kept in memory
+ * alone.
  */
 export class StageModelsStore {
   private readonly chosen = new Map<StageName, ModelChoice>();

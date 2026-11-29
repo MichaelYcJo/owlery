@@ -13,4 +13,6 @@
 
 Phases 2 and 3 of `frame/plan.md` are not built. The spawn of phase 1 asked for phase 1 alone.
 
+The read of phase 1's range did not take `agentic range`'s file to its last line. The file held 15,128 lines, most of them the units around the hunks of `src/daemon/daemon.ts` (the class `Daemon`, 4,533 lines in one hunk) and `src/renderer/index.html` (the whole page). The read took every hunk of the range with three lines around it, from `git diff -U3 cc8f6390..HEAD`, and each record of the work item whole.
+
 The ledger's part of *User scenarios* row 4 ("the ledger's entry names `sonnet`") is phase 2's, with *Scope* item 7. Phase 1 holds the model each headless session is launched on in the daemon (`HeadlessSession.launchedOn`), and no entry names it yet.
