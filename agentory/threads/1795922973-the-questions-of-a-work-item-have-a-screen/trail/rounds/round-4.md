@@ -56,6 +56,11 @@ a line of a request not ready, whose chain is not stopped, whose branch took no 
 
 The case was not run here. The fix pass shows it red as contract rule 15 asks: once with the `took` arm of `lineText` moved after the arm of the request still framing, and once with it moved before the ready request's arm.
 
+```iadd
+verdict: deferred #484
+answer: Two homes, as the last row of `frame/plan.md` *Judgments of the run* gives them, since the rounds had stopped. The frame's side is fixed at `75afd11d`: *Scope* item 6 (`frame/design.md:96`) and *User scenarios* row 7 (`frame/design.md:121`) say that a line of a request not yet ready whose branch took another work item's unmerged commit says that commit's sentence and waits, and says "Its request is still being framed" only where no such commit, stopped chain, machine wait or stage comes first, as `renderer/view.ts#lineText` does since the merge `aaf3b765`. The code's side, the comment at `renderer/list.ts:175` and a case of a line whose request waits beside taken work where `test/view.test.ts:6484` stands, is #484's, with the refusal of taken work that holds a request's other work items as framing, which the round left unjudged.
+```
+
 ### 2. *Overlap with the release* holds no row of #457, though the merge resolved nine paths where the two works meet and rewrote #457's `Daemon#tookOf`
 
 ```iadd
@@ -72,6 +77,12 @@ frame/plan.md, *Overlap with the release*, a row after the row #453:
 
 frame/plan.md:117, in place of the sentence:
 Merge order: #372, #50, #51 and #52, which the branch holds since `9d83af3f`, #453, which it holds since `98313b24`, and #457, which it holds since `aaf3b765`, then #53, then #129.
+```
+
+```iadd
+verdict: fixed 75afd11d
+location: `agentory/threads/1795922973-the-questions-of-a-work-item-have-a-screen/frame/design.md:96`, `agentory/threads/1795922973-the-questions-of-a-work-item-have-a-screen/frame/design.md:121`, `agentory/threads/1795922973-the-questions-of-a-work-item-have-a-screen/frame/plan.md:142`
+answer: Fixed in the records by `75afd11d`: *Overlap with the release* gains a row of #457, naming `renderer/view.ts#inboxLine`, `#lineSince` and `#lineText`, `renderer/list.ts`, `daemon.ts#readBranch` and `#tookOf`, the screenshot run's views and scene, and the policy sections both works add a paragraph to, and a row of #456, which `e75716f7` merged with no hand resolution; the merge order names #457 at `aaf3b765` and #456 at `e75716f7`. The same commit holds finding 1's frame side (`frame/design.md:96`, `:121`) and the orchestrator's row on round 4 (`frame/plan.md:142`). No code changed.
 ```
 
 ## Confirmations
