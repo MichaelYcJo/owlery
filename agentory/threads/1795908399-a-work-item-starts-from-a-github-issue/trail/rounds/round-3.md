@@ -34,6 +34,12 @@ The first search printed `docs/architecture.md:343` alone in `docs`. The second 
   to: `gh`는 PR을 찾고, 만들고, 고치고, 읽고, 머지하는 데와, 저장소의 기본 브랜치와 머지 방식을 읽는 데와, 사람이 작업의 이슈를 고를 때 저장소의 열린 이슈를 찾고 이슈 하나를 읽는 데에만 부르며, 리뷰를 쓰지 않고 이슈에 아무것도 쓰지 않습니다.
 ```
 
+```iadd
+verdict: fixed ba853abd
+location: `agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/frame/design.md:158-167`
+answer: The two ops now amend the sentence of `docs/architecture.md:343` and `docs/architecture.ko.md:343` as #372's merge wrote it, and their `to` keeps the merge and the reads of the default branch and the merge method, with no "merges nothing" and no "머지하지 않고". Applied as the round proposes. Each `from` was found once by `grep -c -F` in its document at HEAD, and `rule_changes.apply_op` applied each without an error. The evidence searches run again after `ba853abd`: `git grep -n -F "merges nothing" -- agentory/threads/1795908399-a-work-item-starts-from-a-github-issue docs apps/desktop/src` prints `frame/plan.md:60`, the overlap cell dated to the framer's read that the round keeps, and this record's own lines; `git grep -n -F "머지하지 않고" -- agentory/threads/1795908399-a-work-item-starts-from-a-github-issue docs` prints this record's lines alone.
+```
+
 ### 2. Two policy sentences say the routing is written at a chain's first start, and the frame's rule changes leave both false for a work item made from an issue
 
 ```iadd
@@ -73,6 +79,12 @@ The searches printed `docs/product.md:61` and `docs/iadd.md:89` for "first start
   to: 브랜치를 가리키는 디렉터리가 없으면 체인의 첫 단계가 작업 디렉터리와 `routing.md`를 만들고(이슈에서 고른 작업은 만들 때 이미 그 둘을 만듭니다), 그 파일은 구현한 쪽을 `the session`으로 적습니다.
 ```
 
+```iadd
+verdict: fixed ba853abd
+location: `agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/frame/design.md:206-225`
+answer: The four `change` ops stand after the last op. The two of `docs/architecture.md` and `docs/architecture.ko.md` *Records are committed to the repository* are applied in this pass's own words for the English edition: its `from` is the whole sentence at `docs/architecture.md:289`, colon and list included, and the `to` opens with "Where no directory names the branch" so the list after the colon still says what the first step of a chain is; the round's `to` put the colon after "the file names the implementer as `the session`", which would have read the list as the file's. The Korean edition is the round's. The two of `docs/product.md` and `docs/product.ko.md` are written in this pass's own words: the round's `to` said every work item picked from an issue commits its `routing.md` at the creation, which a picked branch whose directory stands does not get (`stage-records.ts:186-194`, the case finding 4 names), so each `to` scopes it to a work item whose branch no directory names. Each `from` was found once by `grep -c -F` at HEAD, and `apply_op` applied each without an error. `git grep -n -F "first start" -- docs` prints `docs/iadd.md:89` and `docs/product.md:61`, which the ops at `frame/design.md:178-187` and `:206-215` amend; `git grep -n -F "The first step of a chain makes" -- docs agentory/threads/1795908399-a-work-item-starts-from-a-github-issue` prints `docs/architecture.md:289`, amended by the op at `:216-220`, the op's own `from` and this record's lines.
+```
+
 ### 3. The fold put a prose line inside `## Rule changes`, so the section does not parse and the settle cannot group the design
 
 ```iadd
@@ -89,6 +101,12 @@ The fold `5e22b8be` added the sentence "The rows of `docs/design.md` and `docs/d
 
 ```markdown
 <!-- frame/design.md:138-139, removed: the sentence and the blank line after it. ## Rule changes then opens with its first item, and plan.md:76 keeps the judgment. -->
+```
+
+```iadd
+verdict: fixed ba853abd
+location: `agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/frame/design.md:136-138`
+answer: The prose line and the blank line after it are gone, so `## Rule changes` opens with its first item; `plan.md:76` keeps the judgment. Applied as the round proposes. `python3 -I` over `skills/settle/scripts/rule_changes.py#parse` of the plugin 0.41.0, given the design's text and the policy root `docs`, printed `ops 18 errors 0 unread 0`.
 ```
 
 ### 4. The changelog and the frame's product rule say every creation from an issue makes a branch and writes a `routing.md`, which a picked branch does not get
@@ -112,6 +130,12 @@ The creation reads the issue again, makes the branch at once where no branch is 
 
 <!-- frame/design.md:148, the clause becomes: -->
 만들 때 데몬은 이슈를 다시 읽고, 브랜치를 고르지 않았으면 브랜치를 바로 만들고, 작업의 디렉터리에 `routing.md`와, `gh`가 준 이슈의 제목과 본문과 댓글을 담은 `issue.md`를 쓰며(고른 브랜치를 가리키는 디렉터리가 이미 있으면 그 디렉터리에 `issue.md`만), setup이 돌기 전에 쓴 것을 커밋합니다.
+```
+
+```iadd
+verdict: fixed ba853abd
+location: `agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/changelog.md:6`, `agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/frame/design.md:141`, `agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/frame/design.md:146`
+answer: Applied as the round proposes: `changelog.md:6` makes the branch where no branch is picked and writes the `routing.md` where no directory names the branch; the `add` at `frame/design.md:141` and its Korean edition at `:146` make the branch where no branch is picked and write `issue.md` alone into the directory of a picked branch. `frame/plan.md:77` now names the follow-up, issue #435, and `gaps.md:23` names it too. `git grep -n -F "branch at once" -- agentory/threads/1795908399-a-work-item-starts-from-a-github-issue docs` prints `changelog.md:6` and `frame/design.md:141`, each now scoped, `frame/design.md:58`, `frame/plan.md:79`, `trail/rounds/round-2.md:27`, which the round keeps, and this record's lines; `git grep -n -F "브랜치를 바로 만들고" -- agentory/threads/1795908399-a-work-item-starts-from-a-github-issue docs` prints `frame/design.md:146`, now scoped, and this record's line. The read of the range ran at `ba853abd`: `agentic range agentory/threads/1795908399-a-work-item-starts-from-a-github-issue --from 20dd8cf7 --out <scratch>/fix-3/range-2.txt` printed "agentic range: 20dd8cf711a58c90bec855d6823f750be7d88eb2..ba853abd7c17808fb1ea1eeb8f058171ea336147" and "wrote: <scratch>/fix-3/range-2.txt, 720 lines", read to its last line. The hunks are `changelog.md`, `frame/design.md`, `frame/plan.md`, `gaps.md` and this record, then `routing.md`, `frame/design.md`, `frame/plan.md`, `frame/questions.md`, `gaps.md` and `changelog.md` whole. Statements the read leaves standing: `frame/design.md` *Grounding*, the row of *Code runs the order*, says the daemon calls `gh` for pull requests "and for nothing else", dated to `e94f3776`; *Removes* names the same claim, which the ops amend; `frame/plan.md:60` predicts the rewrite of that sentence. The searches above are a sample: the same claims in other words, and the Korean editions beyond the two searched wordings, are the part they did not reach.
 ```
 
 ## Confirmations
