@@ -620,6 +620,8 @@ describe("the route of a work item", () => {
     expect(d.routeAsked(workItem.worktree)).toEqual({ is: "route", stands: null });
     expect(keep("review", "stop")).toMatchObject({ is: "route" });
     expect(keep("whole", "pull-request")).toEqual({ is: "refused", why: 'The work item\'s route stands: "Review only". A later change is an edit of its routing.md, which the next step owed follows.' });
+    // A choice that names no route is named so, whether or not a route stands.
+    expect(keep("chain", "stop")).toEqual({ is: "refused", why: '{"route":"chain","destination":"stop"} names no route of a work item, so no route is kept.' });
     expect(d.routeAsked(workItem.worktree)).toMatchObject({ is: "route", stands: { route: "review", destination: "stop", in: "pane" } });
   });
 
