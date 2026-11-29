@@ -302,7 +302,15 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
     mkdirSync(join(clone.repo, ".github", "workflows"), { recursive: true });
     writeFileSync(workflow, "name: inspection\n");
     try {
-      const { name } = await openForm();
+      // The form is opened on the clone's folder, which an earlier case typed, and which this case types where it runs alone.
+      await app.click("#new-work-item");
+      await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
+      if ((await app.evaluate<string>(`document.getElementById("work-item-repo").value`)) !== clone.repo) {
+        await app.evaluate(`document.getElementById("work-item-repo").select()`);
+        await app.cdp("Input.insertText", { text: clone.repo });
+      }
+      const name = await app.evaluate<string>(`document.getElementById("work-item-title").placeholder`);
+      await app.until(`[${JSON.stringify(later(`owlery/${name}`))}, ${JSON.stringify(later(`owlery/${name}-2`))}].includes(document.getElementById("work-item-branch").textContent)`, "the branch of the new opening's name");
       const fields = `document.getElementById("work-item-route-fields")`;
       await app.until(`!${fields}.hidden`, "the route's fields");
       const options = (id: string): Promise<string[]> => app.evaluate<string[]>(`[...document.getElementById(${JSON.stringify(id)}).options].map((option) => option.value + " | " + option.label)`);
