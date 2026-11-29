@@ -32,14 +32,14 @@ The second and third kinds are the framer's to fold into *Kept lines*.
 **Seen red.** Each case was written against code this phase also wrote. Each was then seen red with one unit mutated through `agentic mutate`, each mutant red and none survived (executed):
 - `chain.ts`, four mutants against `chain.test.ts -t frame`: the build left out of the frame's condition, `framed` never owed, `framed` never read, and the build not read for a framer.
 - `stage-records.ts`, six mutants against the same cases: the mark's party, the change outside `frame/`, the head that moved, a missing file, a `Reframed` line read as the foot, and the draft not listed.
-- `daemon.ts`, two mutants against the same cases: the rest's sentence, and a frame not committed.
+- `daemon.ts`, two mutants against the same cases: the rest's sentence, and a frame not committed. Two more against the case of the other work items: no list of them, and no frame read on their heads.
 - `chain-command.ts`, `owed`'s two steps against `chain-command.test.ts -t framer`.
 - `inspection-sheet.ts`, the frame's line kept out of `before`, against `inspection-sheet.test.ts`.
 - `decision-record.ts`, `Planning` read from another row, against `decision-record.test.ts`.
 - `view.ts`, `STAGES.frame` with no place, against `view.test.ts`.
 
 **The phase boundary, at `1498c989`, from `apps/desktop`, each command alone (executed):**
-- `node scripts/test-in-electron.mjs test/chain.test.ts`: 130 passed.
+- `node scripts/test-in-electron.mjs test/chain.test.ts`: 130 passed. The read of the range found that `Daemon#framesBeside` held no case, and `2873b404` adds one: the file then passed 131 at that commit.
 - `node scripts/test-in-electron.mjs test/chain-command.test.ts test/inspection-state.test.ts test/decision-record.test.ts`: 148 passed.
 - `node scripts/test-in-electron.mjs test/view.test.ts test/inspection-sheet.test.ts test/chain-records.test.ts`: 673 passed.
 - `node scripts/test-in-electron.mjs test/pr-check.test.ts`: 32 passed.
