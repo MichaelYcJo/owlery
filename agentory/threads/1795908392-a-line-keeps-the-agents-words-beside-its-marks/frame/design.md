@@ -76,7 +76,7 @@ Out:
 
 No protocol, record or daemon change. The renderer alone changes.
 
-- `apps/desktop/src/renderer/view.ts#decisionMark` gives the line's short words, `${unseen} decided` and `${reversed} reversed` joined with ", ", or "" as today. Its whole words, today's, are given beside them for the mark's `title`, by the same function or a sibling, as the builder chooses. A merged work item gives "" for both.
+- `apps/desktop/src/renderer/view.ts#decisionMark` gives the line's short words, `${unseen} decided` and `${reversed} reversed` joined with ", ", or "" as today. Its whole words, today's, are given beside them for the mark's `title`, by the same function or a sibling, as the builder chooses. A merged work item gives no count, and still gives "word not committed" where the person's word is owed.
 - `apps/desktop/src/renderer/view.ts#decisionMark` gives `{ text, title }`, each already joined with the word not committed (`wordOwedMark`), and `apps/desktop/src/renderer/list.ts#lineElement` sets the decision part's `title` only where it is not empty.
 - `apps/desktop/src/renderer/index.html`: `:root` gains `--line-says-least: 96px`. `.line .says` takes `flex: 1 1 0` and `min-width: var(--line-says-least)`. `.line .decided` takes `flex: 0 1 auto`, `overflow: hidden` and `text-overflow: ellipsis`. `.line .setup`, `.badge` and `.mark` stay `flex: none`. With a basis of 0, what the agent says never needs to shrink, so a row that overflows takes the whole overflow from the decision mark, the one other part that can shrink. The probe's floor run drew these rules.
 
