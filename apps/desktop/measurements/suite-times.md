@@ -154,7 +154,7 @@ The frame's trials ran three built-app files at once, with `maxWorkers: 3`, the 
 | `machine-dialog`, `theme-controls`, `notification-click` | nothing | 28 passed | 6.08 s | 3.17 | 3.23 |
 | `records-dialog`, `role-bundle`, `keep-awake` | nothing | 31 passed, 1 failed | 3.65 s | 3.23 | 3.21 |
 
-The first three files took 120.55 s one after another by their lines alone, and 71.07 s and 70.95 s at once. The failure of the last trial was `role-bundle`'s case "is the bundle of the tree at dist/bundle…", which builds again to see a planted file go, and whose build the trial had turned off with the others. That case's own build rewrites the `dist/` every running app reads, so issue #376 builds `dist/` once before the files and has that case build into a folder of its own. Issue #118 had seen the link card's case miss with eight built apps at once in a whole run on a 10-core Mac, at loads up to 8.7.
+The first three files took 120.55 s one after another by their lines alone, and 71.07 s and 70.95 s at once. The failure of the last trial was `role-bundle`'s case "is the bundle of the tree at dist/bundle…", which builds again to see a planted file go, and whose build the trial had turned off with the others. That case's own build rewrites the `dist/` every running app reads, so issue #376 builds `dist/` once before the files and has that case build into a folder of its own. Issue #118 had seen the link card's case miss with eight built apps at once in a whole run on the owner's 10-core Mac, at loads up to 8.7.
 
 ## The runner before the work
 
