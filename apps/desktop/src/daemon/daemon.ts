@@ -4241,10 +4241,11 @@ export class Daemon {
   }
 
   /**
-   * The record of a work item's directory as its worktree holds it,
-   * committed or not, read as `batch.ts#requestBatch` reads a work item, or
-   * null where the work item has no directory of its own, its directory holds
-   * no record, or the record cannot be read: such a work item holds no batch.
+   * A work item as `batch.ts#requestBatch` reads one, from the record of its
+   * directory as its worktree holds it, committed or not, with that record.
+   * The record is null where the work item has no directory of its own, its
+   * directory holds no record, or the record cannot be read, and such a work
+   * item holds no batch.
    */
   private batchItemOf({ item }: Held): BatchItem & { record: DecisionRecord | null } {
     const directory = workItemDirectory(item.worktree, item.branch);

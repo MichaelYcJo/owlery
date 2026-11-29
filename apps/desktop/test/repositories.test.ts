@@ -33,8 +33,8 @@ const SETUP: WorktreeSetup = { copied: [".env"], copiedCount: 1, failedCopies: [
 /** An entry of `work-items.json`, as a build before the repositories wrote it. */
 const OLD = { id: 1, ...CUT, createdAt: 1 };
 
-/** The repositories `repositories.json` holds, and the three counts beside them: the next id of a work item, of a repository and of a group. */
-const whole = (dir: string): { repositories: unknown; nextWorkItemId: unknown; nextRepositoryId: unknown; nextGroupId: unknown } => JSON.parse(readFileSync(join(dir, "repositories.json"), "utf8"));
+/** The repositories `repositories.json` holds, and the counts beside them: the next id of a work item, of a repository, of a group and of a request. */
+const whole = (dir: string): { repositories: unknown; nextWorkItemId: unknown; nextRepositoryId: unknown; nextGroupId: unknown; nextRequestId: unknown } => JSON.parse(readFileSync(join(dir, "repositories.json"), "utf8"));
 const file = (dir: string): unknown => whole(dir).repositories;
 const counts = (dir: string): unknown[] => [whole(dir).nextWorkItemId, whole(dir).nextRepositoryId, whole(dir).nextGroupId];
 

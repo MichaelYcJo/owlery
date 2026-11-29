@@ -91,7 +91,7 @@ function isGroup(value: unknown): value is Group {
   return isRecord(value) && typeof value.id === "number" && typeof value.name === "string";
 }
 
-/** A stored work item as a file holds one: one written before the setup was recorded has none, one written before a chain was kept has none of that, one written before a pull request was kept has none of that, one written before accounts were kept has no account, one written before worktrees were measured has no size, one written before routes were offered has no route, and one written before Owlery kept whether it made the branch says nothing of that, since Owlery then made every work item's branch. */
+/** A stored work item as a file holds one: one written before the setup was recorded has none, one written before a chain was kept has none of that, one written before a pull request was kept has none of that, one written before accounts were kept has no account, one written before worktrees were measured has no size, one written before routes were offered has no route, one written before requests were kept has no request, and one written before Owlery kept whether it made the branch says nothing of that, since Owlery then made every work item's branch. */
 type WrittenWorkItem = Omit<StoredWorkItem, "ownsBranch" | "setup" | "chain" | "pullRequest" | "accountId" | "worktreeSize" | "route" | "request"> & { ownsBranch?: boolean; setup?: WorktreeSetup | null; chain?: WrittenChain | null; pullRequest?: PullRequest | null; accountId?: number | null; worktreeSize?: WorktreeSize | null; route?: StoredRoute | null; request?: number | null };
 
 /** Whether a value is a request's id as the store gives one: a whole number from 1. */
@@ -278,7 +278,7 @@ function readJson(file: string): unknown {
  * `repositories.json` in the run directory, readable by the user alone, is
  * written whole at each change and is read at start, so it outlives the
  * daemon. The file holds the repositories and, beside them, the next id of
- * a work item, of a repository and of a group. An id is unique over the
+ * a work item, of a repository, of a group and of a request. An id is unique over the
  * whole store, and none is given twice: each count only rises, whatever
  * leaves the store. A file that holds the list of repositories alone, which
  * a build before the counts wrote, is read with each count one past the
@@ -302,7 +302,10 @@ function readJson(file: string): unknown {
  * read naming no pane, since the next daemon gives that pane's id to another. A work item
  * written before a chain was kept is read with none, and one whose chain was
  * running is read with that chain stopped (`chain.ts#chainRead`). A work
- * item written before a pull request was kept is read with none. A
+ * item written before a pull request was kept is read with none, and so is
+ * one written before requests were kept, and a file written then, which
+ * states no count of requests, goes on from one past the highest request it
+ * holds. A
  * repository or a work item written before accounts were kept is read with
  * no account set, and a repository's `paneChain`, which a build that kept a
  * person's choice of a chain wrote, is read as nothing.

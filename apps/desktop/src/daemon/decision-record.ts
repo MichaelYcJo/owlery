@@ -10,8 +10,9 @@
 // judgment of a route left to it into the routing, writes the route a person
 // chose in the batch into the routing, reads a record, and holds
 // one function for each write. A write takes the file's text and returns the new
-// text, changes one block, and leaves every other line as it is. It throws
-// for a change the states do not allow. `writeRecord` reads the file, applies
+// text. A write of the record changes or adds one block, and a write of the
+// routing changes what its function names, and each leaves every other line
+// as it is. It throws for a change the states do not allow. `writeRecord` reads the file, applies
 // a write and puts the whole file back, through the writer of a work item's
 // records (`record-writer.ts`).
 //
@@ -310,7 +311,7 @@ function inBatch(block: Block): boolean {
   return block.kind === QUESTION_BLOCK && block.fields.has("asked:");
 }
 
-/** What a block of a record that holds a question of the batch says of its `batch: none` block. */
+/** What the reader says of a `batch: none` block in a record that holds a question of the batch. */
 const BATCH_HELD_ONE = "the record holds a question asked in the batch, so this `batch: none` block is not read: a batch holds its questions or says it held none";
 
 /**
@@ -746,7 +747,7 @@ function head(workItem: string): string {
   return [
     `# Decisions and questions: ${workItem}`,
     "",
-    "Each `iadd` block below is one decision made for this work item without asking the person, or one question it was parked with. A line outside a block is prose.",
+    "Each `iadd` block below is one decision made for this work item without asking the person, one question of its batch or one it was parked with, or the one block that says its batch held no question. A line outside a block is prose.",
     "",
   ].join("\n");
 }

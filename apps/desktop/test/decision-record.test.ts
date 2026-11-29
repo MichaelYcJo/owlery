@@ -1,10 +1,11 @@
 // layer: process
-// A work item's record of the decisions made for it without asking and of the
-// questions it was parked with: `decisions.md` of its directory. The cases
-// read a record, write each change of one, find a work item's directory by
-// its branch, name a renamed branch in its `routing.md`, and read a work
-// item's route from its `routing.md` as the pull request check reads it, in
-// temporary repositories and never in Owlery's own.
+// A work item's record of the decisions made for it without asking, of the
+// questions of its batch and of the questions it was parked with:
+// `decisions.md` of its directory. The cases read a record, write each change
+// of one, find a work item's directory by its branch, name a renamed branch in
+// its `routing.md`, write there the route a person chose in the batch, and
+// read a work item's route from its `routing.md` as the pull request check
+// reads it, in temporary repositories and never in Owlery's own.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -43,7 +44,7 @@ const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, "", ""].
 const HEAD = [
   "# Decisions and questions: 1-x",
   "",
-  "Each `iadd` block below is one decision made for this work item without asking the person, or one question it was parked with. A line outside a block is prose.",
+  "Each `iadd` block below is one decision made for this work item without asking the person, one question of its batch or one it was parked with, or the one block that says its batch held no question. A line outside a block is prose.",
   "",
   "",
 ].join("\n");
