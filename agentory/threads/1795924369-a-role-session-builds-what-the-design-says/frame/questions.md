@@ -13,6 +13,7 @@ No question here is one only a person can answer. The issue left these judgments
 - Whether a pane builds: `frame/plan.md` *Alternatives considered* row 20.
 - How the real run of phase 3 ends before a proofer starts: `frame/plan.md` *Alternatives considered* rows 21 and 22.
 - Which reader of the `Implementation` row the inspection's builders come from: `frame/plan.md` *Alternatives considered* row 23.
+- Whether this work or an issue takes the crafter's citations of what the bundle does not ship and the keep-file section its *Job* needs, and which phase: `frame/plan.md` *Alternatives considered* rows 25 to 28.
 
 | # | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|
