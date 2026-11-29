@@ -40,6 +40,12 @@ Why it matters: `frame/design.md` *Scope* item 1 searches "a repository's open i
 
 The docstring of `issueRows` says each found issue stands "that no row before it holds by its address". The fix pass adds "and whose address names the repository the listed issues name" there. `docs/design.md` and `docs/design.ko.md` state the found rows under the list's head of one repository, and stay true after the fix.
 
+```iadd
+verdict: fixed 83750524
+location: `apps/desktop/src/daemon/issues.ts`, `apps/desktop/test/issues.test.ts`, `apps/desktop/test/work-item-form.test.ts`, `apps/desktop/test/daemon-work-items.test.ts`, `apps/desktop/test/fixtures/sample-gh/gh`, `docs/design.md`, `docs/design.ko.md`, `apps/desktop/src/shared/protocol.ts`
+answer: Both halves are fixed. The repository: `view.ts#issueRows` applies the paste-ready guard as written, so a found issue stands only where `ofRepository` holds its address to `listedRepository(list)`, which also drops a pull request's address; a list that names no repository shows no found row; the docstring gains the clause the finding gives. The closed issue: `issues.ts#searchIssues` asks `gh` for `--json <LIST_FIELDS>,state` and leaves out every entry whose `state` is not `OPEN`, and still says the answer is cut where `gh` gave 100, so no closed issue reaches the window. Cases: the finding's three lines in `view.test.ts`, plus a list with no repository; a new case of `issues.test.ts` whose stand-in for `gh` answers a closed, an open and a stateless entry; and the stand-in search of `work-item-form.test.ts` now answers an issue of `other/tool` and a closed issue of this repository beside #38, so the built-app case holds both through the daemon. Each was seen red before the fix: `view.test.ts` "expected [ 87, 12, 38 ] to deeply equal [ 38 ]", `issues.test.ts` "expected [ 9, 7, 5 ] to deeply equal [ 7 ]" and the call without `,state`, and with the source fix reverted the built-app case failed on "the window never showed the issue the search found, under Found on GitHub" (three rows in place of one). `agentic mutate`: in `issues.ts` the state test loosened to `!== "CLOSED"`, `cut` read after the filter, and `state` dropped from `--json`, 3 of 3 red; in `view.ts` the `ofRepository` test removed and the `repo === null` guard removed, 2 of 2 red (the second fails as a TypeError on `repo.toLowerCase()`, which the guard prevents). This changes what a person sees, so both editions of the `docs/design.md` row now say "each open issue of that repository"; the screenshot stand-in `sample-gh/gh` gives its issue `"state":"OPEN"`, and a Night watch screenshot run at `83750524` drew the same `issues-found` view. `1d8b7828` rewrites the protocol's comment on `searchIssues`, which said the answer holds only the repository's issues. Two frame lines HEAD now contradicts, for the framer to fold: `frame/design.md:44`, *Scope* item 1, gives the search's fields as `--json <LIST_FIELDS>`; `frame/design.md:47`, *Scope* item 4, holds a found row back only where "no earlier row holds" it, without the repository.
+```
+
 ### 2. The frame's `## Rule changes` leave #50's "where none is assigned, the newest stand with no heading" for the settle to write, and the build makes it false
 
 ```iadd
@@ -61,6 +67,12 @@ Why it matters: #50's unsettled `add` to `docs/product.md` *Foundation: the inbo
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   from: 사람이 그 칸에 초점을 두면 데몬은 사람의 `gh`로 저장소의 열린 이슈 가운데 사람에게 할당된 것을 "Assigned to you" 아래 먼저, 그다음 새것을 "Newest open issues" 아래 보이고(이슈마다 한 번, 각각 100개까지, 할당된 것이 없으면 새것만 제목 없이), 사람은 키보드나 포인터로 하나를 고릅니다.
   to: 사람이 그 칸에 초점을 두면 데몬은 사람의 `gh`로 저장소의 열린 이슈 가운데 사람에게 할당된 것을 "Assigned to you" 아래 먼저, 그다음 새것을 "Newest open issues" 아래 보이고(이슈마다 한 번, 각각 100개까지, 새것만 있으면 제목 없이), 사람은 키보드나 포인터로 하나를 고릅니다.
+```
+
+```iadd
+verdict: fixed de902f42
+location: `agentory/threads/1795925898-an-issue-made-work-item-is-easier-to-start-and-to-read/frame/design.md`
+answer: The orchestrator's fold `de902f42` adds the two `change` entries as the paste-ready fix gives them, after this frame's two entries for the section, in `frame/design.md` `## Rule changes`; read in its diff, each `from:` and `to:` is the finding's text. The finding's two greps, run again at `1d8b7828`, each print two lines: #50's `to:` at `agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/frame/design.md:141` and `:146`, which stands because it is the sentence the settle writes first and these entries change after it, in merge order; and this frame's `from:` at `frame/design.md:149` and `:154`, which quotes that sentence as the entry's grammar asks.
 ```
 
 ### 3. No case holds what the field does with a refused search, so its sentence and the search asked again can leave unseen
@@ -100,6 +112,12 @@ Why it matters: the fold puts this into `frame/design.md` *Scope* item 3: "words
 ```
 
 The names `openForm`, `ROWS`, `GROUPS`, `issueSays`, `press`, `ghFolder` and `rmSync` stand in the file at the target. The stand-in's opening comment at `work-item-form.test.ts:108` names what each file makes it answer, and gains `search.exit` beside `list.exit`.
+
+```iadd
+verdict: fixed 83750524
+location: `agentory/threads/1795925898-an-issue-made-work-item-is-easier-to-start-and-to-read/gaps.md`
+answer: `work-item-form.test.ts` takes the paste-ready stand-in arm and case as written, the case after the search's case, with "round 1, finding 3" in its name; the stand-in's opening comment names `search.exit`, and the file's opening comment names the refused search. Seen red with the branch removed: `agentic mutate src/renderer/issue-field.ts --replace '      if (words !== undefined) {' '      if (false) {'` over the whole file passed its baseline of 17 cases and went red on "the window never showed the search's refusal under the field"; the cases after it failed on the dialog it left open. What it leaves for an earlier daemon: the branch's `older` half, where `issueRefusal` reads `unknown` or the window's wait and the field sets the search unknown and asks no more at that opening, runs in no case, since the built app starts a daemon of its own build. `view.test.ts` holds `issueRefusal`'s reading of both refusals and the field's sentence for `unknown`. `1d8b7828` names that half in `gaps.md` `## Not verified`, answered by the owner with a window of this build against a daemon of release 0.2.2.
+```
 
 ## Confirmations
 
