@@ -26,6 +26,9 @@ import { client as chainClient, clean, roles, standing } from "./chain-run";
 import { TOKEN, NO_STATE, NO_MARKS, cleanups, daemon, client, runFolderWithWorkItem, daemonWithWorkItem, NONE_RUNNING, PROOFER, proofersAnswer, withScratch, startedWith, paneWorkWorld } from "./daemon-run";
 import { world } from "./worlds";
 
+/** The role bundle of the tree, whose workflow a daemon given it reads each stage's model from. */
+const BUNDLE = join(__dirname, "..", "role-bundle");
+
 /** The world of `daemonWithWorkItem`, built once for this file. */
 const paneWork = world(paneWorkWorld);
 
@@ -373,6 +376,59 @@ describe("headless sessions", () => {
       await c.message("headless", (m) => m.headless.state === "finished");
       expect(told(c)).toEqual([working, { ...working, answer: "A barn " }, { ...working, answer: "A barn owl." }, { ...working, state: "finished", answer: "A barn owl." }]);
     }
+  });
+
+  it("launches a stage on the person's default that `setStageModel` set, and on its workflow's model where none is set; `ready` and the `stageModels` sent to every client after each change carry the defaults, which `stage-models.json` keeps; a stage or a model the daemon does not take is refused with a sentence and changes nothing (scenario 4)", async () => {
+    const runDir = mkdtempSync(join(tmpdir(), "owlery-stage-models-"));
+    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    const adapter = fakeAdapter();
+    const { daemon: d, url, clients, c, workItem } = await withWorkItem({ roleAdapter: adapter, runDir, bundleDir: BUNDLE }, 2);
+    const shipped = { stages: ROLE_STAGES.map((pair) => ({ pair, personal: null, workflow: "opus" })) };
+    expect((await c.message("ready")).stageModels).toEqual(shipped);
+    const launched = async (count: number): Promise<unknown> => {
+      await c.until(() => (adapter.starts.length >= count ? true : undefined));
+      return adapter.starts[count - 1]?.model;
+    };
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    expect(await launched(1)).toBe("opus");
+
+    c.send({ type: "setStageModel", requestId: 1, stage: "round", model: "sonnet" });
+    await c.message("done", (m) => m.requestId === 1);
+    const set = { stages: shipped.stages.map((each) => (each.pair.stage === "round" ? { ...each, personal: "sonnet" } : each)) };
+    for (const each of clients) expect((await each.message("stageModels")).stageModels).toEqual(set);
+    expect(readFileSync(join(runDir, "stage-models.json"), "utf8")).toBe('{"round":"sonnet"}');
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    expect(await launched(2)).toBe("sonnet");
+    // The default is the round's alone: a fix pass runs on the workflow's model.
+    await d.startRoleSession(workItem.id, "Q", { role: "crafter", stage: "fix-pass" });
+    expect(await launched(3)).toBe("opus");
+    expect((await (await client(url)).message("ready")).stageModels).toEqual(set);
+
+    c.send({ type: "setStageModel", requestId: 2, stage: "frame", model: "opus" });
+    c.send({ type: "setStageModel", requestId: 3, stage: "round", model: "gpt" });
+    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe('There is no stage "frame": the stages are round, fix-pass, inspection and judgment.');
+    expect((await c.message("error", (m) => m.requestId === 3)).message).toBe('A stage runs on fable, opus, sonnet or haiku, and "gpt" is none of them.');
+    c.send({ type: "setStageModel", requestId: 4, stage: "round", model: null });
+    await c.message("done", (m) => m.requestId === 4);
+    // One message for each change, and none for a refusal.
+    expect(c.messages.filter((m) => m.type === "stageModels").map((m) => (m.type === "stageModels" ? m.stageModels : null))).toEqual([set, shipped]);
+    expect(readFileSync(join(runDir, "stage-models.json"), "utf8")).toBe("{}");
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    expect(await launched(4)).toBe("opus");
+  });
+
+  it("reads no workflow where it is given no bundle: `ready` names no stage's workflow model, and a stage with no default is launched with no model, so the adapter reads its stage's", async () => {
+    const adapter = fakeAdapter();
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+    expect((await c.message("ready")).stageModels).toEqual({ stages: ROLE_STAGES.map((pair) => ({ pair, personal: null, workflow: null })) });
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    await c.until(() => (adapter.starts.length === 1 ? true : undefined));
+    expect("model" in (adapter.starts[0] ?? {})).toBe(false);
+    c.send({ type: "setStageModel", requestId: 1, stage: "round", model: "haiku" });
+    await c.message("done", (m) => m.requestId === 1);
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    await c.until(() => (adapter.starts.length === 2 ? true : undefined));
+    expect(adapter.starts[1]?.model).toBe("haiku");
   });
 
   /** Waits until `folder` is gone, five seconds at most, and says whether it is. */

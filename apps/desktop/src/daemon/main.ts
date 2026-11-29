@@ -98,6 +98,8 @@ async function main(): Promise<void> {
     // Every headless session is the user's own CLI, found once through their login shell. A role session loads the
     // role bundle the build put beside this script, and its rules file is written into the run folder.
     roleAdapter: claudeAdapter(process.env, { bundleDir: beside === undefined ? undefined : join(beside, "bundle"), rulesDir: join(runDir, "roles") }),
+    // The same bundle's workflow names each stage's model, under the person's default, for the launch and the Settings dialog.
+    ...(beside === undefined ? {} : { bundleDir: join(beside, "bundle") }),
     onIdle: () => void stop(0, "idle"),
   });
   // An error of the daemon's own code that nothing caught writes the stop's line before the process ends as it would have.

@@ -65,10 +65,12 @@ follows the base that record names, whatever is passed.
 
 ## A role is a subagent of the bundle
 
-For `round`, `fix-pass` and `inspection`, `owed` prints four more values:
-`agent`, the name of the bundle's agent, `model`, the model the stage runs
-on, or null where the stage names none, `rules`, the path of the role's
-rules file, and `prompt`, the path of the stage's prompt. Start a subagent of
+For `round`, `fix-pass` and `inspection`, `owed` prints these values beside
+the step: `agent`, the name of the bundle's agent, `model`, the model the
+stage runs on, the person's default from Owlery's Settings or the stage's
+own, or null where none names one, `from`, which of them it is (`person`,
+`workflow` or `cli`), `rules`, the path of the role's rules file, and
+`prompt`, the path of the stage's prompt. Start a subagent of
 the type `agent` names, on the model `model` names where it names one, and
 with no model where it is null, so that it runs on the model your subagent
 tool gives it by default. Tell it to read the file at

@@ -107,7 +107,7 @@ describe("the role bundle", () => {
     // The document says how the chain runs through the command: it names the command as the pane's environment does, and each subcommand a session runs with each of its options. `ask` is the hook's, and `run` is reached through the launcher OWLERY_RUN names, which no step of the chain runs.
     for (const named of ['"$OWLERY_CHAIN"', ...SUBCOMMANDS.filter((name) => name !== "ask" && name !== "run").map((name) => `\`${name}\``), "`--base", "`--automation yes`", "`--automation no`", "--by <id>", "--inspected-by <id>", "--model <name>", "--persons-word <round>", "`OWLERY_BASE`"]) expect(skill, named).toContain(named);
     // A stage's model reaches the subagent through what `owed` prints, since no definition names one.
-    expect(flat("skills/inspection/SKILL.md")).toContain("`owed` prints four more values: `agent`, the name of the bundle's agent, `model`, the model the stage runs on, or null where the stage names none,");
+    expect(flat("skills/inspection/SKILL.md")).toContain("`owed` prints these values beside the step: `agent`, the name of the bundle's agent, `model`, the model the stage runs on, the person's default from Owlery's Settings or the stage's own, or null where none names one, `from`, which of them it is (`person`, `workflow` or `cli`),");
     expect(flat("skills/inspection/SKILL.md")).toContain("Start a subagent of the type `agent` names, on the model `model` names where it names one, and with no model where it is null, so that it runs on the model your subagent tool gives it by default.");
     expect(flat("skills/inspection/SKILL.md")).toContain("the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`.");
     expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes and appends its close blocks to the round record, and does not commit that record.** `fix-pass` commits it, with the pass's session in the commit's trailer, and refuses a record whose close blocks a commit already holds.");
@@ -205,17 +205,17 @@ describe("the role bundle", () => {
       expect(flat(file), `${file}: ${said}`).toContain(said);
   });
 
-  it("holds the Owl Chain's workflow file and inspector module, which the loader reads: each stage names its own role's definition, and no definition names a model, since a stage's model stands in its file alone", () => {
+  it("holds the Owl Chain's workflow file and inspector module, which the loader reads: each stage names its own role's definition and the shipped model, opus, and no definition names a model, since a stage's model stands in its file alone (scenario 1)", () => {
     const workflow = loadWorkflow(BUNDLE);
     for (const pair of ROLE_STAGES) {
       expect(stageFor(workflow, pair).agent, pair.role).toBe(`agents/${pair.role}.md`);
       expect(frontmatterOf(read(`agents/${pair.role}.md`)), pair.role).not.toMatch(/^model:/mu);
     }
     expect(ROLE_STAGES.map((pair) => [pair.role, stageFor(workflow, pair).model])).toEqual([
-      ["proofer", null],
-      ["crafter", null],
+      ["proofer", "opus"],
+      ["crafter", "opus"],
       ["inspector", "opus"],
-      ["orchestrator", null],
+      ["orchestrator", "opus"],
     ]);
   });
 
@@ -435,7 +435,12 @@ describe("the built app's role bundle", () => {
       const stage = stageFor(loadWorkflow(BUNDLE), pair);
       return stage.model === null ? [] : [[stage.agent, stage.model] as const];
     }));
-    expect([...modelled]).toEqual([["agents/inspector.md", "opus"]]);
+    expect([...modelled]).toEqual([
+      ["agents/proofer.md", "opus"],
+      ["agents/crafter.md", "opus"],
+      ["agents/inspector.md", "opus"],
+      ["agents/orchestrator.md", "opus"],
+    ]);
     for (const file of files) {
       const model = modelled.get(file);
       if (model === undefined) expect(readFileSync(join(built, file)).equals(readFileSync(join(BUNDLE, file))), file).toBe(true);
@@ -535,7 +540,8 @@ describe("the built app's role bundle", () => {
     const scratch = args.at(-1) ?? "";
     expect(dirname(scratch)).toBe(join(realpathSync(runDir), "scratch"));
     expect(basename(scratch)).toMatch(new RegExp(`^${String(headless.id)}-[A-Za-z0-9]{6}$`, "u"));
-    expect(args).toEqual(claudeArgs(stored.worktree, { bundleDir, agent: "owlery:proofer", model: null, rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [scratch], denyWrite: [realpathSync(stored.worktree), realpathSync(join(made.repo, ".git")), bundleDir], denyRead: [realpathSync(runDir)], allowRead: [scratch] }, scratch }));
+    // The round's stage names the shipped model, and the run folder holds no person's default, so the launch names opus.
+    expect(args).toEqual(claudeArgs(stored.worktree, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [scratch], denyWrite: [realpathSync(stored.worktree), realpathSync(join(made.repo, ".git")), bundleDir], denyRead: [realpathSync(runDir)], allowRead: [scratch] }, scratch }));
     // The rules of the launch are the built bundle's documents, which the case above holds equal to the tree's.
     expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role)));
     expect(readFileSync(rulesFile, "utf8")).toContain("the retired numbers are 8, 16 and 20");

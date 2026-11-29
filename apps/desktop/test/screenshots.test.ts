@@ -21,7 +21,9 @@
 // beside System default, handed over by an empty folder of the run's own, and the parked
 // work item is set to it, so its line names it and the settings show the
 // account's field. The parked work item's shell pane runs under it, so its
-// row in the Accounts dialog offers no refresh. After the view of the
+// row in the Accounts dialog offers no refresh. The person's default model of
+// the review rounds is set to Sonnet, so the Settings dialog shows that stage
+// off its default and the others on the Owl Chain's model. After the view of the
 // Accounts dialog the run presses "Add an account" there. The stand-in for
 // the CLI holds the login while the run's file `HOLD_LOGIN` stands, so the
 // next view shows the sign-in pane of the new account. The run then takes
@@ -163,6 +165,7 @@ import { RECORD_FILE, withDecision, withQuestion, withReversal } from "../src/da
 import { PARKED_SAYS, pullRequestOpenSays, routingText, stoppedSays } from "../src/daemon/chain";
 import { GATE_OUTPUT_FOLDER } from "../src/daemon/gate";
 import { MARKER, workflowText } from "../src/daemon/records-place";
+import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { copyIncluded } from "../src/daemon/worktree-setup";
 import { WINDOW_SIZE } from "../src/main/window-size";
 import { type Chain, type ChainStage, type ClientMessage, type Machine, type PullRequest, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type WorkItem, type WorktreeSetup } from "../src/shared/protocol";
@@ -738,7 +741,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await show.inbox();
       // The dialog opens from "Settings…" of the application menu, which the main process holds.
       await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
-      await app.until(`document.getElementById("app-settings-dialog").open && document.getElementById("app-settings-editor").options.length > 0`, "the Settings dialog with its editors and Finder");
+      await app.until(`document.getElementById("app-settings-dialog").open && document.getElementById("app-settings-editor").options.length > 0 && document.querySelectorAll("#app-settings-stages .stage").length === 4`, "the Settings dialog with its editors and Finder, and a row for each stage");
     },
     delete: async () => {
       await show.inbox();
@@ -945,6 +948,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
             { ...run, repo: null, workItemId: null, folder: join(made.root, "scratch"), name: "test", endedAt: 40_000, peakMemory: null, highestLoad: 5.1 },
           ];
           writeFileSync(join(runDir, "heavy-runs.jsonl"), ran.map((line) => `${JSON.stringify(line)}\n`).join(""), { mode: 0o600 });
+          // One stage off its default, so the Settings dialog shows a row with "Use the default" enabled beside the rows that follow the Owl Chain's model.
+          writeFileSync(join(runDir, STAGE_MODELS_FILE), JSON.stringify({ round: "sonnet" }), { mode: 0o600 });
           // What the parked chain's gate and the shown chain's gate printed, which each line's "Show output" draws.
           mkdirSync(join(runDir, GATE_OUTPUT_FOLDER), { mode: 0o700 });
           writeFileSync(join(runDir, GATE_OUTPUT_FOLDER, "1.txt"), GATE_PRINTED, { mode: 0o600 });

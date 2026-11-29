@@ -21,7 +21,7 @@ import type { DaemonEnd, OwleryApi } from "../shared/ipc";
 import { generateName } from "../shared/names";
 import type { AgentState, ClientMessage, HeadlessInfo, Repository, ServerMessage, SessionInfo, WorkItem, WorkItemLoss } from "../shared/protocol";
 import { listScreen, type ListScreen } from "./list";
-import { initSettings, readEditorState } from "./app-settings";
+import { initSettings, readEditorState, showStageModels, takeStageModelAnswer } from "./app-settings";
 import { initKeepAwake, showKeepAwake } from "./keep-awake";
 import { initMachine, openMachine, showMachine, showMachineEntry } from "./machine";
 import { menuOpen, openMenu } from "./menu";
@@ -1872,6 +1872,9 @@ function onMessage(message: ServerMessage): void {
       // A daemon of an earlier build, and one given no reader of the machine, send no machine, and the Machine button is then hidden.
       held.machine = message.machine ?? null;
       showMachineEntry();
+      // A daemon of an earlier build sends no models of the stages, and the Settings dialog then draws no row of a stage.
+      held.stageModels = message.stageModels ?? null;
+      showStageModels();
       // A window that connected again holds terminals made under what the daemon said before.
       showScrollback();
       // A daemon of an earlier build sends no notice of its agent.
@@ -1907,6 +1910,11 @@ function onMessage(message: ServerMessage): void {
       draws.draw(drawAccountsDialog);
       // The lists stand as they were: each screen draws the names again.
       draws.draw(drawLists);
+      return;
+    case "stageModels":
+      // A person's default of a stage changed, here or in another client.
+      held.stageModels = message.stageModels;
+      showStageModels();
       return;
     case "keepAwake":
       // The daemon's choice changed, here or in another client, or its hold began or ended.
@@ -2004,6 +2012,7 @@ function onMessage(message: ServerMessage): void {
         return;
       }
       if (answered(message.requestId, null)) return;
+      if (takeStageModelAnswer(message.requestId, null)) return;
       if (takeAccountsAnswer(message.requestId, null)) return;
       // The answers a person sent to a parked work item's questions were taken.
       if (takeAnswers(message.requestId, null) || takeAccountChange(message.requestId, null) || takePaneName(message.requestId, null)) return;
@@ -2055,6 +2064,8 @@ function onMessage(message: ServerMessage): void {
       if (takeRecordsPlan(message.requestId, { error: said })) return;
       // A refused request of the Accounts dialog is said in it.
       if (takeAccountsAnswer(message.requestId, said)) return;
+      // A refused default of a stage is the Settings dialog's to show.
+      if (takeStageModelAnswer(message.requestId, said)) return;
       if (registering?.requestId === message.requestId) registering = undefined;
       // A removal that was refused moves no folder to the Trash.
       if (trashing?.requestId === message.requestId) trashing = undefined;

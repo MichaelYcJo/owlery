@@ -15,6 +15,7 @@ import { type StageLine, TURN_SOCKET, TurnServer, turnGiver } from "../src/daemo
 import { routingAnswer } from "../src/daemon/decision-record";
 import { rulesText } from "../src/daemon/adapters/claude-roles";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
+import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { BACK_OPEN, SECTION_OPEN } from "../src/daemon/github";
 import { workItemInspection } from "../src/daemon/inspection-state";
 import { type Cleanups, VERSION, clean, closeFinding, commitAll, commitFix, commitsAfterMain, givenFix, givenRound, givenInspection, head, proofs, roundRecord, runSection, status, until, write } from "./chain-run";
@@ -83,8 +84,8 @@ describe("the chain command", { timeout: 60_000 }, () => {
 
     const round = await on.said(["owed"]);
     const routed = head(on.repo);
-    // The round's stage names no model, so the subagent runs on the default the subagent tool gives.
-    expect(round).toMatchObject({ step: "round", round: 1, target: `${routed} against main`, agent: "owlery:proofer", model: null });
+    // The round's stage names the shipped model, and no person's default stands in the run folder, so the subagent runs on the workflow's.
+    expect(round).toMatchObject({ step: "round", round: 1, target: `${routed} against main`, agent: "owlery:proofer", model: "opus", from: "workflow" });
     expect(round.prompt?.startsWith(join(on.runDir, "chain", "1795388700-greet"))).toBe(true);
     expect(givenRound(read(round.prompt))).toEqual({ round: 1, heading: "# Review round 1: 1795388700-greet", target: `${routed} against main` });
     expect(read(round.prompt)).toContain("- `feature.txt`");
@@ -101,7 +102,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
 
     const inspection = await on.said(["owed"]);
     // The inspector's stage names its model in the Owl Chain's inspector module, which the session starts the subagent on.
-    expect(inspection).toMatchObject({ step: "inspection", round: 1, run: 1, commit: gate.head, target: `${gate.head ?? ""} against main`, agent: "owlery:inspector", model: "opus" });
+    expect(inspection).toMatchObject({ step: "inspection", round: 1, run: 1, commit: gate.head, target: `${gate.head ?? ""} against main`, agent: "owlery:inspector", model: "opus", from: "workflow" });
     expect(givenInspection(read(inspection.prompt))).toEqual({ run: 1, heading: "## Run 1", target: `${gate.head ?? ""} against main` });
     expect(await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"])).toEqual({ recorded: "inspection", run: 1, verdict: "cleared", says: null, commit: gate.head });
 
@@ -122,7 +123,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const on = await commandOn(cleanups, { world: greetWork, bundleDir: bundle });
     await on.said(["start"]);
     const round = await on.said(["owed"]);
-    expect(round).toMatchObject({ step: "round", round: 1, agent: "owlery:proofer", model: "sonnet" });
+    expect(round).toMatchObject({ step: "round", round: 1, agent: "owlery:proofer", model: "sonnet", from: "workflow" });
     expect(read(round.rules)).toContain("- `docs/forms/the-round-record.md`\n");
     expect(read(round.rules)).not.toContain("===== skills/code-review/SKILL.md =====");
     writeFileSync(file, read(file).replace('"rounds-then-inspection"', '"rounds-alone"'));
@@ -130,6 +131,18 @@ describe("the chain command", { timeout: 60_000 }, () => {
     writeFileSync(prompt, "stale\n");
     expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `The workflow file ${file} is refused at \`skeleton\`: it names "rounds-alone", and the one skeleton of this version is rounds-then-inspection.\n` });
     expect(read(prompt)).toBe("stale\n");
+  });
+
+  it("hands each stage on the model in force: the person's default from `stage-models.json` of the run folder over the workflow's, with the rung each came from, and the workflow's where the file names none for the stage or holds no object (scenario 6, its rung of the person)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    writeFileSync(join(on.runDir, STAGE_MODELS_FILE), JSON.stringify({ "fix-pass": "sonnet", round: "gpt" }));
+    await on.said(["start"]);
+    const first = await on.said(["owed"]);
+    expect(first).toMatchObject({ step: "round", round: 1, agent: "owlery:proofer", model: "opus", from: "workflow" });
+    await on.said(["round", on.answer("round-1.md", proofs(givenRound(read(first.prompt))))]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:crafter", model: "sonnet", from: "person" });
+    writeFileSync(join(on.runDir, STAGE_MODELS_FILE), "[]");
+    expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:crafter", model: "opus", from: "workflow" });
   });
 
   it("names in a stage's prompt the worktree it is run in, by the top git gives, whatever folder the pane stands in: run below the top of a linked worktree while `PWD` and `OLDPWD` name the repository's other worktree, the round's prompt opens with the linked worktree's top and names no path of the other", async () => {
@@ -172,7 +185,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const first = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", proofs(givenRound(read(first.prompt))))]);
     const pass = await on.said(["owed"]);
-    expect(pass).toMatchObject({ step: "fix-pass", round: 1, open: [1], agent: "owlery:crafter", model: null });
+    expect(pass).toMatchObject({ step: "fix-pass", round: 1, open: [1], agent: "owlery:crafter", model: "opus", from: "workflow" });
     const { record, open } = givenFix(read(pass.prompt));
     const fix = commitFix(on.repo);
     for (const finding of open) closeFinding(on.repo, record, finding, `fixed ${fix}`);

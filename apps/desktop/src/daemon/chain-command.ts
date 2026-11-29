@@ -47,6 +47,7 @@ import { earlierRecordsSays, heavyCommandsOf, migrateRecords, planMigration } fr
 import { repositoryFileText } from "./repository-file";
 import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
+import { type Rung, StageModelsStore, modelFor } from "./stage-models";
 import { type Stage, loadWorkflow, stageFor } from "./workflow";
 import { type Ran, type RunEnd, type StageLine, TURN_SOCKET, type TurnRequest, takeTurn, tellStage } from "./turn-socket";
 import { type Place, declaredDirectory, fixPassStage, gateOwed, recordFixPass, recordGate, recordRound, recordVerdict, roundStage, inspectionStage } from "./stage-records";
@@ -229,11 +230,16 @@ async function baseHere(context: CommandContext, at: Here, option: string | unde
   return base;
 }
 
-/** The folder of Owlery's run folder the command writes a stage's prompt and rules into, readable by the user alone: the run folder is the one `OWLERY_RUN_DIR` names, as a pane's environment holds it from the daemon, and otherwise the folder of the launcher `OWLERY_CHAIN` names. */
-function stageFolder(context: CommandContext, workItem: string): string {
+/** Owlery's run folder: the one `OWLERY_RUN_DIR` names, as a pane's environment holds it from the daemon, and otherwise the folder of the launcher `OWLERY_CHAIN` names. */
+function runFolder(context: CommandContext): string {
   const run = context.env.OWLERY_RUN_DIR || (context.env.OWLERY_CHAIN ? dirname(context.env.OWLERY_CHAIN) : "");
   if (run === "") throw new Refusal("The environment names no run folder of Owlery, in OWLERY_RUN_DIR or by the launcher in OWLERY_CHAIN, so the stage's prompt has nowhere to stand. Run the command in a pane Owlery opened.");
-  const folder = join(run, "chain", workItem);
+  return run;
+}
+
+/** The folder of Owlery's run folder (`runFolder`) the command writes a stage's prompt and rules into, readable by the user alone. */
+function stageFolder(context: CommandContext, workItem: string): string {
+  const folder = join(runFolder(context), "chain", workItem);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   return folder;
 }
@@ -242,12 +248,15 @@ function stageFolder(context: CommandContext, workItem: string): string {
  * Writes a stage's prompt and its role's rules file, with the head of a
  * pane's subagent (`claude-roles.ts#rulesHead`), into the run folder, and
  * gives what the session starts the role with: the bundle agent's name, the
- * model the stage names or null for the CLI's default, and the two paths.
+ * model the order of precedence gives the stage (`stage-models.ts#modelFor`),
+ * with the person's default read from `stage-models.json` of the run folder,
+ * as the daemon keeps it, or null for the CLI's default, the rung it came
+ * from, and the two paths.
  * The stage is read from the bundle's workflow first (`workflow.ts`), and a
  * workflow the loader refuses is refused with its sentence, which names the
  * file and the key, before anything is written.
  */
-function handed(context: CommandContext, workItem: string, step: "round" | "fix-pass" | "inspection", name: string, prompt: StagePrompt): { agent: string; model: string | null; prompt: string; rules: string } {
+function handed(context: CommandContext, workItem: string, step: "round" | "fix-pass" | "inspection", name: string, prompt: StagePrompt): { agent: string; model: string | null; from: Rung; prompt: string; rules: string } {
   if (context.bundleDir === undefined) throw new Refusal("The chain command stands beside no role bundle, so it has no rules to hand the role.");
   const role = ROLE_OF[step];
   let stage: Stage;
@@ -261,7 +270,8 @@ function handed(context: CommandContext, workItem: string, step: "round" | "fix-
   const rulesFile = join(folder, rulesFileName(role));
   writeWholeFile(promptFile, promptText(prompt));
   writeWholeFile(rulesFile, rulesText(context.bundleDir, stage, "pane"));
-  return { agent: agentOf(stage), model: stage.model, prompt: promptFile, rules: rulesFile };
+  const { model, from } = modelFor(stage, null, new StageModelsStore(runFolder(context)).get(role.stage));
+  return { agent: agentOf(stage), model, from, prompt: promptFile, rules: rulesFile };
 }
 
 /** The order's reading of the work item at the head, as a run of a chain reads it. */
@@ -333,8 +343,8 @@ function tell(context: CommandContext, line: StageLine): Promise<void> {
 /**
  * Prints the step the records owe at the head (`chain.ts#stepOwed`), and for
  * a round, a fix pass and an inspection writes the stage's prompt and its role's
- * rules file into the run folder, and prints the stage's agent and model as
- * the bundle's workflow names them (`handed`). Where the step is a fix pass
+ * rules file into the run folder, and prints the stage's agent as the
+ * bundle's workflow names it and the model in force with its rung (`handed`). Where the step is a fix pass
  * the ceiling of rounds stops (`ceilingStops`), it prints the step `ceiling` with the round,
  * the ceiling and the open findings, and writes and commits nothing; the
  * same call with `--persons-word` naming that round hands the pass. Once the

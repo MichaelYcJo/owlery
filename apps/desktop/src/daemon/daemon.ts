@@ -7,6 +7,7 @@ import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { TerminalSession } from "./pty";
 import { isKeepAwakeChoice } from "../shared/keep-awake";
+import { type StageModels, isModelChoice, isStageName } from "../shared/stage-models";
 import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type Running, type Inspection, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorktreeSetup } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import type { AccountLogins, LoginStatus, RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
@@ -80,6 +81,8 @@ import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess,
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, viewPullRequest, withBackSection, withInspectionSection } from "./github";
 import { setupPaneCommand, shellQuote, withoutPaneVariables } from "./hooks";
 import { type HoldAwake, KeepAwakeStore, type WakeDisplay, wantsAwake } from "./keep-awake";
+import { type Rung, StageModelsStore, modelFor, noChoiceSays, noStageSays, stageModelsOf } from "./stage-models";
+import { type Workflow, loadWorkflow, stageFor } from "./workflow";
 import { LastLook } from "./last-look";
 import { addHeavyRun, heavyRan, readHeavyRuns, watchMemory } from "./heavy-runs";
 import { BROAD_GATE_NAME, LOAD_EVERY_MS, MachineTurns, NO_READING_LIMIT } from "./machine-turns";
@@ -346,7 +349,7 @@ export interface DaemonOptions {
   setupCommandFor?: (command: string, id: number) => PaneCommand;
   /** The adapter every headless session is started through. */
   roleAdapter: RoleAdapter;
-  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the cost ledger, in `ledger.jsonl`, what each work item's newest broad gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, and the scratch folder of each headless session whose commands write in one, in `scratch/`; without it the first eight are in memory alone, no heavy command's run is kept, and each scratch folder is made under the system's temporary folder. */
+  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the cost ledger, in `ledger.jsonl`, what each work item's newest broad gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, and the scratch folder of each headless session whose commands write in one, in `scratch/`; without it the first nine are in memory alone, no heavy command's run is kept, and each scratch folder is made under the system's temporary folder. */
   runDir?: string;
   /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no broad gate's run as over the machine's load by its load. */
   load?: () => number | null;
@@ -358,6 +361,8 @@ export interface DaemonOptions {
   loadEveryMs?: number;
   /** How the daemon holds the Mac awake. A daemon given none holds nothing, sends no `keepAwake` and takes no choice. */
   holdAwake?: HoldAwake;
+  /** The role bundle whose workflow names each stage's model, read at each launch and at each `ready`. A daemon given none reads no workflow: it launches a stage with no default with no model, so the adapter reads its stage's, and names no stage's workflow model to a client. */
+  bundleDir?: string;
   /** How the daemon turns the display on at a heavy command's start, under every choice but `never`. A daemon given none wakes nothing. */
   wakeDisplay?: WakeDisplay;
   /** How the daemon reads the machine it runs on. A daemon given none keeps no cap, sends no `machine` and takes no `setCaps`. */
@@ -486,6 +491,8 @@ interface HeadlessSession {
   entered: boolean;
   /** The scratch folder the daemon made for the session's commands to write in, from its start until its process has ended and the folder is being removed, and null otherwise and for a session whose grant names none. */
   scratch: string | null;
+  /** The model the session is launched on and the rung of the order of precedence it came from (`stage-models.ts#modelFor`), as they stood when the session began. A model from the CLI's own default is given to the adapter as none, so it reads its stage's. */
+  launchedOn: { model: string | null; from: Rung };
 }
 
 /** How often the daemon reads the resident memory of the agents while one lives. */
@@ -545,6 +552,7 @@ export class Daemon {
   private readonly adds = new Map<number, WebSocket>();
   private readonly lastLook: LastLook;
   private readonly keepAwake: KeepAwakeStore;
+  private readonly stageModels: StageModelsStore;
   // The caps a person set on the machine, what the daemon last read of the machine, where it was given a reader, and the count of the agents that run as every client was last told it.
   private readonly limits: LimitsStore;
   private reading: MachineReading | undefined;
@@ -661,6 +669,7 @@ export class Daemon {
     this.lastLook = new LastLook(options.runDir);
     this.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now });
     this.keepAwake = new KeepAwakeStore(options.runDir);
+    this.stageModels = new StageModelsStore(options.runDir);
     this.limits = new LimitsStore(options.runDir);
     this.memory = options.machine ? new AgentMemoryStore(options.runDir) : undefined;
     // The timer reads nothing while no agent lives (`measureAgents`), and holds no process open by itself.
@@ -1038,7 +1047,7 @@ export class Daemon {
     // A client that connects reads the load and the free disk as they are now.
     this.readMachineNow();
     const machine = this.machineNow();
-    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.accountsMessage(), ...(machine ? { machine } : {}), answersUnknown: true });
+    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.stageModelsNow(), answersUnknown: true });
     for (const message of early) this.handle(socket, message);
   }
 
@@ -1797,6 +1806,26 @@ export class Daemon {
         }
         // Where the choice moved the hold, the message that says so carries the choice too.
         if (!this.settleHold()) this.broadcastKeepAwake();
+        return;
+      }
+      case "setStageModel": {
+        // Both values are read before either is taken, so a refusal changes nothing.
+        if (!isStageName(message.stage)) {
+          this.send(socket, { type: "error", requestId: message.requestId, message: noStageSays(message.stage) });
+          return;
+        }
+        if (message.model !== null && !isModelChoice(message.model)) {
+          this.send(socket, { type: "error", requestId: message.requestId, message: noChoiceSays(message.model) });
+          return;
+        }
+        try {
+          this.stageModels.set(message.stage, message.model);
+        } catch (error) {
+          // The default is held in memory whether or not it was written, so the request is carried out.
+          console.error(`the default model of a stage was not written: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        this.send(socket, { type: "done", requestId: message.requestId });
+        this.broadcast({ type: "stageModels", stageModels: this.stageModelsNow() });
         return;
       }
       case "setCaps": {
@@ -2595,7 +2624,7 @@ export class Daemon {
       this.headlessChanged(session);
     };
     const given = this.commandsOf(session, cwd).then(({ commands, scratch }) =>
-      this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }) }, onEvent),
+      this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }), ...(session.launchedOn.from === "cli" ? {} : { model: session.launchedOn.model }) }, onEvent),
     );
     session.started = given.then(
       (adapted) => {
@@ -2643,7 +2672,9 @@ export class Daemon {
    * that account's folder where it has one. Through an adapter that does not
    * declare `accounts` it runs under none: it is given no folder, carries no
    * account and names none in its entry, and its limit values are kept as
-   * System default's.
+   * System default's. It is launched on the model the order of precedence
+   * gives its stage now (`stage-models.ts#modelFor`): the person's default
+   * of the stage, then the stage's model in the bundle's workflow.
    */
   private beginHeadless({ item, repository }: Held, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, own: number | null, rank: QueueRank, started?: (info: HeadlessInfo) => void): HeadlessSession {
     let end = (): void => {};
@@ -2656,6 +2687,9 @@ export class Daemon {
     const account = accountId === null ? undefined : this.accounts.account(accountId);
     const accountDir = account?.folder;
     this.furnish(accountId);
+    // The stage's model in the bundle's workflow as it stands now, under the person's default of the stage.
+    const workflow = this.workflowNow();
+    const launchedOn = modelFor(workflow === null ? { model: null } : stageFor(workflow, role), null, this.stageModels.get(role.stage));
     const session: HeadlessSession = {
       info: { id: this.nextHeadlessId++, workItemId: item.id, prompt: prompt.shown, state: "working", answer: "", error: null, usage: null, startedAt: (this.options.now ?? Date.now)(), errorOutput: "", stopped: null, role, accountId },
       role,
@@ -2673,6 +2707,7 @@ export class Daemon {
       account: accountId === null ? null : { id: accountId, name: account?.name ?? SYSTEM_DEFAULT_NAME },
       entered: false,
       scratch: null,
+      launchedOn,
     };
     const start = (): void => {
       session.limit = setTimeout(() => void this.stopHeadless(session, "the session reached its time limit and was stopped", "limit"), this.options.headlessLimitMs ?? HEADLESS_LIMIT_MS);
@@ -4517,6 +4552,21 @@ export class Daemon {
     // Every change of a pane's `alive` or `state` ends here.
     this.settleHold();
     this.agentsCounted();
+  }
+
+  /** The bundle's workflow as it stands, or null where the daemon was given no bundle or the loader refuses its files, which a launch then says (`adapters/claude.ts`). */
+  private workflowNow(): Workflow | null {
+    if (this.options.bundleDir === undefined) return null;
+    try {
+      return loadWorkflow(this.options.bundleDir);
+    } catch {
+      return null;
+    }
+  }
+
+  /** The stages with the person's default of each and its workflow's model, as a client is sent them. */
+  private stageModelsNow(): StageModels {
+    return stageModelsOf(this.stageModels, this.workflowNow());
   }
 
   private keepAwakeNow(): KeepAwake {
