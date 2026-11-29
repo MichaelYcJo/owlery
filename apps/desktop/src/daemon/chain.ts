@@ -46,7 +46,7 @@
 // it parks the work item. An inspector's `undecided` verdict is such a
 // question.
 import { join, relative } from "node:path";
-import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, LedgerEntry, LeftStep, PullRequest, RoleStage, RouteName } from "../shared/protocol";
+import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, LedgerEntry, LeftStep, PullRequest, RoleStage, RouteName, TakenWork } from "../shared/protocol";
 import { CHAIN_STAGE_KINDS, DESTINATION_LABELS, JUDGED_LABEL, matchesBranch, mergesInto, ROUTE_OPTIONS, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
 import { type NewBatchQuestion, RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows, withRoute, withRouteJudgment } from "./decision-record";
@@ -57,7 +57,7 @@ import { repositoryFileText } from "./repository-file";
 import { REFUSAL_RULES, type RefusalRule } from "./role-grants";
 import { type Close, type Finding, type Reference, type RoundRecord, type Target, readRoundRecord } from "./round-record";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, readGate, readInspection, runHeading } from "./inspection-records";
-import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit } from "./worktrees";
+import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "./worktrees";
 
 /** How many of a chain's stages the daemon keeps with its work item, the newest. A chain of two rounds and one fix pass is three, and each round after them adds two or three. */
 export const CHAIN_STAGES_KEPT = 50;
@@ -107,6 +107,9 @@ export const INSPECTION_RULING_SUBJECT = "chore: record the orchestrator's rulin
 
 /** The trailer of each commit that writes a work item's records: the work item's directory, which the pull request check reads (`pr-check/skills/code-review/scripts/chain_check.py#TRAILER`). */
 export const ROUTING_TRAILER = "IADD-Routing";
+
+/** The trailer a commit of a work item's records carried before the rename to IADD, which the pull request check reads beside `ROUTING_TRAILER` (`pr-check/skills/code-review/scripts/chain_check.py#EARLIER_TRAILER`). Owlery writes `ROUTING_TRAILER` alone. */
+export const EARLIER_ROUTING_TRAILER = "Seal-Routing";
 
 /** The trailer of the commit that records a fix pass: the id its crafter's session named, which a verdict block then names among the sessions that built the work. */
 export const BUILT_BY_TRAILER = "IADD-Built-By";
@@ -480,6 +483,37 @@ export const BASE_NAMED_IN_A_PANE = "Name the base in a Claude Code pane of the 
 
 /** What ends `whyNoBase`'s reason where round 1's record names the base the branch left. */
 export const BASE_RECORDED = "Round 1's record names that base, and a chain follows the record: bring the branch back onto it.";
+
+/** The rule a role session that is given another branch's name or a commit to make is told: what a merge of another work item's branch brings, and how that work is taken. */
+export const TAKES_NO_UNMERGED_WORK = `Merge no other work item's branch before it has squash-merged into the base: its commits carry that work item's \`${ROUTING_TRAILER}:\` trailers, which the pull request check refuses, and they stay on the branch after its squash merge. Read that work with \`git show <branch>:<path>\`, and once it has squash-merged, merge the base.`;
+
+/**
+ * What a work item's line and both chains say of a branch that took
+ * another work item's commit before its base held it
+ * (`worktrees.ts#takenWork`), each commit cut to 7 characters: the commit
+ * that took it, or that the branch holds it where it stands on the
+ * branch's own line, the work item it names, and how the branch is
+ * rebuilt.
+ */
+export function takenWorkSays(taken: Omit<TakenWork, "says">): string {
+  const [at, commit] = [taken.at.slice(0, 7), taken.commit.slice(0, 7)];
+  const opening = taken.at === taken.commit ? `The branch holds ${commit}` : `Commit ${at} took ${commit}`;
+  return `${opening}, a commit of the work item ${taken.workItem} that the base does not hold, and the pull request check refuses its trailer. Rebuild the branch without ${at}: read that work with \`git show <branch>:<path>\`, and merge the base once that work has squash-merged.`;
+}
+
+/**
+ * Why a chain does not start on a branch whose commit `head` took another
+ * work item's commit before its base held it, as `takenWorkSays` says it,
+ * or null where it took none: `worktrees.ts#takenWork` of the commits the
+ * head holds and neither the base's commit nor what git reads the branch
+ * against holds, with `own` the work item's directory's name, or null
+ * where no directory names the branch. A base with no commit is read from
+ * `base.reads` alone. It throws git's words where a name names no commit.
+ */
+export async function whyTookUnmerged(worktree: string, head: string, base: ChainBase, own: string | null): Promise<string | null> {
+  const taken = await takenWork(worktree, [...(base.commit === null ? [] : [base.commit]), base.reads], head, own, [ROUTING_TRAILER, EARLIER_ROUTING_TRAILER]);
+  return taken === null ? null : takenWorkSays(taken);
+}
 
 /** The stage a chain runs next, or the state it rests in. */
 export type Step =
@@ -1137,7 +1171,8 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
  * reversed with the person's message for each, the path of the record of
  * decisions, and that each fix is made and committed in that worktree, with
  * `git -C` and its path quoted for a POSIX shell (`hooks.ts#shellQuote`), so
- * a path that holds a space or a quote stays one word of the command.
+ * a path that holds a space or a quote stays one word of the command, with
+ * `TAKES_NO_UNMERGED_WORK` after that sentence.
  */
 export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; reversals: readonly Reversal[] }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -1149,7 +1184,7 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     ...(given.reversals.length === 0 ? [] : ["- The decisions the person reversed, each to take in:", ...given.reversals.map((reversal) => `  - decision ${String(reversal.id)}, ${JSON.stringify(reversal.decided)}: the person says ${JSON.stringify(reversal.message)}`)]),
     `- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``,
     "",
-    `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. Then append one close block under each finding you answer, and commit no change to the round record: Owlery commits the record after the pass.`,
+    `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Then append one close block under each finding you answer, and commit no change to the round record: Owlery commits the record after the pass.`,
     "",
   ].join("\n");
   return { shown, diff: "" };
@@ -1358,7 +1393,8 @@ export function routePrompt(given: { worktree: string; directory: string; issue:
  * draft no party read, and each other work item of the repository whose
  * base branch is the work item's (`others`), with its branch, the folder of
  * its directory where its branch's head holds one, and whether that head
- * holds `frame/design.md`. Every path but the worktree's is from the top of
+ * holds `frame/design.md`, and ends that paragraph with
+ * `TAKES_NO_UNMERGED_WORK`, where it names none too. Every path but the worktree's is from the top of
  * the worktree the prompt names (`openingLine`). The stage is given no diff:
  * the branch holds no build.
  */
@@ -1380,10 +1416,11 @@ export function framePrompt(given: { worktree: string; directory: string; head: 
       : ["An earlier frame stage left these files uncommitted. They are a draft no party read: read it, and rewrite it.", ...given.drafts.map((file) => `- \`${file}\``)]),
     "",
     ...(given.others.length === 0
-      ? ["No other work item of this repository has this work item's base branch."]
+      ? ["No other work item of this repository has this work item's base branch.", TAKES_NO_UNMERGED_WORK]
       : [
-          "The other work items of this repository whose base branch is this work item's, which you read on their branches with `git show <branch>:<path>`:",
+          "The other work items of this repository whose base branch is this work item's:",
           ...given.others.map(({ branch, directory, framed }) => `- \`${branch}\`: ${directory === null ? "its branch's head holds no directory of its own" : `its directory \`${directory}\`, ${framed ? "with" : "with no"} \`${FRAME_FOLDER}/${DESIGN_FILE}\``}`),
+          TAKES_NO_UNMERGED_WORK,
         ]),
     "",
   ].join("\n");

@@ -12,12 +12,14 @@
 // one whose route the orchestrator judged direct on its built branch,
 // whose routing and step for the person's look the run commits,
 // one whose routing names a framer and whose chain stopped where its frame
-// stage failed, and two handed over together from two invented issues as
-// one request, whose questions wait for the person's answers,
+// stage failed, one whose branch merged another work item's commit that the
+// base does not hold, so its line waits and says how to take that work, and
+// two handed over together from two invented issues as one request, whose
+// questions wait for the person's answers,
 // and writes one PNG file for each view (the summary,
 // the inbox, the question screen at the request, a work item's view, the find bar over that view's pane, the
 // view of the parked work item, the view of the request's first work item, whose batch waits, the view of the finished work item, the
-// view of the lapsed one, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose setup failed, a work item's menu, the view of the work item at
+// view of the lapsed one, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
 // the dialog that renames that tab, the "New work item" form with "Review only" chosen, the
 // "New work item" form listing a repository's issues, the form with a word
@@ -190,7 +192,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync,
 import { dirname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { RECORD_FILE, readDecisionRecord, withBatchQuestion, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record";
-import { PARKED_SAYS, judgedRoutingText, lookStep, pullRequestOpenSays, routeQuestion, routingText, stoppedSays } from "../src/daemon/chain";
+import { PARKED_SAYS, judgedRoutingText, lookStep, pullRequestOpenSays, routeQuestion, routingText, stoppedSays, takenWorkSays } from "../src/daemon/chain";
 import { batchAtFrame } from "../src/daemon/stage-records";
 import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { GATE_OUTPUT_FOLDER } from "../src/daemon/gate";
@@ -220,15 +222,18 @@ const UPLOADS_SAYS = "A failed upload now retries with a growing wait between tr
  * The work items of the run, which are invented examples, each with the kind
  * of its pane, the events its pane's hook is fed, as the hook's own input,
  * and the state its setup shows, or null where its repository names no
- * setup when it is made. A shell's work item has no agent. The first eight
- * are the ones the run stores in the daemon's run folder before the app
- * starts (`STORED`), and every other is made through the form. The fourth
+ * setup when it is made. A shell's work item has no agent. The ones
+ * `STORED` names stand first, and are the ones the run stores in the
+ * daemon's run folder before the app starts; every other is made through
+ * the form. The fourth
  * is the one whose view and menu are captured, and it is the one that needs
  * the person; the run stores its setup as succeeded. The fifth is the one
  * whose line carries its agent's words beside the count of its decisions,
  * its failed setup and its badge, and the run stores its setup as failed.
  * The sixth is the one whose chain stopped where its frame stage failed.
- * The seventh and the eighth are the request's two work items
+ * The seventh is the one whose branch merged another work item's commit
+ * that the base does not hold, so its line waits and says so.
+ * The eighth and the ninth are the request's two work items
  * (`HANDED_OVER`), which the run stores with no pane, as a creation of
  * several issues opens none, so their kind is never read.
  * The last one made names a setup, so the form the run opens afterwards
@@ -265,6 +270,7 @@ const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Record<stri
   },
   { title: "Retry the failed uploads", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "Stop", last_assistant_message: UPLOADS_SAYS }], setup: "failed" },
   { title: "Frame the import of the history", kind: "shell", events: [], setup: null },
+  { title: "Filter the history by tag", kind: "shell", events: [], setup: null },
   { title: "Show the dates in the person's time zone", kind: "shell", events: [], setup: null },
   { title: "Keep the inbox's filter between launches", kind: "shell", events: [], setup: null },
   { title: "Sort the history by date", kind: "shell", events: [], setup: null },
@@ -387,8 +393,22 @@ const HANDED_OVER = [
     ],
   },
 ];
-/** The work items the run stores in the daemon's run folder before the app starts, which are the first eight of `WORK_ITEMS`, so their ids are 1 to 8. */
-const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, ...HANDED_OVER.map(({ issue }) => issue.title)];
+/**
+ * The work item whose branch merged a commit of another work item's that
+ * the base does not hold: the run commits its routing in its worktree, in
+ * the folder of the records this name gives, then, from `main` and on no
+ * branch, the other work item's commit with that work item's routing
+ * trailer, and merges that commit into the branch. The daemon reads the
+ * merge at the branch's head (`WorkItem.took`), so the inbox's line of the
+ * work item waits and says the sentence of `takenWorkSays` as far as its
+ * width holds, and the work item's view, the view "took", says it whole.
+ */
+const TOOK = "Filter the history by tag";
+const TOOK_RECORDS = "1795396360-filter-the-history-by-tag";
+/** The other work item, whose commit the merge takes before the base holds it. */
+const TAKEN_RECORDS = "1795396350-add-tags-to-the-history";
+/** The work items the run stores in the daemon's run folder before the app starts, which stand first in `WORK_ITEMS` in this order, so their ids count from 1 in this order. */
+const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title)];
 /** The stored pull request: its number, its address and its checks, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh), and its number as the window says it. */
 const PULL_REQUEST_NUMBER = 12;
 const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";
@@ -526,6 +546,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-direct.png",
       "night-watch-dark-judged-direct.png",
       "night-watch-dark-frame.png",
+      "night-watch-dark-took.png",
       "night-watch-dark-setup-failed.png",
       "night-watch-dark-menu.png",
       "night-watch-dark-tabs.png",
@@ -557,6 +578,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-direct.png",
       "night-watch-light-judged-direct.png",
       "night-watch-light-frame.png",
+      "night-watch-light-took.png",
       "night-watch-light-setup-failed.png",
       "night-watch-light-menu.png",
       "night-watch-light-tabs.png",
@@ -576,9 +598,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-check-move.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(186);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(186);
-    expect(all[185]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
+    expect(all).toHaveLength(192);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(192);
+    expect(all[191]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {
@@ -643,6 +665,9 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const HANDED_IDS = HANDED_OVER.map(({ issue }) => WORK_ITEMS.findIndex(({ title }) => title === issue.title) + 1);
   /** The questions of the request, every one of its work items' together. */
   const HANDED_QUESTIONS = HANDED_OVER.reduce((count, { grounds, questions }) => count + questions.length + (grounds === null ? 0 : 1), 0);
+  const TOOK_ID = WORK_ITEMS.findIndex(({ title }) => title === TOOK) + 1;
+  /** What the line of the work item whose branch merged another work item's commit says, once the run has made the merge. */
+  let tookSays = "";
   /** The paths the copy of that work item's setup could not copy, joined with commas, once the run has made the copy. */
   let uploadsNotCopied = "";
   /** The id of the question the queued work item is stored parked on, once the run has written it. */
@@ -790,7 +815,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await show.view();
       await app.click("#nav-inbox");
       // The request's two lines each wait for answers, and the sidebar's "Questions" counts the request.
-      await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelectorAll("#inbox-lines button[data-work-item]").length === ${WORK_ITEMS.length} && ${JSON.stringify(HANDED_IDS)}.every((id) => document.querySelector('#inbox-lines button[data-work-item="' + String(id) + '"] .second .says')?.textContent.startsWith("Waiting for answers (")) && document.getElementById("nav-questions-count")?.textContent === "1" && document.querySelector('#inbox-screen [data-part="preview-title"]').textContent === ${JSON.stringify(SHOWN)} && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .says')?.textContent === "Checks passed" && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .says')?.textContent === "Inspection lapsed" && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .mark[data-inspection="lapsed"]') && document.querySelector('#inbox-lines button[data-work-item="1"] .account')?.textContent === ${JSON.stringify(HANDED)} && document.querySelector('#inbox-lines button[data-work-item="1"] .second .decided')?.textContent === ${JSON.stringify(PARKED_MARK)} && document.querySelector('#inbox-lines button[data-work-item="${QUEUED_ID}"] .says')?.textContent === "Waiting for the machine" && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .says')?.textContent === ${JSON.stringify(stoppedSays("gate", 1, GATE_FAILURE))} && (() => { const line = document.querySelector('#inbox-lines button[data-work-item="${UPLOADS_ID}"] .second'); return line?.querySelector(".says")?.textContent === ${JSON.stringify(UPLOADS_SAYS)} && line.querySelector(".decided")?.textContent === ${JSON.stringify(UPLOADS_MARK)} && line.querySelector(".setup.failed")?.textContent === "Setup failed" && line.querySelector(".badge")?.textContent === ${JSON.stringify(UPLOADS_BADGE)}; })() && document.querySelector('#inbox-lines button[data-work-item="${REVIEWED_ID}"] .says')?.textContent === ${JSON.stringify(REVIEWED_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .issue')?.textContent === "#${String(SHOWN_ISSUE.number)}"`, `the inbox with its lines, the issue's number on the line of ${SHOWN}, the pull request and the lit inspection on the line of ${FINISHED}, the lapsed inspection on the line of ${LAPSED}, the account and the word not committed on the line of ${PARKED}, the wait for the machine on the line of ${QUEUED}, the failed gate's sentence on the line of ${SHOWN}, the agent's words, the count of the decisions, the failed setup and the badge on the line of ${UPLOADS}, the line of ${REVIEWED} that says its route took no inspection, and the preview of ${SHOWN}`);
+      await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelectorAll("#inbox-lines button[data-work-item]").length === ${WORK_ITEMS.length} && ${JSON.stringify(HANDED_IDS)}.every((id) => document.querySelector('#inbox-lines button[data-work-item="' + String(id) + '"] .second .says')?.textContent.startsWith("Waiting for answers (")) && document.getElementById("nav-questions-count")?.textContent === "1" && document.querySelector('#inbox-screen [data-part="preview-title"]').textContent === ${JSON.stringify(SHOWN)} && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .says')?.textContent === "Checks passed" && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .says')?.textContent === "Inspection lapsed" && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .mark[data-inspection="lapsed"]') && document.querySelector('#inbox-lines button[data-work-item="1"] .account')?.textContent === ${JSON.stringify(HANDED)} && document.querySelector('#inbox-lines button[data-work-item="1"] .second .decided')?.textContent === ${JSON.stringify(PARKED_MARK)} && document.querySelector('#inbox-lines button[data-work-item="${QUEUED_ID}"] .says')?.textContent === "Waiting for the machine" && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .says')?.textContent === ${JSON.stringify(stoppedSays("gate", 1, GATE_FAILURE))} && (() => { const line = document.querySelector('#inbox-lines button[data-work-item="${UPLOADS_ID}"] .second'); return line?.querySelector(".says")?.textContent === ${JSON.stringify(UPLOADS_SAYS)} && line.querySelector(".decided")?.textContent === ${JSON.stringify(UPLOADS_MARK)} && line.querySelector(".setup.failed")?.textContent === "Setup failed" && line.querySelector(".badge")?.textContent === ${JSON.stringify(UPLOADS_BADGE)}; })() && document.querySelector('#inbox-lines button[data-work-item="${REVIEWED_ID}"] .says')?.textContent === ${JSON.stringify(REVIEWED_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .state-icon.waiting') && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .says')?.textContent === ${JSON.stringify(tookSays)} && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .issue')?.textContent === "#${String(SHOWN_ISSUE.number)}"`, `the inbox with its lines, the issue's number on the line of ${SHOWN}, the pull request and the lit inspection on the line of ${FINISHED}, the lapsed inspection on the line of ${LAPSED}, the account and the word not committed on the line of ${PARKED}, the wait for the machine on the line of ${QUEUED}, the failed gate's sentence on the line of ${SHOWN}, the agent's words, the count of the decisions, the failed setup and the badge on the line of ${UPLOADS}, the line of ${REVIEWED} that says its route took no inspection, the line of ${TOOK} that waits and says the commit its branch took, and the preview of ${SHOWN}`);
     },
     questions: async () => {
       // The sidebar's "Questions" opens the screen at the request, with every question's default chosen. Each work item's head is its title, then its issue's number.
@@ -868,6 +893,11 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await app.click(`#repositories button[data-work-item="${FRAMING_ID}"]`);
       await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FRAMING)} && ${ROLES_DRAWN} === "framer,crafter,proofer,inspector" && document.querySelector('${place("framer")} .note')?.textContent === "Failed" && [...document.querySelectorAll("#view-detail section.approval .under")].some((line) => line.textContent === ${JSON.stringify(`Framer: ${FRAME_FAILURE.charAt(0).toUpperCase()}${FRAME_FAILURE.slice(1)}.`)})`, `the view of ${FRAMING}, its approval line marking the framer's place failed with the frame stage's failure under it`);
       await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+    },
+    took: async () => {
+      await app.click(`#repositories button[data-work-item="${TOOK_ID}"]`);
+      // The whole sentence stands after the approval line, which the line of the inbox cuts at its width.
+      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TOOK)} && document.querySelector("#view-detail .took")?.textContent === ${JSON.stringify(tookSays)} && document.querySelector("#view-detail .took")?.previousElementSibling?.matches("section.approval")`, `the view of ${TOOK}, whose right column says the whole sentence of the commit its branch took after its approval line`);
     },
     "setup-failed": async () => {
       await app.click(`#repositories button[data-work-item="${UPLOADS_ID}"]`);
@@ -1121,7 +1151,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     mkdirSync(config, { recursive: true });
     handedFolder = join(made.base, "claude-work");
     mkdirSync(handedFolder, { recursive: true });
-    // The eight work items the run stores before the app starts, each in a worktree made from `main`, on the branch Owlery makes at a first commit (`branchedWorktree`). The parked one holds one commit, then the records of a round that left no finding and of the broad gate's run, committed with git as a chain commits them, and no inspection, and its record of questions holds two of the inspector's and a decision the person reversed. The finished one holds one commit, and the commits of a chain that cleared it after one fix are made here and taken off its branch again: the branch takes them once the look is taken, and the stored pull request names the commit they end at. The queued one holds its routing and one open question, and its chain is parked on it. The shown one had its setup copy the ignored files and run its command, which succeeded, and its chain stopped where its broad gate failed after round 1; the run commits its records once the app has started. The one whose setup failed holds one commit, its routing and a decision the person reversed, and its setup's copy could not copy one ignored path; it has no chain. The one whose frame stage failed holds its routing, which names a framer, and its chain stopped at that stage. The request's two hold their records below, and no chain.
+    // The work items the run stores before the app starts (`STORED`), each in a worktree made from `main`, on the branch Owlery makes at a first commit (`branchedWorktree`). The parked one holds one commit, then the records of a round that left no finding and of the broad gate's run, committed with git as a chain commits them, and no inspection, and its record of questions holds two of the inspector's and a decision the person reversed. The finished one holds one commit, and the commits of a chain that cleared it after one fix are made here and taken off its branch again: the branch takes them once the look is taken, and the stored pull request names the commit they end at. The queued one holds its routing and one open question, and its chain is parked on it. The shown one had its setup copy the ignored files and run its command, which succeeded, and its chain stopped where its broad gate failed after round 1; the run commits its records once the app has started. The one whose setup failed holds one commit, its routing and a decision the person reversed, and its setup's copy could not copy one ignored path; it has no chain. The one whose frame stage failed holds its routing, which names a framer, and its chain stopped at that stage. The one whose branch took another work item's commit holds its routing and the merge of that commit; it has no chain. The request's two hold their records below, and no chain.
     const stored = Date.now();
     const parkedAt = await branchedWorktree({ folder: made.repo, title: PARKED, root: made.root });
     commitFile(parkedAt.worktree, "hotfix.ts");
@@ -1171,6 +1201,19 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     commitAll(framingAt.worktree, "chore: declare the work item's routing");
     const failedFrame: ChainStage = { ...ran("frame", 0, 0), state: "failed", failure: FRAME_FAILURE };
     const framingChain: Chain = { state: "stopped", says: stoppedSays("frame", 0, FRAME_FAILURE), since: failedFrame.endedAt ?? stored, stages: [failedFrame] };
+    // The work item whose branch merged another work item's commit that `main` does not hold: its routing, committed with its own trailer, then the other work item's commit, made from `main` on no branch with that work item's trailer, and the merge of that commit. No branch of the repository holds the other commit but this one.
+    const tookAt = await branchedWorktree({ folder: made.repo, title: TOOK, root: made.root });
+    write(tookAt.worktree, `agentory/threads/${TOOK_RECORDS}/routing.md`, routingText(TOOK_RECORDS, tookAt.branch, TODAY));
+    git(tookAt.worktree, "add", "agentory");
+    git(tookAt.worktree, "commit", "--quiet", "-m", "chore: declare the work item's routing", "-m", `IADD-Routing: ${TOOK_RECORDS}`);
+    git(tookAt.worktree, "checkout", "--quiet", "--detach", "main");
+    write(tookAt.worktree, "tags.ts", "export const tags: string[] = [];\n");
+    git(tookAt.worktree, "add", "tags.ts");
+    git(tookAt.worktree, "commit", "--quiet", "-m", "feat: the history's entries carry tags", "-m", `IADD-Routing: ${TAKEN_RECORDS}`);
+    const taken = git(tookAt.worktree, "rev-parse", "HEAD").trim();
+    git(tookAt.worktree, "checkout", "--quiet", tookAt.branch);
+    git(tookAt.worktree, "merge", "--quiet", "--no-ff", "-m", "Merge the tags of the history", taken);
+    tookSays = takenWorkSays({ at: git(tookAt.worktree, "rev-parse", "HEAD").trim(), commit: taken, workItem: TAKEN_RECORDS });
     // The request's two work items, each in a worktree made from `main`: its routing and its `issue.md` in one commit, as a creation of several commits them, then its batch in the commit of the stage that writes it, the judgment's for the first and the frame's for the second. Both are stored under request 1.
     const handed: (ReturnType<typeof item> & { request: number })[] = [];
     for (const { issue, records, grounds, questions } of HANDED_OVER) {
@@ -1199,7 +1242,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       }
       handed.push({ ...item(STORED.indexOf(issue.title) + 1, issue.title, at), request: 1 });
     }
-    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }, ...handed] };
+    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }, item(TOOK_ID, TOOK, tookAt), ...handed] };
     app = await BuiltApp.start(
       { SHELL: SAMPLE_PANE, OWLERY_WORKTREES: made.root, CLAUDE_CONFIG_DIR: config },
       {
