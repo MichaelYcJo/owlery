@@ -13,7 +13,7 @@ import { claudeArgs, versionNotice } from "../src/daemon/adapters/claude";
 import { PLUGIN_NAME, roleDocuments, rulesText, toolsOf } from "../src/daemon/adapters/claude-roles";
 import { NO_DEFAULT, SUBCOMMANDS } from "../src/daemon/chain-command";
 import { paneHead } from "../src/daemon/pane-chain";
-import { RULING_BLOCK } from "../src/daemon/record-blocks";
+import { ROUTE_ANSWER_BLOCK, RULING_BLOCK } from "../src/daemon/record-blocks";
 import { MARKER } from "../src/daemon/records-place";
 import { sectionOf } from "../src/daemon/inspection-records";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
@@ -151,7 +151,7 @@ describe("the role bundle", () => {
       ["skills/implement/fix-pass.md", "Owlery commits the round record as the pass left it"],
       ["docs/forms/the-round-record.md", "Owlery writes that answer unchanged to `agentory/threads/<id>/trail/rounds/round-N.md`"],
       ["docs/forms/the-inspection.md", "Owlery writes six lines more into the block"],
-      ["agents/orchestrator.md", "In a pane that carries the Owl Chain, Owlery spawns no agent for these judgments: the pane's session makes them itself"],
+      ["agents/orchestrator.md", "In a pane that carries the Owl Chain, the pane's session judges the convergence and the questions itself, by the rules below"],
       ["README.md", "A Claude Code pane of a repository on the Owl Chain loads the same folder"],
     ] as const) expect(flat(file), `${file}: ${named}`).toContain(named);
 
@@ -238,11 +238,23 @@ describe("the role bundle", () => {
     }
   });
 
-  it("holds the orchestrator's definition for its two judgments: the signals that say the rounds are not converging, none of the first four held by a finding located in the work item's records alone, what a no buys for the stop it costs, how a question is decided from the code and the policy, what alone parks a work item, and the blocks of its answer by the keys the daemon reads", () => {
+  it("holds the orchestrator's definition for its three judgments: what decides the route of a work item left to it, the signals that say the rounds are not converging, none of the first four held by a finding located in the work item's records alone, what a no buys for the stop it costs, how a question is decided from the code and the policy, what alone parks a work item, and the blocks of its answer by the keys the daemon reads", () => {
     const definition = read("agents/orchestrator.md");
+    const asks = definition.replace(/\s+/gu, " ");
+    for (const named of ["You write no file and run no command", "Your prompt asks one of three judgments", "the route of a work item the person left to you, whether the review rounds are converging, or a ruling on each question a stage asked"]) expect(asks, named).toContain(named);
+    // The route's rule, its answer's block, and that a pane's session starts the orchestrator's subagent for it (issue #51).
+    for (const said of [
+      "**The three forms of an answer.** The judgment of a route is one block, whose first line reads `route: whole` or `route: inspection`:",
+      "**The route is judged by what the review rounds would catch against what they cost.**",
+      "Choose the inspection alone only where each of these holds:",
+      "It changes no contract another part or another program reads: a protocol, a record form, a check, a hook, a permission, a role's grant, a migration, or a rule of the policy documents.",
+      "Where you cannot tell whether one holds, choose the whole Owl Chain",
+      "Name `whole` or `inspection` and nothing else: the review alone and the direct route are the person's choice, never yours, and Owlery refuses any other answer.",
+      "The route is judged by you in a pane too: the session starts you on the prompt the chain command writes",
+    ]) expect(asks, said).toContain(said);
+    expect(definition).not.toMatch(/\btwo (?:forms|judg)/u);
+    expect([...ROUTE_ANSWER_BLOCK.keys.keys()]).toEqual(["route:", "grounds:"]);
     for (const named of [
-      "whether the review rounds are converging",
-      "a ruling on each\nquestion a stage asked",
       "These signals say the rounds are not\nconverging",
       "`reopens:`",
       "`regression:`",
@@ -250,7 +262,6 @@ describe("the role bundle", () => {
       "**Only what a person alone can give parks a work item.**",
       "`decided:`",
       "`grounds:`",
-      "You write no file and run no command",
     ]) expect(definition, named).toContain(named);
     // A finding located in the work item's records alone holds none of the first four signals, and a `no` argues for the stop it costs (issue #236).
     const flat = definition.replace(/\s+/gu, " ");
@@ -273,7 +284,16 @@ describe("the role bundle", () => {
     // The words of a ruling are the ones the daemon's reader takes.
     expect(RULING_BLOCK.keys.get("rules:")?.shape.source).toContain("default|scope|answered|park");
     // The README no longer says that the bundle holds no definition of the orchestrator.
-    expect(read("README.md")).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the two judgments the daemon asks of its orchestrator agent and a pane's session makes itself");
+    const readme = read("README.md").replace(/\s+/gu, " ");
+    expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the three judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, which a pane's session asks of the orchestrator's subagent");
+    expect(readme).toContain("The session judges the convergence of the rounds and a stage's questions itself, and the route never");
+    expect(readme).not.toMatch(/\btwo judg/u);
+    const pane = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
+    expect(pane).toContain("| `route` | The person left the work item's route to the orchestrator");
+    expect(pane).toContain("run `route <file>`");
+    expect(pane).toContain("For `route`, `round`, `fix-pass` and `inspection`, `owed` prints four more values:");
+    expect(pane).toContain("The route of a work item the person left to the orchestrator is the orchestrator's subagent's to judge, at the step `route`, and never yours");
+    expect(pane).not.toMatch(/\btwo judg/u);
   });
 
   it("has the inspector queue and draw no stamp", () => {

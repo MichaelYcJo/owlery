@@ -21,8 +21,9 @@
 // Each subcommand but `ask` and `run` prints one JSON object on its first
 // line and exits with 0, or writes a sentence to its error output and exits
 // with 1, with nothing committed. The session runs each role as a subagent of
-// the bundle and judges what the daemon asks its orchestrator agent: this
-// command starts no session and judges nothing. `ask` is the subcommand the
+// the bundle, the orchestrator's for the judgment of a route left to it, and
+// judges itself the convergence and the questions the daemon asks its
+// orchestrator agent: this command starts no session and judges nothing. `ask` is the subcommand the
 // bundle's hook on `AskUserQuestion` runs (role-bundle/hooks/hooks.json): it
 // prints no JSON, and its exit code tells Claude Code whether the call goes
 // through. `run` is the runner of heavy commands, which the launcher
@@ -35,7 +36,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import type { RoleStage } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
-import { BASE_RECORDED, type ChainBase, ChainStop, ROUNDS_CEILING, type StagePrompt, type Standing, type Step, baseOf, chainStoppedSays, earlierRunSays, endedWith, gateBefore, gateNotRunSays, inFolder, promptText, recordedBase, roundNumber, routeAnswerOf, stageName, standingOf, stepOwed, stoppedSays, twiceFailedWhy, whyNoBase } from "./chain";
+import { BASE_RECORDED, type ChainBase, ChainStop, ROUNDS_CEILING, type StagePrompt, type Standing, type Step, baseOf, chainStoppedSays, earlierRunSays, endedWith, gateBefore, gateNotRunSays, inFolder, promptText, recordedBase, roundNumber, routeAnswerOf, routeJudgedSays, routeJudgmentOf, stageName, standingOf, stepOwed, stoppedSays, twiceFailedWhy, whyNoBase } from "./chain";
 import { ROUTING_FILE, routingAnswer, workItemDirectories } from "./decision-record";
 import { GATE_LIMIT_MS, gateEnvironment, startGate } from "./gate";
 import { backSection, bodyRecords, inspectionSection } from "./github";
@@ -49,7 +50,7 @@ import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
 import { type Stage, loadWorkflow, stageFor } from "./workflow";
 import { type Ran, type RunEnd, type StageLine, TURN_SOCKET, type TurnRequest, takeTurn, tellStage } from "./turn-socket";
-import { type Place, declaredDirectory, fixPassStage, gateOwed, recordFixPass, recordGate, recordRound, recordVerdict, roundStage, inspectionStage } from "./stage-records";
+import { type Place, declaredDirectory, fixPassStage, gateOwed, recordFixPass, recordGate, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
 import { writeWholeFile } from "./whole-file";
 import { newCommits, readsAt, standsAt, uncommittedPaths, whyNoCommitFrom, worktreeHead } from "./worktrees";
 
@@ -82,13 +83,14 @@ export interface CommandEnd {
 }
 
 /** The subcommands, in the order the usage names them. */
-export const SUBCOMMANDS = ["owed", "start", "round", "fix-pass", "gate", "inspect", "body", "migrate", "ask", "run"] as const;
+export const SUBCOMMANDS = ["owed", "start", "route", "round", "fix-pass", "gate", "inspect", "body", "migrate", "ask", "run"] as const;
 
 /** The usage, which a run with no subcommand or an unknown one is refused with. */
 export const USAGE = [
   "Usage, in a work item's worktree:",
   "  owed [--base <base>] [--persons-word <round>]         the step the records owe, with the stage's prompt",
   "  start [--base <base>] [--automation <yes or no>]      declare the work item's routing",
+  "  route <answer-file> [--base <base>]                   record the orchestrator's judgment of the route",
   "  round <answer-file> [--base <base>]                   record a proofer's answer",
   "  fix-pass --by <session> [--persons-word <round>]      record a fix pass's close blocks",
   "  gate                                                  run the broad gate and record a pass",
@@ -124,7 +126,8 @@ export const NO_DEFAULT = "No default can be taken: ";
 class Refusal extends Error {}
 
 /** The roles a pane's session runs as subagents, by the step that owes each. */
-const ROLE_OF: Record<"round" | "fix-pass" | "inspection", RoleStage> = {
+const ROLE_OF: Record<"route" | "round" | "fix-pass" | "inspection", RoleStage> = {
+  route: { role: "orchestrator", stage: "judgment" },
   round: { role: "proofer", stage: "round" },
   "fix-pass": { role: "crafter", stage: "fix-pass" },
   inspection: { role: "inspector", stage: "inspection" },
@@ -250,7 +253,7 @@ function stageFolder(context: CommandContext, workItem: string): string {
  * workflow the loader refuses is refused with its sentence, which names the
  * file and the key, before anything is written.
  */
-function handed(context: CommandContext, workItem: string, step: "round" | "fix-pass" | "inspection", name: string, prompt: StagePrompt): { agent: string; model: string | null; prompt: string; rules: string } {
+function handed(context: CommandContext, workItem: string, step: "route" | "round" | "fix-pass" | "inspection", name: string, prompt: StagePrompt): { agent: string; model: string | null; prompt: string; rules: string } {
   if (context.bundleDir === undefined) throw new Refusal("The chain command stands beside no role bundle, so it has no rules to hand the role.");
   const role = ROLE_OF[step];
   let stage: Stage;
@@ -285,7 +288,7 @@ function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string): Extr
           : step.is === "route"
             ? "the orchestrator's judgment of the route"
             : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
-  throw new Refusal(`The records owe ${owed}, and \`${subcommand}\` records ${is === "fix-pass" ? "a fix pass" : is === "round" ? "a review round" : is === "gate" ? "the broad gate" : "the inspection"}. Ask \`owed\` for the step.`);
+  throw new Refusal(`The records owe ${owed}, and \`${subcommand}\` records ${is === "fix-pass" ? "a fix pass" : is === "round" ? "a review round" : is === "gate" ? "the broad gate" : is === "route" ? "the orchestrator's judgment of the route" : "the inspection"}. Ask \`owed\` for the step.`);
 }
 
 /** The text of the file a subcommand is handed, by its path from the folder the command is run in. */
@@ -368,7 +371,7 @@ async function owed(context: CommandContext, args: readonly string[]): Promise<o
   return printed;
 }
 
-/** What `owed` prints, and the stage it hands, or null for a step that hands none. A round, a fix pass and an inspection have their prompt and rules file written. */
+/** What `owed` prints, and the stage it hands, or null for a step that hands none. The judgment of the route, a round, a fix pass and an inspection have their prompt and rules file written, and the judgment of the route hands no stage the daemon is told of. */
 async function stepHere(context: CommandContext, found: Here, options: ReadonlyMap<string, string>, word: number | null): Promise<{ printed: object; stage: { kind: "round" | "fix-pass" | "inspection"; round: number } | null }> {
   const none = (printed: object) => ({ printed, stage: null });
   if (found.directory === null) return none({ step: "start" });
@@ -378,7 +381,8 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   const step = stepOwed(standing);
   const workItem = basename(at.directory);
   if (step.is === "parked") return none({ step: "parked" });
-  if (step.is === "route") return none({ step: "route", built: step.built });
+  // The orchestrator holds no place of the approval line, so the daemon is told of no stage while its subagent judges.
+  if (step.is === "route") return none({ step: "route", built: step.built, ...handed(context, workItem, "route", "route", await routeStage(placeOf(at), standing, base, null)) });
   if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head });
@@ -433,6 +437,34 @@ async function start(context: CommandContext, args: readonly string[]): Promise<
   if (base.commit !== null && (await newCommits(worktree, branch, base.commit)) === 0) throw new Refusal("The branch holds no commit after its base, so a round has nothing to read.");
   const directory = await declaredDirectory(worktree, branch, context.now(), undefined, automation, {}, route);
   return { step: "start", directory: relative(worktree, directory), declared: at.directory === null, head: at.directory === null ? await worktreeHead(worktree) : head };
+}
+
+/**
+ * Commits the orchestrator's judgment of a route left to it, read from its
+ * subagent's answer (`chain.ts#routeJudgmentOf`), into the work item's
+ * routing (`stage-records.ts#recordRouteJudgment`), and once it is committed
+ * tells the daemon that the worktree's stage ended. It refuses, with nothing
+ * committed, where the records owe another step and where the answer names
+ * no route the orchestrator may choose. It prints the route judged, the
+ * commit, and `chain.ts#routeJudgedSays`.
+ */
+async function route(context: CommandContext, args: readonly string[]): Promise<object> {
+  const { positional, options } = parsed(args, ["--base"]);
+  const answer = answerOf(context, positional[0], "route");
+  const at = declared(await here(context));
+  const base = await baseHere(context, at, options.get("--base"));
+  const standing = await standingHere(at, base);
+  const step = owes(stepOwed(standing), "route", "route");
+  try {
+    const judged = routeJudgmentOf(answer);
+    await recordRouteJudgment(placeOf(at), standing, judged, context.now());
+    const commit = await worktreeHead(at.worktree);
+    await tell(context, { is: "stage-ended", folder: at.worktree });
+    return { recorded: "route", route: judged.route, commit, says: routeJudgedSays(judged.route, step.built) };
+  } catch (error) {
+    if (!(error instanceof ChainStop)) throw error;
+    throw new Refusal(stoppedSays("route", 0, error.message));
+  }
 }
 
 /** Commits a proofer's answer as the round's record (`stage-records.ts#recordRound`), and once it is committed tells the daemon that the worktree's stage ended. A refused call commits and tells nothing. */
@@ -792,7 +824,7 @@ async function migrate(context: CommandContext, args: readonly string[]): Promis
   return { migrated: plan.from, moved: plan.moves.length, removed: plan.removes, written: plan.writes.map((write) => write.path), commit: await worktreeHead(worktree) };
 }
 
-const RUNS: Record<Exclude<(typeof SUBCOMMANDS)[number], "ask" | "run">, (context: CommandContext, args: readonly string[]) => Promise<object>> = { owed, start, round, "fix-pass": fixPass, gate, inspect, body, migrate };
+const RUNS: Record<Exclude<(typeof SUBCOMMANDS)[number], "ask" | "run">, (context: CommandContext, args: readonly string[]) => Promise<object>> = { owed, start, route, round, "fix-pass": fixPass, gate, inspect, body, migrate };
 
 /** The subcommands that end in their own way, each as its own comment says. */
 const OWN_ENDS: Record<"ask" | "run", (context: CommandContext, args: readonly string[]) => Promise<CommandEnd>> = { ask, run };
