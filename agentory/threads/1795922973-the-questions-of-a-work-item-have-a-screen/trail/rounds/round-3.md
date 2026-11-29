@@ -34,6 +34,12 @@ pr.md:11, in place of the line:
 - "A work item made from an issue with its route left to the orchestrator is judged right after its creation, with nothing built on the branch the creation made, and asks its route in the batch, so the default is that work item's common answer (row 5f names where a judgment reads a build)." (`frame/plan.md` *Alternatives considered* row 5h)
 ```
 
+```iadd
+verdict: fixed 14c2545d
+location: `agentory/threads/1795922973-the-questions-of-a-work-item-have-a-screen/frame/plan.md:112`, `agentory/threads/1795922973-the-questions-of-a-work-item-have-a-screen/frame/plan.md:139`
+answer: Fixed in the records by `14c2545d`: the framer folded row 5h (`frame/plan.md:52`) to say the default is the common answer of a work item judged with nothing built, rather than that every work item a hand-over makes is judged so, and the orchestrator corrected its row of round 2 (`frame/plan.md:138`) and `pr.md:11`'s quote to the same. The same commit folds the #51 row (`frame/plan.md:112`, finding 2) and adds the orchestrator's row on round 3 (`frame/plan.md:139`). No code changed.
+```
+
 ### 2. The row of #51 in *Overlap with the release* says a judgment the person answers is taken out with its block, and since the fold an answer that takes the judged route keeps it
 
 ```iadd
@@ -47,6 +53,12 @@ Why it matters: the *Grounds* cell of the row #51 reads "A judgment the person a
 ```markdown
 frame/plan.md:112, the row #51, cell "Grounds", in place of "A judgment the person answers is taken out with its block, as #51's section has a person's edit take it out":
 An answer that names another route than the judged one takes the judgment out with its block, as #51's section has a person's edit take it out, and an answer that takes the judged route keeps both (*Alternatives considered* row 5h)
+```
+
+```iadd
+verdict: fixed 14c2545d
+location: `agentory/threads/1795922973-the-questions-of-a-work-item-have-a-screen/frame/plan.md:52`, `agentory/threads/1795922973-the-questions-of-a-work-item-have-a-screen/frame/plan.md:138`, `agentory/threads/1795922973-the-questions-of-a-work-item-have-a-screen/frame/plan.md:139`, `agentory/threads/1795922973-the-questions-of-a-work-item-have-a-screen/pr.md:11`
+answer: Fixed in the records by `14c2545d`: the framer's fold of the #51 row in *Overlap with the release* (`frame/plan.md:112`) says an answer that names another route than the judged one takes the block out, and one that takes the judged route keeps it with its judgment, as `Daemon#reroutingOf` does since `5b362366`. The same commit holds finding 1's fixes (`frame/plan.md:52`, `:138`, `pr.md:11`) and the orchestrator's row on round 3 (`frame/plan.md:139`). No code changed.
 ```
 
 ### 3. The case the fix adds at `chain.test.ts:296` holds the two calls the case before it already holds, and reaches no line of the answer it is named for
@@ -65,6 +77,11 @@ apps/desktop/test/chain.test.ts:296-303: the case "owes the judgment again once 
 
 frame/design.md:120, scenario 6, in place of "A call of `stepOwed` on that routing with a build on the branch then owes `route` again (`apps/desktop/test/chain.test.ts`).":
 A call of `stepOwed` on that routing with a build on the branch then owes `route` again (`apps/desktop/test/chain.test.ts`, the case that follows each judged route by the rows `JUDGED_ROWS` writes).
+```
+
+```iadd
+verdict: deferred #482
+answer: Not changed in this run: round 3 is the run's last (`frame/plan.md` *Judgments of the run*, the last row), and a removal of the case at `chain.test.ts:296` with the rewrite of *User scenarios* row 6 would leave a fix no round reads. #482 holds the case, which repeats the two `stepOwed` calls of the case before it, together with the `withRoute` exception for a route the rows already hold that the round left unjudged.
 ```
 
 ## Confirmations
