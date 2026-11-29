@@ -301,7 +301,7 @@ export const ROUTE_OPTIONS: readonly { value: RouteName; label: string; hint: st
   { value: "direct", label: "Direct, no records", hint: "One agent makes the change in this pane, with no records. Its pull request is not judged, and the pane's agent opens it." },
 ];
 
-/** The words of each route the orchestrator can judge a route left to it to be, where the window and a pane's `choose-route` name a judged route (`daemon/chain.ts#routeChoiceOf`). A judged direct keeps its records and leaves the person's look as a step, so its words are not those of the direct route the person chooses in `ROUTE_OPTIONS`, which makes none. */
+/** The words of each route the orchestrator can judge a route left to it to be, where the window and a pane's `choose-route` name a judged route (`daemon/chain.ts#routeChoiceOf`), and a routing's direct whose block the person removed, which keeps its records too. A judged direct keeps its records and leaves the person's look as a step, so its words are not those of the direct route the person chooses in `ROUTE_OPTIONS`, which makes none. */
 export const JUDGED_LABEL: Readonly<Record<Exclude<RouteName, "left">, string>> = { whole: "Whole Owl Chain", inspection: "Inspection only", review: "Review only", direct: "Direct, left to your look" };
 
 /** The words of the two destinations whose words take no base, as the form's "When it is done" and a pane's route question offer them. The merge's words name the base, so each place that offers it builds them. */
