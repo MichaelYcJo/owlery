@@ -81,3 +81,4 @@ Merge order: #372 and #50, then #53, then #51 and #52 in the order their own fra
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-11-29 | **The merge order of milestone 3's wave is #372, #50, #51, #52, #53, then #129's phase 3, #54 and #55.** The frames of #52 and #53 each proposed to merge first. #52's framer writes the table `frame/questions.md` holds today and reads #51's step `route`, so it stands on #51 alone; #53 then reads #52's table into its batch (`batchAtFrame` reads the rows a person answers), so #52 builds no second copy and #53 adapts to a format that exists. #51's judgment stands in `routing.md`, which #53's route question reads as its default | the frames of #51, #52 and #53, *Overlap with the release* | `CLAUDE.md` *Work items across sessions and machines* |
