@@ -88,6 +88,11 @@ The daemon commits the files of `frame/`, with the work item's record of decisio
 
 Where finding 1's fix lands, each of the three sentences also gains that Owlery starts no framer session where the worktree already holds such a change.
 
+```iadd
+verdict: fixed 2d788566
+answer: `2d788566` rewrites `changelog.md:7` to what `recordFrame` commits: every file of `frame/`, a keep file among them, with the work item's record of decisions and of refused calls, where the three files stand, the mark ends the design, nothing else changed outside `frame/` and the head stood still. The two `to` values at `frame/design.md:176` and `:181` are frame text, which the crafter does not write (`agents/crafter.md` *Job*, contract rule 6), so they stay for the orchestrator's fold with this finding's paste-ready text, and `gaps.md` *Not done* names them. The evidence's `git grep`, run again at `671d728e`, prints `frame/design.md:75` (*Scope* item 10, which holds), `frame/design.md:176` and `:181` (the fold's), `gaps.md:29` (this pass's note of those two), `trail/phases/phase-2.md:7` (a dated record of phase 2), the lines of this record that quote the finding, and `apps/desktop/role-bundle/skills/implement/fix-pass.md:90`, which states a fix pass's condition and not the frame's commit. The sentence on the session's start that this finding asks for once finding 1's fix lands waits with finding 1, which this pass leaves open.
+```
+
 ### 3. A framer's file tools may write a `.git` folder, a `.gitignore` or a `.gitattributes` inside `frame/`, and a nested git config runs its command for any git run in that folder
 
 ```iadd
@@ -115,6 +120,12 @@ The fix refuses, under the grant that writes the frame, a path with a part whose
 ```
 
 The refusal's sentence changes, so the fix pass owes the sentence's pins in the same commit: `OUTSIDE_FRAME` in `daemon.test.ts` and the assertion in `role-session.test.ts` that quotes it. The search that lists them is `git grep -n -F "write only inside the frame/ folder" -- apps/desktop`. The precondition: on a file system that ignores case, `.GIT` names the same folder, which the lower-casing covers. The check reads names alone and assumes no link inside `frame/`, which `insideFolder` already refuses.
+
+```iadd
+verdict: fixed ce904d6b
+location: `agentory/threads/1795922966-a-role-session-frames-the-work/changelog.md:6`
+answer: `ce904d6b` has `verdictOn` refuse, under the frame's grant alone and the rule `outside-frame`, a write inside `frame/` whose path holds a part whose name opens with `.git`, with case folded and Unicode's default-ignorable code points dropped. The fix is written in the pass's own words and not as the paste-ready one. The parts are read from the path's text and from where each reading really lands, so a link inside `frame/` to a `.git` folder, a `.git` that is a link, and a `..` after a link into `.git` are refused too. The finding's assumption that `insideFolder` refuses a link inside `frame/` does not hold for a link that stays inside it. The refusal has a sentence of its own, "Owlery lets the framer write no file of git's in the frame/ folder …", so the sentence of a write outside the folder is unchanged, and `OUTSIDE_FRAME` and `role-session.test.ts:579` still pin it. `git grep -n -F "write only inside the frame/ folder" -- apps/desktop` at `671d728e` prints `role-grants.ts:174`, `daemon.test.ts:1340` and `role-session.test.ts:579`, each that unchanged sentence. The new case of `daemon.test.ts`, "refuses a write inside the folder whose path holds a part named .git …", was seen red against the old `role-grants.ts`, where all five writes were allowed. `agentic mutate` removed each guard, the whole check, the case fold, the drop of ignorable code points, the reading of the real location, the reading of the text, and the reading of the path before `..` is settled, and each mutant failed the case at the assertion of its own guard. `671d728e` spells the ignorable code point of the case as `‌` in place of the raw character. `changelog.md:6`, which the finding's `location:` does not name, says the framer writes no file of git's in `frame/`. The crafter's grant is left as it is, and `gaps.md` *Not done* names it, with no issue filed.
+```
 
 ## Confirmations
 
