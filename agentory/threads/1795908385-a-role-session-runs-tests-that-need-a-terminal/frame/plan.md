@@ -64,3 +64,4 @@ The spawn names #157, #50, #372 with #371, framed beside this work from `release
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-11-29 | Phase 1's *Verified by* is read as its record ran it: `chain.test.ts` also reads the crafter's prompt, and every daemon-starting `pty` file that names the crafter or uses the chain's fake roles ran under the one runner the cell names | `trail/phases/phase-1.md` | `docs/testing.md` *The layers* |
