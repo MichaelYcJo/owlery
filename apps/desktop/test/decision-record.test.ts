@@ -15,6 +15,7 @@ import {
   owedWords,
   readDecisionRecord,
   routeRows,
+  routeUnread,
   withAnswer,
   withApplied,
   withBranch,
@@ -643,6 +644,18 @@ describe("a work item's route", () => {
 
   it.each(LEFT)("reads the route left to the orchestrator from the routing's one `route` block, and its rows as the rows alone give them: $name", ({ text, left: expected }) => {
     expect(routeRows(text)).toEqual({ ...route(CHAIN, OPEN), left: expected });
+  });
+
+  it("names each `route` block it does not read, at its line, with the reader's reason, and a second block that leaves the route to nobody, and names no block of another kind, no fence that only looks like one, and nothing where the one block reads", () => {
+    /** The 1-based lines of the text's block openers. */
+    const openers = (text: string): number[] => text.split("\n").flatMap((line, index) => (line === `${F}iadd` ? [index + 1] : []));
+    const refused = left(UNJUDGED, block("route: left to the orchestrator", "state: open"));
+    expect(routeUnread(refused)).toEqual([{ line: (openers(refused)[1] ?? 0) + 2, why: "`state: open` is no field of a route block, which takes `route:`, `judged:`, `read:`, `by:` and `grounds:`, each written `<key>: <value>`" }]);
+    const two = left(UNJUDGED, UNJUDGED);
+    expect(routeUnread(two)).toEqual([{ line: openers(two)[1] ?? 0, why: "a block above opens with `route:` too: a routing holds one, so neither is read" }]);
+    const whole = left(block("route: whole"));
+    expect(routeUnread(whole)).toEqual([{ line: (openers(whole)[0] ?? 0) + 1, why: "`route: whole` does not read whole as `route: <value>`: it reads `left to the orchestrator`" }]);
+    for (const read of [left(), left(UNJUDGED), left(judged()), left(UNJUDGED, block("decision: 1 route", "decided: Go on.", "grounds: The frame.", "state: decided")), left(`${F}iadd route\nroute: left to the orchestrator\n${F}\n\n`)]) expect(routeUnread(read)).toEqual([]);
   });
 
   it("is read alike by the pull request check, which gives no answer where an optional row holds none, and the daemon reads that as `the inspector` and `the person`, and the check reads a routing with a `route` block as the same declaration as without it", { timeout: 30_000 }, () => {

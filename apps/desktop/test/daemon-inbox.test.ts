@@ -1377,6 +1377,20 @@ describe("the decisions made without asking", () => {
     expect(d.decided(a.id, DEFAULT)).toMatchObject({ id: 1 });
   });
 
+  it("sends a `route` block of the routing that the reader refuses as unread, naming `routing.md`, beside the record's refusals", async () => {
+    const { c, workItems } = await withWorkItems(["Routed by hand"], { now: () => 1, commitPollMs: 30 });
+    const a = workItems[0]!;
+    const directory = withDirectory(a);
+    const fence = "```";
+    appendFileSync(join(directory, "routing.md"), `\n${fence}iadd\nroute: left to the orchestrator\njudged: 2026-11-29\n${fence}\n`);
+    writeFileSync(join(directory, RECORD_FILE), `${fence}iadd\n${fence}\n`);
+    const inbox = await c.message("inbox", (m) => (itemOf(m, a.id)?.unread.length ?? 0) > 1);
+    expect(itemOf(inbox, a.id)?.unread).toEqual([
+      { line: 1, why: "an empty `iadd` block: its first line opens with `decision:` or `question:`" },
+      { line: 7, why: "routing.md: the route block holds `judged:` and not `read:`, `by:` or `grounds:`: a judgment writes the four lines together, and a route not judged yet holds none of them" },
+    ]);
+  });
+
   it("reverses a decision at a `reverseDecision`: the block reads `reversed` with the message as typed, the answer comes before the inbox that carries it with a new time, and a second reversal, an id that is a question's, an id the record does not hold, a message of white space, a work item it does not keep and one with no directory are each refused with the file byte for byte as it stood and no inbox after", async () => {
     let clock = 1000;
     const { d, c, url, workItems } = await withWorkItems(["Decided for", "Another", "No directory"], { now: () => clock });

@@ -156,22 +156,38 @@ export function routingAnswer(text: string, label: string): string | null {
  * each one that opens with `route:` and is refused. A refused block of
  * another kind is no route block, and nothing is decided on it.
  */
-function routeBlocks(text: string): { blocks: Block[]; refused: number } {
+function routeBlocks(text: string): { blocks: Block[]; refused: { line: number; why: string }[] } {
   const got = read(text, [ROUTE_BLOCK]);
   const lines = gfmLines(text);
   const opener = ROUTE_BLOCK.opener;
   const refused = got.refusals.filter(({ block }) => {
     const head = block === null ? "" : (lines[block] ?? "");
     return head === opener || head.startsWith(`${opener} `);
-  }).length;
-  return { blocks: got.blocks, refused };
+  });
+  return { blocks: got.blocks, refused: refused.map(({ line, why }) => ({ line, why })) };
+}
+
+/**
+ * Why a routing's `route` blocks are not read, each at its 1-based line, in
+ * the file's order: each block that opens with `route:` and is refused, with
+ * the reader's reason, and each block after the first that reads, since a
+ * routing holds one. Nothing where the routing holds no such block or one
+ * that reads. A refused block of another kind is no route block, and is
+ * named by nothing here. The daemon names each beside the record's
+ * refusals, so `RouteRows.left` is null for no reason the window does not
+ * show.
+ */
+export function routeUnread(text: string): { line: number; why: string }[] {
+  const { blocks, refused } = routeBlocks(text);
+  const twice = blocks.slice(1).map((block) => ({ line: block.line, why: "a block above opens with `route:` too: a routing holds one, so neither is read" }));
+  return [...refused, ...twice].sort((a, b) => a.line - b.line);
 }
 
 /** The route a routing's one `route` block leaves to the orchestrator, as `RouteRows.left` gives it. */
 function leftOf(text: string): RouteRows["left"] {
   const { blocks, refused } = routeBlocks(text);
   const [block] = blocks;
-  if (block === undefined || blocks.length > 1 || refused > 0) return null;
+  if (block === undefined || blocks.length > 1 || refused.length > 0) return null;
   const day = field(block, "judged:")?.value;
   if (day === undefined) return { judged: null };
   const commit = field(block, "read:")?.groups.commit ?? null;
