@@ -75,5 +75,4 @@ Read on 2026-11-29 after `git fetch --all --prune`: #220 at `565438fe` (built, a
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
 | 2026-11-29 | The frame is folded after phase 1. *Scope* 7 widens to the chain command: `routeChoiceOf` gives the four routes, and `standsSays` names a judged route by `JUDGED_LABEL`, which moves to `shared/protocol.ts` beside `ROUTE_OPTIONS`. *Scope* 2 names `withRouteJudgment`'s read-back, which refuses rows that do not read as the judged route. The #52 overlap merges whichever lands first; the build runs beside #52. | Phase 1's hand-back; the framer's fold, which found `standsSays` naming a judged direct "Inspection only" by the same defect. The widening is inside the issue: a judged route must read as itself wherever the daemon prints it. | `skills/implement/orchestration.md` *fold*; issue #453 *Done when* 1 |
