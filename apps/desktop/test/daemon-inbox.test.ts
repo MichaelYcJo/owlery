@@ -1964,7 +1964,7 @@ describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
     commitAll(a.worktree, "chore: declare the work item's routing");
     const waiting = await c.until(() => (c.workItem(a.id)?.route?.left !== undefined ? c.workItem(a.id)?.route : undefined));
     expect(waiting).toEqual({ route: "whole", destination: "pull-request", left: { judged: null } });
-    write(a.worktree, routing, judgedRoutingText(left, { route: "inspection", grounds: "One heading's words change." }, null, TODAY));
+    write(a.worktree, routing, judgedRoutingText(left, { route: "inspection", grounds: "One heading's words change.", look: null }, null, TODAY));
     commitAll(a.worktree, "chore: record the orchestrator's judgment of the work item's route");
     const judged = await c.until(() => (c.workItem(a.id)?.route?.left?.judged ? c.workItem(a.id)?.route : undefined));
     expect(judged).toEqual({ route: "inspection", destination: "pull-request", left: { judged: { day: TODAY, read: null, by: "orchestrator", grounds: "One heading's words change." } } });

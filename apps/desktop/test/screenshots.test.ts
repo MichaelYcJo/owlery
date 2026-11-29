@@ -1163,7 +1163,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     }
     // Its route was left to the orchestrator, which judged the whole Owl Chain, so the view's facts show the judgment and its grounds.
     const left = routingText(SHOWN_RECORDS, branchOf(shown), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
-    write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/routing.md`, judgedRoutingText(left, { route: "whole", grounds: SHOWN_GROUNDS }, null, TODAY));
+    write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/routing.md`, judgedRoutingText(left, { route: "whole", grounds: SHOWN_GROUNDS, look: null }, null, TODAY));
     // The issue the shown work item was picked from, committed with its routing, as a creation from an issue commits them.
     write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/${ISSUE_FILE}`, issueRecordText({ ...SHOWN_ISSUE, author: "dana", createdAt: "2026-11-20T09:00:00Z", body: "Sign in from /history?sort=date and the page that opens is /history.", comments: [] }, stored));
     const routed = commitAll(shown.worktree, "chore: declare the work item's routing");

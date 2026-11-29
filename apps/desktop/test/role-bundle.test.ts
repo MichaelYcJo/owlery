@@ -281,7 +281,7 @@ describe("the role bundle", () => {
       "The route is judged by you in a pane too: the session starts you on the prompt the chain command writes",
     ]) expect(asks, said).toContain(said);
     expect(definition).not.toMatch(/\btwo (?:forms|judg)/u);
-    expect([...ROUTE_ANSWER_BLOCK.keys.keys()]).toEqual(["route:", "grounds:"]);
+    expect([...ROUTE_ANSWER_BLOCK.keys.keys()]).toEqual(["route:", "grounds:", "look:"]);
     for (const named of [
       "These signals say the rounds are not\nconverging",
       "`reopens:`",
