@@ -4,7 +4,7 @@
 import { KEEP_AWAKE_CHOICES } from "../shared/keep-awake";
 import type { DaemonEnd, InstalledApp } from "../shared/ipc";
 import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, PANES_WITHOUT_CAP, panesSays, planWarning, readingSays, SCROLLBACK_WITHOUT_DAEMON, scrollbackSays, worktreesSays } from "../shared/machine";
-import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, type KeepAwake, type KeepAwakeChoice, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type Unread, type WorkItem, type WorkItemLoss } from "../shared/protocol";
+import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, type KeepAwake, type KeepAwakeChoice, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type Unread, type WorkItem, type WorkItemLoss, type WorkItemRoute } from "../shared/protocol";
 import { type Back, composeBack, costWords } from "../shared/inspection-sheet";
 
 /**
@@ -2131,14 +2131,32 @@ export function fileLines(workItem: WorkItem): { sum: string; lines: { path: str
   };
 }
 
-/** The facts of a view's right column, in their order: the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base and its worktree. */
+/**
+ * What the fact "Route" of a work item's view says, or null where the work
+ * item carries no route. A route the orchestrator judged names the route it
+ * chose, the day and the grounds; a route left to it and not judged yet
+ * says that the whole Owl Chain stands until it judges; a route the person
+ * chose is its label in `ROUTE_OPTIONS`.
+ */
+export function routeFact(route: WorkItemRoute | null | undefined): string | null {
+  if (!route) return null;
+  const label = (name: RouteName): string => ROUTE_OPTIONS.find((option) => option.value === name)?.label ?? name;
+  const judged = route.left?.judged ?? null;
+  if (judged !== null) return `${label(route.route)}, judged by the orchestrator on ${judged.day}: ${judged.grounds}`;
+  if (route.left || route.route === "left") return "Left to the orchestrator, not judged yet. The whole Owl Chain stands until it judges.";
+  return label(route.route);
+}
+
+/** The facts of a view's right column, in their order: the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), and its worktree. */
 export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now: number, account = ""): { label: string; value: string }[] {
   const kind = paneKinds.find((offered) => offered.kind === entry.session?.kind);
+  const route = routeFact(entry.workItem.route);
   return [
     { label: "Agent", value: kind ? kind.label : "None" },
     ...(account === "" ? [] : [{ label: "Account", value: account }]),
     { label: "Started", value: `${ageOf(entry.workItem.createdAt, now)} ago` },
     { label: "Base", value: ahead(entry.workItem).fact },
+    ...(route === null ? [] : [{ label: "Route", value: route }]),
     { label: "Worktree", value: entry.workItem.worktree },
   ];
 }
@@ -3549,7 +3567,7 @@ export function asksFetch(plan: FormPlan | null, base: string | null, repo: stri
 /** The routes the form's "Route" field offers, in order, each with its words and the hint under the field while it is chosen (`docs/iadd.md` *A work item's route*). The first is chosen when the form opens. */
 export const ROUTE_OPTIONS: readonly { value: RouteName; label: string; hint: string }[] = [
   { value: "whole", label: "Whole Owl Chain", hint: "Review rounds, the broad gate, and an inspection by an agent that built none of the work." },
-  { value: "left", label: "Leave it to the orchestrator", hint: "The orchestrator chooses the whole chain or the inspection only, and writes why. Until it can judge, it takes the whole chain." },
+  { value: "left", label: "Leave it to the orchestrator", hint: "The orchestrator chooses the whole chain or the inspection only from the issue, the change and this repository's earlier work, and writes why." },
   { value: "inspection", label: "Inspection only", hint: "The broad gate and an inspection, with no review round." },
   { value: "review", label: "Review only", hint: "Review rounds and nothing after them. The pull request's check fails, since no inspection clears it." },
   { value: "direct", label: "Direct, no records", hint: "One agent makes the change in this pane, with no records. Its pull request is not judged, and the pane's agent opens it." },

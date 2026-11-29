@@ -37,7 +37,9 @@
 // where its broad gate failed, so the gate's line at the view's foot shows
 // the mark and the words of a failure, the inspector's place says "Gate
 // failed", and the run presses "Show output" there, so the view shows what
-// the gate printed. That work item carries no decision made without asking
+// the gate printed. Its routing leaves the route to the orchestrator, which
+// judged the whole Owl Chain, so its facts show the route with the
+// judgment's day and grounds. That work item carries no decision made without asking
 // and no setup's words on its line, so the line's second row gives its whole
 // width to the chain's sentence. The run then sets the cap on agents to the
 // agents that run, as a person sets it in the Machine dialog, and answers
@@ -161,7 +163,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync,
 import { dirname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { RECORD_FILE, withDecision, withQuestion, withReversal } from "../src/daemon/decision-record";
-import { PARKED_SAYS, pullRequestOpenSays, routingText, stoppedSays } from "../src/daemon/chain";
+import { PARKED_SAYS, judgedRoutingText, pullRequestOpenSays, routingText, stoppedSays } from "../src/daemon/chain";
 import { GATE_OUTPUT_FOLDER } from "../src/daemon/gate";
 import { MARKER, workflowText } from "../src/daemon/records-place";
 import { copyIncluded } from "../src/daemon/worktree-setup";
@@ -323,6 +325,8 @@ const AT_REVIEW = "Sort the history by date";
 const MARKED_NAME = "build";
 /** The folder of the records of the shown work item, which hold its routing and one round. */
 const SHOWN_RECORDS = "1795396357-fix-the-login-redirect";
+/** The grounds of the orchestrator's judgment of the shown work item's route, which its view's fact "Route" shows. */
+const SHOWN_GROUNDS = "The redirect changes how a session's login is read, which the protocol carries.";
 /** The two questions the run writes into the parked work item's record, each asked by the inspector. */
 const ASKED_OF_PARKED = [
   { asks: "Which base does the hotfix merge into?", grounds: "No document names the base of a hotfix, and the choice decides which release ships it.", by: "inspector" },
@@ -1089,11 +1093,13 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     for (const deadline = Date.now() + 10_000; (await panesOf()).map((pane) => pane.colour ?? "").join() !== `,${TAB_COLOURS.join()}`; await new Promise((resolve) => setTimeout(resolve, 100))) {
       if (Date.now() >= deadline) throw new Error(`the tabs of ${AT_REVIEW} never held their colours: ${JSON.stringify(await panesOf())}`);
     }
-    write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/routing.md`, routingText(SHOWN_RECORDS, branchOf(shown), TODAY));
+    // Its route was left to the orchestrator, which judged the whole Owl Chain, so the view's facts show the judgment and its grounds.
+    const left = routingText(SHOWN_RECORDS, branchOf(shown), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
+    write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/routing.md`, judgedRoutingText(left, { route: "whole", grounds: SHOWN_GROUNDS }, null, TODAY));
     const routed = commitAll(shown.worktree, "chore: declare the work item's routing");
     write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${SHOWN_RECORDS}`, `${routed} against main`));
     commitAll(shown.worktree, "chore: record review round 1");
-    await app.until(`document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelectorAll("#view-detail .commit").length === 4`, "the shown work item's round as recorded, and the two commits of its records", 20_000);
+    await app.until(`document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelectorAll("#view-detail .commit").length === 4 && document.body.textContent.includes(${JSON.stringify(`judged by the orchestrator on ${TODAY}: ${SHOWN_GROUNDS}`)})`, "the shown work item's round as recorded, the two commits of its records, and its route as the orchestrator judged it", 20_000);
 
     // The work item made on "Review only": its routing, which the form's route writes, and a round that left no finding, each in a commit of its own as a chain commits them.
     const reviewed = (await listed()).workItems.find((item) => item.title === REVIEWED);

@@ -187,6 +187,7 @@ import {
   tabSays,
   tellsSize,
   viewFacts,
+  ROUTE_OPTIONS,
   webTarget,
   withHeadless,
   withoutHeadless,
@@ -5278,6 +5279,28 @@ describe("viewFacts", () => {
       { label: "Account", value: "Work" },
     ]);
     expect(viewFacts(entry!, KINDS, NOW, "").map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Worktree"]);
+  });
+
+  it("says the work item's route after its base: the route the orchestrator judged with who judged it, the day and the grounds, a route left to it and not judged yet, the person's route by its label, and no fact where the work item carries no route", () => {
+    const factOf = (route: WorkItem["route"]) => {
+      const [entry] = workItemEntries([{ ...item, route }], [], KINDS);
+      return viewFacts(entry!, KINDS, NOW).find((fact) => fact.label === "Route");
+    };
+    const judged = { day: "2026-11-29", read: null, by: "orchestrator" as const, grounds: "One heading's words change." };
+    expect(factOf({ route: "inspection", destination: "pull-request", left: { judged } })).toEqual({ label: "Route", value: "Inspection only, judged by the orchestrator on 2026-11-29: One heading's words change." });
+    expect(factOf({ route: "whole", destination: "merge", left: { judged: { ...judged, grounds: "It changes the protocol." } } })?.value).toBe("Whole Owl Chain, judged by the orchestrator on 2026-11-29: It changes the protocol.");
+    const waiting = "Left to the orchestrator, not judged yet. The whole Owl Chain stands until it judges.";
+    expect(factOf({ route: "whole", destination: "pull-request", left: { judged: null } })?.value).toBe(waiting);
+    expect(factOf({ route: "left", destination: "pull-request" })?.value).toBe(waiting);
+    expect(factOf({ route: "review", destination: "stop" })?.value).toBe("Review only");
+    expect(factOf({ route: "whole", destination: "pull-request", left: null })?.value).toBe("Whole Owl Chain");
+    expect(factOf(null)).toBeUndefined();
+    const [entry] = workItemEntries([{ ...item, route: { route: "review", destination: "stop" } }], [], KINDS);
+    expect(viewFacts(entry!, KINDS, NOW).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Route", "Worktree"]);
+  });
+
+  it("hints under the form's route left to the orchestrator what it chooses from, and no longer that it takes the whole chain until it can judge", () => {
+    expect(ROUTE_OPTIONS.find((option) => option.value === "left")?.hint).toBe("The orchestrator chooses the whole chain or the inspection only from the issue, the change and this repository's earlier work, and writes why.");
   });
 });
 
