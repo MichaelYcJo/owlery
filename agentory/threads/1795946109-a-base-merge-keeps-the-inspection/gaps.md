@@ -7,6 +7,8 @@
 | Phase 1: the whole suite, the typecheck over the repository and the broad gate at the phase's head | the orchestrator, at the broad gate |
 | Phase 1: the built-app files that read the inspection's state, `approval-line.test.ts`, `daemon-restart.test.ts`, `decisions-and-questions.test.ts`, `inspection-sheet-view.test.ts`, `role-bundle.test.ts` and `screenshots.test.ts`, which run under `test:app`, a command the spawn of phase 1 withheld | the orchestrator, at the broad gate |
 | Phase 1: the check's answer in CI, where `.github/workflows/owlery-inspection.yml` checks out the pull request's head merged into the base's tip: the gate arm then refuses at each move of the base after the newest gate run, as `trail/phases/phase-1.md` says. No run on GitHub read the fixed check, since the workflow clones it at `v0.2.2` | the orchestrator, at the first pull request whose workflow clones the release that carries this fix |
+| Phase 2: the whole suite, the typecheck over the repository and the broad gate at the phase's head, the first run of the changed `scripts/gate.mjs` on this branch's own records among them | the orchestrator, at the broad gate |
+| Phase 2: what the gate's fallback costs where a person wrote a `routing.md` or a `trail/gate.md` in another spelling than the one the template and the daemon write: the gate then decides from the nearest base, as before this work, so a merge of code after a run can run no suite where the branch's own change is documents alone | the proofer, at review |
 
 ## Not done
 
