@@ -1,8 +1,10 @@
 // What the daemon gives a Claude Code pane that carries the owl chain, beside
-// the role bundle the build made: the head its system prompt ends with, and
+// the role bundle the build made: the head appended to its system prompt, and
 // the launcher of the chain command its environment names in `OWLERY_CHAIN`;
-// and the head a pane of a work item on the direct route ends its system
-// prompt with in their place.
+// and the head appended to the system prompt of a pane of a work item on the
+// direct route in their place. The paragraph of an issue's record, which a
+// pane of a work item made from an issue is told after the head, is no file
+// (`issue-record.ts#issueRecordSays`).
 // Beside them stands the runner's launcher, which the environment of a shell,
 // a Claude Code pane and a worktree setup pane names in `OWLERY_RUN`, and a
 // sign-in pane's does not. Each is a file of Owlery's run folder, and each
@@ -31,7 +33,9 @@ export const LAUNCHER_FILE = "owl-chain";
 export const RUNNER_FILE = "owl-run";
 
 /**
- * The head a pane's system prompt ends with. It says four things and no
+ * The head appended to the system prompt of a pane that carries the Owl
+ * Chain, before the paragraph of an issue's record where the pane is told
+ * one (`hooks.ts#claudePaneCommand`). It says four things and no
  * rule: the session carries the Owl Chain, a branch is cleared by its
  * inspection before its pull request is opened or the work is called done,
  * the bundle's document and the pane's environment say how, and before its
@@ -56,8 +60,8 @@ export function paneHead(): string {
 }
 
 /**
- * The head the system prompt of a pane of a work item on the direct route
- * ends with: the session makes a change with no IADD records, its commits
+ * The head appended to the system prompt of a pane of a work item on the
+ * direct route: the session makes a change with no IADD records, its commits
  * end with the trailer that says no work item is declared, and the check
  * `inspection` does not judge its pull request.
  */

@@ -96,7 +96,7 @@ import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess,
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
 import { setupPaneCommand, shellQuote, withoutPaneVariables } from "./hooks";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
-import { type PickedIssue, listIssues, readIssue, readPickedIssue } from "./issues";
+import { type PickedIssue, listIssues, readIssue, readPickedIssue, searchIssues } from "./issues";
 import { type HoldAwake, KeepAwakeStore, type WakeDisplay, wantsAwake } from "./keep-awake";
 import { LastLook } from "./last-look";
 import { addHeavyRun, heavyRan, readHeavyRuns, watchMemory } from "./heavy-runs";
@@ -399,6 +399,8 @@ export interface PaneStart {
   resume?: string;
   /** The person's answer on the work item's route, in the "New work item" form or, with `in` `pane`, in a Claude Code pane, with the day it was given on the person's clock, `YYYY-MM-DD`, or null where the work item stores none (`paneRoute`). Absent where the start names no work item's route at all, which reads as null. */
   route?: (RouteChoice & { answered: string; in?: "pane" }) | null;
+  /** The issue the work item was made from and the path of its record, `issue.md`, relative to the worktree the pane opens in (`paneIssue`). Present only where the daemon's last read of the record named an issue, so the start of a work item with no issue holds no such field. */
+  issueRecord?: { number: number; path: string };
 }
 
 export interface DaemonOptions {
@@ -1292,6 +1294,22 @@ export class Daemon {
           }
         };
         void view();
+        return;
+      }
+      case "searchIssues": {
+        const search = async (): Promise<void> => {
+          try {
+            const { words } = message as { words: unknown };
+            if (typeof words !== "string" || words.trim() === "") throw new Error(`issues are searched by words, and ${JSON.stringify(words)} holds none`);
+            const repo = await this.issuesRepository(message.repo);
+            const found = await searchIssues(this.githubCli(await this.commandEnvironment(), repo, "search the issues"), words);
+            this.send(socket, { type: "foundIssues", requestId: message.requestId, words, ...found });
+          } catch (error) {
+            this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+          }
+        };
+        // A search is a read of GitHub, as a list is, so it waits behind no creation.
+        void search();
         return;
       }
       case "planWorkItem": {
@@ -2329,7 +2347,7 @@ export class Daemon {
       session.interrupted = false;
       session.logUnread = false;
       try {
-        const launch = this.options.commandFor(info.kind, id, { continueLatest: false, folder: session.cwd, base: this.paneBase(held.item.id), route: this.paneRoute(held.item.id), accountDir: this.foldersOf(to).accountDir, ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
+        const launch = this.options.commandFor(info.kind, id, { ...this.paneStart(held.item.id, session.cwd, false, this.foldersOf(to).accountDir), ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
         session.terminal = this.spawnPane(launch, session.cwd, session.size);
       } catch (error) {
         this.standsEnded(session, `\r\n[the pane could not start under "${this.accountNamed(to)}": ${error instanceof Error ? error.message : String(error)}]\r\n`);
@@ -2552,7 +2570,7 @@ export class Daemon {
    * - It takes the work item, its panes and its headless sessions off the
    *   lists and out of the store.
    */
-  /** The main checkout of the repository a folder of a list or a read of issues is inside, where `gh` resolves the repository. A folder that is not absolute, the empty one among them, would have git answer for the folder the daemon itself runs in. */
+  /** The main checkout of the repository a folder of a list, a search or a read of issues is inside, where `gh` resolves the repository. A folder that is not absolute, the empty one among them, would have git answer for the folder the daemon itself runs in. */
   private async issuesRepository(folder: unknown): Promise<string> {
     if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error(`the repository folder has to be a whole path from /, and ${JSON.stringify(folder)} is not`);
     return repositoryOf(folder);
@@ -3013,6 +3031,27 @@ export class Daemon {
   }
 
   /**
+   * What a pane of the work item is started with of its issue
+   * (`PaneStart.issueRecord`): the issue the daemon last read from the
+   * record (`readRecord`) and the path of `issue.md` in the work item's
+   * directory, relative to its worktree, spread into the start. Nothing where
+   * that read named no issue, the record being absent or refused, or where no
+   * single directory names the work item's branch now.
+   */
+  private paneIssue(workItemId: number): Pick<PaneStart, "issueRecord"> {
+    const item = this.store.workItem(workItemId)?.item;
+    const issue = this.recordsRead.get(workItemId)?.issue ?? null;
+    if (item === undefined || issue === null) return {};
+    const directory = workItemDirectory(item.worktree, item.branch);
+    return directory === null ? {} : { issueRecord: { number: issue.number, path: relative(item.worktree, join(directory, ISSUE_FILE)) } };
+  }
+
+  /** What a launch of a pane of the work item in `folder` is made from (`PaneStart`), at its start and at a change of its account alike. */
+  private paneStart(workItemId: number, folder: string, continueLatest: boolean, accountDir: string | null): PaneStart {
+    return { continueLatest, folder, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir, ...this.paneIssue(workItemId) };
+  }
+
+  /**
    * Starts a pane's process in `cwd`, and sends its output to the client that
    * asked for it. `continueLatest` is true only for a `start` that asked it of
    * a kind that continues. A pane of a kind that declares `accounts` runs
@@ -3031,7 +3070,7 @@ export class Daemon {
     const held = workItemId === null ? undefined : this.store.workItem(workItemId);
     const accountId = signsIn ?? (commandOf || !held || !this.options.paneKinds.some((offered) => offered.kind === pane.kind && offered.accounts === true) ? null : accountFor(own, held.item, held.repository, this.accounts.defaultId()));
     this.furnish(accountId);
-    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, { continueLatest, folder: cwd, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir: this.foldersOf(accountId).accountDir });
+    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, this.paneStart(workItemId, cwd, continueLatest, this.foldersOf(accountId).accountDir));
     // Only a pane that runs a command of its own opens in no work item.
     if (launch === undefined) throw new Error("a pane opens in a work item");
     const size = { cols: pane.cols, rows: pane.rows };
@@ -5045,7 +5084,7 @@ export class Daemon {
   }
 
   /** The person's `gh` in a folder, run with the environment given: the `gh` option, or the first `gh` on that environment's `PATH`. It throws, with the second half of a sentence that says what Owlery cannot do without it, where none stands there. */
-  private githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "list the issues" | "read the issue"): GitHubCli {
+  private githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "list the issues" | "search the issues" | "read the issue"): GitHubCli {
     const found = this.options.gh ?? findOnPath("gh", env.PATH);
     if (found === null) throw new Error(`no gh stands on the PATH of the login shell, so Owlery cannot ${does}; GitHub's CLI is at https://cli.github.com`);
     return { gh: typeof found === "string" ? [found] : found, env: ghEnvironment(env), cwd: worktree, limitMs: this.options.githubLimitMs ?? GITHUB_LIMIT_MS };
