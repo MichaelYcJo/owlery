@@ -203,7 +203,14 @@ import {
   unreadLines,
   wordOwedMark,
   wordOwedSays,
+  mergePatterns,
+  mergesHint,
+  REVIEWED_LINE,
+  reviewedSays,
+  routeFields,
+  routeOf,
 } from "../src/renderer/view";
+import { isRouteChoice, matchesBranch, mergesInto } from "../src/shared/protocol";
 import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type Inspection, type BackRecords, type SessionInfo, type TabColour, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
 
@@ -1115,7 +1122,7 @@ describe("archivedHead", () => {
 });
 
 describe("settingsBases", () => {
-  const PLAN = { branch: "owlery/x", worktree: "/w/project/x", localBases: ["main", "develop"], remoteBases: ["origin/main"], held: [], defaultBase: "develop", setupCommand: null, includes: false, disk: null };
+  const PLAN = { branch: "owlery/x", worktree: "/w/project/x", localBases: ["main", "develop"], remoteBases: ["origin/main"], held: [], defaultBase: "develop", setupCommand: null, includes: false, disk: null, owl: false, defaultBranch: "main", personMerges: ["~DEFAULT_BRANCH"] };
 
   it("lists the repository's local and remote bases whole, under a first choice that stores none, and chooses the base the repository has where the plan lists it", () => {
     expect(settingsBases(PLAN, "develop")).toEqual({ local: ["main", "develop"], remote: ["origin/main"], value: "develop" });
@@ -1155,6 +1162,27 @@ describe("settingsFields", () => {
     expect(settingsFields(SET, "", "", "2")).toEqual({});
     expect(settingsFields(SET, "", "", "")).toEqual({ accountId: null });
     expect(settingsFields(SET, "Named", "")).toEqual({ name: "Named" });
+  });
+
+  it("sends the patterns of the branches the person merges where they are other than the repository's, null for an empty field, and nothing where they are the same (scenario 6)", () => {
+    const SET: Repository = { ...PROJECT, personMerges: ["~DEFAULT_BRANCH", "production"] };
+    expect(settingsFields(PROJECT, "", "", "", "main, release/*")).toEqual({ personMerges: ["main", "release/*"] });
+    expect(settingsFields(PROJECT, "", "", "", "  ")).toEqual({});
+    expect(settingsFields(SET, "", "", "", "~DEFAULT_BRANCH production")).toEqual({});
+    expect(settingsFields(SET, "", "", "", "")).toEqual({ personMerges: null });
+    expect(settingsFields(SET, "", "")).toEqual({});
+  });
+});
+
+describe("mergePatterns", () => {
+  it("reads the patterns separated by commas or white space, once each, and none from an empty field (scenario 6)", () => {
+    expect(mergePatterns(" main,release/* ,, hotfix/**  main ")).toEqual(["main", "release/*", "hotfix/**"]);
+    expect(mergePatterns(" , ")).toBeNull();
+  });
+
+  it("names the default branch the plan gave in the field's hint", () => {
+    expect(mergesHint("main")).toBe("Owlery never merges a pull request into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch, main. Empty, the default branch alone.");
+    expect(mergesHint(null)).toContain("names the default branch. Empty,");
   });
 });
 
@@ -2993,7 +3021,102 @@ const PLAN: FormPlan = {
   setupCommand: null,
   includes: false,
   disk: null,
+  owl: false,
+  defaultBranch: "main",
+  personMerges: ["~DEFAULT_BRANCH"],
 };
+
+describe("matchesBranch", () => {
+  it("matches a name to itself alone, a dot among its characters (scenario 6)", () => {
+    expect(matchesBranch("main", "main", "main")).toBe(true);
+    expect(matchesBranch("mainline", "main", "main")).toBe(false);
+    expect(matchesBranch("v1.2", "v1.2", "main")).toBe(true);
+    expect(matchesBranch("v1x2", "v1.2", "main")).toBe(false);
+  });
+
+  it("matches * within one part of a name and ** across / (scenario 6)", () => {
+    expect(matchesBranch("release/v1", "release/*", "main")).toBe(true);
+    expect(matchesBranch("release/v1/x", "release/*", "main")).toBe(false);
+    expect(matchesBranch("hotfix/a", "hotfix/**", "main")).toBe(true);
+    expect(matchesBranch("hotfix/a/b", "hotfix/**", "main")).toBe(true);
+    expect(matchesBranch("hotfixes/a", "hotfix/**", "main")).toBe(false);
+  });
+
+  it("matches ~DEFAULT_BRANCH to the default branch alone, and to every name where the default branch is not known (scenario 6)", () => {
+    expect(matchesBranch("main", "~DEFAULT_BRANCH", "main")).toBe(true);
+    expect(matchesBranch("trunk", "~DEFAULT_BRANCH", "main")).toBe(false);
+    expect(matchesBranch("trunk", "~DEFAULT_BRANCH", null)).toBe(true);
+  });
+});
+
+describe("mergesInto", () => {
+  it("merges into a base, without its remote's name, that matches none of the patterns, and into none that matches one (scenario 6)", () => {
+    expect(mergesInto("release/v0.3.0", false, ["~DEFAULT_BRANCH"], "main")).toBe(true);
+    expect(mergesInto("feature/x", false, ["~DEFAULT_BRANCH"], "main")).toBe(true);
+    expect(mergesInto("origin/main", true, ["~DEFAULT_BRANCH"], "main")).toBe(false);
+    expect(mergesInto("main", false, ["~DEFAULT_BRANCH"], "main")).toBe(false);
+    expect(mergesInto("origin/production", true, ["~DEFAULT_BRANCH", "production"], "main")).toBe(false);
+    // A local branch whose name holds a slash keeps it whole.
+    expect(mergesInto("origin/main", false, ["~DEFAULT_BRANCH"], "main")).toBe(true);
+  });
+});
+
+describe("isRouteChoice", () => {
+  it("reads each route with a destination it takes, and refuses every other (scenario 6)", () => {
+    for (const route of ["whole", "left", "inspection"]) for (const destination of ["stop", "pull-request", "merge"]) expect(isRouteChoice({ route, destination }), `${route} ${destination}`).toBe(true);
+    expect(isRouteChoice({ route: "review", destination: "stop" })).toBe(true);
+    expect(isRouteChoice({ route: "direct", destination: null })).toBe(true);
+    for (const wrong of [null, "whole", [], { route: "review", destination: "pull-request" }, { route: "direct", destination: "stop" }, { route: "whole", destination: null }, { route: "whole" }, { route: "toString", destination: "stop" }]) expect(isRouteChoice(wrong), JSON.stringify(wrong)).toBe(false);
+  });
+});
+
+describe("routeFields", () => {
+  const OWL: FormPlan = { ...PLAN, owl: true, localBases: [...PLAN.localBases, "release/v0.3.0"] };
+
+  it("stands on the whole Owl Chain and the pull request, with their hints, on a repository on the owl chain, and sends them (scenario 6)", () => {
+    const fields = routeFields(OWL, "/r/project", false, "whole", "pull-request", "origin/main");
+    expect(fields).toEqual({
+      shown: true,
+      route: "whole",
+      routeHint: "Review rounds, the broad gate, and an inspection by an agent that built none of the work.",
+      destinationShown: true,
+      destinations: [
+        { value: "pull-request", label: "Open the pull request" },
+        { value: "stop", label: "Stop at the branch" },
+      ],
+      destination: "pull-request",
+      destinationHint: "Owlery opens the pull request once the inspection is cleared.",
+    });
+    expect(routeOf(fields)).toEqual({ route: "whole", destination: "pull-request" });
+  });
+
+  it("offers a merge into the base, without its remote's name, where the base matches no pattern of the branches the person merges, and names them in the hint (scenario 6)", () => {
+    const fields = routeFields({ ...OWL, personMerges: ["~DEFAULT_BRANCH", "production"] }, "/r/project", false, "inspection", "merge", "origin/release");
+    expect(fields.destinations.at(-1)).toEqual({ value: "merge", label: "Merge into release" });
+    expect(fields.destination).toBe("merge");
+    expect(fields.destinationHint).toBe("Owlery merges the pull request into release once its inspection is cleared at its head and every check has passed. It never merges into a branch you merge: main, production.");
+    expect(routeFields(OWL, "/r/project", false, "whole", "merge", "release/v0.3.0").destinations.at(-1)?.label).toBe("Merge into release/v0.3.0");
+    // A base the patterns match offers no merge, and a merge chosen gives way to the pull request.
+    const intoMain = routeFields(OWL, "/r/project", false, "whole", "merge", "origin/main");
+    expect([intoMain.destinations.map(({ value }) => value), intoMain.destination]).toEqual([["pull-request", "stop"], "pull-request"]);
+  });
+
+  it("leaves Stop at the branch alone under the review alone, hides When it is done under the direct route, and sends that route with no destination (scenario 6)", () => {
+    const review = routeFields(OWL, "/r/project", false, "review", "pull-request", "release/v0.3.0");
+    expect([review.destinations, review.destination, review.routeHint]).toEqual([[{ value: "stop", label: "Stop at the branch" }], "stop", "Review rounds and nothing after them. The pull request's check fails, since no inspection clears it."]);
+    expect(routeOf(review)).toEqual({ route: "review", destination: "stop" });
+    const direct = routeFields(OWL, "/r/project", false, "direct", "stop", "main");
+    expect([direct.destinationShown, direct.routeHint]).toEqual([false, "One agent makes the change in this pane, with no records. Its pull request is not judged, and the pane's agent opens it."]);
+    expect(routeOf(direct)).toEqual({ route: "direct", destination: null });
+  });
+
+  it("hides both fields and sends no route where the form registers a repository alone, where the repository is not on the owl chain, and before the plan of the folder answers (scenario 6)", () => {
+    for (const [plan, repo, only] of [[OWL, "/r/project", true], [PLAN, "/r/project", false], [OWL, "/r/other", false], [null, "/r/project", false]] as const) {
+      const fields = routeFields(plan, repo, only, "review", "stop", "main");
+      expect([fields.shown, routeOf(fields)], `${repo} ${String(only)}`).toEqual([false, undefined]);
+    }
+  });
+});
 
 describe("planAnswer", () => {
   it("tells the answer to the form's latest plan from the answer to an earlier one, which is not shown", () => {
@@ -4853,6 +4976,15 @@ describe("stateSays", () => {
 
 describe("lineText", () => {
   const two = { ...LOGIN, newCommits: 2, commits: [commit("b2b2b2b", "Check the token"), commit("a1a1a1a", "Add the form")] };
+
+  it("says that the route took no inspection where the head owes the step reviewed, before a commit's subject, keeps the line's state from its pane, and says it at the view's foot (scenario 8)", () => {
+    const reviewed = { ...two, inspection: null, reviewed: "c".repeat(40) };
+    expect(lineText(reviewed, undefined, false)).toEqual({ says: "inspection", text: "Reviewed: the route takes no inspection" });
+    expect(REVIEWED_LINE).toBe("Reviewed: the route takes no inspection");
+    expect(inboxLine(reviewed, [], KINDS).state).toBeNull();
+    expect(reviewedSays(reviewed)).toBe(REVIEWED_LINE);
+    expect([lineText(two, undefined, false).says, reviewedSays(two), reviewedSays({ ...reviewed, inspection: { state: "cleared", commit: "c".repeat(40), why: null } })]).toEqual(["commit", "", ""]);
+  });
 
   it("says the question a waiting agent asks and the labels of its choices, with how many more questions it asks", () => {
     const asking = (stateQuestions: AskedQuestion[]) => session(3, { state: "waiting", stateText: stateQuestions[0]?.asks ?? null, stateQuestions });

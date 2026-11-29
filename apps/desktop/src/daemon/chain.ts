@@ -618,11 +618,11 @@ const ROUTES: Record<RouteAnswer["route"], { review: RouteRows["review"]; inspec
   review: { review: "through the review chain", inspection: "none", words: "Review only" },
 };
 
-/** The rows of each destination, as the same section gives them, with no `Merge` row under a destination that stops before the pull request, and its words in the window, where the merge names the release branch in place of the base's name, which a routing is not given. */
+/** The rows of each destination, as the same section gives them, with no `Merge` row under a destination that stops before the pull request, and its words in the window, where the merge names the work item's base in place of the base's name, which a routing is not given. */
 const DESTINATIONS: Record<DestinationChoice, { destination: RouteRows["destination"]; merge: RouteRows["merge"] | null; words: string }> = {
   stop: { destination: "stop before the pull request", merge: null, words: "Stop at the branch" },
   "pull-request": { destination: OPEN_PULL_REQUEST, merge: "the person", words: "Open the pull request" },
-  merge: { destination: OPEN_PULL_REQUEST, merge: "Owlery", words: "Merge into the release branch" },
+  merge: { destination: OPEN_PULL_REQUEST, merge: "Owlery", words: "Merge into the work item's base" },
 };
 
 /**
@@ -677,6 +677,12 @@ export function routingText(workItem: string, branch: string, date: string, auto
     why,
     "",
   ].join("\n");
+}
+
+/** The day of a time as the person's own clock has it, `YYYY-MM-DD`, as a routing names the day of an answer. */
+export function dayOf(now: number): string {
+  const at = new Date(now);
+  return `${String(at.getFullYear())}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 }
 
 /** The day an answer of `OWLERY_ROUTE` names, `YYYY-MM-DD`. */

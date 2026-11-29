@@ -31,6 +31,7 @@ import {
   type Step,
   VERDICT_SUBJECT,
   asksOf,
+  dayOf,
   fixPassPrompt,
   fixPassRecord,
   fixedCommitsHeld,
@@ -145,9 +146,8 @@ export async function declaredDirectory(worktree: string, branch: string, now: n
   const directory = join(worktree, root, "threads", name);
   const file = join(directory, ROUTING_FILE);
   if (existsSync(directory)) throw new ChainStop(`${relative(worktree, directory)} stands already, and its routing names another branch`);
-  const at = new Date(now);
   // The day as the person's own clock has it, which is the day the chain first started.
-  const text = routingText(name, branch, `${String(at.getFullYear())}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`, automation, route);
+  const text = routingText(name, branch, dayOf(now), automation, route);
   await commitRecords({ worktree, branch, directory, bounds }, [file], "chore: declare the work item's routing", { write: () => writeRecordFile(worktree, file, text) }, inTurn);
   return directory;
 }

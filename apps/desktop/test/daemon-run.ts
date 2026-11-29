@@ -41,7 +41,7 @@ export const NOTHING_RECORDED = { framed: false, rounds: 0, gate: null, verdict:
 export const NO_RECORDS = { root: null, check: null, broadGate: null, olderCheck: null, earlier: null };
 /** Which chain a repository's Claude Code panes run where its checkout holds no workflow of Owlery's and no person answered. */
 export const NO_CHAIN = { owl: false };
-export const PLAIN = { customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: NO_RECORDS, chain: NO_CHAIN, accountId: null };
+export const PLAIN = { customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: NO_RECORDS, chain: NO_CHAIN, accountId: null, personMerges: null };
 export const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();

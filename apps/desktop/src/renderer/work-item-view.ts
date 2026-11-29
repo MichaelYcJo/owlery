@@ -69,6 +69,7 @@ import {
   repoNameOf,
   screenMoves,
   inspectionShown,
+  reviewedSays,
   sideBySideTitle,
   stageAhead,
   stageGrid,
@@ -1167,8 +1168,9 @@ function sendAnswers(): void {
 /**
  * Draws the view's foot for the view's work item: the inspection's place and its
  * words for the inspection its branch's head holds (./view, `inspectionShown`), with
- * the inspection's sentence under its head where the inspection lapsed, and the
- * sentence of the work item's chain (./view, `chainSays`) under them. The
+ * the inspection's sentence under its head where the inspection lapsed, or
+ * that the route took no inspection where the place stays blank for that
+ * (./view, `reviewedSays`), and the sentence of the work item's chain (./view, `chainSays`) under them. The
  * foot holds nothing to press.
  */
 function showInspection(workItem: WorkItem): void {
@@ -1176,7 +1178,7 @@ function showInspection(workItem: WorkItem): void {
   const shown = inspectionShown(workItem.inspection);
   inspectionHead.textContent = shown.words;
   // The daemon's sentence is plain text, never markup.
-  inspectionWhy.textContent = shown.why;
+  inspectionWhy.textContent = shown.why || reviewedSays(workItem);
   inspectionSays.textContent = chainSays(workItem, stageAhead(workItem, held.machine));
 }
 

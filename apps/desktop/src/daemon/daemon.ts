@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { TerminalSession } from "./pty";
 import { isKeepAwakeChoice } from "../shared/keep-awake";
-import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type Running, type Inspection, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorktreeSetup } from "../shared/protocol";
+import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, mergesInto, type Running, type Inspection, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorktreeSetup } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import type { AccountLogins, LoginStatus, RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
@@ -66,7 +66,9 @@ import {
   rulingsOf,
   runningSays,
   clearedSays,
+  dayOf,
   reviewedSays,
+  type RouteAnswer,
   standingOf,
   stepOwed,
   stoppedSays,
@@ -101,7 +103,7 @@ import { repositoryFileText } from "./repository-file";
 import { grantOf, verdictOn } from "./role-grants";
 import type { Verdict } from "./inspection-records";
 import { noBackRecords, backRecords } from "./inspection-sheet-records";
-import { refusedAt, workItemInspection } from "./inspection-state";
+import { refusedAt, routeAt, workItemInspection } from "./inspection-state";
 import type { StopCounts } from "./stop-record";
 import { writeWholeFile } from "./whole-file";
 import { INCLUDE_FILE, PANE_ENDED, SETUP_FILE, beginSetup, endedSetup, readSetup, signalEnded } from "./worktree-setup";
@@ -115,6 +117,24 @@ const INTERRUPTED_TEXT = "The turn was interrupted, and the agent waits for what
 
 /** Why a chain does not start on a work item with no branch yet, and why one stops where it meets one: a chain's records are committed on the work item's branch. */
 const NO_BRANCH_FOR_CHAIN = "The work item has no branch yet. Owlery makes one at the first commit in its worktree, or when it is renamed.";
+
+/**
+ * The patterns of the branches the person merges as a `setRepository` sets
+ * them: null, an empty list and a list of blank patterns alike for none,
+ * which reads as the repository's default branch alone, and otherwise each
+ * pattern without the white space at its ends, the blank ones and a pattern
+ * written twice left out. Absent leaves the setting as it is. Anything else
+ * is refused.
+ */
+function personMergesSetting(value: unknown): string[] | null | undefined {
+  if (value === undefined || value === null) return value;
+  if (!Array.isArray(value) || !value.every((pattern) => typeof pattern === "string")) throw new Error("the branches you merge are a list of patterns, each a text");
+  const patterns = [...new Set(value.map((pattern: string) => pattern.trim()).filter((pattern) => pattern !== ""))];
+  return patterns.length === 0 ? null : patterns;
+}
+
+/** Why no chain runs for a work item whose person chose the direct route in the "New work item" form, where no directory of the records names its branch. */
+export const DIRECT_NO_CHAIN = "The work item's route makes no IADD records, so no chain runs for it.";
 
 /** Why a person's word, a reversal or an answer, is refused for a work item with no branch yet: it is committed on the work item's branch, and no routing names a directory of one. */
 const NO_BRANCH_TO_WRITE = "Nothing was written: the work item has no branch yet.";
@@ -327,6 +347,8 @@ export interface PaneStart {
   accountDir: string | null;
   /** The id of the conversation a pane resumes, given only where a pane's account is changed and its hook events carried one. */
   resume?: string;
+  /** The person's answer on the work item's route in the "New work item" form, with the day it was given on the person's clock, `YYYY-MM-DD`, or null where the work item stores none (`paneRoute`). Absent where the start names no work item's route at all, which reads as null. */
+  route?: (RouteChoice & { answered: string }) | null;
 }
 
 export interface DaemonOptions {
@@ -590,8 +612,8 @@ export class Daemon {
   private readonly wordRunning = new Set<number>();
   // The pass over the owed words, which runs while a work item that is not archived owes one.
   private wordTimer: NodeJS.Timeout | undefined;
-  // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes and the inspection read there.
-  private readonly branches = new Map<number, { head: string; commits: CommitInfo[] | null; changes: Changes | null; inspection: Inspection | null }>();
+  // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection and the route read there (`inspection-state.ts#routeAt`).
+  private readonly branches = new Map<number, { head: string; commits: CommitInfo[] | null; changes: Changes | null; inspection: Inspection | null; route: RouteChoice | null; reviewed: string | null }>();
   /** What each repository's main checkout held of the records place when it was last read, by the repository's id. */
   private readonly records = new Map<number, RecordsPlace>();
   /** Which chain each repository's Claude Code panes would run, as `readRecords` last read it, by the repository's id. */
@@ -1103,11 +1125,15 @@ export class Daemon {
             if (message.base !== undefined && typeof message.base !== "string") throw new Error(`a work item starts from a branch's name, and ${JSON.stringify(message.base)} is none`);
             // So does a branch to check out.
             if (message.branch !== undefined && typeof message.branch !== "string") throw new Error(`a work item checks out a branch by its name, and ${JSON.stringify(message.branch)} is none`);
+            // A route is read before anything is made, and so is the base a merge would go into.
+            const route = message.route === undefined ? null : message.route;
+            if (route !== null && !isRouteChoice(route)) throw new Error(`${JSON.stringify(route)} names no route of a work item, so no work item was created.`);
+            if (route?.destination === "merge") await this.mergeBase(message);
             const place = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase, fetches: this.fetches });
             // The included paths are copied before the work item is listed, so no pane of it starts before they stand. The command runs only as the form showed it.
             const setup = await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message));
             // A work item nobody named is called what its folder is, the number it got among it. The store adds the repository first where it does not keep it, and shows it again where it was hidden.
-            const stored = this.store.addWorkItem({ title: message.title.trim() || basename(place.worktree), ...place });
+            const stored = this.store.addWorkItem({ title: message.title.trim() || basename(place.worktree), ...place }, route);
             // The times of the records are keyed by a work item's id, which `repositories.json` gives. Where that file was lost, or was refused and stated no counts, its ids begin again, so what the store holds under the id given now was an earlier work item's. It is dropped here, as the id is given, and not at the daemon's start. A refused file that states its counts keeps them (`repositories.ts#RepositoryStore`), so no id given after it is one of that file's.
             this.times.drop([stored.item.id]);
             this.flushTimes();
@@ -1119,7 +1145,7 @@ export class Daemon {
               // The worktree was checked out at its base commit a moment ago, so it holds nothing new and git is not asked.
               this.commitCounts.set(stored.item.id, 0);
               if (place.baseBranch !== null) this.aheadCounts.set(stored.item.id, { ahead: 0, behind: 0 });
-              this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null });
+              this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, route: null, reviewed: null });
             } else {
               // A branch the person picked holds whatever commits it holds, so git is asked, for its inspection too.
               await this.readBranch(stored);
@@ -1146,7 +1172,8 @@ export class Daemon {
             const repo = await repositoryOf(message.repo).catch(() => null);
             const named = repo === null ? { include: false, command: null } : await readSetup(repo).catch(() => ({ include: false, command: null }));
             const disk = this.planDisk(repo);
-            this.send(socket, { type: "workItemPlan", requestId: message.requestId, ...planned, setupCommand: named.command, includes: named.include, ...(disk === undefined ? {} : { disk }) });
+            // Whether the form offers a route is read from the main checkout, as a repository's chain is (`readRecords`).
+            this.send(socket, { type: "workItemPlan", requestId: message.requestId, ...planned, setupCommand: named.command, includes: named.include, ...(disk === undefined ? {} : { disk }), owl: repo !== null && onOwlChain(repo), personMerges: this.personMergesOf(repo) });
           } catch (error) {
             this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
           }
@@ -1201,7 +1228,8 @@ export class Daemon {
           const character = trimmed(icon);
           if (typeof character === "string" && characters(character) > 1) throw new Error("An icon is one character.");
           const accountId = this.accountSetting(message.accountId);
-          const changed = this.store.setRepository(message.id, { name: trimmed(name), icon: character, defaultBase, hidden, accountId });
+          const personMerges = personMergesSetting(message.personMerges);
+          const changed = this.store.setRepository(message.id, { name: trimmed(name), icon: character, defaultBase, hidden, accountId, personMerges });
           if (changed === undefined) throw new Error(`no repository ${String(message.id)}`);
           // The answer first, so the client that asked knows its request was carried out when the inbox carries the change.
           this.send(socket, { type: "done", requestId: message.requestId });
@@ -2152,7 +2180,7 @@ export class Daemon {
       session.interrupted = false;
       session.logUnread = false;
       try {
-        const launch = this.options.commandFor(info.kind, id, { continueLatest: false, folder: session.cwd, base: this.paneBase(held.item.id), accountDir: this.foldersOf(to).accountDir, ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
+        const launch = this.options.commandFor(info.kind, id, { continueLatest: false, folder: session.cwd, base: this.paneBase(held.item.id), route: this.paneRoute(held.item.id), accountDir: this.foldersOf(to).accountDir, ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
         session.terminal = this.spawnPane(launch, session.cwd, session.size);
       } catch (error) {
         this.standsEnded(session, `\r\n[the pane could not start under "${this.accountNamed(to)}": ${error instanceof Error ? error.message : String(error)}]\r\n`);
@@ -2752,6 +2780,12 @@ export class Daemon {
     return item === undefined ? null : roundBase(item.baseBranch, item.baseCommit, "") || null;
   }
 
+  /** The route a pane of the work item is started with (`PaneStart.route`): the stored answer, with the day of the creation on the person's clock, or null where the work item stores none. */
+  private paneRoute(workItemId: number): PaneStart["route"] {
+    const route = this.store.workItem(workItemId)?.item.route ?? null;
+    return route === null ? null : { route: route.route, destination: route.destination, answered: dayOf(route.answeredAt) };
+  }
+
   /**
    * Starts a pane's process in `cwd`, and sends its output to the client that
    * asked for it. `continueLatest` is true only for a `start` that asked it of
@@ -2771,7 +2805,7 @@ export class Daemon {
     const held = workItemId === null ? undefined : this.store.workItem(workItemId);
     const accountId = signsIn ?? (commandOf || !held || !this.options.paneKinds.some((offered) => offered.kind === pane.kind && offered.accounts === true) ? null : accountFor(own, held.item, held.repository, this.accounts.defaultId()));
     this.furnish(accountId);
-    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, { continueLatest, folder: cwd, base: this.paneBase(workItemId), accountDir: this.foldersOf(accountId).accountDir });
+    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, { continueLatest, folder: cwd, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir: this.foldersOf(accountId).accountDir });
     // Only a pane that runs a command of its own opens in no work item.
     if (launch === undefined) throw new Error("a pane opens in a work item");
     const size = { cols: pane.cols, rows: pane.rows };
@@ -3062,8 +3096,31 @@ export class Daemon {
   }
 
   /** A repository as a client is sent it: without its work items, which name it by its id, and with the name a person reads. */
-  private repositoryOf({ id, folder, name, icon, defaultBase, hidden, groups, accountId }: StoredRepository): Repository {
-    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId };
+  private repositoryOf({ id, folder, name, icon, defaultBase, hidden, groups, accountId, personMerges }: StoredRepository): Repository {
+    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId, personMerges: personMerges === null ? null : [...personMerges] };
+  }
+
+  /** The patterns of the branches the person merges in the repository of a top-level folder: the ones its settings hold, and `PERSON_MERGES_DEFAULT` where the store keeps no such repository or its settings hold none. */
+  private personMergesOf(folder: string | null): string[] {
+    const stored = folder === null ? undefined : this.store.repositories().find((repository) => repository.folder === folder);
+    return [...(stored?.personMerges ?? PERSON_MERGES_DEFAULT)];
+  }
+
+  /**
+   * Refuses a creation that asks Owlery to merge its pull request where the
+   * base it starts from matches a pattern of the branches the person merges
+   * (`mergesInto`): the base the creation names, or the repository's default
+   * base where it names none, read against the repository's settings and the
+   * clone's default branch, as the form's plan reads them. The sentence
+   * names the base, and nothing is made.
+   */
+  private async mergeBase(message: { repo: string; title: string; name?: string; base?: string }): Promise<void> {
+    const plan = await planWorktree({ folder: message.repo, title: message.title, name: message.name, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase });
+    const base = message.base ?? plan.defaultBase;
+    const remote = base !== null && plan.remoteBases.includes(base) && !plan.localBases.includes(base);
+    const patterns = this.personMergesOf(await repositoryOf(message.repo));
+    if (base === null) throw new Error('The work item would start from no branch, so Owlery has no base to merge its pull request into. Choose "Open the pull request" or a base.');
+    if (!mergesInto(base, remote, patterns, plan.defaultBranch)) throw new Error(`${base} matches the branches you merge (${patterns.join(", ")}) in the repository's settings, so Owlery does not merge into it. Choose "Open the pull request" or another base.`);
   }
 
   /**
@@ -3177,8 +3234,10 @@ export class Daemon {
   /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; and with the heavy command of its worktree that waits for a turn on the machine. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, so a null says that the head holds none. */
   private workItemOf({ repository, item }: Held): WorkItem {
     const read = this.branches.get(item.id);
-    // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs.
-    const { worktreeSize: _size, ...shown } = item;
+    // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the route the window shows, below.
+    const { worktreeSize: _size, route: stored, ...shown } = item;
+    // The routing at the head names the route where the daemon read one there, and the person's answer stands before it.
+    const route = read?.route ?? (stored === null ? null : { route: stored.route, destination: stored.destination });
     return {
       ...shown,
       repoId: repository.id,
@@ -3190,6 +3249,8 @@ export class Daemon {
       commits: read?.commits ?? null,
       changes: read?.changes ?? null,
       ...(read === undefined ? {} : { inspection: read.inspection }),
+      ...(route === null ? {} : { route }),
+      ...(read?.reviewed ? { reviewed: read.reviewed } : {}),
       ...(this.recordsRead.get(item.id) ?? NO_RECORD),
       machineWait: this.turns.waitOf(item.worktree),
       wordOwed: this.wordOwedOf(item),
@@ -3683,7 +3744,9 @@ export class Daemon {
    * Why a chain cannot start for a work item something can run in
    * (`whyNoRun`), as a sentence a window shows as it is, or null where it can. The
    * first of these that holds is the reason: a chain of the work item is
-   * running; a session of it is working; the work item has no branch yet
+   * running; a session of it is working; the person chose the direct route
+   * for it in the "New work item" form and no directory of its worktree's
+   * records names its branch (`DIRECT_NO_CHAIN`); the work item has no branch yet
    * (`NO_BRANCH_FOR_CHAIN`); the worktree cannot take a commit
    * (`worktrees.ts#whyNoCommit`); its records stand in the earlier form,
    * a root of it in place of the records root, the work item's own
@@ -3709,6 +3772,8 @@ export class Daemon {
     const { worktree, branch } = held.item;
     if (this.chains.has(workItemId)) return `The chain of work item ${String(workItemId)} is already running.`;
     if (this.works(workItemId)) return `A session of work item ${String(workItemId)} is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.`;
+    // A routing that names the branch stands over the person's answer, as the person's step in by an edit of `routing.md`.
+    if (held.item.route?.route === "direct" && workItemDirectories(worktree, branch).length === 0) return DIRECT_NO_CHAIN;
     if (branch === null) return NO_BRANCH_FOR_CHAIN;
     const stands = await standsAt(worktree, held.item.baseBranch ?? undefined);
     const why = await whyNoCommitFrom(worktree, branch, stands);
@@ -3854,10 +3919,12 @@ export class Daemon {
     }
   }
 
-  /** The work item's directory in its worktree, for a chain, made and committed with its `routing.md` where none names the branch (`stage-records.ts#declaredDirectory`), from the daemon's clock and in the worktree's turn. */
+  /** The work item's directory in its worktree, for a chain, made and committed with its `routing.md` where none names the branch (`stage-records.ts#declaredDirectory`), from the daemon's clock and in the worktree's turn, with the rows of the route the person chose in the "New work item" form where the work item stores one. The direct route never reaches here (`whyNoChain`). */
   private chainDirectory({ item }: Held): Promise<string> {
     const { worktree } = item;
-    return declaredDirectory(worktree, chainBranch(item), (this.options.now ?? Date.now)(), (act) => this.inWorktree(worktree, act), null, this.commitBounds());
+    const stored = item.route;
+    const answer: RouteAnswer | null = stored === null || stored.route === "direct" || stored.destination === null ? null : { route: stored.route, destination: stored.destination, answered: dayOf(stored.answeredAt) };
+    return declaredDirectory(worktree, chainBranch(item), (this.options.now ?? Date.now)(), (act) => this.inWorktree(worktree, act), null, this.commitBounds(), answer);
   }
 
   /** Makes one commit of a chain in a work item's worktree (`stage-records.ts#commitRecords`), after every commit that was asked for there before it. */
@@ -4927,8 +4994,8 @@ export class Daemon {
       return true;
     }
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
-    const [commits, changes, inspection] = await Promise.all([branchCommits(repo, baseCommit, head), branchChanges(repo, baseCommit, head), this.inspectionOf(item, head)]);
-    this.branches.set(item.id, { head, commits, changes, inspection });
+    const [commits, changes, inspection, { route, reviewed }] = await Promise.all([branchCommits(repo, baseCommit, head), branchChanges(repo, baseCommit, head), this.inspectionOf(item, head), this.routeOf(item, head)]);
+    this.branches.set(item.id, { head, commits, changes, inspection, route, reviewed });
     return true;
   }
 
@@ -4975,6 +5042,16 @@ export class Daemon {
     } catch (error) {
       console.error(`the inspection of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       return null;
+    }
+  }
+
+  /** What the routing a head of the work item's branch holds says of its route (`inspection-state.ts#routeAt`), and none where git could not say, which the log then says. */
+  private async routeOf(item: Held["item"], head: string): Promise<{ route: RouteChoice | null; reviewed: string | null }> {
+    try {
+      return await routeAt(item, head);
+    } catch (error) {
+      console.error(`the route of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
+      return { route: null, reviewed: null };
     }
   }
 

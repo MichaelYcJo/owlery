@@ -834,7 +834,7 @@ describe("the routing a first start writes", () => {
     ]);
     const merged = routingText(NAME, "owlery/cleared-work", "2026-11-23", "no", answer("inspection", "merge"));
     expect(merged).toContain("| Review | straight to the PR |\n| Destination | open the pull request |\n| Inspection | the inspector |\n| Merge | Owlery |\n| Planning | the session |\n| Implementation | the session |\n| Automation | no |\n| Branch | owlery/cleared-work |\n");
-    expect(merged).toContain('The person chose the route "Inspection only" and "Merge into the release branch". The person\'s own session plans and builds the work. The session that started the chain gave the answer on `Automation`.\n');
+    expect(merged).toContain('The person chose the route "Inspection only" and "Merge into the work item\'s base". The person\'s own session plans and builds the work. The session that started the chain gave the answer on `Automation`.\n');
     expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("whole", "pull-request"))).toContain('\n| Merge | the person |\n');
     expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("whole", "pull-request"))).toContain('The person chose the route "Whole Owl Chain" and "Open the pull request".');
     expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, null)).toBe(routingText(NAME, "owlery/cleared-work", "2026-11-23"));

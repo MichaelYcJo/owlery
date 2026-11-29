@@ -655,6 +655,9 @@
       #work-item-warning:empty { display: none; }
       #work-item-base-state { min-height: 1.4em; margin: calc(-1 * var(--space-3)) 0 var(--space-5); font-size: var(--size-second); color: var(--ink-muted); overflow-wrap: anywhere; }
       #work-item-error { min-height: 1.4em; margin-bottom: var(--space-4); color: var(--state-failed); overflow-wrap: anywhere; }
+      /* The hint under a field, for the option it holds: it stands close under the field, in the ink of what is read and in no state's colour. */
+      .field-hint { margin: calc(-1 * var(--space-3)) 0 var(--space-5); font-size: var(--size-second); color: var(--ink-muted); overflow-wrap: anywhere; }
+      .field-hint:empty { display: none; }
 
       /* Under the system's setting for less motion nothing moves and the working icon stands. */
       @media (prefers-reduced-motion: reduce) {
@@ -889,6 +892,23 @@
             <select id="work-item-kind"></select>
           </span>
         </label>
+        <!-- The route and where its run ends (./view.ts, routeFields). Hidden where the form registers a repository alone, and where the daemon's plan says the repository is not on the owl chain. -->
+        <div id="work-item-route-fields" hidden>
+          <label>
+            Route
+            <span class="row">
+              <select id="work-item-route"></select>
+            </span>
+          </label>
+          <p id="work-item-route-hint" class="field-hint" aria-live="polite"></p>
+          <label id="work-item-destination-field">
+            When it is done
+            <span class="row">
+              <select id="work-item-destination"></select>
+            </span>
+          </label>
+          <p id="work-item-destination-hint" class="field-hint" aria-live="polite"></p>
+        </div>
         <p id="work-item-error" role="alert"></p>
         <div class="row end">
           <button type="button" id="work-item-cancel" class="quiet">Cancel</button>
@@ -925,6 +945,11 @@
             <select id="settings-base"></select>
           </span>
         </label>
+        <label>
+          Branches you merge
+          <span class="row"><input id="settings-merges" spellcheck="false" autocomplete="off" placeholder="~DEFAULT_BRANCH" /></span>
+        </label>
+        <p id="settings-merges-hint" class="field-hint"></p>
         <!-- Hidden where the daemon keeps no account beside System default. -->
         <label id="settings-account-field" hidden>
           Sessions run under
