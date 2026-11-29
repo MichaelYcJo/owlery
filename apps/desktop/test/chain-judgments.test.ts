@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ChainStop, roundRecordOf, routingText, standingOf, stepOwed, stoppedSays } from "../src/daemon/chain";
 import { readDecisionRecord, routeRows } from "../src/daemon/decision-record";
 import { MARKER } from "../src/daemon/records-place";
-import { recordRouteJudgment } from "../src/daemon/stage-records";
+import { recordRouteJudgment, routeStage } from "../src/daemon/stage-records";
 import type { Chain } from "../src/shared/protocol";
 import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, givenFix, givenQuestions, head, judges, noted, proofs, roles, round, roundRecord, rulingBlock, stageWorld, standing, status, write } from "./chain-run";
 import { branchOf, git, temporaryRepository } from "./repositories";
@@ -611,6 +611,14 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(judgedAt(repo)).toMatchObject({ review: "through the review chain", left: { judged: { read: build, grounds: "The greeting reaches the protocol." } } });
       expect(stepOwed(await read())).toMatchObject({ is: "round", round: 1 });
       expect(git(repo, "status", "--porcelain").trim()).toBe("?? draft.txt");
+    });
+
+    it("gives the judgment's prompt the order's reading of the build, so a base that names no commit reads as a build in the prompt as in the `read:` line the judgment records", async () => {
+      const { repo, place } = routed();
+      const standing = await standingOf(repo, place.directory, head(repo), "gone", "worktree");
+      expect(standing.built).toBe(true);
+      const prompt = await routeStage(place, standing, { named: "gone", commit: null, reads: "main", branch: null }, null);
+      expect(prompt.shown).toContain("\nThe branch holds a build, and Owlery read no path it changed outside the work item's directory against `gone`: read its commits.\n");
     });
 
     it("reads a branch whose commits outside the directory set each other back as holding no build, as the prompt reads it, so the judgment of the inspection alone records nothing built and is made again once a build lands", async () => {
