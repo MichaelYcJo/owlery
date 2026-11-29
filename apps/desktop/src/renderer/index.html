@@ -352,6 +352,10 @@
       .line .first { height: 18px; }
       .line .second { height: 17px; padding-left: calc(var(--icon) + var(--space-4)); }
       .line .title { flex: 1; }
+      /* The issue's number after the title, which the title's cut never hides, and which opens the issue. */
+      .line .issue { flex: none; font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-faint); }
+      .line .issue:hover { text-decoration: underline; }
+      .line.selected .issue { color: var(--ink-muted); }
       /* The second row's text is a question the work item is parked with, the sentence of a chain that stopped, the agent's, a commit's subject or, in the fixed-width typeface, the branch. It takes what the marks after it leave and never less than its floor; with a basis of 0 it never shrinks, so a row that overflows takes the whole overflow from the decision mark. */
       .line .says { flex: 1 1 0; min-width: var(--line-says-least); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink-muted); }
       .line .says.branch { font-size: var(--size-caption); }
@@ -485,6 +489,9 @@
       #view-fact-list dt { padding-right: 10px; color: var(--ink-faint); }
       #view-fact-list dt, #view-fact-list dd { box-sizing: border-box; min-height: var(--detail-line); padding-top: var(--space-2); padding-bottom: var(--space-2); box-shadow: var(--line-edge); }
       #view-fact-list dd { margin: 0; overflow-wrap: anywhere; }
+      /* A fact that opens an address, the issue's, reads as the facts around it, and its press opens it. */
+      #view-fact-list .fact-link { padding: 0; text-align: left; overflow-wrap: anywhere; }
+      #view-fact-list .fact-link:hover { text-decoration: underline; }
       /* In the column a commit is its time, its subject and its hash on one row, and its lines under the subject. */
       #view-facts .commit { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "subject hash age" "counts counts counts"; padding: var(--space-2) 0; }
       #view-facts .commit .gained { display: none; }
@@ -521,7 +528,7 @@
       /* The sentence of the work item's chain stands under the inspection's words, and takes no room where no chain ran. */
       #view-inspection .says { margin-top: var(--space-3); font-size: var(--size-second); line-height: 1.4; overflow-wrap: anywhere; color: var(--ink); }
       #view-inspection .says:empty { display: none; }
-      /* The work item's pull request, under the inspection's place, as GitHub last answered: rows of a list of records. The first row is its number and its state, and opens it; then the result of its checks, then one row for each check with its mark, its name and its state's word, which opens the check where GitHub gave it an address. How many more checks GitHub listed, and why the last read failed, stand under the rows. A long list scrolls inside the section. */
+      /* The work item's pull request, under the inspection's place, as GitHub last answered: rows of a list of records. The first row is its number and its state, and opens it; then the result of its checks, then one row for each check with its mark, its name and its state's word, which opens the check where GitHub gave it an address. How many more checks GitHub listed, why Owlery holds a merge the person delegated to it, and why the last read failed, stand under the rows. A long list scrolls inside the section. */
       #view-pull-request { flex: none; display: flex; flex-direction: column; box-sizing: border-box; max-height: 30%; overflow: auto; padding: var(--space-3) var(--space-6) var(--space-5); border-top: 1px solid var(--rule); font-size: var(--size-second); }
       #view-pull-request .row { display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; width: 100%; min-height: var(--detail-line); padding: var(--space-1) var(--space-2); border-radius: var(--radius-line); box-shadow: var(--line-edge); text-align: left; }
       #view-pull-request button.row:hover { background: var(--hover); transition: background-color var(--motion); }
@@ -533,7 +540,8 @@
       #pull-request-list .words { flex: none; font-size: var(--size-caption); }
       #pull-request-more { padding: var(--space-2) var(--space-2) 0; }
       #pull-request-failure { padding: var(--space-3) var(--space-2) 0; color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
-      #pull-request-more:empty, #pull-request-failure:empty { display: none; }
+      #pull-request-held { padding: var(--space-3) var(--space-2) 0; color: var(--ink); overflow-wrap: anywhere; user-select: text; }
+      #pull-request-more:empty, #pull-request-held:empty, #pull-request-failure:empty { display: none; }
 
       /* The list of the daemon's chain, above the inspection's place, with no heading of its own: the line of the broad gate the work item's chain ran last, then a line for each headless session the daemon lists for the work item, each a row of a list of records. It scrolls past 40% of the column, and is hidden while it holds no line. */
       #view-chain { flex: none; box-sizing: border-box; min-height: 0; max-height: 40%; overflow: auto; padding: var(--space-3) var(--space-6); border-top: 1px solid var(--rule); font-size: var(--size-second); }
@@ -656,6 +664,35 @@
       #work-item-warning:empty { display: none; }
       #work-item-base-state { min-height: 1.4em; margin: calc(-1 * var(--space-3)) 0 var(--space-5); font-size: var(--size-second); color: var(--ink-muted); overflow-wrap: anywhere; }
       #work-item-error { min-height: 1.4em; margin-bottom: var(--space-4); color: var(--state-failed); overflow-wrap: anywhere; }
+      /* The "Issue" field: a picked issue stands in it as its number and its title, with "Clear" after it. While it has the focus its list stands under it and under what it says, over the fields below, each issue a row of a list of records, under the words of its group where issues are assigned to the person, and the row the arrow keys moved to is selected as a selected line is. The list stands over the form and not in it, so a press under it lands where the pointer was when the list closes. */
+      #work-item-issue-place { display: flow-root; position: relative; }
+      #work-item-issue-field { margin-bottom: var(--space-3); }
+      #work-item-issue[readonly] { color: var(--ink); }
+      #work-item-issue-list { position: absolute; top: calc(100% - var(--space-5) + var(--space-2)); left: 0; right: 0; z-index: 1; padding: var(--space-3); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); }
+      #work-item-issues-head { margin-bottom: var(--space-2); font-size: var(--size-caption); color: var(--ink-muted); }
+      #work-item-issues-head:empty { display: none; }
+      #work-item-issues { max-height: calc(5 * (var(--detail-line) + 18px)); overflow-y: auto; }
+      #work-item-issues li.group { display: block; padding: var(--space-3) var(--space-3) var(--space-1); box-shadow: none; font-size: var(--size-caption); color: var(--ink-muted); }
+      #work-item-issues li.group:hover, #work-item-issues li.group:active { background: none; }
+      #work-item-issues li[role="option"] { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "number title" ". facts"; column-gap: var(--space-4); padding: var(--space-2) var(--space-3); border-radius: var(--radius-line); box-shadow: var(--line-edge); }
+      #work-item-issues li[role="option"]:hover { background: var(--hover); transition: background-color var(--motion); }
+      #work-item-issues li[role="option"]:active { background: var(--pressed); }
+      #work-item-issues li[aria-selected="true"] { background: var(--selected); box-shadow: var(--line-edge-selected); }
+      #work-item-issues .number { grid-area: number; font-family: var(--font-fact); font-size: var(--size-second); color: var(--ink-muted); }
+      #work-item-issues .title { grid-area: title; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink); }
+      #work-item-issues .facts { grid-area: facts; display: flex; gap: var(--space-4); min-width: 0; font-size: var(--size-caption); }
+      #work-item-issues .facts > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #work-item-issues .labels { font-family: var(--font-fact); color: var(--ink-faint); }
+      #work-item-issues .carried, #work-item-issues .closed { flex: none; color: var(--ink-muted); }
+      #work-item-issues .facts:empty { display: none; }
+      #work-item-issues-foot { margin-top: var(--space-2); font-size: var(--size-caption); color: var(--ink-faint); }
+      #work-item-issues-foot:empty { display: none; }
+      /* Why the list could not be read, or that it lists or reads, in the ink of what is read and in no state's colour: an issue the field cannot reach is no failure of the work item. */
+      #work-item-issue-says { display: flex; align-items: baseline; gap: var(--space-4); min-height: 1.4em; margin: 0 0 var(--space-5); font-size: var(--size-second); color: var(--ink); overflow-wrap: anywhere; }
+      #work-item-issue-says .says { flex: 1; min-width: 0; }
+      /* The hint under a field, for the option it holds: it stands close under the field, in the ink of what is read and in no state's colour. */
+      .field-hint { margin: calc(-1 * var(--space-3)) 0 var(--space-5); font-size: var(--size-second); color: var(--ink-muted); overflow-wrap: anywhere; }
+      .field-hint:empty { display: none; }
 
       /* Under the system's setting for less motion nothing moves and the working icon stands. */
       @media (prefers-reduced-motion: reduce) {
@@ -850,6 +887,7 @@
           <p id="pull-request-checks" class="row"></p>
           <ul id="pull-request-list"></ul>
           <p id="pull-request-more" class="hint"></p>
+          <p id="pull-request-held"></p>
           <p id="pull-request-failure" role="alert"></p>
         </section>
       </aside>
@@ -865,6 +903,22 @@
           </span>
         </label>
         <label class="check"><input type="checkbox" id="work-item-register-only" />Register the repository only</label>
+        <!-- The issue the work item starts from (./issue-field.ts). Its list is asked of the daemon once the field has the focus, and stands over the fields under it while it has, so nothing of the form moves when it closes. -->
+        <div id="work-item-issue-place">
+          <label id="work-item-issue-field">
+            Issue
+            <span class="row">
+              <input id="work-item-issue" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="work-item-issues" spellcheck="false" autocomplete="off" placeholder="A number, an issue's address, or words of its title" />
+              <button type="button" id="work-item-issue-clear" class="quiet" hidden>Clear</button>
+            </span>
+          </label>
+          <p id="work-item-issue-says" aria-live="polite"><span class="says"></span><button type="button" id="work-item-issue-again" class="quiet" hidden>List again</button></p>
+          <div id="work-item-issue-list" hidden>
+            <p id="work-item-issues-head"></p>
+            <ul id="work-item-issues" role="listbox" aria-label="Open issues"></ul>
+            <p id="work-item-issues-foot"></p>
+          </div>
+        </div>
         <label>
           Name
           <span class="row"><input id="work-item-title" autocomplete="off" /></span>
@@ -890,6 +944,23 @@
             <select id="work-item-kind"></select>
           </span>
         </label>
+        <!-- The route and where its run ends (./view.ts, routeFields). Hidden where the form registers a repository alone, and where the daemon's plan says the repository is not on the owl chain. -->
+        <div id="work-item-route-fields" hidden>
+          <label>
+            Route
+            <span class="row">
+              <select id="work-item-route"></select>
+            </span>
+          </label>
+          <p id="work-item-route-hint" class="field-hint" aria-live="polite"></p>
+          <label id="work-item-destination-field">
+            When it is done
+            <span class="row">
+              <select id="work-item-destination"></select>
+            </span>
+          </label>
+          <p id="work-item-destination-hint" class="field-hint" aria-live="polite"></p>
+        </div>
         <p id="work-item-error" role="alert"></p>
         <div class="row end">
           <button type="button" id="work-item-cancel" class="quiet">Cancel</button>
@@ -926,6 +997,11 @@
             <select id="settings-base"></select>
           </span>
         </label>
+        <label>
+          Branches you merge
+          <span class="row"><input id="settings-merges" spellcheck="false" autocomplete="off" placeholder="~DEFAULT_BRANCH" /></span>
+        </label>
+        <p id="settings-merges-hint" class="field-hint"></p>
         <!-- Hidden where the daemon keeps no account beside System default. -->
         <label id="settings-account-field" hidden>
           Sessions run under

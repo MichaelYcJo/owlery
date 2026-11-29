@@ -34,7 +34,7 @@ const FILE_MODES = ["100644", "100755"];
  * a phase and a round under other numbers, and a later release may add a
  * record.
  */
-const RECORDS = ["routing.md", "frame/design.md", "frame/plan.md", "frame/questions.md", "gaps.md", "changelog.md", "pr.md", "decisions.md", "trail/phases/phase-1.md", "trail/rounds/round-1.md", "trail/gate.md", "inspection.md"] as const;
+const RECORDS = ["routing.md", "issue.md", "frame/design.md", "frame/plan.md", "frame/questions.md", "gaps.md", "changelog.md", "pr.md", "decisions.md", "trail/phases/phase-1.md", "trail/rounds/round-1.md", "trail/gate.md", "inspection.md"] as const;
 
 /** What a new root's `README.md` holds. Its first line is the marker. */
 function readmeText(): string {

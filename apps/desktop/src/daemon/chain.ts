@@ -8,8 +8,9 @@
 //
 // The daemon keeps no position of a chain. Before each stage it reads the
 // work item's round records as the branch's head holds them, its record of
-// decisions and questions, and the commits after the last round's target,
-// and `stepOwed` says from those values alone which stage is next. So a
+// decisions and questions, the commits after the last round's target and the
+// route its routing names at the head, and `stepOwed` says from those values
+// alone which stage is next. So a
 // chain that failed, was stopped or was cut by the daemon's end starts again
 // from the records (docs/architecture.md, "Code runs the order, the
 // orchestrator judges").
@@ -23,7 +24,14 @@
 // routing sends it to a pull request and the pull request the daemon stores
 // does not carry the branch's head (`pullRequestOwed`): no step of the order,
 // since what GitHub holds is no record. `Daemon#runPullRequest` runs it, and
-// commits nothing, so the inspection it carries stands.
+// commits nothing, so the inspection it carries stands. Where the routing
+// delegates the merge, the watch (`Daemon#readPullRequest`) then merges the
+// open pull request where `mergeOwed` owes it, from values alone as well.
+//
+// The route (`docs/iadd.md` *A work item's route*) takes parts of that
+// order away and adds none: under the inspection alone no round is owed and
+// the gate comes first, and under the review alone the chain ends at the
+// step `reviewed` where the gate would be owed.
 //
 // The order is code and two things are the orchestrator agent's: whether the
 // rounds are converging, asked before a fix pass on the record of round 2 or
@@ -31,11 +39,12 @@
 // from the code and the policy, or whether it parks the work item. An
 // inspector's `undecided` verdict is such a question.
 import { join, relative } from "node:path";
-import type { Chain, ChainStage, ChainStageKind, GateRun, PullRequest, RoleStage } from "../shared/protocol";
-import { CHAIN_STAGE_KINDS, roleStageOf } from "../shared/protocol";
+import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, PullRequest, RoleStage, RouteName } from "../shared/protocol";
+import { CHAIN_STAGE_KINDS, matchesBranch, mergesInto, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
-import { RECORD_FILE, readDecisionRecord } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows } from "./decision-record";
 import { shellQuote } from "./hooks";
+import { ISSUE_FILE } from "./issue-record";
 import { ASK_BLOCK, CONVERGENCE_BLOCK, ROUND_BASE, RULING_BLOCK, type Block, type Kind, field, gfmLines, read, stripped } from "./record-blocks";
 import { repositoryFileText } from "./repository-file";
 import { REFUSAL_RULES, type RefusalRule } from "./role-grants";
@@ -164,9 +173,15 @@ export const READING_SAYS = "Owlery is reading the work item's records.";
 /** The sentence of a chain that waits for the person's answers. */
 export const PARKED_SAYS = "The chain waits for the answers to the work item's open questions.";
 
-/** The sentence of a chain that rests at the step `cleared` with no pull request stage owed: the commit the inspector cleared, which the broad gate passed on, and the last round. It says what that run ended with, and stays after a later commit lapses the inspection. */
+/** The sentence of a chain that rests at the step `cleared` with no pull request stage owed: the commit the inspector cleared, which the broad gate passed on, and the last round, or that no round ran where the route takes none (round 0). It says what that run ended with, and stays after a later commit lapses the inspection. */
 export function clearedSays(round: number, commit: string): string {
-  return `The inspector cleared ${commit.slice(0, 7)}, after round ${String(round)}.`;
+  return `The inspector cleared ${commit.slice(0, 7)}, ${round === 0 ? "with no review round" : `after round ${String(round)}`}.`;
+}
+
+/** The sentence of a chain that rests at the step `reviewed`: the last round left nothing open and the work item's route takes no inspection, or, at round 0, the route takes no review round either. */
+export function reviewedSays(round: number): string {
+  if (round === 0) return "The work item's route takes no review round and no inspection, so the chain ends here.";
+  return `Review round ${String(round)} left nothing open. The work item's route takes no inspection, so the chain ends here.`;
 }
 
 /** The sentence of a chain that rests after the pull request stage opened its pull request. */
@@ -195,6 +210,80 @@ export function pullRequestOwed(destination: string | null, stored: PullRequest 
   if (destination !== OPEN_PULL_REQUEST) return false;
   if (stored === null || stored.state === "closed") return true;
   return stored.state === "open" && stored.pushed !== head;
+}
+
+/** How GitHub merges a pull request: the methods `gh pr merge` names as `--squash`, `--merge` and `--rebase`. */
+export type MergeMethod = "squash" | "merge" | "rebase";
+
+/** What `github.ts#repositoryFacts` reads of the repository on GitHub: its default branch, and the method GitHub's merge button offers the person first. */
+export interface RepositoryFacts {
+  defaultBranch: string;
+  method: MergeMethod;
+}
+
+/** The name of the check Owlery's pull request check posts, which a merge waits for among the checks GitHub lists. */
+export const INSPECTION_CHECK = "inspection";
+
+/**
+ * Whether the watch owes a pull request Owlery's merge (`docs/iadd.md` *What
+ * holds for every workflow* 7), from values alone: the `Merge` and
+ * `Destination` answers of the work item's `routing.md` at the branch's
+ * head, `chosen`, whether the person chose the merge for the work item in
+ * the "New work item" form (`StoredWorkItem.route`), `chosenBase`, the base
+ * the person chose it into, which is the work item's stored base as GitHub
+ * names it (`github.ts#pushTarget`), or null where the work item stores
+ * none, the pull request as `gh pr view` just gave it, `inspected` among it,
+ * the branch's head the daemon read, the inspection the daemon reads at that
+ * head, the patterns of the branches the person merges
+ * (`Daemon#personMergesOf`) and what `github.ts#repositoryFacts` gave, or
+ * null where it gave nothing. Where the routing delegates no merge or the
+ * pull request is not open, nothing was asked of Owlery and `why` is null,
+ * so an edit of `routing.md` can take the merge away. Otherwise it owes the
+ * merge, with the repository's default method, only where the person chose
+ * it, since any session on the branch can write the routing, so an edit of
+ * the routing never grants a merge; the pull request's base is the base the
+ * person chose, since a round's record, a pane's `gh pr create --base` or a
+ * `gh pr edit --base` can name another; the base passes `mergesInto`
+ * against GitHub's default branch, which the
+ * merge is made against; the pull request is no draft; its head is the
+ * branch's head the daemon read; the inspection is cleared there; and every
+ * check GitHub lists passed, with `INSPECTION_CHECK` concluded `SUCCESS`
+ * among them, since a `NEUTRAL` or a `SKIPPED` one judged nothing. Where it
+ * does not, `why` is the first of those that fails, as a sentence the window
+ * shows, which at the base names the default branch or the patterns that
+ * match the base.
+ */
+export function mergeOwed(given: {
+  merge: RouteRows["merge"];
+  destination: string | null;
+  chosen: boolean;
+  chosenBase: string | null;
+  pullRequest: Pick<PullRequest, "state" | "head" | "checks" | "list"> & { base: string; draft: boolean; inspected: boolean };
+  head: string;
+  inspection: Inspection | null;
+  personMerges: readonly string[];
+  facts: RepositoryFacts | null;
+}): { owed: true; method: MergeMethod } | { owed: false; why: string | null } {
+  const { pullRequest, facts } = given;
+  if (given.merge !== "Owlery" || given.destination !== OPEN_PULL_REQUEST || pullRequest.state !== "open") return { owed: false, why: null };
+  const held = (why: string): { owed: false; why: string } => ({ owed: false, why });
+  if (!given.chosen) return held('The routing answers Merge Owlery, and the person chose no merge for this work item in the "New work item" form, so Owlery does not merge it.');
+  if (given.chosenBase === null) return held(`The pull request merges into ${pullRequest.base}, and the work item stores no base the person chose the merge into, so Owlery does not merge it.`);
+  if (pullRequest.base !== given.chosenBase) return held(`The pull request merges into ${pullRequest.base}, and the person chose the merge into ${given.chosenBase} in the "New work item" form, so Owlery does not merge it.`);
+  if (facts === null) return held("Owlery merges no pull request while gh repo view does not give the repository's default branch and merge method.");
+  if (!mergesInto(pullRequest.base, false, given.personMerges, facts.defaultBranch)) {
+    if (pullRequest.base === facts.defaultBranch) return held(`Owlery never merges into ${pullRequest.base}, the repository's default branch.`);
+    const matching = given.personMerges.filter((pattern) => matchesBranch(pullRequest.base, pattern, facts.defaultBranch));
+    return held(`Owlery never merges into ${pullRequest.base}, which matches ${matching.join(", ")} of the branches you merge.`);
+  }
+  if (pullRequest.draft) return held("The pull request is a draft, and Owlery merges none.");
+  if (pullRequest.head !== given.head) return held(`The pull request's head ${pullRequest.head.slice(0, 7)} is not the branch's head ${given.head.slice(0, 7)}, so Owlery does not merge it.`);
+  if (given.inspection?.state !== "cleared") return held("No inspection is cleared at the pull request's head, so Owlery does not merge it.");
+  if (pullRequest.checks === "pending") return held("A check on the pull request's head still runs, and Owlery merges once every check has passed.");
+  const failed = pullRequest.list.find((check) => check.state === "failed");
+  if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the pull request's head, so Owlery does not merge it.`);
+  if (pullRequest.checks !== "passed" || !pullRequest.inspected) return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the pull request's head, so Owlery does not merge it.`);
+  return { owed: true, method: facts.method };
 }
 
 /** The sentence of a chain an inspector's `withheld` verdict stopped: the verdict's reason, as the inspector wrote it, ended with one full stop. */
@@ -268,6 +357,10 @@ export interface Standing {
   verdicts: Verdict[];
   /** The commit, whole, that the newest of those verdict blocks names where it reads `cleared`. Null where no verdict stands, where the newest reads `withheld` or `undecided`, and where the repository holds no commit of that name. */
   clearedCommit: string | null;
+  /** The route's `Review` answer, as the work item's `routing.md` at the branch's head reads through `decision-record.ts#routeRows`, and `through the review chain` where the head holds no routing that reads as a declaration. */
+  review: RouteRows["review"];
+  /** The route's `Inspection` answer, read as `review` is, and `the inspector` where the head holds no such routing. */
+  inspection: RouteRows["inspection"];
 }
 
 /**
@@ -357,12 +450,15 @@ export type Step =
   | { is: "round"; round: number; target: string; from: string | null }
   // `round` is the record the pass answers, `open` the numbers of its findings with no close block.
   | { is: "fix-pass"; round: number; open: number[]; reversals: Reversal[] }
-  // `round` is the last round, and `head` the branch's head, which the command runs on.
+  // In the three steps below and in `reviewed`, `round` is the last round, and 0 where the route takes no review round.
+  // `head` is the branch's head, which the command runs on.
   | { is: "gate"; round: number; head: string }
-  // `round` is the last round, `commit` the gate's commit, which the verdict names, and `run` the inspector's run: one more than the verdict blocks that stand.
+  // `commit` is the gate's commit, which the verdict names, and `run` the inspector's run: one more than the verdict blocks that stand.
   | { is: "inspection"; round: number; commit: string; run: number }
-  // `round` is the last round, and `at` the gate's commit, which the newest verdict block clears.
-  | { is: "cleared"; round: number; at: string };
+  // `at` is the gate's commit, which the newest verdict block clears.
+  | { is: "cleared"; round: number; at: string }
+  // The rounds hold and the route takes no inspection, so the chain ends.
+  | { is: "reviewed"; round: number };
 
 /** Whether a path is the folder's own or below it. Both are read from the worktree's top, with `/` between their parts, as git prints them. */
 export function inFolder(path: string, folder: string): boolean {
@@ -408,20 +504,32 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  *
  * So no inspection is asked for a commit other than the one the gate passed on,
  * and none while a decision stands `reversed` or a commit is unread.
+ *
+ * The route at the head (`docs/iadd.md` *A work item's route*) changes two
+ * of those steps, after the question that parks. Under `Review` `straight
+ * to the PR` no round is owed and no round record is read: the steps from
+ * the gate on follow, each after round 0. Under `Inspection` `none` the step
+ * where the gate would be owed is `reviewed`, with the last round, and no
+ * gate and no inspection is owed.
  */
 export function stepOwed(standing: Standing): Step {
   if (standing.openQuestion) return { is: "parked" };
-  const last = standing.rounds.at(-1);
-  if (last === undefined) return { is: "round", round: 1, target: `${standing.head} against ${standing.base}`, from: null };
-  const open = last.findings.filter((finding) => finding.close === null).map((finding) => finding.number);
-  if (open.length > 0 || standing.reversals.length > 0) return { is: "fix-pass", round: last.round, open, reversals: standing.reversals };
-  const answered = last.findings.some((finding) => finding.close?.verdict === "fixed" || finding.close?.verdict === "rejected");
-  const outside = standing.changed.some((path) => !inFolder(path, standing.directory));
-  if (answered || outside) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
+  const reviewing = standing.review !== "straight to the PR";
+  const last = reviewing ? standing.rounds.at(-1) : undefined;
+  if (reviewing && last === undefined) return { is: "round", round: 1, target: `${standing.head} against ${standing.base}`, from: null };
+  if (last !== undefined) {
+    const open = last.findings.filter((finding) => finding.close === null).map((finding) => finding.number);
+    if (open.length > 0 || standing.reversals.length > 0) return { is: "fix-pass", round: last.round, open, reversals: standing.reversals };
+    const answered = last.findings.some((finding) => finding.close?.verdict === "fixed" || finding.close?.verdict === "rejected");
+    const outside = standing.changed.some((path) => !inFolder(path, standing.directory));
+    if (answered || outside) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
+  }
+  const round = last?.round ?? 0;
+  if (standing.inspection === "none") return { is: "reviewed", round };
   const gate = gateHolds(standing) ? standing.gateCommit : null;
-  if (gate === null) return { is: "gate", round: last.round, head: standing.head };
-  if (standing.clearedCommit !== gate) return { is: "inspection", round: last.round, commit: gate, run: standing.verdicts.length + 1 };
-  return { is: "cleared", round: last.round, at: gate };
+  if (gate === null) return { is: "gate", round, head: standing.head };
+  if (standing.clearedCommit !== gate) return { is: "inspection", round, commit: gate, run: standing.verdicts.length + 1 };
+  return { is: "cleared", round, at: gate };
 }
 
 /** What a chain does before a fix pass: nothing, the orchestrator's judgment of whether the rounds are converging, or a stop at the ceiling of its rounds. */
@@ -498,7 +606,10 @@ function firstRefusal(record: Pick<RoundRecord, "refusals">, what: string): stri
  * paths the commits after the last
  * record's target changed, the gate's commit with the paths that differ
  * between it and the head, from the gate's record as the commit `head`
- * holds it, and the verdicts of the inspection as that commit holds it. A
+ * holds it, the verdicts of the inspection as that commit holds it, and the
+ * route's `Review` and `Inspection` from the routing as that commit holds it
+ * (`decision-record.ts#routeRows`), so a route edited and not committed
+ * changes no step. A
  * round record that only the worktree holds is not read: a round reads a
  * committed tree, and the next round reads what a commit holds. The record
  * of decisions is read as the worktree holds it, committed or not, where
@@ -547,6 +658,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const unreadVerdict = firstRefusal(inspection, inspectionFile);
   if (unreadVerdict !== null) throw new ChainStop(unreadVerdict);
   const verdict = inspection.verdicts.at(-1);
+  const route = routeRows((await fileAt(worktree, head, join(from(directory), ROUTING_FILE))) ?? "");
   return {
     rounds,
     openQuestion: decisions?.questions.some((question) => question.state.is === "open") ?? false,
@@ -560,42 +672,132 @@ export async function standingOf(worktree: string, directory: string, head: stri
     sinceGate: gateCommit === null ? [] : await pathsBetween(worktree, gateCommit, head),
     verdicts: inspection.verdicts,
     clearedCommit: verdict?.is === "cleared" ? await commitNamed(worktree, verdict.commit) : null,
+    review: route?.review ?? "through the review chain",
+    inspection: route?.inspection ?? "the inspector",
   };
 }
 
 // ---------------------------------------------------------------------------
 // The routing a first start writes.
 
+/** The person's answer on a work item's route that a routing is written from: the route, which is never the direct one, since that route makes no records, the destination, and the day it was answered, `YYYY-MM-DD`. */
+export interface RouteAnswer {
+  route: Exclude<RouteName, "direct">;
+  destination: DestinationChoice;
+  answered: string;
+}
+
+/** The rows of each route a routing is written with, and the route's words in the window, as `docs/iadd.md` *A work item's route* gives them. A route left to the orchestrator writes the whole Owl Chain's rows, since Owlery's code holds no judgment of the route yet (#51). */
+const ROUTES: Record<RouteAnswer["route"], { review: RouteRows["review"]; inspection: RouteRows["inspection"]; words: string }> = {
+  whole: { review: "through the review chain", inspection: "the inspector", words: "Whole Owl Chain" },
+  left: { review: "through the review chain", inspection: "the inspector", words: "Leave it to the orchestrator" },
+  inspection: { review: "straight to the PR", inspection: "the inspector", words: "Inspection only" },
+  review: { review: "through the review chain", inspection: "none", words: "Review only" },
+};
+
+/** The rows of each destination, as the same section gives them, with no `Merge` row under a destination that stops before the pull request, and its words in the window, where the merge names the work item's base in place of the base's name, which a routing is not given. */
+const DESTINATIONS: Record<DestinationChoice, { destination: RouteRows["destination"]; merge: RouteRows["merge"] | null; words: string }> = {
+  stop: { destination: "stop before the pull request", merge: null, words: "Stop at the branch" },
+  "pull-request": { destination: OPEN_PULL_REQUEST, merge: "the person", words: "Open the pull request" },
+  merge: { destination: OPEN_PULL_REQUEST, merge: "Owlery", words: "Merge into the work item's base" },
+};
+
 /**
- * The `routing.md` of a directory the daemon makes at the first start of a
- * work item's chain: the branch was built in the person's own session, so the
- * planner and the implementer are `the session`, and the work goes through
- * the review chain to a pull request. It holds the `Automation` row with
- * the answer given, which the chain command's `start` takes from a pane's
- * session, and no such row where none is given: nothing the daemon reads
- * says whether a run stops for a question, and the pull request check reads
- * the file as a declaration without the row.
+ * The `routing.md` of a directory a first start makes for a work item. The
+ * planner and the implementer are `the session`, since the bundle holds no
+ * framer and no crafter stage. With no answer given, the branch was built
+ * in the person's own session and its chain was started for an inspection
+ * of it: the routing holds the rows of the whole Owl Chain with no
+ * `Inspection` and no `Merge` row, as before routes were offered. With the
+ * person's answer it holds the rows of the route and the destination
+ * (`ROUTES`, `DESTINATIONS`), the day of the answer, and a *Why this way*
+ * in the window's words, and a route left to the orchestrator holds
+ * `Automation` `yes` and says why it holds the whole Owl Chain. Otherwise
+ * it holds the `Automation` row with the answer given, which the chain
+ * command's `start` takes from a pane's session, and no such row where none
+ * is given: nothing the daemon reads says whether a run stops for a
+ * question, and the pull request check reads the file as a declaration
+ * without the row. Where `issue` names the issue a work item was made from,
+ * the routing is written at the work item's creation
+ * (`stage-records.ts#recordIssue`): with no answer given, it says that Owlery
+ * answered it at that creation, in place of the first start, and the work
+ * item was made from the issue `issue.md` holds; with the person's answer,
+ * its *Why this way* closes with that issue.
  */
-export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null): string {
+export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null, answer: RouteAnswer | null = null, issue: number | null = null): string {
+  const left = answer?.route === "left";
+  const automated = left ? "yes" : automation;
+  const route = answer === null ? null : ROUTES[answer.route];
+  const destination = answer === null ? null : DESTINATIONS[answer.destination];
+  // A route left to the orchestrator says why it holds `Automation` `yes` in its own sentence.
+  const gave = automation === null ? "" : " The session that started the chain gave the answer on `Automation`.";
+  const session = " The person's own session plans and builds the work.";
+  // The issue `issue.md` holds, which closes the Why this way of a work item made from one.
+  const picked = issue === null ? "" : ` The work item was made from issue #${String(issue)}, which \`issue.md\` beside this file holds as it stood then.`;
+  const why =
+    answer === null
+      ? issue === null
+        ? `The branch was built in the person's own session, and its chain was started for an inspection of it.${gave}`
+        : `${picked.trimStart()} The person's own session plans and builds the work, and the work goes through the review chain to a pull request.`
+      : left
+        ? `The person left the route to the orchestrator and chose "${destination?.words ?? ""}". Owlery's code holds no judgment of the route yet (#51), so it wrote the rows of the whole Owl Chain, and the run goes on without stopping for a question.${session}${picked}`
+        : `The person chose the route "${route?.words ?? ""}" and "${destination?.words ?? ""}".${session}${gave}${picked}`;
   return [
     `# Routing: ${workItem}`,
     "",
     "| Axis | Answer |",
     "|---|---|",
-    "| Review | through the review chain |",
-    `| Destination | ${OPEN_PULL_REQUEST} |`,
+    `| Review | ${route?.review ?? "through the review chain"} |`,
+    `| Destination | ${destination?.destination ?? OPEN_PULL_REQUEST} |`,
+    ...(route === null ? [] : [`| Inspection | ${route.inspection} |`]),
+    ...(destination === null || destination.merge === null ? [] : [`| Merge | ${destination.merge} |`]),
     "| Planning | the session |",
     "| Implementation | the session |",
-    ...(automation === null ? [] : [`| Automation | ${automation} |`]),
+    ...(automated === null ? [] : [`| Automation | ${automated} |`]),
     `| Branch | ${branch} |`,
     "",
-    `Answered ${date} by Owlery, at the first start of the work item's chain.`,
+    answer === null ? `Answered ${date} by Owlery, at ${issue === null ? "the first start of the work item's chain" : `the work item's creation from issue #${String(issue)}`}.` : left ? `Answered ${answer.answered} by the person, who left the route to the orchestrator.` : `Answered ${answer.answered} by the person, in the "New work item" form of Owlery's window.`,
     "",
     "## Why this way",
     "",
-    `The branch was built in the person's own session, and its chain was started for an inspection of it.${automation === null ? "" : " The session that started the chain gave the answer on \`Automation\`."}`,
+    why,
     "",
   ].join("\n");
+}
+
+/** The day of a time as the person's own clock has it, `YYYY-MM-DD`, as a routing names the day of an answer. */
+export function dayOf(now: number): string {
+  const at = new Date(now);
+  return `${String(at.getFullYear())}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+}
+
+/** The day an answer of `OWLERY_ROUTE` names, `YYYY-MM-DD`. */
+const ANSWERED = /^\d{4}-\d{2}-\d{2}$/u;
+
+/**
+ * The route a pane's environment names in `OWLERY_ROUTE`, one line of JSON
+ * such as `{"route":"review","destination":"stop","answered":"2026-11-29"}`:
+ * the answer, `direct` for the direct route, whose destination is null, or
+ * null where the value does not read. A value reads where it names one of
+ * the routes, a destination that route takes (the review alone takes the
+ * branch alone, and the direct route none) and a day.
+ */
+export function routeAnswerOf(value: string): RouteAnswer | "direct" | null {
+  let read: unknown;
+  try {
+    read = JSON.parse(value);
+  } catch {
+    return null;
+  }
+  if (typeof read !== "object" || read === null || Array.isArray(read)) return null;
+  const { route, destination, answered } = read as Record<string, unknown>;
+  if (typeof answered !== "string" || !ANSWERED.test(answered)) return null;
+  if (route === "direct") return destination === null ? "direct" : null;
+  const named = Object.keys(ROUTES).find((name) => name === route) as RouteAnswer["route"] | undefined;
+  const going = Object.keys(DESTINATIONS).find((name) => name === destination) as DestinationChoice | undefined;
+  if (named === undefined || going === undefined) return null;
+  if (named === "review" && going !== "stop") return null;
+  return { route: named, destination: going, answered };
 }
 
 // ---------------------------------------------------------------------------
@@ -701,7 +903,9 @@ export const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
  * line its verdict carries, the paths of the routing, of every round record
  * and of the gate's record, the paths of the record of decisions, of the
  * frame, of the phase records and of the changelog fragment where each
- * stands, that the work item names no issue, the paths the branch changed,
+ * stands, the path of the issue's record where one stands
+ * (`issue-record.ts#ISSUE_FILE`), and that the work item names no issue
+ * where none does, the paths the branch changed,
  * and their diff, cut at `PROMPT_DIFF_CHARS` characters with a line that
  * says so. Every path but the worktree's is from the top of the worktree
  * the prompt names (`openingLine`). The form of the answer is named by the
@@ -709,13 +913,16 @@ export const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
  * no path of the bundle. It says to write no file of that worktree, and
  * names no place for the inspector's commands, as `roundPrompt` does.
  *
+ * Where `rounds` is empty, the route took no review round (`stepOwed` under
+ * `straight to the PR`), and the prompt says so in place of the list.
+ *
  * `earlier` is the inspection a later commit lapsed, where the run follows
  * one: its run and its cleared commit, which the prompt names. The paths and the diff
  * are then what changed since that commit, and otherwise since the branch
  * left its base. The target line is the caller's either way, so the verdict
  * still names the gate's commit against the base.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; earlier: { run: number; commit: string } | null; paths: readonly string[]; diff: string }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; paths: readonly string[]; diff: string }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const since = given.earlier === null ? "since it left its base" : `since the commit run ${String(given.earlier.run)} cleared`;
   const shown = [
@@ -725,13 +932,13 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     `- Your section's heading: \`${runHeading(given.run)}\``,
     `- Your verdict's target line: \`target: ${given.target}\``,
     `- The routing: \`${given.directory}/routing.md\``,
-    `- The round records, the oldest first: ${given.rounds.map((round) => `\`${given.directory}/trail/rounds/${roundFile(round)}\``).join(", ")}`,
+    given.rounds.length === 0 ? "- The round records: none, since the work item's route takes no review round" : `- The round records, the oldest first: ${given.rounds.map((round) => `\`${given.directory}/trail/rounds/${roundFile(round)}\``).join(", ")}`,
     `- The broad gate's record: \`${given.directory}/trail/gate.md\``,
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     ...(given.frame ? [`- The frame: \`${given.directory}/frame/\``] : []),
     ...(given.phases ? [`- The phase records: \`${given.directory}/trail/phases/\``] : []),
     ...(given.changelog ? [`- The changelog fragment: \`${given.directory}/changelog.md\``] : []),
-    "- The issue: the work item names none, so no issue's text is among what you read",
+    given.issue ? `- The issue the work item was picked from, as \`gh\` gave it at the work item's creation: \`${given.directory}/${ISSUE_FILE}\`` : "- The issue: the work item names none, so no issue's text is among what you read",
     ...(given.earlier === null ? [] : [`- The inspection this run follows: run ${String(given.earlier.run)} of \`${given.directory}/${INSPECTION_FILE}\` cleared \`${given.earlier.commit}\`, and a commit after it lapsed that inspection`]),
     "",
     `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above and one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${given.directory}/${INSPECTION_FILE}\` and commits it. Write no file of that worktree: read its files.`,

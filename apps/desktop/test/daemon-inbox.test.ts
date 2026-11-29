@@ -15,8 +15,9 @@ import { RECORD_FILE, withApplied, withCarried, withDecision, withReversal } fro
 import { lines, REPLY_ESC, replay, SECOND_PROMPT, sessionLog, TOOL_ESC } from "./interrupted-turn";
 import { type PaneStage, type ServerMessage, type WorkItem } from "../src/shared/protocol";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
-import { client as chainClient, commitAll, commitInspection, NOW, roundRecord, standing, write } from "./chain-run";
+import { client as chainClient, commitAll, commitInspection, NOW, roundRecord, standing, TODAY, write } from "./chain-run";
 import { routingText } from "../src/daemon/chain";
+import { issueRecordText } from "../src/daemon/issue-record";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, daemonWithWorkItem, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, paneWorkWorld, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
@@ -1314,7 +1315,7 @@ describe("the decisions made without asking", () => {
     expect(said).toEqual([]);
     expect(readdirSync(join(none.worktree)).includes("agentory")).toBe(false);
     expect(["decisions.json", "asked.json"].map((file) => existsSync(join(runDir, file)))).toEqual([false, false]);
-    expect((await (await client(url)).message("ready")).workItems.map(({ decisions, questions, unread }) => ({ decisions, questions, unread }))).toEqual([NO_RECORD, NO_RECORD, NO_RECORD]);
+    expect((await (await client(url)).message("ready")).workItems.map(({ decisions, questions, unread, issue }) => ({ decisions, questions, unread, issue }))).toEqual([NO_RECORD, NO_RECORD, NO_RECORD]);
     // The call as the refusals above would have it taken, so the method is the one under test.
     expect(loose(a.id, DEFAULT)).toMatchObject({ id: 1 });
   });
@@ -1886,6 +1887,30 @@ describe("what a work item's records say of its chain", () => {
   });
 });
 
+describe("the issue a work item was picked from", () => {
+  const URL = "https://github.com/owner/project/issues/7";
+  const RECORD = issueRecordText({ number: 7, title: "Start from an issue", url: URL, state: "open", labels: [], assignees: [], updatedAt: "", author: "owner", createdAt: "2026-11-20T09:00:00Z", body: "Do it.", comments: [] }, Date.UTC(2026, 10, 29));
+
+  it("reads the issue from issue.md of a work item's directory at every pass, uncommitted and once committed alike, sends every client the lists where it reads otherwise, and sends none for a record the reader refuses, which the log names", async () => {
+    const { c, url, workItems } = await withWorkItems(["Picked", "Another"], { commitPollMs: 30 });
+    const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
+    expect([a.issue, b.issue]).toEqual([null, null]);
+    const directory = withDirectory(a);
+    const said = logged();
+    writeFileSync(join(directory, "issue.md"), RECORD);
+    const read = await c.message("inbox", (m) => itemOf(m, a.id)?.issue !== null && itemOf(m, a.id)?.issue !== undefined);
+    expect([itemOf(read, a.id)?.issue, itemOf(read, b.id)?.issue]).toEqual([{ number: 7, title: "Start from an issue", url: URL }, null]);
+    expect(itemOf(await (await client(url)).message("ready"), a.id)?.issue).toEqual({ number: 7, title: "Start from an issue", url: URL });
+    git(a.worktree, "add", "agentory");
+    git(a.worktree, "commit", "--quiet", "-m", "records");
+    expect(itemOf(await c.message("inbox", (m) => itemOf(m, a.id)?.newCommits === 1), a.id)?.issue).toEqual({ number: 7, title: "Start from an issue", url: URL });
+    // A record the reader refuses names no issue, and the log says why.
+    writeFileSync(join(directory, "issue.md"), RECORD.replace("state: open", "state: Open"));
+    await c.message("inbox", (m) => itemOf(m, a.id)?.issue === null);
+    expect(said).toContain(`the issue's record of work item ${String(a.id)} names no issue: its reader refuses it`);
+  });
+});
+
 describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
   const NAME = "1795396351-cleared-work";
   /** A daemon whose one work item's branch the case clears by committing the records, and the work item once the lists carry its inspection as `cleared`. */
@@ -1899,6 +1924,22 @@ describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
     return { made, c, a, gate };
   }
   const lapsed = (c: Awaited<ReturnType<typeof cleared>>["c"], id: number) => c.until(() => (c.workItem(id)?.inspection?.state === "lapsed" ? c.workItem(id)?.inspection : undefined));
+
+  it("sends the head as reviewed, with the route the routing at the head names, where the route takes no inspection and the rounds hold, and stops once a commit after the round owes another (scenario 8)", async () => {
+    const { c, workItems } = await standing(cleanups, ["Reviewed work"], { commitPollMs: 50 });
+    const a = workItems[0]!;
+    const directory = `agentory/threads/${NAME}`;
+    write(a.worktree, `${directory}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "review", destination: "stop", answered: TODAY }));
+    const routed = commitAll(a.worktree, "chore: declare the work item's routing");
+    write(a.worktree, `${directory}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${NAME}`, `${routed} against main`));
+    const settledAt = commitAll(a.worktree, "chore: record review round 1");
+    const reviewed = await c.until(() => (c.workItem(a.id)?.reviewed === settledAt ? c.workItem(a.id) : undefined));
+    expect([reviewed.route, reviewed.inspection]).toEqual([{ route: "review", destination: "stop" }, null]);
+    write(a.worktree, "feature.txt", "A greeting, changed after the round\n");
+    const moved = commitAll(a.worktree, "fix: change the greeting");
+    const owed = await c.until(() => (moved.startsWith(c.workItem(a.id)?.commits?.[0]?.hash ?? "-") ? c.workItem(a.id) : undefined));
+    expect(["reviewed" in owed, owed.route]).toEqual([false, { route: "review", destination: "stop" }]);
+  });
 
   it("lapses a cleared work item within the read interval after a commit made with git in its worktree, and no message of a client asks for it", async () => {
     const { c, a, gate } = await cleared();
@@ -2208,8 +2249,8 @@ describe("the last look", () => {
 
   /** The look a client that says hello now is given. */
   const lookNow = async (url: string) => (await (await client(url)).message("ready")).lastLook;
-  /** A work item as the look keeps it: without what its records say of the chain, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch and without the stage a pane's session runs, which the look does not keep, and with its inspection reading. */
-  const asLooked = ({ recorded: _recorded, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, ...kept }: WorkItem): WorkItem => kept;
+  /** A work item as the look keeps it: without what its records say of the chain or of the issue it was picked from, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch and without the stage a pane's session runs, which the look does not keep, and with its inspection reading. */
+  const asLooked = ({ recorded: _recorded, issue: _issue, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, ...kept }: WorkItem): WorkItem => kept;
 
   it("gives a client no look where no client ever sent `looked`", async () => {
     const { url } = await daemon();
@@ -2278,8 +2319,8 @@ describe("the last look", () => {
     expect(ready.workItems[0]?.newCommits).toBe(1);
     await c.message("error", (m) => m.requestId === 7);
     expect(c.messages.map((m) => m.type)).toEqual(["ready", "error"]);
-    // The look holds the work item as it is sent, the commit read at the hello among it, and the head read with no inspection.
-    expect(await lookNow(url)).toEqual({ at: 1234, sessions: [], workItems: [{ ...workItem, repoId: 1, repoName: "project", ...UNSET, ...NO_RECORD, aheadOfBase: 1, behindBase: 0, newCommits: 1, commits: [expect.objectContaining({ subject: "one" })], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null }] });
+    // The look holds the work item as it is sent, the commit read at the hello among it, and the head read with no inspection, and keeps nothing of the issue it was picked from.
+    expect(await lookNow(url)).toEqual({ at: 1234, sessions: [], workItems: [{ ...workItem, repoId: 1, repoName: "project", ...UNSET, decisions: [], questions: [], unread: [], aheadOfBase: 1, behindBase: 0, newCommits: 1, commits: [expect.objectContaining({ subject: "one" })], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null }] });
   });
 
   it("gives after a restart the look taken before it, from a file the user alone can read", async () => {

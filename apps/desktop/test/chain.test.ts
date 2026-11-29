@@ -43,6 +43,9 @@ import {
   runningSays,
   inspectionPrompt,
   clearedSays,
+  type RouteAnswer,
+  reviewedSays,
+  routeAnswerOf,
   stepOwed,
   stoppedSays,
   undecidedAsk,
@@ -50,7 +53,7 @@ import {
   type WrittenChain,
 } from "../src/daemon/chain";
 import type { MachineReader } from "../src/daemon/machine";
-import { declaredBranch, routingAnswer, withQuestion } from "../src/daemon/decision-record";
+import { declaredBranch, routeRows, routingAnswer, withQuestion } from "../src/daemon/decision-record";
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { Verdict } from "../src/daemon/inspection-records";
 import type { Chain, ChainStage } from "../src/shared/protocol";
@@ -71,7 +74,7 @@ const HEAD = "c".repeat(40);
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
 const WORKTREE = "/repos/owlery-wt-2";
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], directory: DIRECTORY, gateCommit: null, sinceGate: [], verdicts: [], clearedCommit: null };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], directory: DIRECTORY, gateCommit: null, sinceGate: [], verdicts: [], clearedCommit: null, review: "through the review chain", inspection: "the inspector" };
 /** A verdict block as the order reads one. */
 function verdict(is: Verdict["is"], commit = A): Verdict {
   return { target: `${commit} against main`, commit, base: "main", is, says: is === "cleared" ? null : "The changelog names a file the tree does not hold.", builtBy: ["the session"], inspectedBy: "s-2", model: "fake", rules: "owlery 0.0.2", workflow: "owl-chain", inspector: "owl-chain", line: 12, end: 19 };
@@ -189,6 +192,41 @@ describe("the step a chain owes", () => {
       expect(stepOwed({ ...NOTHING, ...gate, rounds: SETTLED, changed: ["feature.txt"] })).toMatchObject({ is: "round", round: 3 });
       expect(stepOwed({ ...NOTHING, ...gate })).toMatchObject({ is: "round", round: 1 });
     }
+  });
+
+  it("follows the inspection alone under `Review` `straight to the PR`: no round is owed and no round record is read, so the gate comes first, then the inspection, then `cleared`, each after round 0, and an open question still parks", () => {
+    const alone = { ...NOTHING, review: "straight to the PR" as const };
+    expect(stepOwed(alone)).toEqual({ is: "gate", round: 0, head: HEAD });
+    // A record that would owe a fix pass or a verifying round, a reversal and a change outside the directory are no step of this route.
+    const open = [round(1, closedRecord(1, `${A} against main`, { 1: null }))];
+    for (const more of [{ rounds: open }, { rounds: SETTLED, changed: ["feature.txt"] }, { reversals: [REVERSAL] }]) expect(stepOwed({ ...alone, ...more })).toEqual({ is: "gate", round: 0, head: HEAD });
+    expect(stepOwed({ ...alone, gateCommit: A, sinceGate: ["feature.txt"] })).toEqual({ is: "gate", round: 0, head: HEAD });
+    expect(stepOwed({ ...alone, gateCommit: A, sinceGate: CLOSING })).toEqual({ is: "inspection", round: 0, commit: A, run: 1 });
+    expect(stepOwed({ ...alone, gateCommit: A, sinceGate: CLOSING, verdicts: [verdict("withheld")] })).toEqual({ is: "inspection", round: 0, commit: A, run: 2 });
+    expect(stepOwed({ ...alone, gateCommit: A, sinceGate: CLOSING, verdicts: [verdict("cleared", A)], clearedCommit: A })).toEqual({ is: "cleared", round: 0, at: A });
+    expect(stepOwed({ ...alone, rounds: open, openQuestion: true })).toEqual({ is: "parked" });
+  });
+
+  it("follows the review alone under `Inspection` `none`: the rounds and fix passes are owed as under the whole chain, and where the whole chain would owe the gate the step is `reviewed` with the last round, whatever gate's run or verdict stands", () => {
+    const reviewed = { ...NOTHING, inspection: "none" as const };
+    expect(stepOwed(reviewed)).toEqual(stepOwed(NOTHING));
+    const open = [round(1, closedRecord(1, `${A} against main`, { 1: null }))];
+    expect(stepOwed({ ...reviewed, rounds: open })).toEqual({ is: "fix-pass", round: 1, open: [1], reversals: [] });
+    expect(stepOwed({ ...reviewed, rounds: SETTLED, changed: ["feature.txt"] })).toMatchObject({ is: "round", round: 3 });
+    expect(stepOwed({ ...reviewed, rounds: SETTLED, reversals: [REVERSAL] })).toMatchObject({ is: "fix-pass", round: 2 });
+    for (const gate of [{}, { gateCommit: HEAD }, { gateCommit: A, sinceGate: ["feature.txt"] }, { gateCommit: A, sinceGate: CLOSING, verdicts: [verdict("cleared", A)], clearedCommit: A }]) {
+      expect(stepOwed({ ...reviewed, ...gate, rounds: SETTLED })).toEqual({ is: "reviewed", round: 2 });
+    }
+    expect(stepOwed({ ...reviewed, rounds: SETTLED, openQuestion: true })).toEqual({ is: "parked" });
+    // A routing that skips the rounds and takes no inspection owes nothing at all.
+    expect(stepOwed({ ...reviewed, review: "straight to the PR" })).toEqual({ is: "reviewed", round: 0 });
+  });
+
+  it("says where a chain rests at the step `reviewed`, and where an inspection cleared a route with no review round", () => {
+    expect(reviewedSays(2)).toBe("Review round 2 left nothing open. The work item's route takes no inspection, so the chain ends here.");
+    expect(reviewedSays(0)).toBe("The work item's route takes no review round and no inspection, so the chain ends here.");
+    expect(clearedSays(2, A)).toBe("The inspector cleared aaaaaaa, after round 2.");
+    expect(clearedSays(0, A)).toBe("The inspector cleared aaaaaaa, with no review round.");
   });
 });
 
@@ -627,7 +665,7 @@ describe("a judgment's prompt", () => {
 });
 
 describe("the inspection's prompt", () => {
-  const given = { run: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${A} against main`, rounds: [1, 2], decisions: true, frame: true, phases: true, changelog: true, earlier: null, paths: ["feature.txt", `${DIRECTORY}/routing.md`], diff: "diff --git a/feature.txt b/feature.txt\n" };
+  const given = { run: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${A} against main`, rounds: [1, 2], decisions: true, frame: true, phases: true, changelog: true, issue: false, earlier: null, paths: ["feature.txt", `${DIRECTORY}/routing.md`], diff: "diff --git a/feature.txt b/feature.txt\n" };
 
   it("gives an inspector its run, the directory, the heading and the target line its verdict carries, the routing, every round record, the gate's record, the decisions, the frame, the phase records and the changelog where each stands, that no issue is named, the paths the branch changed and their diff", () => {
     const prompt = inspectionPrompt(given);
@@ -657,9 +695,18 @@ describe("the inspection's prompt", () => {
     expect(givenInspection(promptText(prompt))).toEqual({ run: 2, heading: "## Run 2", target: `${A} against main` });
   });
 
+  it("names the record of the issue the work item was picked from where it stands, in place of the line that the work item names none", () => {
+    const lines = inspectionPrompt({ ...given, issue: true }).shown.split("\n");
+    expect(lines).toContain(`- The issue the work item was picked from, as \`gh\` gave it at the work item's creation: \`${DIRECTORY}/issue.md\``);
+    expect(lines.filter((line) => line.startsWith("- The issue"))).toHaveLength(1);
+    expect(lines.indexOf(`- The changelog fragment: \`${DIRECTORY}/changelog.md\``) + 1).toBe(lines.findIndex((line) => line.startsWith("- The issue")));
+  });
+
   it("names no record that does not stand, says where the branch changed no path, and cuts a diff longer than the bound at the bound", () => {
     const bare = inspectionPrompt({ ...given, run: 1, decisions: false, frame: false, phases: false, changelog: false, paths: [], diff: "" });
-    for (const absent of ["decisions.md", "/frame/", "/trail/phases/", "changelog.md"]) expect(bare.shown, absent).not.toContain(absent);
+    for (const absent of ["decisions.md", "/frame/", "/trail/phases/", "changelog.md", "issue.md"]) expect(bare.shown, absent).not.toContain(absent);
+    // A route with no review round, the inspection alone, has no round record to name.
+    expect(inspectionPrompt({ ...given, rounds: [] }).shown).toContain("\n- The round records: none, since the work item's route takes no review round\n");
     expect(bare.shown).toContain("- Your section's heading: `## Run 1`\n");
     expect(bare.shown).toContain("The branch changed no path since it left its base.\n");
     expect(bare.diff).toBe("");
@@ -750,6 +797,21 @@ describe("the routing a first start writes", () => {
     expect(routingAnswer(text, "Automation")).toBeNull();
   });
 
+  it("declares the branch of a work item made from an issue with no route given with the rows a first start writes, no Automation row, and a line that says Owlery answered it at the creation from that issue", () => {
+    const text = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, null, 7);
+    expect(declaredBranch(text)).toBe("owlery/cleared-work");
+    expect(text.split("\n").slice(0, 10)).toEqual(routingText(NAME, "owlery/cleared-work", "2026-11-23").split("\n").slice(0, 10));
+    expect(text.split("\n").slice(10)).toEqual([
+      "Answered 2026-11-23 by Owlery, at the work item's creation from issue #7.",
+      "",
+      "## Why this way",
+      "",
+      "The work item was made from issue #7, which `issue.md` beside this file holds as it stood then. The person's own session plans and builds the work, and the work goes through the review chain to a pull request.",
+      "",
+    ]);
+    expect(routingAnswer(text, "Automation")).toBeNull();
+  });
+
   it("answers who implemented as the routing's row says it, which a verdict names as a builder: the session of a routing the daemon wrote, another answer as it stands, and none where no such row stands, where the row is written twice, and where a renderer hides it", () => {
     const text = routingText(NAME, "owlery/cleared-work", "2026-11-23");
     expect(routingAnswer(text, "Implementation")).toBe("the session");
@@ -758,6 +820,87 @@ describe("the routing a first start writes", () => {
     expect(routingAnswer(text.replace("| Implementation | the session |", "| Implementation | crafter |\n| Implementation | the session |"), "Implementation")).toBeNull();
     expect(routingAnswer(text.replace("| Implementation | the session |", "<!--\n| Implementation | the session |\n-->"), "Implementation")).toBeNull();
     expect(routingAnswer("", "Implementation")).toBeNull();
+  });
+
+  const answer = (route: RouteAnswer["route"], destination: RouteAnswer["destination"]): RouteAnswer => ({ route, destination, answered: "2026-11-29" });
+
+  it("writes the rows of the route and the destination the person chose, as `docs/iadd.md` *A work item's route* gives them, with the day of the answer and the window's words, and today's text where no answer is given", () => {
+    const rows = (route: RouteAnswer["route"], destination: RouteAnswer["destination"]) => routeRows(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination)));
+    const whole = { review: "through the review chain", destination: "open the pull request", inspection: "the inspector", merge: "the person", branch: "owlery/cleared-work" };
+    expect(rows("whole", "pull-request")).toEqual(whole);
+    expect(rows("whole", "stop")).toEqual({ ...whole, destination: "stop before the pull request" });
+    expect(rows("whole", "merge")).toEqual({ ...whole, merge: "Owlery" });
+    expect(rows("left", "merge")).toEqual({ ...whole, merge: "Owlery" });
+    expect(rows("inspection", "pull-request")).toEqual({ ...whole, review: "straight to the PR" });
+    expect(rows("inspection", "merge")).toEqual({ ...whole, review: "straight to the PR", merge: "Owlery" });
+    expect(rows("review", "stop")).toEqual({ ...whole, destination: "stop before the pull request", inspection: "none" });
+
+    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("review", "stop")).split("\n")).toEqual([
+      `# Routing: ${NAME}`,
+      "",
+      "| Axis | Answer |",
+      "|---|---|",
+      "| Review | through the review chain |",
+      "| Destination | stop before the pull request |",
+      "| Inspection | none |",
+      "| Planning | the session |",
+      "| Implementation | the session |",
+      "| Branch | owlery/cleared-work |",
+      "",
+      'Answered 2026-11-29 by the person, in the "New work item" form of Owlery\'s window.',
+      "",
+      "## Why this way",
+      "",
+      'The person chose the route "Review only" and "Stop at the branch". The person\'s own session plans and builds the work.',
+      "",
+    ]);
+    const merged = routingText(NAME, "owlery/cleared-work", "2026-11-23", "no", answer("inspection", "merge"));
+    expect(merged).toContain("| Review | straight to the PR |\n| Destination | open the pull request |\n| Inspection | the inspector |\n| Merge | Owlery |\n| Planning | the session |\n| Implementation | the session |\n| Automation | no |\n| Branch | owlery/cleared-work |\n");
+    expect(merged).toContain('The person chose the route "Inspection only" and "Merge into the work item\'s base". The person\'s own session plans and builds the work. The session that started the chain gave the answer on `Automation`.\n');
+    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("whole", "pull-request"))).toContain('\n| Merge | the person |\n');
+    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("whole", "pull-request"))).toContain('The person chose the route "Whole Owl Chain" and "Open the pull request".');
+    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, null)).toBe(routingText(NAME, "owlery/cleared-work", "2026-11-23"));
+  });
+
+  it("writes the whole Owl Chain's rows and `Automation` `yes` for a route left to the orchestrator, and says that Owlery's code holds no judgment of the route yet", () => {
+    const left = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("left", "pull-request"));
+    expect(left).toContain("| Review | through the review chain |\n| Destination | open the pull request |\n| Inspection | the inspector |\n| Merge | the person |\n| Planning | the session |\n| Implementation | the session |\n| Automation | yes |\n| Branch | owlery/cleared-work |\n");
+    expect(left).toContain("\nAnswered 2026-11-29 by the person, who left the route to the orchestrator.\n");
+    expect(left).toContain('\nThe person left the route to the orchestrator and chose "Open the pull request". Owlery\'s code holds no judgment of the route yet (#51), so it wrote the rows of the whole Owl Chain, and the run goes on without stopping for a question. The person\'s own session plans and builds the work.\n');
+    expect(routingAnswer(left, "Automation")).toBe("yes");
+    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", "yes", answer("left", "pull-request"))).toBe(left);
+  });
+
+  it("writes, for a work item made from an issue, the rows and the answer of the route the person chose, and closes its Why this way with the issue that issue.md holds", () => {
+    const ISSUE = " The work item was made from issue #7, which `issue.md` beside this file holds as it stood then.";
+    for (const [route, destination] of [["whole", "pull-request"], ["whole", "merge"], ["left", "stop"], ["inspection", "pull-request"], ["review", "stop"]] as const) {
+      const lines = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination)).split("\n");
+      const why = lines.length - 2;
+      expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination), 7).split("\n"), `${route} ${destination}`).toEqual([...lines.slice(0, why), `${lines[why] ?? ""}${ISSUE}`, ""]);
+    }
+  });
+
+  it("reads the route a pane's environment names in `OWLERY_ROUTE`: a route with its destination and the day, the direct route, and none for a value that does not read", () => {
+    expect(routeAnswerOf('{"route":"review","destination":"stop","answered":"2026-11-29"}')).toEqual({ route: "review", destination: "stop", answered: "2026-11-29" });
+    for (const route of ["whole", "left", "inspection"] as const) {
+      for (const destination of ["stop", "pull-request", "merge"] as const) expect(routeAnswerOf(JSON.stringify({ route, destination, answered: "2026-11-29" })), `${route} ${destination}`).toEqual({ route, destination, answered: "2026-11-29" });
+    }
+    expect(routeAnswerOf('{"route":"direct","destination":null,"answered":"2026-11-29"}')).toBe("direct");
+    for (const unread of [
+      "",
+      "review",
+      "null",
+      "[]",
+      '{"route":"review","destination":"pull-request","answered":"2026-11-29"}',
+      '{"route":"review","destination":"merge","answered":"2026-11-29"}',
+      '{"route":"direct","destination":"stop","answered":"2026-11-29"}',
+      '{"route":"whole","destination":null,"answered":"2026-11-29"}',
+      '{"route":"whole","destination":"pull-request"}',
+      '{"route":"whole","destination":"pull-request","answered":"29 November"}',
+      '{"route":"constructor","destination":"pull-request","answered":"2026-11-29"}',
+      '{"route":"whole","destination":"toString","answered":"2026-11-29"}',
+    ])
+      expect(routeAnswerOf(unread), unread).toBeNull();
   });
 });
 
@@ -956,6 +1099,19 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     expect(await c.chain(a.id, "rested")).toEqual(cleared);
     expect(head(a.worktree)).toBe(at);
     expect(c.messages.flatMap((m) => (m.type === "headless" ? [m.headless.id] : [])).every((id) => id <= 4)).toBe(true);
+  });
+
+  it("rests at the step `reviewed` under a routing whose route takes no inspection: the branch holds round 1's record after the routing and no gate's run and no verdict, and the chain says that the route ends it there", async () => {
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
+    const a = workItems[0]!;
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "review", destination: "stop", answered: TODAY }));
+    commitAll(a.worktree, "chore: declare the work item's routing");
+
+    expect(await c.startChain(a.id)).toBe("done");
+    expect(await c.chain(a.id, "rested")).toEqual({ state: "rested", says: reviewedSays(1), since: NOW, stages: [ended("round", 1, 1)] });
+    expect(commitsAfterMain(a.worktree).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record review round 1"]);
+    for (const file of ["trail/gate.md", "inspection.md"]) expect(existsSync(join(a.worktree, DIRECTORY, file)), file).toBe(false);
+    expect(status(a.worktree)).toEqual([]);
   });
 
   it("reads the branch again once the chain rests, and the daemon's close waits for that read, so a case that removes its repository once the close has ended leaves no git at work there", async () => {
