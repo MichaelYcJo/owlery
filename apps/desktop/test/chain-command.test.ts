@@ -142,6 +142,23 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(status(on.repo)).toEqual([]);
   });
 
+  it("prints the inspection on a commit of the work item's records after a cleared one, and no gate, since the commit changed no path of the gate's input; the inspector's prompt names the gate's run at its earlier commit (S9)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    const gate = await on.said(["owed"]);
+    await on.said(["gate"]);
+    const first = await on.said(["owed"]);
+    await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(first.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    write(on.repo, `${DIRECTORY}/notes.md`, "A note of the person's.\n");
+    const noted = commitAll(on.repo, "docs: note the work");
+    const owed = await on.said(["owed"]);
+    expect(owed).toMatchObject({ step: "inspection", round: 1, run: 2, commit: noted, target: `${noted} against main` });
+    expect(read(owed.prompt)).toContain(`- The broad gate's newest run passed on \`${gate.head ?? ""}\`, a commit before your target, and no path of the gate's input, as \`Check inputs\` of \`agentory/config.json\` names it, differs between that commit and your target`);
+    expect(commitsAfterMain(on.repo).filter(({ subject }) => subject === "chore: record the broad gate's run")).toHaveLength(1);
+  });
+
   it("hands each stage as the bundle's workflow names it, and refuses a stage where the loader refuses the workflow, naming the file and the key, with no prompt written", async () => {
     const bundle = bundleCopy(cleanups);
     const file = join(bundle, "workflows", "owl-chain.json");

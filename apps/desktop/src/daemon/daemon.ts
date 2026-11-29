@@ -50,6 +50,7 @@ import {
   endedWith,
   gateBefore,
   gateNotRunSays,
+  withGateInput,
   inFolder,
   leftOpen,
   leftOpenAgain,
@@ -4512,10 +4513,11 @@ export class Daemon {
    * Runs the inspection: a fresh inspector session that resumes no
    * conversation, in
    * the work item's worktree, whose prompt names its run, the `target:`
-   * line its verdict carries, `<gate's commit> against <base>`, the records
+   * line its verdict carries, `<inspected commit> against <base>`
+   * (`chain.ts#Standing.inspected`), the records
    * to read, and the paths the branch changed with their diff
    * (`chain.ts#inspectionPrompt`): since the commit the newest verdict block
-   * clears, where it clears and is an ancestor of the gate's commit, which a
+   * clears, where it clears and is an ancestor of the inspected commit, which a
    * later commit lapsed, and otherwise since the branch left its base. Its
    * answer is its run's section of the inspection. The daemon takes the
    * section from the answer (`inspection-records.ts#sectionOf`), puts its own
@@ -4524,7 +4526,7 @@ export class Daemon {
    * (`inspection-records.ts#inspectionText`) and commits it, with the
    * rows of the calls the inspector's rule refused, and with the work item's
    * record of decisions where a word of the person's changed it during the
-   * inspection, which leaves the gate owed again, where each of these holds:
+   * inspection, which leaves the inspection owed again, where each of these holds:
    * the answer's first line that opens a run's section is this run's
    * heading, the reader refuses no line of the section, it holds one
    * verdict block, whose `target:` line is the prompt's and which holds
@@ -4540,7 +4542,7 @@ export class Daemon {
    * `Implementation` row of the `routing.md` the head holds reads so, then
    * the id of each fix pass's session, read from the trailer
    * `IADD-Built-By:`, and from `Seal-Built-By:` of a commit written before
-   * the rename, of the commits on the gate's commit's own line that
+   * the rename, of the commits on the inspected commit's own line that
    * neither the work item's base commit nor the base the branch left holds,
    * so of none of the base's commits, whether a merge,
    * a fast-forward or a rebase put it on the branch.
@@ -4671,7 +4673,7 @@ export class Daemon {
     try {
       const asked = this.giver.ask({ folder: worktree, name: BROAD_GATE_NAME, place: "gate", alone: earlier !== null, gone: gate.asking.signal });
       const listed: ChainStage | undefined = asked.waits ? { kind: "gate", round, state: "working", failure: null, startedAt: now(), endedAt: null, headlessId: null, refusals: 0, gate: { command: cutText(owed.command), exitCode: null, output: false, waits: true } } : undefined;
-      if (listed !== undefined) this.chainSet(item.id, { ...before, says: earlier === null ? GATE_WAITS_SAYS : GATE_AGAIN_SAYS, stages: [...before.stages, listed].slice(-CHAIN_STAGES_KEPT) });
+      if (listed !== undefined) this.chainSet(item.id, { ...before, says: withGateInput(earlier === null ? GATE_WAITS_SAYS : GATE_AGAIN_SAYS, standing.gateInputUnread), stages: [...before.stages, listed].slice(-CHAIN_STAGES_KEPT) });
       /** Fails the stage that waited, which no command ran for, with why. */
       const unstarted = (failure: string): void => {
         const chain = this.store.workItem(item.id)?.item.chain;
@@ -4707,7 +4709,7 @@ export class Daemon {
       const run: GateRun = { command: cutText(command), exitCode: null, output: false };
       const working: ChainStage = { kind: "gate", round, state: "working", failure: null, startedAt, endedAt: null, headlessId: null, refusals: 0, gate: run };
       // The stage that waited becomes the one that runs, and a gate whose turn came at once is listed as it starts.
-      this.chainSet(item.id, { ...listing, says: runningSays("gate", round), stages: listed === undefined ? [...listing.stages, working].slice(-CHAIN_STAGES_KEPT) : listing.stages.map((stage) => (stage === listed ? working : stage)) });
+      this.chainSet(item.id, { ...listing, says: withGateInput(runningSays("gate", round), standing.gateInputUnread), stages: listed === undefined ? [...listing.stages, working].slice(-CHAIN_STAGES_KEPT) : listing.stages.map((stage) => (stage === listed ? working : stage)) });
       // The command's process has exited before anything else of the chain happens in the worktree.
       const end = await started.ended;
       const ran = this.giver.ran(asked, turn, { exitCode: end.exitCode, peakMemory: memory.stop() });

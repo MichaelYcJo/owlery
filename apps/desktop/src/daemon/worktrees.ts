@@ -1586,10 +1586,26 @@ export async function firstCommitOutside(worktree: string, from: string, to: str
  * `git diff --name-only` prints for the two, with a file that was moved as
  * both of its paths. It walks no commit between them, so a merge's own
  * changes are among the paths and a change that a later commit took back is
- * not. It throws git's words where either names no commit.
+ * not. With `pathspecs`, only the paths git selects by them, handed to it
+ * after `--` as written. It throws git's words where either names no commit
+ * and where git refuses a pathspec.
  */
-export async function pathsBetween(worktree: string, from: string, to: string): Promise<string[]> {
-  return nulPaths(await git(worktree, ["diff", "--name-only", "--no-renames", "-z", from, to], BRANCH_OUTPUT_BYTES));
+export async function pathsBetween(worktree: string, from: string, to: string, pathspecs: readonly string[] = []): Promise<string[]> {
+  return nulPaths(await git(worktree, ["diff", "--name-only", "--no-renames", "-z", from, to, ...(pathspecs.length === 0 ? [] : ["--", ...pathspecs])], BRANCH_OUTPUT_BYTES));
+}
+
+/**
+ * The newest commit on `to`'s own line after `from` that changes a path
+ * other than those of `excluded`: the first commit `git log --first-parent`
+ * prints for `from..to` with one excluding pathspec for each path, from the
+ * worktree's top. A merge on that line is read against its first parent, so
+ * a merge of the base that brought a path is such a commit. Null where no
+ * such commit is. It throws git's words where either names no commit.
+ */
+export async function newestCommitOutside(worktree: string, from: string, to: string, excluded: readonly string[]): Promise<string | null> {
+  const printed = await git(worktree, ["log", "--first-parent", "-1", "--format=%H", `${from}..${to}`, "--", ...excluded.map((path) => `:(top,exclude,literal)${path}`)], BRANCH_OUTPUT_BYTES);
+  const commit = printed.trim();
+  return commit === "" ? null : commit;
 }
 
 /** Where an inspection lapsed at a path: the head's content there moved since the cleared commit, or the base's content there moved since the cleared commit forked from it and the head does not hold it. */
@@ -1617,20 +1633,22 @@ export interface LapsedPath {
  * names no commit, or git names no commit that `to` or `cleared` shares
  * with it, each path at which the trees of `cleared` and `to` differ is
  * one, `on` `head`. The closing records are among the paths, and the caller
- * leaves them out. It throws git's words where `cleared` or `to` names no
- * commit.
+ * leaves them out. With `pathspecs`, each tree is compared at the paths git
+ * selects by them alone (`pathsBetween`), so each path given is one of
+ * those. It throws git's words where `cleared` or `to` names no commit and
+ * where git refuses a pathspec.
  */
-export async function pathsSinceCleared(worktree: string, cleared: string, to: string, base: string, folder: string): Promise<LapsedPath[]> {
-  const moved = await pathsBetween(worktree, cleared, to);
+export async function pathsSinceCleared(worktree: string, cleared: string, to: string, base: string, folder: string, pathspecs: readonly string[] = []): Promise<LapsedPath[]> {
+  const moved = await pathsBetween(worktree, cleared, to, pathspecs);
   const fork = await sharedCommit(worktree, to, base);
   const left = await sharedCommit(worktree, cleared, base);
   if (fork === null || left === null) return moved.map((path) => ({ path, on: "head" }));
   const held = new Set(moved);
-  const based = new Set(await pathsBetween(worktree, left, fork));
+  const based = new Set(await pathsBetween(worktree, left, fork, pathspecs));
   // A path of the folder, as `chain.ts#inFolder` reads one, which imports this module.
   const top = folder.split("\\").join("/").replace(/\/+$/u, "");
   const own = (path: string): boolean => path === top || path.startsWith(`${top}/`);
-  const still = await pathsBetween(worktree, fork, to);
+  const still = await pathsBetween(worktree, fork, to, pathspecs);
   const kept = new Set(still);
   const lapsed = still.flatMap((path): LapsedPath[] => (held.has(path) ? [{ path, on: "head" }] : based.has(path) && !own(path) ? [{ path, on: "base" }] : []));
   // A path `to` no longer changes against its fork with the base, whose content moved since `cleared` and that the base never moved: a commit after `cleared`, a merge's own resolution among them, took the change there back.

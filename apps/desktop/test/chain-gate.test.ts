@@ -84,7 +84,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     return c.chain(id, state);
   }
 
-  it("runs the repository's command once the rounds settle and commits a passed run: the record names the head the command ran on against the work item's base commit, the inspector then clears that commit, the run has one entry of the ledger with no usage, which names the gate and its round, beside one for each session, a second start runs no stage, a later commit of the work item's directory that is no closing record owes the gate and the inspection again and no round, and a later change of a source file owes a round, then the gate and the inspection", async () => {
+  it("runs the repository's command once the rounds settle and commits a passed run: the record names the head the command ran on against the work item's base commit, the inspector then clears that commit, the run has one entry of the ledger with no usage, which names the gate and its round, beside one for each session, a second start runs no stage, a later commit of the work item's directory that is no closing record owes the inspection on that commit and no gate and no round, so the gate ran once (S1), and a later change of a source file owes a round, then the gate and the inspection", async () => {
     const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: settledWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     const base = a.baseCommit ?? "";
@@ -118,19 +118,21 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
 
     write(a.worktree, `${DIRECTORY}/notes.md`, "A note of the person's.\n");
     const noted = commitAll(a.worktree, "docs: note the work");
-    expect(kinds(await again(c, a.id, "rested"))).toEqual([["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"], ["pull-request", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [[read, base], [noted, base]]));
+    // The note is no path of the gate's input, every path outside the work item's directory where config.json declares none: the inspection is owed on the note's commit, and the gate's record holds its one run.
+    expect(kinds(await again(c, a.id, "rested"))).toEqual([["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"], ["pull-request", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [[read, base]]));
+    expect(subjects(a.worktree).slice(-2)).toEqual(["docs: note the work", "chore: record the inspector's verdict"]);
 
     write(a.worktree, "feature.txt", "Another greeting\n");
     commitAll(a.worktree, "feat: greet again");
     const third = await again(c, a.id, "rested");
-    expect(third.stages.slice(7).map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 2, "finished"], ["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"]]);
+    expect(third.stages.slice(6).map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 2, "finished"], ["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"]]);
     const second = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [[read, base], [noted, base], [second, base]]));
+    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [[read, base], [second, base]]));
     expect(commitsAfterMain(a.worktree).slice(-3)).toEqual([{ subject: "chore: record review round 2", body: TRAILER, paths: [`${DIRECTORY}/trail/rounds/round-2.md`] }, GATE_COMMIT, INSPECTION_COMMIT]);
-    // Each inspection names the commit its gate passed on, and the three sections stand in the order of their runs.
+    // Each inspection names the newest commit only the closing records followed, and the three sections stand in the order of their runs.
     expect([...readFileSync(join(a.worktree, DIRECTORY, "inspection.md"), "utf8").matchAll(/^(?:## Run \d+|target: [0-9a-f]{40})/gmu)].map(([line]) => line)).toEqual(["## Run 1", `target: ${read}`, "## Run 2", `target: ${noted}`, "## Run 3", `target: ${second}`]);
-    expect(await gateEntries(c, a.id, 7)).toHaveLength(3);
+    expect(await gateEntries(c, a.id, 7)).toHaveLength(2);
   });
 
   it("stops the chain where the command exits with another code: no record is written and nothing is committed, the chain's sentence says the code, the gate's stage has failed, what the command printed is kept in the run folder for the user alone and a daemon started later on that folder answers it too, the other work item's chain goes on, and a later start runs the gate again and no round", async () => {
@@ -185,6 +187,21 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     expect(await gateEntries(c, a.id, 4)).toMatchObject([{ state: "failed", stopped: "request", usage: null }]);
     expect((await c.asked({ type: "stopGate", requestId: 5, workItemId: a.id })).type).toBe("error");
     expect((await c.asked({ type: "stopGate", requestId: 6, workItemId: "1" as unknown as number })).type).toBe("error");
+  });
+
+  it("says in the gate's sentence, while its command runs, that it did not read the broad gate's input that config.json declares, and that the input is every path outside the work item's directory (S6)", async () => {
+    const out = outside();
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate: SLEEPS, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
+    const a = workItems[0]!;
+    write(a.worktree, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": SLEEPS, "Check inputs": { "Broad gate": "src/" } }, null, 2)}\n`);
+    commitAll(a.worktree, "chore: name the broad gate's input");
+    expect(await c.startChain(a.id)).toBe("done");
+    await gateRuns(c, a.id);
+    expect(c.workItem(a.id)?.chain).toMatchObject({ state: "running", says: "The broad gate is running. Owlery did not read the broad gate's input: `Broad gate` of `Check inputs` holds no list of git pathspecs, each a text that is not white space alone, so it is every path outside the work item's directory." });
+    const pids = await pidsIn(out);
+    expect((await c.asked({ type: "stopGate", requestId: 3, workItemId: a.id })).type).toBe("done");
+    await c.chain(a.id, "stopped");
+    expect(await untilGone(pids, 5_000)).toEqual([]);
   });
 
   describe("the machine's turn", () => {
@@ -461,8 +478,9 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [[at, base]]));
     expect(readFileSync(join(a.worktree, GATE_PATH), "utf8")).toBe(gateRecord(NAME, [[at, base]]));
     expect(await output(c, a.id, 4)).toEqual({ text: "run 2\n", cut: false });
-    write(a.worktree, `${DIRECTORY}/notes.md`, "A note of the person's.\n");
-    commitAll(a.worktree, "docs: note the work");
+    // A change of a path of the gate's input owes the third run, after a verifying round.
+    write(a.worktree, "feature.txt", "Another greeting\n");
+    commitAll(a.worktree, "feat: greet again");
     expect((await again(c, a.id, "rested")).stages.at(-3)).toMatchObject({ kind: "gate", state: "finished", gate: { exitCode: 0, output: false } });
     expect(await output(c, a.id, 6)).toBe("Owlery keeps no output of a broad gate of work item 1.");
     expect(existsSync(join(runDir, "gate-output", `${String(a.id)}.txt`))).toBe(false);

@@ -65,12 +65,19 @@ not judged (`carried_by`). The arms are nine:
                 the newest verdict block of `inspection.md` under `Review |
                 straight to the PR` (`originals_of`, `inspection_original`)
   broad gate    the last run block of `trail/gate.md`, the newest run, read
-                through `lib/fields.py`, is HEAD, or every commit of the
-                branch's own after it touches only the work item's own
-                directory and its tree differs from HEAD's there alone, so a
-                merge of the base after it owes a run at the merge
-                (`since_run`); a record with no run block, or with a line the
-                reader refuses, fails
+                through `lib/fields.py`, is HEAD, or no commit of the
+                branch's own after it touches a path of the broad gate's
+                input and its tree differs from HEAD's at no such path and
+                not at the records root's `config.json`, so a merge of the
+                base after it that brings such a path owes a run at the
+                merge (`since_run`); the input is the paths git selects by
+                the pathspecs `Check inputs` of that `config.json` names for
+                `Broad gate` (`lib/config.py#gate_input`), less the closing
+                records, and every path outside the work item's own
+                directory where it names none, where its value does not
+                read or where git refuses a pathspec of it, which is printed
+                (`gate_input_read`); a record with no run block, or with a
+                line the reader refuses, fails
   inspection    the last verdict block of `inspection.md`, the newest run of
                 the inspector, read through `lib/fields.py`, names a commit
                 HEAD descends from after which no path the pull request
@@ -1048,14 +1055,17 @@ def is_ancestor(root, sha, ref):
     return git(root, "merge-base", "--is-ancestor", sha, ref) is not None
 
 
-def follows(root, sha, base, item):
+def follows(root, sha, base, item, pathspecs=None):
     """None where `sha` is HEAD or every commit after it on the branch
-    touches only `item/`; else why not.
+    touches only `item/`; else why not. With PATHSPECS, the broad gate's
+    input (`lib/config.py#gate_input`), a commit counts where it touches a
+    path git selects by them that is no closing record, in place of one
+    outside `item/`.
 
     `("unseen", sha, "")` for a commit this repository cannot resolve,
     `("off", sha, "")` for one HEAD does not descend from, `("after",
     commit, path)` for the first commit after it, oldest first, touching
-    `path` outside `item/`. Merge commits and the base's own commits are not
+    such a `path`. Merge commits and the base's own commits are not
     the branch's."""
     full = git(root, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
     if full is None:
@@ -1066,27 +1076,43 @@ def follows(root, sha, base, item):
     out = git(
         root, "rev-list", "--reverse", "--no-merges", "HEAD", f"^{full}", f"^{base}"
     )
+    selected = () if pathspecs is None else ("--", *pathspecs)
+    closing = closing_records(item)
     for later in (out or "").split():
         touched = git(
-            root, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", later
+            root,
+            "diff-tree",
+            "--no-commit-id",
+            "--name-only",
+            "-r",
+            "-z",
+            later,
+            *selected,
         )
         for path in (touched or "").split("\0"):
-            if path and not path.startswith(f"{item}/"):
-                return ("after", later, path)
+            if not path:
+                continue
+            if path in closing if pathspecs is not None else path.startswith(f"{item}/"):
+                continue
+            return ("after", later, path)
     return None
 
 
-def follows_reason(found, what):
-    """The sentence `follows`'s answer is refused with, about `what`."""
+def closing_records(item):
+    """The closing records of the work item at ITEM, each by its path from
+    the repository's top."""
+    return {f"{item}/{name}" for name in CLOSING_RECORDS}
+
+
+def follows_reason(found, what, beyond="outside the work item's records"):
+    """The sentence `follows`'s answer is refused with, about `what`; BEYOND
+    says what the path touched is."""
     kind, sha, path = found
     if kind == "unseen":
         return f"{what} names `{sha}`, which this repository cannot resolve"
     if kind == "off":
         return f"{what} names `{sha}`, which HEAD does not descend from"
-    return (
-        f"{what} is behind HEAD: commit {sha[:8]} after it touches `{path}`, "
-        "outside the work item's records"
-    )
+    return f"{what} is behind HEAD: commit {sha[:8]} after it touches `{path}`, {beyond}"
 
 
 def nul_paths(out):
@@ -1823,29 +1849,78 @@ def blocks_of(rel, text, kinds, notices=None):
     return found.blocks, [(rel, line, why) for line, why in found.refusals]
 
 
-def since_run(root, sha, item):
-    """None where no path outside `item/` differs between the tree of the
-    commit `sha`, which the newest gate run names, and HEAD's; else
-    `("moved", sha, path)` for the first such path, in git's order. It reads
-    the tree a merge of the base after the run left, which `follows` walks
-    no commit of, so an inspection that `since_cleared` keeps across such a
-    merge stands on a tree the broad gate passed, as Owlery's daemon's
-    `chain.ts#gateHolds` compares the two trees."""
-    out = git(root, "diff", "--name-only", "--no-renames", "-z", sha, "HEAD")
+def since_run(root, sha, item, pathspecs, config):
+    """None where no path of the broad gate's input differs between the
+    tree of the commit `sha`, which the newest gate run names, and HEAD's;
+    else `("moved", sha, path)` for the first such path, in git's order. The
+    input is the paths git selects by PATHSPECS (`lib/config.py#gate_input`)
+    that are no closing record, and CONFIG, the records root's `config.json`,
+    which holds the gate's command and the declaration, whatever they
+    select. It reads the tree a merge of the base after the run left, which
+    `follows` walks no commit of, so an inspection that `since_cleared`
+    keeps across such a merge stands on a tree the broad gate passed at its
+    input, as Owlery's daemon's `chain.ts#gateHolds` compares the two
+    trees."""
+    closing = closing_records(item)
+    out = git(root, "diff", "--name-only", "--no-renames", "-z", sha, "HEAD", "--", *pathspecs)
     for path in nul_paths(out):
-        if not under(path, item):
+        if path not in closing:
             return ("moved", sha, path)
+    if nul_paths(git(root, "diff", "--name-only", "-z", sha, "HEAD", "--", f":(top,literal){config}")):
+        return ("moved", sha, config)
     return None
 
 
-def broad_gate(reader, root, item, base, notices=None, behind=None):
+# What a reader says of a declaration of the broad gate's input it did not
+# read, after `the broad gate's input was not read: `, as Owlery's daemon
+# says it (`chain.ts#withGateInput`).
+GATE_INPUT_UNREAD = "{why}, so it is every path outside the work item's directory"
+GATE_INPUT_REFUSED = (
+    "git refuses a pathspec of `{entry}` of `{key}`"
+)
+
+
+def gate_input_read(root, home, item, notices=None):
+    """`(pathspecs, declared)` for the broad gate's input the records root
+    HOME's `config.json` names for ITEM as HEAD holds it, or the working
+    tree under `--worktree` (`lib/config.py#gate_input`): DECLARED is True
+    where the entry was read and git takes each of its pathspecs, which git
+    is asked of once with `git diff --quiet HEAD HEAD`. Where the entry does
+    not read or git refuses a pathspec, the input is every path outside
+    ITEM, and the sentence that says so goes to NOTICES."""
+    config = sibling.load("lib/config.py")
+    rel = f"{home}/{config.CONFIG}"
+    specs, unread = config.gate_input(read_record(root, rel), item)
+    declared = unread is None and specs != config.default_gate_input(item)
+    if declared and git(root, "diff", "--quiet", "HEAD", "HEAD", "--", *specs) is None:
+        unread = GATE_INPUT_REFUSED.format(
+            entry=config.GATE_INPUT_KEY, key=config.CHECK_INPUTS_KEY
+        )
+        specs, declared = config.default_gate_input(item), False
+    if unread is not None and notices is not None:
+        notices.append(
+            (
+                rel,
+                0,
+                "the broad gate's input was not read: "
+                + GATE_INPUT_UNREAD.format(why=unread),
+            )
+        )
+    return specs, declared
+
+
+def broad_gate(reader, root, item, base, home, notices=None, behind=None):
     """[(path, line, problem)] for the work item's `trail/gate.md`: absent,
     a line `lib/fields.py` refuses, no run block, or a newest run, the
     last block, behind HEAD: a commit of the branch's own after it touches a
-    path outside the work item's records (`follows`), or the tree of its
-    commit differs from HEAD's there (`since_run`). A fence named as not
-    read goes to NOTICES, and what `follows` or `since_run` answered of a
-    run behind HEAD to BEHIND."""
+    path of the broad gate's input that is no closing record (`follows`),
+    or the tree of its commit differs from HEAD's at such a path or at the
+    records root's `config.json` (`since_run`). The input is what `Check
+    inputs` of HOME's `config.json` names (`gate_input_read`), and every
+    path outside the work item's records where it names none. A fence named
+    as not read, and a declaration of the input that does not read, go to
+    NOTICES, and what `follows` or `since_run` answered of a run behind HEAD
+    to BEHIND."""
     rel = f"{item}/{BROAD_GATE_FILE}"
     text = read_record(root, rel)
     if text is None:
@@ -1864,17 +1939,27 @@ def broad_gate(reader, root, item, base, notices=None, behind=None):
     if not runs:
         return [(rel, 0, NO_RUN_BLOCK)]
     sha = runs[-1].fields[FIELDS.RUN].match["commit"]
-    found = follows(root, sha, base, item)
+    specs, declared = gate_input_read(root, home, item, notices)
+    config = f"{home}/config.json"
+    beyond = (
+        f"a path of the broad gate's input, which `Check inputs` of `{config}` names"
+        if declared
+        else "outside the work item's records, the broad gate's input where "
+        f"`Check inputs` of `{config}` names none"
+    )
+    found = follows(root, sha, base, item, specs)
     if found is None:
-        found = since_run(root, sha, item)
+        found = since_run(root, sha, item, specs, config)
         if found is None:
             return []
+        if found[2] == config:
+            beyond = "which holds the broad gate's command and its input"
         said = (
             f"the newest gate run is behind HEAD: `{found[2]}` changed after the "
-            f"commit it names, `{sha[:7]}`, outside the work item's records"
+            f"commit it names, `{sha[:7]}`, {beyond}"
         )
     else:
-        said = follows_reason(found, "the newest gate run")
+        said = follows_reason(found, "the newest gate run", beyond)
     if behind is not None:
         behind.append(found)
     return [(rel, 0, said)]
@@ -2598,7 +2683,7 @@ def judge(args):
         else:
             direct.append(item)
         notices.extend(unread(reader, routing, root, item, item in chained))
-        gate = broad_gate(reader, root, item, args.baseline, notices, closing)
+        gate = broad_gate(reader, root, item, args.baseline, home, notices, closing)
         inspecting = inspection(reader, root, item, args.baseline, notices, closing)
         if args.inspecting:
             notices.extend(

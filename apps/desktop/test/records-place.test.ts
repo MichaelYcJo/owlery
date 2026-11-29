@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { MARKER, ROOT, SUBJECT, moveSubject, olderVersion, onOwlChain, pinnedVersion, planRecords, proposedBroadGate, readHeavyCommands, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
+import { MARKER, ROOT, SUBJECT, gateInputOf, moveSubject, olderVersion, onOwlChain, pinnedVersion, planRecords, proposedBroadGate, readHeavyCommands, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 import { heavyCommandsOf } from "../src/daemon/records-migration";
 import { ownFile } from "./own-repository";
@@ -234,6 +234,23 @@ describe("the records place", () => {
     const stated = (JSON.parse(readFileSync(ownFile(`${held.root ?? ""}/config.json`), "utf8")) as { "Heavy commands": Record<string, string> })["Heavy commands"];
     expect(held.commands).toEqual(stated);
     expect(Object.keys(held.commands)).toContain("test");
+  });
+
+  it("reads the broad gate's input from the `Broad gate` entry of `Check inputs` as written, every path outside the work item's directory where none is declared, and the same where the declaration does not read, naming the value it did not read (S6)", () => {
+    const directory = "agentory/threads/1-x";
+    const outside = [":(top,exclude,literal)agentory/threads/1-x"];
+    const config = (inputs: unknown): string => JSON.stringify({ "Broad gate": "pnpm test", ...(inputs === undefined ? {} : { "Check inputs": inputs }) });
+    expect(gateInputOf(config({ "Broad gate": ["src/", ":(exclude)src/generated/"], test: ["apps/"] }), directory)).toEqual({ pathspecs: ["src/", ":(exclude)src/generated/"], unread: null });
+    // A byte order mark an editor wrote reads.
+    expect(gateInputOf(`﻿${config({ "Broad gate": ["src/"] })}`, directory)).toEqual({ pathspecs: ["src/"], unread: null });
+    for (const none of [null, config(undefined), config({ test: ["apps/"] })]) expect(gateInputOf(none, directory), String(none)).toEqual({ pathspecs: outside, unread: null });
+    // A directory as a path may end with a slash.
+    expect(gateInputOf(null, `${directory}/`).pathspecs).toEqual(outside);
+    for (const text of ["{ not json", "[1]", "null"]) expect(gateInputOf(text, directory), text).toEqual({ pathspecs: outside, unread: "config.json does not read as one JSON object" });
+    for (const [inputs, type] of [[["src/"], "array"], ["src/", "string"], [null, "null"], [3, "number"]] as const) expect(gateInputOf(config(inputs), directory), type).toEqual({ pathspecs: outside, unread: `\`Check inputs\` holds a JSON ${type}, and its value is an object` });
+    for (const entry of ["src/", [], ["src/", ""], ["  "], ["src/", 3], [["src/"]], {}, null]) {
+      expect(gateInputOf(config({ "Broad gate": entry }), directory), JSON.stringify(entry)).toEqual({ pathspecs: outside, unread: "`Broad gate` of `Check inputs` holds no list of git pathspecs, each a text that is not white space alone" });
+    }
   });
 
   it("reads no root from a `README.md` that holds more than the daemon reads of a file, or that links to what is no plain file, though each opens with the marker or leads to a folder", () => {

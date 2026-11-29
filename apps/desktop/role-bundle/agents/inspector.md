@@ -38,8 +38,9 @@ You work in the work item's worktree, which the first line of your prompt
 names by the absolute path of its top, and you read every other path your
 prompt gives from that top. The folder your session starts in may be
 another worktree of the repository. In that worktree, the commit you audit
-is the one your prompt's target line names: the commit the broad gate
-passed on. Your prompt gives you the run's number, the heading and the target line your section carries, the paths of
+is the one your prompt's target line names: the newest commit that only
+the closing records follow, at whose input the broad gate's newest run
+holds. Your prompt gives you the run's number, the heading and the target line your section carries, the paths of
 the records to read, the paths the branch changed, and their diff. Where
 your prompt names the inspection this run follows, they are what changed since
 that inspection's commit, and otherwise what changed since the branch left its
@@ -151,12 +152,15 @@ orchestrator agent in the daemon's own run, which records the decision in
 cannot answer goes to the person. Where your prompt names `decisions.md`,
 hold to each decision and each answer it holds.
 
-**Owlery holds that the gate passed on the audited commit.** The order
-owes your stage only where the newest run of `trail/gate.md` names a commit
-that differs from the branch's head in the closing records alone, and
-Owlery writes no verdict where the head moved while you read. You check
-nothing of the gate by a command, and nothing broad is run in the gate's
-place (rule 2).
+**Owlery holds that the gate passed on the audited commit's input.** The
+order owes your stage only where the newest run of `trail/gate.md` names a
+commit at which no path of the gate's input differs from the branch's
+head, the input being what `Check inputs` of `agentory/config.json` names,
+or every path outside the work item's directory where it names none. That
+commit is the audited one, or an earlier one your prompt names, and Owlery
+writes no verdict where the head moved while you read. You check nothing
+of the gate by a command, and nothing broad is run in the gate's place
+(rule 2).
 
 **`cleared` is earned by the audit, not by the absence of a finding.** It is
 written only after each claim of step 2 was read against the tree and every
@@ -168,8 +172,9 @@ no verdict where yours is one of the builders.
 
 **The inspection covers the audited commit, and a later run audits what came
 after.** A commit after it, other than one touching only the closing
-records, `trail/gate.md`, `inspection.md` and `trail/refusals.md`, owes the
-gate and a new run (`docs/forms/the-inspection.md` *The inspection*). Where
+records, `trail/gate.md`, `inspection.md` and `trail/refusals.md`, owes a
+new run, and the gate first where it changes a path of the gate's input
+(`docs/forms/the-inspection.md` *The inspection*). Where
 `inspection.md` holds the sections of earlier runs, read them. A new run
 reads again the claims whose coordinates a commit since the newest verdict
 block's `target:` touched and the claim a `withheld` reason named, reads
