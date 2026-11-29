@@ -15,5 +15,5 @@
 
 - **The shots of phase 2's run of `pnpm run screenshots` other than the inbox's are not committed.** `frame/plan.md` row 2 names the inbox's shots, and the scene's new work item is the subject of no other view. The inbox's shots:
 
-  ![Night watch light, inbox](../blob/84904ae14457ea7cd2993c58f203fc9e99463ba0/agentory/threads/1795962753-the-daemon-names-a-merge-of-an-unmerged-branch/screenshots/night-watch-light-inbox.png?raw=true)
-  ![Night watch dark, inbox](../blob/84904ae14457ea7cd2993c58f203fc9e99463ba0/agentory/threads/1795962753-the-daemon-names-a-merge-of-an-unmerged-branch/screenshots/night-watch-dark-inbox.png?raw=true)
+  ![Night watch light, inbox](../blob/47bc9482b26a6d20bf42bd80ddde2282422fc3fb/agentory/threads/1795962753-the-daemon-names-a-merge-of-an-unmerged-branch/screenshots/night-watch-light-inbox.png?raw=true)
+  ![Night watch dark, inbox](../blob/47bc9482b26a6d20bf42bd80ddde2282422fc3fb/agentory/threads/1795962753-the-daemon-names-a-merge-of-an-unmerged-branch/screenshots/night-watch-dark-inbox.png?raw=true)
