@@ -30,6 +30,7 @@ The fold after phases 3 and 4 left this open, and the policy answered it:
 The fold after review round 1 left these open, and the tree answered each:
 
 - How a work item that stopped before its batch stays out of its request once it runs again: it takes a request of its own at the stop. `frame/plan.md` *Alternatives considered* row 16a.
+- How the leave reaches a work item whose daemon ended during its judgment or its frame: the next daemon's start gives it a request of its own. `frame/plan.md` *Alternatives considered* row 18a.
 - Where the commit of a person's word carries `routing.md`: wherever HEAD holds a routing and the worktree's differs from it. `frame/plan.md` *Alternatives considered* row 17a.
 
 | # | Question | Who can answer | Options & what each implies | Default until answered | Status |
