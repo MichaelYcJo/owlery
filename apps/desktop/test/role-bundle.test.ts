@@ -275,6 +275,7 @@ describe("the role bundle", () => {
       "Where your prompt lists the stages that run after the work item's batch with their models, which it does for a work item handed over from an issue whose batch is still to be written, the judgment of a route also holds one `recommend:` block for each such stage you recommend another model for, after its `route:` block, and none where every stage's model fits the work:",
       "```iadd recommend: round model: sonnet grounds: ",
       "**A stage is recommended another model where its work calls for one, and the person decides.**",
+      "Recommend a more capable model for a stage whose work reaches the core of a design or a contract, and a less costly one for a stage of a small change that the issue fully specifies.",
       "Owlery asks the person each recommendation in the work item's batch, and the person's answer sets the stage's model.",
     ])
       expect(orchestrator, said).toContain(said);
