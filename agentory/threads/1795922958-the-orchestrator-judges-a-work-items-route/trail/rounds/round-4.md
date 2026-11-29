@@ -32,6 +32,12 @@ The search printed `frame/design.md:50`, `chain.ts:185`, the case's name at `dae
 Right after a creation from an issue whose route is left to the orchestrator commits its records, the daemon runs that one stage alone, `Daemon#judgeRoute`, and no other: where the person picked a branch that holds a build, a run of the chain would owe a round or the gate, which no person started, and where the branch holds no build yet, a round on records alone. The chain then rests with `routeJudgedSays` (*Data & interfaces*). Where the person picked a branch whose own routing stands with no block, the creation keeps that routing, which owes no judgment, so the run runs no stage and rests with `ROUTE_NOT_OWED_SAYS`. Where the records hold an open question, the run rests parked first, as every run of the chain does.
 ```
 
+```iadd
+verdict: fixed 345c9131
+location: `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/frame/design.md:50`
+answer: the orchestrator writes the record's paste-ready Scope 6 into `frame/design.md:50`: a picked branch whose own routing stands with no block keeps that routing, owes no judgment, runs no stage and rests with `ROUTE_NOT_OWED_SAYS`, as `daemon.ts:4083` and the case at `daemon-work-items.test.ts:700` hold.
+```
+
 ### 2. The fold of `frame/plan.md:51` left a fragment of the old sentence, and its odd backtick breaks the code spans of the rest of the paragraph
 
 ```iadd
@@ -48,6 +54,12 @@ Why it matters: round 3's snippet gave the second sentence as "The lines of `fra
 The lines of `frame/keep-4.txt` are the kinds `frame/design.md` *Kept lines* gives.
 ```
 
+```iadd
+verdict: fixed 345c9131
+location: `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/frame/plan.md:51`
+answer: the fragment "`.md` *Kept lines*." is gone, and the line's backticks pair again.
+```
+
 ### 3. Fix pass 3 read only the lines of its commits, the account says so, and `gaps.md` *Not done* holds nothing of it, while what it left unread held finding 1
 
 ```iadd
@@ -62,6 +74,12 @@ Why it matters: the account of the pass's read stands in the close of round 3's 
 ```md
 <!-- gaps.md, ## Not done, an item after the last one -->
 - **Fix pass 3: the read of the range was not whole.** `agentic range` wrote 5947 lines from `fa998e5d` to `985a96b9`. The pass read the lines its commits added and removed, and not the code and records around the hunks that the range widens to, nor `frame/design.md` and `frame/plan.md` whole. Round 4's finding 1 stood in what it did not read.
+```
+
+```iadd
+verdict: fixed 345c9131
+location: `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/gaps.md`
+answer: the orchestrator adds the record's item to `gaps.md` *Not done*: fix pass 3 read its commits' lines and not the range whole, and round 4's finding 1 stood in what it did not read.
 ```
 
 ## Confirmations
