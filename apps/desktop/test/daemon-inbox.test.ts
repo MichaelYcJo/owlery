@@ -2006,7 +2006,7 @@ describe("the batch of a request", () => {
     expect(opus.said).toEqual({ type: "done", requestId: 1 });
     expect(opus.judged).toContain("| Models | round: haiku |");
     expect(opus.routing).not.toContain("| Models |");
-    // Where every answer keeps the default and the row stands as it was, the routing is not written.
+    // Where every answer keeps the default and the routing holds no row, the routing stands as it was.
     const kept = await recommended("Opus", new Map());
     expect(kept.routing).toBe(kept.judged);
     const refused = await recommended("sonnet", new Map(), true);

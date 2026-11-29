@@ -3937,8 +3937,7 @@ export class Daemon {
   /**
    * The rewrite of a work item's routing the person's answers to the
    * questions of a model owe (`chain.ts#modelQuestions`), after the rewrite
-   * `before` the route's answer owes where it owes one, or `before` itself
-   * where the answers leave the `Models` row as it stands. Each answer is an
+   * `before` the route's answer owes where it owes one. Each answer is an
    * option's label, read back to its model through `MODEL_WORDS`. The
    * routing's choice, as the route's answer leaves it, takes each answered
    * stage on the answer's model where that differs from the model the stage
@@ -3950,7 +3949,7 @@ export class Daemon {
    * routing whose `Models` row does not read throws its sentence before
    * anything is written, and so does one that declares no route.
    */
-  private modelsAnsweredOf(directory: string, before: ((text: string) => string) | undefined, answered: readonly { stage: StageName; label: string }[]): ((text: string) => string) | undefined {
+  private modelsAnsweredOf(directory: string, before: ((text: string) => string) | undefined, answered: readonly { stage: StageName; label: string }[]): (text: string) => string {
     const workflow = this.workflowNow();
     const chosen = answered.map(({ stage, label }) => {
       const model = MODEL_CHOICES.find((choice) => MODEL_WORDS[choice] === label);
@@ -3970,8 +3969,7 @@ export class Daemon {
       return withModels(text, choice);
     };
     const text = repositoryFileText(join(directory, ROUTING_FILE)) ?? "";
-    const routed = before === undefined ? text : before(text);
-    if (apply(routed) === routed) return before;
+    apply(before === undefined ? text : before(text));
     return (now) => apply(before === undefined ? now : before(now));
   }
 

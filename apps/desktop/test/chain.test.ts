@@ -2636,8 +2636,13 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     const NONE = withNoBatch("", "The person chose the route in the form, and the route runs no design stage.");
     const plain = (name: string, branch: string): string => routingText(name, branch, TODAY);
 
-    it("refuses a work item that holds its batch while another of its request holds none yet, with the third sentence, and runs the other's judgment of its route meanwhile, whose commit writes its route question, as it does while the first holds an open question of its batch (scenario 14)", async () => {
-      const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```iadd\nroute: whole\ngrounds: The issue names a change of the protocol.\n```\n" : judges(prompt));
+    it("refuses a work item that holds its batch while another of its request holds none yet, with the third sentence, and runs the other's judgment of its route meanwhile, whose commit writes its route question, as it does while the first holds an open question of its batch (scenario 14), and after it the question of the model the judgment recommends from the stages' models the daemon gave it (#129, scenario 12)", async () => {
+      let asked = "";
+      const orchestrator = (prompt: string): string => {
+        if (!prompt.startsWith("The judgment of the route")) return judges(prompt);
+        asked = prompt;
+        return "```iadd\nroute: whole\ngrounds: The issue names a change of the protocol.\n```\n\n```iadd\nrecommend: round\nmodel: sonnet\ngrounds: The rounds read one heading.\n```\n";
+      };
       const left = (name: string, branch: string): string => routingText(name, branch, TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }, 7);
       const stood = await handedOver(roles({ orchestrator }), [
         { routing: plain, issue: true, record: NONE },
@@ -2655,6 +2660,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const record = git(b.worktree, "show", `HEAD:agentory/threads/${stood.names[1]!}/decisions.md`);
       expect(record).toContain("\nasks: Which route does this work item take?\ngrounds: The issue names a change of the protocol.\nby: orchestrator\nasked: batch\nsets: route\n");
       expect(record).toContain("\ndefault: `Whole Owl Chain`\nstate: open\n");
+      expect(asked).toContain("\n- `round`, the proofer's: ");
+      expect(record).toContain('\nasks: Which model does "Review rounds" run on?\ngrounds: The rounds read one heading.\nby: orchestrator\nasked: batch\nsets: model round\n');
     });
 
     it("gives a work item whose chain stops before its batch a request of its own, so once it starts again its judgment and its open route question hold no work item of the request it left, and its batch is ready in its own request; a work item whose chain stops after its batch keeps its request (scenario 14)", async () => {
