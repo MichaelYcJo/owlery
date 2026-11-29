@@ -4982,6 +4982,8 @@ describe("lineText", () => {
     expect(lineText(reviewed, undefined, false)).toEqual({ says: "inspection", text: "Reviewed: the route takes no inspection" });
     expect(REVIEWED_LINE).toBe("Reviewed: the route takes no inspection");
     expect(inboxLine(reviewed, [], KINDS).state).toBeNull();
+    // The line's age is its pane's, since the words give it no state of its own.
+    expect(lineSince(reviewed, session(3, { state: "finished", stateSince: 5 }))).toBe(5);
     expect(reviewedSays(reviewed)).toBe(REVIEWED_LINE);
     expect([lineText(two, undefined, false).says, reviewedSays(two), reviewedSays({ ...reviewed, inspection: { state: "cleared", commit: "c".repeat(40), why: null } })]).toEqual(["commit", "", ""]);
   });
