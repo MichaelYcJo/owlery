@@ -31,7 +31,7 @@ The failure scenario of the chosen approach, six months on: the refused set is t
 
 | Phase | Delivers | Verified by | Status |
 |---|---|---|---|
-| 1 | *Scope* items 1 to 5 of `frame/design.md`; scenarios 1 to 4 | In `apps/desktop`: `node scripts/test-in-electron.mjs test/daemon.test.ts` (layer `pty`), green, with the new case seen red once with the worktree's test of a `.git` part removed and once with its test of a `.gitattributes` part removed, each time failing on that test's line, and the framer's case at line 1390 green unchanged; `pnpm run role:refusal:crafter` (layer `app`, the real CLI against a stand-in model), green; `OWLERY_BACKGROUND=1 pnpm run test:app` once at the phase's end, since `role-grants.ts` is bundled into the built app (`docs/testing.md` *The runs of a work item*). The typecheck, the lint and the whole suite are the broad gate, which the orchestrator runs. | |
+| 1 | *Scope* items 1 to 5 of `frame/design.md`; scenarios 1 to 4 | In `apps/desktop`: `node scripts/test-in-electron.mjs test/daemon.test.ts` (layer `pty`), green, with the new case seen red once with the worktree's test of a `.git` part removed and once with its test of a `.gitattributes` part removed, each time failing on that test's line, and the framer's case at line 1390 green unchanged; `pnpm run role:refusal:crafter` (layer `app`, the real CLI against a stand-in model), green; `OWLERY_BACKGROUND=1 pnpm run test:app` once at the phase's end, since `role-grants.ts` is bundled into the built app (`docs/testing.md` *The runs of a work item*). The typecheck, the lint and the whole suite are the broad gate, which the orchestrator runs. | `f0969d18` |
 
 ## Overlap with the release
 
