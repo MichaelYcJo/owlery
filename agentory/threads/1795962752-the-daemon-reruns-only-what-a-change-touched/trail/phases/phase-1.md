@@ -1,0 +1,39 @@
+# Phase 1: 1795962752-the-daemon-reruns-only-what-a-change-touched
+
+## What this phase found
+
+**The frame holds, and the merge of #454 moved only line numbers.** The frame read the tree at `efd66f9f`, and #454 on its branch at `8e65f75a`. The build started from `e03c88f2`, after `72617357` merged the release branch with #454. At `e03c88f2` the coordinates `frame/plan.md` *Technical context* gives stand at these lines: `chain.ts#gateHolds` `:531` (the frame says `:521`), `#stepOwed` `:582` (`:564`), `#standingOf` `:706` (`:683`), `#inspectionPrompt` `:1113` (`:1083`), `worktrees.ts#pathsBetween` `:1591` (`:1582`), `chain_check.py#follows` `:1051` (`:1042`) and `#broad_gate` `:1841` (`:1789`). `#since_run` stands at `:1826`. `stage-records.ts#inspectionStage` `:535`, `config.py#config_value` `:166` and `records-place.ts#heavyCommandsIn` `:244` did not move. `Standing.droppedSinceGate`, `Standing.sinceCleared` and `#since_run` stand as G15 names them, and `owlery-inspection.yml` runs on `ubuntu-latest`. The `Step` comment that *Removes* quotes had already been rewritten by #454, to "the commit the newest verdict block clears: the gate's commit, or one before it". Phase 1 rewrote it to name `Standing.inspected`. Judged against `skills/implement/SKILL.md` *The frame is judged before it is built to*.
+
+**Each reader filters the closing records by their exact paths, and asks git for the declaration alone.** `gateHolds` keeps its exact-path test of the closing records (`chain.ts#closingRecord`), and the check's gate arm has `closing_records`. Neither one adds the closing records to the pathspecs. That keeps S7 a case of `stepOwed` alone, as the frame's table asks, and it compares paths for equality, so neither reader matches a pattern. Judged against `frame/design.md` *Scope* item 2 and *Data & interfaces*.
+
+**`config.json` is input through the comparison of the two trees, in both readers.** A positive pathspec added to a list of exclusions alone would narrow the list to that one file, so the path cannot join the declared list. The daemon takes the path into `sinceGate` where the unfiltered diff between the gate's commit and the head names it. That diff is read anyway, for `Standing.inspected`. The check's `since_run` asks git a second time with `:(top,literal)<root>/config.json` after the declared list. `follows` does not count a commit that changed `config.json` alone, so a change of it that a later commit took back leaves the gate holding in both readers. The cases of S4 pin the change that stays. Judged against `frame/design.md` *Data & interfaces* ("always input").
+
+**The declaration is read from the head's `config.json` even where no gate run stands.** The gate stage's sentence can then name a declaration that did not read before the first run (Q4). git is asked about the pathspecs only once a run stands, so git's refusal of a pathspec shows from the second run on. Judged against `frame/questions.md` Q4, default (a).
+
+**An empty list is a declaration that does not read.** git reads `--` with no pathspec as the whole tree, which no one writing `[]` means. Both readers take the default input and name the value. Judged against *Data & interfaces*, "a list of non-empty text".
+
+**Q2 was answered (a), and a case pins it.** `Standing.inspected` is the gate's commit where the unfiltered diff from it to the head holds closing records alone. Otherwise it is the first commit `git log --first-parent -1 <gate>..<head>` prints with one excluding pathspec for each closing record (`worktrees.ts#newestCommitOutside`), and the head where that prints none. A probe on git 2.54.0 showed that a merge of the base on the first-parent line is read against its first parent, so the merge is the inspected commit. The case "names as the commit the inspection is owed on ... (Q2)" in `pr-check.test.ts` holds a change taken back, a decision followed by a closing record, and a merge of the base followed by a closing record.
+
+**A doubled key reads differently in the two readers.** `gaps.md` *Not done* records it.
+
+**The pull request check reads git's refusal of a pathspec through `git diff --quiet HEAD HEAD -- <pathspecs>`**, once a run, before its walk. Its `git()` gives no stderr, so the check's notice carries no words of git's, while the daemon's sentence carries git's first line.
+
+**The cases whose expectations the new order changes**, each a rule this work rewrites and none a case written new:
+- `chain-gate.test.ts`, the case of the first gate run. A note committed in the directory now owes one inspection and no gate, and the gate's record holds two runs where it held three. This is S1's case end to end.
+- `chain-gate.test.ts` "counts no run but its own". Its third run now follows a source file's change, since a note no longer owes one.
+- `chain.test.ts` "runs the gate and the inspection, and no round". The commit of two more round records owes the inspection alone.
+- `chain-inspection.test.ts`. The routing's commit, the orchestrator's ruling, the person's answer and the ruling under the ceiling each owe the inspection and no gate. The case of an implementer with no fix-pass session now stops at the routing's commit.
+
+**Each new case was seen red, by `agentic mutate`, after the commit it runs against.** Each mutant removes the one guard the case names. Logs are under the phase's scratch directory.
+- `records-place.ts#gateInputOf`, four mutants against "reads the broad gate's input", each red: the declared list returned as the default, the empty-list test removed, the white-space test removed, and the absent key read as present.
+- `chain.ts#stepOwed`, `inspected` replaced by `gateCommit`, red against the S1, S2 and S7 case. `#inspectionPrompt`'s gate line removed, red against S8.
+- `chain.ts#withGateInput` returning the sentence alone, red against the case of the gate's sentence (S6, Q4).
+- `stage-records.ts#inspectionStage` passing `gate: null`, red against the S9 case of `chain-command.test.ts`.
+- `chain.ts#standingOf`, against the agreement case and the Q2 case: six mutants, each red. They hand git no pathspec, drop `config.json` as input, skip the clause of the gate's commit, take the head for the walk, name no refusal, and compare `droppedSinceGate` at every path. The last one went red only after the row of a narrow declaration across a merge that keeps a file was added (`773e3f3e`). The fallback that follows git's refusal survived until the row of a refused declaration beside a decision's commit was added, and went red against that row (`74e9c081`).
+- The same mutant of the input's pathspecs went red against each end-to-end case, file by file: chain-command's S9, chain-gate's S1 case, and chain-inspection's two answer cases.
+- `pr-check/lib/config.py#gate_input`, two mutants, red: the declared list returned as the default, and the test that the value is a list removed.
+- `chain_check.py`, five mutants, red. They hand `follows` no pathspec, count the closing records in `follows`, count them in `since_run`, drop `config.json` from `since_run`, and skip the check of git's refusal.
+
+**The pins of the role bundle's sentences (S10) were not run.** `role-bundle.test.ts` is a built-app file, which the spawn left to the broad gate, so no pin of it was seen red. `gaps.md` *Not verified* names it.
+
+**The phase-boundary set ran file by file, under the lock the orchestrator named.** That set is the `test` heavy command over the *Verified by* cell's files but `role-bundle.test.ts`, and over the `process` and `logic` files that import a module the phase changed. `OWLERY_RUN` was unset, so each ran as `pnpm --filter @owlery/desktop run test <files>` from the repository's top. The `pty` files among them ran one at a time under `machine-run.lock`, and `logic` and `process` files at most three to a command. Eight `pty` files that import a changed module, and none of the cell's, were not run. `gaps.md` *Not verified* names them.
