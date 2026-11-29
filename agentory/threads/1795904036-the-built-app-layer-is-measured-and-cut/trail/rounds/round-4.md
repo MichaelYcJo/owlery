@@ -32,6 +32,12 @@ That is the shape of the base, which no run on the runner timed out.
 
 The second sentence states that the base's shape passed on the runner; where the fix pass cannot read a passing `check` run at the base for it, it writes "That is the shape of the base." alone.
 
+```iadd
+verdict: fixed 387356d6
+location: `agentory/threads/1795904036-the-built-app-layer-is-measured-and-cut/trail/phases/phase-1.md:59-61`
+answer: The orchestrator's `387356d6` applies the round's sentence to `:59` and says at `:61` that the rejected `beforeAll` is the base's shape. Only the work item's records change, so the inspector is the first reader of this fix.
+```
+
 ## Confirmations
 
 What matched: the bound of 30 s is grounded (read and executed). The case's body is synchronous: it calls `buildInto`, an `execFileSync` (`apps/desktop/test/built-app.ts:38-41`), twice, then reads files (`role-bundle.test.ts:392-419`). Vitest 4.1.12 sets its timer and, where a synchronous body returns past the bound, rejects at return (`@vitest/runner` `dist/chunk-artifact.js:2291`, read in the main checkout's `node_modules`), so the bound cannot cut a hang of the builds and only fails a case that finished slow. 30 s is about 5.7 times the runner's 5306 ms, and it is the bound of the file's daemon cases, `role-bundle.test.ts:514` and `:561`. The phase record says each of these, and `gaps.md:9` hands the runner's answer to the next `check` run with the case's time, which is where it can be read.
