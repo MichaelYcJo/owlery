@@ -41,6 +41,11 @@ apps/desktop/test/pane-chain.test.ts:27, in the case's name, in place of "and as
 and asks nothing else at the start but the one question of the models that *The models of the stages* adds to the call that asks the route;
 ```
 
+```iadd
+verdict: fixed 10fd92cb
+answer: The docstring of `paneHead` (`pane-chain.ts:41-46`) and the name of the head's case (`pane-chain.test.ts:27`) take the paste-ready fix's words. In the docstring, the sentence "The steps are the document's," that line 45 held after "a plugin's among them." is kept, so the fix's last line runs into it. The tsc check `npx tsc --noEmit -p .` exits 0. `node scripts/test-in-electron.mjs test/pane-chain.test.ts`, run under the shared lock at `10fd92cb`, passed 9 of 9. Run again after the fix, across line ends, `rg -U -n -i -o -P '(asks?|ask)\s+nothing[\s*/]+else[\s*/]+at[\s*/]+the[\s*/]+start.{0,60}' apps docs skills` printed each place with the words that follow the rule. Every statement names the question of the models except `docs/architecture.md:167`, which `## Rule changes` amends at the settle. The places that name it are `pane-chain.ts:42-43` (the docstring) and `pane-chain.ts:61` (the head), `test/pane-chain.test.ts:27` and `:35`, `skills/inspection/SKILL.md:51` and `test/role-bundle.test.ts:295`. `skills` holds nothing at the repository's top. `rg -U -n -P '다른\s*것은\s*묻지' apps docs` printed only `docs/architecture.ko.md:167`, which `## Rule changes` amends too. `rg -U -n -i -P 'nothing\s+else\s+is\s+asked|asks\s+no\s+other' apps docs` printed nothing. These searches are a sample, since a statement of the rule in other words escapes them. The read of the range ran at `10fd92cb`: `agentic range agentory/threads/1795922980-a-stage-has-a-default-model-and-routing-recommends-one --from 583f7ad6 --out <scratch>/fix-2/range.txt` printed `agentic range: 583f7ad69915e035e827f77064261a569eb6036c..10fd92cbb1075b29e77347e451c1b68c5f7b5bb5` and `wrote: <scratch>/fix-2/range.txt, 735 lines`. The read took the two code hunks whole, `gaps.md` and `changelog.md` whole, and `routing.md`, `frame/design.md`, `frame/plan.md` and `frame/questions.md` by the searches above. The pass changed none of the records, and the read found nothing in them that HEAD contradicts.
+```
+
 ## Confirmations
 
 ```iadd
