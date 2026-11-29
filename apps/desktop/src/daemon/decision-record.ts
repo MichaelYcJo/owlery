@@ -16,6 +16,8 @@
 // the daemon's state.
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
+import { ROLE_STAGES } from "../shared/protocol";
+import { MODEL_CHOICES, type ModelChoice, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
 import { DECISION_BLOCK, QUESTION_BLOCK, assemble, field, gfmLines, read, stripped, walk, type Block, type Kind } from "./record-blocks";
 import { rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
@@ -94,13 +96,70 @@ const DESTINATION_ANSWERS = ["open the pull request", "stop before the pull requ
 const INSPECTION_ANSWERS = ["the inspector", "none"] as const;
 const MERGE_ANSWERS = ["the person", "Owlery"] as const;
 
-/** A work item's route as its `routing.md` answers it (`docs/iadd.md` *A work item's route*), with the branch it declares. */
+/** A work item's route as its `routing.md` answers it (`docs/iadd.md` *A work item's route*), with the branch it declares and its choice of models. */
 export interface RouteRows {
   review: (typeof REVIEW_ANSWERS)[number];
   destination: (typeof DESTINATION_ANSWERS)[number];
   inspection: (typeof INSPECTION_ANSWERS)[number];
   merge: (typeof MERGE_ANSWERS)[number];
   branch: string;
+  models: ModelsRow;
+}
+
+/** The label of the row a work item's choice of models stands in. */
+const MODELS_LABEL = "Models";
+
+/**
+ * A work item's choice of models as its `Models` row reads: each stage the
+ * row names with its model, none where no row stands, or the sentence that
+ * refuses a row that does not read whole. A refused row is no choice, and
+ * no reading of it as absent: `chosenModels` throws it.
+ */
+export type ModelsRow = { reads: true; choice: ReadonlyMap<StageName, ModelChoice> } | { reads: false; says: string };
+
+/** The refusal of a `Models` row that does not read, whose message is the sentence that names the row and the part it could not read. */
+export class ModelsRowRefusal extends Error {}
+
+/** The sentence that refuses a `Models` row, naming the part it could not read. The stages are those of `ROLE_STAGES` and the models those of `MODEL_CHOICES`. */
+function modelsRowSays(part: string): string {
+  const stages = ROLE_STAGES.map(({ stage }) => stage);
+  const or = (items: readonly string[]): string => `${items.slice(0, -1).join(", ")} or ${items.at(-1) ?? ""}`;
+  return `The routing's row \`${MODELS_LABEL}\` does not read: ${part}. It names each stage as \`<stage>: <model>\`, joined by \`, \`, with a stage of ${or(stages)} and a model of ${or(MODEL_CHOICES)}.`;
+}
+
+/**
+ * The choice a `Models` row's value holds, or none for null, where no row
+ * stands: each part `<stage>: <model>`, joined by `, `, with a stage of
+ * `ROLE_STAGES` named once and a model of `MODEL_CHOICES`, in any order.
+ * Anything else is refused, naming the first part that does not read.
+ */
+export function modelsOf(value: string | null): ModelsRow {
+  const choice = new Map<StageName, ModelChoice>();
+  if (value === null) return { reads: true, choice };
+  if (value === "") return { reads: false, says: modelsRowSays("it holds no stage") };
+  for (const part of value.split(", ")) {
+    const at = part.indexOf(": ");
+    const stage = at < 0 ? "" : part.slice(0, at);
+    const model = at < 0 ? "" : part.slice(at + 2);
+    if (!isStageName(stage) || !isModelChoice(model)) return { reads: false, says: modelsRowSays(`\`${part}\``) };
+    if (choice.has(stage)) return { reads: false, says: modelsRowSays(`\`${part}\` names ${stage} a second time`) };
+    choice.set(stage, model);
+  }
+  return { reads: true, choice };
+}
+
+/** The choice of a `Models` row that reads, or a throw of a `ModelsRowRefusal` with the sentence of one that does not. */
+export function chosenModels(row: ModelsRow): ReadonlyMap<StageName, ModelChoice> {
+  if (!row.reads) throw new ModelsRowRefusal(row.says);
+  return row.choice;
+}
+
+/** The value of a `Models` row that writes a choice: each stage it holds, in the order of `ROLE_STAGES`, as `<stage>: <model>`, joined by `, `. */
+export function modelsValue(choice: ReadonlyMap<StageName, ModelChoice>): string {
+  return ROLE_STAGES.flatMap(({ stage }) => {
+    const model = choice.get(stage);
+    return model === undefined ? [] : [`${stage}: ${model}`];
+  }).join(", ");
 }
 
 /** A file's text, or null where it is not read: where none stands, and where `repositoryFileText` refuses what stands, a link and a file over its bound among it. */
@@ -153,7 +212,10 @@ export function routingAnswer(text: string, label: string): string | null {
  * optional: a row that is absent, written twice or holds neither of its two
  * answers reads as `the inspector` and `the person`, and so does `Merge` under
  * `stop before the pull request`, where the check gives no answer. The
- * daemon and the chain command read a route through it alone.
+ * `Models` row is read by `modelsOf`, and the check reads no answer of it: a
+ * row that does not read, or is written twice, gives `models` as refused and
+ * declares the route and the branch as before. The daemon and the chain
+ * command read a route through it alone.
  */
 export function routeRows(text: string): RouteRows | null {
   const rows = routingRows(text);
@@ -166,12 +228,15 @@ export function routeRows(text: string): RouteRows | null {
   const destination = answer(DESTINATION_ANSWERS, "Destination");
   const branch = one("Branch");
   if (review === null || destination === null || branch === "") return null;
+  const models = rows.get(MODELS_LABEL) ?? [];
   return {
     review,
     destination,
     inspection: answer(INSPECTION_ANSWERS, "Inspection") ?? "the inspector",
     merge: (destination === "open the pull request" ? answer(MERGE_ANSWERS, "Merge") : null) ?? "the person",
     branch,
+    // A row written twice is refused, as a row that does not read is, so no stage runs on a model nobody chose.
+    models: models.length > 1 ? { reads: false, says: modelsRowSays("it is written twice") } : modelsOf(models[0]?.value ?? null),
   };
 }
 
@@ -359,6 +424,35 @@ export function withBranch(text: string, branch: string): string {
   const next = lines.join("");
   if (declaredBranch(next) !== branch) throw new Error(`the routing's \`Branch\` row cannot name the branch ${branch}`);
   return next;
+}
+
+/**
+ * The text of a `routing.md` with its `Models` row holding the choice given,
+ * in the order of `ROLE_STAGES`: where one row stands, its second cell is
+ * replaced, and the cell's own spaces and the rest of the line stay; where
+ * none stands, the row is written on the line before the `Branch` row, with
+ * that line's end; where the label is written twice, every such row goes and
+ * one is written before the `Branch` row. An empty choice takes every such
+ * row out. Every other line stays as it is. It throws for a text that
+ * declares no branch.
+ */
+export function withModels(text: string, choice: ReadonlyMap<StageName, ModelChoice>): string {
+  const branch = declaredBranch(text) === null ? undefined : routingRows(text).get("Branch")?.[0];
+  if (branch === undefined) throw new Error("the routing declares no branch");
+  const value = modelsValue(choice);
+  const lines = text.match(LINES_WITH_ENDS) ?? [];
+  const standing = routingRows(text).get(MODELS_LABEL) ?? [];
+  const [one] = standing;
+  if (standing.length === 1 && one !== undefined && value !== "") {
+    const [, head = "", cell = "", rest = ""] = ROUTING_ROW.exec(lines[one.index] ?? "") ?? [];
+    const at = cell.indexOf(one.value);
+    // An empty cell holds no value to stand in for, so the value is written between two spaces.
+    lines[one.index] = one.value === "" ? `${head} ${value} ${rest}` : `${head}${cell.slice(0, at)}${value}${cell.slice(at + one.value.length)}${rest}`;
+    return lines.join("");
+  }
+  const end = LINE_END.exec(lines[branch.index] ?? "")?.[0] ?? "\n";
+  const gone = new Set(standing.map(({ index }) => index));
+  return lines.flatMap((line, index) => [...(index === branch.index && value !== "" ? [`| ${MODELS_LABEL} | ${value} |${end}`] : []), ...(gone.has(index) ? [] : [line])]).join("");
 }
 
 /** A value as a block's line holds it: the white space at its two ends taken off, and each run of line breaks inside it written as one space. */

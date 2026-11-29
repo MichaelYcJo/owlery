@@ -8,9 +8,9 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { STAGE_MODELS_FILE, StageModelsStore, modelFor, stageModelsOf } from "../src/daemon/stage-models";
+import { STAGE_MODELS_FILE, StageModelsStore, modelFor, modelRecord, stageModelsOf } from "../src/daemon/stage-models";
 import { loadWorkflow } from "../src/daemon/workflow";
-import { ROLE_STAGES } from "../src/shared/protocol";
+import { type LedgerEntry, ROLE_STAGES, type RoleStage } from "../src/shared/protocol";
 import { MODEL_CHOICES, type StageModels, chosenOf, settingsRows } from "../src/shared/stage-models";
 
 const BUNDLE = join(__dirname, "..", "role-bundle");
@@ -113,6 +113,64 @@ describe("the model a stage runs on", () => {
     expect(modelFor(opus, null, null)).toEqual({ model: "opus", from: "workflow" });
     expect(modelFor({ model: "claude-opus-5-5" }, null, null)).toEqual({ model: "claude-opus-5-5", from: "workflow" });
     expect(modelFor(none, null, null)).toEqual({ model: null, from: "cli" });
+  });
+});
+
+describe("the record of the models the stages ran on", () => {
+  const PROOFER = { role: "proofer", stage: "round" } as const;
+  const CRAFTER = { role: "crafter", stage: "fix-pass" } as const;
+  /** An entry of a work item's stage, launched on `model`, that finished at the cost given, or with no usage where the cost is undefined. */
+  const ran = (workItemId: number, pair: RoleStage, round: number, model: string | null, costUsd?: number | null, more: Partial<LedgerEntry> = {}): LedgerEntry => ({
+    workItemId,
+    repo: "/repos/project",
+    branch: "owlery/work",
+    stage: pair,
+    chain: { kind: pair.stage === "round" ? "round" : "fix-pass", round },
+    startedAt: 1000,
+    endedAt: 2000,
+    state: "finished",
+    stopped: null,
+    usage: costUsd === undefined ? null : { costUsd, converted: true, models: [] },
+    account: null,
+    model,
+    ...more,
+  });
+
+  it("holds a line for each stage and model, in the order of ROLE_STAGES, with its runs, the runs that failed or were stopped, the mean cost of the runs that carried one and whether it is converted, and for the round the work items whose every round ran on that model with the mean of their highest round; and counts the entries of a stage that named no model (scenario 9)", () => {
+    const entries: LedgerEntry[] = [
+      ran(1, PROOFER, 1, "opus", 1.0),
+      ran(1, CRAFTER, 1, "opus", 0.5),
+      ran(1, PROOFER, 2, "opus", 0.6),
+      ran(2, PROOFER, 1, "opus", 0.8),
+      ran(2, CRAFTER, 1, "opus", 0.1, { state: "failed" }),
+      ran(3, PROOFER, 1, "sonnet", 0.2),
+      ran(3, CRAFTER, 1, "sonnet", undefined, { state: "failed", stopped: "limit" }),
+      ran(3, PROOFER, 2, "sonnet", 0.3),
+      ran(3, PROOFER, 3, "sonnet", null),
+      // A work item one of whose rounds named no model counts for no model's work items.
+      ran(4, PROOFER, 1, "opus", 0.4),
+      ran(4, PROOFER, 2, null, 0.4),
+      // The broad gate runs no model, and an entry with no stage is no stage's.
+      { ...ran(4, PROOFER, 2, null), stage: { role: null, stage: "gate" }, chain: { kind: "gate", round: 2 } },
+      { ...ran(5, PROOFER, 1, null), stage: null, chain: null },
+    ];
+    expect(modelRecord(entries)).toEqual({
+      record: [
+        { stage: "round", model: "opus", runs: 4, stopped: 0, meanCostUsd: 0.7, converted: true, workItems: 2, meanRounds: 1.5 },
+        { stage: "round", model: "sonnet", runs: 3, stopped: 0, meanCostUsd: 0.25, converted: true, workItems: 1, meanRounds: 3 },
+        { stage: "fix-pass", model: "opus", runs: 2, stopped: 1, meanCostUsd: 0.3, converted: true },
+        { stage: "fix-pass", model: "sonnet", runs: 1, stopped: 1, meanCostUsd: null, converted: false },
+      ],
+      unnamed: 1,
+    });
+  });
+
+  it("is empty for a ledger with no entry, and gives a round line no mean of rounds where no work item ran every round on its model", () => {
+    expect(modelRecord([])).toEqual({ record: [], unnamed: 0 });
+    expect(modelRecord([ran(1, PROOFER, 1, "opus", 0.5), ran(1, PROOFER, 2, "sonnet", 0.5)]).record).toEqual([
+      { stage: "round", model: "opus", runs: 1, stopped: 0, meanCostUsd: 0.5, converted: true, workItems: 0, meanRounds: null },
+      { stage: "round", model: "sonnet", runs: 1, stopped: 0, meanCostUsd: 0.5, converted: true, workItems: 0, meanRounds: null },
+    ]);
   });
 });
 

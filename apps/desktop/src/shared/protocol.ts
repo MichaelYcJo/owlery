@@ -789,6 +789,8 @@ export interface LedgerEntry {
   usage: Usage | null;
   /** The account the stage ran under, by its id and its name as they stood when the stage started, or null for a broad gate, which runs no agent. A line written before entries named the account holds none, and the daemon reads it as null. */
   account?: { id: number; name: string } | null;
+  /** The model the stage was launched on, as the order of precedence gave it (`daemon/stage-models.ts#modelFor`), or null for the CLI's own default and for a broad gate. A line written before entries named the model holds none, and the daemon reads it as null. */
+  model?: string | null;
 }
 
 /** One place a finding names: a path from the repository's top, and the line or the span of lines its record writes after the colon, or null. */

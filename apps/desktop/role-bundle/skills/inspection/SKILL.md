@@ -37,7 +37,7 @@ work around it.
 
 | `step` | What you do |
 |---|---|
-| `start` | Run `start`. It makes the work item's directory and commits its `routing.md`. *A run under `Automation` `yes`* below says when it takes `--automation`. |
+| `start` | Run `start`. It makes the work item's directory and commits its `routing.md`. *A run under `Automation` `yes`* below says when it takes `--automation`, and *The models of the stages* when it takes `--models`. |
 | `round` | Start the role as *A role is a subagent of the bundle* says. Write its answer, unchanged, to a file outside the worktree, and run `round <file>`. The answer's `asks` holds each question the proofer asked: decide each as *What you judge* says. |
 | `fix-pass` | The round left open the findings `open` lists. Judge first what *What you judge* asks before a fix pass. Then make the pass yourself, or start the role, as *The fix pass* says, and run `fix-pass --by <id>`. |
 | `ceiling` | Round `round` left open the findings `open` lists, and the chain stops for the person from round `ceiling` on, with no judgment. Tell the person the round, its open findings and what the rounds kept finding, and run nothing more of the chain. Once the person has said in this run, after that stop, to go on, run `owed --persons-word <round>` with the round the step named, and pass the same option to `fix-pass` for that pass. Pass the option on no other ground. |
@@ -64,13 +64,48 @@ is to be read against another, pass `--base <branch or commit>` to `owed`,
 `start` and `round` until round 1's record stands. From then on the chain
 follows the base that record names, whatever is passed.
 
+## The models of the stages
+
+**At routing you recommend which model each stage still to run is worth,
+and the person decides.** Before `start`, run `models`, which takes no
+option. It prints `stages`, each stage with the model it runs on now and
+`from`, as `owed` names them, and `record`, a line for each stage and model
+that Owlery's ledger holds for this repository: `runs`, `stopped`, the runs
+that failed or were stopped, `meanCostUsd`, with `converted` true where a
+cost was converted at API prices, and for `round`, `workItems` and
+`meanRounds`, the work items whose every round ran on that model and the
+mean of their last round. `unnamed` counts the entries that named no
+model. The ledger holds the stages Owlery's daemon ran: a pane's stages
+make no entry.
+
+- Where every stage's model fits the work, say so in one sentence and
+  recommend nothing.
+- Where a stage still to run is worth another model, a more capable one for
+  work at the core of a design or a less costly one for a small change, ask
+  the person in the one question you ask before `start`: each such stage,
+  the model you recommend, your grounds and what the record says it costs.
+  Where the record holds too few runs to say, say so, and give the size of
+  the change as your grounds.
+
+Pass the person's answer to `start` as `--models`, with each stage the
+person moved to another model, such as
+`--models 'round: sonnet, inspection: fable'`. Pass no `--models` where the
+person kept the models. The models are `fable`, `opus`, `sonnet` and
+`haiku`, and the stages those `stages` names. `start` writes the work
+item's `Models` row, and `owed` then prints its model with `from`
+`routing`. After `start` nothing moves a stage to another model. Where the
+person asks for another later in the run, the row is changed in
+`routing.md` and committed, and `owed` refuses a row that does not read
+with a sentence that names it.
+
 ## A role is a subagent of the bundle
 
 For `round`, `fix-pass` and `inspection`, `owed` prints these values beside
 the step: `agent`, the name of the bundle's agent, `model`, the model the
-stage runs on, the person's default from Owlery's Settings or the stage's
-own, or null where none names one, `from`, which of them it is (`person`,
-`workflow` or `cli`), `rules`, the path of the role's rules file, and
+stage runs on, the work item's choice in the `Models` row of its
+`routing.md`, the person's default from Owlery's Settings or the stage's
+own, or null where none names one, `from`, which of them it is (`routing`,
+`person`, `workflow` or `cli`), `rules`, the path of the role's rules file, and
 `prompt`, the path of the stage's prompt. Start a subagent of
 the type `agent` names, on the model `model` names where it names one, and
 with no model where it is null, so that it runs on the model your subagent

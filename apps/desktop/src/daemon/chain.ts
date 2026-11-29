@@ -42,7 +42,8 @@ import { join, relative } from "node:path";
 import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, PullRequest, RoleStage, RouteName } from "../shared/protocol";
 import { CHAIN_STAGE_KINDS, matchesBranch, mergesInto, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
-import { RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows } from "./decision-record";
+import type { ModelChoice, StageName } from "../shared/stage-models";
+import { RECORD_FILE, ROUTING_FILE, type RouteRows, modelsValue, readDecisionRecord, routeRows } from "./decision-record";
 import { shellQuote } from "./hooks";
 import { ASK_BLOCK, CONVERGENCE_BLOCK, ROUND_BASE, RULING_BLOCK, type Block, type Kind, field, gfmLines, read, stripped } from "./record-blocks";
 import { repositoryFileText } from "./repository-file";
@@ -716,9 +717,12 @@ const DESTINATIONS: Record<DestinationChoice, { destination: RouteRows["destinat
  * command's `start` takes from a pane's session, and no such row where none
  * is given: nothing the daemon reads says whether a run stops for a
  * question, and the pull request check reads the file as a declaration
- * without the row.
+ * without the row. Where `models` holds a stage, it holds the `Models` row
+ * before the `Branch` row, as `decision-record.ts#modelsValue` writes its
+ * value.
  */
-export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null, answer: RouteAnswer | null = null): string {
+export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null, answer: RouteAnswer | null = null, models: ReadonlyMap<StageName, ModelChoice> = new Map()): string {
+  const chosen = modelsValue(models);
   const left = answer?.route === "left";
   const automated = left ? "yes" : automation;
   const route = answer === null ? null : ROUTES[answer.route];
@@ -744,6 +748,7 @@ export function routingText(workItem: string, branch: string, date: string, auto
     "| Planning | the session |",
     "| Implementation | the session |",
     ...(automated === null ? [] : [`| Automation | ${automated} |`]),
+    ...(chosen === "" ? [] : [`| Models | ${chosen} |`]),
     `| Branch | ${branch} |`,
     "",
     answer === null ? `Answered ${date} by Owlery, at the first start of the work item's chain.` : left ? `Answered ${answer.answered} by the person, who left the route to the orchestrator.` : `Answered ${answer.answered} by the person, in the "New work item" form of Owlery's window.`,

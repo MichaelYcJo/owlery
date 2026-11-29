@@ -415,6 +415,13 @@ describe("headless sessions", () => {
     expect(readFileSync(join(runDir, "stage-models.json"), "utf8")).toBe("{}");
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     expect(await launched(4)).toBe("opus");
+    // Each session's entry of the ledger names the model it was launched on, in the order the sessions ended.
+    const ledger = join(runDir, "ledger.jsonl");
+    const models = await c.until(() => {
+      const lines = existsSync(ledger) ? readFileSync(ledger, "utf8").trim().split("\n") : [];
+      return lines.length === 4 ? lines.map((line) => (JSON.parse(line) as { stage: { stage: string }; model: unknown })).map(({ stage, model }) => [stage.stage, model]) : undefined;
+    });
+    expect(models).toEqual([["round", "opus"], ["round", "sonnet"], ["fix-pass", "opus"], ["round", "opus"]]);
   });
 
   it("reads no workflow where it is given no bundle: `ready` names no stage's workflow model, and a stage with no default is launched with no model, so the adapter reads its stage's", async () => {
@@ -1034,7 +1041,7 @@ describe("headless sessions", () => {
   describe("the ledger", () => {
     type Client = Awaited<ReturnType<typeof client>>;
     const USAGE: Usage = { costUsd: 0.25, converted: true, models: [{ model: "owl-1", inputTokens: 10, outputTokens: 20, cacheReadTokens: 30, cacheWriteTokens: 40, costUsd: 0.25 }] };
-    const ENTRY_FIELDS = ["account", "branch", "chain", "endedAt", "repo", "stage", "startedAt", "state", "stopped", "usage", "workItemId"];
+    const ENTRY_FIELDS = ["account", "branch", "chain", "endedAt", "model", "repo", "stage", "startedAt", "state", "stopped", "usage", "workItemId"];
     const INSPECTOR = { role: "inspector", stage: "inspection" } as const;
 
     /** A run folder the case's daemons share, removed after the case. */
@@ -1073,7 +1080,7 @@ describe("headless sessions", () => {
       clock = 3000;
       await ended(d, c, workItem.id, "And you?", INSPECTOR);
       const answer = await ledgerOf(c, workItem.id);
-      const kept = { workItemId: workItem.id, repo: workItem.repo, branch: workItem.branch, state: "finished", stopped: null, account: { id: 0, name: "System default" } };
+      const kept = { workItemId: workItem.id, repo: workItem.repo, branch: workItem.branch, state: "finished", stopped: null, account: { id: 0, name: "System default" }, model: null };
       expect(answer).toEqual({
         type: "ledger",
         requestId: answer.requestId,
@@ -1094,7 +1101,7 @@ describe("headless sessions", () => {
       const status = () => [git(workItem.worktree, "status", "--porcelain", "--ignored"), git(workItem.repo, "status", "--porcelain", "--ignored")];
       const before = status();
       await ended(first, c, workItem.id, "Which owl?");
-      const kept = { workItemId: 1, repo: workItem.repo, branch: workItem.branch, stage: PROOFER, chain: null, startedAt: 1234, endedAt: 1234, state: "finished", stopped: null, usage: USAGE, account: { id: 0, name: "System default" } };
+      const kept = { workItemId: 1, repo: workItem.repo, branch: workItem.branch, stage: PROOFER, chain: null, startedAt: 1234, endedAt: 1234, state: "finished", stopped: null, usage: USAGE, account: { id: 0, name: "System default" }, model: null };
       expect(await ledgerOf(c, workItem.id)).toMatchObject({ entries: [kept], unread: 0 });
       expect(status()).toEqual(before);
       await first.close();

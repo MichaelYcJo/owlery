@@ -1,15 +1,19 @@
 // The model each stage runs on: the person's default of each stage, which the
-// daemon keeps in its run folder, and the order of precedence that gives a
-// stage its model, which the daemon's launch and a pane's chain command both
-// call (docs/iadd.md, A workflow as data). Nothing here knows the `Daemon`
-// class, and the chain command reads the same file from the run folder its
-// environment names.
+// daemon keeps in its run folder, the work item's choice in the `Models` row
+// of its routing, the order of precedence that gives a stage its model, which
+// the daemon's launch and a pane's chain command both call (docs/iadd.md, A
+// workflow as data), and the record of the models the stages ran on, which a
+// recommendation at routing cites. Nothing here knows the `Daemon` class, and
+// the chain command reads the same files from the run folder its environment
+// names.
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { ROLE_STAGES } from "../shared/protocol";
-import { MODEL_CHOICES, type ModelChoice, type StageModels, type StageName, isModelChoice } from "../shared/stage-models";
+import { join, relative } from "node:path";
+import { type LedgerEntry, ROLE_STAGES } from "../shared/protocol";
+import { MODEL_CHOICES, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
+import { ROUTING_FILE, chosenModels, routeRows } from "./decision-record";
 import { type Stage, type Workflow, stageFor } from "./workflow";
 import { writeWholeFile } from "./whole-file";
+import { fileAt } from "./worktrees";
 
 /** The items of a list as a sentence names them: joined by commas, the last by `last`. */
 function listed(items: readonly string[], last: "and" | "or"): string {
@@ -97,4 +101,76 @@ export class StageModelsStore {
 /** The stages as a client reads them: each pair of `ROLE_STAGES`, the person's default from the store, and the stage's model in `workflow`, or null where no workflow was read. */
 export function stageModelsOf(store: StageModelsStore, workflow: Workflow | null): StageModels {
   return { stages: ROLE_STAGES.map((pair) => ({ pair, personal: store.get(pair.stage), workflow: workflow === null ? null : stageFor(workflow, pair).model })) };
+}
+
+/**
+ * The work item's choice of models, from the `Models` row of its
+ * `routing.md` as the commit `head` holds it, so a row edited and not
+ * committed chooses nothing: none where no row stands, where `directory` is
+ * null and where the head holds no routing that declares a route. It throws
+ * a `ModelsRowRefusal` with the row's sentence where the row does not read
+ * (`decision-record.ts#chosenModels`).
+ */
+export async function routedModels(worktree: string, directory: string | null, head: string): Promise<ReadonlyMap<StageName, ModelChoice>> {
+  if (directory === null) return new Map();
+  const route = routeRows((await fileAt(worktree, head, join(relative(worktree, directory), ROUTING_FILE))) ?? "");
+  return route === null ? new Map() : chosenModels(route.models);
+}
+
+/** One line of the record of the models the stages ran on: a stage and a model, with what its entries say. `workItems` and `meanRounds` stand on a line of the round alone. */
+export interface ModelLine {
+  stage: StageName;
+  model: string;
+  /** The entries of the stage on the model. */
+  runs: number;
+  /** Those that failed or were stopped. */
+  stopped: number;
+  /** The mean cost in US dollars of those whose usage carried a cost, to four places, or null where none did. */
+  meanCostUsd: number | null;
+  /** Whether a cost the mean counts was converted at API prices. */
+  converted: boolean;
+  /** The work items every round entry of which names the model. */
+  workItems?: number;
+  /** The mean of their highest round, to two places, or null where no work item is counted. */
+  meanRounds?: number | null;
+}
+
+/** A number to the places given. */
+const placed = (value: number, places: number): number => Math.round(value * 10 ** places) / 10 ** places;
+
+/**
+ * The record a recommendation of a model cites, from the ledger's entries:
+ * one line for each stage of `ROLE_STAGES` and model an entry names, the
+ * stages in that order and each stage's models in the order the entries
+ * first name them, and how many entries of a stage named no model, which no
+ * line counts. An entry of the broad gate, and one that names no stage, is
+ * no stage's. For the round, a work item counts for a model where every one
+ * of its round entries names it, and its highest round is the highest round
+ * of a chain's stage its entries name.
+ */
+export function modelRecord(entries: readonly LedgerEntry[]): { record: ModelLine[]; unnamed: number } {
+  const staged = entries.flatMap((entry) => (entry.stage !== null && entry.stage.role !== null && isStageName(entry.stage.stage) ? [{ entry, stage: entry.stage.stage }] : []));
+  const unnamed = staged.filter(({ entry }) => (entry.model ?? null) === null).length;
+  const record = ROLE_STAGES.flatMap(({ stage }) => {
+    const ofStage = staged.filter((each) => each.stage === stage).map(({ entry }) => entry);
+    const models = [...new Set(ofStage.flatMap(({ model }) => (model === undefined || model === null ? [] : [model])))];
+    return models.map((model): ModelLine => {
+      const ran = ofStage.filter((entry) => entry.model === model);
+      const costed = ran.flatMap(({ usage }) => (usage === null || usage.costUsd === null ? [] : [usage]));
+      const line: ModelLine = {
+        stage,
+        model,
+        runs: ran.length,
+        stopped: ran.filter((entry) => entry.state === "failed" || entry.stopped !== null).length,
+        meanCostUsd: costed.length === 0 ? null : placed(costed.reduce((sum, { costUsd }) => sum + (costUsd ?? 0), 0) / costed.length, 4),
+        converted: costed.some(({ converted }) => converted),
+      };
+      if (stage !== "round") return line;
+      const highest = [...new Set(ran.map(({ workItemId }) => workItemId))]
+        .filter((workItemId) => ofStage.every((entry) => entry.workItemId !== workItemId || entry.model === model))
+        .map((workItemId) => Math.max(0, ...ofStage.flatMap((entry) => (entry.workItemId === workItemId && entry.chain !== null ? [entry.chain.round] : []))));
+      return { ...line, workItems: highest.length, meanRounds: highest.length === 0 ? null : placed(highest.reduce((sum, round) => sum + round, 0) / highest.length, 2) };
+    });
+  });
+  return { record, unnamed };
 }

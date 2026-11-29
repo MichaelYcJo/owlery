@@ -107,7 +107,7 @@ describe("the role bundle", () => {
     // The document says how the chain runs through the command: it names the command as the pane's environment does, and each subcommand a session runs with each of its options. `ask` is the hook's, and `run` is reached through the launcher OWLERY_RUN names, which no step of the chain runs.
     for (const named of ['"$OWLERY_CHAIN"', ...SUBCOMMANDS.filter((name) => name !== "ask" && name !== "run").map((name) => `\`${name}\``), "`--base", "`--automation yes`", "`--automation no`", "--by <id>", "--inspected-by <id>", "--model <name>", "--persons-word <round>", "`OWLERY_BASE`"]) expect(skill, named).toContain(named);
     // A stage's model reaches the subagent through what `owed` prints, since no definition names one.
-    expect(flat("skills/inspection/SKILL.md")).toContain("`owed` prints these values beside the step: `agent`, the name of the bundle's agent, `model`, the model the stage runs on, the person's default from Owlery's Settings or the stage's own, or null where none names one, `from`, which of them it is (`person`, `workflow` or `cli`),");
+    expect(flat("skills/inspection/SKILL.md")).toContain("`owed` prints these values beside the step: `agent`, the name of the bundle's agent, `model`, the model the stage runs on, the work item's choice in the `Models` row of its `routing.md`, the person's default from Owlery's Settings or the stage's own, or null where none names one, `from`, which of them it is (`routing`, `person`, `workflow` or `cli`),");
     expect(flat("skills/inspection/SKILL.md")).toContain("Start a subagent of the type `agent` names, on the model `model` names where it names one, and with no model where it is null, so that it runs on the model your subagent tool gives it by default.");
     expect(flat("skills/inspection/SKILL.md")).toContain("the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`.");
     expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes and appends its close blocks to the round record, and does not commit that record.** `fix-pass` commits it, with the pass's session in the commit's trailer, and refuses a record whose close blocks a commit already holds.");
@@ -191,6 +191,22 @@ describe("the role bundle", () => {
       "| `cleared` | The branch is cleared at the commit `commit` names. Where the work goes to a pull request,",
     ])
       expect(flat, said).toContain(said);
+  });
+
+  it("tells a pane's session to recommend at routing which model each stage still to run is worth, from what `models` prints, and to pass the person's answer to `start` as `--models`, after which nothing moves a stage to another model; and the README names the recommendation among the judgments the session makes itself (scenario 11)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    const skill = read("skills/inspection/SKILL.md");
+    expect(skill).toContain("\n## The models of the stages\n");
+    expect(flat("skills/inspection/SKILL.md")).toContain("| `start` | Run `start`. It makes the work item's directory and commits its `routing.md`. *A run under `Automation` `yes`* below says when it takes `--automation`, and *The models of the stages* when it takes `--models`. |");
+    for (const said of [
+      "**At routing you recommend which model each stage still to run is worth, and the person decides.** Before `start`, run `models`, which takes no option.",
+      "Where every stage's model fits the work, say so in one sentence and recommend nothing.",
+      "Where a stage still to run is worth another model, a more capable one for work at the core of a design or a less costly one for a small change, ask the person in the one question you ask before `start`: each such stage, the model you recommend, your grounds and what the record says it costs. Where the record holds too few runs to say, say so, and give the size of the change as your grounds.",
+      "Pass the person's answer to `start` as `--models`, with each stage the person moved to another model, such as `--models 'round: sonnet, inspection: fable'`. Pass no `--models` where the person kept the models.",
+      "After `start` nothing moves a stage to another model.",
+    ])
+      expect(flat("skills/inspection/SKILL.md"), said).toContain(said);
+    expect(flat("README.md")).toContain("The session makes the orchestrator's two judgments itself, and recommends at routing which model each stage still to run is worth (`skills/inspection/SKILL.md` *The models of the stages*).");
   });
 
   it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected", () => {

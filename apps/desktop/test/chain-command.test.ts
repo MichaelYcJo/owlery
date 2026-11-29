@@ -3,7 +3,7 @@
 // (`src/daemon/chain-command.ts`): each case calls its subcommands in a
 // temporary repository, in the case's own process, and reads the commits
 // they made. No case starts an agent or reaches a remote.
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -143,6 +143,100 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:crafter", model: "sonnet", from: "person" });
     writeFileSync(join(on.runDir, STAGE_MODELS_FILE), "[]");
     expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:crafter", model: "opus", from: "workflow" });
+  });
+
+  /** The sentence a `Models` row that does not read is refused with, naming the part. */
+  const modelsRefused = (part: string): string => `The routing's row \`Models\` does not read: ${part}. It names each stage as \`<stage>: <model>\`, joined by \`, \`, with a stage of round, fix-pass, inspection or judgment and a model of fable, opus, sonnet or haiku.`;
+
+  it("writes the `Models` row `start --models` names before the `Branch` row, and hands each stage on the work item's choice over the person's default, with the rung each came from (scenarios 6 and 8)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    writeFileSync(join(on.runDir, STAGE_MODELS_FILE), JSON.stringify({ "fix-pass": "sonnet", round: "haiku" }));
+    expect(await on.said(["start", "--models", "round: fable"])).toMatchObject({ step: "start", directory: DIRECTORY, declared: true });
+    const routing = read(join(on.repo, DIRECTORY, "routing.md"));
+    expect(routing).toBe(routingText("1795388700-greet", BRANCH, TODAY, null, null, new Map([["round", "fable"]])));
+    expect(routing).toContain("| Implementation | the session |\n| Models | round: fable |\n| Branch | feat/greet |\n");
+    expect(git(on.repo, "show", `HEAD:${DIRECTORY}/routing.md`)).toBe(routing);
+    const first = await on.said(["owed"]);
+    expect(first).toMatchObject({ step: "round", round: 1, agent: "owlery:proofer", model: "fable", from: "routing" });
+    await on.said(["round", on.answer("round-1.md", proofs(givenRound(read(first.prompt))))]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:crafter", model: "sonnet", from: "person" });
+    // A start on a routing that stands passes the choice it holds, and is refused another.
+    expect(await on.said(["start", "--models", "round: fable"])).toMatchObject({ declared: false });
+    expect(await on.run(["start", "--models", "round: opus"])).toEqual({ code: 1, out: "", err: `${DIRECTORY}/routing.md stands and chooses \`round: fable\` in its \`Models\` row, and \`start\` writes a routing only where none names the branch. Change the row in that file and commit it.\n` });
+    expect(status(on.repo)).toEqual([]);
+  });
+
+  it("refuses a `start --models` whose value does not read, with the row's sentence and the usage, and writes nothing (scenario 8)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    expect(await on.run(["start", "--models", "round: gpt"])).toEqual({ code: 1, out: "", err: `${modelsRefused("`round: gpt`")}\n${USAGE}` });
+    expect(await on.run(["start", "--models", ""])).toEqual({ code: 1, out: "", err: `${modelsRefused("it holds no stage")}\n${USAGE}` });
+    expect(existsSync(join(on.repo, "agentory/threads"))).toBe(false);
+    expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet"]);
+  });
+
+  it("refuses to hand a stage where the committed `Models` row does not read, with the row's sentence and no prompt written, and reads the row the head holds and not one edited and not committed (scenario 7)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await on.said(["start"]);
+    const file = join(on.repo, DIRECTORY, "routing.md");
+    const routed = read(file);
+    writeFileSync(file, routed.replace("| Branch |", "| Models | round: gpt |\n| Branch |"));
+    // The row is not committed, so the head's routing chooses nothing.
+    expect(await on.said(["owed"])).toMatchObject({ step: "round", model: "opus", from: "workflow" });
+    commitAll(on.repo, "chore: choose a model for the rounds");
+    const folder = join(on.runDir, "chain", "1795388700-greet");
+    rmSync(folder, { recursive: true, force: true });
+    expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `${modelsRefused("`round: gpt`")}\n` });
+    expect(existsSync(join(folder, "round-1.prompt.md"))).toBe(false);
+    expect(await on.run(["models"])).toEqual({ code: 1, out: "", err: `${modelsRefused("`round: gpt`")}\n` });
+  });
+
+  it("prints with `models` each stage's model in force with its rung, and the record of the repository's ledger: a line for each stage and model, and how many entries named no model (scenario 9)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    writeFileSync(join(on.runDir, STAGE_MODELS_FILE), JSON.stringify({ "fix-pass": "sonnet" }));
+    const top = git(on.repo, "rev-parse", "--show-toplevel").trim();
+    const entry = (workItemId: number, stage: { role: string; stage: string }, round: number, model: string | undefined, costUsd: number | null, more: Record<string, unknown> = {}) => ({
+      workItemId,
+      repo: top,
+      branch: BRANCH,
+      stage,
+      chain: { kind: stage.stage, round },
+      startedAt: 1000,
+      endedAt: 2000,
+      state: "finished",
+      stopped: null,
+      usage: costUsd === null ? null : { costUsd, converted: true, models: [] },
+      account: null,
+      ...(model === undefined ? {} : { model }),
+      ...more,
+    });
+    const PROOFER = { role: "proofer", stage: "round" };
+    const lines = [
+      entry(1, PROOFER, 1, "opus", 0.5),
+      entry(1, PROOFER, 2, "opus", 0.7),
+      entry(2, PROOFER, 1, "sonnet", 0.1),
+      entry(3, { role: "crafter", stage: "fix-pass" }, 1, "opus", null, { state: "failed", stopped: "limit" }),
+      // A line an earlier build wrote names no model.
+      entry(3, PROOFER, 1, undefined, 0.2),
+      // Another repository's entry is not this one's record.
+      entry(4, PROOFER, 1, "opus", 9, { repo: "/elsewhere" }),
+    ];
+    writeFileSync(join(on.runDir, "ledger.jsonl"), `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
+    const record = [
+      { stage: "round", model: "opus", runs: 2, stopped: 0, meanCostUsd: 0.6, converted: true, workItems: 1, meanRounds: 2 },
+      { stage: "round", model: "sonnet", runs: 1, stopped: 0, meanCostUsd: 0.1, converted: true, workItems: 1, meanRounds: 1 },
+      { stage: "fix-pass", model: "opus", runs: 1, stopped: 1, meanCostUsd: null, converted: false },
+    ];
+    const stages = (round: { model: string; from: string }) => [
+      { role: "proofer", stage: "round", ...round },
+      { role: "crafter", stage: "fix-pass", model: "sonnet", from: "person" },
+      { role: "inspector", stage: "inspection", model: "opus", from: "workflow" },
+      { role: "orchestrator", stage: "judgment", model: "opus", from: "workflow" },
+    ];
+    // Before `start` no routing chooses, so the stages stand on the person's defaults and the workflow's models.
+    expect(await on.said(["models"])).toEqual({ stages: stages({ model: "opus", from: "workflow" }), record, unnamed: 1 });
+    await on.said(["start", "--models", "round: haiku"]);
+    expect(await on.said(["models"])).toEqual({ stages: stages({ model: "haiku", from: "routing" }), record, unnamed: 1 });
+    expect(await on.run(["models", "--base", "main"])).toEqual({ code: 1, out: "", err: `The subcommand takes no option --base.\n${USAGE}` });
   });
 
   it("names in a stage's prompt the worktree it is run in, by the top git gives, whatever folder the pane stands in: run below the top of a linked worktree while `PWD` and `OLDPWD` name the repository's other worktree, the round's prompt opens with the linked worktree's top and names no path of the other", async () => {
