@@ -331,6 +331,25 @@ describe("headless sessions", () => {
     return { daemon: d, url, clients: connected, c, workItem, repo: made.repo };
   }
 
+  /** The branch a case's work item checks out where a framer's session starts in it, and the name of the directory its worktree holds for it. */
+  const FRAMED_BRANCH = "framed";
+  const FRAMED = "1795922966-framed-work";
+
+  /** Writes into a worktree a records root and the work item's directory, uncommitted, whose `routing.md` names `FRAMED_BRANCH`, so the daemon finds the `frame/` folder a framer's file tools write in, and gives the directory. */
+  function framerDirectory(worktree: string): string {
+    const directory = join(worktree, ROOT, "threads", FRAMED);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(worktree, ROOT, "README.md"), `${MARKER}\n`);
+    writeFileSync(join(directory, "routing.md"), routingText(FRAMED, FRAMED_BRANCH, "2026-11-29"));
+    return directory;
+  }
+
+  /** A daemon that holds one work item that checks out `FRAMED_BRANCH`, with its directory (`framerDirectory`), so a session of every pair, the framer's among them, starts in it. */
+  async function withFramedWorkItem(options: Partial<DaemonOptions> = {}, clients = 1) {
+    const held = await withWorkItem(options, clients, FRAMED_BRANCH);
+    return { ...held, directory: framerDirectory(held.workItem.worktree) };
+  }
+
   /** A fake adapter that also records what each session was started with, and how many runs were stopped. */
   function watched(inner: RoleAdapter = fakeAdapter()) {
     const seen = { started: [] as Parameters<RoleAdapter["start"]>[0][], stopped: 0 };
@@ -393,7 +412,7 @@ describe("headless sessions", () => {
     expect(seen.started).toEqual([expect.objectContaining({ prompt: withScratch("Where am I?", seen.started[0]?.scratch ?? ""), cwd: workItem.worktree, role: PROOFER })]);
   });
 
-  it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree, the git folder less its hooks and config, and a new scratch folder of its own, a proofer and an inspector a new scratch folder of their own alone, each under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder (scenarios 1 to 4 of #127, scenario 4 of #310)", async () => {
+  it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree, the git folder less its hooks and config, and a new scratch folder of its own, a framer, a proofer and an inspector a new scratch folder of their own alone, each under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder (scenarios 1 to 4 of #127, scenario 4 of #310)", async () => {
     // The system's temporary folder is reached through a link on macOS, so the run folder's path is not its real one either.
     const runDir = mkdtempSync(join(tmpdir(), "owlery-scratch-run-"));
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
@@ -406,7 +425,7 @@ describe("headless sessions", () => {
     mkdirSync(join(roots, "roots"));
     symlinkSync(join(roots, "roots"), join(roots, "via"));
     const { adapter, seen } = watched(fakeAdapter({ delayMs: 60_000 }));
-    const { daemon: d, c, workItem, repo } = await withWorkItem({ roleAdapter: adapter, runDir, worktreesRoot: join(roots, "via") });
+    const { daemon: d, c, workItem, repo } = await withFramedWorkItem({ roleAdapter: adapter, runDir, worktreesRoot: join(roots, "via") });
     const worktree = realpathSync(workItem.worktree);
     expect(worktree).not.toBe(workItem.worktree);
     const common = realpathSync(join(repo, ".git"));
@@ -416,39 +435,42 @@ describe("headless sessions", () => {
     const byRole = new Map(seen.started.map((started) => [started.role?.role, started]));
     const scratches = join(realpathSync(runDir), "scratch");
     expect(scratches.startsWith(runDir)).toBe(false);
+    const framers = byRole.get("framer")?.scratch ?? "";
     const proofers = byRole.get("proofer")?.scratch ?? "";
     const crafters = byRole.get("crafter")?.scratch ?? "";
     const inspectors = byRole.get("inspector")?.scratch ?? "";
-    expect([dirname(proofers), dirname(crafters), dirname(inspectors)]).toEqual([scratches, scratches, scratches]);
-    expect(basename(proofers)).toMatch(/^1-[A-Za-z0-9]{6}$/u);
-    expect(basename(crafters)).toMatch(/^2-[A-Za-z0-9]{6}$/u);
-    expect(basename(inspectors)).toMatch(/^3-[A-Za-z0-9]{6}$/u);
+    expect([dirname(framers), dirname(proofers), dirname(crafters), dirname(inspectors)]).toEqual([scratches, scratches, scratches, scratches]);
+    expect(basename(framers)).toMatch(/^1-[A-Za-z0-9]{6}$/u);
+    expect(basename(proofers)).toMatch(/^2-[A-Za-z0-9]{6}$/u);
+    expect(basename(crafters)).toMatch(/^3-[A-Za-z0-9]{6}$/u);
+    expect(basename(inspectors)).toMatch(/^4-[A-Za-z0-9]{6}$/u);
+    expect(byRole.get("framer")).toEqual({ prompt: withScratch("Q", framers), cwd: workItem.worktree, role: { role: "framer", stage: "frame" }, commands: { write: [framers], refuse: [worktree, common], unread }, scratch: framers });
     expect(byRole.get("proofer")).toEqual({ prompt: withScratch("Q", proofers), cwd: workItem.worktree, role: PROOFER, commands: { write: [proofers], refuse: [worktree, common], unread }, scratch: proofers });
     expect(byRole.get("crafter")).toEqual({ prompt: withScratch("Q", crafters, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "fix-pass" }, commands: { write: [worktree, common, crafters], refuse: [join(common, "hooks"), join(common, "config")], unread }, scratch: crafters });
     expect(byRole.get("inspector")).toEqual({ prompt: withScratch("Q", inspectors), cwd: workItem.worktree, role: { role: "inspector", stage: "inspection" }, commands: { write: [inspectors], refuse: [worktree, common], unread }, scratch: inspectors });
     expect(byRole.get("orchestrator")).toEqual({ prompt: "Q", cwd: workItem.worktree, role: { role: "orchestrator", stage: "judgment" }, commands: { write: [], refuse: [worktree, common], unread } });
     // A scratch folder for each session that writes in one, and for none other, each empty; the earlier daemon's is left as it was.
-    expect(readdirSync(scratches).sort()).toEqual(["1-before", basename(proofers), basename(crafters), basename(inspectors)].sort());
+    expect(readdirSync(scratches).sort()).toEqual(["1-before", basename(framers), basename(proofers), basename(crafters), basename(inspectors)].sort());
     expect(readFileSync(join(scratches, "1-before", "clone.txt"), "utf8")).toBe("left");
-    for (const folder of [proofers, crafters, inspectors]) {
+    for (const folder of [framers, proofers, crafters, inspectors]) {
       expect(readdirSync(folder)).toEqual([]);
       expect(statSync(folder).mode & 0o777).toBe(0o700);
     }
   });
 
-  it("ends the prompt a proofer's, a crafter's and an inspector's session give the adapter with one paragraph that names the session's scratch folder, says by the grant's place what goes there, that the system refuses a proofer's and an inspector's write to the worktree, that a command binds a Unix socket in that folder alone and runs a test that binds one with `TMPDIR` quoted to it, and that the folder goes once the process has ended; the orchestrator's prompt holds none, and every session lists the prompt it was started with (scenario 7 of #127, scenarios 4 and 5 of #310)", async () => {
+  it("ends the prompt a framer's, a proofer's, a crafter's and an inspector's session give the adapter with one paragraph that names the session's scratch folder, says by the grant's place what goes there, that the system refuses a framer's, a proofer's and an inspector's write to the worktree, that a command binds a Unix socket in that folder alone and runs a test that binds one with `TMPDIR` quoted to it, and that the folder goes once the process has ended; the orchestrator's prompt holds none, and every session lists the prompt it was started with (scenario 7 of #127, scenarios 4 and 5 of #310)", async () => {
     const { adapter, seen } = watched(fakeAdapter({ delayMs: 60_000 }));
     // A run folder whose path holds a space, as the daemon's under `Application Support` does, so the `TMPDIR` form quotes the folder.
     const runDir = mkdtempSync(join(tmpdir(), "owlery scratch run-"));
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
-    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter, runDir });
+    const { daemon: d, c, workItem } = await withFramedWorkItem({ roleAdapter: adapter, runDir });
     const prompt = "Review it.\n\nThe paths:\n- `a.ts`\n";
     const listed: string[] = [];
     for (const pair of ROLE_STAGES) listed.push((await d.startRoleSession(workItem.id, prompt, pair)).prompt);
     await c.until(() => (seen.started.length === ROLE_STAGES.length ? true : undefined));
     expect(listed).toEqual(ROLE_STAGES.map(() => prompt));
     const given = new Map(seen.started.map((started) => [started.role?.role, started]));
-    for (const role of ["proofer", "inspector"] as const) {
+    for (const role of ["framer", "proofer", "inspector"] as const) {
       const scratch = given.get(role)?.scratch ?? "";
       expect(scratch, role).toContain(" ");
       expect(given.get(role)?.prompt, role).toBe(
@@ -489,7 +511,7 @@ describe("headless sessions", () => {
 
   it("starts no role's session where git names no repository's folder for its worktree, and says so: a crafter's commands then have no place to write, and another role's cannot be refused that folder (#127)", async () => {
     const adapter = fakeAdapter();
-    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+    const { daemon: d, c, workItem } = await withFramedWorkItem({ roleAdapter: adapter });
     rmSync(join(workItem.worktree, ".git"));
     for (const pair of ROLE_STAGES) {
       const started = await d.startRoleSession(workItem.id, "Q", pair);
@@ -516,8 +538,9 @@ describe("headless sessions", () => {
 
   it("launches each pair the protocol lists", async () => {
     const { adapter, seen } = watched();
-    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+    const { daemon: d, c, workItem } = await withFramedWorkItem({ roleAdapter: adapter });
     expect(ROLE_STAGES).toEqual([
+      { role: "framer", stage: "frame" },
       { role: "proofer", stage: "round" },
       { role: "crafter", stage: "fix-pass" },
       { role: "inspector", stage: "inspection" },
@@ -1307,16 +1330,11 @@ describe("headless sessions", () => {
 
     describe("of a framer, whose file tools write in the frame/ folder of the work item's directory alone (scenario 3 of #52)", () => {
       const FRAMER = { role: "framer", stage: "frame" } as const;
-      const NAME = "1795922966-framed-work";
-      /** A daemon whose one work item checks out the branch `framed`, and whose worktree holds a records root with the work item's directory, its `routing.md` naming the branch, uncommitted, and no `frame/` folder yet. */
+      const NAME = FRAMED;
+      /** A daemon whose one work item has its directory (`withFramedWorkItem`), and no `frame/` folder yet. */
       async function framed(adapter: RoleAdapter) {
-        const held = await withWorkItem({ roleAdapter: adapter }, 1, "framed");
-        const { worktree } = held.workItem;
-        const directory = join(worktree, ROOT, "threads", NAME);
-        mkdirSync(directory, { recursive: true });
-        writeFileSync(join(worktree, ROOT, "README.md"), `${MARKER}\n`);
-        writeFileSync(join(directory, "routing.md"), routingText(NAME, "framed", "2026-11-29"));
-        return { ...held, worktree, directory, frame: join(directory, "frame") };
+        const held = await withFramedWorkItem({ roleAdapter: adapter });
+        return { ...held, worktree: held.workItem.worktree, frame: join(held.directory, "frame") };
       }
       const write = (path: string | null): FakeAsk => ({ tool: "Write", action: "write", path, text: path ?? "{}" });
       const OUTSIDE_FRAME = (frame: string, path: string) => `Owlery lets the framer write only inside the frame/ folder of the work item's directory, ${frame}, and ${path} is outside it. Do not work around it: say in your report which step needed the write.`;
