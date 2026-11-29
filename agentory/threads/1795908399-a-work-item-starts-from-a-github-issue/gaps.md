@@ -22,3 +22,14 @@
 - A failure after the record's commit, in the setup's copy or the store's write, is not undone: the branch and its commit stay, as a creation's worktree stays today. `worktree-setup.ts#beginSetup` records a failed copy and does not throw for it, so the undo covers the steps that can fail, the branch's making, the records root's check, the directory's write and the commit. `trail/phases/phase-1.md` names this narrowing of `frame/design.md` *Scope* item 3.
 - A creation from an issue on the route "Direct, no records" is refused by the daemon with a sentence the form shows under its buttons, since the direct route writes no directory under `agentory/threads/` (`docs/iadd.md` *A work item's route*) and the issue's record stands in one. The form still offers "Direct, no records" while an issue is picked; it learns of the refusal only at "Create". Issue #435 holds the form's side.
 - The "Issue" field stands above "Name", as `frame/design.md` *Scope* item 6 places it, and #372's "Route" and "When it is done" stand under "Open", as `docs/design.md` *Components and their states* places them. The two are not side by side in the form.
+- The screenshots this work commits, Night watch in both appearances:
+  ![dark dialog](../blob/d65a7674/agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/screenshots/night-watch-dark-dialog.png?raw=true)
+  ![light dialog](../blob/d65a7674/agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/screenshots/night-watch-light-dialog.png?raw=true)
+  ![dark issues](../blob/d65a7674/agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/screenshots/night-watch-dark-issues.png?raw=true)
+  ![light issues](../blob/d65a7674/agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/screenshots/night-watch-light-issues.png?raw=true)
+  ![dark inbox](../blob/d65a7674/agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/screenshots/night-watch-dark-inbox.png?raw=true)
+  ![light inbox](../blob/d65a7674/agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/screenshots/night-watch-light-inbox.png?raw=true)
+  ![dark view](../blob/d65a7674/agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/screenshots/night-watch-dark-view.png?raw=true)
+  ![light view](../blob/d65a7674/agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/screenshots/night-watch-light-view.png?raw=true)
+  ![dark menu](../blob/d65a7674/agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/screenshots/night-watch-dark-menu.png?raw=true)
+  ![light menu](../blob/d65a7674/agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/screenshots/night-watch-light-menu.png?raw=true)
