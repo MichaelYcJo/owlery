@@ -68,5 +68,3 @@ At `5a16ad42`, from `apps/desktop`, each line one command:
 `OWLERY_BACKGROUND=1 OWLERY_SCREENSHOT_THEMES=all pnpm run screenshots`, with `OWLERY_SCREENSHOT_DIR` naming the crafter's scratch folder, failed at `5a16ad42` on the view `batch`, then, with that fixed, on the view `app-settings`, each on a count above. At the tree `ae36b0e3` commits it passed, 1 passed and 7 skipped, and wrote 192 files. The twelve committed are the question screen's and the Settings dialog's in Night watch, Register and Desk, each dark and light. The shots of the inbox, whose two lines now say "Waiting for answers (2 questions)", and of the view `batch` changed too, and are not committed: the screenshot section asks for the views the change is about.
 
 `OWLERY_BACKGROUND=1 pnpm run test:app`, which the cell names, did not run: the spawn kept it from the crafter (`gaps.md` *Not verified*).
-</content>
-</invoke>

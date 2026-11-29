@@ -12,5 +12,3 @@ Issue #129.
 - **A pane's session recommends in the call that asks the route.** Where no route stands, it adds one question headed "Models" to that call, with "Take the recommendation" and "Keep the models"; where a route stands, it says its recommendation and asks nothing. It passes the answer to `start` as `--models`, and nothing after `start` moves a stage to another model.
 - A daemon of an earlier build refuses a routing whose judged block holds a `recommends:` line, and a record whose question holds `sets: model <stage>`, as it refuses the batch's other lines.
 - The screenshot run sets the review rounds on Sonnet before the app starts, so the Settings dialog's shot shows one stage off its default, and the question screen's shot shows a question of a model after the route question of the request's first work item.
-</content>
-</invoke>
