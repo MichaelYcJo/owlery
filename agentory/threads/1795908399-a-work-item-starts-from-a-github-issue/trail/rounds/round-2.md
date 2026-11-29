@@ -31,6 +31,11 @@ The searches printed `changelog.md:9` and `round-1.md:146` for the first wording
 - Owlery writes nothing to an issue: of `gh issue` it calls `list` and `view` only.
 ```
 
+```iadd
+verdict: fixed 31941dd7
+location: `agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/changelog.md:5-9`
+answer: The orchestrator's `31941dd7` applies the round's fix in the work item's records alone, so the inspector is the first reader of this fix.
+```
 ### 2. The frame's rule changes and the changelog put the newest issues under "Newest open issues" also where none is assigned, and the form then shows no head
 
 ```iadd
@@ -60,6 +65,11 @@ the issues assigned to the person under "Assigned to you" and the rest under "Ne
 those assigned to the person first, under "Assigned to you", then the newest, under "Newest open issues", and the newest alone under no head where none is assigned.
 ```
 
+```iadd
+verdict: fixed 31941dd7
+location: `agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/frame/design.md:141-207`
+answer: The orchestrator's `31941dd7` applies the round's fix in the work item's records alone, so the inspector is the first reader of this fix.
+```
 ### 3. The plan's overlap table says #50 merges before #372, and its judgment of the run says #372 merges first
 
 ```iadd
@@ -75,6 +85,12 @@ Why it matters: the row of #372 in *Overlap with the release* (`plan.md:60`) has
 ```markdown
 <!-- frame/plan.md:60, the last two cells become: -->
 | #372 | The orchestrator's judgment of 2026-11-29 under *Judgments of the run*, which #372's plan holds too: #372's phases change records and the order only, and its route rows are what this work's creation commit writes, so #372 lands first and this work rebases onto it, putting #372's route into `chain.ts#issueRoutingText` (`trail/phases/phase-1.md`) |
+```
+
+```iadd
+verdict: fixed 31941dd7
+location: `agentory/threads/1795908399-a-work-item-starts-from-a-github-issue/frame/plan.md:60`
+answer: The orchestrator's `31941dd7` applies the round's fix in the work item's records alone, so the inspector is the first reader of this fix.
 ```
 
 ## Confirmations
