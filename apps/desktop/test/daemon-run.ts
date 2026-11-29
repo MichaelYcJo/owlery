@@ -1,6 +1,7 @@
 // What the daemon's cases share: a daemon on the fake adapter and a client of
 // it, the cleanups each case pushes and the `afterEach` that runs them, the
-// stand-ins for git, and the work items a case starts from. A file of the
+// stand-ins for git, the `gh` of a daemon whose case names none (`NO_GH`),
+// and the work items a case starts from. A file of the
 // daemon's cases imports this module, so its `afterEach` stands in that file.
 // A work item that no case's options change at its build stands in a world
 // the file builds once (`paneWorkWorld`, `noBranchWorld`), and a case starts
@@ -47,6 +48,14 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
+/**
+ * The `gh` of a daemon whose case names none: it answers no call, says so
+ * and exits 97, so no case reaches the person's own `gh` on the `PATH`. A
+ * case that gives `gh: undefined` asks for the `PATH`'s, and names that
+ * `PATH` in `gateEnv`.
+ */
+export const NO_GH: readonly [string, ...string[]] = ["/bin/sh", "-c", 'echo "the daemon cases\' stand-in for gh answers no call: gh $*" >&2; exit 97', "gh"];
+
 export async function daemon(options: Partial<DaemonOptions> = {}): Promise<{ daemon: Daemon; url: string }> {
   const d = new Daemon({
     token: TOKEN,
@@ -54,6 +63,7 @@ export async function daemon(options: Partial<DaemonOptions> = {}): Promise<{ da
     roleAdapter: fakeAdapter(),
     // The fake command of a pane: prints, waits, prints again, and stays alive.
     commandFor: () => ({ command: "/bin/sh", args: ["-c", "echo first; sleep 0.3; echo second; sleep 30"], env: {} }),
+    gh: NO_GH,
     ...options,
   });
   const port = await d.listen(0);
