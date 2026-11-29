@@ -121,7 +121,7 @@ import { refusedAt, routeAt, workItemInspection } from "./inspection-state";
 import type { StopCounts } from "./stop-record";
 import { writeWholeFile } from "./whole-file";
 import { INCLUDE_FILE, PANE_ENDED, SETUP_FILE, beginSetup, endedSetup, readSetup, signalEnded } from "./worktree-setup";
-import { BaseFetches, type BaseReads, type Worktree, baseDistance, branchChanges, branchCommits, branchHead, branchName, type BranchAsk, type BranchRead, type CommitBounds, commitPaths, createWorktree, fileAt, gitFolderOf, headCounts, headStands, makeBranch, newCommits, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, type Stands, standsAt, takenWork, uncommittedPaths, whyNoCommit, whyNoCommitFrom, worktreeHead, worktreesRoot } from "./worktrees";
+import { BaseFetches, type BaseReads, type Worktree, baseDistance, branchChanges, branchCommits, branchHead, branchName, type BranchAsk, type BranchRead, type CommitBounds, commitNamed, commitPaths, createWorktree, fileAt, gitFolderOf, headCounts, headStands, makeBranch, newCommits, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, type Stands, standsAt, takenWork, uncommittedPaths, whyNoCommit, whyNoCommitFrom, worktreeHead, worktreesRoot } from "./worktrees";
 
 /** How much of a state's text the daemon keeps, of each text it writes into a work item's record, and of a lapsed inspection's sentence it sends. */
 const STATE_TEXT_CHARS = 2000;
@@ -5608,7 +5608,10 @@ export class Daemon {
    * The other work item's commit a head of the work item's branch took before
    * its base held it (`worktrees.ts#takenWork`), with the sentence the line
    * says of it (`chain.ts#takenWorkSays`): read against the base commit and,
-   * where the work item records one, its base branch, with the work item's
+   * where the work item records one that names a commit, its base branch. A
+   * base branch that names no commit, as after it was deleted, renamed or
+   * pruned, is left out, as `#chainBase` leaves it out, so the line and the
+   * chain's refusal read the same range. It is read with the work item's
    * own directory the one `decision-record.ts#workItemDirectory` finds for
    * the branch in its worktree. Null where it took none, and where git could
    * not say, which the log then says.
@@ -5616,7 +5619,8 @@ export class Daemon {
   private async tookOf(item: Held["item"], baseCommit: string, head: string): Promise<TakenWork | null> {
     try {
       const directory = workItemDirectory(item.worktree, item.branch);
-      const taken = await takenWork(item.worktree, [baseCommit, ...(item.baseBranch === null ? [] : [item.baseBranch])], head, directory === null ? null : basename(directory), [ROUTING_TRAILER, EARLIER_ROUTING_TRAILER]);
+      const branch = item.baseBranch !== null && (await commitNamed(item.worktree, item.baseBranch)) !== null ? [item.baseBranch] : [];
+      const taken = await takenWork(item.worktree, [baseCommit, ...branch], head, directory === null ? null : basename(directory), [ROUTING_TRAILER, EARLIER_ROUTING_TRAILER]);
       return taken === null ? null : { ...taken, says: takenWorkSays(taken) };
     } catch (error) {
       console.error(`the work the branch of work item ${String(item.id)} took was not read: ${error instanceof Error ? error.message : String(error)}`);

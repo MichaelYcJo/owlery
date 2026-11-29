@@ -2086,6 +2086,33 @@ describe("the work a branch took from another work item's branch", { timeout: 60
     const based = await c.until(() => (c.workItem(a.id)?.commits?.[0]?.subject === "merge main" ? c.workItem(a.id) : undefined));
     expect(based.took).toBeNull();
   });
+
+  it("still names the merge where the stored base branch names no commit any more, as after it was renamed, since the base commit alone bounds the reading, as it bounds the chain's (scenario 5 of #457)", async () => {
+    const { made, c, workItems } = await standing(cleanups, ["Took work"], { commitPollMs: 50 });
+    const a = workItems[0]!;
+    expect(a.baseBranch).toBe("main");
+    const NAME = "1795396351-took-work";
+    write(a.worktree, `agentory/threads/${NAME}/routing.md`, routingText(NAME, branchOf(a), TODAY));
+    git(a.worktree, "add", "agentory");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: declare the work item's routing", "-m", `IADD-Routing: ${NAME}`);
+    git(made.repo, "checkout", "--quiet", "-b", "other", "main");
+    write(made.repo, "other.txt", "Other\n");
+    git(made.repo, "add", "other.txt");
+    // Committed a minute after the work item's own commit, as in the case before.
+    expect(spawnSync("git", ["commit", "--quiet", "-m", "feat: other", "-m", "IADD-Routing: 1795388800-other"], { cwd: made.repo, env: { ...process.env, GIT_COMMITTER_DATE: new Date(Date.now() + 60_000).toISOString() } }).status).toBe(0);
+    const taken = git(made.repo, "rev-parse", "HEAD").trim();
+    git(made.repo, "checkout", "--quiet", "main");
+    git(a.worktree, "merge", "--quiet", "--no-ff", "-m", "merge other", "other");
+    const merge = git(a.worktree, "rev-parse", "HEAD").trim();
+    await c.until(() => (c.workItem(a.id)?.took?.at === merge ? true : undefined));
+    // The stored base branch now names no commit, and the head moves on.
+    git(made.repo, "branch", "-m", "main", "trunk");
+    write(a.worktree, "after.txt", "After\n");
+    git(a.worktree, "add", "after.txt");
+    git(a.worktree, "commit", "--quiet", "-m", "feat: after the merge");
+    const after = await c.until(() => (c.workItem(a.id)?.commits?.[0]?.subject === "feat: after the merge" ? c.workItem(a.id) : undefined));
+    expect(after.took).toEqual({ at: merge, commit: taken, workItem: "1795388800-other", says: takenWorkSays({ at: merge, commit: taken, workItem: "1795388800-other" }) });
+  });
 });
 
 describe("the stage a pane's session runs", { timeout: 60_000 }, () => {
