@@ -231,7 +231,7 @@ import {
   routeOf,
 } from "../src/renderer/view";
 import { isRouteChoice, matchesBranch, mergesInto, ROUTE_OPTIONS, unreadPattern } from "../src/shared/protocol";
-import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type ListedIssue, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type RouteName, type Inspection, type BackRecords, type SessionInfo, type TabColour, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
+import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type ListedIssue, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type RouteName, type Inspection, type BackRecords, type SessionInfo, type TabColour, type TakenWork, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
 
 const LOGIN: WorkItem = {
@@ -2081,6 +2081,58 @@ describe("a work item's chain", () => {
     expect(chainNotifications([EARLIER], [EARLIER], undefined)).toEqual([]);
     expect(chainNotifications([EARLIER], [STOPPED], undefined)).toHaveLength(1);
     expect(chainSays(EARLIER)).toBe("");
+  });
+});
+
+describe("a work item whose branch took another work item's unmerged commits (#457)", () => {
+  const MINUTE = 60_000;
+  const NOW = 100 * MINUTE;
+  const AT = "7c1e0d2f9a8b3c4d5e6f7a8b9c0d1e2f3a4b5c6d";
+  const COMMIT = "4b9d2e1a0c3f5e6d7a8b9c0d1e2f3a4b5c6d7e8f";
+  const SAYS = "Commit 7c1e0d2 took 4b9d2e1, a commit of the work item 1795388800-other that the base does not hold, and the pull request check refuses its trailer. Rebuild the branch without 7c1e0d2: read that work with `git show <branch>:<path>`, and merge the base once that work has squash-merged.";
+  const TOOK: TakenWork = { at: AT, commit: COMMIT, workItem: "1795388800-other", says: SAYS };
+  const pullRequest = (state: PullRequest["state"]): PullRequest => ({ number: 12, url: "https://github.com/o/project/pull/12", state, head: AT, pushed: AT, checks: "passed", list: [], listCount: 0, readAt: 1, failure: null });
+  const TAKEN: WorkItem = { ...LOGIN, took: TOOK };
+  const OPEN: WorkItem = { ...TAKEN, pullRequest: pullRequest("open") };
+  const MERGED: WorkItem = { ...TAKEN, pullRequest: pullRequest("merged") };
+  const QUESTION: Question = { id: 1, asks: "Which base does the branch start from?", grounds: "No document names the base of a hotfix.", by: "crafter", options: [], default: null, answer: null, since: NOW - 12 * MINUTE };
+  const STOPPED_SAYS = "The fix pass of round 1 failed: the session reached its time limit and was stopped.";
+  const STOPPED: Chain = { state: "stopped", says: STOPPED_SAYS, stages: [], since: NOW - 4 * MINUTE };
+  const working = session(2, { state: "working", stateSince: NOW - 40 * MINUTE, stateText: "Running the tests" });
+  const finished = session(2, { state: "finished", stateSince: NOW - 50 * MINUTE, stateText: "The form is done." });
+
+  it("gives the line the state waiting, whatever its panes say, with no pull request and with an open one, so that it stands among those that need the person, and the merged pull request's state once its pull request merged", () => {
+    for (const sessions of [[], [finished], [working], [session(2, { state: "waiting" })]]) {
+      expect(inboxLine(TAKEN, sessions, KINDS)).toEqual({ ...inboxLine(LOGIN, sessions, KINDS), state: "waiting" });
+      expect(inboxLine(OPEN, sessions, KINDS).state).toBe("waiting");
+      expect(inboxLine(MERGED, sessions, KINDS)).toEqual(inboxLine({ ...MERGED, took: null }, sessions, KINDS));
+    }
+    expect(inboxLine(MERGED, [], KINDS).state).toBe("finished");
+    // A reading that names nothing, and a daemon of an earlier build that sends none, leave the line as it was.
+    expect(inboxLine({ ...LOGIN, took: null }, [working], KINDS)).toEqual(inboxLine(LOGIN, [working], KINDS));
+    const entries = workItemEntries([SEARCH, TAKEN], [finished, session(3, { workItemId: 2, state: "working" })], KINDS);
+    expect(inboxGroups(entries).map((group) => [group.heading, group.entries.map((entry) => entry.workItem.id)])).toEqual([["Needs you", [1]], ["Working", [2]]]);
+  });
+
+  it("says the reading's sentence in the line's second row after a parked work item's question and a stopped chain's sentence, before what its agent says and the pull request's words, and not once the pull request merged or while a search is typed", () => {
+    for (const workItem of [TAKEN, OPEN]) {
+      for (const pane of [finished, working, undefined]) expect(lineText(workItem, pane, false)).toEqual({ says: "took", text: SAYS });
+    }
+    expect(lineText({ ...OPEN, questions: [QUESTION] }, finished, false)).toEqual({ says: "question", text: "Which base does the branch start from?" });
+    expect(lineText({ ...OPEN, chain: STOPPED }, finished, false)).toEqual({ says: "chain", text: STOPPED_SAYS });
+    expect(lineText(MERGED, finished, false)).toEqual({ says: "pull-request", text: "Merged" });
+    expect(lineText(OPEN, finished, true)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
+    expect(lineText({ ...LOGIN, took: null }, finished, false)).toEqual(lineText(LOGIN, finished, false));
+  });
+
+  it("gives the line no age of its own, since the daemon keeps no time of the reading, and the age of a parked question or a stopped chain where one comes first", () => {
+    for (const pane of [finished, working, undefined]) {
+      expect(lineSince(TAKEN, pane)).toBeNull();
+      expect(lineSince(OPEN, pane)).toBeNull();
+    }
+    expect(lineSince({ ...TAKEN, questions: [QUESTION] }, finished)).toBe(NOW - 12 * MINUTE);
+    expect(lineSince({ ...TAKEN, chain: STOPPED }, finished)).toBe(NOW - 4 * MINUTE);
+    expect(lineSince(MERGED, finished)).toBe(lineSince({ ...MERGED, took: null }, finished));
   });
 });
 
