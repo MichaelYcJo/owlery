@@ -54,4 +54,4 @@ None for a deployer. The daemon writes both heads at each start, so a daemon of 
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-11-29 | The pull request's title takes `fix:`: a pane of a repository on the Owl Chain with the plugin enabled asked the route twice, and its two answers could disagree with the route the daemon stores. | Issue #455 names a defect of what #220 built, a second route question in one pane, and no capability the window lacked. | `skills/commit-pr-convention/SKILL.md`; issue #455 *Done when* |
