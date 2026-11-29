@@ -39,6 +39,12 @@ private chainSet(workItemId: number, chain: Chain): void {
 
 The same fix rewrites `repositories.ts:44` ("The creation sets it, and nothing changes it after that") to name the stop that gives a request of its own, and `frame/design.md` *Data & interfaces*, *The store*, with it. The filter at `shared/batch.ts:56` may stay as it is, and its docstring at `shared/batch.ts:48` then says that the leave is stored. A case in `apps/desktop/test/chain.test.ts` that stops a member before its batch, starts it again and reads the other member's start is owed with it.
 
+```iadd
+verdict: fixed 6b029b29
+location: `apps/desktop/src/renderer/view.ts:281`, `apps/desktop/test/chain.test.ts:2409`, `apps/desktop/test/view.test.ts:6324`, `agentory/threads/1795922973-the-questions-of-a-work-item-have-a-screen/changelog.md:9`, `agentory/threads/1795922973-the-questions-of-a-work-item-have-a-screen/gaps.md:23`
+answer: Built to the fold's design (`c4133b41`: *Scope* item 4, *Data & interfaces* *The store* **The leave at a stop**, the two *Removes* rows, `frame/plan.md` row 16a). `Daemon#chainSet` reads the work item as the store held it and, where the chain is `stopped`, `request` is not null and `holdsBatch(batchItemOf(held))` is false, writes `request: RepositoryStore#newRequest()` in the same `setWorkItem`, which takes `request` now. `shared/batch.ts#requestBatch` reads no chain state, `BatchItem` loses `chain`, and the docstrings of `StoredWorkItem.request` (no longer "nothing changes it after that"), `setWorkItem`, `RequestBatch.workItems`, `Daemon#batchHeld` and `view.ts#batchWait` (`63fa036a`) say the stored leave. The new case of `test/chain.test.ts` (scenario 14) stops the second work item's judgment, reads its new request, starts it again, and has the first run its round while the second's route question stands open; it was red before the fix at `expect(own).not.toBe(1)` (sources set aside by `git stash`), and green after. `b0085d70` adds to it that a work item stopping after its batch keeps its request: `agentic mutate src/daemon/daemon.ts` over the case gave 2 mutants, 2 red (the leave set to false; the batch guard dropped), after the first run's second mutant survived. The `test/view.test.ts` case that read the stopped state now reads that a stopped member which still names the request is framing in it, red against the old filter. The changelog fragment says the leave (`68af221a`). Not done, in `gaps.md` *Not done*: a chain stored as running is read as stopped at the daemon's load (`chain.ts#chainRead`) and writes nothing through `chainSet`, so such a work item keeps its request; the framer decides whether the leave reaches the load. `git grep -n "newRequest" -- apps/desktop/src` now prints the two creations (`daemon.ts:1282`, `:2708`), `chainSet` (`:4462`, `:4472`) and the store's own lines (`repositories.ts:44`, `:435`, `:446`).
+```
+
 ### 2. A creation from an issue on a picked branch now writes the batch, and the policy in force from #50 says it writes `issue.md` alone
 
 ```iadd
@@ -69,6 +75,11 @@ The fix adds three operations to this work's *Rule changes*. A `change` here tak
   to: a picked branch whose directory stands gets `issue.md`, and the block `batch: none` of `decisions.md` where its routing declares the route, names no framer and its record holds no batch.
 ```
 
+```iadd
+verdict: fixed c4133b41
+answer: Folded by the framer at `c4133b41`: `frame/design.md` *Rule changes* gains the changes of #50's sentences in `docs/product.md` *Foundation* and `docs/architecture.md` *Records are committed to the repository*, both editions, and a *Removes* row. The fix pass changed no code for it. `git grep -n -F "issue.md\` alone" -- docs apps/desktop/src agentory/threads` now prints #50's own records (its `frame/design.md:141` and rounds 3 and 4), #51's rounds 3 and 4, this design's `from:` at `frame/design.md:360` and this round record; each is another work item's record dated to its commit, or this work's operation that rewrites the sentence. `git grep -n -F "gets only" -- docs agentory/threads` prints #50's `frame/design.md:220` and round 4, this design's `from:` at `frame/design.md:310` and this round record, for the same reason.
+```
+
 ### 3. The protocol's comment on `createWorkItem` says one issue makes no request and a picked branch's directory gets `issue.md` alone
 
 ```iadd
@@ -81,6 +92,11 @@ Why it matters: the diff rewrote this comment for `issues`, and it states three 
 
 ```text
 One number makes one work item from that issue, in a request of its own (`WorkItem.request`). With it, the daemon reads the issue again through the person's `gh`, refusing a number that names a pull request, makes the worktree, makes the work item's branch at once where `branch` is absent, writes the work item's directory with its `routing.md`, which holds the rows of `route` where it is given, and its `issue.md`, or the `issue.md` into the directory that names a picked branch, writes beside them the block `batch: none` of `decisions.md` where that routing declares the route, names no framer and the record holds no batch, and commits them, all before the setup runs. [...] Two numbers or more hand the issues over in one request shared by every work item the creation makes, and the daemon reads neither `title`, `name`, `branch` nor `kind`: [the rest as it stands]
+```
+
+```iadd
+verdict: fixed 77c2118e
+answer: The comment says that one number makes one work item in a request of its own (`WorkItem.request`), that the directory of a picked branch takes `issue.md` and, beside it, the block `batch: none` of `decisions.md` where that routing declares the route, names no framer and the record holds no batch, as `stage-records.ts#recordIssue` writes it, and that two numbers or more hand the issues over in one request shared by every work item the creation makes. Applied in the round's words after reading `recordIssue`'s condition (`rows.left === null && rows.planning !== "framer"`, and the record's `holdsBatch`). `git grep -n -F "issue.md\` alone" -- docs apps/desktop/src` prints nothing now.
 ```
 
 ### 4. The rule change for the commit of a person's word states a narrower condition than the code commits on
@@ -105,6 +121,12 @@ Why it matters: `Daemon#routingOwed` (`daemon.ts:4089`) puts `routing.md` into t
 | The commit of a person's word that holds the record alone | `apps/desktop/src/daemon/daemon.ts#commitOwed`; `docs/architecture.md` *Records are committed to the repository*, the paragraph opening **The daemon commits a person's word**, both editions | The commit carries `routing.md` beside the record where HEAD holds a routing and the worktree's differs from it, as after the person's answer rewrote it (*Scope* item 5, *Rule changes*) |
 ```
 
+```iadd
+verdict: fixed 12c18d90
+location: `apps/desktop/src/daemon/daemon.ts:328`, `apps/desktop/test/daemon-word.test.ts:527`
+answer: The frame's part was folded at `c4133b41` (`frame/plan.md` row 17a keeps `Daemon#routingOwed` and rewrites the rule change, its Korean edition and the *Removes* row to the code's condition). The fix pass changed `wordSubject`: a commit of answers that carries the routing is now "chore: record the person's answers and the work item's routing", since the routing is carried wherever it differs from HEAD, and its docstring says so. The case of `test/daemon-word.test.ts` that pins the subject was changed first and seen red against the old subject. `git grep -n -F "routing.md\` beside"` over this work item, `apps/desktop/src` and `docs` prints `frame/design.md:95`, `:301` and `:385`, which state the code's condition since the fold, this round record, and `daemon.ts:4036`. `frame/design.md:95` still names the old subject, "chore: record the person's answers and the route they chose": a frame line the fix pass does not write, named in the hand-back for a fold.
+```
+
 ### 5. The comment over the form's "Issue" field says a picked issue stands in the field, and phase 4 moved the picks under it
 
 ```iadd
@@ -117,6 +139,11 @@ Why it matters: the comment opens "The "Issue" field: a picked issue stands in i
 
 ```css
       /* The "Issue" field: the field stays empty for words after a pick, and the issues picked stand under it in the order picked, each a row of its number, its title and "Remove", with "Clear" after the field taking them all. While it has the focus its list stands under it and under what it says, over the fields below, each issue a row of a list of records, under the words of its group where issues are assigned to the person, and the row the arrow keys moved to is selected as a selected line is. The list stands over the form and not in it, so a press under it lands where the pointer was when the list closes. */
+```
+
+```iadd
+verdict: fixed 109a64aa
+answer: Applied as the round proposes after reading `issue-field.ts` and `index.html:948-952`: the comment says the field stays empty for words after a pick, the picks stand under it in the order picked, each a row of its number, its title and "Remove", and "Clear" after the field takes them all. A comment alone, so no view's shot changes.
 ```
 
 ### 6. Two citations in the records name a row and a bullet by position, and a later commit moved what stands there
@@ -135,6 +162,11 @@ gaps.md:22, in place of "(`frame/plan.md` *Judgments of the run*, its last row)"
 
 frame/plan.md:70, in place of "(`gaps.md` *Not done*, the first bullet)":
 (as `gaps.md` *Not done* said of the stop at `b8ed6b1`)
+```
+
+```iadd
+verdict: fixed d9d66c05
+answer: `gaps.md:22` names the row by its fold, "the row of the fold after phases 3 and 4", as the round proposes. The statement of `frame/plan.md:70` was folded at `c4133b41` ("as `gaps.md` *Not done* said of the stop at `b8ed6b1`"). The finding's search, run again, prints this round record's own lines and the positional citations it judged to hold (`frame/design.md:50`, `:94`, `:96`, `:174`, `frame/plan.md:78`, `:89`, and phases 2 and 3), and the fold's two new ones, `frame/design.md:386` and `:391`, which name bullets of *Scope* item 3 and hold.
 ```
 
 ## Confirmations
