@@ -29,6 +29,12 @@ Owlery's own declaration, `[":(exclude)agentory/threads/"]` (`agentory/config.js
 | (a) for what the readers pass, with (b)'s fallback in the check either way, so the answer changes no code of either reader. Under (b) it changes what the check reads of a declaration of exclusions alone, Owlery's own among them: the check then reads every path outside the work item's directory, so a change after the gate's run under another work item's directory refuses its gate arm where the daemon, on a git that takes the list, owes no run. The first pull request after this work's merge whose check runs on the runner answers it: under (b) the check names a declared list of exclusions alone as one git refuses, and reads the default as its gate arm read before `Check inputs` | open |
 ```
 
+```iadd
+verdict: fixed 8562eaa4
+answer: The framer's fold at 8562eaa4 rewrites Q1's Default cell so it no longer claims that the answer changes no gate a reader owes. The same fold narrows the claim that the two readers cannot match a path differently to "wherever their gits take the list", in both editions of the `add` of `frame/design.md` `## Rule changes` and in `frame/plan.md` row A1. c8e177a0 narrows the same claim at `changelog.md:7`, which now reads "so the two match a path alike wherever their gits take the list". I read `changelog.md` and `gaps.md` whole for any other statement of it and found none to narrow. `changelog.md:9` already says that the check reads the default by path where git refuses it and that the daemon's chain stops, and that a doubled key reads differently in the two readers. `changelog.md:11` ("reads the same input") names the declaration both readers read, and line 9 qualifies it. `gaps.md:14` states the readers' difference on a doubled key. That read is a sample on the wording of the claim. No test ran: the change is text in the work item's records alone.
+location: `agentory/threads/1795962752-the-daemon-reruns-only-what-a-change-touched/changelog.md:7`
+```
+
 ## Confirmations
 
 ```iadd
