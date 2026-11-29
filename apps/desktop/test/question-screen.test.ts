@@ -154,6 +154,14 @@ describe("the question screen in the built app", { timeout: 60_000 }, () => {
     await press("Tab", 9);
     expect(await keyboardOn()).toMatchObject({ workItem: "1", question: "2", on: "other-answer" });
     await app.cdp("Input.insertText", { text: TYPED });
+    // Lists that arrive meanwhile draw the screen again and keep what was chosen and typed: the request's head is said anew, and its section is the one that holds them.
+    await app.evaluate(`(() => { window.__section = document.querySelector('section.request[data-request="1"]'); window.__section.querySelector("h2").textContent = "drawn before"; })()`);
+    await app.click("#refresh-lists");
+    await app.until(`document.querySelector('section.request[data-request="1"] h2')?.textContent.startsWith("Handed over")`, "the screen drawn again by the lists the refresh brought");
+    expect(await app.evaluate(`document.querySelector('section.request[data-request="1"]') === window.__section`)).toBe(true);
+    expect(await chosen(1)).toEqual(["0", "other"]);
+    await app.click(`#questions-screen .work-item[data-work-item="1"] fieldset[data-question="2"] input.other-answer`);
+    expect(await keyboardOn()).toMatchObject({ workItem: "1", question: "2", on: "other-answer", value: TYPED });
     // Return in the field moves to Beta's first question, and Tab to its second, where a word typed in its field chooses "Another answer".
     await enter();
     expect(await keyboardOn()).toMatchObject({ workItem: "2", question: "1", on: "radio", value: "0" });
