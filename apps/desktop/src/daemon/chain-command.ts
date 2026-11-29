@@ -475,9 +475,9 @@ async function routingStands(worktree: string): Promise<{ stands: Stands; judged
 /** The words of a route, as the form and `choose-route` print them. */
 const routeLabel = (route: RouteName): string => ROUTE_OPTIONS.find(({ value }) => value === route)?.label ?? route;
 
-/** What `choose-route --answer` is refused with where a route stands: a route the orchestrator judged by its judged words (`shared/protocol.ts#JUDGED_LABEL`), so a judged direct is not named as the direct route the person chooses, and every other route by its label. */
-function standsSays(route: RouteName, judged: boolean): string {
-  return `The work item's route stands: "${judged && route !== "left" ? JUDGED_LABEL[route] : routeLabel(route)}". A later change is an edit of its routing.md, which the next step owed follows.`;
+/** What `choose-route --answer` is refused with where a route stands: a route the orchestrator judged, and a routing's direct whose block the person removed, by its judged words (`shared/protocol.ts#JUDGED_LABEL`), so a direct that keeps its records is not named as the direct route the person chooses, and every other route by its label. A direct read from a routing carries the destination its rows give, and the person's direct the daemon stores carries none (`standsOf`). */
+function standsSays({ route, destination }: Stands, judged: boolean): string {
+  return `The work item's route stands: "${route !== "left" && (judged || (route === "direct" && destination !== null)) ? JUDGED_LABEL[route] : routeLabel(route)}". A later change is an edit of its routing.md, which the next step owed follows.`;
 }
 
 /**
@@ -553,7 +553,7 @@ async function chooseRoute(context: CommandContext, args: readonly string[]): Pr
     if (standing.is === "refused") throw new Refusal(standing.why);
     return { step: "choose-route", stands: null, ...routeQuestions() };
   }
-  if (stands !== null) throw new Refusal(standsSays(stands.route, routing?.judged === true));
+  if (stands !== null) throw new Refusal(standsSays(stands, routing?.judged === true));
   const reply = await askRoute(turnSocket(context), { is: "keep-route", folder: worktree, route: choice.route, destination: choice.destination });
   if (reply === null) throw new Refusal(NO_DAEMON_ROUTE_SAYS);
   if (reply.is === "refused") throw new Refusal(reply.why);

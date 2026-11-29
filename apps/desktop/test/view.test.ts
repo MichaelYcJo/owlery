@@ -228,6 +228,7 @@ import {
   mergesHint,
   REVIEWED_LINE,
   reviewedSays,
+  routeFact,
   routeFields,
   routeOf,
   stepLines,
@@ -1761,6 +1762,17 @@ describe("the approval line", () => {
     expect(read(judgedAs({ ...EMPTY, questions: [ASKS] }, "direct"))?.map(([role]) => role)).toEqual(["crafter", "proofer"]);
     expect((["whole", "inspection", "review", "direct"] as const).map((route) => approvalRoute(judgedAs(UNFRAMED, route)))).toEqual(["Whole Owl Chain", "Inspection only", "Review only", "Direct, left to your look"]);
     expect(JUDGED_LABEL).toEqual({ whole: "Whole Owl Chain", inspection: "Inspection only", review: "Review only", direct: "Direct, left to your look" });
+  });
+
+  it("draws the crafter's place and names direct by its judged words for a routing whose rows read direct and that holds no `route` block, as after the person removed the block of a judged direct, since its records stand; the direct route the person chose carries no destination", () => {
+    const rowsDirect = (workItem: WorkItem): WorkItem => ({ ...workItem, route: { route: "direct", destination: "pull-request" } });
+    expect(read(rowsDirect({ ...UNFRAMED, recorded: NOTHING }))).toEqual([CRAFTED]);
+    expect(approvalRoute(rowsDirect(UNFRAMED))).toBe(JUDGED_LABEL.direct);
+    expect(routeFact({ route: "direct", destination: "stop" })).toBe(JUDGED_LABEL.direct);
+    const reviewed = rowsDirect({ ...UNFRAMED, inspection: null, reviewed: "c".repeat(40) });
+    expect(reviewedSays(reviewed)).toBe(DIRECT_LINE);
+    // The direct route the person chose is the stored answer, which takes no destination, and keeps no records.
+    expect([approvalPlaces(routed(UNFRAMED, "direct")), approvalRoute(routed(UNFRAMED, "direct")), routeFact({ route: "direct", destination: null })]).toEqual([null, null, "Direct, no records"]);
   });
 
   it("draws a place out of the route where something says of it, in the line's order: a frame the records hold, an inspection, a gate's run, an open question of the role, and a stage a pane's session runs", () => {

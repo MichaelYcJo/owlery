@@ -540,7 +540,7 @@ export const APPROVAL_HEAD = "Approval line";
 const ROLES = ["framer", "crafter", "proofer", "inspector"] as const;
 export type Role = (typeof ROLES)[number];
 
-/** The roles whose stages each route runs, in the line's order (`docs/iadd.md` *A work item's route*). No route holds the framer: the role bundle holds none. The direct route holds the crafter's place, which a route the orchestrator judged direct draws; the direct route the person chooses makes no records and draws no line. A route added to `RouteName` without its row here does not compile. */
+/** The roles whose stages each route runs, in the line's order (`docs/iadd.md` *A work item's route*). No route holds the framer: the role bundle holds none. The direct route holds the crafter's place, which a routing's direct draws, the one the orchestrator judged and the one whose block the person removed alike, since its records stand; the direct route the person chooses makes no records and draws no line. The two are told apart by the destination: a route read from a routing carries the one its rows give (`daemon/chain.ts#routeChoiceOf`), and the direct route the person chose is the stored answer, which takes none (`shared/protocol.ts#isRouteChoice`). A route added to `RouteName` without its row here does not compile. */
 const ROUTE_PLACES: Record<RouteName, readonly Role[]> = {
   whole: ["crafter", "proofer", "inspector"],
   left: ["crafter", "proofer", "inspector"],
@@ -549,7 +549,7 @@ const ROUTE_PLACES: Record<RouteName, readonly Role[]> = {
   direct: ["crafter"],
 };
 
-/** Whether the orchestrator judged a work item's route: its `left` holds a judgment. A route the orchestrator judged direct keeps its records, and the direct route the person chooses makes none. */
+/** Whether the orchestrator judged a work item's route: its `left` holds a judgment. */
 function judgedRoute(workItem: WorkItem): boolean {
   return (workItem.route?.left?.judged ?? null) !== null;
 }
@@ -618,12 +618,12 @@ const CLEARED_LINE = "Cleared";
 /** What a line's second row and a view's foot say of a head whose route takes no inspection and whose rounds hold (`WorkItem.reviewed`). */
 export const REVIEWED_LINE = "Reviewed: the route takes no inspection";
 
-/** What they say in its place where the orchestrator judged the route direct, which runs no round, so the person's look decides that the work is done. */
+/** What they say in its place where a routing's rows read direct, as the orchestrator's judgment of direct writes them, which runs no round, so the person's look decides that the work is done. */
 export const DIRECT_LINE = "Direct: your look decides it is done";
 
-/** The words of a head that owes the step `reviewed`: `DIRECT_LINE` under a route the orchestrator judged direct, and `REVIEWED_LINE` under every other. */
+/** The words of a head that owes the step `reviewed`: `DIRECT_LINE` under a routing's direct, judged or with its block removed, which carries a destination (`ROUTE_PLACES`), and `REVIEWED_LINE` under every other route. */
 function reviewedLine(workItem: WorkItem): string {
-  return workItem.route?.route === "direct" && judgedRoute(workItem) ? DIRECT_LINE : REVIEWED_LINE;
+  return workItem.route?.route === "direct" && workItem.route.destination !== null ? DIRECT_LINE : REVIEWED_LINE;
 }
 
 /** What a view's foot says under the inspection's place, which stays blank, for a work item whose route took no inspection at its head (`WorkItem.reviewed`), `reviewedLine`'s words, and nothing otherwise. */
@@ -810,8 +810,9 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
  * proofer and inspector, or null for a work item that carries no
  * `recorded`, one a daemon of an earlier build sent or one of the look, and
  * for a work item on the direct route the person chose, which makes no
- * records. A route the orchestrator judged direct keeps its records and
- * holds the crafter's place. A work item that carries no route,
+ * records, which carries no destination. A routing's direct, the one the
+ * orchestrator judged and the one whose block the person removed alike,
+ * keeps its records and holds the crafter's place (`ROUTE_PLACES`). A work item that carries no route,
  * as one made before routes were offered or in a repository not on the Owl
  * Chain, holds the places of the whole Owl Chain's roles, the crafter's, the
  * proofer's and the inspector's, and the framer's only where something says
@@ -839,7 +840,7 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
 export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {
   const recorded = workItem.recorded;
   const route = workItem.route?.route ?? null;
-  if (recorded === undefined || (route === "direct" && !judgedRoute(workItem))) return null;
+  if (recorded === undefined || (route === "direct" && workItem.route?.destination === null)) return null;
   const inRoute: readonly Role[] = ROUTE_PLACES[route ?? "whole"];
   const open = parkedWith(workItem) ?? [];
   return ROLES.flatMap((role) => {
@@ -852,11 +853,12 @@ export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {
   });
 }
 
-/** The words of a work item's route on the head of its approval line: a route the orchestrator judged by its judged words (`JUDGED_LABEL`), and every other as the form's "Route" field names the route (`ROUTE_OPTIONS`), or null where the work item carries no route and for the direct route the person chose, which draws no line. */
+/** The words of a work item's route on the head of its approval line: a route the orchestrator judged, and a routing's direct whose block the person removed, by its judged words (`JUDGED_LABEL`), and every other as the form's "Route" field names the route (`ROUTE_OPTIONS`), or null where the work item carries no route and for the direct route the person chose, which carries no destination and draws no line. */
 export function approvalRoute(workItem: WorkItem): string | null {
   const route = workItem.route?.route;
+  if (route === "direct") return workItem.route?.destination === null ? null : JUDGED_LABEL.direct;
   if (route !== undefined && route !== "left" && judgedRoute(workItem)) return JUDGED_LABEL[route];
-  return route === "direct" ? null : (ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? null);
+  return ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? null;
 }
 
 /** What a place's mark says to a pointer and to a screen reader: the role's name, a colon, and its words, with the age where it has one, as in "Proofer: Needs you, 12 min". */
@@ -2213,7 +2215,9 @@ export function fileLines(workItem: WorkItem): { sum: string; lines: { path: str
  * item carries no route. A route the orchestrator judged names the route it
  * chose by its judged words (`JUDGED_LABEL`), the day and the grounds; a
  * route left to it and not judged yet says that the whole Owl Chain stands
- * until it judges; a route the person chose is its label in `ROUTE_OPTIONS`.
+ * until it judges; a routing's direct whose block the person removed, which
+ * carries a destination and keeps its records, is `JUDGED_LABEL.direct`; a
+ * route the person chose is its label in `ROUTE_OPTIONS`.
  */
 export function routeFact(route: WorkItemRoute | null | undefined): string | null {
   if (!route) return null;
@@ -2221,6 +2225,7 @@ export function routeFact(route: WorkItemRoute | null | undefined): string | nul
   const judged = route.left?.judged ?? null;
   if (judged !== null) return `${route.route === "left" ? label(route.route) : JUDGED_LABEL[route.route]}, judged by the orchestrator on ${judged.day}: ${judged.grounds}`;
   if (route.left || route.route === "left") return "Left to the orchestrator, not judged yet. The whole Owl Chain stands until it judges.";
+  if (route.route === "direct" && route.destination !== null) return JUDGED_LABEL.direct;
   return label(route.route);
 }
 
