@@ -39,6 +39,11 @@ It also appends two rows after the row of #239 at `frame/plan.md:64`:
 | #463 (#478, merged into the base at `63cd559b`) | `role-bundle.test.ts`, a pin of `agents/orchestrator.md` in a block this work does not touch | #463 | Textual. The merge took each side's change whole |
 ```
 
+```iadd
+verdict: fixed 155ba6e2
+answer: The framer's fold at 155ba6e2 applies the fix as written. `frame/plan.md:53` now limits the claim that no file is met to the issues of #455 and #460, and says that the rows of #457 and #463 were written after their merge into the base, which this branch merged at `dd74a2b5`. The rows of #457 and #463 now follow the row of #239 in *Overlap with the release*. I read the fold against HEAD. `42c82dcf` and `63cd559b` are ancestors of HEAD (`git merge-base --is-ancestor`). `chain.ts` holds `TAKES_NO_UNMERGED_WORK`, `takenWorkSays` and `whyTookUnmerged`. `whyTookUnmerged` is called at `chain-command.ts:240` in `baseHere` and imported by `daemon.ts`. `git show 42c82dcf -- CLAUDE.md` changes the bullet opening **The orchestrator keeps every work item that can start running**, the bullet before the one G3 cites. `git show --remerge-diff --format= dd74a2b5 -- CLAUDE.md apps/desktop/src/daemon/chain.ts` shows the two hand resolutions the row names: the merged `CLAUDE.md` keeps #457's bullet and this work's, and `chain.ts`'s import lines keep both works' names. I ran no test and changed nothing else.
+```
+
 ## Confirmations
 
 ```iadd
