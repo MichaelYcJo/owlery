@@ -729,7 +729,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     reviewed: async () => {
       await app.click(`#repositories button[data-work-item="${REVIEWED_ID}"]`);
       await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(REVIEWED)} && ${ROLES_DRAWN} === "crafter,proofer" && document.querySelector('${place("crafter")} .note')?.textContent === "2 commits" && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === "Review only" && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(REVIEWED_LINE)}`, `the view of ${REVIEWED}, its approval line holding the crafter's and the proofer's places after the words "Review only", and its foot saying that its route took no inspection`);
-      // The approval line stands under the commits and the changes, so the column is scrolled until the line is the last thing in it, as in the view's shot.
+      // The approval line stands above the commits and the changes, and the column is scrolled to the line's end, which moves nothing while the column holds all of it.
       await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
     },
     "inspection-only": async () => {
