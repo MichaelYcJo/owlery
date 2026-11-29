@@ -335,9 +335,9 @@ export async function editPullRequest(cli: GitHubCli, url: string, bodyFile: str
 /**
  * What `gh pr view` gives of a pull request: what the stage and the watch
  * store, its number, its address, its state, its head, its base, whether it
- * is a draft, and its checks; and `inspected`, which they do not store: whether
- * a check `INSPECTION_CHECK` that GitHub lists on the head, among all it
- * lists and not only the kept ones, concluded `SUCCESS`, which
+ * is a draft, and its checks; and `inspected`, which they do not store:
+ * whether a check `INSPECTION_CHECK` that GitHub lists on the head, among
+ * all it lists and not only the kept ones, concluded `SUCCESS`, which
  * `chain.ts#mergeOwed` reads, since a `NEUTRAL` or a `SKIPPED` one, such as
  * the check's "Draft: judged when it is ready", passes the line's mark and
  * judged nothing.

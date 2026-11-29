@@ -1,8 +1,8 @@
 // What the daemon's cases share: a daemon on the fake adapter and a client of
 // it, the cleanups each case pushes and the `afterEach` that runs them, the
 // stand-ins for git, the `gh` of a daemon whose case names none (`NO_GH`),
-// and the work items a case starts from. A file of the
-// daemon's cases imports this module, so its `afterEach` stands in that file.
+// and the work items a case starts from. A file of the daemon's cases
+// imports this module, so its `afterEach` stands in that file.
 // A work item that no case's options change at its build stands in a world
 // the file builds once (`paneWorkWorld`, `noBranchWorld`), and a case starts
 // its daemon on a copy of it (`worlds.ts#world`).

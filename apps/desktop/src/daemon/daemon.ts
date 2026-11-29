@@ -4948,8 +4948,8 @@ export class Daemon {
    * (`inspectionOf`), and from GitHub the repository's default branch and
    * merge method (`github.ts#repositoryFacts`), only where that routing
    * delegates the merge, and gives `mergeOwed` the person's own answer in the
-   * form, the stored route, beside it. Where the merge is owed it calls `gh pr merge` with
-   * the method and `--match-head-commit` at that head
+   * form, the stored route, beside it. Where the merge is owed it calls
+   * `gh pr merge` with the method and `--match-head-commit` at that head
    * (`github.ts#mergePullRequest`), and reads the pull request again where
    * the merge went through. A merge asked once at a head with the checks GitHub
    * listed is not asked again until the head or the checks change, whether
