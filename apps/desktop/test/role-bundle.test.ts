@@ -343,7 +343,10 @@ describe("the role bundle", () => {
       "**Who decides that the work is done.**",
       "Where the person's eye decides it, such as how a page looks, how a text a person reads lands, its tone, a picture or a colour, this ground points to `direct`: review rounds converge on facts a reviewer can check, and not on taste.",
       "**What a wrong result costs.**",
-      "Where a wrong result breaks a behaviour, data or a contract that another part or another program reads, such as a protocol, a record form, a check, a hook, a permission, a role's grant, a migration or a rule of the policy documents, choose the whole Owl Chain.",
+      // "That another part or another program reads" binds a behaviour and data as it binds a contract, and what only the repository's tests read is the third ground's (round 1's finding 2).
+      "Where a wrong result breaks something that another part or another program reads, whether a behaviour, data or a contract, such as a protocol, a record form, a check, a hook, a permission, a role's grant, a migration or a rule of the policy documents, choose the whole Owl Chain.",
+      "Where nothing but the repository's own tests reads the behaviour or the data a wrong result breaks, this ground chooses no route, and the third ground weighs the work.",
+      "grounds: How large and how well specified: the issue names the one change, a guard in `src/import.ts` that skips a blank line of the file it reads, which `test/import.test.ts` holds and no other part, check, record form or protocol reads;",
       "**How large and how well specified the work is.**",
       "Choose `direct` only where the first two grounds both point to it.",
       "Choose `review` only where a reviewer's reading decides that the work is done, no broad gate or inspection reads anything the rounds do not, and the person chose to stop before the pull request.",
@@ -355,7 +358,7 @@ describe("the role bundle", () => {
       "The route is judged by you in a pane too: the session starts you on the prompt the chain command writes",
     ]) expect(asks, said).toContain(said);
     // The old rule is gone, and no sentence says that a route is the person's choice alone or that the answer names two routes.
-    for (const gone of ["what the review rounds would catch against what they cost", "The person left you two routes", "the person's choice", "`whole` or `inspection` and nothing else"]) expect(asks, gone).not.toContain(gone);
+    for (const gone of ["what the review rounds would catch against what they cost", "The person left you two routes", "the person's choice", "`whole` or `inspection` and nothing else", "a rounding of the total"]) expect(asks, gone).not.toContain(gone);
     expect(definition).not.toMatch(/\btwo (?:forms|judg)/u);
     expect([...ROUTE_ANSWER_BLOCK.keys.keys()]).toEqual(["route:", "grounds:", "look:"]);
     // Each example of a route's answer reads as Owlery's reader takes it, and the one of `direct` carries its look.

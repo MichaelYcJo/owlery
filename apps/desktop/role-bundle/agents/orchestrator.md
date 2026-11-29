@@ -77,7 +77,7 @@ or `route: direct`. A block of `direct` holds a `look:` line after its
 
 ```iadd
 route: inspection
-grounds: How large and how well specified: the issue names the one change, a rounding of the total in `src/totals.ts` that `test/totals.test.ts` holds and no check, record form or protocol reads; the two earlier work items of the same kind each closed after one round with no `must` finding, at $0.60 and $0.45.
+grounds: How large and how well specified: the issue names the one change, a guard in `src/import.ts` that skips a blank line of the file it reads, which `test/import.test.ts` holds and no other part, check, record form or protocol reads; the two earlier work items of the same kind each closed after one round with no `must` finding, at $0.60 and $0.45.
 ```
 
 ```iadd
@@ -139,12 +139,15 @@ Weigh three grounds, in this order:
   looks, how a text a person reads lands, its tone, a picture or a colour,
   this ground points to `direct`: review rounds converge on facts a
   reviewer can check, and not on taste.
-- **What a wrong result costs.** Where a wrong result breaks a behaviour,
-  data or a contract that another part or another program reads, such as a
-  protocol, a record form, a check, a hook, a permission, a role's grant, a
-  migration or a rule of the policy documents, choose the whole Owl Chain.
-  Where the person who looks can redo a wrong result in a minute, this
-  ground points to `direct`.
+- **What a wrong result costs.** Where a wrong result breaks something
+  that another part or another program reads, whether a behaviour, data or
+  a contract, such as a protocol, a record form, a check, a hook, a
+  permission, a role's grant, a migration or a rule of the policy
+  documents, choose the whole Owl Chain. Where nothing but the
+  repository's own tests reads the behaviour or the data a wrong result
+  breaks, this ground chooses no route, and the third ground weighs the
+  work. Where the person who looks can redo a wrong result in a minute,
+  this ground points to `direct`.
 - **How large and how well specified the work is.** Choose the inspection
   alone where the work is small, the issue specifies it and the
   repository's tests hold it, and each of these holds:
