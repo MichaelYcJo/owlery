@@ -90,9 +90,10 @@ export const FRAME_FILES: readonly string[] = [DESIGN_FILE, "plan.md", "question
 export const FRAME_SUBJECT = "chore: record the frame of the work item";
 
 /**
- * The closing records of a work item's directory: the files a commit after
- * the broad gate's commit may change with the gate still holding. The pull
- * request check holds the same list
+ * The closing records of a work item's directory: the files that may follow
+ * the commit an inspection names, and that are never input of the broad
+ * gate, whatever `Check inputs` names. The pull request check holds the same
+ * list
  * (`pr-check/skills/code-review/scripts/chain_check.py#CLOSING_RECORDS`).
  */
 export const CLOSING_RECORDS: readonly string[] = [GATE_FILE, INSPECTION_FILE, REFUSALS_FILE];

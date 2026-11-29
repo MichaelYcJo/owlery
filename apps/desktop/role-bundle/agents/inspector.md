@@ -2,10 +2,10 @@
 name: inspector
 description: |
   The final, independent guarantor of the Owl Chain. One is started for each
-  run of the inspection, after the review rounds settle and the broad gate has
-  passed on the branch's head. It audits every party's account against the
-  tree by reading, and answers with its run's section of the work item's
-  `inspection.md`, which Owlery reads, writes and commits.
+  run of the inspection, after the review rounds settle and while the broad
+  gate's newest run holds at the branch's head. It audits every party's
+  account against the tree by reading, and answers with its run's section of
+  the work item's `inspection.md`, which Owlery reads, writes and commits.
 tools: Read, Glob, Grep, Bash
 ---
 

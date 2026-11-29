@@ -1854,17 +1854,19 @@ def since_run(root, sha, item, pathspecs, config):
     tree of the commit `sha`, which the newest gate run names, and HEAD's;
     else `("moved", sha, path)` for the first such path, in git's order. The
     input is the paths git selects by PATHSPECS (`lib/config.py#gate_input`)
-    that are no closing record, and CONFIG, the records root's `config.json`,
-    which holds the gate's command and the declaration, whatever they
-    select. It reads the tree a merge of the base after the run left, which
-    `follows` walks no commit of, so an inspection that `since_cleared`
-    keeps across such a merge stands on a tree the broad gate passed at its
-    input, as Owlery's daemon's `chain.ts#gateHolds` compares the two
-    trees."""
+    that are no closing record, or, where PATHSPECS is None, every path
+    outside `item/`, as `follows` reads None; and CONFIG, the records root's
+    `config.json`, which holds the gate's command and the declaration,
+    whatever they select. It reads the tree a merge of the base after the
+    run left, which `follows` walks no commit of, so an inspection that
+    `since_cleared` keeps across such a merge stands on a tree the broad
+    gate passed at its input, as Owlery's daemon's `chain.ts#gateHolds`
+    compares the two trees."""
     closing = closing_records(item)
-    out = git(root, "diff", "--name-only", "--no-renames", "-z", sha, "HEAD", "--", *pathspecs)
+    selected = () if pathspecs is None else ("--", *pathspecs)
+    out = git(root, "diff", "--name-only", "--no-renames", "-z", sha, "HEAD", *selected)
     for path in nul_paths(out):
-        if path not in closing:
+        if path not in closing and (pathspecs is not None or not under(path, item)):
             return ("moved", sha, path)
     if nul_paths(git(root, "diff", "--name-only", "-z", sha, "HEAD", "--", f":(top,literal){config}")):
         return ("moved", sha, config)
@@ -1881,13 +1883,19 @@ GATE_INPUT_REFUSED = (
 
 
 def gate_input_read(root, home, item, notices=None):
-    """`(pathspecs, declared)` for the broad gate's input the records root
-    HOME's `config.json` names for ITEM as HEAD holds it, or the working
-    tree under `--worktree` (`lib/config.py#gate_input`): DECLARED is True
-    where the entry was read and git takes each of its pathspecs, which git
-    is asked of once with `git diff --quiet HEAD HEAD`. Where the entry does
-    not read or git refuses a pathspec, the input is every path outside
-    ITEM, and the sentence that says so goes to NOTICES."""
+    """`(pathspecs, declared, unread)` for the broad gate's input the
+    records root HOME's `config.json` names for ITEM as HEAD holds it, or
+    the working tree under `--worktree` (`lib/config.py#gate_input`):
+    DECLARED is True where the entry was read and git takes each of its
+    pathspecs, and UNREAD is why a declaration was not read, or None where
+    it was read or none stands. git is asked of each list once, with `git
+    diff --quiet HEAD HEAD`. Where the entry does not read or git refuses a
+    pathspec, the input is every path outside ITEM, and the sentence that
+    says so goes to NOTICES. Where git refuses that input too, as a git that
+    takes no list of exclusions alone would (frame Q1 (b)), every walk would
+    name no path and pass every run, so PATHSPECS is None: the change is
+    read with no pathspec and ITEM is left out by its path, as the gate arm
+    read it before `Check inputs`."""
     config = sibling.load("lib/config.py")
     rel = f"{home}/{config.CONFIG}"
     specs, unread = config.gate_input(read_record(root, rel), item)
@@ -1897,6 +1905,8 @@ def gate_input_read(root, home, item, notices=None):
             entry=config.GATE_INPUT_KEY, key=config.CHECK_INPUTS_KEY
         )
         specs, declared = config.default_gate_input(item), False
+    if not declared and git(root, "diff", "--quiet", "HEAD", "HEAD", "--", *specs) is None:
+        specs = None
     if unread is not None and notices is not None:
         notices.append(
             (
@@ -1906,7 +1916,7 @@ def gate_input_read(root, home, item, notices=None):
                 + GATE_INPUT_UNREAD.format(why=unread),
             )
         )
-    return specs, declared
+    return specs, declared, unread
 
 
 def broad_gate(reader, root, item, base, home, notices=None, behind=None):
@@ -1917,7 +1927,8 @@ def broad_gate(reader, root, item, base, home, notices=None, behind=None):
     or the tree of its commit differs from HEAD's at such a path or at the
     records root's `config.json` (`since_run`). The input is what `Check
     inputs` of HOME's `config.json` names (`gate_input_read`), and every
-    path outside the work item's records where it names none. A fence named
+    path outside the work item's records where it names none or one that
+    does not read, which the refusal tells apart. A fence named
     as not read, and a declaration of the input that does not read, go to
     NOTICES, and what `follows` or `since_run` answered of a run behind HEAD
     to BEHIND."""
@@ -1939,14 +1950,16 @@ def broad_gate(reader, root, item, base, home, notices=None, behind=None):
     if not runs:
         return [(rel, 0, NO_RUN_BLOCK)]
     sha = runs[-1].fields[FIELDS.RUN].match["commit"]
-    specs, declared = gate_input_read(root, home, item, notices)
+    specs, declared, unread = gate_input_read(root, home, item, notices)
     config = f"{home}/config.json"
-    beyond = (
-        f"a path of the broad gate's input, which `Check inputs` of `{config}` names"
-        if declared
-        else "outside the work item's records, the broad gate's input where "
-        f"`Check inputs` of `{config}` names none"
-    )
+    if declared:
+        beyond = f"a path of the broad gate's input, which `Check inputs` of `{config}` names"
+    else:
+        beyond = (
+            "outside the work item's records, the broad gate's input where "
+            f"`Check inputs` of `{config}` "
+            + ("names none" if unread is None else "does not read")
+        )
     found = follows(root, sha, base, item, specs)
     if found is None:
         found = since_run(root, sha, item, specs, config)
@@ -1971,8 +1984,8 @@ NO_VERDICT_BLOCK = (
     "no verdict block: the inspector's verdict stands in an `iadd` block holding "
     "`target: <sha> against <base>`, the `original:` line where one is owed "
     "and `Verdict:`, which the inspector's stage of Owlery's daemon appends "
-    "below the text already there once the broad gate has passed on the "
-    "branch's head"
+    "below the text already there once the broad gate's newest run holds at "
+    "the branch's head"
 )
 # A verdict block whose inspector is one of its builders: the daemon writes
 # no such block, and one written by hand or by another tool clears nothing.
@@ -2003,8 +2016,8 @@ def inspection(reader, root, item, base, notices=None, behind=None):
                 rel,
                 0,
                 "git carries no inspection file: the inspector's stage of Owlery's "
-                "daemon writes it once the broad gate has passed on the "
-                "branch's head",
+                "daemon writes it once the broad gate's newest run holds at "
+                "the branch's head",
             )
         ]
     verdicts, problems = blocks_of(rel, text, FIELDS.INSPECTION, notices)
