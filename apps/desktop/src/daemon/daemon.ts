@@ -3890,8 +3890,14 @@ export class Daemon {
   /**
    * The rewrite of a work item's routing a person's answer to the route
    * question of the batch owes, or undefined where it owes none: where the
-   * routing holds the route the answer names and no `route` block leaves it
-   * to the orchestrator. It reads the routing of the directory as its
+   * routing's rows hold the route the answer names, whether or not a `route`
+   * block stands. The answer then takes the orchestrator's judgment as
+   * given, and the block stays with it, so a judgment of the inspection
+   * alone or of direct made with nothing built is made again on the built
+   * diff, and a judged direct leaves the step of the person's look there
+   * (`frame/plan.md` *Alternatives considered* row 5h). An answer that names
+   * another route is the person stepping in, and the rewrite takes the
+   * block out (`chain.ts#rerouted`). It reads the routing of the directory as its
    * worktree holds it and rewrites it once here, so a routing that refuses
    * the route throws before anything is written. The answer is read back to
    * its route through the route's words of `shared/protocol.ts#JUDGED_LABEL`,
@@ -3903,7 +3909,7 @@ export class Daemon {
     if (chosen === undefined) throw new Error(`The answer ${label} names no route the batch rewrites a routing to: ${Object.values(JUDGED_LABEL).join(", ")}.`);
     const text = repositoryFileText(join(directory, ROUTING_FILE)) ?? "";
     const rows = routeRows(text);
-    if (rows !== null && rows.left === null && routeChoiceOf(rows).route === chosen) return undefined;
+    if (rows !== null && routeChoiceOf(rows).route === chosen) return undefined;
     rerouted(text, chosen, day);
     return (now) => rerouted(now, chosen, day);
   }

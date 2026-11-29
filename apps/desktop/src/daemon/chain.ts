@@ -988,9 +988,13 @@ const ROUTE_ASKS = "Which route does this work item take?";
  * `shared/protocol.ts#ROUTE_OPTIONS`, and for direct the sentence that the
  * person's look decides and the work ends at the branch. Its default is
  * always the judged route, read from the rows (`routeChoiceOf`), so a
- * person who takes every default changes nothing the orchestrator judged.
- * Its grounds are the judgment's, and it is asked by `orchestrator`. The
- * answer is an option's label, which rewrites the routing (`rerouted`).
+ * person who takes every default keeps the orchestrator's judgment, and the
+ * judgment made again on the built diff with it. Its grounds are the
+ * judgment's, and it is asked by `orchestrator`. The answer is an option's
+ * label: one that names another route than the rows hold rewrites the
+ * routing and takes its `route` block out (`rerouted`), and one that names
+ * the route the rows hold leaves the routing as it stands
+ * (`Daemon#reroutingOf`).
  */
 export function routeQuestion(routing: string): NewBatchQuestion | null {
   const rows = routeRows(routing);

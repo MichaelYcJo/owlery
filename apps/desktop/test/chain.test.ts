@@ -293,6 +293,15 @@ describe("the step a chain owes", () => {
     }
   });
 
+  it("owes the judgment again once the branch holds a build where the batch's answer took a direct judged with nothing built, since an answer that names the route the rows hold leaves the routing and its block as they stand (scenario 6)", () => {
+    const left = routingText(NAME, "owlery/cleared-work", TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
+    const rows = routeRows(judgedRoutingText(left, { route: "direct", grounds: "One line of the README changes.", look: null }, null, TODAY));
+    if (rows === null) throw new Error("the judged routing declares no route");
+    const kept = { ...NOTHING, review: rows.review, inspection: rows.inspection, left: rows.left };
+    expect(stepOwed({ ...kept, built: true })).toEqual({ is: "route", built: true });
+    expect(stepOwed({ ...kept, built: false })).toEqual({ is: "reviewed", round: 0 });
+  });
+
   it("is the frame where the routing names a framer and the branch holds no round record, no frame and no build, and the rest `framed` once a frame stands; after the question that parks and the judgment of the route, and before round 1 under every route (scenarios 9 and 10 of #52)", () => {
     const framer = { ...NOTHING, planning: "framer" as const };
     expect(stepOwed(framer)).toEqual({ is: "frame" });

@@ -1958,7 +1958,7 @@ describe("the batch of a request", () => {
     expect(await c.message("done", (m) => m.requestId === 21)).toEqual({ type: "done", requestId: 21 });
   });
 
-  it("keeps a judged direct under a destination that opens the pull request where its route question is answered with its default, and takes the routing's `route` block out (scenario 6)", async () => {
+  it("leaves the routing of a judged direct under a destination that opens the pull request as it stands, its `route` block among it, where its route question is answered with its default, so its judgment made with nothing built stands to be made again on a build (scenario 6)", async () => {
     const given = await withWorkItems(["Judged direct"], { now: () => CLOCK });
     const [a] = given.workItems as [WorkItem];
     const directory = withDirectory(a, "1-judged-direct");
@@ -1971,9 +1971,11 @@ describe("the batch of a request", () => {
     const { c } = await handedOver(given, [[a.id]], { now: () => CLOCK });
     c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: asked.default ?? "" }] });
     expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    // The answer took the judged route, so no line of the routing changed, and its block still holds a judgment that read nothing built.
     const routing = readFileSync(join(directory, "routing.md"), "utf8");
-    expect(routeRows(routing)).toMatchObject({ review: "straight to the PR", inspection: "none", destination: "open the pull request", left: null });
-    expect(routing).toContain(`\nChanged ${dayOf(CLOCK)} by the person, in the batch: Direct, left to your look.\n`);
+    expect(routing).toBe(judged);
+    expect(routeRows(routing)).toMatchObject({ review: "straight to the PR", inspection: "none", destination: "open the pull request", left: { judged: { read: null, by: "orchestrator" } } });
+    expect(recordIn(directory)?.questions.map(({ state }) => state)).toEqual([{ is: "answered", answer: "Direct, left to your look" }]);
   });
 
   it("answers the question that parks a work item of a request at an `answerQuestions`, and refuses there a question of the batch, which its request's answer takes", async () => {
