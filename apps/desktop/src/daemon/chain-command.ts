@@ -459,18 +459,23 @@ function standsSays(route: RouteName): string {
  * `route` printed them: one route's label, and at most one label of where
  * the run ends. The review alone takes the branch whatever was chosen, the
  * direct route takes no destination, and a route of the three others with
- * no destination's label takes the pull request, the form's default.
- * It throws a `Refusal` for the label of the two routes outside IADD, for
- * a label `route` did not print, and for labels that name no route, two
- * routes or two destinations.
+ * no destination's label takes the pull request, the form's default. The
+ * label of the two routes outside IADD is read as no label where a label
+ * of `apart` stands beside it, since the person who chose it then chose
+ * one of `apart`'s. It throws a `Refusal` for that label given without a
+ * label of `apart`, for a label `route` did not print, and for labels that
+ * name no route, two routes or two destinations.
  */
 function choiceOf(labels: readonly string[]): RouteChoice {
   const destinations = Object.entries(DESTINATION_LABELS) as [Exclude<DestinationChoice, "merge">, string][];
   const { ask, apart } = routeQuestions();
   const printed = [...ask.questions, ...apart.questions].flatMap(({ options }) => options.map(({ label }) => label));
+  const apartLabels = apart.questions.flatMap(({ options }) => options.map(({ label }) => label));
+  const withApart = labels.some((label) => apartLabels.includes(label));
   const routes: RouteName[] = [];
   const ends: DestinationChoice[] = [];
   for (const label of labels) {
+    if (label === APART_LABEL && withApart) continue;
     if (label === APART_LABEL) throw new Refusal(`"${APART_LABEL}" names two routes. Put the call \`apart\` names, and pass the label the person chose there.`);
     const route = ROUTE_OPTIONS.find((option) => option.label === label)?.value;
     const end = destinations.find(([, words]) => words === label)?.[0];

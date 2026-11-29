@@ -716,6 +716,9 @@ describe("the chain command", { timeout: 60_000 }, () => {
       [["Review only", "Open the pull request"], { route: "review", destination: "stop" }],
       [["Direct, no records"], { route: "direct", destination: null }],
       [["Open the pull request", "Direct, no records"], { route: "direct", destination: null }],
+      // The person who chose the option of the two routes outside IADD then chose one of `apart`'s, and the session passes every label chosen.
+      [["Review only, or direct", "Stop at the branch", "Review only"], { route: "review", destination: "stop" }],
+      [["Direct, no records", "Review only, or direct"], { route: "direct", destination: null }],
     ];
     for (const [labels, choice] of cases) {
       keeper.stored = null;
