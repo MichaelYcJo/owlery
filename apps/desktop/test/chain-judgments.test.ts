@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ChainStop, lookStep, reviewedSays, roundRecordOf, routeJudgedSays, routingText, standingOf, stepOwed, stoppedSays } from "../src/daemon/chain";
+import { ChainStop, judgedRoutingText, lookStep, reviewedSays, roundRecordOf, routeJudgedSays, routingText, standingOf, stepOwed, stoppedSays } from "../src/daemon/chain";
 import { readDecisionRecord, routeRows, withDecision, withReversal } from "../src/daemon/decision-record";
 import { MARKER } from "../src/daemon/records-place";
 import { recordRouteJudgment, routeStage } from "../src/daemon/stage-records";
@@ -659,6 +659,61 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(git(repo, "status", "--porcelain").trim()).toBe("?? draft.txt");
     });
 
+    it("writes the route question of the batch into the judgment's one commit for a work item made from an issue, its default the judged route and its grounds the judgment's, and none where the head holds no issue's record, where the routing names a framer, where the record holds its batch, and on the judgment made again on a built diff (scenario 3)", async () => {
+      const RECORD = `${DIRECTORY}/decisions.md`;
+      const issued = (more: (repo: string) => void = () => undefined) => {
+        const made = routed();
+        write(made.repo, `${DIRECTORY}/issue.md`, "# Issue #7: start from an issue\n");
+        more(made.repo);
+        commitAll(made.repo, "chore: record the issue");
+        return made;
+      };
+      const { repo, place, read } = issued();
+      // It says that its commit holds the question, so its caller says that the route is asked in the batch.
+      expect(await recordRouteJudgment(place, await read(), SMALL, NOW)).toBe(true);
+      expect(commitsAfterMain(repo).at(-1)).toEqual({ subject: "chore: record the orchestrator's judgment of the work item's route", body: TRAILER, paths: [RECORD, ROUTING] });
+      const record = readDecisionRecord(git(repo, "show", `HEAD:${RECORD}`));
+      expect(record.refusals).toEqual([]);
+      expect(record.questions.map(({ id, asks, grounds, by, asked, sets, options, default: taken, state }) => ({ id, asks, grounds, by, asked, sets, labels: options.map(({ label }) => label), default: taken, state }))).toEqual([
+        { id: 1, asks: "Which route does this work item take?", grounds: SMALL.grounds, by: "orchestrator", asked: "batch", sets: "route", labels: ["Whole Owl Chain", "Inspection only"], default: "Inspection only", state: { is: "open" } },
+      ]);
+      // The question is open, so the order owes the park before any later step.
+      expect(stepOwed(await read())).toEqual({ is: "parked" });
+
+      // The judgment made again on a built diff finds the question answered and asks none again.
+      write(repo, RECORD, git(repo, "show", `HEAD:${RECORD}`).replace("state: open", "state: answered\nanswer: Inspection only"));
+      commitAll(repo, "chore: record the person's answers");
+      write(repo, "feature.txt", "A greeting\n");
+      commitAll(repo, "feat: greet");
+      const again = await read();
+      expect(stepOwed(again)).toEqual({ is: "route", built: true });
+      expect(await recordRouteJudgment(place, again, { route: "whole", grounds: "The greeting reaches the protocol.", look: null }, NOW)).toBe(false);
+      expect(commitsAfterMain(repo).at(-1)?.paths).toEqual([ROUTING]);
+      expect(readDecisionRecord(git(repo, "show", `HEAD:${RECORD}`)).questions.map(({ id, state }) => [id, state.is])).toEqual([[1, "answered"]]);
+
+      for (const [name, more] of [
+        ["no issue", null],
+        ["a framer", (at: string) => write(at, ROUTING, git(at, "show", `HEAD:${ROUTING}`).replace("| Planning | the session |", "| Planning | framer |"))],
+        ["a batch", (at: string) => write(at, RECORD, "```iadd\nbatch: none\ngrounds: Written before.\n```\n")],
+        // A routing judged before any batch was written, as by a build before this one, on a branch built since.
+        [
+          "a judgment before",
+          (at: string) => {
+            write(at, ROUTING, judgedRoutingText(git(at, "show", `HEAD:${ROUTING}`), SMALL, null, TODAY));
+            write(at, "feature.txt", "A greeting\n");
+          },
+        ],
+      ] as const) {
+        const other = more === null ? routed() : issued(more);
+        const before = existsSync(join(other.repo, RECORD)) ? readFileSync(join(other.repo, RECORD), "utf8") : null;
+        const standing = await other.read();
+        expect(stepOwed(standing), name).toMatchObject({ is: "route" });
+        expect(await recordRouteJudgment(other.place, standing, SMALL, NOW), name).toBe(false);
+        expect(existsSync(join(other.repo, RECORD)) ? readFileSync(join(other.repo, RECORD), "utf8") : null, name).toBe(before);
+        expect(commitsAfterMain(other.repo).at(-1)?.paths, name).toEqual([ROUTING]);
+      }
+    });
+
     it("gives the judgment's prompt the order's reading of the build, so a base that names no commit reads as a build in the prompt as in the `read:` line the judgment records", async () => {
       const { repo, place } = routed();
       const standing = await standingOf(repo, place.directory, head(repo), "gone", "worktree");
@@ -808,7 +863,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
 
       const bare = await run((worktree) => git(worktree, "reset", "--quiet", "--hard", "HEAD~1"));
       const rested = await bare.c.chain(bare.a.id, "rested");
-      expect(rested.says).toBe(routeJudgedSays("direct", false));
+      expect(rested.says).toBe(routeJudgedSays("direct", false, false));
       expect(stagesOf(rested)).toEqual([["route", 0, "finished"]]);
       expect(existsSync(join(bare.a.worktree, record))).toBe(false);
       write(bare.a.worktree, "feature.txt", "A greeting\n");

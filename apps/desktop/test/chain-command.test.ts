@@ -725,6 +725,23 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(status(on.repo)).toEqual([]);
   });
 
+  it("writes, with the judgment `route` commits for a work item made from an issue, the route question of its batch, as the daemon's chain does, and `owed` then prints the park (scenario 3)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    write(on.repo, `${DIRECTORY}/routing.md`, routingText(basename(DIRECTORY), BRANCH, TODAY, null, { route: "left", destination: "pull-request", answered: "2026-11-29" }, 7));
+    write(on.repo, `${DIRECTORY}/issue.md`, "# Issue #7: start from an issue\n");
+    commitAll(on.repo, "chore: declare the routing of the work item made from issue #7, and record the issue");
+    expect(await on.said(["owed"])).toMatchObject({ step: "route" });
+    const judged = await on.said<{ says: string }>(["route", on.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n")]);
+    // The sentence the daemon's chain rests parked with, since the commit asks the route in the batch.
+    expect(judged.says).toBe("The orchestrator judged the route: the inspection alone. The route is asked in the work item's batch, on the question screen.");
+    expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the orchestrator's judgment of the work item's route", paths: [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/routing.md`] });
+    const record = git(on.repo, "show", `HEAD:${DIRECTORY}/decisions.md`);
+    expect(record).toContain("\nasks: Which route does this work item take?\ngrounds: One file's greeting changes.\nby: orchestrator\nasked: batch\nsets: route\n");
+    expect(record).toContain("\ndefault: `Inspection only`\nstate: open\n");
+    expect(await on.said(["owed"])).toEqual({ step: "parked" });
+    expect(status(on.repo)).toEqual([]);
+  });
+
   it("commits a judgment of direct on a built branch with the step of the person's look in the same commit, and `owed` then prints `reviewed` with no round; a judgment of the review alone commits its two rows and no record, and `owed` then prints round 1", async () => {
     const LEFT = '{"route":"left","destination":"pull-request","answered":"2026-11-29"}';
     const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: LEFT } });

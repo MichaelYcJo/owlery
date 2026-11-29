@@ -338,6 +338,28 @@ export async function withWorkItems(titles: readonly string[], options: Partial<
   return { d, url, c, made, runDir, workItems: created.map((m) => m.workItem), sessions: created.map((m) => m.session) };
 }
 
+/**
+ * Closes the daemon `withWorkItems` started and starts another on its run
+ * folder, whose store holds the work items of each list given as handed over
+ * in one request, the first list's in request 1 and each next one's in the
+ * next, as a creation of several issues hands them over: the records each
+ * worktree holds then are read at the new daemon's start. Gives the new
+ * daemon and a client of it that was sent `ready`.
+ */
+export async function handedOver(given: Awaited<ReturnType<typeof withWorkItems>>, requests: readonly (readonly number[])[], options: Partial<DaemonOptions> = {}) {
+  await given.d.close();
+  const file = join(given.runDir, "repositories.json");
+  const stored = JSON.parse(readFileSync(file, "utf8")) as { nextRequestId?: number; repositories: { workItems: { id: number; request?: number | null }[] }[] };
+  for (const repository of stored.repositories) for (const item of repository.workItems) for (const [index, ids] of requests.entries()) if (ids.includes(item.id)) item.request = index + 1;
+  stored.nextRequestId = requests.length + 1;
+  writeFileSync(file, JSON.stringify(stored));
+  const { daemon: d, url } = await daemon({ runDir: given.runDir, worktreesRoot: given.made.root, commandFor: silent, ...options });
+  const c = await client(url);
+  await c.message("ready");
+  c.messages.length = 0;
+  return { d, c, url };
+}
+
 /** Sends a start the daemon refuses, and waits for the refusal: every message the daemon sent for what was asked before has then arrived. */
 let refused = 900;
 export async function settled(c: Awaited<ReturnType<typeof client>>): Promise<void> {

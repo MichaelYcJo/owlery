@@ -21,6 +21,7 @@ import { tell } from "./sidebar";
 import {
   answersFor,
   askedSection,
+  batchSection,
   BACK_READING,
   BACK_TAB,
   backKey,
@@ -148,6 +149,10 @@ let openWorkItem: (workItemId: number) => void = () => {};
 let reverseDecision: (workItemId: number, decisionId: number) => void = () => {};
 // What a press of "Mark taken" on a step left for the person on the view's work item does: it sends the mark, and the `inbox` that follows the daemon's `done` reads the step as taken.
 let markStepTaken: (workItemId: number, stepId: number) => void = () => {};
+// What a press of "Answer the questions" does: it opens the question screen at the request it names.
+let openQuestions: (batch: number) => void = () => {};
+// The request "Answer the questions" opens the question screen at, while the section holds the button.
+let batchOpens: number | null = null;
 // The target of the link the pointer is on, for the card that shows once the pointer has rested there.
 let cardFor: LinkTarget | undefined;
 // Where the pointer is in the window, as its last move said. The card shows at it.
@@ -184,6 +189,10 @@ const questionsAge = byId("questions-age");
 const questionsList = byId("questions-list");
 const questionsError = byId("questions-error");
 const questionsSubmit = byId<HTMLButtonElement>("questions-submit");
+const batchElement = byId("batch");
+const batchHead = byId("batch-head");
+const batchList = byId("batch-list");
+const batchOpen = byId<HTMLButtonElement>("batch-open");
 const inspectionHead = byId("view-inspection-head");
 const inspectionWhy = byId("view-inspection-why");
 // The inspection's place at the view's foot is made once, and drawn again for each work item the view shows.
@@ -1142,6 +1151,37 @@ function showQuestions(workItem: WorkItem): void {
 }
 
 /**
+ * Draws the section that lists the questions of the batch of the view's
+ * work item (./view, `batchSection`): while one stands open, the open ones
+ * without fields, with the edge of what needs the person and "Answer the
+ * questions" where its request is ready, which opens the question screen at
+ * that request; afterwards each question with its answer, until the look
+ * the window holds has each as answered. It is hidden from then on, and for
+ * a work item that holds no question of the batch.
+ */
+function showBatch(workItem: WorkItem): void {
+  const section = batchSection(workItem, held.workItems, held.lastLook);
+  batchElement.hidden = !section;
+  batchOpens = section?.opens ?? null;
+  batchOpen.hidden = batchOpens === null;
+  if (!section) {
+    batchList.replaceChildren();
+    return;
+  }
+  batchElement.classList.toggle("waiting", section.waiting);
+  batchHead.textContent = section.head;
+  // A question's text and an answer are plain text, never markup.
+  batchList.replaceChildren(
+    ...section.questions.map(({ asks, answer }) => {
+      const line = document.createElement("div");
+      line.className = "question";
+      line.append(part("asks", asks), ...(answer === null ? [] : [part("answer", answer)]));
+      return line;
+    }),
+  );
+}
+
+/**
  * Sends the answers of the section as "Send answers" asks: for each
  * question the option chosen or the words typed as another answer. The
  * daemon writes them into the work item's record, which ends the park, and
@@ -1546,7 +1586,7 @@ export function showView(): void {
   }
   const { workItem, line } = entry;
   const now = Date.now();
-  const since = lineSince(workItem, entry.session);
+  const since = lineSince(workItem, entry.session, entry.waits ?? null);
   const state = stateWithAge(line.state, since, now);
   viewTitle.textContent = line.title;
   const branch = branchPlace(line.branch);
@@ -1575,6 +1615,7 @@ export function showView(): void {
     }),
   );
   showQuestions(workItem);
+  showBatch(workItem);
   showInspection(workItem);
   showPullRequest(workItem);
   viewDetail.replaceChildren(...detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), take: (stepId) => markStepTaken(workItem.id, stepId), runSetup: (command) => runSetup(workItem.id, command) }));
@@ -1694,12 +1735,13 @@ export function write(id: number, kind: "replay" | "output", data: string): void
   screen.turns.write(data, answered);
 }
 
-export function initView(onLeave: () => void, isMac: boolean, openView: (workItemId: number) => void, reverse: (workItemId: number, decisionId: number) => void, take: (workItemId: number, stepId: number) => void): void {
+export function initView(onLeave: () => void, isMac: boolean, openView: (workItemId: number) => void, reverse: (workItemId: number, decisionId: number) => void, take: (workItemId: number, stepId: number) => void, answerBatch: (batch: number) => void): void {
   leave = onLeave;
   mac = isMac;
   openWorkItem = openView;
   reverseDecision = reverse;
   markStepTaken = take;
+  openQuestions = answerBatch;
   // The card stays while the pointer is on it, and leaves a moment after the pointer left it for somewhere that is not its link.
   linkCardElement.addEventListener("mouseenter", () => clearTimeout(cardLeaveTimer));
   linkCardElement.addEventListener("mouseleave", cardLeaves);
@@ -1761,6 +1803,9 @@ export function initView(onLeave: () => void, isMac: boolean, openView: (workIte
   byId<HTMLFormElement>("questions-form").addEventListener("submit", (event) => {
     event.preventDefault();
     sendAnswers();
+  });
+  batchOpen.addEventListener("click", () => {
+    if (batchOpens !== null) openQuestions(batchOpens);
   });
   byId("close-pane-cancel").addEventListener("click", () => closeDialog.close());
   byId("close-pane-confirm").addEventListener("click", () => {

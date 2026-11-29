@@ -15,14 +15,14 @@ import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
 import { paneCommands, shellQuote, writeHookSettings } from "../src/daemon/hooks";
 import { ISSUE_FILE, issueRecordSays, issueRecordText } from "../src/daemon/issue-record";
 import { carriedIn, paneHead, writePaneChain } from "../src/daemon/pane-chain";
-import { RECORD_FILE, readDecisionRecord, withDecision, withStep } from "../src/daemon/decision-record";
+import { RECORD_FILE, readDecisionRecord, withBatchQuestion, withDecision, withStep } from "../src/daemon/decision-record";
 import { COMMIT_END_GRACE_MS } from "../src/daemon/worktrees";
 import { interruptToolCall, lines, SECOND_PROMPT, sessionLog } from "./interrupted-turn";
 import { type PullRequest, type ServerMessage, type WorkItem } from "../src/shared/protocol";
 import { branchedWorktree, branchOf, commitFile, git, runs, temporaryRepository } from "./repositories";
 import { ghStandIn, heldGit, PULL_REQUEST_URL } from "./chain-run";
 import { VIEW_FIELDS } from "../src/daemon/github";
-import { NO_MARKS, cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, logged, noBranchWorld } from "./daemon-run";
+import { NO_MARKS, cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver } from "./daemon-run";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
 import { untilGone } from "./built-app";
@@ -545,6 +545,44 @@ describe("the commit of a person's word", () => {
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);
     expect(said).toHaveLength(1);
+  });
+
+  it("commits the routing a batch's answer rewrote with the record, as one commit of the two files under the subject that says so, and tries both again after a failed commit; a routing no commit holds stays out of the commit of a word", async () => {
+    const given = await withWorkItems(["Routed", "Unrouted"], QUICK);
+    const [a, b] = given.workItems as [WorkItem, WorkItem];
+    const directory = withDirectory(a, "1-routed");
+    const routing = "agentory/threads/1-routed/routing.md";
+    const record = "agentory/threads/1-routed/decisions.md";
+    const route = { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route" as const, options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" };
+    writeFileSync(join(directory, RECORD_FILE), withBatchQuestion("", route));
+    // The routing and the record stand committed, as a creation from an issue leaves them.
+    git(a.worktree, "add", "agentory");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: declare the routing");
+    // The second work item's directory stands written and never committed.
+    const unrouted = withDirectory(b, "2-unrouted");
+    writeFileSync(join(unrouted, RECORD_FILE), withBatchQuestion("", route));
+    const refusing = join(given.made.repo, ".git", "hooks", "pre-commit");
+    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
+    const said = logged();
+    const { c } = await handedOver(given, [[a.id, b.id]], QUICK);
+    const before = commitsIn(a.worktree);
+    c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: "Inspection only" }, { workItemId: b.id, questionId: 1, answer: "Inspection only" }] });
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    await rests(c, a.id, { waits: "retry", why: "the hook says no" });
+    expect(commitsIn(a.worktree)).toBe(before);
+    expect(status(a.worktree)).toEqual([` M ${record}`, ` M ${routing}`]);
+    expect(said.some((line) => line.includes("the hook says no"))).toBe(true);
+
+    rmSync(refusing);
+    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined), 5000);
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's answers and the work item's routing", body: "IADD-Routing: 1-routed", by: WHO, paths: [record, routing] });
+    expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
+    expect(readFileSync(join(directory, "routing.md"), "utf8")).toContain("| Review | straight to the PR |");
+    expect(status(a.worktree)).toEqual([]);
+    // The second work item's answer rewrote a routing no commit holds, so its commit holds the record alone and leaves the routing as it stood, not committed.
+    await c.until(() => (git(b.worktree, "log", "-1", "--format=%s").trim() === "chore: record the person's answers" ? true : undefined), 5000);
+    expect(newest(b.worktree).paths).toEqual(["agentory/threads/2-unrouted/decisions.md"]);
+    expect(status(b.worktree)).toEqual(["?? agentory/README.md", "?? agentory/threads/2-unrouted/routing.md"]);
   });
 
   it("tries a failed word again at the next turn of the pass once the record's text changes, before the wait after the failure is over: an edit of a decision's grounds, which is no word of the person's, after the refusing hook is gone, gives the commit within a few turns, where the wait is a minute", async () => {

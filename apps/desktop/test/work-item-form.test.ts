@@ -335,6 +335,8 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
   /** The words above the list's groups, in order. */
   const GROUPS = `[...document.querySelectorAll("#work-item-issues li.group")].map((group) => group.textContent)`;
   const rows = (): Promise<string[]> => app.evaluate<string[]>(`${ROWS}.map((row) => [".number", ".title", ".labels", ".closed", ".carried"].map((part) => row.querySelector(part)?.textContent ?? "").filter((text) => text !== "").join(" | "))`);
+  /** The issues picked, each as its number and its title, in the order picked. */
+  const PICKS = `[...document.querySelectorAll("#work-item-issue-picks li")].map((item) => item.querySelector(".number").textContent + " " + item.querySelector(".title").textContent)`;
   /** What the field says under itself. */
   const issueSays = `document.querySelector("#work-item-issue-says .says").textContent`;
   /** A key pressed in the page, as a person's arrives. */
@@ -374,7 +376,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     await press("ArrowDown");
     await app.until(`${ROWS}[0].getAttribute("aria-selected") === "true" && document.getElementById("work-item-issue").getAttribute("aria-activedescendant") === "work-item-issue-41"`, "the first issue highlighted, as the active option");
     await press("Enter");
-    await app.until(`document.getElementById("work-item-issue").value === ${JSON.stringify(`#41 ${REDIRECT.title}`)} && document.getElementById("work-item-issue-list").hidden && !document.getElementById("work-item-issue-clear").hidden`, "the issue picked, in the field, with Clear after it");
+    await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#41 ${REDIRECT.title}`]))} && document.getElementById("work-item-issue").value === "" && document.getElementById("work-item-issue-list").hidden && !document.getElementById("work-item-issue-clear").hidden`, "the issue picked, under the field, with Clear after it");
     // Return picked the issue and did not press Create.
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(true);
     expect(await app.evaluate<string>(`document.getElementById("work-item-title").value`)).toBe(REDIRECT.title);
@@ -383,8 +385,9 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     const worktree = join(clone.root, "project", slugFor(REDIRECT.title));
     expect(git(worktree, "branch", "--show-current").trim()).toBe(branch);
     const committed = git(worktree, "show", "--name-only", "--format=", "HEAD").trim().split("\n");
-    expect(committed.map((path) => path.replace(/^agentory\/threads\/[0-9]+-[a-z0-9-]+\//u, ""))).toEqual(["issue.md", "routing.md"]);
-    expect(git(worktree, "show", `HEAD:${committed[0] ?? ""}`)).toContain(`\nissue: 41\nurl: ${REDIRECT.url}\n`);
+    // The creation's commit holds the record of the batch beside the issue's record and the routing (frame/design.md, Scope item 3).
+    expect(committed.map((path) => path.replace(/^agentory\/threads\/[0-9]+-[a-z0-9-]+\//u, ""))).toEqual(["decisions.md", "issue.md", "routing.md"]);
+    expect(git(worktree, "show", `HEAD:${committed.find((path) => path.endsWith("/issue.md")) ?? ""}`)).toContain(`\nissue: 41\nurl: ${REDIRECT.url}\n`);
 
     // The view's row Issue opens the issue.
     await app.until(`document.querySelector("#view-fact-list .fact-link")?.textContent === ${JSON.stringify(`#41 ${REDIRECT.title}`)}`, "the view's row Issue");
@@ -428,10 +431,10 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     await app.until(`${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#9"`, "the closed issue 9, read by its number");
     expect(await rows()).toEqual([`#9 | ${CLOSED.title} | sam | closed`]);
     await app.click('#work-item-issues li[role="option"]');
-    await app.until(`document.getElementById("work-item-issue").value === ${JSON.stringify(`#9 ${CLOSED.title}`)} && ${issueSays} === "#9 is closed."`, "the closed issue picked, which the field says is closed");
+    await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#9 ${CLOSED.title}`]))} && ${issueSays} === "#9 is closed."`, "the closed issue picked, which the field says is closed");
     expect(await app.evaluate<string>(`document.getElementById("work-item-title").value`)).toBe(CLOSED.title);
     await app.click("#work-item-issue-clear");
-    await app.until(`document.getElementById("work-item-issue").value === "" && !document.getElementById("work-item-issue-list").hidden && ${ROWS}.length === 2 && document.activeElement === document.getElementById("work-item-issue")`, "the pick cleared, and the list open again");
+    await app.until(`document.getElementById("work-item-issue-picks").hidden && document.getElementById("work-item-issue").value === "" && !document.getElementById("work-item-issue-list").hidden && ${ROWS}.length === 2 && document.activeElement === document.getElementById("work-item-issue")`, "the pick cleared, and the list open again");
     await app.cdp("Input.insertText", { text: "#12" });
     await app.until(`${ROWS}.length === 0 && ${issueSays} === "#12 is a pull request's number, and a work item starts from an issue"`, "that 12 is a pull request's number");
     await app.evaluate(`document.getElementById("work-item-issue").select()`);
@@ -442,6 +445,48 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     await app.until(`document.getElementById("work-item-issue-list").hidden && document.getElementById("work-item-dialog").open`, "the list closed and the form open");
     await press("Escape");
     await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
+  });
+
+  it("adds an issue to the pick at ⌘Return and at a ⌘ press, takes one out at its button, hides Name, Branch and Open with two picked under Create 2 work items, and hands both over in one creation that opens no view (scenario 11)", async () => {
+    await openForm();
+    await app.evaluate(`(() => { const menu = document.getElementById("work-item-base"); menu.value = "feature"; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    await app.click("#work-item-issue");
+    await app.until(`${ROWS}.length === 2`, "the two open issues");
+    const commandReturn = async (): Promise<void> => {
+      await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4, text: "\r" });
+      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4 });
+    };
+    const hidden = `["work-item-title-field", "work-item-branch-field", "work-item-kind-field"].map((id) => document.getElementById(id).hidden)`;
+    await press("ArrowDown");
+    await press("ArrowDown");
+    await app.until(`${ROWS}[1].getAttribute("aria-selected") === "true"`, "the second issue highlighted");
+    await commandReturn();
+    // ⌘Return added the issue and kept the list open, and one issue picked fills the name as Return does.
+    await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#43 ${EXPORT.title}`]))} && !document.getElementById("work-item-issue-list").hidden && ${ROWS}[1].querySelector(".picked")?.textContent === "Picked"`, "the issue added, marked in the list that stays open");
+    expect(await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(true);
+    expect(await app.evaluate<[string, string]>(`[document.getElementById("work-item-title").value, document.getElementById("work-item-create").textContent]`)).toEqual([EXPORT.title, "Create"]);
+    await app.cdp("Input.insertText", { text: "9" });
+    await app.until(`${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#9" && ${ROWS}[0].getAttribute("aria-selected") === "true"`, "the closed issue 9, highlighted");
+    await commandReturn();
+    await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#43 ${EXPORT.title}`, `#9 ${CLOSED.title}`]))} && document.getElementById("work-item-create").textContent === "Create 2 work items"`, "two issues picked, and the button that creates two work items");
+    expect(await app.evaluate<boolean[]>(hidden)).toEqual([true, true, true]);
+    expect(await app.evaluate<[string, string]>(`[document.getElementById("work-item-branch").textContent, document.getElementById("work-item-worktree").textContent]`)).toEqual(["", ""]);
+    // The button of the second takes it out, and the form is the one of one issue again.
+    await app.click('#work-item-issue-picks button[aria-label="Remove #9"]');
+    await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#43 ${EXPORT.title}`]))} && document.getElementById("work-item-create").textContent === "Create"`, "the second issue taken out");
+    expect(await app.evaluate<boolean[]>(hidden)).toEqual([false, false, false]);
+    // A press with ⌘ held adds the issue as ⌘Return does.
+    await app.until(`!document.getElementById("work-item-issue-list").hidden && ${ROWS}.length === 1`, "the list open again on the words typed");
+    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = ${ROWS}[0].getBoundingClientRect(); return { x: box.x + 8, y: box.y + box.height / 2 }; })()`);
+    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers: 4 });
+    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers: 4 });
+    await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#43 ${EXPORT.title}`, `#9 ${CLOSED.title}`]))} && document.getElementById("work-item-create").textContent === "Create 2 work items"`, "the second issue added by a press with ⌘ held");
+    await app.click("#work-item-create");
+    const lines = `[...document.querySelectorAll("#inbox-lines button.line .title")].map((title) => title.textContent)`;
+    await app.until(`!document.getElementById("work-item-dialog").open && ${lines}.includes(${JSON.stringify(EXPORT.title)}) && ${lines}.includes(${JSON.stringify(CLOSED.title)})`, "the form closed, and a line for each issue", CREATION_MS);
+    // No pane was opened, so no view of either work item came to the front.
+    expect(await app.evaluate<boolean>(`document.getElementById("work-item-view").hidden || ![${JSON.stringify(EXPORT.title)}, ${JSON.stringify(CLOSED.title)}].includes(document.getElementById("view-title").textContent)`)).toBe(true);
+    for (const title of [EXPORT.title, CLOSED.title]) expect(git(join(clone.root, "project", slugFor(title)), "branch", "--show-current").trim()).toBe(`owlery/${slugFor(title)}`);
   });
 
   it("searches GitHub for the words typed once the typing pauses, lists what the search found after the listed issues under Found on GitHub, and searches each words once at an opening; an opening, a focus and a typed number searched nothing (scenarios 2, 4 and 5, #397)", async () => {
