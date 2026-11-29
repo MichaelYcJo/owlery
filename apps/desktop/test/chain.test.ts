@@ -82,7 +82,7 @@ const HEAD = "c".repeat(40);
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
 const WORKTREE = "/repos/owlery-wt-2";
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], directory: DIRECTORY, gateCommit: null, sinceGate: [], verdicts: [], clearedCommit: null, review: "through the review chain", inspection: "the inspector", left: null, built: false };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], verdicts: [], clearedCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, built: false };
 /** A verdict block as the order reads one. */
 function verdict(is: Verdict["is"], commit = A): Verdict {
   return { target: `${commit} against main`, commit, base: "main", is, says: is === "cleared" ? null : "The changelog names a file the tree does not hold.", builtBy: ["the session"], inspectedBy: "s-2", model: "fake", rules: "owlery 0.0.2", workflow: "owl-chain", inspector: "owl-chain", line: 12, end: 19 };
@@ -166,6 +166,8 @@ describe("the step a chain owes", () => {
     for (const path of ["trail/gate.md", "inspection.md", `${DIRECTORY}-other/trail/gate.md`, `${DIRECTORY}/frame/inspection.md`, `${DIRECTORY}/trail/gate.md.orig`, `${DIRECTORY}/trail/refusals`, `agentory/threads/other/inspection.md`]) {
       expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, sinceGate: [path] }), path).toEqual(gate);
     }
+    // A merge of the base after the gate's commit that left the head's tree as the gate read it, and the base's content of a path out of it: no inspection of the gate's commit can hold at the head.
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, sinceGate: CLOSING, droppedSinceGate: ["shared.txt"], verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: ["shared.txt"] })).toEqual(gate);
   });
 
   it("is the inspection, on the gate's commit, where the gate holds at the head and the newest verdict block is no inspection of that commit: no verdict stands, the newest reads withheld or undecided, or it clears another commit, and the run is one more than the verdicts that stand", () => {
@@ -186,6 +188,15 @@ describe("the step a chain owes", () => {
   it("is cleared at the gate's commit where the gate holds at the head and the newest verdict block clears that commit", () => {
     expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, sinceGate: CLOSING, verdicts: [verdict("withheld"), verdict("cleared", A)], clearedCommit: A })).toEqual({ is: "cleared", round: 2, at: A });
     expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: HEAD, verdicts: [verdict("cleared", HEAD)], clearedCommit: HEAD })).toEqual({ is: "cleared", round: 2, at: HEAD });
+  });
+
+  it("is cleared at the commit the newest verdict block clears where the gate holds at a later commit, a merge of the base's, and no path that is no closing record lapsed the inspection between the cleared commit and the head, and is the inspection on the gate's commit where one did", () => {
+    const kept = { ...NOTHING, rounds: SETTLED, gateCommit: HEAD, verdicts: [verdict("cleared", A)], clearedCommit: A };
+    expect(stepOwed({ ...kept, sinceCleared: [] })).toEqual({ is: "cleared", round: 2, at: A });
+    expect(stepOwed({ ...kept, sinceCleared: CLOSING })).toEqual({ is: "cleared", round: 2, at: A });
+    for (const path of ["feature.txt", `${DIRECTORY}/decisions.md`, `${DIRECTORY}-other/inspection.md`]) expect(stepOwed({ ...kept, sinceCleared: [...CLOSING, path] }), path).toEqual({ is: "inspection", round: 2, commit: HEAD, run: 2 });
+    // Under `Review` `straight to the PR` too.
+    expect(stepOwed({ ...kept, review: "straight to the PR", sinceCleared: [] })).toEqual({ is: "cleared", round: 0, at: A });
   });
 
   it("is the gate before any inspection: an inspection that stands is not read where the gate does not hold at the head, so a decision committed after a cleared commit owes the gate again", () => {

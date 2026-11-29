@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BaseFetches, type BranchAsk, type BranchRead, COMMIT_END_GRACE_MS, baseDistance, branchChanges, branchCommits, branchHead, branchName, commitNamed, commitPaths, createWorktree, diffBetween, fetchBase, fileAt, filesAt, headStands, holdsCommit, mainCheckout, makeBranch, newCommits, pathsBetween, pathsOfCommit, pathsOfCommits, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, repositoryOfSync, slugFor, standsAt, trailerValues, uncommittedPaths, whyNoCommit, worktreeHead, worktreesRoot } from "../src/daemon/worktrees";
+import { BaseFetches, type BranchAsk, type BranchRead, COMMIT_END_GRACE_MS, baseDistance, branchChanges, branchCommits, branchHead, branchName, commitNamed, commitPaths, createWorktree, diffBetween, fetchBase, fileAt, filesAt, headStands, holdsCommit, mainCheckout, makeBranch, newCommits, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceCleared, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, repositoryOfSync, slugFor, standsAt, trailerValues, uncommittedPaths, whyNoCommit, worktreeHead, worktreesRoot } from "../src/daemon/worktrees";
 import { generateName } from "../src/shared/names";
 import { branchedWorktree, commitFile, git, lingeringOrigin, runs, temporaryClone, temporaryRepository, traced, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -1870,6 +1870,67 @@ describe("what a chain reads of a worktree", () => {
     expect(await pathsBetween(repo, head, head)).toEqual([]);
     await expect(pathsBetween(repo, "a".repeat(40), head)).rejects.toThrow();
     await expect(pathsBetween(repo, base, "no-such-branch")).rejects.toThrow();
+  });
+
+  it("lists the paths of the branch's own commits after one commit, leaving out each commit the base holds, which a merge of the base brought", async () => {
+    const { repo } = repository();
+    const base = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    commitFile(repo, "own.txt");
+    git(repo, "checkout", "--quiet", "main");
+    commitFile(repo, "on-main.txt");
+    git(repo, "checkout", "--quiet", "work");
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", "main");
+    commitFile(repo, "after.txt");
+    const head = commitOf(repo, "HEAD");
+    expect((await pathsOfCommits(repo, base, head)).sort()).toEqual(["after.txt", "on-main.txt", "own.txt"]);
+    expect((await pathsOfCommits(repo, base, head, commitOf(repo, "main"))).sort()).toEqual(["after.txt", "own.txt"]);
+  });
+
+  it("gives the paths at which a merge of the base after a cleared commit lapses its inspection, as the pull request check reads them: each path the head still changes whose content moved since the cleared commit, or whose content on the base moved and the head does not hold, outside the folder given; none the head holds as the base holds it; and each path that differs from the cleared commit where git names no fork", async () => {
+    const { repo } = repository();
+    const nine = (first: string, last: string): string => `${[first, "two", "three", "four", "five", "six", "seven", "eight", last].join("\n")}\n`;
+    writeFileSync(join(repo, "shared.txt"), nine("one", "nine"));
+    writeFileSync(join(repo, "kept.txt"), "kept\n");
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", "shared files");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    commitFile(repo, "own.txt");
+    writeFileSync(join(repo, "shared.txt"), nine("one, on the branch", "nine"));
+    git(repo, "commit", "--quiet", "-am", "the branch's line");
+    const cleared = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "main");
+    writeFileSync(join(repo, "shared.txt"), nine("one", "nine, on the base"));
+    writeFileSync(join(repo, "kept.txt"), "kept, on the base\n");
+    writeFileSync(join(repo, "other.txt"), "other\n");
+    mkdirSync(join(repo, "records"));
+    writeFileSync(join(repo, "records", "notes.txt"), "notes\n");
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", "the base moves");
+    /** A merge of `main` into a branch cut at the cleared commit, with git's options given and what the merge commit itself writes; gives the merge. */
+    const merged = (name: string, options: string[], edit?: () => void): string => {
+      git(repo, "checkout", "--quiet", "-b", name, cleared);
+      git(repo, "merge", "--quiet", "--no-ff", "--no-commit", ...options, "main");
+      edit?.();
+      git(repo, "add", "--all");
+      git(repo, "commit", "--quiet", "--no-edit");
+      return commitOf(repo, "HEAD");
+    };
+    // A clean merge: the head holds the base's other paths as the base holds them, and `shared.txt` holds both hunks.
+    const clean = merged("clean", []);
+    expect(await pathsSinceCleared(repo, cleared, clean, "main", "records")).toEqual([{ path: "shared.txt", on: "head" }]);
+    // A merge that keeps the branch's tree: each path the base changed outside the folder, which the head does not hold, and no path of the branch's own.
+    const ours = merged("ours", ["-s", "ours"]);
+    expect(await pathsSinceCleared(repo, cleared, ours, "main", "records")).toEqual([{ path: "kept.txt", on: "base" }, { path: "other.txt", on: "base" }, { path: "shared.txt", on: "base" }]);
+    expect(await pathsSinceCleared(repo, cleared, ours, "main", "")).toContainEqual({ path: "records/notes.txt", on: "base" });
+    // A merge commit that changes a file of the branch's own.
+    const edited = merged("edited", [], () => writeFileSync(join(repo, "own.txt"), "own, edited in the merge\n"));
+    expect(await pathsSinceCleared(repo, cleared, edited, "main", "records")).toEqual([{ path: "own.txt", on: "head" }, { path: "shared.txt", on: "head" }]);
+    // The head itself is the cleared commit.
+    expect(await pathsSinceCleared(repo, cleared, cleared, "main", "records")).toEqual([]);
+    // A base that names no commit: the two trees are compared, as before a merge was read.
+    expect(await pathsSinceCleared(repo, cleared, clean, "no-such-branch", "records")).toEqual(["kept.txt", "other.txt", "records/notes.txt", "shared.txt"].map((path) => ({ path, on: "head" })));
+    await expect(pathsSinceCleared(repo, "a".repeat(40), clean, "main", "records")).rejects.toThrow();
   });
 
   it("gives a file's text as a commit holds it, whatever the worktree and the commits after it hold, and the files that commit holds directly in a folder, and none of either where the commit holds none", async () => {

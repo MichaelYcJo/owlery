@@ -1531,9 +1531,18 @@ export async function pathsOfCommit(worktree: string, commit: string): Promise<s
   return nulPaths(await git(worktree, ["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", "-z", commit], BRANCH_OUTPUT_BYTES));
 }
 
-/** The paths the commits that `to` holds and `from` does not changed, each once, a merge's own changes left out. It throws git's words where either names no commit. */
-export async function pathsOfCommits(worktree: string, from: string, to: string): Promise<string[]> {
-  return nulPaths(await git(worktree, ["log", "--format=", "--name-only", "-z", `${from}..${to}`], BRANCH_OUTPUT_BYTES));
+/**
+ * The paths the commits that `to` holds and `from` does not changed, each
+ * once, a merge's own changes left out, and with `outside`, a commit, the
+ * commits it holds left out too. With the commit the branch last shared
+ * with its base there, which holds each commit of the base a merge
+ * brought, they are the branch's own commits, as the pull request check's
+ * rounds arm walks them
+ * (`pr-check/skills/code-review/scripts/chain_check.py#follows`). It throws
+ * git's words where a name is no commit.
+ */
+export async function pathsOfCommits(worktree: string, from: string, to: string, outside: string | null = null): Promise<string[]> {
+  return nulPaths(await git(worktree, ["log", "--format=", "--name-only", "-z", `${from}..${to}`, ...(outside === null ? [] : [`^${outside}`])], BRANCH_OUTPUT_BYTES));
 }
 
 /**
@@ -1581,6 +1590,42 @@ export async function firstCommitOutside(worktree: string, from: string, to: str
  */
 export async function pathsBetween(worktree: string, from: string, to: string): Promise<string[]> {
   return nulPaths(await git(worktree, ["diff", "--name-only", "--no-renames", "-z", from, to], BRANCH_OUTPUT_BYTES));
+}
+
+/** Where an inspection lapsed at a path: the head's content there moved since the cleared commit, or the base's content there moved since the cleared commit forked from it and the head does not hold it. */
+export interface LapsedPath {
+  path: string;
+  on: "head" | "base";
+}
+
+/**
+ * The paths at which the inspection of the commit `cleared` lapsed by the
+ * commit `to`, read against `base`, a name of the worktree, as the pull
+ * request check's inspection arm reads them
+ * (`pr-check/skills/code-review/scripts/chain_check.py#since_cleared`):
+ * each path `to` still changes against the commit it last shared with
+ * `base`, in git's order, whose content at `to` moved since `cleared` (`on`
+ * `head`), or, outside `folder`, a folder from the worktree's top, whose
+ * content on the base moved since the commit `cleared` last shared with it
+ * (`on` `base`). A path `to` holds as the base holds it is the base's own,
+ * which the base's own pull request cleared, so a merge of the base that
+ * brought it is none. Where `base` names no commit, or git names no commit
+ * that `to` or `cleared` shares with it, each path at which the trees of
+ * `cleared` and `to` differ is one, `on` `head`. The closing records are
+ * among the paths, and the caller leaves them out. It throws git's words
+ * where `cleared` or `to` names no commit.
+ */
+export async function pathsSinceCleared(worktree: string, cleared: string, to: string, base: string, folder: string): Promise<LapsedPath[]> {
+  const moved = await pathsBetween(worktree, cleared, to);
+  const fork = await sharedCommit(worktree, to, base);
+  const left = await sharedCommit(worktree, cleared, base);
+  if (fork === null || left === null) return moved.map((path) => ({ path, on: "head" }));
+  const held = new Set(moved);
+  const based = new Set(await pathsBetween(worktree, left, fork));
+  // A path of the folder, as `chain.ts#inFolder` reads one, which imports this module.
+  const top = folder.split("\\").join("/").replace(/\/+$/u, "");
+  const own = (path: string): boolean => path === top || path.startsWith(`${top}/`);
+  return (await pathsBetween(worktree, fork, to)).flatMap((path): LapsedPath[] => (held.has(path) ? [{ path, on: "head" }] : based.has(path) && !own(path) ? [{ path, on: "base" }] : []));
 }
 
 /**

@@ -105,7 +105,7 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     }
   });
 
-  it("is lapsed after a merge of a base that gained a commit, and after a merge commit that itself changes a source file", async () => {
+  it("is lapsed after a merge of a base that gained a commit until the gate runs at the merge, and cleared at the commit the inspector cleared once it has, with no round owed for the base's commit; and lapsed after a merge commit that itself changes a source file", async () => {
     const merged = clearedBranch();
     git(merged.repo, "checkout", "--quiet", "main");
     write(merged.repo, "other.txt", "Another file\n");
@@ -113,7 +113,11 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     git(merged.repo, "checkout", "--quiet", BRANCH);
     git(merged.repo, "merge", "--quiet", "--no-edit", "main");
     expect(git(merged.repo, "rev-list", "--parents", "-n", "1", "HEAD").trim().split(" ")).toHaveLength(3);
-    expect(await merged.inspection()).toEqual({ state: "lapsed", commit: merged.gate, why: changedAfter("other.txt", merged.gate) });
+    // The head holds `other.txt` as the base holds it, so no path lapses the inspection, and the order owes the gate at the merge.
+    expect(await merged.inspection()).toEqual({ state: "lapsed", commit: merged.gate, why: `The broad gate is owed after the cleared commit \`${merged.gate.slice(0, 7)}\`.` });
+    write(merged.repo, `${DIRECTORY}/trail/gate.md`, gateText(git(merged.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`), NAME, { head: head(merged.repo), base: git(merged.repo, "rev-parse", "main").trim() }));
+    commitAll(merged.repo, "chore: record the broad gate's run");
+    expect(await merged.inspection()).toEqual({ state: "cleared", commit: merged.gate, why: null });
 
     const edited = clearedBranch();
     git(edited.repo, "checkout", "--quiet", "main");

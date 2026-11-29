@@ -55,7 +55,7 @@ import { repositoryFileText } from "./repository-file";
 import { REFUSAL_RULES, type RefusalRule } from "./role-grants";
 import { type Close, type Finding, type Reference, type RoundRecord, type Target, readRoundRecord } from "./round-record";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, readGate, readInspection, runHeading } from "./inspection-records";
-import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceFork } from "./worktrees";
+import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit } from "./worktrees";
 
 /** How many of a chain's stages the daemon keeps with its work item, the newest. A chain of two rounds and one fix pass is three, and each round after them adds two or three. */
 export const CHAIN_STAGES_KEPT = 50;
@@ -360,7 +360,7 @@ export interface Standing {
   head: string;
   /** What round 1's target names the branch against: the base round 1's record names where the head holds that record, and otherwise the base the reader was given (`roundBase`). */
   base: string;
-  /** The paths the commits after the last record's target changed, from the worktree's top. */
+  /** The paths the branch's own commits after the last record's target changed, from the worktree's top: the commits the base does not hold, a merge's own change left out, as the pull request check's rounds arm walks them (`worktrees.ts#pathsOfCommits`). */
   changed: string[];
   /** The work item's directory, from the worktree's top. */
   directory: string;
@@ -368,10 +368,14 @@ export interface Standing {
   gateCommit: string | null;
   /** The paths that differ between the gate's commit and the branch's head, from the worktree's top, and none where `gateCommit` is null. */
   sinceGate: string[];
+  /** The paths at which a merge of the base after the gate's commit left the head without the base's content (`worktrees.ts#pathsSinceCleared`, `on` `base`, read from the gate's commit to the head against `base`), and none where `gateCommit` is null: no inspection of the gate's commit can hold at such a head. */
+  droppedSinceGate: string[];
   /** The verdict blocks of `inspection.md` as the branch's head holds the file, the oldest first, and none where the head holds no such file. */
   verdicts: Verdict[];
   /** The commit, whole, that the newest of those verdict blocks names where it reads `cleared`. Null where no verdict stands, where the newest reads `withheld` or `undecided`, and where the repository holds no commit of that name. */
   clearedCommit: string | null;
+  /** The paths at which the inspection of `clearedCommit` lapsed by the branch's head (`worktrees.ts#pathsSinceCleared`, read against `base`), the closing records among them. None where it is the gate's commit, and null where it is null, where the head does not hold it, and where `gateCommit` is null. */
+  sinceCleared: string[] | null;
   /** The route's `Review` answer, as the work item's `routing.md` at the branch's head reads through `decision-record.ts#routeRows`, and `through the review chain` where the head holds no routing that reads as a declaration. */
   review: RouteRows["review"];
   /** The route's `Inspection` answer, read as `review` is, and `the inspector` where the head holds no such routing. */
@@ -476,7 +480,7 @@ export type Step =
   | { is: "gate"; round: number; head: string }
   // `commit` is the gate's commit, which the verdict names, and `run` the inspector's run: one more than the verdict blocks that stand.
   | { is: "inspection"; round: number; commit: string; run: number }
-  // `at` is the gate's commit, which the newest verdict block clears.
+  // `at` is the commit the newest verdict block clears: the gate's commit, or one before it that the head still holds the inspection of (`Standing.sinceCleared`).
   | { is: "cleared"; round: number; at: string }
   // The rounds hold and the route takes no inspection, so the chain ends.
   | { is: "reviewed"; round: number };
@@ -494,15 +498,19 @@ export function closingRecord(path: string, directory: string): boolean {
 }
 
 /**
- * Whether the broad gate holds at the branch's head: a run stands, and no
- * path but a closing record differs between the gate's commit and the head.
- * The two trees are compared, and no commit between them is walked, so a
- * merge, a decision's commit and an answer's commit after the gate's commit
- * each leave the gate owed again, and a commit that the next one reverts
- * leaves it holding.
+ * Whether the broad gate holds at the branch's head: a run stands, no path
+ * but a closing record differs between the gate's commit and the head, and
+ * no merge of the base after the gate's commit left the head without the
+ * base's content at a path (`Standing.droppedSinceGate`). The two trees are
+ * compared, and no commit between them is walked, so a merge, a decision's
+ * commit and an answer's commit after the gate's commit each leave the gate
+ * owed again, and a commit that the next one reverts leaves it holding. So
+ * an inspection the head keeps across a merge of the base stands on a tree
+ * the gate passed, as the pull request check's gate arm reads it
+ * (`chain_check.py#since_run`).
  */
-export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | "directory">): boolean {
-  return standing.gateCommit !== null && standing.sinceGate.every((path) => closingRecord(path, standing.directory));
+export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | "droppedSinceGate" | "directory">): boolean {
+  return standing.gateCommit !== null && standing.sinceGate.every((path) => closingRecord(path, standing.directory)) && standing.droppedSinceGate.length === 0;
 }
 
 /**
@@ -525,9 +533,15 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  * - The broad gate does not hold at the branch's head (`gateHolds`): the
  *   gate, on that head.
  * - The newest verdict block of the inspection does not clear the gate's
- *   commit: none stands, it reads `withheld` or `undecided`, or it names
- *   another commit. The inspection, on the gate's commit.
- * - Otherwise the step is `cleared`, at the gate's commit.
+ *   commit or a commit before it whose inspection holds at the head: none
+ *   stands, it reads `withheld` or `undecided`, or it names another commit
+ *   and a path that is no closing record lapsed that inspection by the head
+ *   (`Standing.sinceCleared`), as a commit of the branch's own or a merge
+ *   commit's own change does where it moves a path the pull request still
+ *   changes. The inspection, on the gate's commit.
+ * - Otherwise the step is `cleared`, at the commit the verdict clears. A
+ *   merge of the base that brought the base's own content owes the gate
+ *   again and no inspection.
  *
  * So no inspection is asked for a commit other than the one the gate passed on,
  * and none while a decision stands `reversed` or a commit is unread.
@@ -557,8 +571,10 @@ export function stepOwed(standing: Standing): Step {
   if (standing.inspection === "none") return { is: "reviewed", round };
   const gate = gateHolds(standing) ? standing.gateCommit : null;
   if (gate === null) return { is: "gate", round, head: standing.head };
-  if (standing.clearedCommit !== gate) return { is: "inspection", round, commit: gate, run: standing.verdicts.length + 1 };
-  return { is: "cleared", round, at: gate };
+  const cleared = standing.clearedCommit;
+  const kept = cleared === gate || (cleared !== null && standing.sinceCleared !== null && standing.sinceCleared.every((path) => closingRecord(path, standing.directory)));
+  if (cleared === null || !kept) return { is: "inspection", round, commit: gate, run: standing.verdicts.length + 1 };
+  return { is: "cleared", round, at: cleared };
 }
 
 /** What a chain does before a fix pass: nothing, the orchestrator's judgment of whether the rounds are converging, or a stop at the ceiling of its rounds. */
@@ -632,10 +648,13 @@ function firstRefusal(record: Pick<RoundRecord, "refusals">, what: string): stri
  * the directory as the commit `head` holds it, the record of decisions and
  * questions where `decisionsAt` says, the base, which is the one round 1's
  * record names where the head holds that record and `base` otherwise, the
- * paths the commits after the last
- * record's target changed, the gate's commit with the paths that differ
- * between it and the head, from the gate's record as the commit `head`
- * holds it, the verdicts of the inspection as that commit holds it, and the
+ * paths the branch's own commits after the last record's target changed,
+ * the commits of the base a merge brought left out, the gate's commit with
+ * the paths that differ between it and the head and those at which a merge
+ * of the base after it left the head without the base's content, from the
+ * gate's record as the commit `head` holds it, the verdicts of the
+ * inspection as that commit holds it with the paths at which the
+ * inspection of the cleared commit lapsed by the head, and the
  * route's `Review`, `Inspection` and `route` block from the routing as that
  * commit holds it (`decision-record.ts#routeRows`), so a route edited and
  * not committed changes no step. Where the block stands, whether the branch
@@ -673,11 +692,14 @@ export async function standingOf(worktree: string, directory: string, head: stri
   }
   const text = decisionsAt === "head" ? await fileAt(worktree, head, join(from(directory), RECORD_FILE)) : repositoryFileText(join(directory, RECORD_FILE));
   const decisions = text === null ? null : readDecisionRecord(text);
+  // The base follows the records: once round 1's record stands, the base it names is the chain's, whatever the caller holds.
+  const against = rounds.find(({ round }) => round === 1)?.target.base ?? base;
   const last = rounds.at(-1);
   let changed: string[] = [];
   if (last !== undefined) {
     if ((await commitNamed(worktree, last.target.commit)) === null) throw new ChainStop(`${join(folder, roundFile(last.round))} names the target ${last.target.commit}, and the repository holds no such commit`);
-    changed = await pathsOfCommits(worktree, last.target.commit, head);
+    // The commits a merge of the base brought are the base's, which its own rounds read: the commit the head last shared with the base holds each of them.
+    changed = await pathsOfCommits(worktree, last.target.commit, head, await sharedCommit(worktree, head, against));
   }
   const gateFile = join(from(directory), GATE_FILE);
   const gate = readGate((await fileAt(worktree, head, gateFile)) ?? "");
@@ -692,12 +714,14 @@ export async function standingOf(worktree: string, directory: string, head: stri
   if (unreadVerdict !== null) throw new ChainStop(unreadVerdict);
   const verdict = inspection.verdicts.at(-1);
   const route = routeRows((await fileAt(worktree, head, join(from(directory), ROUTING_FILE))) ?? "");
-  // The base follows the records: once round 1's record stands, the base it names is the chain's, whatever the caller holds.
-  const against = rounds.find(({ round }) => round === 1)?.target.base ?? base;
   const left = route?.left ?? null;
   // A base that names no commit leaves the build unknown, which is read as built, so a judgment that skipped the rounds is made again rather than kept.
   const forked = left === null ? null : await commitNamed(worktree, against);
   const built = left !== null && (forked === null || (await pathsSinceFork(worktree, forked, head)).some((path) => !inFolder(path, from(directory))));
+  const clearedCommit = verdict?.is === "cleared" ? await commitNamed(worktree, verdict.commit) : null;
+  // What a merge of the base after the gate's commit, and after the cleared one, left of an inspection of each.
+  const droppedSinceGate = gateCommit === null ? [] : (await pathsSinceCleared(worktree, gateCommit, head, against, from(directory))).flatMap(({ path, on }) => (on === "base" ? [path] : []));
+  const sinceCleared = clearedCommit === null || gateCommit === null ? null : clearedCommit === gateCommit ? [] : (await holdsCommit(worktree, head, clearedCommit)) ? (await pathsSinceCleared(worktree, clearedCommit, head, against, from(directory))).map(({ path }) => path) : null;
   return {
     rounds,
     openQuestion: decisions?.questions.some((question) => question.state.is === "open") ?? false,
@@ -708,8 +732,10 @@ export async function standingOf(worktree: string, directory: string, head: stri
     directory: from(directory),
     gateCommit,
     sinceGate: gateCommit === null ? [] : await pathsBetween(worktree, gateCommit, head),
+    droppedSinceGate,
     verdicts: inspection.verdicts,
-    clearedCommit: verdict?.is === "cleared" ? await commitNamed(worktree, verdict.commit) : null,
+    clearedCommit,
+    sinceCleared,
     review: route?.review ?? "through the review chain",
     inspection: route?.inspection ?? "the inspector",
     left,
