@@ -462,6 +462,30 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     expect(merges(stood.gh)).toHaveLength(1);
   });
 
+  it("makes no merge where git cannot name the base the person chose as GitHub names it, as in a clone whose remote was removed, and keeps the pull request it found with no sentence of a hold (scenario 9)", async () => {
+    // The chain clears with no gh on its PATH, so its pull request stage stores no pull request, as a pane's chain leaves it.
+    const stood = await delegated({ gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
+    const a = stood.workItems[0]!;
+    const first = await client(await stood.start(), cleanups);
+    await first.message("ready");
+    expect(await first.startChain(a.id)).toBe("done");
+    const at = head(a.worktree);
+    first.socket.close();
+    // With no remote, github.ts#pushTarget throws, and every other arm of the merge passes: a cleared head into release/x, every check passed.
+    git(stood.made.repo, "remote", "remove", "origin");
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: at, body: "" }]) });
+    stood.gh.answer("view", viewAt(at));
+    stood.gh.answer("repo", { out: JSON.stringify({ defaultBranchRef: { name: "main" }, viewerDefaultMergeMethod: "SQUASH" }) });
+    const { d, url } = await stood.start({ gh: stood.gh.gh, prPollMs: 100, prRestPollMs: 200 });
+    const c = await client({ url, d }, cleanups);
+    await c.message("ready");
+    const views = (): number => stood.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
+    await c.until(() => (views() >= 3 ? true : undefined));
+    expect(merges(stood.gh)).toEqual([]);
+    expect(c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "open", base: "release/x" });
+    expect(c.workItem(a.id)?.pullRequest?.held ?? null).toBeNull();
+  });
+
   it("says on the pull request why Owlery holds the merge, a pull request into a base other than the one the person chose and a merge GitHub refused, and asks a refused merge again only once the checks changed (scenario 9)", async () => {
     const stood = await delegated({});
     const a = stood.workItems[0]!;
