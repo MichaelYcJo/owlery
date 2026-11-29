@@ -129,7 +129,7 @@ type Stands = { route: RouteName; destination: DestinationChoice | null; from: "
 // choose-route --answer …:        {"step":"choose-route","stands":Stands,"direct"?:string}   // `direct`: directHead()'s sentence, `pane-chain.ts#DIRECT_SAYS`, for the direct route alone
 ```
 
-A routing that names the branch gives `from: "routing"`, read through `decision-record.ts#routeRows`, and holds over the rest. `--answer` takes a route's label once and a destination's label at most once, in either order. The group's label "Review only, or direct" passed beside a label of `apart` is read as no label, and passed without one it is refused. "Review only" takes no destination, and the store holds `stop`. "Direct, no records" takes none, and the store holds `null`. A route of the first three with no destination's label takes "Open the pull request", the form's default. `choose-route --answer` refuses where a route stands.
+A routing that names the branch gives `from: "routing"`, read through `decision-record.ts#routeRows`, and holds over the rest; where its `route` block leaves the route to the orchestrator and holds no judgment yet, the route is `left`. `--answer` takes a route's label once and a destination's label at most once, in either order. The group's label "Review only, or direct" passed beside a label of `apart` is read as no label, and passed without one it is refused. "Review only" takes no destination, and the store holds `stop`. "Direct, no records" takes none, and the store holds `null`. A route of the first three with no destination's label takes "Open the pull request", the form's default. `choose-route --answer` refuses where a route stands.
 
 ### The turn socket's route lines
 
