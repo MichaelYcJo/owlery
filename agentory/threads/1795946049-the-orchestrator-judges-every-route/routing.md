@@ -22,4 +22,4 @@ The owner's words that delegate the work:
 
 - **Planning: a framer.** **Implementation: a crafter.** **Review: the review chain.** **Destination: a pull request into `release/v0.3.0`.**
 - **Automation: yes.** **Models:** every role on Opus, the default.
-- **Branch:** cut from `origin/release/v0.3.0` at `84985880`. Its frame reads the unmerged works it stands on from their branches; its build waits for them to merge.
+- **Branch:** cut from `origin/release/v0.3.0` at `84985880`. Its frame reads the unmerged works it overlaps from their branches with `git show`. It stands on #51 alone, merged, so its build runs on the release beside #52, #55 and #393, and whichever merges later takes the release and meets the other's lines.
