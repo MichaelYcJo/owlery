@@ -60,6 +60,12 @@ The daemon, `worktrees.ts#pathsSinceCleared`, in place of its last line:
 
 The merge case's `MERGES` (`apps/desktop/test/pr-check.test.ts:886`) gains the two histories P3 and P4, each `(gate) => LAPSED_AT(<path>, gate)` and `(gate) => CHANGED_AFTER(<path>, gate)`, shown red against the code at the target. `worktrees.test.ts`'s case of `pathsSinceCleared` gains a merge whose resolution removes `own.txt`. The search on the evidence line printed the other statements of the rule that the fix pass owes too. That search is a sample, since a statement in other words escapes it. The statements are D1 at `frame/design.md:82`, whose formula gains "or each path of D1a that is no closing record and that neither D2a nor D3a names", and D1's words, which gain "or where the head took back a change of its own that the base never made". They are the docstrings of `chain_check.py#since_cleared`, `#inspection` and the module's *inspection* line, and of `worktrees.ts#pathsSinceCleared`. They are the paragraph of `pr-check/README.md:5`, the row *Failed* of `README.md:54` and `README.ko.md:54`, the first item of `changelog.md:7`, and the `## Rule changes` operations at `frame/design.md:95`, `:100`, `:105`, `:110`, `:115`, `:120`, `:145`, `:150`, `:165`, `:170`, `:175` and `:180`, whose words "a path the pull request still changes" each leave out the path this fix lapses.
 
+```iadd
+verdict: fixed 0616b93b
+answer: Both readers now lapse the inspection at each path of D1a that is no closing record and that neither D2a nor D3a names, in 0616b93b, and 3daed90d adds the daemon's case for the same path under `Review` `straight to the PR`, where a commit of the branch's own removes the file the work added. The daemon's code is the paste-ready fix. The check's loop is written in the pass's own words: it drops the paste-ready `kept` set, because the loop over D2a above it has already returned at every path of D1a that D2a names, so the set changed no answer and left a mutant no case could kill. `MERGES` gains P3 and P4, `worktrees.test.ts`'s case of `pathsSinceCleared` gains a merge that removes `own.txt`, and each was seen red against the code at 6e54a8f1 (executed). The docstrings of `chain_check.py#since_cleared`, `#inspection` and the module's *inspection* line, of `worktrees.ts#pathsSinceCleared` and of `chain.ts#stepOwed`, the row *Failed* of `README.md` and `README.ko.md`, the paragraph of `pr-check/README.md`, the first item of `changelog.md` and the two cases' names now state the path taken back. The search on the evidence line, run again at 3daed90d, still prints those places, each of which now states the path taken back; `worktrees.ts:1613`, `:1636` and `chain_check.py:1111`, `:1157`, which state the new rule; `apps/desktop/test/view.test.ts:2466` and `frame/plan.md:18`, which state other facts; and `frame/design.md:57`, `:72`, `:82`, `:95`, `:100`, `:105`, `:115`, `:120`, `:125`, `:130`, `:145`, `:150`, `:165`, `:170`, `:175`, `:180` and `:217`, frame lines the pass does not write, which the hand-back names for the orchestrator's fold. The check on that route's history has no case of its own, a row of `gaps.md` *Not verified*.
+location: `apps/desktop/src/daemon/chain.ts`, `apps/desktop/test/worktrees.test.ts`, `apps/desktop/test/inspection-state.test.ts`, `agentory/threads/1795946109-a-base-merge-keeps-the-inspection/gaps.md`
+```
+
 ### 2. Five `to`s of `## Rule changes` write the merge rule's wording into three policy documents, so the settle leaves the rule stated three times
 
 ```iadd
@@ -105,6 +111,8 @@ The run printed two notices more, at `frame/design.md:95` and `:145`, for `READM
 ```
 
 The `to` at `frame/design.md:115` keeps the rule's wording as its one home once the `to` at `:175` cites it. The fix pass reruns the check's command and reads that none of the six notices above stands.
+
+The fix pass of round 1 leaves this finding open. The `to`s it names are lines of `frame/design.md` `## Rule changes`, which only the orchestrator's fold writes, so the finding waits for that fold.
 
 ## Confirmations
 
