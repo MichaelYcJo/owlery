@@ -3,13 +3,14 @@
 // ones assigned to the person first, which the field asks for once it has
 // the focus, once for each opening of the form, the words typed that filter
 // it and that the daemon searches GitHub for once the typing pauses, a
-// number or an issue's address read on its own, and the pick, which fills
-// the name. What the field says and which rows it shows are ./view's
+// number or an issue's address read on its own, and the pick of one issue
+// or several, each standing under the field with a button that takes it
+// out, which fills the name where it holds one. What the field says and which rows it shows are ./view's
 // (`issueRows`, `issueSays`, `issueKey`, `issueToSearch`); this module draws
 // them and sends the requests.
 import type { ServerMessage, WorkItem } from "../shared/protocol";
 import { byId, part, request, send } from "./shared";
-import { type IssueList, type IssueRead, type IssueRow, type IssueSearch, issueActive, issueKey, issueListFoot, issueListHead, issueRefusal, issueRowHead, issueRows, issueSays, issueToRead, issueToSearch } from "./view";
+import { type IssueList, type IssueRead, type IssueRow, type IssueSearch, issueActive, issueKey, issueListFoot, issueListHead, issuePick, issueRefusal, issueRowHead, issueRows, issueSays, issueToRead, issueToSearch } from "./view";
 
 /** How long the field waits after a key before it reads the number typed or searches the words typed, so a number typed digit by digit is read once and words typed letter by letter are searched once. */
 const READ_WAIT_MS = 300;
@@ -22,8 +23,8 @@ export interface IssueFieldWorld {
   recordsLacking(): boolean;
   /** The work items the window holds, whose issues the list names. */
   carriers(): readonly WorkItem[];
-  /** Takes the pick, or null where the pick was cleared. */
-  picked(row: IssueRow | null): void;
+  /** Takes the issues picked, in the order picked, and none where the pick was cleared. */
+  picked(rows: readonly IssueRow[]): void;
 }
 
 export interface IssueField {
@@ -31,8 +32,8 @@ export interface IssueField {
   reset(): void;
   /** Turns the field off, under "Register the repository only", and on again. */
   disable(off: boolean): void;
-  /** The issue picked, or null. */
-  picked(): IssueRow | null;
+  /** The issues picked, in the order picked. */
+  picked(): readonly IssueRow[];
   /** Takes the daemon's answer to a list, a search or a read the field asked, and answers whether the message was one. */
   take(message: ServerMessage): boolean;
   /** Takes the refusal of a list, a search or a read the field asked, and answers whether it was one. */
@@ -42,6 +43,7 @@ export interface IssueField {
 export function issueField(world: IssueFieldWorld): IssueField {
   const field = byId<HTMLInputElement>("work-item-issue");
   const clear = byId<HTMLButtonElement>("work-item-issue-clear");
+  const picks = byId("work-item-issue-picks");
   const listPlace = byId("work-item-issue-list");
   const head = byId("work-item-issues-head");
   const list = byId("work-item-issues");
@@ -64,7 +66,7 @@ export function issueField(world: IssueFieldWorld): IssueField {
   let typed = "";
   let open = false;
   let active: number | null = null;
-  let chosen: IssueRow | null = null;
+  let chosen: IssueRow[] = [];
   /** The pause after a key, at whose end the field reads a number or searches words. */
   let typedTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -116,14 +118,39 @@ export function issueField(world: IssueFieldWorld): IssueField {
     draw();
   }
 
-  function choose(row: IssueRow): void {
-    chosen = row;
-    open = false;
-    field.value = `#${String(row.number)} ${row.title}`;
-    field.readOnly = true;
-    clear.hidden = false;
-    world.picked(row);
+  /** Picks `row` in place of the pick, which closes the list and empties the field, or adds it to the pick where `add` says ⌘ was held, which keeps the list and the words typed. */
+  function choose(row: IssueRow, add: boolean): void {
+    chosen = issuePick(chosen, row, add);
+    if (!add) {
+      open = false;
+      typed = "";
+      field.value = "";
+      active = null;
+    }
+    world.picked(chosen);
     draw();
+  }
+
+  function unpick(number: number): void {
+    chosen = chosen.filter((row) => row.number !== number);
+    world.picked(chosen);
+    field.focus();
+    draw();
+  }
+
+  function pickElement(row: IssueRow): HTMLElement {
+    const item = document.createElement("li");
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "quiet";
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", `Remove #${String(row.number)}`);
+    remove.disabled = field.disabled;
+    // The press keeps the keyboard where it was, so no blur redraws the button between its press and its release.
+    remove.addEventListener("mousedown", (event) => event.preventDefault());
+    remove.addEventListener("click", () => unpick(row.number));
+    item.append(part("number", `#${String(row.number)}`), part("title", row.title), remove);
+    return item;
   }
 
   function rowElement(row: IssueRow, at: number): HTMLElement {
@@ -132,18 +159,21 @@ export function issueField(world: IssueFieldWorld): IssueField {
     item.setAttribute("role", "option");
     item.setAttribute("aria-selected", String(at === active));
     const facts = part("facts", "");
-    facts.append(...(row.facts === "" ? [] : [part("labels", row.facts)]), ...(row.closed ? [part("closed", "closed")] : []), ...(row.carriedBy === null ? [] : [part("carried", `Work item ${row.carriedBy} carries it`)]));
+    facts.append(...(row.facts === "" ? [] : [part("labels", row.facts)]), ...(row.closed ? [part("closed", "closed")] : []), ...(row.carriedBy === null ? [] : [part("carried", `Work item ${row.carriedBy} carries it`)]), ...(chosen.some(({ number }) => number === row.number) ? [part("picked", "Picked")] : []));
     item.append(part("number", `#${String(row.number)}`), part("title", row.title), facts);
     // The press keeps the keyboard in the field, so the list stays open until the pick closes it.
     item.addEventListener("mousedown", (event) => event.preventDefault());
-    item.addEventListener("click", () => choose(row));
+    item.addEventListener("click", (event) => choose(row, event.metaKey));
     return item;
   }
 
   function draw(): void {
     const shown = rows();
     if (active !== null && active >= shown.length) active = shown.length === 0 ? null : shown.length - 1;
-    const listOpen = open && chosen === null && !field.disabled;
+    const listOpen = open && !field.disabled;
+    picks.replaceChildren(...chosen.map(pickElement));
+    picks.hidden = chosen.length === 0;
+    clear.hidden = chosen.length === 0;
     head.textContent = issueListHead(listed);
     // A group's words stand above its first row, where the person has issues assigned to them, and are no option.
     list.replaceChildren(
@@ -175,7 +205,7 @@ export function issueField(world: IssueFieldWorld): IssueField {
   }
 
   field.addEventListener("focus", () => {
-    if (chosen !== null || field.disabled) return;
+    if (field.disabled) return;
     open = true;
     if (listed.state === "unasked") askList();
     draw();
@@ -185,7 +215,6 @@ export function issueField(world: IssueFieldWorld): IssueField {
     draw();
   });
   field.addEventListener("input", () => {
-    if (chosen !== null) return;
     typed = field.value;
     open = true;
     active = issueActive(typed, rows().length);
@@ -194,9 +223,9 @@ export function issueField(world: IssueFieldWorld): IssueField {
     draw();
   });
   field.addEventListener("keydown", (event) => {
-    if (chosen !== null || event.isComposing) return;
+    if (event.isComposing) return;
     const shown = rows();
-    const act = issueKey(event.key, open, shown.length, active);
+    const act = issueKey(event.key, open, shown.length, active, event.metaKey);
     if (act === null) return;
     // The key is the field's, so neither the form's Return nor the dialog's Escape follows it.
     event.preventDefault();
@@ -208,19 +237,17 @@ export function issueField(world: IssueFieldWorld): IssueField {
     else if (act.act === "close") open = false;
     else {
       const row = shown[act.at];
-      if (row !== undefined) choose(row);
+      if (row !== undefined) choose(row, act.act === "add");
       return;
     }
     draw();
   });
   clear.addEventListener("click", () => {
-    chosen = null;
+    chosen = [];
     typed = "";
     field.value = "";
-    field.readOnly = false;
-    clear.hidden = true;
     active = null;
-    world.picked(null);
+    world.picked(chosen);
     field.focus();
     draw();
   });
@@ -244,11 +271,12 @@ export function issueField(world: IssueFieldWorld): IssueField {
       typed = "";
       open = document.activeElement === field;
       active = null;
-      chosen = null;
+      const had = chosen.length > 0;
+      chosen = [];
       field.value = "";
-      field.readOnly = false;
-      clear.hidden = true;
       if (open) askList();
+      // The form around the field follows the pick, so it hears that the pick is gone.
+      if (had) world.picked(chosen);
       draw();
     },
     disable(off) {

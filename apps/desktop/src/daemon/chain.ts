@@ -50,9 +50,9 @@
 // question.
 import { join, posix, relative } from "node:path";
 import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, LedgerEntry, LeftStep, PullRequest, RoleStage, RouteName, TakenWork } from "../shared/protocol";
-import { CHAIN_STAGE_KINDS, DESTINATION_LABELS, matchesBranch, mergesInto, ROUTE_OPTIONS, roleStageOf } from "../shared/protocol";
+import { CHAIN_STAGE_KINDS, DESTINATION_LABELS, JUDGED_LABEL, matchesBranch, mergesInto, ROUTE_OPTIONS, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
-import { RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows, withRouteJudgment } from "./decision-record";
+import { type NewBatchQuestion, RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows, withRoute, withRouteJudgment } from "./decision-record";
 import { shellQuote } from "./hooks";
 import { ISSUE_FILE } from "./issue-record";
 import { ASK_BLOCK, CONVERGENCE_BLOCK, ROUND_BASE, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, type Block, type Kind, assemble, field, gfmLines, read, stripped } from "./record-blocks";
@@ -1035,6 +1035,66 @@ export function judgedRoutingText(text: string, judged: OrchestratorRoute, read:
   return withRouteJudgment(text, JUDGED_ROWS[judged.route], { day, read, by: "orchestrator", grounds: judged.grounds });
 }
 
+/** The routes a person's answer in the batch rewrites a routing to: the four the orchestrator judges among, the whole Owl Chain, the inspection alone, the review alone and direct. */
+export type BatchRoute = Exclude<RouteName, "left">;
+
+/**
+ * The text of a routing with the route a person chose in the batch written
+ * in (`decision-record.ts#withRoute`): the rows of the route as
+ * `JUDGED_ROWS` holds them, direct as `straight to the PR` with `none`, the
+ * line that says the change on the day given in the route's words of
+ * `shared/protocol.ts#JUDGED_LABEL`, and no `route` block. It throws for a
+ * route that leaves the route to the orchestrator, and what that writer
+ * throws.
+ */
+export function rerouted(text: string, route: BatchRoute, day: string): string {
+  if (!Object.hasOwn(JUDGED_ROWS, route)) throw new Error(`the batch rewrites a route to one the orchestrator judges among, and ${String(route)} is none of them`);
+  return withRoute(text, { ...JUDGED_ROWS[route], words: JUDGED_LABEL[route] }, day);
+}
+
+/** What the route question of the batch asks. */
+const ROUTE_ASKS = "Which route does this work item take?";
+
+/**
+ * The question of the batch that asks the person the route the orchestrator
+ * judged, where the routing holds a `route` block with its judgment
+ * (`RouteRows.left`), and null where it holds none, or one with no
+ * judgment yet. It offers the routes the "New work item" form offers under
+ * the routing's destination that keep the records, the whole Owl Chain and
+ * the inspection alone, and the review alone too where the destination
+ * stops before the pull request, and the judged route besides where it is
+ * none of them: the review alone under a destination that opens the pull
+ * request, or direct. Each option is the route's words of
+ * `shared/protocol.ts#JUDGED_LABEL`, with what it implies: its hint of
+ * `shared/protocol.ts#ROUTE_OPTIONS`, and for direct the sentence that the
+ * person's look decides and the work ends at the branch. Its default is
+ * always the judged route, read from the rows (`routeChoiceOf`), so a
+ * person who takes every default keeps the orchestrator's judgment, and the
+ * judgment made again on the built diff with it. Its grounds are the
+ * judgment's, and it is asked by `orchestrator`. The answer is an option's
+ * label: one that names another route than the rows hold rewrites the
+ * routing and takes its `route` block out (`rerouted`), and one that names
+ * the route the rows hold leaves the routing as it stands
+ * (`Daemon#reroutingOf`).
+ */
+export function routeQuestion(routing: string): NewBatchQuestion | null {
+  const rows = routeRows(routing);
+  const judged = rows?.left?.judged ?? null;
+  if (rows === null || judged === null) return null;
+  const taken = routeChoiceOf(rows).route;
+  const kept: BatchRoute[] = rows.destination === "stop before the pull request" ? ["whole", "inspection", "review"] : ["whole", "inspection"];
+  const offered = (["whole", "inspection", "review", "direct"] as const).filter((route) => kept.includes(route) || route === taken);
+  const implies = (route: BatchRoute): string => (route === "direct" ? "No review round, broad gate or inspection: your look decides that the work is done, and the work ends at the branch." : (ROUTE_OPTIONS.find(({ value }) => value === route)?.hint ?? ""));
+  return {
+    asks: ROUTE_ASKS,
+    grounds: judged.grounds,
+    by: "orchestrator",
+    sets: "route",
+    options: offered.map((route) => ({ label: JUDGED_LABEL[route], implies: implies(route) })),
+    default: JUDGED_LABEL[taken],
+  };
+}
+
 /** The day of a time as the person's own clock has it, `YYYY-MM-DD`, as a routing names the day of an answer. */
 export function dayOf(now: number): string {
   const at = new Date(now);
@@ -1604,9 +1664,19 @@ const JUDGED_SAYS: Record<OrchestratorRoute["route"], string> = {
   direct: "direct, and your look decides that the work is done",
 };
 
-/** What is said once the orchestrator judged a route left to it: the route it chose, and, where the branch holds no build yet, that the chain goes on once the work is built. A chain of the daemon rests with it where nothing is built. */
-export function routeJudgedSays(route: OrchestratorRoute["route"], built: boolean): string {
-  return `The orchestrator judged the route: ${JUDGED_SAYS[route]}.${built ? "" : " The chain goes on once the work is built."}`;
+/**
+ * What is said once the orchestrator judged a route left to it: the route it
+ * chose, then, where the judgment's commit wrote the route question of the
+ * batch (`asked`, `stage-records.ts#recordRouteJudgment`), that the route is
+ * asked in the batch on the question screen, whether or not the branch
+ * holds a build, and otherwise, where the branch holds no build yet, that
+ * the chain goes on once the work is built. A chain of the daemon rests
+ * `parked` with it where the question was written, and `rested` where
+ * nothing is built.
+ */
+export function routeJudgedSays(route: OrchestratorRoute["route"], built: boolean, asked: boolean): string {
+  const then = asked ? " The route is asked in the work item's batch, on the question screen." : built ? "" : " The chain goes on once the work is built.";
+  return `The orchestrator judged the route: ${JUDGED_SAYS[route]}.${then}`;
 }
 
 /** What the person's look does, as the step a judgment of direct leaves reads it (`lookStep`). */

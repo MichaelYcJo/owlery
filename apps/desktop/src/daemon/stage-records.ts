@@ -6,7 +6,8 @@
 // the stage, and the daemon's reader of an inspection and the pull request check
 // read the same records from both (docs/architecture.md, "Records are
 // committed to the repository"). The daemon's creation of a work item from an
-// issue calls it too, for the issue's record and its routing (`recordIssue`).
+// issue calls it too, for the issue's record, its routing and its batch
+// (`recordIssue`).
 //
 // The module runs no session and no command, keeps no stage and no ledger,
 // and reads no stored work item: it is given a worktree, the work item's
@@ -52,14 +53,15 @@ import {
   roundPrompt,
   roundRecordOf,
   routePrompt,
+  routeQuestion,
   routingText,
   inspectionPrompt,
   stepOwed,
 } from "./chain";
-import { RECORD_FILE, ROUTING_FILE, changedRecord, routeRows, routingAnswer, withApplied, withStep, workItemDirectories, writeRecord } from "./decision-record";
+import { type DecisionRecord, RECORD_FILE, ROUTING_FILE, changedRecord, readDecisionRecord, routeRows, routingAnswer, withApplied, withBatchQuestion, withNoBatch, withStep, workItemDirectories, writeRecord } from "./decision-record";
 import { ISSUE_FILE, issueRecordText } from "./issue-record";
 import type { PickedIssue } from "./issues";
-import { THE_SESSION, isSessionId } from "./record-blocks";
+import { THE_SESSION, gfmLines, isSessionId, stripped, walk } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { readRecordsPlace, rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
@@ -135,6 +137,121 @@ export async function looseOutside(worktree: string, directory: string): Promise
   }
 }
 
+// ---------------------------------------------------------------------------
+// The batch: the questions for the person of a work item handed over from an
+// issue, which the step before its build writes in its own commit.
+
+/** Whether a record holds its batch: a question asked in the batch, open or answered, or the block of a batch that held none. */
+function holdsBatch(record: DecisionRecord): boolean {
+  return record.noBatch !== null || record.questions.some((question) => question.asked === "batch");
+}
+
+/** The grounds of the batch a creation writes where the routing declares the route and names no framer. The routing's rows may hold the person's answer in the form, the rows a creation writes where its client sent no route, or a picked branch's own, so the grounds name the routing and no one who chose it. */
+export const CHOSEN_NO_BATCH = "The routing declares the work item's route, and the route runs no design stage.";
+
+/** The grounds of the batch a frame writes where the framer left no question for the person and no judgment of the route stands. */
+export const FRAMED_NO_BATCH = "The framer left no question for the person, and the routing holds no judgment of the route to ask about.";
+
+/** The grounds of the batch the daemon writes before the first stage that builds, where the records owed no step that writes one (`recordNoBatch`). */
+export const BEFORE_BUILD_NO_BATCH = "No step before the build asked the person: the records owed no judgment of the route and no frame.";
+
+/** The subject of the commit of the batch the daemon writes before the first stage that builds. */
+export const BEFORE_BUILD_SUBJECT = "chore: record that no step before the build asked the person";
+
+/**
+ * Writes the batch of a work item of a request whose records owe no step
+ * that writes one, the judgment of a route left to the orchestrator and the
+ * frame, before its first stage that builds: the block `batch: none` with
+ * `BEFORE_BUILD_NO_BATCH` (`decision-record.ts#withNoBatch`), into the
+ * directory's `decisions.md` as the worktree holds it, in a new record where
+ * none stands, through the writer of a work item's records in the
+ * worktree's turn, and a commit of that file alone (`commitRecords`) with
+ * `BEFORE_BUILD_SUBJECT`. The work item then holds its batch, so it waits
+ * only for the answers its request's other work items hold, and holds none
+ * of them. A record that stands and cannot be read, one that holds a batch
+ * by then, which the writer refuses, and a commit that fails throw a
+ * `ChainStop`, with nothing committed.
+ */
+export async function recordNoBatch(place: Place, inTurn: InTurn = AT_ONCE): Promise<void> {
+  const write = (): void => void writeRecord(place.worktree, place.directory, (text) => withNoBatch(text, BEFORE_BUILD_NO_BATCH));
+  await commitRecords(place, [join(place.directory, RECORD_FILE)], BEFORE_BUILD_SUBJECT, { write }, inTurn);
+}
+
+/** The values a `Who can answer` cell of `frame/questions.md` takes, as the framer's form gives them. */
+const ANSWERERS = ["a person", "a measurement", "the work"] as const;
+
+/** The columns of the table of `frame/questions.md` the batch reads, by their heads. */
+const QUESTION_COLUMNS = ["Question", "Who can answer", "Options & what each implies", "Default until answered", "Status"] as const;
+
+/** The cells of a table's row, a line that opens with `|`, split at each `|` not written `\|`, with the white space at each cell's ends removed and each `\|` read as `|`. */
+function cellsOf(line: string): string[] {
+  const inner = stripped(line).replace(/^\|/u, "").replace(/(?<!\\)\|$/u, "");
+  return inner.split(/(?<!\\)\|/u).map((cell) => stripped(cell).replaceAll("\\|", "|"));
+}
+
+/**
+ * The open rows a person answers in the tables of a `frame/questions.md`,
+ * each with its `Question`, `Options & what each implies` and `Default until
+ * answered` cells. A table is one whose head, a line a renderer shows
+ * (`record-blocks.ts#walk`), holds a `Who can answer` cell; its rows are the
+ * lines that open with `|` after its delimiter line. It throws, naming the
+ * 1-based line, where such a head lacks a column the batch reads, where a
+ * row holds another count of cells than its head, and where a row's `Who can
+ * answer` cell holds none of the form's three values.
+ */
+function personRows(questions: string): { question: string; options: string; fallback: string }[] {
+  const lines = gfmLines(questions);
+  const { kinds } = walk(lines);
+  const rows: { question: string; options: string; fallback: string }[] = [];
+  for (let at = 0; at < lines.length; at += 1) {
+    const line = lines[at] ?? "";
+    if (kinds[at] !== "live" || !stripped(line).startsWith("|")) continue;
+    const head = cellsOf(line);
+    if (!head.includes("Who can answer")) continue;
+    const column = (name: (typeof QUESTION_COLUMNS)[number]): number => {
+      const index = head.indexOf(name);
+      if (index < 0) throw new Error(`line ${String(at + 1)} heads a table of questions with no \`${name}\` column`);
+      return index;
+    };
+    const [question, who, options, fallback, status] = QUESTION_COLUMNS.map(column) as [number, number, number, number, number];
+    // The delimiter line follows the head, and each line after it that opens with `|` is a row.
+    let row = at + 2;
+    for (; row < lines.length && kinds[row] === "live" && stripped(lines[row] ?? "").startsWith("|"); row += 1) {
+      const cells = cellsOf(lines[row] ?? "");
+      if (cells.length !== head.length) throw new Error(`line ${String(row + 1)} holds ${String(cells.length)} cells, and the table's head ${String(head.length)}`);
+      const answerer = cells[who] ?? "";
+      if (!(ANSWERERS as readonly string[]).includes(answerer)) throw new Error(`line ${String(row + 1)} answers \`Who can answer\` with ${answerer === "" ? "nothing" : `\`${answerer}\``}, and the cell takes \`a person\`, \`a measurement\` or \`the work\``);
+      if (answerer === "a person" && cells[status] === "open") rows.push({ question: cells[question] ?? "", options: cells[options] ?? "", fallback: cells[fallback] ?? "" });
+    }
+    at = row - 1;
+  }
+  return rows;
+}
+
+/**
+ * The record of decisions with the batch a design stage leaves, from the
+ * record's text, the text of `frame/questions.md` and the routing the head
+ * holds, or null where the record holds its batch already. It appends a
+ * question of the batch (`decision-record.ts#withBatchQuestion`) for each
+ * open row a person answers in the table of `frame/questions.md`
+ * (`personRows`): what the `Question` cell asks, the `Options & what each
+ * implies` cell as its grounds, or the `Question` cell where that one is
+ * empty, by `framer`, with one option, `Default`, which implies the `Default
+ * until answered` cell and is the default. It then appends the route
+ * question where the routing holds a judgment of a route left to the
+ * orchestrator (`chain.ts#routeQuestion`), and where it appended neither,
+ * the block `batch: none` with `FRAMED_NO_BATCH`. It throws what
+ * `personRows` throws, and what the writers throw.
+ */
+export function batchAtFrame(record: string, questions: string, routing: string): string | null {
+  if (holdsBatch(readDecisionRecord(record))) return null;
+  let next = record;
+  for (const row of personRows(questions)) next = withBatchQuestion(next, { asks: row.question, grounds: row.options === "" ? row.question : row.options, by: "framer", options: [{ label: "Default", implies: row.fallback }], default: "Default" });
+  const route = routeQuestion(routing);
+  if (route !== null) next = withBatchQuestion(next, route);
+  return next === record ? withNoBatch(record, FRAMED_NO_BATCH) : next;
+}
+
 /**
  * The work item's directory in a worktree, for a chain: the one whose
  * `routing.md` names the branch. Where none does, it makes one,
@@ -181,15 +298,24 @@ function newDirectory(worktree: string, root: string, branch: string, now: numbe
  * `declaredDirectory` names one, with a `routing.md` (`chain.ts#routingText`)
  * of the person's answer on the route where `route` gives one, and of the
  * issue, beside the `issue.md` (`issue-record.ts#issueRecordText`). Where one
- * names it, as for a branch the person picked, it writes `issue.md` there
- * alone, and the routing that stands there holds the route.
+ * names it, as for a branch the person picked, it writes `issue.md` there,
+ * and the routing that stands there holds the route. Where that routing, the
+ * one written or the one that stands, holds no `route` block that leaves the
+ * route to the orchestrator and no `Planning` row that reads `framer`, and
+ * the directory's `decisions.md` holds no batch, it writes the block
+ * `batch: none` there with `CHOSEN_NO_BATCH` (`decision-record.ts#withNoBatch`),
+ * in a new record where none stands: the work item's batch is then written,
+ * and holds no question. A route left to the orchestrator writes its batch
+ * with its judgment (`recordRouteJudgment`), and a routing that names a
+ * framer with its frame (`recordFrame`).
  * It commits the files it wrote together and nothing else, on the branch,
  * with the trailer `IADD-Routing:` that names the directory, under the bounds
  * given (`worktrees.ts#commitPaths`), and gives the directory. It throws,
  * with a sentence, where the worktree holds no records root, where two
  * directories name the branch, where the directory holds an `issue.md`
  * already, where the new directory's name is taken, where a write is
- * refused, and where the commit fails, with git's first words, a hook's
+ * refused or the record of decisions that stands cannot be read, and where
+ * the commit fails, with git's first words, a hook's
  * among them: the files then stand written and not committed, and the
  * caller removes the worktree.
  */
@@ -204,12 +330,22 @@ export async function recordIssue(worktree: string, branch: string, issue: Picke
   const record = join(directory, ISSUE_FILE);
   if (existsSync(record)) throw new ChainStop(`${relative(worktree, record)} stands already, so the work item carries an issue, and it takes no second one`);
   const files: [string, string][] = [...(made === null ? [] : [[join(directory, ROUTING_FILE), routingText(made.name, branch, dayOf(now), null, route, issue.number)] as [string, string]]), [record, issueRecordText(issue, now)]];
+  const written = files.map(([file]) => file);
   try {
     for (const [file, text] of files) writeRecordFile(worktree, file, text);
+    const rows = routeRows(repositoryFileText(join(directory, ROUTING_FILE)) ?? "");
+    if (rows !== null && rows.left === null && rows.planning !== "framer") {
+      // The record a picked branch holds stays as it is where it holds its batch already.
+      writeRecord(worktree, directory, (text) => {
+        if (holdsBatch(readDecisionRecord(text))) return text;
+        written.push(join(directory, RECORD_FILE));
+        return withNoBatch(text, CHOSEN_NO_BATCH);
+      });
+    }
   } catch (error) {
     throw new ChainStop(error instanceof Error ? error.message : String(error));
   }
-  const [first, ...others] = files.map(([file]) => relative(worktree, file));
+  const [first, ...others] = written.map((file) => relative(worktree, file));
   const subject = made === null ? `chore: record issue #${String(issue.number)}, which the work item is made from` : `chore: declare the routing of the work item made from issue #${String(issue.number)}, and record the issue`;
   try {
     await commitPaths(worktree, branch, [first ?? "", ...others], subject, [`${ROUTING_TRAILER}: ${basename(directory)}`], bounds);
@@ -269,8 +405,24 @@ export async function routeStage(place: Place, standing: Standing, base: ChainBa
  * the commit waited is refused the same way. A change outside the
  * work item's directory is no refusal: the judgment made after a creation
  * runs while the person builds, and the commit holds the records alone.
+ *
+ * The same commit holds the route question of the batch
+ * (`chain.ts#routeQuestion`), written into the directory's `decisions.md`
+ * in the worktree's turn, before the routing, where the work item was
+ * handed over from an issue whose routing names no framer: where the block
+ * held no judgment before this one, the head holds the directory's
+ * `issue.md`, the routing's `Planning` row does not read `framer`, and the
+ * record holds no batch, read as the worktree holds it. So the judgment
+ * made again on a built diff writes no second question, a routing that
+ * names a framer has its batch written with its frame (`recordFrame`), and
+ * a judgment made from a pane's chain command, which calls this too,
+ * writes the same batch as the daemon's chain. The question is an open
+ * question, so the order then owes `parked` (`chain.ts#stepOwed`). A record
+ * that stands and cannot be read refuses the commit with nothing written.
+ * It gives whether the commit holds the route question, so its caller says
+ * that the route is asked in the batch (`chain.ts#routeJudgedSays`).
  */
-export async function recordRouteJudgment(place: Place, standing: Standing, judged: OrchestratorRoute, now: number, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<void> {
+export async function recordRouteJudgment(place: Place, standing: Standing, judged: OrchestratorRoute, now: number, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<boolean> {
   const { worktree, directory } = place;
   const file = join(directory, ROUTING_FILE);
   const head = await worktreeHead(worktree);
@@ -286,16 +438,31 @@ export async function recordRouteJudgment(place: Place, standing: Standing, judg
   } catch (error) {
     throw new ChainStop(error instanceof Error ? error.message : String(error));
   }
+  // The first judgment of a work item handed over from an issue asks its route in the batch, unless a frame writes that batch.
+  const handedOver = standing.left?.judged === null && standing.planning !== "framer" && (await fileAt(worktree, head, issueRecordPath(standing.directory))) !== null;
+  const asked = handedOver ? routeQuestion(text) : null;
+  // Whether the record took the question, read in the worktree's turn: a record that holds its batch by then takes none.
+  let wrote = false;
   // The person's look is a step only where something stands to look at.
   const step = judged.route === "direct" && owed.built ? lookStep({ route: "direct", grounds: judged.grounds, look: judged.look }) : null;
   // Read again in the worktree's turn: an edit saved, or committed, while the commit waited for its turn is neither written over nor committed with the judgment.
   const write = (): void => {
     if (repositoryFileText(file) !== stood) throw new Error(`${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`);
-    const record = step === null ? null : changedRecord(directory, (held) => withStep(held, step)).after;
+    // The record first, in one change: the route question of the batch and the step of the person's look are applied together before anything is written, so a record that takes neither refuses the commit with the routing as it stood.
+    const changed = asked === null && step === null ? null : changedRecord(directory, (held) => {
+      let after = held;
+      // A record that holds its batch by then takes no route question.
+      if (asked !== null && !holdsBatch(readDecisionRecord(after))) {
+        wrote = true;
+        after = withBatchQuestion(after, asked);
+      }
+      return step === null ? after : withStep(after, step);
+    });
     writeRecordFile(worktree, file, text);
-    if (record !== null) writeRecordFile(worktree, join(directory, RECORD_FILE), record);
+    if (changed !== null && changed.after !== changed.before) writeRecordFile(worktree, join(directory, RECORD_FILE), changed.after);
   };
   await commitRecords(place, [file], ROUTE_SUBJECT, { write, refused }, inTurn);
+  return wrote;
 }
 
 // ---------------------------------------------------------------------------
@@ -369,9 +536,17 @@ export function frameMarkOf(text: string): { when: string; who: string } | null 
  * design ends with the framer's mark (`frameMarkOf`); and the worktree holds
  * no change no commit holds outside that folder, but the work item's record
  * of decisions and of refused calls, which the commit takes as every record's
- * does (`commitRecords`, `outsideFrame`). Where one does not hold, it throws
- * a `ChainStop` whose sentence says which, and the files stay in the
- * worktree as the next frame stage's draft.
+ * does (`commitRecords`, `outsideFrame`). Where the head holds the
+ * directory's `issue.md`, the work item was handed over from an issue, and
+ * the frame's commit holds its batch too: in the worktree's turn, before the
+ * commit, it writes into the directory's `decisions.md` the batch
+ * `batchAtFrame` gives from the record as the worktree holds it, the
+ * frame's `questions.md` and the routing the head holds, and leaves a
+ * record that holds its batch already as it is. Where one check does not
+ * hold, where the table of `questions.md` does not read (`batchAtFrame`),
+ * and where the record cannot be read, it throws a `ChainStop` whose
+ * sentence says which, and the files stay in the worktree as the next
+ * frame stage's draft.
  */
 export async function recordFrame(place: Place, standing: Standing, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<void> {
   const { worktree } = place;
@@ -398,7 +573,16 @@ export async function recordFrame(place: Place, standing: Standing, refused?: St
   if (outside !== null) throw new ChainStop(outside);
   const files = loose.filter((path) => inFolder(path, frame)).sort().map((path) => join(worktree, path));
   const [first = join(worktree, frame, DESIGN_FILE), ...more] = files;
-  await commitRecords(place, [first, ...more], FRAME_SUBJECT, { refused }, inTurn);
+  const handedOver = (await fileAt(worktree, head, issueRecordPath(standing.directory))) !== null;
+  const routing = handedOver ? ((await fileAt(worktree, head, `${standing.directory}/${ROUTING_FILE}`)) ?? "") : "";
+  const batch = (record: string): string => {
+    try {
+      return batchAtFrame(record, texts[2] ?? "", routing) ?? record;
+    } catch (error) {
+      throw new Error(`${frame}/${FRAME_FILES[2] ?? ""} does not give the batch its questions: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+  await commitRecords(place, [first, ...more], FRAME_SUBJECT, { refused, ...(handedOver ? { write: () => void writeRecord(worktree, place.directory, batch) } : {}) }, inTurn);
 }
 
 // ---------------------------------------------------------------------------
