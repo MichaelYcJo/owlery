@@ -77,6 +77,7 @@ import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { branchOf, git, temporaryRepository, traced } from "./repositories";
 import { frameMarkOf, recordFrame } from "../src/daemon/stage-records";
 import { world } from "./worlds";
+import { removeFolder } from "./remove-folder";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -1842,7 +1843,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     const { adapter, events } = noted(roles());
     // The gate's command notes its own process, and the case reads whether that process still lives when the inspector starts.
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-inspection-case-")));
-    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(folder));
     const notes = join(folder, "noted");
     const order: string[] = [];
     const watching: RoleAdapter = {

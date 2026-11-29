@@ -26,6 +26,7 @@ import { MARKER } from "../src/daemon/records-place";
 import { gateText, inspectionText } from "../src/daemon/inspection-records";
 import { createWorktree } from "../src/daemon/worktrees";
 import type { Chain, ClientMessage, LedgerEntry, RoleStage, ServerMessage, WorkItem } from "../src/shared/protocol";
+import { removeFolder } from "./remove-folder";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -370,7 +371,7 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
   let built: StandingWorld;
   if (from === undefined) {
     built = await standingWorld(titles, building);
-    cleanups.push(() => rmSync(built.base, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(built.base));
   } else {
     const given = Object.entries(building).filter(([, value]) => value !== undefined);
     if (given.length > 0) throw new Error(`A case that takes a copy of a world gives none of the world's build, and this one gives ${given.map(([key]) => key).join(", ")}.`);
@@ -378,7 +379,7 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
     if (JSON.stringify(built.workItems.map(({ title }) => title)) !== JSON.stringify(titles)) throw new Error(`The world holds the work items ${JSON.stringify(built.workItems.map(({ title }) => title))}, and the case names ${JSON.stringify(titles)}.`);
   }
   const { runDir, workItems, remote } = built;
-  const made = { ...built.made, remove: () => rmSync(built.base, { recursive: true, force: true }) };
+  const made = { ...built.made, remove: () => removeFolder(built.base) };
   const gh = ghStandInAt(built.gh, cleanups);
   const start = async (more: Partial<DaemonOptions> = {}) => {
     const d = new Daemon({
@@ -465,7 +466,7 @@ export async function standingWorld(titles: string[], options: BuildOptions = {}
     writeGhStandIn(gh);
     return { base: made.base, made, runDir, workItems, remote, gh };
   } catch (error) {
-    if (base !== undefined) rmSync(base, { recursive: true, force: true });
+    if (base !== undefined) removeFolder(base);
     throw error;
   }
 }
@@ -534,11 +535,11 @@ export async function stageWorld(stage: Stage, titles = ["Cleared work"], buildi
       const subject = git(worktree, "log", "-1", "--format=%s").trim();
       if (subject !== STAGE_SUBJECTS[stage] || git(worktree, "status", "--porcelain") !== "") throw new Error(`The world's work item ${String(id)} stands at the commit "${subject}" with the changes ${JSON.stringify(git(worktree, "status", "--porcelain"))}, and a world at the stage ${stage} stands at "${STAGE_SUBJECTS[stage]}" with none.`);
     }
-    for (const name of readdirSync(built.runDir)) rmSync(join(built.runDir, name), { recursive: true, force: true });
+    for (const name of readdirSync(built.runDir)) removeFolder(join(built.runDir, name));
     for (const [name, bytes] of kept) writeFileSync(join(built.runDir, name), bytes);
     return built;
   } catch (error) {
-    rmSync(built.base, { recursive: true, force: true });
+    removeFolder(built.base);
     throw error;
   }
 }

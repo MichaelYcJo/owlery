@@ -13,6 +13,7 @@ import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import type { Chain, ChainStage } from "../src/shared/protocol";
 import { untilGone } from "./built-app";
 import { type Cleanups, DIRECTORY, NAME, NOW, TRAILER, clean, client, commitAll, commitsAfterMain, fixes, gateRecord, head, heldGit, noted, roles, standing, status, write, stageWorld } from "./chain-run";
+import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { world } from "./worlds";
 
@@ -45,7 +46,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
   /** A folder outside every worktree, which a stand-in command writes into. */
   function outside(): string {
     const made = realpathSync(mkdtempSync(join(tmpdir(), "owlery-gate-case-")));
-    cleanups.push(() => rmSync(made, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(made));
     return made;
   }
   const env = (more: Record<string, string> = {}): Record<string, string> => ({ PATH: process.env.PATH ?? "/usr/bin:/bin", ...more });

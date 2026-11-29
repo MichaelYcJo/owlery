@@ -6,7 +6,7 @@
 // A work item that no case's options change at its build stands in a world
 // the file builds once (`paneWorkWorld`, `noBranchWorld`), and a case starts
 // its daemon on a copy of it (`worlds.ts#world`).
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach } from "vitest";
 import WebSocket from "ws";
@@ -19,6 +19,7 @@ import { type DecisionRecord, RECORD_FILE, readDecisionRecord } from "../src/dae
 import { MARKER } from "../src/daemon/records-place";
 import { createWorktree } from "../src/daemon/worktrees";
 import { type ServerMessage, type WorkItem } from "../src/shared/protocol";
+import { removeFolder } from "./remove-folder";
 import { branchedWorktree, branchOf, commitFile, git, temporaryClone, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -228,7 +229,7 @@ export async function noBranchWorld(title = "No branch yet") {
  */
 export async function daemonWithoutBranch(from: World<Awaited<ReturnType<typeof noBranchWorld>>>, options: Partial<DaemonOptions> = {}) {
   const { base, repo, root, runDir, worktree, lone } = await from.copy(cleanups);
-  const made = { base, repo, root, remove: () => rmSync(base, { recursive: true, force: true }) };
+  const made = { base, repo, root, remove: () => removeFolder(base) };
   const { url } = await daemon({ runDir, worktreesRoot: root, ...options });
   const c = await client(url);
   await c.message("ready");

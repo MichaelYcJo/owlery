@@ -3,7 +3,7 @@
 // what it printed, and the end of its process group at a stop. Every command
 // is a stand-in the case writes, run in a temporary folder: no case runs a
 // repository's own check, and none asks the person's own login shell.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -14,6 +14,7 @@ import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { MARKER } from "../src/daemon/records-place";
 import { alive, untilGone } from "./built-app";
 import { type Cleanups, NOW, TOKEN, clean, client, commitAll, roles, standing, write } from "./chain-run";
+import { removeFolder } from "./remove-folder";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -21,7 +22,7 @@ const folders: string[] = [];
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+  for (const folder of folders.splice(0)) removeFolder(folder);
 });
 
 /** A temporary folder, by its real path, which `pwd -P` prints. */

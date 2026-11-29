@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { StoredWorkItem } from "../src/daemon/repositories";
@@ -19,8 +19,8 @@ import { standIn } from "./stand-ins";
  * once its chain has rested (`Daemon#readBranchNow`), with git processes no
  * case waits for. So a file may still grow while it is read, and only the
  * lines that end are read, and the folder is removed by
- * `remove-folder.ts#removeFolder`, which tries again where such a process
- * writes a file into it during the removal.
+ * `remove-folder.ts#removeFolder`, which throws, naming each file such a
+ * process wrote into it during the removal.
  */
 export async function traced(work: () => Promise<void>): Promise<string[][]> {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-trace-")));
@@ -41,7 +41,7 @@ export async function traced(work: () => Promise<void>): Promise<string[][]> {
   } finally {
     if (outer === undefined) delete process.env.GIT_TRACE2_EVENT;
     else process.env.GIT_TRACE2_EVENT = outer;
-    await removeFolder(folder);
+    removeFolder(folder);
   }
 }
 
@@ -110,7 +110,7 @@ export function temporaryRepository(name = "project"): { base: string; repo: str
   writeFileSync(join(repo, "README.md"), "a repository\n");
   git(repo, "add", "README.md");
   git(repo, "commit", "--quiet", "-m", "first");
-  return { base, repo, root: join(base, "worktrees"), remove: () => rmSync(base, { recursive: true, force: true }) };
+  return { base, repo, root: join(base, "worktrees"), remove: () => removeFolder(base) };
 }
 
 /**
