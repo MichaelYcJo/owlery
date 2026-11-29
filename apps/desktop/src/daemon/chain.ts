@@ -1075,9 +1075,9 @@ export function rulingPrompt(given: { round: number; worktree: string; directory
   return { shown, diff: "" };
 }
 
-/** The path of the record of the issue a work item was picked from, `issue.md` of the work item's directory, given and returned from the worktree's top. */
+/** The path of the record of the issue a work item was picked from (`issue-record.ts#ISSUE_FILE`) in the work item's directory, given and returned from the worktree's top. */
 export function issueRecordPath(directory: string): string {
-  return `${directory}/issue.md`;
+  return `${directory}/${ISSUE_FILE}`;
 }
 
 /**
