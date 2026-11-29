@@ -29,6 +29,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, 
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, type TestContext } from "vitest";
 import { MARKER } from "../src/daemon/records-place";
+import { ISSUE_NEEDS_RECORDS } from "../src/renderer/view";
 import { slugFor } from "../src/daemon/worktrees";
 import { FIRST_WORDS, SECOND_WORDS } from "../src/shared/names";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
@@ -363,11 +364,6 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
   const ghCalls = (): string[] => (existsSync(join(ghFolder, "calls")) ? readFileSync(join(ghFolder, "calls"), "utf8").split("\n").filter((line) => line !== "") : []);
 
   it("lists the open issues once the Issue field has the focus and picks one at ↓ and Return, which fills the name and keeps the form open; creates the work item on its own branch with the issue's record committed; and its line's number, its view's row Issue and its menu's item each open the issue, the number selecting no line (scenarios: pick from the list by keyboard; pick by pointer, and the line and the view)", async () => {
-    // The base the creation starts from holds the records place, which the issue's record is written into.
-    mkdirSync(join(clone.repo, "agentory"));
-    writeFileSync(join(clone.repo, "agentory", "README.md"), `${MARKER}\n`);
-    git(clone.repo, "add", "agentory");
-    git(clone.repo, "commit", "--quiet", "-m", "chore: the records place");
     const branch = `owlery/${slugFor(REDIRECT.title)}`;
     await openForm();
     await app.evaluate(`(() => { const menu = document.getElementById("work-item-base"); menu.value = "feature"; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
@@ -376,7 +372,16 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     expect(await app.evaluate<boolean>(`Boolean(document.getElementById("work-item-issue").compareDocumentPosition(document.getElementById("work-item-title")) & Node.DOCUMENT_POSITION_FOLLOWING)`)).toBe(true);
     expect(ghCalls()).toEqual([]);
     await app.click("#work-item-issue");
-    await app.until(`${ROWS}.length === 2 && document.getElementById("work-item-issues-head").textContent === "Open issues of owner/project"`, "the two open issues under the field, headed by their repository");
+    const issueSays = `document.querySelector("#work-item-issue-says .says").textContent`;
+    await app.until(`${ROWS}.length === 2 && document.getElementById("work-item-issues-head").textContent === "Open issues of owner/project" && ${issueSays} === ${JSON.stringify(ISSUE_NEEDS_RECORDS)}`, "the two open issues under the field, headed by their repository, and the field saying that the repository lacks the records place");
+    // The base the creation starts from gains the records place, which the issue's record is written into. The daemon reads it at its next pass, and the field stops
+    // saying that the repository lacks it with no key in the field. A sentence left under the field went at the press of Create, whose blur drew the field again, and
+    // the form moved Create away from the press before its release, so no click came and no creation was sent (issue #440).
+    mkdirSync(join(clone.repo, "agentory"));
+    writeFileSync(join(clone.repo, "agentory", "README.md"), `${MARKER}\n`);
+    git(clone.repo, "add", "agentory");
+    git(clone.repo, "commit", "--quiet", "-m", "chore: the records place");
+    await app.until(`${issueSays} === "" && document.activeElement === document.getElementById("work-item-issue")`, "the field saying nothing once the daemon lists the records place, the field keeping the focus");
     expect(await rows()).toEqual([`#41 | ${REDIRECT.title} | bug · dana`, `#43 | ${EXPORT.title} | enhancement`]);
     // Issue 41 is assigned to the person, so it stands first under its group's words, once.
     expect(await app.evaluate<string[]>(GROUPS)).toEqual(["Assigned to you", "Newest open issues"]);

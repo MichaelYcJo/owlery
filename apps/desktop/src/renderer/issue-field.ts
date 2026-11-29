@@ -34,6 +34,8 @@ export interface IssueField {
   disable(off: boolean): void;
   /** The issues picked, in the order picked. */
   picked(): readonly IssueRow[];
+  /** Draws the field again from what the window holds, once the daemon's lists change what it says: whether the repository lacks the records place, and which work item carries an issue. */
+  redraw(): void;
   /** Takes the daemon's answer to a list, a search or a read the field asked, and answers whether the message was one. */
   take(message: ServerMessage): boolean;
   /** Takes the refusal of a list, a search or a read the field asked, and answers whether it was one. */
@@ -286,6 +288,7 @@ export function issueField(world: IssueFieldWorld): IssueField {
       draw();
     },
     picked: () => chosen,
+    redraw: draw,
     take(message) {
       if (message.type === "issues") {
         if (message.requestId !== listRequest) return true;
