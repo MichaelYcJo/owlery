@@ -56,7 +56,7 @@ In:
 1. **The daemon reads a repository's issues through the person's `gh`.** A module `src/daemon/issues.ts` lists the open issues, `gh issue list --state open --limit 100 --json number,title,url,labels,assignees,updatedAt`, and beside it the same with `--assignee @me`, the two at once, in the repository's main checkout, and reads one, `gh issue view <number> --json number,title,body,url,state,author,createdAt,comments`, with the environment and the time limit of the pull request's calls (`daemon.ts:4408#commandEnvironment`, `github.ts#GITHUB_LIMIT_MS`). Each answer is read by a reader the cases call with text. A read whose address is a pull request's is refused, with a sentence that says the number is a pull request's. A failure is one sentence the person can act on: no `gh` on the login shell's `PATH`, with the address of GitHub's CLI; `gh` exited 4, with "run `gh auth login` in a terminal, then list again"; `git remote` printed nothing, so the repository has no remote and no issue to pick; `gh` ran past its limit; and otherwise `gh`'s first line.
 2. **The protocol carries the list, the read and the pick.** `listIssues` and `readIssue` from the window, answered by `issues`, which carries the issues assigned to the person apart from the newest (`assigned`), and `issue`. `createWorkItem` takes `issue`, a number. `WorkItem` takes `issue`: its number, title and address, or null.
 3. **A creation with an issue makes the branch, the directory and their commit before anything else of the work item.** The daemon reads the issue again with `gh issue view`, so the record holds the issue as it stood at the press of "Create", and not as the list held it. It makes the worktree as today (`worktrees.ts:682#createWorktree`). With no branch picked it makes the branch at once, named by `worktrees.ts:734#branchName` from the name the form sends and made by `worktrees.ts:829#makeBranch`, so the work item owns it. It refuses where the worktree holds no records root (`records-place.ts:184#rootOf`), with a sentence that names the base and says the records place has to stand on it. Where no directory names the branch, it writes `<root>/threads/<seconds>-<slug>/` with a `routing.md` (*Scope* item 4) and an `issue.md` (*Scope* item 5). Where one directory names a branch the person picked, it writes `issue.md` there, and refuses where an `issue.md` stands there already. It commits the files it wrote in one commit with the `IADD-Routing:` trailer (`stage-records.ts#recordIssue`, through `commitPaths`; the undo covers the issue's own steps: the branch, the check of the records root, the directory and the commit), under the daemon's bounds of a commit, before the setup copies a path or runs a command. Where a step after the worktree's creation fails, it removes the worktree and the branch it made (`worktrees.ts:1124#removeWorktree`, `:1131#removeBranch`), keeps no work item, and answers the form with the sentence, a hook's first words among them. It starts no chain.
-4. **The routing an issue's creation writes holds the one route the window offers today.** It holds the rows `routingText` writes (`chain.ts:579`), with a line that says Owlery answered it at the work item's creation from issue #N. #372 puts the route the person chooses into the same write, and #51 the judged path.
+4. **The routing an issue's creation writes holds the route the person chose in the form.** `chain.ts#routingText` takes the issue's number beside #372's route: with a route it writes that route's rows and the line that the person answered it at the creation, and *Why this way* ends with the issue's sentence; with none (a repository that is no Owl Chain, or a window of an earlier build) it writes the rows of the whole chain with a line that says Owlery answered it at the creation from issue #N. #51 adds the judged path. An issue picked with the route "Direct, no records" is refused before anything is read or made, since the direct route makes no records and `issue.md` stands in them.
 5. **`issue.md` holds the issue as `gh` gave it.** A module `src/daemon/issue-record.ts` writes and reads it: a heading `# Issue #<number>: <title>`, one `iadd` block opened by `issue: <number>` with `url:`, `title:`, `state:` and `picked:` (the creation's time), then `## Body` with its author and the date (`gh issue view` gives no association for the issue's own author), and the body in a fence, then `## Comments`, each comment under a heading of its author's login, their association and the date, in a fence of its own. A fence is one backtick longer than the longest run of backticks in the text it holds, and three at least, so no line of the issue closes it or reads as the record's own heading. Line ends are written as `\n`. A comment GitHub hides (`isMinimized`) is left out. Comments are kept in their order while the file stays under `repository-file.ts#REPOSITORY_FILE_BYTES`, the limit the daemon's reader takes, and the record ends with a sentence that says how many comments were left out, hidden and past the limit, and the issue's address where they stand. The reader gives the block's number, title and address, or null for a record it does not read.
 6. **The "New work item" form has a field "Issue".** It stands above "Name". Where the person puts the focus in it, the window asks the daemon for the list once for that opening of the form, and shows it under the field, headed by the repository the issues' addresses name: each issue's number, title, labels and assignees, and, where a work item the window holds carries the issue's address, that work item's name. The person moves through the list with ↑ and ↓ and picks with Return, or picks with the pointer. Words typed filter the list by the number, the title, a label or a login. A number, or an issue's address, that no listed issue holds is read with `readIssue`, and a closed issue reached so stands with the word "closed" beside it (`questions.md` Q2, its default). A pick fills "Name" with the issue's title, which the person may change, and stands in the field as its number and title, with a "Clear" button. A list that cannot be read says why under the field, with "List again". The field says the pick needs the records place where the repository's `records` reports none, and is disabled under "Register the repository only". A daemon of an earlier build answers no `listIssues`, so the field says that daemon lists no issues, and no creation with an issue reaches it.
 7. **The line and the view show the issue.** The line's first row shows `#<number>` after the title, whose press opens the issue's address (`links.ts:16#openLink`) and selects no line. The line's menu holds "Open issue #<number> on GitHub". The view's facts hold a row "Issue" with the number and the title, which opens the address.
@@ -66,7 +66,7 @@ In:
 
 Out, each with its home:
 
-- Asking the route at the pick, and the route's rows in `routing.md`: #372. This work writes today's one route at the place #372 changes (*Scope* item 4), and adds no route field.
+- Asking the route at the pick, and the route's rows in `routing.md`: #372. This work writes the form's route into the issue's routing (*Scope* item 4), and adds no route field.
 - The orchestrator's judgment of the path: #51. The batch of the questions of several work items handed over at once: #53. The daemon's frame and craft in front of the chain, and the chain's start for a handed-over issue: #55.
 - Issue trackers other than GitHub Issues: after the first version (`docs/roadmap.md` *Milestones*, row 3).
 - What *What the daemon could do beyond the issue* leaves for issues.
@@ -135,6 +135,8 @@ The record holds no cost, no state of the daemon and nothing of the person's mac
 
 ## Rule changes
 
+The rows of `docs/design.md` and `docs/design.ko.md` this work changes are written in this pull request (`docs/design.md` principle 8), and stand in neither edition's ops below.
+
 - add
   file: docs/product.md
   section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
@@ -194,51 +196,15 @@ The record holds no cost, no state of the daemon and nothing of the person's mac
   section: 작업의 디렉터리
   to: | `issue.md` | 작업을 고른 이슈. 작업을 만들 때 `gh`가 준 그대로이며, `issue: <number>`로 열고 `url:`, `title:`, `state:`, `picked:`를 담는 `iadd` 블록, 이어서 이슈의 본문과 GitHub가 숨기지 않은 댓글 하나하나를 저마다의 울타리 안에 두고, 빠뜨린 댓글의 수를 적습니다 |
 - add
-  file: docs/design.md
-  section: Components and their states
-  to: | The issue of the "New work item" form | A field "Issue" above "Name", in the form of a field, empty when the form opens. Once it has the focus, a list of the repository's open issues stands over the form below it, headed by the repository the issues' addresses name, the issues assigned to the person under "Assigned to you" and the rest under "Newest open issues", or, where none is assigned, the newest with no heading, each issue a row of a list of records: the number in `--font-fact`, the title in `--ink`, then its labels and its assignees' logins in `--font-fact` and `--ink-faint`, and, for an issue another work item carries, "Work item <name> carries it" in `--ink-muted`. A cut list says under its last row "The 100 newest open issues. Type a number for another." A list that could not be read says why there, at `--size-second` in `--ink` and in no state's colour, with a button "List again". A picked issue stands in the field as its number and its title, with a button "Clear" after it. | A row: `--hover` | A row: `--pressed` | The row ↑ and ↓ moved to: `--selected` with `--line-edge-selected`, which a screen reader reads as the active option | The ring, on the field | Under "Register the repository only", as the system draws a field that takes nothing |
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  to: An issue picked with the route "Direct, no records" is refused before anything is read or made, since the direct route makes no records and the issue's record stands in them; the form says so and keeps the pick.
+    check: apps/desktop/test/daemon-work-items.test.ts
 - add
-  file: docs/design.md
-  section: Components and their states
-  to: | The issue of a work item | The issue's number, as `#50`, in `--font-fact` and `--ink-faint` after the title in the first row of its line, at the end of the room the title takes and before the line's marks and its age, which the title's cut never hides, and in a view's facts as the row "Issue", with the number and the title. A press on either opens the issue on GitHub, and a press on the line's number selects no line. The line's menu holds "Open issue #50 on GitHub". A work item with no issue shows none of them. | The number underlined | — | The number in `--ink-muted` on a selected line | The ring, on the view's row | — |
-- add
-  file: docs/design.ko.md
-  section: 부분과 그 상태
-  to: | "New work item" 양식의 이슈 | "Name" 위의 "Issue" 입력 칸이고, 입력 칸의 형태를 따르며, 양식이 열릴 때 비어 있습니다. 칸에 초점이 오면 양식 위에 겹쳐 저장소의 열린 이슈 목록이 서고(할당된 것은 "Assigned to you", 나머지는 "Newest open issues" 제목 아래, 할당된 것이 없으면 새것만 제목 없이), 맨 위에 이슈들의 주소가 가리키는 저장소를 적으며, 이슈마다 기록 목록의 행입니다. 번호는 `--font-fact`로, 제목은 `--ink`로, 그 뒤의 라벨과 담당자 로그인은 `--font-fact`와 `--ink-faint`로 쓰고, 다른 작업이 지닌 이슈에는 "Work item <name> carries it"을 `--ink-muted`로 씁니다. 잘린 목록은 마지막 행 아래에 "The 100 newest open issues. Type a number for another."라고 씁니다. 읽지 못한 목록은 그 자리에 까닭을 `--size-second`, `--ink`로, 어떤 상태의 색도 아닌 채 쓰고, "List again" 단추를 둡니다. 고른 이슈는 칸 안에 번호와 제목으로 서고, 그 뒤에 "Clear" 단추가 있습니다. | 행: `--hover` | 행: `--pressed` | ↑와 ↓가 옮겨 간 행: `--selected`와 `--line-edge-selected`. 화면 낭독기는 이것을 지금의 선택지로 읽습니다 | 칸에 고리 | "Register the repository only" 아래에서, 시스템이 아무것도 받지 않는 칸을 그리듯 |
-- add
-  file: docs/design.ko.md
-  section: 부분과 그 상태
-  to: | 작업의 이슈 | 줄의 첫 행에서 제목이 차지하는 자리의 끝, 줄의 표시와 나이 앞에 이슈 번호를 `#50`처럼 `--font-fact`와 `--ink-faint`로 쓰고, 제목이 잘려도 번호는 가려지지 않습니다. 작업 화면의 사실 목록에는 "Issue" 행으로 번호와 제목을 씁니다. 둘 중 어느 것을 눌러도 GitHub의 이슈가 열리고, 줄의 번호를 누르면 어떤 줄도 골라지지 않습니다. 줄의 메뉴에는 "Open issue #50 on GitHub"이 있습니다. 이슈가 없는 작업은 이 중 아무것도 보이지 않습니다. | 번호에 밑줄 | — | 골라진 줄에서는 번호가 `--ink-muted` | 작업 화면의 행에 고리 | — |
-- change
-  file: docs/design.md
-  section: Components and their states
-  from: "No branch yet. The first commit or a rename makes owlery/<name>.", "Checks out <branch>." or "Checks out <branch>, tracking <remote>/<branch>.",
-  to: "No branch yet. The first commit or a rename makes owlery/<name>.", with an issue picked "Makes owlery/<name> with the issue's record.", "Checks out <branch>." or "Checks out <branch>, tracking <remote>/<branch>.",
-- change
-  file: docs/design.ko.md
-  section: 부분과 그 상태
-  from: "No branch yet. The first commit or a rename makes owlery/<name>.", "Checks out <branch>." 또는 "Checks out <branch>, tracking <remote>/<branch>."이고,
-  to: "No branch yet. The first commit or a rename makes owlery/<name>.", 이슈를 골랐으면 "Makes owlery/<name> with the issue's record.", "Checks out <branch>." 또는 "Checks out <branch>, tracking <remote>/<branch>."이고,
-- change
-  file: docs/design.md
-  section: A pull request that changes the window carries its screenshots
-  from: the sidebar where a filter and a search leave no repository, and the dialog of the records place moving the check.
-  to: the sidebar where a filter and a search leave no repository, the dialog of the records place moving the check, and the "New work item" form listing a repository's issues.
-- change
-  file: docs/design.ko.md
-  section: 창을 바꾸는 PR은 스크린샷을 싣습니다
-  from: 필터와 검색이 저장소를 하나도 남기지 않은 사이드바, 검사를 옮기는 기록 자리의 대화 상자입니다.
-  to: 필터와 검색이 저장소를 하나도 남기지 않은 사이드바, 검사를 옮기는 기록 자리의 대화 상자, 저장소의 이슈를 보이는 "New work item" 양식입니다.
-- add
-  file: docs/design.md
-  section: A pull request that changes the window carries its screenshots
-  to: **The screenshot run's "New work item" form lists two invented issues, and the view's work item carries one of them.** The run's stand-in for `gh` answers `issue list` and `issue view` beside the read of the pull request, and notes each call. The view's work item's records hold an `issue.md`, so its line shows the issue's number and its view the row "Issue". Beside the view `dialog`, the run takes the view `issues`: it opens the form, puts the focus in "Issue" and presses ↓ once, so the list stands over the form with its first issue highlighted.
-    check: apps/desktop/test/screenshots.test.ts
-- add
-  file: docs/design.ko.md
-  section: 창을 바꾸는 PR은 스크린샷을 싣습니다
-  to: **스크린샷 실행의 "New work item" 양식은 지어낸 이슈 둘을 보이고, 작업 화면의 작업은 그중 하나를 지닙니다.** 실행의 `gh` 대역은 PR 읽기와 함께 `issue list`와 `issue view`에도 답하고, 호출을 하나하나 적습니다. 작업 화면의 작업은 기록에 `issue.md`를 두므로, 그 줄은 이슈 번호를, 그 화면은 "Issue" 행을 보입니다. 실행은 `dialog` 화면과 따로 `issues` 화면을 찍습니다. 양식을 열고, "Issue"에 초점을 두고, ↓를 한 번 눌러, 첫 이슈가 골라진 목록이 양식 위에 선 모습입니다.
-    check: apps/desktop/test/screenshots.test.ts
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  to: 이슈를 고르고 "Direct, no records" 경로를 고르면 무엇을 읽거나 만들기 전에 거절합니다. direct 경로는 기록을 만들지 않는데, 이슈의 기록은 그 안에 서기 때문입니다. 양식은 그렇다고 말하고 고른 것을 그대로 둡니다.
+    check: apps/desktop/test/daemon-work-items.test.ts
 
 ## Removes
 
