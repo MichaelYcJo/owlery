@@ -3,18 +3,19 @@
 // (`src/daemon/chain-command.ts`): each case calls its subcommands in a
 // temporary repository, in the case's own process, and reads the commits
 // they made. No case starts an agent or reaches a remote.
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BASE_RECORDED, ROUNDS_CEILING, earlierRunSays, routeQuestions, routingText, stoppedSays, twiceFailedWhy } from "../src/daemon/chain";
+import { BASE_RECORDED, ROUNDS_CEILING, earlierRunSays, routeQuestions, routingText, stoppedSays, takenWorkSays, twiceFailedWhy } from "../src/daemon/chain";
 import { BASE_OPTION, FRAME_IN_A_PANE, NO_DAEMON_ROUTE_SAYS, NO_DEFAULT, USAGE, ceilingRefusesSays, noDaemonSays, waitingSays } from "../src/daemon/chain-command";
 import { DIRECT_SAYS } from "../src/daemon/pane-chain";
 import type { DestinationChoice, RouteName } from "../src/shared/protocol";
 import { BROAD_GATE_NAME, MachineTurns } from "../src/daemon/machine-turns";
 import { inside } from "../src/daemon/hooks";
 import { NO_ROUTES_SAYS, type RouteLine, type RouteReply, type StageLine, type StoredAnswer, TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
-import { routingAnswer } from "../src/daemon/decision-record";
+import { readDecisionRecord, routeRows, routingAnswer } from "../src/daemon/decision-record";
 import { rulesText } from "../src/daemon/adapters/claude-roles";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { BACK_OPEN, SECTION_OPEN } from "../src/daemon/github";
@@ -140,6 +141,23 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.said(["owed"])).toEqual({ step: "cleared", round: 1, commit: gate.head });
     expect(await workItemInspection({ worktree: on.repo, branch: BRANCH, baseBranch: "main", baseCommit: on.main }, head(on.repo))).toEqual({ state: "cleared", commit: gate.head, why: null });
     expect(status(on.repo)).toEqual([]);
+  });
+
+  it("prints the inspection on a commit of the work item's records after a cleared one, and no gate, since the commit changed no path of the gate's input; the inspector's prompt names the gate's run at its earlier commit (S9)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    const gate = await on.said(["owed"]);
+    await on.said(["gate"]);
+    const first = await on.said(["owed"]);
+    await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(first.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    write(on.repo, `${DIRECTORY}/notes.md`, "A note of the person's.\n");
+    const noted = commitAll(on.repo, "docs: note the work");
+    const owed = await on.said(["owed"]);
+    expect(owed).toMatchObject({ step: "inspection", round: 1, run: 2, commit: noted, target: `${noted} against main` });
+    expect(read(owed.prompt)).toContain(`- The broad gate's newest run passed on \`${gate.head ?? ""}\`, a commit before your target, and no path of the gate's input, as \`Check inputs\` of \`agentory/config.json\` names it, differs between that commit and your target`);
+    expect(commitsAfterMain(on.repo).filter(({ subject }) => subject === "chore: record the broad gate's run")).toHaveLength(1);
   });
 
   it("hands each stage as the bundle's workflow names it, and refuses a stage where the loader refuses the workflow, naming the file and the key, with no prompt written", async () => {
@@ -492,6 +510,27 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.said(["start", "--base", "main"])).toMatchObject({ declared: true });
   });
 
+  it("refuses `owed` on a branch that merged another work item's branch the base does not hold, with the sentence that names the merge, the commit it took and its work item, and commits nothing (scenario 6 of #457)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await on.said(["start"]);
+    // A commit of the work item's own, with its own trailer, which names no other work item.
+    write(on.repo, "own.txt", "Own\n");
+    git(on.repo, "add", "own.txt");
+    git(on.repo, "commit", "--quiet", "-m", "feat: own", "-m", `IADD-Routing: ${basename(DIRECTORY)}`);
+    // Another work item's branch from `main`, whose commit carries its routing trailer.
+    git(on.repo, "checkout", "--quiet", "-b", "other", on.main);
+    write(on.repo, "other.txt", "Other\n");
+    git(on.repo, "add", "other.txt");
+    // Committed a minute after the work item's own commit, so that commit is the oldest the reading lists, as it is where a branch is merged after it was made.
+    execFileSync("git", ["commit", "--quiet", "-m", "feat: other", "-m", "IADD-Routing: 1795388800-other"], { cwd: on.repo, env: { ...process.env, GIT_COMMITTER_DATE: new Date(Date.now() + 60_000).toISOString() } });
+    const taken = head(on.repo);
+    git(on.repo, "checkout", "--quiet", BRANCH);
+    git(on.repo, "merge", "--quiet", "--no-ff", "-m", "merge other", "other");
+    const merge = head(on.repo);
+    expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `${takenWorkSays({ at: merge, commit: taken, workItem: "1795388800-other" })}\n` });
+    expect(head(on.repo)).toBe(merge);
+  });
+
   it("refuses a branch that left the commit round 1's record names as its base, with the record's sentence, and commits nothing", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     git(on.repo, "checkout", "--quiet", "-b", "release", on.main);
@@ -660,7 +699,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
   });
 
-  it("hands the judgment of a route left to the orchestrator to the orchestrator's subagent: `start` writes the block, `owed` prints the step `route` with its prompt and rules, `route` commits the judged routing, and `owed` then prints the gate; `route` refuses an answer outside IADD and records that owe another step", async () => {
+  it("hands the judgment of a route left to the orchestrator to the orchestrator's subagent: `start` writes the block, `owed` prints the step `route` with its prompt and rules, `route` commits the judged routing, and `owed` then prints the gate; `route` refuses an answer that names none of the four routes and records that owe another step", async () => {
     const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: '{"route":"left","destination":"pull-request","answered":"2026-11-29"}' } });
     await on.said(["start"]);
     expect(read(join(on.repo, DIRECTORY, "routing.md"))).toContain("\n```iadd\nroute: left to the orchestrator\n```\n");
@@ -670,10 +709,12 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(prompt.split("\n")[0]).toBe(`The judgment of the route of the work item \`${basename(DIRECTORY)}\`, in its worktree \`${on.repo}\`. Every path below is from that worktree's top.`);
     expect(prompt).toContain("\nOwlery read no cost of this repository's earlier work items: the chain runs in a pane.\n");
     expect(prompt).toContain("- `feature.txt`: 1 added, 0 removed\n");
+    // The destination is read from the routing's rows at the head.
+    expect(prompt).toContain('\nThe person chose "Open the pull request". A route with no inspection ends at the branch whatever the destination');
     expect(read(owed.rules).length).toBeGreaterThan(0);
     const at = head(on.repo);
-    const refused = on.answer("route-review.md", "```iadd\nroute: review\ngrounds: The rounds alone.\n```\n");
-    expect(await on.run(["route", refused])).toEqual({ code: 1, out: "", err: "The orchestrator's judgment of the route failed: the orchestrator chooses the whole Owl Chain or the inspection alone, and the answer named `review`.\n" });
+    const refused = on.answer("route-none.md", "```iadd\nroute: none\ngrounds: The rounds alone.\n```\n");
+    expect(await on.run(["route", refused])).toEqual({ code: 1, out: "", err: "The orchestrator's judgment of the route failed: the orchestrator chooses the whole Owl Chain, the inspection alone, the review alone or direct, and the answer named `none`.\n" });
     expect(head(on.repo)).toBe(at);
     const judged = await on.said<{ recorded: string; route: string; commit: string; says: string }>(["route", on.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n")]);
     expect(judged).toEqual({ recorded: "route", route: "inspection", commit: head(on.repo), says: "The orchestrator judged the route: the inspection alone." });
@@ -682,6 +723,46 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.said(["owed"])).toEqual({ step: "gate", round: 0, head: head(on.repo) });
     expect(await on.run(["route", refused])).toEqual({ code: 1, out: "", err: "The records owe the broad gate, and `route` records the orchestrator's judgment of the route. Ask `owed` for the step.\n" });
     expect(status(on.repo)).toEqual([]);
+  });
+
+  it("writes, with the judgment `route` commits for a work item made from an issue, the route question of its batch, as the daemon's chain does, and `owed` then prints the park (scenario 3)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    write(on.repo, `${DIRECTORY}/routing.md`, routingText(basename(DIRECTORY), BRANCH, TODAY, null, { route: "left", destination: "pull-request", answered: "2026-11-29" }, 7));
+    write(on.repo, `${DIRECTORY}/issue.md`, "# Issue #7: start from an issue\n");
+    commitAll(on.repo, "chore: declare the routing of the work item made from issue #7, and record the issue");
+    expect(await on.said(["owed"])).toMatchObject({ step: "route" });
+    const judged = await on.said<{ says: string }>(["route", on.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n")]);
+    // The sentence the daemon's chain rests parked with, since the commit asks the route in the batch.
+    expect(judged.says).toBe("The orchestrator judged the route: the inspection alone. The route is asked in the work item's batch, on the question screen.");
+    expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the orchestrator's judgment of the work item's route", paths: [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/routing.md`] });
+    const record = git(on.repo, "show", `HEAD:${DIRECTORY}/decisions.md`);
+    expect(record).toContain("\nasks: Which route does this work item take?\ngrounds: One file's greeting changes.\nby: orchestrator\nasked: batch\nsets: route\n");
+    expect(record).toContain("\ndefault: `Inspection only`\nstate: open\n");
+    expect(await on.said(["owed"])).toEqual({ step: "parked" });
+    expect(status(on.repo)).toEqual([]);
+  });
+
+  it("commits a judgment of direct on a built branch with the step of the person's look in the same commit, and `owed` then prints `reviewed` with no round; a judgment of the review alone commits its two rows and no record, and `owed` then prints round 1", async () => {
+    const LEFT = '{"route":"left","destination":"pull-request","answered":"2026-11-29"}';
+    const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: LEFT } });
+    await on.said(["start"]);
+    const judged = await on.said(["route", on.answer("route.md", "```iadd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Read the greeting in `feature.txt`.\n```\n")]);
+    expect(judged).toEqual({ recorded: "route", route: "direct", commit: head(on.repo), says: "The orchestrator judged the route: direct, and your look decides that the work is done." });
+    expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the orchestrator's judgment of the work item's route", paths: [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/routing.md`] });
+    expect(routeRows(read(join(on.repo, DIRECTORY, "routing.md")))).toMatchObject({ review: "straight to the PR", inspection: "none", destination: "open the pull request" });
+    expect(readDecisionRecord(read(join(on.repo, DIRECTORY, "decisions.md"))).steps).toEqual([
+      { id: 1, does: "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.", how: "Read the greeting in `feature.txt`.", grounds: "Done is the person's eye.", by: "orchestrator", state: "left" },
+    ]);
+    expect(await on.said(["owed"])).toEqual({ step: "reviewed", round: 0 });
+    expect(status(on.repo)).toEqual([]);
+
+    const review = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: LEFT } });
+    await review.said(["start"]);
+    await review.said(["route", review.answer("route.md", "```iadd\nroute: review\ngrounds: A reviewer's reading of the greeting decides it.\n```\n")]);
+    expect(commitsAfterMain(review.repo).at(-1)).toMatchObject({ subject: "chore: record the orchestrator's judgment of the work item's route", paths: [`${DIRECTORY}/routing.md`] });
+    expect(routeRows(read(join(review.repo, DIRECTORY, "routing.md")))).toMatchObject({ review: "through the review chain", inspection: "none" });
+    expect(existsSync(join(review.repo, DIRECTORY, "decisions.md"))).toBe(false);
+    expect(await review.said(["owed"])).toMatchObject({ step: "round", round: 1 });
   });
 
   it("records a judgment of the whole Owl Chain made with nothing built as read on nothing built, says that the chain goes on once the work is built, and does not wait for the build: the next `owed` prints round 1, which the pane's skill tells the session to build before", async () => {
@@ -753,7 +834,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(USAGE).toContain("\n  choose-route [--answer <label>]...  ");
   });
 
-  it("prints the route that stands and asks nothing: the route the daemon stores with where it was answered, the route `OWLERY_ROUTE` names, and the routing that names the branch over both (scenario 3)", async () => {
+  it("prints the route that stands and asks nothing: the route the daemon stores with where it was answered, the route `OWLERY_ROUTE` names, and the routing that names the branch over both, a judged direct as direct by its judged words (scenario 3)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     const { keeper } = await routesKept(on, { route: "review", destination: "stop", answered: "2026-11-29", in: "pane" });
     expect(await on.said(["choose-route"])).toEqual({ step: "choose-route", stands: { route: "review", destination: "stop", from: "pane" } });
@@ -773,6 +854,17 @@ describe("the chain command", { timeout: 60_000 }, () => {
     await left.said(["owed"], { OWLERY_ROUTE: leftRoute });
     await left.said(["route", left.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n")], { OWLERY_ROUTE: leftRoute });
     expect(await left.said(["choose-route"], { OWLERY_ROUTE: leftRoute })).toEqual({ step: "choose-route", stands: { route: "inspection", destination: "pull-request", from: "routing" } });
+    // A judged direct stands as direct with the routing's destination, the person's, and is named by its judged words, never as the inspection alone or the direct route the person chooses.
+    const direct = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: leftRoute } });
+    await direct.said(["start"]);
+    await direct.said(["route", direct.answer("route.md", "```iadd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Read the greeting in `feature.txt`.\n```\n")]);
+    expect(await direct.said(["choose-route"])).toEqual({ step: "choose-route", stands: { route: "direct", destination: "pull-request", from: "routing" } });
+    expect(await direct.run(["choose-route", "--answer", "Inspection only"])).toEqual({ code: 1, out: "", err: 'The work item\'s route stands: "Direct, left to your look". A later change is an edit of its routing.md, which the next step owed follows.\n' });
+    // The person steps in by an edit that removes the block and keeps the rows: the routing still keeps the records, so it is not named as the direct route the person chooses.
+    const routing = join(direct.repo, DIRECTORY, "routing.md");
+    writeFileSync(routing, read(routing).replace(/\n```iadd\nroute: left to the orchestrator\n[\s\S]*?```\n/u, "\n"));
+    expect(routeRows(read(routing))).toMatchObject({ left: null, review: "straight to the PR", inspection: "none" });
+    expect(await direct.run(["choose-route", "--answer", "Inspection only"])).toEqual({ code: 1, out: "", err: 'The work item\'s route stands: "Direct, left to your look". A later change is an edit of its routing.md, which the next step owed follows.\n' });
   });
 
   it("keeps the labels the person chose as the work item's route through the daemon and prints the route kept: a route and where its run ends in either order, the form's default where none is chosen, the branch under the review alone, and the direct route with the direct head's sentence (scenario 4)", async () => {

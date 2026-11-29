@@ -4,8 +4,9 @@
 import { KEEP_AWAKE_CHOICES } from "../shared/keep-awake";
 import type { DaemonEnd, InstalledApp } from "../shared/ipc";
 import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, PANES_WITHOUT_CAP, panesSays, planWarning, readingSays, SCROLLBACK_WITHOUT_DAEMON, scrollbackSays, worktreesSays } from "../shared/machine";
-import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, type KeepAwake, type KeepAwakeChoice, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
+import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, JUDGED_LABEL, type KeepAwake, type KeepAwakeChoice, type LeftStep, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type TakenWork, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
 import { type Back, composeBack, costWords } from "../shared/inspection-sheet";
+import { inBatch, openInBatch, type RequestBatch, requestBatch } from "../shared/batch";
 
 /**
  * A tab's label among `tabs`, the open panes of its work item in the tabs'
@@ -132,7 +133,7 @@ export interface InboxLine {
   title: string;
   /** The work item's branch, or null where it has none yet. */
   branch: string | null;
-  /** `waiting` for a work item parked with questions for the person, and for one whose chain stopped, whatever its panes say. `working` for one whose chain is running, where no pane of it waits for the person. Otherwise, where its pane neither works nor waits, the state its pull request or its inspection gives (`branchLine`), and otherwise what the work item's agent is doing, or null where no live pane of it says. */
+  /** `waiting` for a work item parked with questions for the person, for one whose chain stopped, and for one whose request is ready with questions of its batch open, whatever its panes say. `working` for one whose chain is running, where no pane of it waits for the person. Otherwise, where its pane neither works nor waits, the state its pull request or its inspection gives (`branchLine`), and otherwise what the work item's agent is doing, or null where no live pane of it says. */
   state: AgentState | null;
   /** How many commits the branch gained, or empty where it gained none or none were read. */
   commits: string;
@@ -141,6 +142,11 @@ export interface InboxLine {
 /** The questions of a work item's record, in the order of the file: the ones the daemon sends, or none for a daemon of an earlier build, which sends no such field. */
 function questionsOf(workItem: WorkItem): readonly Question[] {
   return (workItem.questions as Question[] | undefined) ?? [];
+}
+
+/** The questions of a work item's record that park it, in the order of the file: each that was not asked in the batch (`batch.ts#inBatch`), which the question screen holds. */
+function parkQuestions(workItem: WorkItem): Question[] {
+  return questionsOf(workItem).filter((question) => !inBatch(question));
 }
 
 /** A work item's chain: the one the daemon sends, null where no chain ran for the work item, and undefined for a daemon of an earlier build, which sends no such field. */
@@ -169,6 +175,19 @@ function pullRequestOf(workItem: WorkItem): PullRequest | null {
 /** Whether a work item's pull request merged, which takes its decisions off its line, the summary and the filter of the decisions, as an archive does. */
 function mergedWorkItem(workItem: WorkItem): boolean {
   return pullRequestOf(workItem)?.state === "merged";
+}
+
+/**
+ * The other work item's commit a work item's branch took before its base
+ * held it, as the daemon read it at the branch's head (`WorkItem.took`),
+ * while the work item's pull request has not merged. Null where the reading
+ * names none, where the daemon holds no reading, for a daemon of an earlier
+ * build, which sends none, and once the pull request merged, whose state the
+ * line then takes. The line waits for it, and the preview and the view say
+ * its sentence whole (`shared.ts#detail`).
+ */
+export function tookUnmerged(workItem: WorkItem): TakenWork | null {
+  return workItem.took && !mergedWorkItem(workItem) ? workItem.took : null;
 }
 
 /**
@@ -217,7 +236,7 @@ function pullRequestLine(workItem: WorkItem, pane: AgentState | null): { state: 
  * nothing says more (`saysMoreThanTheBranch`): a lapsed inspection waits, "Inspection
  * lapsed", since the work item needs a new inspection, and an inspection that holds
  * finishes, "Cleared". A head whose route takes no inspection and whose rounds
- * hold (`WorkItem.reviewed`) says `REVIEWED_LINE`, and gives the line no state
+ * hold (`WorkItem.reviewed`) says `reviewedLine`'s words, and gives the line no state
  * of its own: it keeps the one the line takes with no inspection, until the
  * inbox's states say more (#56). Null for no inspection, an inspection the daemon has not read, and
  * a daemon of an earlier build, which sends none. It is read after the
@@ -226,7 +245,7 @@ function pullRequestLine(workItem: WorkItem, pane: AgentState | null): { state: 
 function inspectionLine(workItem: WorkItem, pane: AgentState | null): { state: AgentState | null; text: string } | null {
   const inspection = workItem.inspection;
   if (saysMoreThanTheBranch(workItem, pane)) return null;
-  if (!inspection) return workItem.reviewed ? { state: null, text: REVIEWED_LINE } : null;
+  if (!inspection) return workItem.reviewed ? { state: null, text: reviewedLine(workItem) } : null;
   return inspection.state === "lapsed" ? { state: "waiting", text: INSPECTION_LAPSED } : { state: "finished", text: CLEARED_LINE };
 }
 
@@ -247,20 +266,56 @@ function branchLine(workItem: WorkItem, pane: AgentState | null): { says: "pull-
 
 /**
  * The questions a work item is parked with, while it is parked: the
- * questions of its record that have no answer, in the order of the file.
- * Null once the person answered every one, for a work item that never was
- * parked, and for a daemon of an earlier build, which sends no such field.
+ * questions of its record that park it and have no answer, in the order of
+ * the file. A question of the batch is none of them: the question screen
+ * holds it with its request's (`batchWait`). Null once the person answered
+ * every one, for a work item that never was parked, and for a daemon of an
+ * earlier build, which sends no such field.
  */
 export function parkedWith(workItem: WorkItem): Question[] | null {
-  const open = questionsOf(workItem).filter((question) => question.answer === null);
+  const open = parkQuestions(workItem).filter((question) => question.answer === null);
   return open.length > 0 ? open : null;
+}
+
+/** What a work item's request gives its line and its view (`batchWait`). */
+export interface BatchWait {
+  /** Whether the request is ready: each of its work items holds its batch, and a question of it stands open (`batch.ts#requestBatch`). While it is not, a work item of it is still being framed. */
+  ready: boolean;
+  /** How many questions of the work item's own batch stand open. */
+  open: number;
+}
+
+/**
+ * What a work item's request gives its line, read from `workItems`, the
+ * work items the window holds: where the work item is one of its request's
+ * (`batch.ts#requestBatch`), the request ready and how many questions of
+ * its own batch stand open, or the request not ready, while another of its
+ * work items, or this one, holds no batch yet. Null for a work item of no
+ * request, one that is archived, and one whose request is not ready and
+ * holds no work item being framed, since every question of it is answered.
+ * A work item whose chain stopped before its batch names a request of its
+ * own from that stop on (`Daemon#chainSet`), or from the next daemon's start
+ * where its daemon ended during the stage, so it is read in that request,
+ * which is not ready while it holds no batch.
+ */
+export function batchWait(workItem: WorkItem, workItems: readonly WorkItem[]): BatchWait | null {
+  const request = workItem.request ?? null;
+  if (request === null) return null;
+  const batch = requestBatch(workItems, request);
+  if (!batch.workItems.some((member) => member.id === workItem.id)) return null;
+  if (batch.ready) return { ready: true, open: openInBatch(questionsOf(workItem)).length };
+  return batch.framing.length > 0 ? { ready: false, open: 0 } : null;
 }
 
 /**
  * One line of the inbox: the work item, its state, and its new commits. A
  * work item parked with questions for the person waits, whatever its panes
- * say, and so does one whose chain stopped, so each stands with the work
- * items that wait for the person. Otherwise the state is that of its most
+ * say, and so does one whose chain stopped, one whose request is ready
+ * with questions of its batch open (`waits`, `batchWait`), and one whose
+ * branch took another work item's unmerged commit while its pull request
+ * has not merged (`tookUnmerged`), so each stands with the work items that
+ * wait for the person. A work item whose request is not ready takes its
+ * state from what else the line reads. Otherwise the state is that of its most
  * recent live pane of a kind that reports state. An exited pane keeps its last
  * state and is passed over, because nothing will change that state again.
  * A work item whose chain is running is at work whatever that pane says,
@@ -270,7 +325,7 @@ export function parkedWith(workItem: WorkItem): Question[] | null {
  * state its pull request or its inspection gives (`branchLine`): a lapsed inspection
  * waits, as the work item needs a new inspection.
  */
-export function inboxLine(workItem: WorkItem, sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): InboxLine {
+export function inboxLine(workItem: WorkItem, sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[], waits: BatchWait | null = null): InboxLine {
   const reporting = lineSession(workItem, sessions, paneKinds);
   const count = workItem.newCommits ?? 0;
   const chain = chainOf(workItem)?.state;
@@ -278,31 +333,37 @@ export function inboxLine(workItem: WorkItem, sessions: readonly SessionInfo[], 
   return {
     title: workItem.title,
     branch: workItem.branch,
-    state: parkedWith(workItem) || chain === "stopped" ? "waiting" : chain === "running" && pane !== "waiting" ? "working" : (branchLine(workItem, pane)?.state ?? pane),
+    state: parkedWith(workItem) || chain === "stopped" || waits?.ready || tookUnmerged(workItem) ? "waiting" : chain === "running" && pane !== "waiting" ? "working" : (branchLine(workItem, pane)?.state ?? pane),
     commits: count > 0 ? `${count} new ${count === 1 ? "commit" : "commits"}` : "",
   };
 }
 
 /**
  * Since when a line's state has lasted, which its age is counted from: for
- * a work item parked with questions and one whose chain stopped, the
- * earliest of the times the daemon first read one of its open questions at
- * and the time the chain stopped at, all of them the daemon's clock.
+ * a work item parked with questions, one whose chain stopped and one whose
+ * request is ready with questions of its own batch open (`waits`), the
+ * earliest of the times the daemon first read one of those open questions
+ * at and the time the chain stopped at, all of them the daemon's clock. A
+ * work item whose ready request waits on other work items' questions alone
+ * has none, since nothing of its own was read at a time.
  * Otherwise, where the work item's chain runs a stage and the pane the line
  * reads, `session`, does not wait for the person, the time that stage
  * started at. Otherwise the time of that pane's state. Null
  * where none gives one, for a work item whose chain is between two stages
- * and alone says that it works, and for one whose pull request or inspection
+ * and alone says that it works, for one whose branch took another work
+ * item's unmerged commit (`tookUnmerged`), since the daemon keeps no time of
+ * that reading, and for one whose pull request or inspection
  * gives the line its state (`branchLine`): its pane's time is that of
  * another state, the daemon reads no time at which the checks began to
  * run, failed or passed, and it stores no state of the inspection, so nothing it
  * sends says when the inspection cleared or lapsed.
  */
-export function lineSince(workItem: WorkItem, session: SessionInfo | undefined): number | null {
-  const parked = parkedWith(workItem) ?? [];
+export function lineSince(workItem: WorkItem, session: SessionInfo | undefined, waits: BatchWait | null = null): number | null {
+  const parked = [...(parkedWith(workItem) ?? []), ...(waits?.ready ? openInBatch(questionsOf(workItem)) : [])];
   const chain = chainOf(workItem);
   if (parked.length === 0 && chain?.state !== "stopped") {
-    if (branchLine(workItem, session?.state ?? null)?.state) return null;
+    if (waits?.ready) return null;
+    if (tookUnmerged(workItem) || branchLine(workItem, session?.state ?? null)?.state) return null;
     if (chain?.state === "running" && session?.state !== "waiting") {
       const stage = runningStage(workItem);
       if (stage) return stage.startedAt;
@@ -315,16 +376,20 @@ export function lineSince(workItem: WorkItem, session: SessionInfo | undefined):
   return times.length > 0 ? Math.min(...times) : null;
 }
 
-/** A work item as the lists and the sidebar show it: with its line, and the pane whose state the line reads where the work item is not parked. */
+/** A work item as the lists and the sidebar show it: with its line, the pane whose state the line reads where the work item is not parked, and what its request gives the line where it gives anything. */
 export interface Entry {
   workItem: WorkItem;
   line: InboxLine;
   session: SessionInfo | undefined;
+  waits?: BatchWait;
 }
 
-/** Every work item with its line and that line's pane, in the order the daemon lists them. */
+/** Every work item with its line and that line's pane, in the order the daemon lists them, each request read from the work items given (`batchWait`). */
 export function workItemEntries(workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): Entry[] {
-  return workItems.map((workItem) => ({ workItem, line: inboxLine(workItem, sessions, paneKinds), session: lineSession(workItem, sessions, paneKinds) }));
+  return workItems.map((workItem) => {
+    const waits = batchWait(workItem, workItems);
+    return { workItem, line: inboxLine(workItem, sessions, paneKinds, waits), session: lineSession(workItem, sessions, paneKinds), ...(waits === null ? {} : { waits }) };
+  });
 }
 
 /** The agent states in the order a person must act on them, which is the order of the inbox's sentence and of its groups. */
@@ -401,21 +466,23 @@ function lookedAt(workItem: WorkItem, look: Look | null): WorkItem | undefined {
 }
 
 /**
- * The mark a work item's line carries for the decisions made for it in place
- * of asking: how many the person has not seen, and how many reversals wait
- * for a stage, with the words of `wordOwedMark` after them. `text` is what
- * the line shows, a count with one word after it as the window counts, "2
- * decided, 1 reversed", and `title` is what it says to a pointer, "2
+ * The mark a work item's line carries for the steps left for the person and
+ * the decisions made for it in place of asking: first how many steps of its
+ * record stand `left`, "1 step for you", then how many decisions the person
+ * has not seen, and how many reversals wait for a stage, with the words of
+ * `wordOwedMark` after them. `text` is what the line shows, each a count with
+ * words after it as the window counts, "1 step for you, 2 decided, 1
+ * reversed", and `title` is what it says to a pointer, "1 step for you, 2
  * decisions without asking, 1 reversed": on a crowded line the shown words
- * are cut from their end. A decision the person has not seen is one that
+ * are cut from their end. A step `taken` is in no count. A decision the person has not seen is one that
  * stands as made, its state `decided`, and that the look does not hold for
  * the work item, told by its id; where no look is recorded the person has
  * seen none. A reversal waits while its decision's state is `reversed`,
  * whatever the look holds. A decision that is `applied` or `carried` is in
- * neither count. No count where both are zero, and none for a work item
+ * neither count. No count where all are zero, and none for a work item
  * whose pull request merged, whose view still lists every decision; `text`
  * and `title` are empty where there is no count and no such words. No
- * decision changes the line's state or its group.
+ * step and no decision changes the line's state or its group.
  */
 export function decisionMark(workItem: WorkItem, look: Look | null): { text: string; title: string } {
   const owed = wordOwedMark(workItem);
@@ -426,10 +493,38 @@ export function decisionMark(workItem: WorkItem, look: Look | null): { text: str
   const unseen = decisionsOf(workItem).filter((decision) => decision.state === "decided" && !seen.has(decision.id)).length;
   const reversed = decisionsOf(workItem).filter((decision) => decision.state === "reversed").length;
   const waits = reversed === 0 ? "" : `${reversed} reversed`;
+  const left = stepsOf(workItem).filter((step) => step.state === "left").length;
+  const steps = left === 0 ? "" : `${left} ${left === 1 ? "step" : "steps"} for you`;
   return {
-    text: joined(unseen === 0 ? "" : `${unseen} decided`, waits),
-    title: joined(unseen === 0 ? "" : `${unseen} ${unseen === 1 ? "decision" : "decisions"} without asking`, waits),
+    text: joined(steps, unseen === 0 ? "" : `${unseen} decided`, waits),
+    title: joined(steps, unseen === 0 ? "" : `${unseen} ${unseen === 1 ? "decision" : "decisions"} without asking`, waits),
   };
+}
+
+/** The steps left for the person on a work item, as the daemon read them in its record, and none where a daemon of an earlier build sent no such field. */
+function stepsOf(workItem: WorkItem): readonly LeftStep[] {
+  return workItem.steps ?? [];
+}
+
+/** The head the preview and a work item's view list the steps left for the person under. */
+export const STEPS_HEAD = "Steps for you";
+
+export interface StepLine {
+  /** The step's id, which "Mark taken" sends. */
+  id: number;
+  /** What the step asks of the person. */
+  does: string;
+  /** How the person takes it. */
+  how: string;
+  /** Why it is left to the person, after "Grounds: ". */
+  grounds: string;
+  /** Whether the person marked it taken: a step taken reads "Taken", and one left offers "Mark taken". */
+  taken: boolean;
+}
+
+/** The lines of the steps left for the person on a work item, every one of them, taken or not, in the order of its record. */
+export function stepLines(workItem: WorkItem): StepLine[] {
+  return stepsOf(workItem).map(({ id, does, how, grounds, state }) => ({ id, does, how, grounds: `Grounds: ${grounds}`, taken: state === "taken" }));
 }
 
 /** The head the preview and a work item's view list the decisions under. */
@@ -483,7 +578,7 @@ export function unreadLines(workItem: WorkItem): string[] {
 
 /**
  * What the preview and a work item's view say, above the decisions, of a
- * word of the person's, a reversal or an answer, that the work item's
+ * word of the person's, a reversal, an answer or a step marked taken, that the work item's
  * record holds and no commit holds yet (`WorkItem.wordOwed`), and whether
  * it is a failure. While the word waits for a session: why, and that
  * Owlery commits it once that has ended. Where its commit failed: git's
@@ -510,13 +605,19 @@ export const APPROVAL_HEAD = "Approval line";
 const ROLES = ["framer", "crafter", "proofer", "inspector"] as const;
 export type Role = (typeof ROLES)[number];
 
-/** The roles whose stages each route runs, in the line's order (`docs/iadd.md` *A work item's route*). No route holds the framer: the role bundle holds none. The direct route makes no records and draws no line. A route added to `RouteName` without its row here does not compile. */
-const ROUTE_PLACES: Record<Exclude<RouteName, "direct">, readonly Role[]> = {
+/** The roles whose stages each route runs, in the line's order (`docs/iadd.md` *A work item's route*). No route holds the framer: the role bundle holds none. The direct route holds the crafter's place, which a routing's direct draws, the one the orchestrator judged and the one whose block the person removed alike, since its records stand; the direct route the person chooses makes no records and draws no line. The two are told apart by the destination: a route read from a routing carries the one its rows give (`daemon/chain.ts#routeChoiceOf`), and the direct route the person chose is the stored answer, which takes none (`shared/protocol.ts#isRouteChoice`). A route added to `RouteName` without its row here does not compile. */
+const ROUTE_PLACES: Record<RouteName, readonly Role[]> = {
   whole: ["crafter", "proofer", "inspector"],
   left: ["crafter", "proofer", "inspector"],
   inspection: ["crafter", "inspector"],
   review: ["crafter", "proofer"],
+  direct: ["crafter"],
 };
+
+/** Whether the orchestrator judged a work item's route: its `left` holds a judgment. */
+function judgedRoute(workItem: WorkItem): boolean {
+  return (workItem.route?.left?.judged ?? null) !== null;
+}
 
 /** Each role as a person reads its name: with one capital. */
 const ROLE_NAME: Record<Role, string> = { framer: "Framer", crafter: "Crafter", proofer: "Proofer", inspector: "Inspector" };
@@ -582,9 +683,17 @@ const CLEARED_LINE = "Cleared";
 /** What a line's second row and a view's foot say of a head whose route takes no inspection and whose rounds hold (`WorkItem.reviewed`). */
 export const REVIEWED_LINE = "Reviewed: the route takes no inspection";
 
-/** What a view's foot says under the inspection's place, which stays blank, for a work item whose route took no inspection at its head (`WorkItem.reviewed`), and nothing otherwise. */
+/** What they say in its place where a routing's rows read direct, as the orchestrator's judgment of direct writes them, which runs no round, so the person's look decides that the work is done. */
+export const DIRECT_LINE = "Direct: your look decides it is done";
+
+/** The words of a head that owes the step `reviewed`: `DIRECT_LINE` under a routing's direct, judged or with its block removed, which carries a destination (`ROUTE_PLACES`), and `REVIEWED_LINE` under every other route. */
+function reviewedLine(workItem: WorkItem): string {
+  return workItem.route?.route === "direct" && workItem.route.destination !== null ? DIRECT_LINE : REVIEWED_LINE;
+}
+
+/** What a view's foot says under the inspection's place, which stays blank, for a work item whose route took no inspection at its head (`WorkItem.reviewed`), `reviewedLine`'s words, and nothing otherwise. */
 export function reviewedSays(workItem: WorkItem): string {
-  return !workItem.inspection && workItem.reviewed ? REVIEWED_LINE : "";
+  return !workItem.inspection && workItem.reviewed ? reviewedLine(workItem) : "";
 }
 
 /**
@@ -765,7 +874,10 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
  * The places of a work item's approval line, in the order framer, crafter,
  * proofer and inspector, or null for a work item that carries no
  * `recorded`, one a daemon of an earlier build sent or one of the look, and
- * for a work item on the direct route. A work item that carries no route,
+ * for a work item on the direct route the person chose, which makes no
+ * records, which carries no destination. A routing's direct, the one the
+ * orchestrator judged and the one whose block the person removed alike,
+ * keeps its records and holds the crafter's place (`ROUTE_PLACES`). A work item that carries no route,
  * as one made before routes were offered or in a repository not on the Owl
  * Chain, holds the places of the whole Owl Chain's roles, the crafter's, the
  * proofer's and the inspector's, and the framer's only where something says
@@ -793,7 +905,7 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
 export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {
   const recorded = workItem.recorded;
   const route = workItem.route?.route ?? null;
-  if (recorded === undefined || route === "direct") return null;
+  if (recorded === undefined || (route === "direct" && workItem.route?.destination === null)) return null;
   const inRoute: readonly Role[] = ROUTE_PLACES[route ?? "whole"];
   const open = parkedWith(workItem) ?? [];
   return ROLES.flatMap((role) => {
@@ -806,10 +918,12 @@ export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {
   });
 }
 
-/** The words of a work item's route on the head of its approval line, as the form's "Route" field names the route (`ROUTE_OPTIONS`), or null where the work item carries no route and for the direct route, which draws no line. */
+/** The words of a work item's route on the head of its approval line: a route the orchestrator judged, and a routing's direct whose block the person removed, by its judged words (`JUDGED_LABEL`), and every other as the form's "Route" field names the route (`ROUTE_OPTIONS`), or null where the work item carries no route and for the direct route the person chose, which carries no destination and draws no line. */
 export function approvalRoute(workItem: WorkItem): string | null {
   const route = workItem.route?.route;
-  return route === "direct" ? null : (ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? null);
+  if (route === "direct") return workItem.route?.destination === null ? null : JUDGED_LABEL.direct;
+  if (route !== undefined && route !== "left" && judgedRoute(workItem)) return JUDGED_LABEL[route];
+  return ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? null;
 }
 
 /** What a place's mark says to a pointer and to a screen reader: the role's name, a colon, and its words, with the age where it has one, as in "Proofer: Needs you, 12 min". */
@@ -849,20 +963,22 @@ export interface AskedSection {
 /**
  * The section of a work item's view that holds the questions it is parked
  * with and takes the person's answers, or after the answer lists each
- * question with its answer. While a question of the record is open, the
- * section holds the open questions and no other, whatever the look holds.
+ * question with its answer. It reads the questions that park alone: the
+ * batch's are the question screen's and `batchSection`'s. While a question
+ * that parks is open, the section holds the open ones and no other,
+ * whatever the look holds.
  * After the answer it holds each answered question until the look holds
  * that question as answered for the work item: `look` is the look the
  * window holds, and while it holds none every answered question is listed.
  * Null once the look holds each as answered, for a work item whose record
- * holds no question, and for a daemon of an earlier build, which sends
- * none.
+ * holds no question that parks, and for a daemon of an earlier build, which
+ * sends none.
  */
 export function askedSection(workItem: WorkItem, now: number, look: Look | null): AskedSection | null {
   const open = parkedWith(workItem);
   const before = lookedAt(workItem, look);
   const seen = new Set(before ? questionsOf(before).flatMap(({ id, answer }) => (answer === null ? [] : [id])) : []);
-  const shown = open ?? questionsOf(workItem).filter(({ id }) => !seen.has(id));
+  const shown = open ?? parkQuestions(workItem).filter(({ id }) => !seen.has(id));
   if (shown.length === 0) return null;
   const parked = open !== null;
   const times = shown.flatMap(({ since }) => (since === null ? [] : [since]));
@@ -873,20 +989,171 @@ export function askedSection(workItem: WorkItem, now: number, look: Look | null)
     age,
     parked,
     key: `${workItem.id}:${parked ? "open" : "answered"}:${shown.map(({ id }) => id).join(",")}`,
-    questions: shown.map(({ id, asks, grounds, by, options, default: taken, answer }) => {
-      // A default that names no option of its question chooses none.
-      const fallback = options.findIndex(({ label }) => label === taken);
-      return {
-        id,
-        asks,
-        by: parked && by ? `Asked by ${by}` : "",
-        grounds: parked ? `Grounds: ${grounds}` : "",
-        options: parked ? options.map(({ label, implies }) => ({ label, implies, mark: label === taken ? "Default" : "" })) : [],
-        chosen: parked && fallback >= 0 ? fallback : null,
-        answer,
-      };
-    }),
+    questions: shown.map((question) => (parked ? openLine(question) : { id: question.id, asks: question.asks, by: "", grounds: "", options: [], chosen: null, answer: question.answer })),
   };
+}
+
+/** An open question as a form that takes its answer draws it: who asks where the record says, its grounds, each option with the mark "Default" on the question's default, and that default chosen. A default that names no option of its question chooses none. */
+function openLine({ id, asks, grounds, by, options, default: taken, answer }: Question): QuestionLine {
+  const fallback = options.findIndex(({ label }) => label === taken);
+  return {
+    id,
+    asks,
+    by: by ? `Asked by ${by}` : "",
+    grounds: `Grounds: ${grounds}`,
+    options: options.map(({ label, implies }) => ({ label, implies, mark: label === taken ? "Default" : "" })),
+    chosen: fallback >= 0 ? fallback : null,
+    answer,
+  };
+}
+
+/** A question of the batch as the question screen draws it: as a park's form draws an open question (`openLine`), and whether it takes the person's own words under "Another answer", which a question whose answer sets the route does not, since a route is an option's label. */
+export interface BatchQuestionLine extends QuestionLine {
+  other: boolean;
+}
+
+/** A ready request as the question screen lists it (`questionScreen`). */
+export interface ScreenRequest {
+  request: number;
+  /** When the request became ready, from the time the daemon first read the last of its open questions, as in "Handed over 12 min ago", or "Handed over" where the daemon sent no time. */
+  head: string;
+  /** What tells one drawing of the request from the next: it differs between two requests and two sets of their open questions. The screen draws a request again only where it differs, so a choice and a typed answer stay. */
+  key: string;
+  /** Each work item of the request that holds an open question of its batch, in the order they were made, with those questions in the order of its record. */
+  workItems: { id: number; title: string; issue: string; questions: BatchQuestionLine[] }[];
+}
+
+/** The question screen (`questionScreen`). */
+export interface QuestionScreen {
+  /** The sentence that counts, as in "3 questions for 2 work items", or "No question waits for you." where no request is listed. */
+  head: string;
+  requests: ScreenRequest[];
+}
+
+/** The latest time the daemon first read an open question of the batch of a request's work items at, or null where it sent none: when the request became ready. */
+function readyAt(workItems: readonly WorkItem[]): number | null {
+  const times = workItems.flatMap((workItem) => openInBatch(questionsOf(workItem)).flatMap(({ since }) => (since === null ? [] : [since])));
+  return times.length > 0 ? Math.max(...times) : null;
+}
+
+/** The ready requests of the work items given (`batch.ts#requestBatch`), the one that became ready first first (`readyAt`), and among those with no time the lower request first. */
+export function readyRequests(workItems: readonly WorkItem[]): RequestBatch<WorkItem>[] {
+  const requests = [...new Set(workItems.flatMap(({ request }) => (request === null || request === undefined ? [] : [request])))];
+  const at = (batch: RequestBatch<WorkItem>): number => readyAt(batch.workItems) ?? Number.POSITIVE_INFINITY;
+  return requests
+    .map((request) => requestBatch(workItems, request))
+    .filter((batch) => batch.ready)
+    .sort((a, b) => at(a) - at(b) || a.request - b.request);
+}
+
+/** What the sidebar says beside "Questions": how many requests are ready with an open question, or nothing where none is. */
+export function questionsCount(workItems: readonly WorkItem[]): string {
+  const ready = readyRequests(workItems).length;
+  return ready > 0 ? String(ready) : "";
+}
+
+/**
+ * The question screen, from the work items the window holds: each ready
+ * request (`readyRequests`) with each of its work items that holds an open
+ * question of its batch, its title, its issue's number where it has one, and
+ * each such question as a form draws an open one (`openLine`), its default
+ * chosen. The head counts the open questions and the work items that hold
+ * them across the requests listed. A request that is not ready is not
+ * listed.
+ */
+export function questionScreen(workItems: readonly WorkItem[], now: number): QuestionScreen {
+  const requests = readyRequests(workItems).map((batch): ScreenRequest => {
+    const asking = batch.workItems.flatMap((workItem) => {
+      const open = openInBatch(questionsOf(workItem));
+      return open.length === 0 ? [] : [{ id: workItem.id, title: workItem.title, issue: issueMark(workItem)?.text ?? "", questions: open.map((question) => ({ ...openLine(question), other: (question.sets ?? null) === null })) }];
+    });
+    const at = readyAt(batch.workItems);
+    return { request: batch.request, head: at === null ? "Handed over" : `Handed over ${ageOf(at, now)} ago`, key: `${String(batch.request)}:${asking.map(({ id, questions }) => `${String(id)}=${questions.map((question) => question.id).join(",")}`).join(";")}`, workItems: asking };
+  });
+  const questions = requests.reduce((count, { workItems: asking }) => count + asking.reduce((more, { questions: open }) => more + open.length, 0), 0);
+  const asking = requests.reduce((count, { workItems: listed }) => count + listed.length, 0);
+  return { head: questions === 0 ? "No question waits for you." : `${String(questions)} ${questions === 1 ? "question" : "questions"} for ${String(asking)} ${asking === 1 ? "work item" : "work items"}`, requests };
+}
+
+/**
+ * The answers an `answerBatch` carries for a request of the screen, one for
+ * each of its open questions: for the question at each place of each work
+ * item, `choices` holds the index of the option chosen, "other" where the
+ * person chose to give another answer, or null where they chose nothing,
+ * and `typed` the words in its field for another answer, each as
+ * `answersFor` reads them for one work item.
+ */
+export function batchAnswers(request: Pick<ScreenRequest, "workItems">, choices: readonly (readonly (number | "other" | null)[])[], typed: readonly (readonly string[])[]): { workItemId: number; questionId: number; answer: string }[] {
+  return request.workItems.flatMap(({ id, questions }, place) => answersFor(questions, choices[place] ?? [], typed[place] ?? []).map(({ questionId, answer }) => ({ workItemId: id, questionId, answer })));
+}
+
+/**
+ * The notifications for the requests that became ready since the window's
+ * lists were `before`: one for each request ready now with an open
+ * question (`readyRequests`) that `before`, the work items and the archived
+ * ones the window held, did not hold as ready. It is titled with the title
+ * of the request's first work item, followed by " and N more" where the
+ * request holds more, and says "Waiting for answers". None is given for a
+ * request every work item of which is muted.
+ */
+export function batchNotifications(before: readonly WorkItem[], workItems: readonly WorkItem[]): { request: number; title: string; body: string }[] {
+  const held = new Set(readyRequests(before).map(({ request }) => request));
+  return readyRequests(workItems)
+    .filter(({ request, workItems: members }) => !held.has(request) && members.some(({ muted }) => !muted))
+    .map(({ request, workItems: [first, ...more] }) => ({ request, title: `${first?.title ?? ""}${more.length > 0 ? ` and ${String(more.length)} more` : ""}`, body: "Waiting for answers" }));
+}
+
+/** The section of a work item's view that lists the questions of its batch (`batchSection`). */
+export interface BatchSection {
+  /** "Waiting for your answers" while a question of the work item's batch stands open, and "Answered in the batch" afterwards. */
+  head: string;
+  waiting: boolean;
+  /** The request "Answer the questions" opens the question screen at, or null where the section holds no such button: once the questions are answered, and while the request is not ready, which the screen does not list. */
+  opens: number | null;
+  /** Each question with its answer, or null while it stands open. The section holds no field: the screen takes the answers. */
+  questions: { id: number; asks: string; answer: string | null }[];
+}
+
+/**
+ * The section of a work item's view that lists the questions of its batch:
+ * while one of them stands open, the open ones, with no field, and the
+ * request to open the question screen at where the request is ready
+ * (`batchWait`, read from `workItems`, the work items the window holds);
+ * afterwards each answered question with its answer, until the look holds
+ * that question as answered for the work item, as a park's section lists
+ * its answers (`askedSection`). Null once the look holds each as answered,
+ * and for a work item that holds no question of the batch.
+ */
+export function batchSection(workItem: WorkItem, workItems: readonly WorkItem[], look: Look | null): BatchSection | null {
+  const asked = questionsOf(workItem).filter(inBatch);
+  const open = openInBatch(asked);
+  if (open.length > 0) return { head: "Waiting for your answers", waiting: true, opens: batchWait(workItem, workItems)?.ready ? (workItem.request ?? null) : null, questions: open.map(({ id, asks }) => ({ id, asks, answer: null })) };
+  const before = lookedAt(workItem, look);
+  const seen = new Set(before ? questionsOf(before).flatMap(({ id, answer }) => (answer === null ? [] : [id])) : []);
+  const shown = asked.filter(({ id }) => !seen.has(id));
+  return shown.length === 0 ? null : { head: "Answered in the batch", waiting: false, opens: null, questions: shown.map(({ id, asks, answer }) => ({ id, asks, answer })) };
+}
+
+/**
+ * What a key pressed on the question screen does: "send" sends the answers
+ * of the request the keyboard stands in, "next" moves the keyboard to the
+ * next question, and null leaves the key to the page. Return with the
+ * Command key, or with Control on a keyboard without it (`mac`), and no
+ * other modifier sends. Return with no modifier in a field for another
+ * answer (`on` `field`) moves on, and so does Tab with no modifier on an
+ * option (`on` `option`); Tab on "Another answer" (`on` `other`) is the
+ * page's, so it reaches that answer's field. During a composition no key is
+ * the screen's: the event says so, or its key code is 229, the code of a
+ * key the input source took, so the field keeps what was composed.
+ */
+export function questionKey(key: { key: string; shift: boolean; ctrl: boolean; alt: boolean; meta: boolean; isComposing: boolean; keyCode: number }, on: "option" | "other" | "field" | null, mac: boolean): "send" | "next" | null {
+  if (key.isComposing || key.keyCode === 229) return null;
+  const command = mac ? key.meta && !key.ctrl : key.ctrl && !key.meta;
+  if (key.key === "Enter" && command && !key.shift && !key.alt) return "send";
+  const plain = !key.meta && !key.ctrl && !key.alt && !key.shift;
+  if (!plain) return null;
+  if (key.key === "Enter" && on === "field") return "next";
+  return key.key === "Tab" && on === "option" ? "next" : null;
 }
 
 /**
@@ -1556,8 +1823,10 @@ export interface Change {
   workItem: WorkItem;
   /** The work item's line as the lists now give it. */
   line: InboxLine;
-  /** The pane whose state that line reads where the work item is not parked. The age the summary's line says is counted as `lineSince` gives it. */
+  /** The pane whose state that line reads where the work item is not parked. The age the summary's line says is counted as `lineSince` gives it, with `waits`. */
   session: SessionInfo | undefined;
+  /** What the work item's request gives its line (`batchWait`), where it gives anything. */
+  waits?: BatchWait;
   /** What changed, opening with the inspection where it cleared or lapsed since the look, and with the present state otherwise. */
   sentence: string;
   /** How many decisions made without asking the work item holds that the look does not hold for it. */
@@ -1624,7 +1893,8 @@ function inspectionSaid(workItem: WorkItem, since: InspectionSince): string {
  * with the present state otherwise, and ends with how many such decisions
  * the work item holds; a work item whose pull request merged holds none.
  * A count the daemon gave on one side alone says nothing of a change. Each
- * side is read through `inboxLine` with its own sessions, and no session of
+ * side is read through `inboxLine` with its own sessions and its own work
+ * items' requests (`batchWait`), and no session of
  * one is matched to a session of the other: a session's id starts again with
  * the daemon, and a work item's id does not. Where one side carries no
  * `inspection`, as a look written by a build before the look kept the inspection
@@ -1633,8 +1903,9 @@ function inspectionSaid(workItem: WorkItem, since: InspectionSince): string {
  * states are compared; the change's line is the present one as it stands.
  * A side that keeps an inspection reading, a null among them, is read with its own.
  */
-function changeOf(look: Look, workItem: WorkItem, sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): { change: Change; differs: boolean } {
-  const line = inboxLine(workItem, sessions, paneKinds);
+function changeOf(look: Look, workItem: WorkItem, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): { change: Change; differs: boolean } {
+  const waits = batchWait(workItem, workItems);
+  const line = inboxLine(workItem, sessions, paneKinds, waits);
   const before = look.workItems.find((item) => item.id === workItem.id);
   const inspectionSince = inspectionSinceLook(before, workItem);
   const said = [inspectionSince ? inspectionSaid(workItem, inspectionSince) : line.state === null ? "No agent is running." : STATE_IN_CHANGE[line.state]];
@@ -1648,11 +1919,11 @@ function changeOf(look: Look, workItem: WorkItem, sessions: readonly SessionInfo
     const rise = before.newCommits === null || workItem.newCommits === null ? 0 : workItem.newCommits - before.newCommits;
     const held = before.inspection === undefined ? { ...before, inspection: workItem.inspection } : before;
     const present = workItem.inspection === undefined ? { ...workItem, inspection: before.inspection } : workItem;
-    differs = inspectionSince !== null || rise !== 0 || decided !== 0 || inboxLine(held, look.sessions, paneKinds).state !== inboxLine(present, sessions, paneKinds).state;
+    differs = inspectionSince !== null || rise !== 0 || decided !== 0 || inboxLine(held, look.sessions, paneKinds, batchWait(held, look.workItems)).state !== inboxLine(present, sessions, paneKinds, waits).state;
     if (rise > 0) said.push(`${rise} new ${rise === 1 ? "commit" : "commits"} since you were last here.`);
   }
   if (decided > 0) said.push(madeWithoutAsking(decided));
-  return { change: { workItem, line, session: lineSession(workItem, sessions, paneKinds), sentence: said.join(" "), decided, inspectionSince }, differs };
+  return { change: { workItem, line, session: lineSession(workItem, sessions, paneKinds), ...(waits === null ? {} : { waits }), sentence: said.join(" "), decided, inspectionSince }, differs };
 }
 
 /**
@@ -1670,7 +1941,7 @@ function summaryOrder(changes: readonly Change[]): Change[] {
  * the order the summary lists them (`summaryOrder`).
  */
 export function changesSince(look: Look, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): Change[] {
-  return summaryOrder(workItems.map((workItem) => changeOf(look, workItem, sessions, paneKinds)).filter(({ differs }) => differs).map(({ change }) => change));
+  return summaryOrder(workItems.map((workItem) => changeOf(look, workItem, workItems, sessions, paneKinds)).filter(({ differs }) => differs).map(({ change }) => change));
 }
 
 /**
@@ -1682,7 +1953,7 @@ export function changesSince(look: Look, workItems: readonly WorkItem[], session
  * has none either.
  */
 export function changesOf(look: Look, ids: readonly number[], workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): Change[] {
-  return summaryOrder(workItems.filter((workItem) => ids.includes(workItem.id)).map((workItem) => changeOf(look, workItem, sessions, paneKinds).change));
+  return summaryOrder(workItems.filter((workItem) => ids.includes(workItem.id)).map((workItem) => changeOf(look, workItem, workItems, sessions, paneKinds).change));
 }
 
 /**
@@ -2030,16 +2301,24 @@ export function choiceNote(question: AskedQuestion): string {
 /**
  * The text of a line's second row, and which kind of text it is: for a work
  * item parked with questions the first question, followed by how many more
- * it waits on, as in " (and 2 more questions)"; otherwise, where the work
+ * it waits on, as in " (and 2 more questions)"; otherwise, where its
+ * request is ready (`waits`, `batchWait`), "Waiting for answers" with how
+ * many questions of its own batch stand open, as in "Waiting for answers (3
+ * questions)", or "Waiting for its request's answers" where none of its own
+ * does; otherwise, where the work
  * item's chain stopped, the chain's sentence, which says the stage and why, as the
- * daemon wrote it; otherwise, where `ahead` says a headless session or a
+ * daemon wrote it; otherwise, where the work item's branch took another
+ * work item's unmerged commit (`tookUnmerged`), the sentence the daemon sends
+ * of it (`TakenWork.says`), which names the commit that took it and says
+ * how to take that work; otherwise, where `ahead` says a headless session or a
  * heavy command of the work item waits for the machine (`machineAhead`),
  * "Waiting for the machine" and how many go before it, as in "Waiting for
  * the machine (2 ahead)";
  * otherwise, where the chain runs a stage and the line's
  * pane does not wait for the person, the stage in short, who runs it and
  * what it is, as in "Proofer, round 2" and "Inspector, verdict", and "Broad
- * gate" for the broad gate, which no role runs; otherwise, where the agent
+ * gate" for the broad gate, which no role runs; otherwise, where its
+ * request is not ready, "Its request is still being framed"; otherwise, where the agent
  * asks the person a question in its pane, the first question and the
  * labels of its choices, followed by how many more questions it asks, as
  * in "Which
@@ -2051,14 +2330,18 @@ export function choiceNote(question: AskedQuestion): string {
  * subject, otherwise the branch. While a search is typed it is the branch,
  * where the letters that match are marked.
  */
-export function lineText(workItem: WorkItem, session: SessionInfo | undefined, searching: boolean, ahead: number | null = null): { says: "question" | "chain" | "machine" | "stage" | "state" | "pull-request" | "inspection" | "commit" | "branch"; text: string } {
+export function lineText(workItem: WorkItem, session: SessionInfo | undefined, searching: boolean, ahead: number | null = null, waits: BatchWait | null = null): { says: "question" | "batch" | "chain" | "took" | "machine" | "stage" | "state" | "pull-request" | "inspection" | "commit" | "branch"; text: string } {
   const open = searching ? null : parkedWith(workItem);
   if (open) return { says: "question", text: `${open[0]?.asks ?? ""}${moreQuestions(open.length - 1)}` };
+  if (!searching && waits?.ready) return { says: "batch", text: waits.open > 0 ? `Waiting for answers (${String(waits.open)} ${waits.open === 1 ? "question" : "questions"})` : "Waiting for its request's answers" };
   const chain = searching ? null : chainOf(workItem);
   if (chain?.state === "stopped") return { says: "chain", text: chain.says };
+  const took = searching ? null : tookUnmerged(workItem);
+  if (took) return { says: "took", text: took.says };
   if (!searching && ahead !== null) return { says: "machine", text: machineWaits(ahead) };
   const stage = searching || session?.state === "waiting" ? null : runningStage(workItem);
   if (stage) return { says: "stage", text: STAGES[stage.kind].short(stage.round) };
+  if (!searching && waits?.ready === false) return { says: "batch", text: "Its request is still being framed" };
   const asked = searching ? [] : askedBy(session);
   const first = asked[0];
   if (first) return { says: "state", text: `${first.asks}${first.options.length > 0 ? ` ${first.options.map(({ label }) => label).join(" · ")}` : ""}${moreQuestions(asked.length - 1)}` };
@@ -2164,20 +2447,23 @@ export function fileLines(workItem: WorkItem): { sum: string; lines: { path: str
 /**
  * What the fact "Route" of a work item's view says, or null where the work
  * item carries no route. A route the orchestrator judged names the route it
- * chose, the day and the grounds; a route left to it and not judged yet
- * says that the whole Owl Chain stands until it judges; a route the person
- * chose is its label in `ROUTE_OPTIONS`.
+ * chose by its judged words (`JUDGED_LABEL`), the day and the grounds; a
+ * route left to it and not judged yet says that the whole Owl Chain stands
+ * until it judges; a routing's direct whose block the person removed, which
+ * carries a destination and keeps its records, is `JUDGED_LABEL.direct`; a
+ * route the person chose is its label in `ROUTE_OPTIONS`.
  */
 export function routeFact(route: WorkItemRoute | null | undefined): string | null {
   if (!route) return null;
   const label = (name: RouteName): string => ROUTE_OPTIONS.find((option) => option.value === name)?.label ?? name;
   const judged = route.left?.judged ?? null;
-  if (judged !== null) return `${label(route.route)}, judged by the orchestrator on ${judged.day}: ${judged.grounds}`;
+  if (judged !== null) return `${route.route === "left" ? label(route.route) : JUDGED_LABEL[route.route]}, judged by the orchestrator on ${judged.day}: ${judged.grounds}`;
   if (route.left || route.route === "left") return "Left to the orchestrator, not judged yet. The whole Owl Chain stands until it judges.";
+  if (route.route === "direct" && route.destination !== null) return JUDGED_LABEL.direct;
   return label(route.route);
 }
 
-/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), and its worktree. */
+/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), "Questions" where its batch held none for the person, with the grounds of its `batch: none` block, and its worktree. */
 export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now: number, account = ""): { label: string; value: string; link?: { url: string; says: string } }[] {
   const kind = paneKinds.find((offered) => offered.kind === entry.session?.kind);
   const { issue } = entry.workItem;
@@ -2190,6 +2476,7 @@ export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now:
     { label: "Started", value: `${ageOf(entry.workItem.createdAt, now)} ago` },
     { label: "Base", value: ahead(entry.workItem).fact },
     ...(route === null ? [] : [{ label: "Route", value: route }]),
+    ...((entry.workItem.noBatch ?? null) === null ? [] : [{ label: "Questions", value: `None needed you. ${entry.workItem.noBatch ?? ""}` }]),
     { label: "Worktree", value: entry.workItem.worktree },
   ];
 }
@@ -3381,15 +3668,15 @@ export function notificationOpens(session: Pick<SessionInfo, "id" | "workItemId"
  * the work item by `name`. `base` is the menu's choice, and null where the
  * menu holds none or the request is a plan. `branch` is the branch picked to
  * check out (`branchMenu`), and null where none is picked or the request is
- * a plan: the daemon then makes the worktree with no branch. `issue` is the
- * number of the issue picked in the "Issue" field, and null where none is
- * picked or the request is a plan. An empty folder
+ * a plan: the daemon then makes the worktree with no branch. `issues` are
+ * the numbers of the issues picked in the "Issue" field, in the order picked,
+ * and none where none is picked or the request is a plan. An empty folder
  * is refused here, in the form's own words. The daemon refuses every folder
  * that is not absolute, since it would run git with one in the daemon's own
  * folder.
  */
-export function workItemFields(repo: string, title: string, name: string, base: string | null, branch: string | null, issue: number | null = null): { repo: string; title: string; name: string; base?: string; branch?: string; issue?: number } | { error: string } {
-  const fields = { repo: repo.trim(), title: title.trim(), name, ...(base === null ? {} : { base }), ...(branch === null ? {} : { branch }), ...(issue === null ? {} : { issue }) };
+export function workItemFields(repo: string, title: string, name: string, base: string | null, branch: string | null, issues: readonly number[] = []): { repo: string; title: string; name: string; base?: string; branch?: string; issues?: number[] } | { error: string } {
+  const fields = { repo: repo.trim(), title: title.trim(), name, ...(base === null ? {} : { base }), ...(branch === null ? {} : { branch }), ...(issues.length === 0 ? {} : { issues: [...issues] }) };
   if (!fields.repo) return { error: "Choose the repository folder." };
   return fields;
 }
@@ -3471,24 +3758,29 @@ function branchParts(plan: { branch: string; localBases: string[] }, picked: str
 /**
  * What the form shows under the name: what the creation does of the branch,
  * as `branchParts` says it for `picked`, the branch the "Branch" menu holds
- * or "" for none, and for `issue`, whether an issue is picked; the folder the work item will get, and the setup its
+ * or "" for none, and for `issues`, how many issues are picked; the folder the work item will get, and the setup its
  * repository names, before the person creates it: the copy where
  * `.worktreeinclude` stands, and the command `.worktreesetup` holds; and the
- * warning of the room the worktree would take, where the daemon sent its
- * disk (`shared/machine.ts#planWarning`). Where the plan names no held
+ * warning of the room the worktrees would take, one for each issue picked
+ * and one where none is, where the daemon sent its disk
+ * (`shared/machine.ts#planWarning`). With two issues or more picked, each
+ * work item takes a branch and a folder of its issue's title, so the place
+ * names neither, and holds the setup and the warning alone. Where the plan names no held
  * branches, as a daemon of an earlier build's, which cuts the plan's branch
  * at the creation, the place shows that branch's name alone. Where the
  * daemon refused the plan, `failed`, its message stands in the branch's
  * place. Nothing where the form holds no answer for the repository field's
  * text.
  */
-export function planLine(plan: FormPlan | null, repo: string, picked: string, issue = false): { branch: PlanPart[]; worktree: string; setup: string; warning: string; failed: boolean } {
+export function planLine(plan: FormPlan | null, repo: string, picked: string, issues = 0): { branch: PlanPart[]; worktree: string; setup: string; warning: string; failed: boolean } {
   const shown = planOf(plan, repo);
   if (shown === null) return { branch: [], worktree: "", setup: "", warning: "", failed: false };
   if ("error" in shown) return { branch: [{ text: shown.error, fact: false }], worktree: "", setup: "", warning: "", failed: true };
   const setup = [shown.includes ? "Copies the ignored files .worktreeinclude names from the main checkout." : null, shown.setupCommand === null ? null : `Then runs: ${shown.setupCommand.trim()}`].filter((sentence) => sentence !== null).join(" ");
-  const branch = shown.held === null ? [{ text: shown.branch, fact: true }] : branchParts(shown, picked, issue);
-  return { branch, worktree: shown.worktree, setup, warning: shown.disk === null ? "" : planWarning(shown.disk), failed: false };
+  const warning = shown.disk === null ? "" : planWarning(shown.disk, Math.max(issues, 1));
+  if (issues > 1) return { branch: [], worktree: "", setup, warning, failed: false };
+  const branch = shown.held === null ? [{ text: shown.branch, fact: true }] : branchParts(shown, picked, issues > 0);
+  return { branch, worktree: shown.worktree, setup, warning, failed: false };
 }
 
 /** A branch the person picked in the form's "Branch" menu, and the repository field's text it was picked under. */
@@ -3706,7 +3998,7 @@ export function issueListFoot(list: IssueList, typed: string, searches: Readonly
 
 /**
  * What the field says under itself, and whether it offers "List again":
- * with an issue picked, that a closed one is closed; otherwise why the list
+ * first, of each issue `picked` that is closed, that it is closed; then why the list
  * could not be read, with "List again" where the refusal says another list
  * could answer otherwise; that it lists; for a typed number or address, that
  * it is read, why the read was refused, as for a pull request's number, or
@@ -3719,9 +4011,9 @@ export function issueListFoot(list: IssueList, typed: string, searches: Readonly
  * `recordsLacking` says the repository lacks the records place, that
  * sentence follows.
  */
-export function issueSays(list: IssueList, typed: string, reads: ReadonlyMap<number, IssueRead>, rows: readonly IssueRow[], picked: IssueRow | null, recordsLacking: boolean, searches: ReadonlyMap<string, IssueSearch> = NO_SEARCHES, unknown = false): { text: string; again: boolean } {
-  const said = (first: string, again = false) => ({ text: [first, recordsLacking ? ISSUE_NEEDS_RECORDS : ""].filter((part) => part !== "").join(" "), again });
-  if (picked !== null) return said(picked.closed ? `#${String(picked.number)} is closed.` : "");
+export function issueSays(list: IssueList, typed: string, reads: ReadonlyMap<number, IssueRead>, rows: readonly IssueRow[], picked: readonly IssueRow[], recordsLacking: boolean, searches: ReadonlyMap<string, IssueSearch> = NO_SEARCHES, unknown = false): { text: string; again: boolean } {
+  const closed = picked.flatMap((row) => (row.closed ? [`#${String(row.number)} is closed.`] : []));
+  const said = (first: string, again = false) => ({ text: [...closed, first, recordsLacking ? ISSUE_NEEDS_RECORDS : ""].filter((part) => part !== "").join(" "), again });
   if (list.state === "refused") return said(list.says, list.again);
   if (list.state === "listing") return said("Listing the open issues…");
   const asked = typedIssue(typed);
@@ -3742,17 +4034,28 @@ export function issueSays(list: IssueList, typed: string, reads: ReadonlyMap<num
   return said(search.search?.state === "found" ? `No open issue matches "${search.words}". Type a number for another.` : "");
 }
 
-/** What a key in the "Issue" field does (`issueKey`): open the list, move its highlight to a row or to none, pick a row, or close the list. */
-export type IssueKeyAct = { act: "open" } | { act: "move"; to: number | null } | { act: "pick"; at: number } | { act: "close" };
+/** What a key in the "Issue" field does (`issueKey`): open the list, move its highlight to a row or to none, pick a row in place of the pick, add a row to the pick, or close the list. */
+export type IssueKeyAct = { act: "open" } | { act: "move"; to: number | null } | { act: "pick"; at: number } | { act: "add"; at: number } | { act: "close" };
 
-/** What a key in the field does: where the list is closed, ↓ opens it, and every other key is the dialog's, so Return presses "Create" and Escape closes the form. While it is open, ↓ and ↑ move the highlight among `count` rows from `active`, the highlighted row or null for none, Return picks the highlighted row or closes the list where none is, and Escape closes the list. Null for a key the field leaves to the dialog. */
-export function issueKey(key: string, open: boolean, count: number, active: number | null): IssueKeyAct | null {
+/** What a key in the field does: where the list is closed, ↓ opens it, and every other key is the dialog's, so Return presses "Create" and Escape closes the form. While it is open, ↓ and ↑ move the highlight among `count` rows from `active`, the highlighted row or null for none, Return picks the highlighted row in place of the pick, ⌘Return (`command`) adds it to the pick, and either closes the list where no row is highlighted, and Escape closes the list. Null for a key the field leaves to the dialog. */
+export function issueKey(key: string, open: boolean, count: number, active: number | null, command = false): IssueKeyAct | null {
   if (!open) return key === "ArrowDown" ? { act: "open" } : null;
   if (key === "ArrowDown") return { act: "move", to: count === 0 ? null : active === null ? 0 : Math.min(active + 1, count - 1) };
   if (key === "ArrowUp") return { act: "move", to: count === 0 ? null : active === null ? count - 1 : Math.max(active - 1, 0) };
-  if (key === "Enter") return active !== null && active < count ? { act: "pick", at: active } : { act: "close" };
+  if (key === "Enter") return active !== null && active < count ? { act: command ? "add" : "pick", at: active } : { act: "close" };
   if (key === "Escape") return { act: "close" };
   return null;
+}
+
+/** The issues picked once the person picked `row`: `row` alone in place of the pick, or, where `add` says ⌘ was held, the pick with `row` after it, which an issue already picked does not join twice. */
+export function issuePick(picked: readonly IssueRow[], row: IssueRow, add: boolean): IssueRow[] {
+  if (!add) return [row];
+  return picked.some(({ number }) => number === row.number) ? [...picked] : [...picked, row];
+}
+
+/** What the "New work item" form shows for `count` issues picked: with two or more, `several`, under which "Name", "Branch" and "Open" are hidden, since each work item takes its issue's title and a branch Owlery makes from it and the creation opens no pane, and the words of its main button. */
+export function pickedForm(count: number): { several: boolean; create: string } {
+  return count > 1 ? { several: true, create: `Create ${String(count)} work items` } : { several: false, create: "Create" };
 }
 
 /** The row highlighted once the text typed changed: the first, where something is typed and a row matches, so Return picks it, and none for an empty field, where ↓ highlights the first. */

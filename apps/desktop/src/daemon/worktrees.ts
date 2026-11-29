@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { generateName } from "../shared/names";
-import { BASE_FETCH_MS, type BaseFetch, type Changes, type CommitInfo, type FileChange, type WorkItemLoss } from "../shared/protocol";
+import { BASE_FETCH_MS, type BaseFetch, type Changes, type CommitInfo, type FileChange, type TakenWork, type WorkItemLoss } from "../shared/protocol";
 
 const SLUG_LENGTH = 40;
 /** How many of a branch's commits, and of the files it changed, the daemon lists. */
@@ -1565,6 +1565,62 @@ export async function trailerValues(worktree: string, outside: readonly string[]
   return [...new Set(printed.split("\n").map((line) => line.trim()).filter((line) => line !== ""))];
 }
 
+/** The value of a routing trailer that names no work item, which the pull request check prints and does not refuse (`pr-check/skills/code-review/scripts/chain_check.py#NO_WORK_ITEM`). */
+export const NO_WORK_ITEM = "no work item";
+
+/**
+ * The work another work item's branch gave `to` before a name of `outside`
+ * held it: the oldest of the commits `to` holds and no name of `outside`
+ * holds, in the order `git log --date-order --reverse` lists them, that is
+ * no merge, whose author email and committer email are the same with case
+ * folded, and that carries a trailer of one of `keys` whose value is
+ * neither `own` nor `NO_WORK_ITEM`, with that value as `workItem`. These
+ * are the commits the pull request check refuses once no declaration of
+ * the pull request names that work item
+ * (`pr-check/skills/code-review/scripts/chain_check.py#routing_trailers`),
+ * read by git's own trailer parser as the check reads them. `at` is the
+ * oldest commit of `to`'s first-parent line, walked from `to` through each
+ * listed commit's first parent, that is the commit or holds it among its
+ * listed ancestors: the merge whose other side brought it, or the commit
+ * itself where it stands on that line, as after a fast-forward. With a work
+ * item's base commit and its base branch as `outside`, a commit of the base
+ * is none of them, whether a merge of the base or a rebase onto it put it
+ * on the branch, and a squash merge of the other work into the base leaves
+ * the commits the branch took listed. Null where no listed commit is one.
+ * One `git log` reads it all. It throws git's words where a name names no
+ * commit.
+ */
+export async function takenWork(worktree: string, outside: readonly string[], to: string, own: string | null, keys: readonly string[]): Promise<Omit<TakenWork, "says"> | null> {
+  const format = `--format=%H%x1f%P%x1f%ae%x1f%ce%x1f%(trailers:${keys.map((key) => `key=${key},`).join("")}valueonly,separator=%x1e)`;
+  const printed = await git(worktree, ["log", "-z", "--date-order", "--reverse", format, to, ...outside.map((name) => `^${name}`)], BRANCH_OUTPUT_BYTES);
+  const listed = printed
+    .split("\0")
+    .map((entry) => entry.replace(/^\n+/, "").split("\x1f"))
+    .filter((fields) => fields.length === 5)
+    .map(([commit = "", parents = "", author = "", committer = "", values = ""]) => ({ commit, parents: parents.split(" ").filter((parent) => parent !== ""), author, committer, values: values.split("\x1e").map((value) => value.trim()) }));
+  const byCommit = new Map(listed.map((entry) => [entry.commit, entry]));
+  // The first-parent line from `to`, the newest first, as far as its commits are listed. `to` is listed last: it is the one listed commit no listed commit has as a parent, and `--date-order --reverse` lists no commit before its parents.
+  const line: string[] = [];
+  for (let at = listed.at(-1)?.commit; at !== undefined && byCommit.has(at); at = byCommit.get(at)?.parents[0]) line.push(at);
+  // Each listed commit by the oldest commit of the line that holds it: the line is walked from its oldest, so a commit an older one holds is taken by that one first.
+  const takenAt = new Map<string, string>();
+  for (const at of line.reverse()) {
+    const reach = [at];
+    for (let next = reach.pop(); next !== undefined; next = reach.pop()) {
+      if (takenAt.has(next)) continue;
+      takenAt.set(next, at);
+      reach.push(...(byCommit.get(next)?.parents.filter((parent) => byCommit.has(parent)) ?? []));
+    }
+  }
+  for (const { commit, parents, author, committer, values } of listed) {
+    if (parents.length > 1 || author.trim().toLowerCase() !== committer.trim().toLowerCase()) continue;
+    const workItem = values.find((value) => value !== "" && value !== own && value !== NO_WORK_ITEM);
+    const at = takenAt.get(commit);
+    if (workItem !== undefined && at !== undefined) return { at, commit, workItem };
+  }
+  return null;
+}
+
 /**
  * The oldest commit on `to`'s own line after `from` that changes a path
  * other than those of `excluded`, with its subject: the first commit
@@ -1586,10 +1642,26 @@ export async function firstCommitOutside(worktree: string, from: string, to: str
  * `git diff --name-only` prints for the two, with a file that was moved as
  * both of its paths. It walks no commit between them, so a merge's own
  * changes are among the paths and a change that a later commit took back is
- * not. It throws git's words where either names no commit.
+ * not. With `pathspecs`, only the paths git selects by them, handed to it
+ * after `--` as written. It throws git's words where either names no commit
+ * and where git refuses a pathspec.
  */
-export async function pathsBetween(worktree: string, from: string, to: string): Promise<string[]> {
-  return nulPaths(await git(worktree, ["diff", "--name-only", "--no-renames", "-z", from, to], BRANCH_OUTPUT_BYTES));
+export async function pathsBetween(worktree: string, from: string, to: string, pathspecs: readonly string[] = []): Promise<string[]> {
+  return nulPaths(await git(worktree, ["diff", "--name-only", "--no-renames", "-z", from, to, ...(pathspecs.length === 0 ? [] : ["--", ...pathspecs])], BRANCH_OUTPUT_BYTES));
+}
+
+/**
+ * The newest commit on `to`'s own line after `from` that changes a path
+ * other than those of `excluded`: the first commit `git log --first-parent`
+ * prints for `from..to` with one excluding pathspec for each path, from the
+ * worktree's top. A merge on that line is read against its first parent, so
+ * a merge of the base that brought a path is such a commit. Null where no
+ * such commit is. It throws git's words where either names no commit.
+ */
+export async function newestCommitOutside(worktree: string, from: string, to: string, excluded: readonly string[]): Promise<string | null> {
+  const printed = await git(worktree, ["log", "--first-parent", "-1", "--format=%H", `${from}..${to}`, "--", ...excluded.map((path) => `:(top,exclude,literal)${path}`)], BRANCH_OUTPUT_BYTES);
+  const commit = printed.trim();
+  return commit === "" ? null : commit;
 }
 
 /** Where an inspection lapsed at a path: the head's content there moved since the cleared commit, or the base's content there moved since the cleared commit forked from it and the head does not hold it. */
@@ -1617,20 +1689,22 @@ export interface LapsedPath {
  * names no commit, or git names no commit that `to` or `cleared` shares
  * with it, each path at which the trees of `cleared` and `to` differ is
  * one, `on` `head`. The closing records are among the paths, and the caller
- * leaves them out. It throws git's words where `cleared` or `to` names no
- * commit.
+ * leaves them out. With `pathspecs`, each tree is compared at the paths git
+ * selects by them alone (`pathsBetween`), so each path given is one of
+ * those. It throws git's words where `cleared` or `to` names no commit and
+ * where git refuses a pathspec.
  */
-export async function pathsSinceCleared(worktree: string, cleared: string, to: string, base: string, folder: string): Promise<LapsedPath[]> {
-  const moved = await pathsBetween(worktree, cleared, to);
+export async function pathsSinceCleared(worktree: string, cleared: string, to: string, base: string, folder: string, pathspecs: readonly string[] = []): Promise<LapsedPath[]> {
+  const moved = await pathsBetween(worktree, cleared, to, pathspecs);
   const fork = await sharedCommit(worktree, to, base);
   const left = await sharedCommit(worktree, cleared, base);
   if (fork === null || left === null) return moved.map((path) => ({ path, on: "head" }));
   const held = new Set(moved);
-  const based = new Set(await pathsBetween(worktree, left, fork));
+  const based = new Set(await pathsBetween(worktree, left, fork, pathspecs));
   // A path of the folder, as `chain.ts#inFolder` reads one, which imports this module.
   const top = folder.split("\\").join("/").replace(/\/+$/u, "");
   const own = (path: string): boolean => path === top || path.startsWith(`${top}/`);
-  const still = await pathsBetween(worktree, fork, to);
+  const still = await pathsBetween(worktree, fork, to, pathspecs);
   const kept = new Set(still);
   const lapsed = still.flatMap((path): LapsedPath[] => (held.has(path) ? [{ path, on: "head" }] : based.has(path) && !own(path) ? [{ path, on: "base" }] : []));
   // A path `to` no longer changes against its fork with the base, whose content moved since `cleared` and that the base never moved: a commit after `cleared`, a merge's own resolution among them, took the change there back.

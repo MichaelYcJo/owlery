@@ -67,14 +67,14 @@ work around it.
 | `step` | What you do |
 |---|---|
 | `start` | Run `start`. It makes the work item's directory and commits its `routing.md`, with the route that stands and the `Automation` row that route gives. |
-| `route` | The person left the work item's route to the orchestrator, and its judgment is owed on the branch as it stands. Start the orchestrator's subagent as *A role is a subagent of the bundle* says, write its answer, unchanged, to a file outside the worktree, and run `route <file>`. The command writes the route judged into `routing.md` and commits it. `built` says whether the branch holds a build yet. Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1 or the broad gate on the records alone. |
+| `route` | The person left the work item's route to the orchestrator, and its judgment is owed on the branch as it stands. Start the orchestrator's subagent as *A role is a subagent of the bundle* says, write its answer, unchanged, to a file outside the worktree, and run `route <file>`. The command writes the route judged into `routing.md` and commits it. Where the route judged is `direct` and the branch holds a build, the command also writes the step left for the person's look into the work item's `decisions.md`, in the same commit. `built` says whether the branch holds a build yet. Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1 or the broad gate on the records alone. |
 | `round` | Start the role as *A role is a subagent of the bundle* says. Write its answer, unchanged, to a file outside the worktree, and run `round <file>`. The answer's `asks` holds each question the proofer asked: decide each as *What you judge* says. |
 | `fix-pass` | The round left open the findings `open` lists. Judge first what *What you judge* asks before a fix pass. Then make the pass yourself, or start the role, as *The fix pass* says, and run `fix-pass --by <id>`. |
 | `ceiling` | Round `round` left open the findings `open` lists, and the chain stops for the person from round `ceiling` on, with no judgment. Tell the person the round, its open findings and what the rounds kept finding, and run nothing more of the chain. Once the person has said in this run, after that stop, to go on, run `owed --persons-word <round>` with the round the step named, and pass the same option to `fix-pass` for that pass. Pass the option on no other ground. |
 | `gate` | Run `gate`. The command runs the repository's broad gate itself and reads its exit code, so a run of yours is no gate. Where the gate fails, the command prints what the gate printed: fix that, commit, and run `owed`. |
 | `inspection` | Start the role. Write its answer, unchanged, to a file outside the worktree, and run `inspect`, as `inspect <file> --inspected-by <id> --model <name>`: the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`. A session that built the work judges none of it, so the command refuses `the session` and the id of a fix pass's subagent. |
 | `cleared` | The branch is cleared at the commit `commit` names. Where the work goes to a pull request, run `body` and hand the file its `body` names to `gh pr create --body-file`. |
-| `reviewed` | Round `round` left nothing open, and the work item's route takes no inspection, so the chain ends here. Open no pull request unless the person asks for one in this run. Such a pull request fails the check `inspection`, titled `Not cleared: the work item's route takes no inspection`. |
+| `reviewed` | The work item's route takes no inspection, so the chain ends here. At a round of 1 or more, round `round` left nothing open. At round 0, the route takes no review round either. Where the orchestrator judged the route `direct`, as `route` printed it and as `choose-route` prints it, the step of the person's look is left: tell the person that their look decides whether the work is done, and that the work item's view in Owlery lists the step, which they mark taken there. Open no pull request unless the person asks for one in this run. Such a pull request fails the check `inspection`, titled `Not cleared: the work item's route takes no inspection`. |
 | `parked` | The work item's `decisions.md` holds a question that waits for the person. Tell the person, and run nothing more until it is answered. |
 
 **Records in the earlier form are moved with `migrate`.** Where the
@@ -93,6 +93,16 @@ against the base your environment names in `OWLERY_BASE`. Where the branch
 is to be read against another, pass `--base <branch or commit>` to `owed`,
 `start` and `round` until round 1's record stands. From then on the chain
 follows the base that record names, whatever is passed.
+
+**Another work item's work is taken through the base, once it has
+squash-merged.** Merge no other work item's branch before it has
+squash-merged into the base: its commits carry that work item's
+`IADD-Routing:` trailers, which the pull request check refuses, and they
+stay on the branch after its squash merge. Read that work with
+`git show <branch>:<path>`, and once it has squash-merged, merge the base.
+Where the branch already took such a commit, `owed` refuses with a sentence
+that names the commit that took it, the commit it took and that commit's
+work item, and says to rebuild the branch without the commit that took it.
 
 ## A role is a subagent of the bundle
 

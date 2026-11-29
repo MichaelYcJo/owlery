@@ -152,7 +152,7 @@
       .mark[data-inspection="lapsed"]::after { clip-path: polygon(63% 0, 100% 0, 100% 100%, 51% 100%); }
       .mark-slot { flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); font-size: var(--size-caption); color: var(--ink-faint); }
 
-      /* What the preview and a view's right column say of a work item alike: what its agent says, the decisions made for it without asking, its commits, its changed files and its setup. */
+      /* What the preview and a view's right column say of a work item alike: what its agent says, the steps left for the person, the decisions made for it without asking, its commits, its changed files and its setup. */
       .detail { display: flex; flex-direction: column; gap: var(--space-6); }
       .detail section { display: flex; flex-direction: column; min-width: 0; }
       .detail h3 { display: flex; align-items: center; gap: var(--space-4); margin-bottom: 3px; padding-bottom: var(--space-3); border-bottom: 1px solid var(--rule); }
@@ -195,10 +195,20 @@
       /* Above the decisions, a word of the person's that no commit holds yet: in the muted ink while it waits for a session, in the colour of a failure where its commit failed. Git's reason is plain text the person can select. */
       .detail .word-owed { font-size: var(--size-second); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .detail .word-owed.failed { color: var(--state-failed); }
+      /* After the approval line, the whole sentence of the commit the branch took from another work item's unmerged work, which the line cuts at its width: in the colour of a failure, wrapped to its end, and plain text the person can select. */
+      .detail .took { font-size: var(--size-second); color: var(--state-failed); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .decision .what, .decision .grounds, .decision .message { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .decision .grounds, .decision .reversal { color: var(--ink-muted); }
       .decision .reversal { margin-top: var(--space-2); font-size: var(--size-caption); }
       .decision.reversed .what { text-decoration: line-through; color: var(--ink-muted); }
+      /* A step left for the person, a row of a list of records in the form of a decision: what it asks on a row, with "Mark taken" in a view while it is left and "Taken" once it is taken, then how and its grounds. Each text is plain, with its line breaks kept. */
+      .step { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) 0; box-shadow: var(--line-edge); font-size: var(--size-second); }
+      .step .row { display: flex; align-items: flex-start; gap: var(--space-4); min-height: var(--detail-line); }
+      .step .does { flex: 1; font-weight: 500; color: var(--ink-strong); }
+      .step .does, .step .how, .step .grounds { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      .step .grounds, .step .taken { color: var(--ink-muted); }
+      .step .taken { font-size: var(--size-caption); }
+      .step.taken .does { color: var(--ink-muted); }
       .commit { display: grid; grid-template-columns: var(--dot) auto minmax(0, 1fr) auto auto; grid-template-areas: "gained hash subject counts age"; column-gap: var(--space-4); align-items: center; min-height: var(--detail-line); font-size: var(--size-second); }
       .commit .gained { grid-area: gained; }
       /* The dot before a commit the branch gained since the person last looked. */
@@ -378,7 +388,7 @@
       .branch.none { font-family: var(--font-ui); color: var(--ink-muted); }
       /* In the preview the commits and the changed files stand side by side where both fit. */
       .preview .detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px var(--space-9); }
-      .preview .detail .says, .preview .detail .approval, .preview .detail .word-owed, .preview .detail .decisions { grid-column: 1 / -1; }
+      .preview .detail .says, .preview .detail .approval, .preview .detail .took, .preview .detail .word-owed, .preview .detail .steps, .preview .detail .decisions { grid-column: 1 / -1; }
       .preview-foot { flex: none; display: flex; align-items: center; gap: var(--space-4); box-sizing: border-box; min-height: var(--head-height); padding: var(--space-4) var(--space-9); border-top: 1px solid var(--rule); }
       .keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1) 14px; margin-left: auto; }
 
@@ -497,29 +507,44 @@
       #view-facts .commit { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "subject hash age" "counts counts counts"; padding: var(--space-2) 0; }
       #view-facts .commit .gained { display: none; }
       /* The questions a work item is parked with, above the facts, in the form of what an agent says, with the edge of what needs the person while the work item is parked: every question at once, each with who asks, its grounds, its options, what each implies and a field for another answer, then "Send answers". After the answer, each question with its answer. Each text is plain, with its line breaks kept. */
-      #questions { display: flex; flex-direction: column; gap: var(--space-3); padding: 14px var(--space-6) var(--space-5); border-radius: var(--radius-said); background: var(--said-ground); box-shadow: var(--said-edge); font-size: var(--size-second); }
-      #questions.waiting { box-shadow: var(--said-edge-waiting); }
-      #questions[hidden] { display: none; }
+      #questions, #batch { display: flex; flex-direction: column; gap: var(--space-3); padding: 14px var(--space-6) var(--space-5); border-radius: var(--radius-said); background: var(--said-ground); box-shadow: var(--said-edge); font-size: var(--size-second); }
+      #questions.waiting, #batch.waiting { box-shadow: var(--said-edge-waiting); }
+      #questions[hidden], #batch[hidden] { display: none; }
       #questions-form, #questions-list { display: flex; flex-direction: column; gap: var(--space-5); }
       #questions-submit { align-self: flex-end; }
       #questions-submit[hidden] { display: none; }
-      #questions .question { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
-      #questions .asks { padding: 0; font-family: var(--font-said); font-size: var(--size-head); font-weight: var(--weight-said); color: var(--ink-strong); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      #questions .by { font-size: var(--size-caption); color: var(--ink-muted); }
-      #questions .by:empty { display: none; }
-      #questions .grounds { color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      #questions .grounds:empty { display: none; }
-      #questions .option { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: center; }
-      #questions .option .label { overflow-wrap: anywhere; }
-      #questions .option .default { font-size: var(--size-caption); color: var(--ink-faint); }
-      #questions .option .default:empty { display: none; }
-      #questions .option .implies { grid-column: 2 / -1; color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
-      #questions .option .implies:empty { display: none; }
+      :is(#questions, #batch, #questions-screen) .question { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+      :is(#questions, #batch, #questions-screen) .asks { padding: 0; font-family: var(--font-said); font-size: var(--size-head); font-weight: var(--weight-said); color: var(--ink-strong); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      :is(#questions, #batch, #questions-screen) .by { font-size: var(--size-caption); color: var(--ink-muted); }
+      :is(#questions, #batch, #questions-screen) .by:empty { display: none; }
+      :is(#questions, #batch, #questions-screen) .grounds { color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      :is(#questions, #batch, #questions-screen) .grounds:empty { display: none; }
+      :is(#questions, #batch, #questions-screen) .option { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: center; }
+      :is(#questions, #batch, #questions-screen) .option .label { overflow-wrap: anywhere; }
+      :is(#questions, #batch, #questions-screen) .option .default { font-size: var(--size-caption); color: var(--ink-faint); }
+      :is(#questions, #batch, #questions-screen) .option .default:empty { display: none; }
+      :is(#questions, #batch, #questions-screen) .option .implies { grid-column: 2 / -1; color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+      :is(#questions, #batch, #questions-screen) .option .implies:empty { display: none; }
       /* The chosen option is marked in the strong ink, and never in the system's own accent: a theme has one signal, and a choice is not it. */
-      #questions input[type="radio"] { flex: none; width: var(--icon); height: var(--icon); margin: 0; padding: 0; box-shadow: none; accent-color: var(--ink-strong); }
-      #questions .answer { color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      #questions .refusal { color: var(--state-failed); overflow-wrap: anywhere; }
-      #questions .refusal:empty { display: none; }
+      :is(#questions, #questions-screen) input[type="radio"] { flex: none; width: var(--icon); height: var(--icon); margin: 0; padding: 0; box-shadow: none; accent-color: var(--ink-strong); }
+      :is(#questions, #batch, #questions-screen) .answer { color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      :is(#questions, #batch, #questions-screen) .refusal { color: var(--state-failed); overflow-wrap: anywhere; }
+      :is(#questions, #batch, #questions-screen) .refusal:empty { display: none; }
+      /* The section of a work item's view that lists the questions of its batch, without fields, and "Answer the questions", which opens the question screen at its request. */
+      #batch-list { display: flex; flex-direction: column; gap: var(--space-3); }
+      #batch-open { align-self: flex-end; }
+      #batch-open[hidden] { display: none; }
+      /* The question screen: the batch of each ready request, in the form of the questions a work item is parked with, under the sentence that counts them, with the request's foot after its last question. */
+      #questions-screen { display: flex; flex-direction: column; box-sizing: border-box; overflow: auto; padding: var(--space-11) var(--space-10) var(--space-10); gap: var(--space-8); }
+      #questions-sentence { font-family: var(--font-said); font-size: var(--size-sentence); font-weight: var(--weight-said); line-height: 1.15; letter-spacing: var(--tracking-title); color: var(--ink-strong); }
+      #questions-requests { display: flex; flex-direction: column; gap: var(--space-8); }
+      #questions-empty[hidden] { display: none; }
+      #questions-screen .request { display: flex; flex-direction: column; gap: var(--space-5); padding: 14px var(--space-6) var(--space-5); border-radius: var(--radius-said); background: var(--said-ground); box-shadow: var(--said-edge-waiting); font-size: var(--size-second); }
+      #questions-screen .work-item { display: flex; flex-direction: column; gap: var(--space-5); }
+      #questions-screen .work-item-title { margin: 0; font-size: var(--size-head); font-weight: var(--weight-changed); color: var(--ink-strong); }
+      #questions-screen .work-item-title .issue { margin-left: var(--space-3); font-family: var(--font-fact); color: var(--ink-faint); }
+      #questions-screen .foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-4); }
+      #questions-screen .foot .refusal { flex: 1 0 100%; }
       #view-inspection { flex: none; display: flex; align-items: center; gap: 14px; padding: var(--space-5) var(--space-6); border-top: 1px solid var(--rule); }
       #view-inspection .words { display: flex; flex-direction: column; gap: var(--space-1); }
       #view-inspection .note { font-size: var(--size-second); line-height: 1.4; color: var(--ink-muted); }
@@ -665,10 +690,14 @@
       #work-item-warning:empty { display: none; }
       #work-item-base-state { min-height: 1.4em; margin: calc(-1 * var(--space-3)) 0 var(--space-5); font-size: var(--size-second); color: var(--ink-muted); overflow-wrap: anywhere; }
       #work-item-error { min-height: 1.4em; margin-bottom: var(--space-4); color: var(--state-failed); overflow-wrap: anywhere; }
-      /* The "Issue" field: a picked issue stands in it as its number and its title, with "Clear" after it. While it has the focus its list stands under it and under what it says, over the fields below, each issue a row of a list of records, under the words of its group where issues are assigned to the person, and the row the arrow keys moved to is selected as a selected line is. The list stands over the form and not in it, so a press under it lands where the pointer was when the list closes. */
+      /* The "Issue" field: the field stays empty for words after a pick, and the issues picked stand under it in the order picked, each a row of its number, its title and "Remove", with "Clear" after the field taking them all. While it has the focus its list stands under it and under what it says, over the fields below, each issue a row of a list of records, under the words of its group where issues are assigned to the person, and the row the arrow keys moved to is selected as a selected line is. The list stands over the form and not in it, so a press under it lands where the pointer was when the list closes. */
       #work-item-issue-place { display: flow-root; position: relative; }
       #work-item-issue-field { margin-bottom: var(--space-3); }
-      #work-item-issue[readonly] { color: var(--ink); }
+      #work-item-issue-picks { display: flex; flex-direction: column; gap: var(--space-1); margin: 0 0 var(--space-3); }
+      #work-item-issue-picks li { display: flex; align-items: baseline; gap: var(--space-4); min-width: 0; font-size: var(--size-second); }
+      #work-item-issue-picks .number { flex: none; font-family: var(--font-fact); color: var(--ink-muted); }
+      #work-item-issue-picks .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+      #work-item-issue-picks button { flex: none; }
       #work-item-issue-list { position: absolute; top: calc(100% - var(--space-5) + var(--space-2)); left: 0; right: 0; z-index: 1; padding: var(--space-3); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); }
       #work-item-issues-head { margin-bottom: var(--space-2); font-size: var(--size-caption); color: var(--ink-muted); }
       #work-item-issues-head:empty { display: none; }
@@ -684,7 +713,7 @@
       #work-item-issues .facts { grid-area: facts; display: flex; gap: var(--space-4); min-width: 0; font-size: var(--size-caption); }
       #work-item-issues .facts > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #work-item-issues .labels { font-family: var(--font-fact); color: var(--ink-faint); }
-      #work-item-issues .carried, #work-item-issues .closed { flex: none; color: var(--ink-muted); }
+      #work-item-issues .carried, #work-item-issues .closed, #work-item-issues .picked { flex: none; color: var(--ink-muted); }
       #work-item-issues .facts:empty { display: none; }
       #work-item-issues-foot { margin-top: var(--space-2); font-size: var(--size-caption); color: var(--ink-faint); }
       #work-item-issues-foot:empty { display: none; }
@@ -716,6 +745,9 @@
       <ul id="sidebar-nav">
         <li>
           <button id="nav-inbox" class="side-item"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9.5l1.8-6h8.4l1.8 6v3H2z" /><path d="M2 9.5h3.5a2.5 2.5 0 0 0 5 0H14" /></svg><span class="word">Inbox</span><span id="nav-inbox-count" class="count"></span></button>
+        </li>
+        <li>
+          <button id="nav-questions" class="side-item"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" /><path d="M6.4 6.4a1.7 1.7 0 1 1 2.4 1.5c-.5.3-.8.6-.8 1.2v.3" /><path d="M8 11.2v.3" /></svg><span class="word">Questions</span><span id="nav-questions-count" class="count"></span></button>
         </li>
         <li>
           <button id="nav-summary" class="side-item"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" /></svg><span class="word">Summary</span><span id="nav-summary-count" class="count"></span></button>
@@ -776,6 +808,14 @@
         <button id="summary-main" class="primary"></button>
         <button id="summary-second" class="quiet" hidden></button>
         <span id="summary-hint" class="hint"></span>
+      </div>
+    </main>
+    <!-- The question screen: the batch of each ready request (./question-screen.ts). -->
+    <main id="questions-screen" class="screen" hidden>
+      <h1 id="questions-sentence"></h1>
+      <div id="questions-requests"></div>
+      <div id="questions-empty" hidden>
+        <button id="questions-inbox" class="primary" type="button">Go to the inbox</button>
       </div>
     </main>
     <!-- The inbox screen, the history screen and the screen of a repository's archived work items are each a copy of the list screen below, whose parts take the screen's name before their own as their ids. -->
@@ -869,6 +909,11 @@
               <button type="submit" id="questions-submit" class="primary">Send answers</button>
             </form>
           </section>
+          <section id="batch" aria-labelledby="batch-head" hidden>
+            <h3 id="batch-head" class="caption"></h3>
+            <div id="batch-list"></div>
+            <button type="button" id="batch-open" class="primary">Answer the questions</button>
+          </section>
           <dl id="view-fact-list"></dl>
           <div id="view-detail" class="detail"></div>
         </div>
@@ -913,6 +958,8 @@
               <button type="button" id="work-item-issue-clear" class="quiet" hidden>Clear</button>
             </span>
           </label>
+          <!-- The issues picked, in the order picked, each with a button that takes it out. -->
+          <ul id="work-item-issue-picks" aria-label="Issues picked" hidden></ul>
           <p id="work-item-issue-says" aria-live="polite"><span class="says"></span><button type="button" id="work-item-issue-again" class="quiet" hidden>List again</button></p>
           <div id="work-item-issue-list" hidden>
             <p id="work-item-issues-head"></p>
@@ -920,7 +967,8 @@
             <p id="work-item-issues-foot"></p>
           </div>
         </div>
-        <label>
+        <!-- "Name", "Branch" and "Open" are hidden with two issues or more picked (./view.ts, pickedForm). -->
+        <label id="work-item-title-field">
           Name
           <span class="row"><input id="work-item-title" autocomplete="off" /></span>
         </label>
@@ -939,7 +987,7 @@
             <select id="work-item-branch-menu" disabled></select>
           </span>
         </label>
-        <label>
+        <label id="work-item-kind-field">
           Open
           <span class="row">
             <select id="work-item-kind"></select>

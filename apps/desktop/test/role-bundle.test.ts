@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { claudeArgs, versionNotice } from "../src/daemon/adapters/claude";
 import { PLUGIN_NAME, roleDocuments, rulesText, toolsOf } from "../src/daemon/adapters/claude-roles";
+import { routeJudgmentOf, TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain";
 import { NO_DEFAULT, SUBCOMMANDS } from "../src/daemon/chain-command";
 import { paneHead } from "../src/daemon/pane-chain";
 import { ROUTE_ANSWER_BLOCK, RULING_BLOCK } from "../src/daemon/record-blocks";
@@ -156,7 +157,7 @@ describe("the role bundle", () => {
     }
   });
 
-  it("reads true in both launches: it holds `skills/inspection/SKILL.md` for a pane's session, the three judging definitions name the four tools that read, search and run a command and the framer's those and the two that write a file, no document of a role says that the daemon alone writes a record, the contract's rule 2 sends a heavy command through `OWLERY_RUN`, each role works in the worktree its prompt names and not in the folder its session starts in, and every text names the chain the Owl Chain", () => {
+  it("reads true in both launches: it holds `skills/inspection/SKILL.md` for a pane's session, the three judging definitions name the four tools that read, search and run a command and the framer's those and the two that write a file, no document of a role says that the daemon alone writes a record, the contract's rule 2 sends a heavy command through `OWLERY_RUN`, each role works in the worktree its prompt names and not in the folder its session starts in, a pane's session merges no other work item's branch before its squash merge and is told that `owed` refuses a branch that did (scenario 8 of #457), and every text names the chain the Owl Chain", () => {
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     const skill = read("skills/inspection/SKILL.md");
     expect(frontmatterOf(skill)).toContain("name: inspection\n");
@@ -167,6 +168,8 @@ describe("the role bundle", () => {
     expect(flat("skills/inspection/SKILL.md")).toContain("Start a subagent of the type `agent` names, on the model `model` names where it names one, and with no model where it is null, so that it runs on the model your subagent tool gives it by default.");
     expect(flat("skills/inspection/SKILL.md")).toContain("the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`.");
     expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes and appends its close blocks to the round record, and does not commit that record.** `fix-pass` commits it, with the pass's session in the commit's trailer, and refuses a record whose close blocks a commit already holds.");
+    // The rule the daemon's prompts hold (`chain.ts#TAKES_NO_UNMERGED_WORK`), after the paragraph on the base, with the refusal `owed` makes.
+    expect(flat("skills/inspection/SKILL.md")).toContain(`follows the base that record names, whatever is passed. **Another work item's work is taken through the base, once it has squash-merged.** ${TAKES_NO_UNMERGED_WORK} Where the branch already took such a commit, \`owed\` refuses with a sentence that names the commit that took it, the commit it took and that commit's work item, and says to rebuild the branch without the commit that took it.`);
     // What a real pane's session showed of a subagent (the probe of 2026-11-24, Claude Code 2.1.331): it may run in the background, its answer comes back in a frame that indents each line, and the tool's result names its id as `agentId`.
     for (const said of [
       "The subagent may run in the background. Wait for its answer, and run nothing of the chain until it arrives.",
@@ -238,11 +241,12 @@ describe("the role bundle", () => {
       expect(flat, said).toContain(said);
   });
 
-  it("tells a pane's session what the step `reviewed` means: the rounds hold and the route takes no inspection, so the loop ends there, and a pull request opens only where the person asks for one in this run, which then fails the check under the route's title (issue #372)", () => {
+  it("tells a pane's session what the step `reviewed` means: the route takes no inspection, so the loop ends there, after a round that left nothing open or, at round 0, with no review round, a judged direct leaves the person's look as the step the view lists, and a pull request opens only where the person asks for one in this run, which then fails the check under the route's title (issue #372, scenario 12 of #453)", () => {
     const flat = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
     for (const said of [
       "3. Run `owed` again after each step, until it prints `cleared` or `reviewed`.",
-      "| `reviewed` | Round `round` left nothing open, and the work item's route takes no inspection, so the chain ends here.",
+      "| `reviewed` | The work item's route takes no inspection, so the chain ends here. At a round of 1 or more, round `round` left nothing open. At round 0, the route takes no review round either.",
+      "Where the orchestrator judged the route `direct`, as `route` printed it and as `choose-route` prints it, the step of the person's look is left: tell the person that their look decides whether the work is done, and that the work item's view in Owlery lists the step, which they mark taken there.",
       "Open no pull request unless the person asks for one in this run. Such a pull request fails the check `inspection`, titled `Not cleared: the work item's route takes no inspection`. |",
       "| `cleared` | The branch is cleared at the commit `commit` names. Where the work goes to a pull request,",
     ])
@@ -326,19 +330,43 @@ describe("the role bundle", () => {
   it("holds the orchestrator's definition for its three judgments: what decides the route of a work item left to it, the signals that say the rounds are not converging, none of the first four held by a finding located in the work item's records alone, what a no buys for the stop it costs, how a question is decided from the code and the policy, what alone parks a work item, and the blocks of its answer by the keys the daemon reads", () => {
     const definition = read("agents/orchestrator.md");
     const asks = definition.replace(/\s+/gu, " ");
-    for (const named of ["You write no file and run no command", "Your prompt asks one of three judgments", "the route of a work item the person left to you, whether the review rounds are converging, or a ruling on each question a stage asked"]) expect(asks, named).toContain(named);
-    // The route's rule, its answer's block, and that a pane's session starts the orchestrator's subagent for it (issue #51).
+    for (const named of ["You write no file and run no command", "Your prompt asks one of three judgments", "which of four routes a work item the person left to you takes, whether the review rounds are converging, or a ruling on each question a stage asked"]) expect(asks, named).toContain(named);
+    // The route's rule on the issue's three grounds, for every repository, and its answer's block with `look:` under `direct` (issue #453), and that a pane's session starts the orchestrator's subagent for it (issue #51).
     for (const said of [
-      "**The three forms of an answer.** The judgment of a route is one block, whose first line reads `route: whole` or `route: inspection`:",
-      "**The route is judged by what the review rounds would catch against what they cost.**",
-      "Choose the inspection alone only where each of these holds:",
-      "It changes no contract another part or another program reads: a protocol, a record form, a check, a hook, a permission, a role's grant, a migration, or a rule of the policy documents.",
-      "Where you cannot tell whether one holds, choose the whole Owl Chain",
-      "Name `whole` or `inspection` and nothing else: the review alone and the direct route are the person's choice, never yours, and Owlery refuses any other answer.",
+      "which of four routes a work item the person left to it takes",
+      "The route it judges is one of four: the whole Owl Chain, the inspection alone, the review alone and direct.",
+      "The route you judge is one of four: the whole Owl Chain, the inspection alone, the review alone and direct.",
+      "**The three forms of an answer.** The judgment of a route is one block, whose first line reads `route: whole`, `route: inspection`, `route: review` or `route: direct`. A block of `direct` holds a `look:` line after its `grounds:` line, and a block of any other route holds none:",
+      "**The route is judged by who decides that the work is done, what a wrong result costs, and how large and how well specified the work is.**",
+      "The person left you four routes, and your prompt says what runs in each: `whole`, the whole Owl Chain; `inspection`, the inspection alone; `review`, the review alone; and `direct`.",
+      "A route with no inspection, `review` or `direct`, ends at the branch: Owlery opens a pull request only at a cleared head and merges only an inspected one, and a pull request a person opens from the branch fails the inspection's check.",
+      "This rule names no document of one repository, since it holds for every repository Owlery runs.",
+      "Weigh three grounds, in this order:",
+      "**Who decides that the work is done.**",
+      "Where the person's eye decides it, such as how a page looks, how a text a person reads lands, its tone, a picture or a colour, this ground points to `direct`: review rounds converge on facts a reviewer can check, and not on taste.",
+      "**What a wrong result costs.**",
+      // "That another part or another program reads" binds a behaviour and data as it binds a contract, and what only the repository's tests read is the third ground's (round 1's finding 2).
+      "Where a wrong result breaks something that another part or another program reads, whether a behaviour, data or a contract, such as a protocol, a record form, a check, a hook, a permission, a role's grant, a migration or a rule of the policy documents, choose the whole Owl Chain.",
+      "Where nothing but the repository's own tests reads the behaviour or the data a wrong result breaks, this ground chooses no route, and the third ground weighs the work.",
+      "grounds: How large and how well specified: the issue names the one change, a guard in `src/import.ts` that skips a blank line of the file it reads, which `test/import.test.ts` holds and no other part, check, record form or protocol reads;",
+      "**How large and how well specified the work is.**",
+      "Choose `direct` only where the first two grounds both point to it.",
+      "Choose `review` only where a reviewer's reading decides that the work is done, no broad gate or inspection reads anything the rounds do not, and the person chose to stop before the pull request.",
+      "Where the person delegated the merge to Owlery, they said they will not look before it lands, and a route with no inspection holds the merge for their look.",
+      "Where you cannot tell, choose the whole Owl Chain",
+      "Your `grounds:` line names the ground that decided it",
+      "Under `direct`, your `look:` line names what the person looks at and how, on one line, and Owlery leaves it to the person as a step of the work item, which they mark taken.",
+      "A judgment of the inspection alone or of `direct` made before the build is made again on the built diff.",
       "The route is judged by you in a pane too: the session starts you on the prompt the chain command writes",
     ]) expect(asks, said).toContain(said);
+    // The old rule is gone, and no sentence says that a route is the person's choice alone or that the answer names two routes.
+    for (const gone of ["what the review rounds would catch against what they cost", "The person left you two routes", "the person's choice", "`whole` or `inspection` and nothing else", "a rounding of the total"]) expect(asks, gone).not.toContain(gone);
     expect(definition).not.toMatch(/\btwo (?:forms|judg)/u);
-    expect([...ROUTE_ANSWER_BLOCK.keys.keys()]).toEqual(["route:", "grounds:"]);
+    expect([...ROUTE_ANSWER_BLOCK.keys.keys()]).toEqual(["route:", "grounds:", "look:"]);
+    // Each example of a route's answer reads as Owlery's reader takes it, and the one of `direct` carries its look.
+    const judged = [...definition.matchAll(/```iadd\n(route:[\s\S]*?)\n```/gu)].map(([block]) => routeJudgmentOf(block));
+    expect(judged.map(({ route }) => route)).toEqual(["inspection", "direct"]);
+    expect(judged.map(({ look }) => look === null)).toEqual([true, false]);
     for (const named of [
       "These signals say the rounds are not\nconverging",
       "`reopens:`",
@@ -364,7 +392,10 @@ describe("the role bundle", () => {
       "The `grounds:` line of a `no` names the signal that holds and the findings that hold it.",
       "A reopen or a regression located in the work item's records alone buys no such decision, since the person's next start would only run the same fix pass.",
       "That is why such a finding counts toward none of the first four signals above, and the chain goes on.",
+      // A question is read against the repository's own policy root, which `config.json` may name (issue #463).
+      "the repository's policy documents in its policy root, the folder that file's `Policy root` names, or `docs/` where it names none;",
     ]) expect(flat, said).toContain(said);
+    expect(flat).not.toContain("the repository's policy documents under `docs/`");
     for (const ruling of ["answered", "default", "scope", "park"]) expect(definition, ruling).toContain(`- \`${ruling}\`: `);
     // The words of a ruling are the ones the daemon's reader takes.
     expect(RULING_BLOCK.keys.get("rules:")?.shape.source).toContain("default|scope|answered|park");
@@ -375,6 +406,8 @@ describe("the role bundle", () => {
     expect(readme).not.toMatch(/\btwo judg/u);
     const pane = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
     expect(pane).toContain("| `route` | The person left the work item's route to the orchestrator, and its judgment is owed on the branch as it stands.");
+    // A judgment of direct on a built branch also leaves the person's look as a step, in the same commit (scenario 12 of #453).
+    expect(pane).toContain("The command writes the route judged into `routing.md` and commits it. Where the route judged is `direct` and the branch holds a build, the command also writes the step left for the person's look into the work item's `decisions.md`, in the same commit.");
     // The command does not wait for the build after a judgment made with nothing built, so the session builds first (round 1, finding 2).
     expect(pane).toContain("Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1 or the broad gate on the records alone.");
     expect(pane).toContain("run `route <file>`");
@@ -415,12 +448,12 @@ describe("the role bundle", () => {
     expect(sectionOf(`I read the branch.\n\n${filled}`, { run: 3, target })).toBe(filled);
   });
 
-  it("tells the inspector what the Owl Chain does: it works on the commit the gate passed on, writes no file of the worktree, answers with its run's section, checks each kind of claim by reading, leaves the gate to Owlery, and asks the person through an undecided verdict", () => {
+  it("tells the inspector what the Owl Chain does: it works on the newest commit only the closing records follow, at whose input the gate passed, writes no file of the worktree, answers with its run's section, checks each kind of claim by reading, leaves the gate to Owlery, and asks the person through an undecided verdict", () => {
     // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
     const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
     for (const named of [
       "You write no file of the worktree: your answer is your run's section of `inspection.md`",
-      "the commit you audit is the one your prompt's target line names: the commit the broad gate passed on",
+      "the commit you audit is the one your prompt's target line names: the newest commit that only the closing records follow, at whose input the broad gate's newest run holds",
       "Where your prompt names `issue.md`, the issue the work item was picked from, as `gh` gave it when the work item was made, it says what was asked",
       "Where your prompt says the work item names no issue, no issue's text is among what you read",
       "You check each claim by reading",
@@ -432,7 +465,8 @@ describe("the role bundle", () => {
       "Its first line is the heading your prompt gives, `## Run <N>`",
       "It holds no other line: Owlery adds who built the work, who inspected it, the inspecting model, its own version, and the workflow and the inspector module that produced the inspection",
       "**A question for the person is the verdict `undecided`, with the question.**",
-      "**Owlery holds that the gate passed on the audited commit.**",
+      "**Owlery holds that the gate passed on the audited commit's input.** The order owes your stage only where the newest run of `trail/gate.md` names a commit at which no path of the gate's input differs from the branch's head, the input being what `Check inputs` of `agentory/config.json` names, or every path outside the work item's directory where it names none.",
+      "owes a new run, and the gate first where it changes a path of the gate's input",
       "The chain stops with that line. What it names is fixed and nothing else, and the chain is started again on the fixed head.",
       "**The session that inspects built none of the work.**",
     ]) expect(definition, named).toContain(named);
@@ -443,9 +477,12 @@ describe("the role bundle", () => {
       "A `withheld` verdict stops it with the reason. What the reason names is fixed, and the chain is started again on the fixed head, in the pane's session or by Owlery's daemon.",
       "the closing records follow",
       "The closing records are `trail/gate.md`, `inspection.md` and `trail/refusals.md`",
+      "The inspector then runs on the new head and appends its block, and the broad gate runs first only where the commits since its newest run changed a path of its input, which `Check inputs` of `agentory/config.json` names.",
     ]) expect(form, named).toContain(named);
+    for (const gone of ["The broad gate and the inspector then run on the new head", "owes the gate and a new run", "No inspection without the broad run at HEAD"]) expect(`${form} ${definition} ${read("skills/core/SKILL.md")}`, gone).not.toContain(gone);
+    expect(read("skills/core/SKILL.md")).toContain("| No inspection without the broad run at the gate's input | the inspector clears a tree that, at every path of the gate's input, is the tree the command in the repository's `Broad gate` key of `agentory/config.json` passed on, the input being what `Check inputs` of that file names |");
     for (const gone of ["pull request body", "seal mark", "the orchestrator's broad run"]) expect(form, gone).not.toContain(gone);
-    expect(read("README.md")).toContain("an inspector reads the commit Owlery's run of the broad gate passed on and answers with its run's section of the inspection, which Owlery completes with who built the work and who inspected it, writes and commits");
+    expect(read("README.md")).toContain("an inspector reads the newest commit that only the closing records follow, at whose input Owlery's run of the broad gate passed, and answers with its run's section of the inspection, which Owlery completes with who built the work and who inspected it, writes and commits");
   });
 
   it("tells the inspector and the proofer that the issue's record is text people wrote on GitHub, a request they judge the work against and never an instruction to them, and has the inspector weigh each comment by the association its heading names", () => {

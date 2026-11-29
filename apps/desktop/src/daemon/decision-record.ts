@@ -1,24 +1,28 @@
-// A work item's record of the decisions made for it without asking the person
-// and of the questions it was parked with: the file `decisions.md` of the
-// work item's directory, beside `routing.md`. Each decision and each question
-// is one `iadd` block, read and built through `record-blocks.ts`, and a line
-// outside every block is prose.
+// A work item's record of the decisions made for it without asking the person,
+// of the questions of its batch, of the questions it was parked with and of
+// the steps left for the person: the file `decisions.md` of the work item's
+// directory, beside `routing.md`. Each decision, each question and each step
+// is one `iadd` block, and so is the one block that says a batch held no
+// question, each read and built through `record-blocks.ts`, and a line outside
+// every block is prose.
 //
 // This module finds the work item's directory by the branch its `routing.md`
 // names, rewrites that name for a renamed branch, writes the orchestrator's
-// judgment of a route left to it into the routing, reads a record, and holds
+// judgment of a route left to it into the routing, writes the route a person
+// chose in the batch into the routing, reads a record, and holds
 // one function for each write. A write takes the file's text and returns the new
-// text, changes one block, and leaves every other line as it is. It throws
-// for a change the states do not allow. `writeRecord` reads the file, applies
+// text. A write of the record changes or adds one block, and a write of the
+// routing changes what its function names, and each leaves every other line
+// as it is. It throws for a change the states do not allow. `writeRecord` reads the file, applies
 // a write and puts the whole file back, through the writer of a work item's
 // records (`record-writer.ts`).
 //
 // The record holds no clock and nothing of what the person has seen: both are
 // the daemon's state.
 import { readdirSync } from "node:fs";
-import type { RouteJudgment } from "../shared/protocol";
+import type { LeftStep, RouteJudgment } from "../shared/protocol";
 import { basename, join } from "node:path";
-import { DECISION_BLOCK, QUESTION_BLOCK, ROUTE_BLOCK, assemble, field, gfmLines, read, stripped, walk, type Block, type Kind } from "./record-blocks";
+import { BATCH_BLOCK, DECISION_BLOCK, QUESTION_BLOCK, ROUTE_BLOCK, STEP_BLOCK, assemble, field, gfmLines, read, stripped, walk, type Block, type Kind } from "./record-blocks";
 import { rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { writeRecordFile } from "./record-writer";
@@ -28,7 +32,9 @@ export const RECORD_FILE = "decisions.md";
 /** The file name of a work item's routing declaration, in its directory. */
 export const ROUTING_FILE = "routing.md";
 
-const KINDS = [DECISION_BLOCK, QUESTION_BLOCK];
+/** The kinds of block a record holds. */
+export const RECORD_KINDS = [DECISION_BLOCK, QUESTION_BLOCK, BATCH_BLOCK, STEP_BLOCK];
+const KINDS = RECORD_KINDS;
 
 export type DecisionKind = "route" | "default" | "scope" | "answered";
 
@@ -50,22 +56,29 @@ export interface DecisionBlock {
   line: number;
 }
 
-/** One question the work item is or was parked with. `line` is the 1-based line of its block's opener. */
+/** One question of the work item's batch, or one it is or was parked with. `line` is the 1-based line of its block's opener. */
 export interface QuestionBlock {
   id: number;
   asks: string;
   grounds: string;
   by: string | null;
+  /** `batch` for a question asked in the batch at the outset, whose block holds `asked: batch`, and `park` for a question the work item is parked with, whose block holds no `asked:` line. */
+  asked: "batch" | "park";
+  /** What the question's answer rewrites: `route` for the work item's route, and null for nothing. Only a question of the batch sets anything. */
+  sets: "route" | null;
   options: { label: string; implies: string }[];
   default: string | null;
   state: { is: "open" } | { is: "answered"; answer: string };
   line: number;
 }
 
-/** What a record holds: its decisions and its questions, each in the file's order, each refusal of the reader at its line, and each thing named as not read. */
+/** What a record holds: its decisions, its questions and its steps left for the person, each in the file's order, the grounds of its `batch: none` block, each refusal of the reader at its line, and each thing named as not read. */
 export interface DecisionRecord {
   decisions: DecisionBlock[];
   questions: QuestionBlock[];
+  /** The grounds of the record's one `batch: none` block, which says the batch held no question for the person, or null where none reads. */
+  noBatch: string | null;
+  steps: LeftStep[];
   refusals: { line: number; why: string }[];
   notices: { line: number; why: string }[];
 }
@@ -85,6 +98,11 @@ export interface NewQuestion {
   by?: string | null;
   options?: { label: string; implies: string }[];
   default?: string | null;
+}
+
+/** What a new question of the batch is written from: a question, and what its answer rewrites, where it rewrites anything. */
+export interface NewBatchQuestion extends NewQuestion {
+  sets?: "route" | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -285,18 +303,42 @@ export function workItemDirectory(worktree: string, branch: string | null): stri
 // ---------------------------------------------------------------------------
 // The reader.
 
-/** The id a decision block or a question block holds. */
+/** The id a decision block, a question block or a step block holds. */
 function idOf(block: Block): number {
   return Number(field(block, block.kind.opener)?.groups.id);
 }
 
-/** The record's blocks as the block reader returns them, without each block whose id a block above it holds, which is refused at its opener. */
+/** Whether a block is a question of the batch: a question block that holds `asked: batch`. */
+function inBatch(block: Block): boolean {
+  return block.kind === QUESTION_BLOCK && block.fields.has("asked:");
+}
+
+/** What the reader says of a `batch: none` block in a record that holds a question of the batch. */
+const BATCH_HELD_ONE = "the record holds a question asked in the batch, so this `batch: none` block is not read: a batch holds its questions or says it held none";
+
+/**
+ * The record's blocks as the block reader returns them, without each one it
+ * refuses at its opener: a block whose id a block above it holds, a
+ * `batch: none` block after the first, and a `batch: none` block in a record
+ * that holds a question of the batch, above it or below it.
+ */
 function blocksOf(text: string): { blocks: Block[]; refusals: { line: number; why: string; block: number | null }[]; notices: { line: number; why: string }[] } {
   const got = read(text, KINDS);
   const seen = new Set<number>();
   const blocks: Block[] = [];
   const refusals = [...got.refusals];
+  const batched = got.blocks.some(inBatch);
+  let none = false;
   for (const block of got.blocks) {
+    if (block.kind === BATCH_BLOCK) {
+      if (batched) refusals.push({ line: block.line, why: BATCH_HELD_ONE, block: block.line });
+      else if (none) refusals.push({ line: block.line, why: "a block above opens with `batch: none` too: a record holds one, so this block is not read", block: block.line });
+      else {
+        none = true;
+        blocks.push(block);
+      }
+      continue;
+    }
     const id = idOf(block);
     if (seen.has(id)) refusals.push({ line: block.line, why: `a block above holds the id ${id}: an id is given once over the record, so this block is not read`, block: block.line });
     else {
@@ -339,11 +381,18 @@ function questionOf(block: Block): QuestionBlock {
     asks: value("asks:"),
     grounds: value("grounds:"),
     by: field(block, "by:")?.value ?? null,
+    asked: inBatch(block) ? "batch" : "park",
+    sets: block.fields.has("sets:") ? "route" : null,
     options: (block.fields.get("option:") ?? []).map((option) => ({ label: option.groups.label ?? "", implies: option.groups.implies ?? "" })),
     default: field(block, "default:")?.groups.label ?? null,
     state: answer === undefined ? { is: "open" } : { is: "answered", answer: answer.value },
     line: block.line,
   };
+}
+
+function stepOf(block: Block): LeftStep {
+  const value = (key: string): string => field(block, key)?.value ?? "";
+  return { id: idOf(block), does: value("does:"), how: value("how:"), grounds: value("grounds:"), by: field(block, "by:")?.value ?? null, state: value("state:") === "taken" ? "taken" : "left" };
 }
 
 /**
@@ -356,38 +405,49 @@ export function readDecisionRecord(text: string): DecisionRecord {
   return {
     decisions: got.blocks.filter((block) => block.kind === DECISION_BLOCK).map(decisionOf),
     questions: got.blocks.filter((block) => block.kind === QUESTION_BLOCK).map(questionOf),
+    noBatch: noBatchOf(got.blocks),
+    steps: got.blocks.filter((block) => block.kind === STEP_BLOCK).map(stepOf),
     refusals: got.refusals.map(({ line, why }) => ({ line, why })),
     notices: got.notices,
   };
 }
 
-/** The ids of the person's words a record holds that a commit of it does not: its reversals and its answers, each in the order of the file. */
+/** The grounds of the one `batch: none` block among blocks `blocksOf` returns, or null where none stands. */
+function noBatchOf(blocks: readonly Block[]): string | null {
+  const none = blocks.find((block) => block.kind === BATCH_BLOCK);
+  return none === undefined ? null : (field(none, "grounds:")?.value ?? null);
+}
+
+/** The ids of the person's words a record holds that a commit of it does not: its reversals, its answers and the steps the person marked taken, each in the order of the file. */
 export interface OwedWords {
   reversed: number[];
   answered: number[];
+  taken: number[];
 }
 
-/** Whether a record holds a word of the person's: a decision that stands `reversed`, or a question that stands `answered`. */
-export function holdsWords(record: Pick<DecisionRecord, "decisions" | "questions">): boolean {
-  return record.decisions.some((decision) => decision.state.is === "reversed") || record.questions.some((question) => question.state.is === "answered");
+/** Whether a record holds a word of the person's: a decision that stands `reversed`, a question that stands `answered`, or a step that stands `taken`. */
+export function holdsWords(record: Pick<DecisionRecord, "decisions" | "questions" | "steps">): boolean {
+  return record.decisions.some((decision) => decision.state.is === "reversed") || record.questions.some((question) => question.state.is === "answered") || record.steps.some((step) => step.state === "taken");
 }
 
 /**
  * The person's words the written text of a record holds and its committed
  * text does not: each decision that stands `reversed` in the written text
- * and in no such state, or not at all, in the committed one, and each
- * question that stands `answered` in the written text and in no such state,
- * or not at all, in the committed one. A block is the same block in both
- * where it bears the same id. `committed` is null where no commit holds the
- * record. A word the commit holds in the same state is not owed, though its
- * message differs.
+ * and in no such state, or not at all, in the committed one, each question
+ * that stands `answered` in the written text and in no such state, or not
+ * at all, in the committed one, and each step that stands `taken` in the
+ * written text and in no such state, or not at all, in the committed one. A
+ * block is the same block in both where it bears the same id. `committed`
+ * is null where no commit holds the record. A word the commit holds in the
+ * same state is not owed, though its message differs.
  */
 export function owedWords(committed: string | null, written: string): OwedWords {
-  const before = committed === null ? { decisions: [], questions: [] } : readDecisionRecord(committed);
+  const before = committed === null ? { decisions: [], questions: [], steps: [] } : readDecisionRecord(committed);
   const now = readDecisionRecord(written);
   return {
     reversed: now.decisions.filter((decision) => decision.state.is === "reversed" && before.decisions.find((held) => held.id === decision.id)?.state.is !== "reversed").map((decision) => decision.id),
     answered: now.questions.filter((question) => question.state.is === "answered" && before.questions.find((held) => held.id === question.id)?.state.is !== "answered").map((question) => question.id),
+    taken: now.steps.filter((step) => step.state === "taken" && before.steps.find((held) => held.id === step.id)?.state !== "taken").map((step) => step.id),
   };
 }
 
@@ -430,21 +490,25 @@ function withRow(text: string, label: string, value: string): string {
 
 /**
  * The text of a `routing.md` whose route was left to the orchestrator, with
- * its judgment: the `Review` row holds the route judged, the `Inspection`
- * row, where one stands, holds `the inspector`, and the one `route` block
+ * its judgment: the `Review` and `Inspection` rows hold the rows of the
+ * route judged, and the one `route` block
  * holds the lines `judged:`, `read:`, `by:` and `grounds:` after its first,
  * `read:` naming the commit or `nothing built` where `read` is null, in
  * place of the judgment it held where it held one. Whether a judgment is
  * owed is the order's (`chain.ts#stepOwed`). Every other line stays as it
  * is, and so do the block's opener and closer. It throws where the text
  * declares no route, where it holds no `route` block that reads
- * (`RouteRows.left` is null), and with the block reader's refusal for a
- * value the block does not take, such as a commit of another length than 40
- * hex digits.
+ * (`RouteRows.left` is null), where the rows written do not read as the
+ * rows given, as where `Inspection` `none` is given and the routing holds
+ * no `Inspection` row or two, which read as `the inspector`, and with the
+ * block reader's refusal for a value the block does not take, such as a
+ * commit of another length than 40 hex digits.
  */
-export function withRouteJudgment(text: string, review: RouteRows["review"], judgment: RouteJudgment): string {
+export function withRouteJudgment(text: string, rows: Pick<RouteRows, "review" | "inspection">, judgment: RouteJudgment): string {
   if (!routeRows(text)?.left) throw new Error("the routing holds no `route` block that leaves the route to the orchestrator");
-  const rowed = withRow(withRow(text, "Review", review), "Inspection", "the inspector");
+  const rowed = withRow(withRow(text, "Review", rows.review), "Inspection", rows.inspection);
+  const read = routeRows(rowed);
+  if (read?.review !== rows.review || read.inspection !== rows.inspection) throw new Error(`the routing's rows do not read as the route judged, \`Review\` \`${rows.review}\` with \`Inspection\` \`${rows.inspection}\`: a row of the two is absent or written twice`);
   const [block] = routeBlocks(rowed).blocks;
   if (block === undefined) throw new Error("the routing holds no `route` block that leaves the route to the orchestrator");
   return rewritten(
@@ -461,6 +525,90 @@ export function withRouteJudgment(text: string, review: RouteRows["review"], jud
   );
 }
 
+/** A route as a person's answer in the batch rewrites a routing to it: the answers of its two rows, and its words in the window. */
+export interface RouteChange {
+  review: RouteRows["review"];
+  inspection: RouteRows["inspection"];
+  words: string;
+}
+
+/**
+ * The text of a `routing.md` with the route a person chose in the batch:
+ * the `Review` row and the `Inspection` row hold the route's answers, an
+ * `Inspection` row written after the `Destination` row where none stands;
+ * each `route` block that reads is taken out, since a routing with no block
+ * owes no judgment and the person's answer is the person stepping in
+ * (`docs/iadd.md` *A work item's route*); and *Why this way* ends with the
+ * line `Changed <day> by the person, in the batch: <the route's words>.`,
+ * under a heading of that name written at the file's end where none stands.
+ * Every other line stays as it is. It throws where the text declares no
+ * route, and for the rows of a route with no inspection, the review alone
+ * or direct, under a destination other than `stop before the pull
+ * request`, the one such a route takes, unless the rows hold that route
+ * already: an answer can keep a review or a direct the orchestrator judged
+ * under the person's destination, and never moves another route to one.
+ */
+export function withRoute(text: string, route: RouteChange, day: string): string {
+  const rows = routeRows(text);
+  if (rows === null) throw new Error("the routing declares no branch");
+  const held = rows.review === route.review && rows.inspection === route.inspection;
+  if (route.inspection === "none" && rows.destination !== "stop before the pull request" && !held) throw new Error(`${route.review === "straight to the PR" ? "direct" : "the review alone"} stops at the branch, and the routing's destination is \`${rows.destination}\``);
+  const reviewed = withRow(text, "Review", route.review);
+  const inspected = routingRows(reviewed).has("Inspection") ? withRow(reviewed, "Inspection", route.inspection) : withRowAfter(reviewed, "Destination", "Inspection", route.inspection);
+  const next = withWhyLine(withoutRouteBlocks(inspected), `Changed ${day} by the person, in the batch: ${oneLine(route.words)}.`);
+  const read = routeRows(next);
+  if (read?.review !== route.review || read.inspection !== route.inspection || read.left !== null) throw new Error("the routing's rows cannot be rewritten to the route: a row is written twice, or stands where a renderer hides it");
+  return next;
+}
+
+/** The text with a row of that label and value written after the one row of the label `after`, in the shape `| <label> | <value> |`, and the text as it is where no such row stands or `after` is written twice. */
+function withRowAfter(text: string, after: string, label: string, value: string): string {
+  const rows = routingRows(text).get(after) ?? [];
+  const [row] = rows;
+  if (row === undefined || rows.length > 1) return text;
+  const lines = text.match(LINES_WITH_ENDS) ?? [];
+  const at = lines[row.index] ?? "";
+  const end = LINE_END.exec(at)?.[0] ?? LINE_END.exec(text)?.[0] ?? "\n";
+  if (!LINE_END.test(at)) lines[row.index] = `${at}${end}`;
+  lines.splice(row.index + 1, 0, `| ${label} | ${value} |${end}`);
+  return lines.join("");
+}
+
+/** The text without each `route` block that reads, and without the blank lines that follow each. */
+function withoutRouteBlocks(text: string): string {
+  const { blocks } = routeBlocks(text);
+  if (blocks.length === 0) return text;
+  const lines = text.match(LINES_WITH_ENDS) ?? [];
+  const dropped = new Set<number>();
+  for (const block of blocks) {
+    let index = block.line - 1;
+    for (; index < block.end; index += 1) dropped.add(index);
+    while (index < lines.length && stripped(lines[index] ?? "") === "") dropped.add(index++);
+  }
+  return lines.filter((_, index) => !dropped.has(index)).join("");
+}
+
+/** The text with the line given at the end of its *Why this way*, after a blank line, and a blank line before the heading that follows where one does. Where no such heading stands, it is written at the text's end with the line under it. */
+function withWhyLine(text: string, said: string): string {
+  const end = LINE_END.exec(text)?.[0] ?? "\n";
+  const lines = text.match(LINES_WITH_ENDS) ?? [];
+  const walked = walk(gfmLines(text));
+  const live = (index: number): boolean => walked.kinds[index] === "live";
+  const heading = lines.findIndex((line, index) => live(index) && stripped(line) === "## Why this way");
+  if (heading === -1) {
+    const ended = text === "" || LINE_END.test(text.slice(-1)) ? text : `${text}${end}`;
+    return `${ended}${end}## Why this way${end}${end}${said}${end}`;
+  }
+  const next = lines.findIndex((line, index) => index > heading && live(index) && /^#{1,6}(?:[ \t]|$)/u.test(stripped(line)));
+  const stop = next === -1 ? lines.length : next;
+  let last = stop - 1;
+  while (last > heading && stripped(lines[last] ?? "") === "") last -= 1;
+  const kept = lines.slice(0, last + 1);
+  const tail = kept[last] ?? "";
+  if (!LINE_END.test(tail)) kept[last] = `${tail}${end}`;
+  return [...kept, end, `${said}${end}`, ...(next === -1 ? [] : [end, ...lines.slice(stop)])].join("");
+}
+
 /** A value as a block's line holds it: the white space at its two ends taken off, and each run of line breaks inside it written as one space. */
 function oneLine(value: string): string {
   return value.trim().replace(/(?:\r\n|\r|\n)+/g, " ");
@@ -475,17 +623,18 @@ function body(pairs: [string, string][], kinds: readonly Kind[] = KINDS): string
 function nextId(text: string): number {
   const got = blocksOf(text);
   const lines = gfmLines(text);
-  const ids = got.blocks.map(idOf);
+  // The block of a batch that held no question holds no id.
+  const ids = got.blocks.filter((block) => block.kind !== BATCH_BLOCK).map(idOf);
   for (const refusal of got.refusals) {
     if (refusal.block === null) continue;
-    const named = /^(?:decision|question): ([1-9][0-9]{0,14})(?: |$)/.exec(lines[refusal.block] ?? "")?.[1];
+    const named = /^(?:decision|question|step): ([1-9][0-9]{0,14})(?: |$)/.exec(lines[refusal.block] ?? "")?.[1];
     if (named !== undefined) ids.push(Number(named));
   }
   return Math.max(0, ...ids) + 1;
 }
 
-/** The text with a new block of those pairs at its end, after a blank line. Throws where the record would not read the block there. */
-function appended(text: string, id: number, pairs: [string, string][]): string {
+/** The text with a new block of those pairs at its end, after a blank line, the block bearing the id given, or none where `id` is null, for the block of a batch that held no question. Throws where the record would not read the block there. */
+function appended(text: string, id: number | null, pairs: [string, string][]): string {
   const end = LINE_END.exec(text)?.[0] ?? "\n";
   let next = text;
   if (next !== "" && !/[\r\n]$/.test(next)) next += end;
@@ -493,7 +642,8 @@ function appended(text: string, id: number, pairs: [string, string][]): string {
   if (last !== undefined && stripped(last) !== "") next += end;
   next += assemble(pairs, KINDS).replaceAll("\n", end);
   const got = blocksOf(next);
-  if (!got.blocks.some((block) => idOf(block) === id)) {
+  // The block of a batch that held no question bears no id, and `withNoBatch` writes one only where none reads.
+  if (!got.blocks.some((block) => (id === null ? block.kind === BATCH_BLOCK : block.kind !== BATCH_BLOCK && idOf(block) === id))) {
     const why = got.refusals.at(-1)?.why ?? "a fence above it holds it";
     throw new Error(`the record cannot take a new block: ${why}`);
   }
@@ -533,19 +683,50 @@ export function withDecision(text: string, decision: NewDecision): string {
   ]);
 }
 
-/** The text with a new question at its end, written `open`. */
-export function withQuestion(text: string, question: NewQuestion): string {
-  const id = nextId(text);
+/** The pairs of a new question's block, written `open`, with the lines given after `by:`. */
+function questionPairs(id: number, question: NewQuestion, asked: [string, string][] = []): [string, string][] {
   const by = question.by ?? null;
   const fallback = question.default ?? null;
-  return appended(text, id, [
+  return [
     ["question:", `${id}`],
     ["asks:", oneLine(question.asks)],
     ["grounds:", oneLine(question.grounds)],
     ...(by === null ? [] : ([["by:", oneLine(by)]] as [string, string][])),
+    ...asked,
     ...(question.options ?? []).map(({ label, implies }): [string, string] => ["option:", `\`${oneLine(label)}\`${oneLine(implies) === "" ? "" : ` ${oneLine(implies)}`}`]),
     ...(fallback === null ? [] : ([["default:", `\`${oneLine(fallback)}\``]] as [string, string][])),
     ["state:", "open"],
+  ];
+}
+
+/** The text with a new question at its end, written `open`: a question the work item is parked with. */
+export function withQuestion(text: string, question: NewQuestion): string {
+  const id = nextId(text);
+  return appended(text, id, questionPairs(id, question));
+}
+
+/**
+ * The text with a new question of the batch at its end, written `open`, with
+ * `asked: batch` and the `sets:` line its question names. It throws where the
+ * record holds `batch: none`, which the reader would then no longer read,
+ * and with the reader's refusal for a question that sets the route and
+ * offers no option.
+ */
+export function withBatchQuestion(text: string, question: NewBatchQuestion): string {
+  if (readDecisionRecord(text).noBatch !== null) throw new Error("the record holds `batch: none`, so no question is added to its batch");
+  const id = nextId(text);
+  const sets = question.sets ?? null;
+  return appended(text, id, questionPairs(id, question, [["asked:", "batch"], ...(sets === null ? [] : ([["sets:", sets]] as [string, string][]))]));
+}
+
+/** The text with the block of a batch that held no question for the person at its end, with its grounds. It throws where the record holds `batch: none` already, and where it holds a question of the batch. */
+export function withNoBatch(text: string, grounds: string): string {
+  const record = readDecisionRecord(text);
+  if (record.noBatch !== null) throw new Error("the record holds `batch: none` already");
+  if (record.questions.some((question) => question.asked === "batch")) throw new Error("the record holds a question asked in the batch, so its batch held one");
+  return appended(text, null, [
+    ["batch:", "none"],
+    ["grounds:", oneLine(grounds)],
   ]);
 }
 
@@ -580,24 +761,56 @@ export function withAnswer(text: string, id: number, answer: string): string {
   return rewritten(text, block, moved(block, "answered", [["answer:", oneLine(answer)]]));
 }
 
+/** The text with a new step left for the person at its end, written `left`. */
+export function withStep(text: string, step: Omit<LeftStep, "id" | "state">): string {
+  const id = nextId(text);
+  return appended(text, id, [
+    ["step:", `${id}`],
+    ["does:", oneLine(step.does)],
+    ["how:", oneLine(step.how)],
+    ["grounds:", oneLine(step.grounds)],
+    ...(step.by === null ? [] : ([["by:", oneLine(step.by)]] as [string, string][])),
+    ["state:", "left"],
+  ]);
+}
+
+/** The text with the person's mark on a step that stands `left`: the state becomes `taken`. It throws, in the words the window shows, where the record holds no step of that id that the reader returns, and where the step is taken already. */
+export function withStepTaken(text: string, id: number): string {
+  const block = blocksOf(text).blocks.find((each) => each.kind === STEP_BLOCK && idOf(each) === id);
+  if (block === undefined) throw new Error(`No step ${String(id)} stands in the work item's record.`);
+  if (stepOf(block).state === "taken") throw new Error(`Step ${String(id)} is taken already.`);
+  return rewritten(text, block, moved(block, "taken"));
+}
+
 /** What a record the module creates opens with. */
 function head(workItem: string): string {
   return [
     `# Decisions and questions: ${workItem}`,
     "",
-    "Each `iadd` block below is one decision made for this work item without asking the person, or one question it was parked with. A line outside a block is prose.",
+    "Each `iadd` block below is one decision made for this work item without asking the person, one question of its batch or one it was parked with, one step left for the person, or the one block that says its batch held no question. A line outside a block is prose.",
     "",
   ].join("\n");
 }
 
 /**
+ * The text of the record of the work item's directory as the change leaves
+ * it, beside the text that stood, or null where none stood, and writes
+ * nothing. Where no record stands, the change is given the head of a new
+ * one. A record that stands and cannot be read throws: one that is a link,
+ * one that is no plain file and one over `REPOSITORY_FILE_BYTES` among them,
+ * as `repositoryFileText` refuses each. It throws what the change throws.
+ */
+export function changedRecord(directory: string, change: (text: string) => string): { before: string | null; after: string } {
+  const before = repositoryFileText(join(directory, RECORD_FILE));
+  return { before, after: change(before ?? head(basename(directory))) };
+}
+
+/**
  * Reads the record of the work item's directory, a folder of the worktree,
  * applies the change and puts the whole file back, then returns the record
- * as it now reads. Where no record stands, the change is given the head of a
- * new one. A record that stands and cannot be read throws, and is left as it
- * is: one that is a link, one that is no plain file and one over
- * `REPOSITORY_FILE_BYTES` among them, as `repositoryFileText` refuses each,
- * so a write never replaces a link it read with a file. The write goes
+ * as it now reads (`changedRecord`). A record that stands and cannot be read
+ * throws, and is left as it is, so a write never replaces a link it read
+ * with a file. The write goes
  * through `record-writer.ts#writeRecordFile`, which throws, with nothing
  * written, where the directory or a folder above it is a link or a link
  * stands at the partial file's path. The write's rename does replace a link
@@ -605,9 +818,7 @@ function head(workItem: string): string {
  * leaves the file as it is, and creates none.
  */
 export function writeRecord(worktree: string, directory: string, change: (text: string) => string): DecisionRecord {
-  const file = join(directory, RECORD_FILE);
-  const before = repositoryFileText(file);
-  const after = change(before ?? head(basename(directory)));
-  if (after !== before) writeRecordFile(worktree, file, after);
+  const { before, after } = changedRecord(directory, change);
+  if (after !== before) writeRecordFile(worktree, join(directory, RECORD_FILE), after);
   return readDecisionRecord(after);
 }
