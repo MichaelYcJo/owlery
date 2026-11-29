@@ -5,7 +5,8 @@
 // role's answer. So a record is written under one set of checks whoever ran
 // the stage, and the daemon's reader of an inspection and the pull request check
 // read the same records from both (docs/architecture.md, "Records are
-// committed to the repository").
+// committed to the repository"). The daemon's creation of a work item from an
+// issue calls it too, for the issue's record and its routing (`recordIssue`).
 //
 // The module runs no session and no command, keeps no stage and no ledger,
 // and reads no stored work item: it is given a worktree, the work item's
