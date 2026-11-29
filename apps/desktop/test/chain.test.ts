@@ -2114,8 +2114,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     expect(stands.length).toBeGreaterThan(3);
     expect(stands.filter((args) => !args.includes("--symbolic-full-name"))).toEqual([]);
     expect(started.filter((args) => args[0] === "symbolic-ref")).toEqual([]);
-    // The base's commit is read once, by the read of the branch once the chain rests (`Daemon#tookOf`), which the close waits for; the chain reads it through the reads above.
-    expect(started.filter((args) => args.join(" ") === "rev-parse --verify --quiet main^{commit}")).toHaveLength(1);
+    // No process reads the base's commit of its own: the chain reads it through the reads above, and the read of the branch once the chain rests takes it from the read of where the branch stands (`Daemon#tookOf`).
+    expect(started.filter((args) => args.join(" ") === "rev-parse --verify --quiet main^{commit}")).toEqual([]);
   });
 
   it("starts only once a rename of the branch that is under way has ended, so the chain runs on the branch's new name", async () => {
