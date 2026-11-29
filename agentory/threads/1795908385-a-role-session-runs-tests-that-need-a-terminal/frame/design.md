@@ -44,6 +44,16 @@ Every probe ran on this Mac on 2026-11-29 under Claude Code 2.1.332, except the 
 | A nested repository's git folder | `git init`, `git config`, a write to `.git/config` and to `.git/hooks/`, a commit, under the folder the command writes | each ran |
 
 What Claude Code 2.1.332 does with the keys, read from its executable's text (`strings` of `~/.local/share/claude/versions/2.1.332`, read). Given `allowPty`, the macOS profile builder writes `(allow pseudo-tty)` with read, write and `ioctl` on `/dev/ptmx` and on every path matching `^/dev/ttys`, so the key, were it carried, would open every terminal of the person's, the panes of Owlery's window among them. The object the CLI builds from the settings' `sandbox` block names `network`, `filesystem`, `ignoreViolations`, `credentials`, `enableWeakerNestedSandbox` and others, and no `allowPty`, which agrees with the run above. `allowUnixSockets` writes `(allow system-socket (socket-domain AF_UNIX))` and, for each path, a bind and an outbound connection under that `subpath`. The CLI's schema says the key has no effect in its Linux sandbox.
+- change
+  file: docs/architecture.md
+  section: Agent adapters
+  from: The launch gives back (`filesystem.allowRead`, which wins over `denyRead`) a proofer's and an inspector's session's scratch folder inside it, and `shell-snapshots` of the session's config folder.
+  to: The launch gives back (`filesystem.allowRead`, which wins over `denyRead`) the session's scratch folder inside it, a crafter's, a proofer's and an inspector's, and `shell-snapshots` of the session's config folder.
+- change
+  file: docs/architecture.ko.md
+  section: 에이전트 어댑터
+  from: 실행은 그 안에 있는 proofer와 검수자의 자기 세션 작업 폴더와, 세션의 설정 폴더 아래 `shell-snapshots`를 다시 읽게 해 줍니다(`filesystem.allowRead`, `denyRead`보다 앞섭니다).
+  to: 실행은 그 안에 있는 세션 몫의 작업 폴더를 crafter, proofer, 검수자 모두에게 다시 읽게 해 주고, 세션의 설정 폴더 아래 `shell-snapshots`도 다시 읽게 해 줍니다(`filesystem.allowRead`, `denyRead`보다 앞섭니다).
 
 ## Scope
 
