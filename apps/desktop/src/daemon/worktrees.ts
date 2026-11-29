@@ -1595,6 +1595,11 @@ export async function diffBetween(worktree: string, from: string, to: string, si
   return { paths: nulPaths(paths), text };
 }
 
+/** The paths `to` changed since the commit it last shared with `from`, as `git diff --name-only <from>...<to>` names them, each once. It throws git's words where either names no commit. */
+export async function pathsSinceFork(worktree: string, from: string, to: string): Promise<string[]> {
+  return nulPaths(await git(worktree, ["diff", "--name-only", "--no-renames", "-z", `${from}...${to}`], BRANCH_OUTPUT_BYTES));
+}
+
 /**
  * What `to` changed outside `folder`, a folder from the worktree's top,
  * since the commit it last shared with `from`: each path with the lines it

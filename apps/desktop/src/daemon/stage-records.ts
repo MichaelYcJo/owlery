@@ -172,7 +172,7 @@ export async function declaredDirectory(worktree: string, branch: string, now: n
  */
 export async function routeStage(place: Place, standing: Standing, base: ChainBase, history: readonly string[] | null): Promise<StagePrompt> {
   const changed = await changedOutside(place.worktree, base.reads, standing.head, standing.directory);
-  return routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, paths: changed.paths, diff: changed.text, history });
+  return routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history });
 }
 
 /**

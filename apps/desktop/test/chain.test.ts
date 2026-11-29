@@ -712,7 +712,7 @@ describe("a judgment's prompt", () => {
   });
 
   const threads = DIRECTORY.slice(0, DIRECTORY.lastIndexOf("/"));
-  const built = { worktree: WORKTREE, directory: DIRECTORY, issue: true, base: "main", paths: [{ path: "src/daemon/view.ts", added: 3, removed: 1 }, { path: "docs/design.md", added: 2, removed: 0 }], diff: "diff --git a/src/daemon/view.ts b/src/daemon/view.ts\n", history: ["owlery/greet: 2 review rounds; rounds, fix passes and judgments $1.20; broad gate and inspection $0.40", "owlery/sort: no review round; rounds, fix passes and judgments $0.00; broad gate and inspection $0.35"] };
+  const built = { worktree: WORKTREE, directory: DIRECTORY, issue: true, base: "main", built: true, paths: [{ path: "src/daemon/view.ts", added: 3, removed: 1 }, { path: "docs/design.md", added: 2, removed: 0 }], diff: "diff --git a/src/daemon/view.ts b/src/daemon/view.ts\n", history: ["owlery/greet: 2 review rounds; rounds, fix passes and judgments $1.20; broad gate and inspection $0.40", "owlery/sort: no review round; rounds, fix passes and judgments $0.00; broad gate and inspection $0.35"] };
 
   it("gives the judgment of the route the directory, the routing, the issue's record, the folder of earlier work items' records, the block its answer holds, the earlier work items' costs, and each path the branch changed with its lines and the diff", () => {
     const prompt = routePrompt(built);
@@ -747,11 +747,13 @@ describe("a judgment's prompt", () => {
   });
 
   it("says in the judgment of the route that nothing is built and gives no diff where no path changed, that the work item names no issue where no record of one stands, that Owlery holds no cost where no earlier work item has one, and that it read none in a pane, and cuts a diff longer than the bound", () => {
-    const nothing = routePrompt({ ...built, issue: false, paths: [], history: [] });
+    const nothing = routePrompt({ ...built, issue: false, built: false, paths: [], diff: "", history: [] });
     expect(nothing.shown).toContain("\n- The issue: the work item names none, so no issue's text is among what you read\n");
     expect(nothing.shown).not.toContain("issue.md");
     expect(nothing.shown).toContain("\nOwlery holds no cost of this repository's earlier work items.\n\nNothing is built yet: the branch changed no path outside the work item's directory against `main`.\n");
     expect(nothing.diff).toBe("");
+    // A build whose paths Owlery read none of, against a base the order reads otherwise, is still a build, so the prompt never says that nothing is built where the judgment would record the head (round 1, finding 3).
+    expect(routePrompt({ ...built, paths: [], diff: "" }).shown).toContain("\nThe branch holds a build, and Owlery read no path it changed outside the work item's directory against `main`: read its commits.\n");
     expect(routePrompt({ ...built, history: null }).shown).toContain("\nOwlery read no cost of this repository's earlier work items: the chain runs in a pane.\n\nThe branch changed these paths");
     expect(routePrompt({ ...built, diff: "x".repeat(PROMPT_DIFF_CHARS + 5) }).diff).toBe(`Their diff, its first ${String(PROMPT_DIFF_CHARS)} characters of ${String(PROMPT_DIFF_CHARS + 5)}. Read the files for the rest.\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
   });

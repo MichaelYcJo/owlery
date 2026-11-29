@@ -54,7 +54,7 @@ import { repositoryFileText } from "./repository-file";
 import { REFUSAL_RULES, type RefusalRule } from "./role-grants";
 import { type Close, type Finding, type Reference, type RoundRecord, type Target, readRoundRecord } from "./round-record";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, readGate, readInspection, runHeading } from "./inspection-records";
-import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, pathsBetween, pathsOfCommit, pathsOfCommits } from "./worktrees";
+import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceFork } from "./worktrees";
 
 /** How many of a chain's stages the daemon keeps with its work item, the newest. A chain of two rounds and one fix pass is three, and each round after them adds two or three. */
 export const CHAIN_STAGES_KEPT = 50;
@@ -374,7 +374,7 @@ export interface Standing {
   inspection: RouteRows["inspection"];
   /** The route the person left to the orchestrator, read as `review` is (`RouteRows.left`), and null where the head holds no such routing. */
   left: RouteRows["left"];
-  /** Whether a commit of the branch that its base does not hold changed a path outside the work item's directory. It is read only where `left` stands, and is false otherwise. */
+  /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`worktrees.ts#changedOutside`), and true where the base names no commit. It is read only where `left` stands, and is false otherwise. */
   built: boolean;
 }
 
@@ -635,9 +635,10 @@ function firstRefusal(record: Pick<RoundRecord, "refusals">, what: string): stri
  * route's `Review`, `Inspection` and `route` block from the routing as that
  * commit holds it (`decision-record.ts#routeRows`), so a route edited and
  * not committed changes no step. Where the block stands, whether the branch
- * holds a build is read too: whether a commit that the head holds and the
- * base does not changed a path outside the work item's directory, and a
- * base that names no commit reads as built. A
+ * holds a build is read too: whether the head's tree differs from the
+ * commit it last shared with the base at a path outside the work item's
+ * directory, as the judgment's prompt reads it, and a base that names no
+ * commit reads as built. A
  * round record that only the worktree holds is not read: a round reads a
  * committed tree, and the next round reads what a commit holds. The record
  * of decisions is read as the worktree holds it, committed or not, where
@@ -692,7 +693,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const left = route?.left ?? null;
   // A base that names no commit leaves the build unknown, which is read as built, so a judgment that skipped the rounds is made again rather than kept.
   const forked = left === null ? null : await commitNamed(worktree, against);
-  const built = left !== null && (forked === null || (await pathsOfCommits(worktree, forked, head)).some((path) => !inFolder(path, from(directory))));
+  const built = left !== null && (forked === null || (await pathsSinceFork(worktree, forked, head)).some((path) => !inFolder(path, from(directory))));
   return {
     rounds,
     openQuestion: decisions?.questions.some((question) => question.state.is === "open") ?? false,
@@ -1078,14 +1079,17 @@ export function issueRecordPath(directory: string): string {
  * ledger, and what the branch changed outside the work item's directory
  * against `base`: each path with the lines it added and removed, and the
  * diff, cut at `PROMPT_DIFF_CHARS` characters with a line that says so.
- * Where `paths` is empty nothing is built yet, and the prompt says so and
- * holds no diff. Every path but the worktree's is from the top of the
+ * `built` is the order's reading (`Standing.built`), which the judgment's
+ * `read:` line records: where it is false the prompt says nothing is built
+ * and holds no diff, and where it is true and `paths` is empty the prompt
+ * says the branch holds a build whose paths Owlery did not read, so it
+ * never calls a branch unbuilt that the judgment records as built. Every path but the worktree's is from the top of the
  * worktree the prompt names (`openingLine`).
  */
-export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null }): StagePrompt {
+export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; built: boolean; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const threads = given.directory.slice(0, given.directory.lastIndexOf("/"));
-  const built = given.paths.length > 0;
+  const { built } = given;
   const shown = [
     openingLine(`The judgment of the route of the work item \`${workItem}\``, given.worktree),
     "",
@@ -1106,7 +1110,7 @@ export function routePrompt(given: { worktree: string; directory: string; issue:
     given.history === null ? "Owlery read no cost of this repository's earlier work items: the chain runs in a pane." : given.history.length === 0 ? "Owlery holds no cost of this repository's earlier work items." : "What the repository's earlier work items cost, the most recent first:",
     ...(given.history ?? []).map((line) => `- ${line}`),
     "",
-    built ? `The branch changed these paths outside the work item's directory against \`${given.base}\`, with the lines each added and removed:` : `Nothing is built yet: the branch changed no path outside the work item's directory against \`${given.base}\`.`,
+    !built ? `Nothing is built yet: the branch changed no path outside the work item's directory against \`${given.base}\`.` : given.paths.length === 0 ? `The branch holds a build, and Owlery read no path it changed outside the work item's directory against \`${given.base}\`: read its commits.` : `The branch changed these paths outside the work item's directory against \`${given.base}\`, with the lines each added and removed:`,
     ...given.paths.map(({ path, added, removed }) => `- \`${path}\`: ${String(added)} added, ${String(removed)} removed`),
     "",
   ].join("\n");

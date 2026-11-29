@@ -613,6 +613,23 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(git(repo, "status", "--porcelain").trim()).toBe("?? draft.txt");
     });
 
+    it("reads a branch whose commits outside the directory set each other back as holding no build, as the prompt reads it, so the judgment of the inspection alone records nothing built and is made again once a build lands", async () => {
+      const { repo, place, read } = routed();
+      write(repo, "feature.txt", "A greeting\n");
+      git(repo, "add", "feature.txt");
+      git(repo, "commit", "--quiet", "-m", "feat: greet");
+      git(repo, "rm", "--quiet", "feature.txt");
+      git(repo, "commit", "--quiet", "-m", "revert: greet");
+      const first = await read();
+      expect(stepOwed(first)).toEqual({ is: "route", built: false });
+      await recordRouteJudgment(place, first, SMALL, NOW);
+      expect(judgedAt(repo)?.left?.judged?.read).toBeNull();
+      write(repo, "feature.txt", "A greeting, built\n");
+      git(repo, "add", "feature.txt");
+      git(repo, "commit", "--quiet", "-m", "feat: greet again");
+      expect(stepOwed(await read())).toEqual({ is: "route", built: true });
+    });
+
     it("is refused, with nothing written, where the worktree's head moved after the records were read, as for a second judgment that raced the first, and where the records owe another step", async () => {
       const { repo, place, read } = routed();
       const stale = await read();
