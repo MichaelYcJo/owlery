@@ -24,7 +24,7 @@ function printing(dir: string): string {
 }
 
 describe("paneHead", () => {
-  it("says the four things a pane's session is told and names the document that holds the rules: the session carries the owl chain, a branch takes its inspection from it before its pull request or its end, the bundle's document and the pane's environment say how, and the session runs `choose-route` before its first edit and asks nothing else at the start; and the route `choose-route` gives is the work item's, so the session takes no routing step another text it holds names at the start, a plugin's among them (scenario 9)", () => {
+  it("says the four things a pane's session is told and names the document that holds the rules: the session carries the owl chain, a branch takes its inspection from it before its pull request or its end, the bundle's document and the pane's environment say how, and the session runs `choose-route` before its first edit and asks nothing else at the start but the one question of the models that *The models of the stages* adds to the call that asks the route; and the route `choose-route` gives is the work item's, so the session takes no routing step another text it holds names at the start, a plugin's among them (scenario 9)", () => {
     const head = paneHead();
     expect(head.split("\n")[0]).toBe("# Owlery: this session carries the Owl Chain");
     expect(head).toContain("so it carries the Owl Chain: the roles of Owlery's role bundle, which is loaded as the plugin `owlery` for this session alone.");
