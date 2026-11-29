@@ -898,9 +898,10 @@ export function dayOf(now: number): string {
   return `${String(at.getFullYear())}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 }
 
-/** The route and the destination the rows of a routing declare (`decision-record.ts#routeRows`): the inspection alone where the review goes straight to the pull request, the review alone where no inspection follows, and the whole Owl Chain otherwise, which a route left to the orchestrator also writes; the branch where the run stops before the pull request, the merge where Owlery merges, and the pull request otherwise. */
-export function routeChoiceOf(rows: RouteRows): { route: Exclude<RouteName, "left" | "direct">; destination: DestinationChoice } {
-  const route = rows.review === "straight to the PR" ? "inspection" : rows.inspection === "none" ? "review" : "whole";
+/** The route and the destination the rows of a routing declare (`decision-record.ts#routeRows`), as `JUDGED_ROWS` writes each judged route: direct where the review goes straight to the pull request and no inspection follows, the inspection alone where the review goes straight to the pull request and the inspector follows, the review alone where the review chain runs and no inspection follows, and the whole Owl Chain otherwise, which a route left to the orchestrator also writes; the branch where the run stops before the pull request, the merge where Owlery merges, and the pull request otherwise. A judged direct keeps the destination its rows give, the person's. */
+export function routeChoiceOf(rows: RouteRows): { route: Exclude<RouteName, "left">; destination: DestinationChoice } {
+  const straight = rows.review === "straight to the PR";
+  const route = straight && rows.inspection === "none" ? "direct" : straight ? "inspection" : rows.inspection === "none" ? "review" : "whole";
   const destination = rows.destination === "stop before the pull request" ? "stop" : rows.merge === "Owlery" ? "merge" : "pull-request";
   return { route, destination };
 }

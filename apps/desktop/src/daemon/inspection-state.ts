@@ -102,7 +102,8 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
  * What the routing the commit `head` of a work item's branch holds says of
  * its route, found as `workItemInspection` finds the directory: `route`, the
  * route the window shows (`WorkItem.route`), as the whole Owl Chain, the
- * inspection alone or the review alone, with the destination its rows give
+ * inspection alone, the review alone or direct (`chain.ts#routeChoiceOf`),
+ * with the destination its rows give
  * and, where its `route` block leaves the route to the orchestrator, `left`,
  * and `reviewed`, the head itself where the route takes no inspection and
  * the order owes the step `reviewed` there (`chain.ts#stepOwed`). Both are

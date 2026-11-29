@@ -1955,7 +1955,7 @@ describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
     expect(["reviewed" in owed, owed.route]).toEqual([false, { route: "review", destination: "stop" }]);
   });
 
-  it("sends the route left to the orchestrator with no judgment while the routing's block holds none, and with the judgment once a commit of the judged routing stands at the head", async () => {
+  it("sends the route left to the orchestrator with no judgment while the routing's block holds none, and with the judgment once a commit of the judged routing stands at the head, a judged direct as direct", async () => {
     const { c, workItems } = await standing(cleanups, ["Left work"], { commitPollMs: 50 });
     const a = workItems[0]!;
     const routing = `agentory/threads/${NAME}/routing.md`;
@@ -1968,6 +1968,11 @@ describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
     commitAll(a.worktree, "chore: record the orchestrator's judgment of the work item's route");
     const judged = await c.until(() => (c.workItem(a.id)?.route?.left?.judged ? c.workItem(a.id)?.route : undefined));
     expect(judged).toEqual({ route: "inspection", destination: "pull-request", left: { judged: { day: TODAY, read: null, by: "orchestrator", grounds: "One heading's words change." } } });
+    // A judged direct writes `straight to the PR` with `none`, and is sent as direct with the person's destination, not as the inspection alone.
+    write(a.worktree, routing, judgedRoutingText(left, { route: "direct", grounds: "The hero's two lines change.", look: "Read the hero's two lines." }, null, TODAY));
+    commitAll(a.worktree, "chore: record the orchestrator's judgment of the work item's route");
+    const direct = await c.until(() => (c.workItem(a.id)?.route?.left?.judged?.grounds === "The hero's two lines change." ? c.workItem(a.id)?.route : undefined));
+    expect(direct).toEqual({ route: "direct", destination: "pull-request", left: { judged: { day: TODAY, read: null, by: "orchestrator", grounds: "The hero's two lines change." } } });
   });
 
   it("lapses a cleared work item within the read interval after a commit made with git in its worktree, and no message of a client asks for it", async () => {

@@ -152,7 +152,7 @@
       .mark[data-inspection="lapsed"]::after { clip-path: polygon(63% 0, 100% 0, 100% 100%, 51% 100%); }
       .mark-slot { flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); font-size: var(--size-caption); color: var(--ink-faint); }
 
-      /* What the preview and a view's right column say of a work item alike: what its agent says, the decisions made for it without asking, its commits, its changed files and its setup. */
+      /* What the preview and a view's right column say of a work item alike: what its agent says, the steps left for the person, the decisions made for it without asking, its commits, its changed files and its setup. */
       .detail { display: flex; flex-direction: column; gap: var(--space-6); }
       .detail section { display: flex; flex-direction: column; min-width: 0; }
       .detail h3 { display: flex; align-items: center; gap: var(--space-4); margin-bottom: 3px; padding-bottom: var(--space-3); border-bottom: 1px solid var(--rule); }
@@ -199,6 +199,14 @@
       .decision .grounds, .decision .reversal { color: var(--ink-muted); }
       .decision .reversal { margin-top: var(--space-2); font-size: var(--size-caption); }
       .decision.reversed .what { text-decoration: line-through; color: var(--ink-muted); }
+      /* A step left for the person, a row of a list of records in the form of a decision: what it asks on a row, with "Mark taken" in a view while it is left and "Taken" once it is taken, then how and its grounds. Each text is plain, with its line breaks kept. */
+      .step { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) 0; box-shadow: var(--line-edge); font-size: var(--size-second); }
+      .step .row { display: flex; align-items: flex-start; gap: var(--space-4); min-height: var(--detail-line); }
+      .step .does { flex: 1; font-weight: 500; color: var(--ink-strong); }
+      .step .does, .step .how, .step .grounds { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      .step .grounds, .step .taken { color: var(--ink-muted); }
+      .step .taken { font-size: var(--size-caption); }
+      .step.taken .does { color: var(--ink-muted); }
       .commit { display: grid; grid-template-columns: var(--dot) auto minmax(0, 1fr) auto auto; grid-template-areas: "gained hash subject counts age"; column-gap: var(--space-4); align-items: center; min-height: var(--detail-line); font-size: var(--size-second); }
       .commit .gained { grid-area: gained; }
       /* The dot before a commit the branch gained since the person last looked. */
@@ -378,7 +386,7 @@
       .branch.none { font-family: var(--font-ui); color: var(--ink-muted); }
       /* In the preview the commits and the changed files stand side by side where both fit. */
       .preview .detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px var(--space-9); }
-      .preview .detail .says, .preview .detail .approval, .preview .detail .word-owed, .preview .detail .decisions { grid-column: 1 / -1; }
+      .preview .detail .says, .preview .detail .approval, .preview .detail .word-owed, .preview .detail .steps, .preview .detail .decisions { grid-column: 1 / -1; }
       .preview-foot { flex: none; display: flex; align-items: center; gap: var(--space-4); box-sizing: border-box; min-height: var(--head-height); padding: var(--space-4) var(--space-9); border-top: 1px solid var(--rule); }
       .keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1) 14px; margin-left: auto; }
 

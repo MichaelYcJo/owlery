@@ -5,7 +5,7 @@
 import type { InstalledApp } from "../shared/ipc";
 import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, SETUP_HEAD, setupSection, stateHeading, stateSays, stateWithAge, unreadLines, wordOwedSays, workItemEntries, type Change, type ChangedSet, type Entry, type StateFilter } from "./view";
+import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, SETUP_HEAD, setupSection, stateHeading, stepLines, STEPS_HEAD, stateSays, stateWithAge, unreadLines, wordOwedSays, workItemEntries, type Change, type ChangedSet, type Entry, type StateFilter } from "./view";
 
 export const held = {
   /** True from the daemon's `ready` on. No screen is shown before it. */
@@ -381,9 +381,9 @@ function askedPart(question: AskedQuestion): HTMLElement {
 /**
  * What the preview and a view's right column say of a work item alike: what
  * its agent says, the questions it asks with their choices in place of its
- * text, its approval line, the decisions made for it in place of asking,
- * its commits, its changed files and its setup, each left out where the
- * daemon sent none.
+ * text, its approval line, the steps left for the person, the decisions
+ * made for it in place of asking, its commits, its changed files and its
+ * setup, each left out where the daemon sent none.
  * Above the decisions stands the sentence of a word of the person's that no
  * commit holds yet, while the work item owes one, in the colour of a
  * failure where its commit failed.
@@ -393,18 +393,40 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * the dot of a commit the branch gained since the person last looked. A
  * view gives both of `acts`, and a preview neither. Where `reverse` is
  * given, each decision that stands offers "Reverse", whose press hands
- * `reverse` the decision's id. Where `runSetup` is given, the setup offers
+ * `reverse` the decision's id. Where `take` is given, each step left offers
+ * "Mark taken", whose press hands `take` the step's id, and a step taken
+ * reads "Taken" in either place. Where `runSetup` is given, the setup offers
  * "Run setup again" while it does not run, whose press calls `runSetup`
  * with the command the section names, whole, the one the daemon may then
  * run.
  */
-export function detail(entry: Entry, gained: number, { reverse, runSetup }: { reverse?: (decisionId: number) => void; runSetup?: (command: string | null) => void } = {}): HTMLElement[] {
+export function detail(entry: Entry, gained: number, { reverse, take, runSetup }: { reverse?: (decisionId: number) => void; take?: (stepId: number) => void; runSetup?: (command: string | null) => void } = {}): HTMLElement[] {
   const parts: HTMLElement[] = [];
   const says = stateSays(entry.session, held.paneKinds);
   // The agent's words are plain text, never markup. Where the agent waits for the person the card says so by its class, and the theme gives that card its edge.
   if (says) parts.push(section(says.waiting ? "says waiting" : "says", heading(says.head), ...(says.questions.length > 0 ? says.questions.map(askedPart) : [part("said", says.text)])));
   const approval = approvalSection(entry);
   if (approval) parts.push(approval);
+  const steps = stepLines(entry.workItem);
+  if (steps.length > 0) {
+    const lines = steps.map((line) => {
+      const head = row(part("does", line.does));
+      if (line.taken) head.append(part("taken", "Taken"));
+      else if (take) {
+        const button = document.createElement("button");
+        button.className = "quiet";
+        button.textContent = "Mark taken";
+        button.title = "Mark this step as taken";
+        button.addEventListener("click", () => take(line.id));
+        head.append(button);
+      }
+      // What the step asks, how and why are the orchestrator's words, plain text, never markup.
+      const element = item(line.taken ? "step taken" : "step", head, part("how", line.how), part("grounds", line.grounds));
+      element.dataset.step = String(line.id);
+      return element;
+    });
+    parts.push(section("steps", heading(STEPS_HEAD), listOf(lines)));
+  }
   // The sentence of a word of the person's that no commit holds stands above the decisions, and stands where the record gave no decision too, as for an answer alone. Git's reason in it is plain text, never markup.
   const owed = wordOwedSays(entry.workItem);
   if (owed) parts.push(part(owed.failed ? "word-owed failed" : "word-owed", owed.text));

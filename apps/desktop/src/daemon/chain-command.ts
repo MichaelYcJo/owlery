@@ -35,7 +35,7 @@ import { execFile, spawn } from "node:child_process";
 import { constants } from "node:os";
 import { mkdirSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { DESTINATION_LABELS, type DestinationChoice, ROUTE_OPTIONS, type RoleStage, type RouteChoice, type RouteName } from "../shared/protocol";
+import { DESTINATION_LABELS, type DestinationChoice, JUDGED_LABEL, ROUTE_OPTIONS, type RoleStage, type RouteChoice, type RouteName } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
 import { APART_LABEL, BASE_RECORDED, type ChainBase, ChainStop, ROUNDS_CEILING, type RouteAnswer, type StagePrompt, type Standing, type Step, baseOf, chainStoppedSays, earlierRunSays, endedWith, gateBefore, gateNotRunSays, inFolder, promptText, recordedBase, roundNumber, routeAnswerOf, routeChoiceOf, routeJudgedSays, routeJudgmentOf, routeQuestions, stageName, standingOf, stepOwed, stoppedSays, twiceFailedWhy, whyNoBase } from "./chain";
@@ -442,8 +442,8 @@ function standsOf(answer: RouteAnswer | "direct", from: Stands["from"]): Stands 
   return answer === "direct" ? { route: "direct", destination: null, from } : { route: answer.route, destination: answer.destination, from };
 }
 
-/** The route the `routing.md` of the one directory that names the worktree's branch declares, or null where HEAD names no branch, where no directory or more than one names it, and where the routing is no declaration. A route left to the orchestrator whose `route` block holds no judgment yet stands as `left`, as `inspection-state.ts#routeAt` sends `left` for it; once it is judged, it stands as the route judged. */
-async function routingStands(worktree: string): Promise<Stands | null> {
+/** The route the `routing.md` of the one directory that names the worktree's branch declares (`chain.ts#routeChoiceOf`), with whether the orchestrator judged it, or null where HEAD names no branch, where no directory or more than one names it, and where the routing is no declaration. A route left to the orchestrator whose `route` block holds no judgment yet stands as `left`, as `inspection-state.ts#routeAt` sends `left` for it; once it is judged, it stands as the route judged, a judged direct with the destination its rows give. */
+async function routingStands(worktree: string): Promise<{ stands: Stands; judged: boolean } | null> {
   const branch = await gitSays(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   if (branch === null || branch === "") return null;
   const directories = workItemDirectories(worktree, branch);
@@ -452,15 +452,16 @@ async function routingStands(worktree: string): Promise<Stands | null> {
   const rows = routeRows(repositoryFileText(join(directory, ROUTING_FILE)) ?? "");
   if (rows === null) return null;
   const { route, destination } = routeChoiceOf(rows);
-  return { route: rows.left !== null && rows.left.judged === null ? "left" : route, destination, from: "routing" };
+  const judged = rows.left !== null && rows.left.judged !== null;
+  return { stands: { route: rows.left !== null && !judged ? "left" : route, destination, from: "routing" }, judged };
 }
 
 /** The words of a route, as the form and `choose-route` print them. */
 const routeLabel = (route: RouteName): string => ROUTE_OPTIONS.find(({ value }) => value === route)?.label ?? route;
 
-/** What `choose-route --answer` is refused with where a route stands. */
-function standsSays(route: RouteName): string {
-  return `The work item's route stands: "${routeLabel(route)}". A later change is an edit of its routing.md, which the next step owed follows.`;
+/** What `choose-route --answer` is refused with where a route stands: a route the orchestrator judged by its judged words (`shared/protocol.ts#JUDGED_LABEL`), so a judged direct is not named as the direct route the person chooses, and every other route by its label. */
+function standsSays(route: RouteName, judged: boolean): string {
+  return `The work item's route stands: "${judged && route !== "left" ? JUDGED_LABEL[route] : routeLabel(route)}". A later change is an edit of its routing.md, which the next step owed follows.`;
 }
 
 /**
@@ -529,14 +530,14 @@ async function chooseRoute(context: CommandContext, args: readonly string[]): Pr
   const routing = await routingStands(worktree);
   const standing: RouteStanding = routing === null ? await routeStanding(context, worktree) : { is: "none" };
   if (standing.is === "unread") throw new Refusal(`OWLERY_ROUTE holds ${standing.named}, which names no route of a work item. A pane Owlery opens for a work item names the route the person chose there.`);
-  const stands = routing ?? (standing.is === "stands" ? standsOf(standing.answer, standing.from) : null);
+  const stands = routing?.stands ?? (standing.is === "stands" ? standsOf(standing.answer, standing.from) : null);
   if (choice === null) {
     if (stands !== null) return { step: "choose-route", stands };
     if (standing.is === "no daemon") throw new Refusal(NO_DAEMON_ROUTE_SAYS);
     if (standing.is === "refused") throw new Refusal(standing.why);
     return { step: "choose-route", stands: null, ...routeQuestions() };
   }
-  if (stands !== null) throw new Refusal(standsSays(stands.route));
+  if (stands !== null) throw new Refusal(standsSays(stands.route, routing?.judged === true));
   const reply = await askRoute(turnSocket(context), { is: "keep-route", folder: worktree, route: choice.route, destination: choice.destination });
   if (reply === null) throw new Refusal(NO_DAEMON_ROUTE_SAYS);
   if (reply.is === "refused") throw new Refusal(reply.why);
