@@ -42,3 +42,24 @@ The sample is the `seen red` claims of both phases and of round 2's fix, where a
 target: 6a229d242f20a57ddf981c6472241998819696d0 against d8964bee0b84d1d36b948dbc490892fdb6a70f98
 Verdict: withheld reason: frame/plan.md:68 (Operational impact, The pull request) and frame/plan.md:74 (Judgments of the run row 1) say pr.md names #50's cases as what holds #397's "Assigned to me"; pr.md at 6a229d24 quotes Scope items 1, 4, 8 and Judgments row 6 alone and names neither #50 nor its cases, so the body closes #397 without saying where its first Done-when half and its case stand. Add to pr.md a quote of frame/design.md User scenarios row 1 or Grounding's first row, or rewrite the two plan sentences, then compose the body again
 ```
+
+## Re-run at 989431de
+
+One commit follows the block above, `989431de`, and it touches `inspection.md` and `pr.md` alone (`git log --ignore-submodules=none --no-merges --name-only d404b305..HEAD ^d8964bee`), so the broad gate's run at `d404b305` stands for HEAD and no code claim is owed again. `origin/release/v0.3.0` still resolves to `d8964bee`.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The recomposed body is `pr.md` above the line and the records' text below it | the body file the spawn names | `agentic pr-body <item> --body <file> --check` | executed: exit 0, "matches" |
+| `pr.md`'s new line quotes `frame/plan.md` *Judgments of the run* row 1 as it stands | `pr.md:3` | `grep -c -F` of the quoted words in `frame/plan.md` | executed: holds, 1 line |
+| "this work adds the search alone, and the pull request names it so" | `frame/plan.md:74` | `pr.md` read at `989431de` | read: holds. `pr.md:3` quotes that judgment under the two `Closes` lines |
+| "It names #50's cases as what holds "Assigned to me" (`frame/design.md` *User scenarios* row 1)" | `frame/plan.md:68` | `grep -n -E "#50's cases|view.test.ts|work-item-form" pr.md`, and `pr.md` read at `989431de` | executed: does not hold. Nothing printed: `pr.md` names #50's picker and Q1, and no case of #50, nor *User scenarios* row 1, which names them (`test/view.test.ts`, "lists the issues assigned to the person first…", and `test/work-item-form.test.ts`). #397's *Done when* asks "A case holds each" |
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the orchestrator's part of the pull request body | `Closes #397. Closes #399.`; "Assigned to me" stands in #50's picker and this work adds the search; *Scope* items 1, 4 and 8; the title's prefix | `frame/plan.md:74`; each quote is its coordinate's text | `frame/plan.md:68`, which says the body names #50's cases from *User scenarios* row 1 |
+| the design, the build, the last round, the changelog | as in the first run's table; `989431de` changes none of them | as in the first run | as in the first run, but for the row above |
+
+```iadd
+target: 989431def8643bdad055fd553d116f99c3b1f9ef against d8964bee0b84d1d36b948dbc490892fdb6a70f98
+Verdict: withheld reason: frame/plan.md:68 says pr.md names #50's cases as what holds #397's "Assigned to me" (frame/design.md User scenarios row 1); pr.md at 989431de quotes frame/plan.md Judgments row 1, which names #50's picker and Q1 and no case, so the body still says nowhere which case holds the half of #397's Done when "A case holds each" that #50 built. Add to pr.md a quote of frame/design.md User scenarios row 1, or rewrite frame/plan.md:68 to what pr.md holds, then compose the body again
+```
