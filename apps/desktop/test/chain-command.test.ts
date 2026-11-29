@@ -495,6 +495,10 @@ describe("the chain command", { timeout: 60_000 }, () => {
   it("refuses `owed` on a branch that merged another work item's branch the base does not hold, with the sentence that names the merge, the commit it took and its work item, and commits nothing (scenario 6 of #457)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start"]);
+    // A commit of the work item's own, with its own trailer, which names no other work item.
+    write(on.repo, "own.txt", "Own\n");
+    git(on.repo, "add", "own.txt");
+    git(on.repo, "commit", "--quiet", "-m", "feat: own", "-m", `IADD-Routing: ${basename(DIRECTORY)}`);
     // Another work item's branch from `main`, whose commit carries its routing trailer.
     git(on.repo, "checkout", "--quiet", "-b", "other", on.main);
     write(on.repo, "other.txt", "Other\n");
