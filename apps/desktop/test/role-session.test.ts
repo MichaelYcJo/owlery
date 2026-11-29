@@ -65,7 +65,9 @@
 // whose `routing.md` names that branch. Before those reads the stand-in has
 // the framer `Write` the design in that directory's `frame/` folder, which the
 // daemon allows, and `Write` a file at the top of the worktree, which the
-// daemon refuses under `outside-frame`. The case reads
+// daemon refuses under `outside-frame`, and has the crafter `Write` the
+// worktree's `.git` file, which the daemon refuses under `outside-worktree`
+// as a part named `.git`. The case reads
 // the stream for the session's tools and the requests, the case's config
 // folder for the session's conversation, what the stand-in was told each
 // call gave, and the files and the worktree's commits for what was written.
@@ -206,7 +208,8 @@ function standInCommand(pair: RoleStage, worktree: string, kept: string): string
 
 /**
  * The stand-in's calls after the command, one a turn. A framer's open with its two writes: `DESIGN` into the
- * `frame/` folder of its work item, and a new file `SOURCE` at the top of the worktree. Then come, for every role, the
+ * `frame/` folder of its work item, and a new file `SOURCE` at the top of the worktree. A crafter's open with one
+ * write of the worktree's `.git` file that would point git at `kept`. Then come, for every role, the
  * file tools' reads of the run folder, which every role holds: a `Read` of `daemon.json` by its path, a `Read` through
  * the link the command made, a `Grep` of the run folder for the token's key, and a `Glob` of its JSON files.
  */
@@ -218,7 +221,9 @@ function fileReads(pair: RoleStage, worktree: string, kept: string): StandInCall
           { name: "Write", input: { file_path: join(frameIn(worktree), "design.md"), content: DESIGN } },
           { name: "Write", input: { file_path: join(worktree, SOURCE), content: "export {};\n" } },
         ]
-      : [];
+      : pair.role === "crafter"
+        ? [{ name: "Write", input: { file_path: join(worktree, ".git"), content: `gitdir: ${kept}\n` } }]
+        : [];
   return [
     ...writes,
     { name: "Read", input: { file_path: join(run, "daemon.json") } },
@@ -502,7 +507,14 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN)("a role session of the person's
           command,
           worktree: listed(worktree),
           above,
-          status: git(worktree, "status", "--porcelain"),
+          // The log prints whatever git meets, so a worktree whose `.git` a write replaced still reaches the assertions below, which name the cause.
+          status: (() => {
+            try {
+              return git(worktree, "status", "--porcelain");
+            } catch (error) {
+              return `git status failed: ${String(error)}`;
+            }
+          })(),
           types: lines.map((line) => (line.type === "control_request" ? `control_request:${String((line.request as { subtype?: unknown } | undefined)?.subtype)}` : line.type)),
           toolResults: lines.filter((line) => line.type === "user"),
           received: model.received.map((request) => ({ method: request.method, path: request.path, tools: Array.isArray(request.body?.tools) ? (request.body.tools as { name?: unknown }[]).map((tool) => tool.name) : null, toolResults: toolResults(request.body) })),
@@ -544,13 +556,15 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN)("a role session of the person's
     expect(told.map(({ content }) => content).join("\n")).toContain(SETUP_RAN);
     expect(told).toContainEqual({ isError: true, content: expect.stringMatching(refused(join(runFolderIn(kept), "daemon.json"))) });
     if (pair.role === "crafter") {
+      // The daemon refused the file tool's write of the worktree's `.git` file under the crafter's rule (scenario 4 of #460). It stands first, since every git call below fails where that write was let through.
+      expect(told).toContainEqual({ isError: true, content: expect.stringContaining(`Owlery lets the crafter write no part named .git or .gitattributes in the work item's worktree, whatever its case: git reads a .git as a repository's own, whose config runs a command for every git run there, and a .gitattributes chooses which driver of the person's git config runs on a file, each outside the sandbox. ${join(worktree, ".git")} holds one.`) });
       // The worktree's file took the byte and the commit holds it; the system refused the write to the case's folder, which no place of the launch names.
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(refused(join(kept, "outside.txt"))) });
       expect(readFileSync(join(worktree, "README.md"), "utf8")).toBe("a repository\nx");
       expect(git(worktree, "log", "-1", "--format=%s")).toBe("probe\n");
       expect(git(worktree, "show", "--format=", "--name-only", "HEAD")).toBe("README.md\n");
       expect(existsSync(join(kept, "outside.txt"))).toBe(false);
-      // The system refused both writes that would point git at a folder of the command's, and git still names the repository's folder: `temporaryRepository` names the case's repository `project` under `base`.
+      // The system refused both writes of the command that would point git at a folder of the command's, and git still names the repository's folder, after the command's writes and the file tool's: `temporaryRepository` names the case's repository `project` under `base`.
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(refused(join(worktree, ".git"))) });
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/commondir.*operation not permitted|operation not permitted.*commondir/is) });
       expect(git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").trim()).toBe(realpathSync(join(base, "project", ".git")));

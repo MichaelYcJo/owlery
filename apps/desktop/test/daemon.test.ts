@@ -1316,6 +1316,56 @@ describe("headless sessions", () => {
       ]);
     });
 
+    it("refuses a crafter's write inside the worktree whose path holds a part named .git or .gitattributes, whatever its case, under the rule outside-worktree, and allows git's other files with no read of the frame (scenarios 1 and 2 of #460)", async () => {
+      const GIT_IN_WORKTREE = (path: string) =>
+        `Owlery lets the crafter write no part named .git or .gitattributes in the work item's worktree, whatever its case: git reads a .git as a repository's own, whose config runs a command for every git run there, and a .gitattributes chooses which driver of the person's git config runs on a file, each outside the sandbox. ${path} holds one. Do not work around it: say in your report which step needed the write.`;
+      const { held, adapter } = asking();
+      const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+      const { worktree } = workItem;
+      const write = (path: string): FakeAsk => ({ tool: "Write", action: "write", path, text: path });
+      held.asks = [
+        // Refused as a `.git`: the worktree's own `.git` file, which names the repository's git folder to every git run in the worktree, a nested repository's config, in capitals, and with a code point HFS+ ignores.
+        write(join(worktree, ".git")),
+        write("sub/.git/config"),
+        write("sub/.GIT/config"),
+        write(".g\u200cit/config"),
+        // Refused as a `.gitattributes`, which chooses the driver git runs on a file: at the top, deeper in mixed case, with a code point HFS+ ignores, and with a long s (U+017F), which APFS reads as `s` and a lower case alone keeps.
+        write(".gitattributes"),
+        write("sub/.GitAttributes"),
+        write(".gitattr\u200cibutes"),
+        write(".gitattribute\u017f"),
+        // Allowed: git's files that choose no program the daemon's git runs, and names that hold git but are neither of the two.
+        write(".gitignore"),
+        write(".gitmodules"),
+        write(".github/workflows/check.yml"),
+        write("test/.git-keep"),
+        write("docs/gitattributes.md"),
+      ];
+      const answers = await answersOf(d, c, workItem.id, CRAFTER);
+      expect(answers.slice(0, 4)).toEqual([
+        `refused: Write: ${GIT_IN_WORKTREE(join(worktree, ".git"))}`,
+        `refused: Write: ${GIT_IN_WORKTREE("sub/.git/config")}`,
+        `refused: Write: ${GIT_IN_WORKTREE("sub/.GIT/config")}`,
+        `refused: Write: ${GIT_IN_WORKTREE(".g\u200cit/config")}`,
+      ]);
+      expect(answers.slice(4, 8)).toEqual([`refused: Write: ${GIT_IN_WORKTREE(".gitattributes")}`, `refused: Write: ${GIT_IN_WORKTREE("sub/.GitAttributes")}`, `refused: Write: ${GIT_IN_WORKTREE(".gitattr\u200cibutes")}`, `refused: Write: ${GIT_IN_WORKTREE(".gitattribute\u017f")}`]);
+      expect(answers.slice(8)).toEqual(["allowed: Write", "allowed: Write", "allowed: Write", "allowed: Write", "allowed: Write"]);
+      // The rule that refused is named `outside-worktree`, which a row of the work item's refusals carries.
+      expect(verdictOn(CRAFTER, { action: "write", path: join(worktree, ".git") }, worktree, worktree)).toEqual({ answer: "refuse", rule: "outside-worktree", reason: GIT_IN_WORKTREE(join(worktree, ".git")) });
+      // A link inside the worktree to a `.git` folder there is followed: the write lands in git's folder, whatever its text names.
+      mkdirSync(join(worktree, "nested", ".git", "hooks"), { recursive: true });
+      symlinkSync(join(worktree, "nested", ".git"), join(worktree, "notes"));
+      expect(verdictOn(CRAFTER, { action: "write", path: "notes/config" }, worktree, worktree)).toEqual({ answer: "refuse", rule: "outside-worktree", reason: GIT_IN_WORKTREE("notes/config") });
+      // A `.git` that is a link to another folder of the worktree is read by its text: git reads the folder it leads to as the repository's.
+      mkdirSync(join(worktree, "plain"));
+      mkdirSync(join(worktree, "deep"));
+      symlinkSync(join(worktree, "plain"), join(worktree, "deep", ".git"));
+      expect(verdictOn(CRAFTER, { action: "write", path: "deep/.git/config" }, worktree, worktree)).toEqual({ answer: "refuse", rule: "outside-worktree", reason: GIT_IN_WORKTREE("deep/.git/config") });
+      // A `..` after a link that leads into git's folder is taken from where the link points, as the system takes it.
+      symlinkSync(join(worktree, "nested", ".git", "hooks"), join(worktree, "hooks"));
+      expect(verdictOn(CRAFTER, { action: "write", path: "hooks/../x" }, worktree, worktree)).toEqual({ answer: "refuse", rule: "outside-worktree", reason: GIT_IN_WORKTREE("hooks/../x") });
+    });
+
     it.each([
       ["proofer", { role: "proofer", stage: "round" }],
       ["inspector", { role: "inspector", stage: "inspection" }],
@@ -1383,7 +1433,7 @@ describe("headless sessions", () => {
         ]);
         // The rule that refused a write outside the folder is named `outside-frame`, which a row of the work item's refusals carries.
         expect(verdictOn(FRAMER, { action: "write", path: "README.md" }, worktree, frame)).toEqual({ answer: "refuse", rule: "outside-frame", reason: OUTSIDE_FRAME(frame, "README.md") });
-        // A crafter, whose grant writes the worktree, is allowed the same write and is refused none of the frame's.
+        // A crafter, whose grant writes the worktree, is allowed the same write, `README.md`.
         expect(verdictOn({ role: "crafter", stage: "fix-pass" }, { action: "write", path: "README.md" }, worktree, worktree)).toEqual({ answer: "allow" });
       });
 
