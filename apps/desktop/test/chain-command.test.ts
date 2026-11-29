@@ -734,6 +734,8 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const { kept, keeper } = await routesKept(on);
     const refused = (err: string) => ({ code: 1, out: "", err: `${err}\n` });
     expect(await on.run(answers("Review only, or direct"))).toEqual(refused('"Review only, or direct" names two routes. Put the call `apart` names, and pass the label the person chose there.'));
+    // Beside a destination's label and no label of `apart`, the group's label is refused the same way.
+    expect(await on.run(answers("Review only, or direct", "Stop at the branch"))).toEqual(refused('"Review only, or direct" names two routes. Put the call `apart` names, and pass the label the person chose there.'));
     expect(await on.run(answers("Merge into main"))).toEqual(refused('"Merge into main" is none of the labels `route` printed: "Whole Owl Chain", "Leave it to the orchestrator", "Inspection only", "Review only, or direct", "Open the pull request", "Stop at the branch", "Review only", "Direct, no records". Pass the label the person chose, as it was printed.'));
     expect(await on.run(answers("Whole Owl Chain", "Review only"))).toEqual(refused('`route --answer` takes one route\'s label and at most one label of where the run ends, as `route` printed them, and was given "Whole Owl Chain", "Review only".'));
     expect(await on.run(answers("Inspection only", "Stop at the branch", "Open the pull request"))).toEqual(refused('`route --answer` takes one route\'s label and at most one label of where the run ends, as `route` printed them, and was given "Inspection only", "Stop at the branch", "Open the pull request".'));
