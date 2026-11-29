@@ -74,6 +74,9 @@ import {
   routeJudgedSays,
   routeJudgmentOf,
   reviewedSays,
+  DESIGN_FILE,
+  FRAME_FOLDER,
+  framedSays,
   type RouteAnswer,
   standingOf,
   stepOwed,
@@ -106,7 +109,7 @@ import { earlierRecordsSays, earlierRootOf, migrateRecords, planMigration } from
 import { type Held, RepositoryStore, setAsideNotice, type StoredRepository, type StoredWorkItem } from "./repositories";
 import { writeRecordFile } from "./record-writer";
 import { SessionLogWatch } from "./session-log";
-import { type InTurn, type Place, commitRecords, declaredDirectory, fixPassStage, gateOwed, recordFixPass, recordGate, recordIssue, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
+import { type InTurn, type Place, commitRecords, declaredDirectory, fixPassStage, frameStage, gateOwed, recordFixPass, recordFrame, recordGate, recordIssue, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
 import { repositoryFileText } from "./repository-file";
 import { grantOf, verdictOn } from "./role-grants";
 import type { Verdict } from "./inspection-records";
@@ -2664,7 +2667,7 @@ export class Daemon {
   private writableOf(role: RoleStage, worktree: string, branch: string | null): string | null {
     if (grantOf(role).writes !== "frame") return worktree;
     const directory = workItemDirectory(worktree, branch);
-    return directory === null ? null : join(directory, "frame");
+    return directory === null ? null : join(directory, FRAME_FOLDER);
   }
 
   /**
@@ -4053,7 +4056,10 @@ export class Daemon {
    * judgment was made with nothing built. A run for the judgment alone
    * (`judgeRoute`, `routeOnly`) runs that stage and rests after it, and
    * rests with `chain.ts#ROUTE_NOT_OWED_SAYS` where the records owe another
-   * step. No state of the chain says whether an inspection holds: `WorkItem.inspection`
+   * step. Where the records owe the step `frame`, it runs the frame stage
+   * (`runFrame`) and reads the step again, and at the step `framed` it rests
+   * `rested` with `chain.ts#framedSays`, since no stage of it builds from a
+   * frame. No state of the chain says whether an inspection holds: `WorkItem.inspection`
    * does, read from the branch's head. An inspector's `withheld` verdict stops
    * the chain with its reason.
    * Before a fix pass it reads what the chain owes first
@@ -4116,7 +4122,10 @@ export class Daemon {
         // The step `cleared` owes the pull request stage where the routing sends the work to one and the stored pull request does not carry the head.
         if (step.is === "cleared") return rest("rested", (await this.runPullRequest(held, directory, standing, step, base)) ?? clearedSays(step.round, step.at));
         if (step.is === "reviewed") return rest("rested", reviewedSays(step.round));
-        if (step.is === "gate") await this.runGate(held, directory, standing, step.round, base);
+        // No stage of the chain builds from a frame, so the chain rests once one is committed.
+        if (step.is === "framed") return rest("rested", framedSays());
+        if (step.is === "frame") await this.runFrame(held, directory, standing);
+        else if (step.is === "gate") await this.runGate(held, directory, standing, step.round, base);
         else if (step.is === "inspection") {
           const withheld = await this.runInspection(held, directory, standing, step, base);
           if (withheld !== null) return rest("stopped", withheldSays(withheld));
@@ -4250,6 +4259,46 @@ export class Daemon {
     if (chain) this.chainSet(workItemId, { ...chain, stages: chain.stages.map((stage) => (stage === listed ? ended : stage)) });
     if (left === undefined) throw new StageStopped(stoppedSays(kind, round, failure ?? "the session failed"));
     return left.gave;
+  }
+
+  /**
+   * Runs the frame stage: a framer session, round 0, whose prompt names the
+   * work item's directory, the `frame/` folder its file tools write in, the
+   * issue's record where the head holds one, the draft an earlier frame
+   * stage left, and the other work items of the repository with the work
+   * item's base branch (`stage-records.ts#frameStage`, `framesBeside`).
+   * Once the session has ended, the daemon reads the three files of the
+   * frame and commits them (`stage-records.ts#recordFrame`), and where one
+   * check does not hold it commits nothing and the stage fails with a
+   * sentence that says which, the files left as the next stage's draft.
+   */
+  private async runFrame({ item, repository }: Held, directory: string, standing: Standing): Promise<void> {
+    const place = this.placeOf(item, directory);
+    const prompt = await frameStage(place, standing, await this.framesBeside(item, repository.folder), item.title);
+    await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused) => recordFrame(place, standing, refused, this.turnOf(item)));
+  }
+
+  /**
+   * The other work items of the repository `repo` whose base branch is the
+   * work item's, for the frame stage's prompt, each with a branch, in the
+   * store's order: its branch, the folder of its directory from its
+   * worktree's top where its branch's head holds that directory's
+   * `routing.md`, and whether that head holds the directory's
+   * `frame/design.md`. A work item with no base branch has none beside it,
+   * and an archived one is none.
+   */
+  private async framesBeside(item: Held["item"], repo: string): Promise<{ branch: string; directory: string | null; framed: boolean }[]> {
+    if (item.baseBranch === null) return [];
+    const beside: { branch: string; directory: string | null; framed: boolean }[] = [];
+    for (const other of this.store.workItems()) {
+      const { branch } = other.item;
+      if (other.item.id === item.id || other.repository.folder !== repo || other.item.archivedAt !== null || other.item.baseBranch !== item.baseBranch || branch === null) continue;
+      const found = workItemDirectory(other.item.worktree, branch);
+      const folder = found === null ? null : relative(other.item.worktree, found);
+      const held = folder !== null && (await fileAt(item.worktree, branch, `${folder}/${ROUTING_FILE}`)) !== null;
+      beside.push({ branch, directory: held ? folder : null, framed: held && (await fileAt(item.worktree, branch, `${folder}/${FRAME_FOLDER}/${DESIGN_FILE}`)) !== null });
+    }
+    return beside;
   }
 
   /**

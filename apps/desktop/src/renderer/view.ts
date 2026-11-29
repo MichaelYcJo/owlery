@@ -1219,7 +1219,7 @@ function headlessRuns(session: HeadlessInfo): boolean {
 }
 
 /** How a session of a role is named where no stage of its chain names it: the role and the stage `ROLE_STAGES` pairs it with. */
-const ROLE_STAGE_SAYS: Record<NonNullable<HeadlessInfo["role"]>["role"], string> = { proofer: "Proofer, round", crafter: "Crafter, fix pass", inspector: "Inspector, verdict", orchestrator: "Orchestrator, judgment" };
+const ROLE_STAGE_SAYS: Record<NonNullable<HeadlessInfo["role"]>["role"], string> = { framer: "Framer, frame", proofer: "Proofer, round", crafter: "Crafter, fix pass", inspector: "Inspector, verdict", orchestrator: "Orchestrator, judgment" };
 
 /**
  * The words that name a headless session of `workItem` where the window

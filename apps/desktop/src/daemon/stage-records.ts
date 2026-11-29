@@ -22,6 +22,10 @@ import {
   ROUTING_TRAILER,
   type ChainBase,
   ChainStop,
+  DESIGN_FILE,
+  FRAME_FILES,
+  FRAME_FOLDER,
+  FRAME_SUBJECT,
   GATE_SUBJECT,
   type OrchestratorRoute,
   REFUSALS_FILE,
@@ -38,6 +42,7 @@ import {
   fixPassPrompt,
   fixPassRecord,
   fixedCommitsHeld,
+  framePrompt,
   inFolder,
   issueRecordPath,
   judgedRoutingText,
@@ -272,6 +277,89 @@ export async function recordRouteJudgment(place: Place, standing: Standing, judg
     writeRecordFile(worktree, file, text);
   };
   await commitRecords(place, [file], ROUTE_SUBJECT, { write, refused }, inTurn);
+}
+
+// ---------------------------------------------------------------------------
+// The frame.
+
+/** The `frame/` folder of the work item's directory, from the worktree's top. */
+function frameFolder(standing: Pick<Standing, "directory">): string {
+  return `${standing.directory}/${FRAME_FOLDER}`;
+}
+
+/**
+ * The frame stage's prompt (`chain.ts#framePrompt`): the record of the
+ * issue where the head holds one, the files of the `frame/` folder the
+ * worktree holds and no commit does, which an earlier frame stage left, and
+ * `others`, the other work items of the repository with the work item's base
+ * branch. `name` is the work item's name, which the prompt gives where the
+ * head holds no issue's record.
+ */
+export async function frameStage(place: Place, standing: Standing, others: readonly { branch: string; directory: string | null; framed: boolean }[], name: string): Promise<StagePrompt> {
+  const frame = frameFolder(standing);
+  const issue = issueRecordPath(standing.directory);
+  const held = (await fileAt(place.worktree, standing.head, issue)) !== null;
+  const drafts = (await uncommittedPaths(place.worktree)).filter((path) => inFolder(path, frame)).sort();
+  return framePrompt({ worktree: place.worktree, directory: standing.directory, head: standing.head, base: standing.base, frame, issue: held ? issue : null, name, drafts, others });
+}
+
+/**
+ * The framer's mark at the foot of a design, as the pull request check reads
+ * it (`chain_check.py#frame_foot`): the last line that is not empty and no
+ * `Reframed` line, read as `Framed <date> by <who>, before the build.`, with
+ * who made it, or null where that line is no mark.
+ */
+export function frameMarkOf(text: string): { when: string; who: string } | null {
+  for (const line of text.split(/\r\n|\r|\n/u).reverse()) {
+    const read = line.trim();
+    if (read === "" || /^Reframed\s+(.+?)\s+by\s+(.+?),\s+after round\s+(.+?)\.$/u.test(read)) continue;
+    const mark = /^Framed\s+(.+?)\s+by\s+(.+?),\s+before the build\.$/u.exec(read);
+    return mark === null ? null : { when: (mark[1] ?? "").trim(), who: (mark[2] ?? "").trim() };
+  }
+  return null;
+}
+
+/**
+ * Reads the frame a framer's session left in the `frame/` folder of the work
+ * item's directory and commits it (`chain.ts#FRAME_SUBJECT`), with each file
+ * that folder holds and no commit does, for the daemon's chain, where each of
+ * these holds: the worktree's head is still the commit the stage's prompt
+ * named; `frame/design.md`, `frame/plan.md` and `frame/questions.md` each
+ * stand as a plain file `repository-file.ts#repositoryFileText` reads; the
+ * design ends with the framer's mark (`frameMarkOf`); and the worktree holds
+ * no change no commit holds outside that folder, but the work item's record
+ * of decisions and of refused calls, which the commit takes as every record's
+ * does (`commitRecords`). Where one does not hold, it throws a `ChainStop`
+ * whose sentence says which, and the files stay in the worktree as the next
+ * frame stage's draft.
+ */
+export async function recordFrame(place: Place, standing: Standing, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<void> {
+  const { worktree, directory } = place;
+  const frame = frameFolder(standing);
+  const head = await worktreeHead(worktree);
+  if (head !== standing.head) throw new ChainStop(`the worktree's head moved during the frame stage, from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)}, so the frame stands on another tree than the one its prompt named`);
+  const texts: string[] = [];
+  for (const file of FRAME_FILES) {
+    const path = `${frame}/${file}`;
+    let text: string | null;
+    try {
+      text = repositoryFileText(join(worktree, path));
+    } catch (error) {
+      throw new ChainStop(`${path} cannot be read: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}`);
+    }
+    if (text === null) throw new ChainStop(`the frame stage left no ${path}`);
+    texts.push(text);
+  }
+  const mark = frameMarkOf(texts[0] ?? "");
+  if (mark === null) throw new ChainStop(`${frame}/${DESIGN_FILE} does not end with the framer's mark, \`Framed <date> by framer, before the build.\``);
+  if (mark.who !== "framer") throw new ChainStop(`${frame}/${DESIGN_FILE}'s mark names ${mark.who}, and the routing names the framer as the work item's planner`);
+  const records = [RECORD_FILE, REFUSALS_FILE].map((file) => relative(worktree, join(directory, file)));
+  const loose = await uncommittedPaths(worktree);
+  const outside = loose.filter((path) => !inFolder(path, frame) && !records.includes(path));
+  if (outside.length > 0) throw new ChainStop(`the worktree holds a change no commit holds outside the frame/ folder, at ${outside[0] ?? ""}${outside.length > 1 ? ` and ${String(outside.length - 1)} more` : ""}`);
+  const files = loose.filter((path) => inFolder(path, frame)).sort().map((path) => join(worktree, path));
+  const [first = join(worktree, frame, DESIGN_FILE), ...more] = files;
+  await commitRecords(place, [first, ...more], FRAME_SUBJECT, { refused }, inTurn);
 }
 
 // ---------------------------------------------------------------------------

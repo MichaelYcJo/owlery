@@ -595,7 +595,7 @@ describe("a work item's route", () => {
   const OPEN = "open the pull request";
   const STOP = "stop before the pull request";
   /** The route a reader gives, with the branch `feature` and no route left to the orchestrator. */
-  const route = (review: string, destination: string, inspection = "the inspector", merge = "the person"): RouteRows => ({ review, destination, inspection, merge, branch: "feature", left: null }) as RouteRows;
+  const route = (review: string, destination: string, inspection = "the inspector", merge = "the person", planning: string | null = null): RouteRows => ({ review, destination, inspection, merge, branch: "feature", planning, left: null }) as RouteRows;
 
   /** Each routing of `docs/iadd.md` *A work item's route*, and the readings of an answer outside a row's two, with the route both readers give, or null for no declaration. */
   const ROUTES: { name: string; text: string; route: RouteRows | null }[] = [
@@ -610,6 +610,11 @@ describe("a work item's route", () => {
     { name: "answers in backticks", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "`none`"], ["Merge", "`Owlery`"]]), route: route(CHAIN, OPEN) },
     { name: "each of the two rows written twice", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "none"], ["Inspection", "none"], ["Merge", "Owlery"], ["Merge", "Owlery"]]), route: route(CHAIN, OPEN) },
     { name: "the two rows in an HTML comment", text: routing([["Review", CHAIN], ["Destination", OPEN]]).replace("| Branch |", "<!--\n| Inspection | none |\n| Merge | Owlery |\n-->\n| Branch |"), route: route(CHAIN, OPEN) },
+    { name: "a frame a framer draws", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "framer"], ["Implementation", "crafter"]]), route: route(CHAIN, OPEN, "the inspector", "the person", "framer") },
+    { name: "a frame the session draws", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "the session"]]), route: route(CHAIN, OPEN, "the inspector", "the person", "the session") },
+    { name: "a planner the readers do not know", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "Framer"]]), route: route(CHAIN, OPEN) },
+    { name: "a planner in backticks", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "`framer`"]]), route: route(CHAIN, OPEN) },
+    { name: "a planner written twice", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "framer"], ["Planning", "framer"]]), route: route(CHAIN, OPEN) },
     { name: "a review the readers do not know", text: routing([["Review", "none"], ["Destination", OPEN], ["Inspection", "none"]]), route: null },
     { name: "a destination the readers do not know", text: routing([["Review", CHAIN], ["Destination", "merge into the release branch"]]), route: null },
   ];
@@ -664,8 +669,8 @@ describe("a work item's route", () => {
     const run = spawnSync("python3", ["-B", "-c", script, PR_CHECK_LIB], { input: JSON.stringify(texts), encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
     if (run.error) throw run.error;
     expect(run.status, run.stderr).toBe(0);
-    const parsed = JSON.parse(run.stdout) as ({ review: string; destination: string; branch: string; inspection: string | null; merge: string | null } | null)[];
-    const read = parsed.map((got) => (got === null ? null : { review: got.review, destination: got.destination, inspection: got.inspection ?? "the inspector", merge: got.merge ?? "the person", branch: got.branch, left: null }));
+    const parsed = JSON.parse(run.stdout) as ({ review: string; destination: string; branch: string; inspection: string | null; merge: string | null; planning: string | null } | null)[];
+    const read = parsed.map((got) => (got === null ? null : { review: got.review, destination: got.destination, inspection: got.inspection ?? "the inspector", merge: got.merge ?? "the person", branch: got.branch, planning: got.planning ?? null, left: null }));
     expect(read.slice(0, ROUTES.length)).toEqual(ROUTES.map(({ route: expected }) => expected));
     // The check gives no answer, and no default of its own, for a routing written before the two rows.
     expect(parsed.map((got) => [got?.inspection, got?.merge])[1]).toEqual([null, null]);

@@ -75,6 +75,14 @@ export const REFUSALS_FILE = join("trail", "refusals.md");
 /** The folder of a work item's directory that holds its round records. */
 export const ROUNDS_FOLDER = join("trail", "rounds");
 
+/** The folder of a work item's directory that holds its frame, the one folder a framer's file tools write in, and the frame's three files in it. */
+export const FRAME_FOLDER = "frame";
+export const DESIGN_FILE = "design.md";
+export const FRAME_FILES: readonly string[] = [DESIGN_FILE, "plan.md", "questions.md"];
+
+/** The subject of the commit that records a frame a framer wrote. */
+export const FRAME_SUBJECT = "chore: record the frame of the work item";
+
 /**
  * The closing records of a work item's directory: the files a commit after
  * the broad gate's commit may change with the gate still holding. The pull
@@ -379,7 +387,11 @@ export interface Standing {
   inspection: RouteRows["inspection"];
   /** The route the person left to the orchestrator, read as `review` is (`RouteRows.left`), and null where the head holds no such routing. */
   left: RouteRows["left"];
-  /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`worktrees.ts#changedOutside`), and true where the base names no commit. It is read only where `left` stands, and is false otherwise. */
+  /** Who draws the frame, the routing's `Planning` answer read as `review` is (`RouteRows.planning`), and null where the head holds no such routing or the row holds neither answer. */
+  planning: RouteRows["planning"];
+  /** Whether the branch's head holds `frame/design.md` in the work item's directory. It is read only where `planning` is `framer`, and is false otherwise. */
+  framed: boolean;
+  /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`worktrees.ts#changedOutside`), and true where the base names no commit. It is read only where `left` stands or `planning` is `framer`, and is false otherwise. */
   built: boolean;
 }
 
@@ -468,6 +480,10 @@ export type Step =
   | { is: "parked" }
   // The orchestrator's judgment of a route the person left to it. `built` is `Standing.built`, so the judgment names the head it read or that nothing is built.
   | { is: "route"; built: boolean }
+  // The framer's frame of a work item whose routing names a framer and whose branch holds neither a round record nor a build.
+  | { is: "frame" }
+  // The frame is committed and nothing is built: the chain rests, since no stage of it builds from a frame.
+  | { is: "framed" }
   // `from` is the last record's target in a verifying round, and null in round 1.
   | { is: "round"; round: number; target: string; from: string | null }
   // `round` is the record the pass answers, `open` the numbers of its findings with no close block.
@@ -517,6 +533,11 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  *   the branch now holds a build (`Standing.built`): the orchestrator's
  *   judgment of the route. A judgment that skips the review rounds stands
  *   on the built diff.
+ * - The routing names a framer (`Standing.planning`), the head holds no
+ *   round record and the branch holds no build: the frame where the head
+ *   holds no `frame/design.md`, and `framed`, a rest, where it holds one.
+ *   A branch that holds a build owes what follows, whether or not a frame
+ *   stands.
  * - No round record stands: round 1, on the branch against its base.
  * - The last record holds a finding with no close block, or a decision
  *   stands `reversed`: a fix pass on that record.
@@ -544,6 +565,7 @@ export function stepOwed(standing: Standing): Step {
   if (standing.openQuestion) return { is: "parked" };
   const judged = standing.left?.judged;
   if (judged === null || (judged !== undefined && judged.read === null && standing.review === "straight to the PR" && standing.built)) return { is: "route", built: standing.built };
+  if (standing.planning === "framer" && standing.rounds.length === 0 && !standing.built) return { is: standing.framed ? "framed" : "frame" };
   const reviewing = standing.review !== "straight to the PR";
   const last = reviewing ? standing.rounds.at(-1) : undefined;
   if (reviewing && last === undefined) return { is: "round", round: 1, target: `${standing.head} against ${standing.base}`, from: null };
@@ -637,9 +659,11 @@ function firstRefusal(record: Pick<RoundRecord, "refusals">, what: string): stri
  * record's target changed, the gate's commit with the paths that differ
  * between it and the head, from the gate's record as the commit `head`
  * holds it, the verdicts of the inspection as that commit holds it, and the
- * route's `Review`, `Inspection` and `route` block from the routing as that
+ * route's `Review`, `Inspection`, `Planning` and `route` block from the routing as that
  * commit holds it (`decision-record.ts#routeRows`), so a route edited and
- * not committed changes no step. Where the block stands, whether the branch
+ * not committed changes no step. Where `Planning` names a framer, whether
+ * that commit holds `frame/design.md` is read. Where the block stands or
+ * `Planning` names a framer, whether the branch
  * holds a build is read too: whether the head's tree differs from the
  * commit it last shared with the base at a path outside the work item's
  * directory, as the judgment's prompt reads it, and a base that names no
@@ -696,9 +720,13 @@ export async function standingOf(worktree: string, directory: string, head: stri
   // The base follows the records: once round 1's record stands, the base it names is the chain's, whatever the caller holds.
   const against = rounds.find(({ round }) => round === 1)?.target.base ?? base;
   const left = route?.left ?? null;
-  // A base that names no commit leaves the build unknown, which is read as built, so a judgment that skipped the rounds is made again rather than kept.
-  const forked = left === null ? null : await commitNamed(worktree, against);
-  const built = left !== null && (forked === null || (await pathsSinceFork(worktree, forked, head)).some((path) => !inFolder(path, from(directory))));
+  const planning = route?.planning ?? null;
+  // The build is read where a step reads it: the judgment of a route left to the orchestrator, and the frame.
+  const reads = left !== null || planning === "framer";
+  // A base that names no commit leaves the build unknown, which is read as built, so a judgment that skipped the rounds is made again rather than kept, and no frame is asked of a branch that may hold one.
+  const forked = reads ? await commitNamed(worktree, against) : null;
+  const built = reads && (forked === null || (await pathsSinceFork(worktree, forked, head)).some((path) => !inFolder(path, from(directory))));
+  const framed = planning === "framer" && (await fileAt(worktree, head, join(from(directory), FRAME_FOLDER, DESIGN_FILE))) !== null;
   return {
     rounds,
     openQuestion: decisions?.questions.some((question) => question.state.is === "open") ?? false,
@@ -714,6 +742,8 @@ export async function standingOf(worktree: string, directory: string, head: stri
     review: route?.review ?? "through the review chain",
     inspection: route?.inspection ?? "the inspector",
     left,
+    planning,
+    framed,
     built,
   };
 }
@@ -1132,6 +1162,53 @@ export function routePrompt(given: { worktree: string; directory: string; issue:
     "",
   ].join("\n");
   return { shown, diff: built ? diffGiven(given.diff) : "" };
+}
+
+/**
+ * The prompt of the frame stage: the work item's worktree and directory,
+ * the commit the head stands at and the base, the `frame/` folder the
+ * framer writes in, the routing, and the record of the issue the work item
+ * was picked from where the head holds one (`issue`), or that the work item
+ * was made from its name alone, with the name. It names each file of the
+ * `frame/` folder an earlier frame stage left uncommitted (`drafts`) as a
+ * draft no party read, and each other work item of the repository whose
+ * base branch is the work item's (`others`), with its branch, the folder of
+ * its directory where its branch's head holds one, and whether that head
+ * holds `frame/design.md`. Every path but the worktree's is from the top of
+ * the worktree the prompt names (`openingLine`). The stage is given no diff:
+ * the branch holds no build.
+ */
+export function framePrompt(given: { worktree: string; directory: string; head: string; base: string; frame: string; issue: string | null; name: string; drafts: readonly string[]; others: readonly { branch: string; directory: string | null; framed: boolean }[] }): StagePrompt {
+  const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
+  const shown = [
+    openingLine(`The frame of the work item \`${workItem}\``, given.worktree),
+    "",
+    `- The work item's directory: \`${given.directory}\``,
+    `- The head: \`${given.head}\`, against the base \`${given.base}\``,
+    `- The folder you write the frame in: \`${given.frame}/\``,
+    `- The routing: \`${given.directory}/${ROUTING_FILE}\``,
+    given.issue !== null ? `- The issue: \`${given.issue}\`` : `- The issue: the work item names none, and was made from its name alone, \`${given.name}\``,
+    "",
+    `Write \`${FRAME_FILES.map((file) => `${given.frame}/${file}`).join("`, `")}\` and each keep file a phase's search needs, in that folder alone, by the rules of your definition. Owlery reads them once your session ends, and commits them where each of the three stands and the design ends with your mark. Your answer is a short report, and Owlery commits none of it.`,
+    "",
+    ...(given.drafts.length === 0
+      ? [`The folder holds no file an earlier frame stage left.`]
+      : ["An earlier frame stage left these files uncommitted. They are a draft no party read: read it, and rewrite it.", ...given.drafts.map((file) => `- \`${file}\``)]),
+    "",
+    ...(given.others.length === 0
+      ? ["No other work item of this repository has this work item's base branch."]
+      : [
+          "The other work items of this repository whose base branch is this work item's, which you read on their branches with `git show <branch>:<path>`:",
+          ...given.others.map(({ branch, directory, framed }) => `- \`${branch}\`: ${directory === null ? "its branch's head holds no directory of its own" : `its directory \`${directory}\`, ${framed ? "with" : "with no"} \`${FRAME_FOLDER}/${DESIGN_FILE}\``}`),
+        ]),
+    "",
+  ].join("\n");
+  return { shown, diff: "" };
+}
+
+/** The sentence of a chain that rests once the frame is committed and nothing is built. */
+export function framedSays(): string {
+  return "The frame is committed, and no stage of the chain builds from a frame: build it in a Claude Code pane of the work item, and start the chain once the build is committed.";
 }
 
 // ---------------------------------------------------------------------------

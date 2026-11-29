@@ -27,6 +27,8 @@ import {
   convergencePrompt,
   fixPassPrompt,
   fixPassRecord,
+  framePrompt,
+  framedSays,
   gateBefore,
   isChain,
   passedBefore,
@@ -66,7 +68,8 @@ import type { Verdict } from "../src/daemon/inspection-records";
 import type { Chain, ChainStage, LedgerEntry } from "../src/shared/protocol";
 import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, stageWorld, standing, status, withOwleryLines, write } from "./chain-run";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
-import { branchOf, git, traced } from "./repositories";
+import { branchOf, git, temporaryRepository, traced } from "./repositories";
+import { frameMarkOf, recordFrame } from "../src/daemon/stage-records";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -81,7 +84,7 @@ const HEAD = "c".repeat(40);
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
 const WORKTREE = "/repos/owlery-wt-2";
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], directory: DIRECTORY, gateCommit: null, sinceGate: [], verdicts: [], clearedCommit: null, review: "through the review chain", inspection: "the inspector", left: null, built: false };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], directory: DIRECTORY, gateCommit: null, sinceGate: [], verdicts: [], clearedCommit: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, framed: false, built: false };
 /** A verdict block as the order reads one. */
 function verdict(is: Verdict["is"], commit = A): Verdict {
   return { target: `${commit} against main`, commit, base: "main", is, says: is === "cleared" ? null : "The changelog names a file the tree does not hold.", builtBy: ["the session"], inspectedBy: "s-2", model: "fake", rules: "owlery 0.0.2", workflow: "owl-chain", inspector: "owl-chain", line: 12, end: 19 };
@@ -259,6 +262,25 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...NOTHING, left: judgment(null), built: true })).toEqual({ is: "round", round: 1, target: `${HEAD} against main`, from: null });
     // A routing with no block is the person's, or one written before the judgment, and owes what its rows owe.
     expect(stepOwed({ ...alone, built: true })).toEqual({ is: "gate", round: 0, head: HEAD });
+  });
+
+  it("is the frame where the routing names a framer and the branch holds no round record, no frame and no build, and the rest `framed` once a frame stands; after the question that parks and the judgment of the route, and before round 1 under every route (scenarios 9 and 10 of #52)", () => {
+    const framer = { ...NOTHING, planning: "framer" as const };
+    expect(stepOwed(framer)).toEqual({ is: "frame" });
+    expect(stepOwed({ ...framer, framed: true })).toEqual({ is: "framed" });
+    for (const more of [{ review: "straight to the PR" as const }, { inspection: "none" as const }, { reversals: [REVERSAL] }]) {
+      expect(stepOwed({ ...framer, ...more }), JSON.stringify(more)).toEqual({ is: "frame" });
+      expect(stepOwed({ ...framer, framed: true, ...more }), JSON.stringify(more)).toEqual({ is: "framed" });
+    }
+    expect(stepOwed({ ...framer, openQuestion: true })).toEqual({ is: "parked" });
+    expect(stepOwed({ ...framer, left: { judged: null } })).toEqual({ is: "route", built: false });
+    expect(stepOwed({ ...framer, left: judgment(null) })).toEqual({ is: "frame" });
+    // A branch that holds a build, or a round record, reads as it did, whether or not a frame stands: the frame is never asked for after the build.
+    const first = { is: "round", round: 1, target: `${HEAD} against main`, from: null };
+    for (const framed of [false, true]) expect(stepOwed({ ...framer, framed, built: true }), String(framed)).toEqual(first);
+    expect(stepOwed({ ...framer, rounds: SETTLED })).toEqual(stepOwed({ ...NOTHING, rounds: SETTLED }));
+    // A routing whose planner is the session, or that names none, owes no frame.
+    for (const planning of ["the session" as const, null]) expect(stepOwed({ ...NOTHING, planning }), String(planning)).toEqual(first);
   });
 });
 
@@ -443,6 +465,41 @@ describe("a stage's prompt", () => {
     expect(first.shown).toContain("The reviewed commits changed no path.\n");
     expect(first.shown).not.toContain("decisions.md");
     expect(promptText(first)).toBe(first.shown);
+  });
+
+  it("gives the frame stage the directory, the head and the base, the frame/ folder, the routing and the issue's record, each draft an earlier stage left, and each other work item with the work item's base branch, and no diff (scenario 2 of #52)", () => {
+    const frame = `${DIRECTORY}/frame`;
+    const prompt = framePrompt({ worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "main", frame, issue: `${DIRECTORY}/issue.md`, name: "Cleared work", drafts: [`${frame}/design.md`], others: [{ branch: "owlery/other", directory: "agentory/threads/1795388800-other", framed: true }, { branch: "owlery/plain", directory: "agentory/threads/1795388900-plain", framed: false }, { branch: "owlery/bare", directory: null, framed: false }] });
+    expect(prompt.shown.split("\n")).toEqual([
+      `The frame of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
+      "",
+      `- The work item's directory: \`${DIRECTORY}\``,
+      `- The head: \`${HEAD}\`, against the base \`main\``,
+      `- The folder you write the frame in: \`${frame}/\``,
+      `- The routing: \`${DIRECTORY}/routing.md\``,
+      `- The issue: \`${DIRECTORY}/issue.md\``,
+      "",
+      `Write \`${frame}/design.md\`, \`${frame}/plan.md\`, \`${frame}/questions.md\` and each keep file a phase's search needs, in that folder alone, by the rules of your definition. Owlery reads them once your session ends, and commits them where each of the three stands and the design ends with your mark. Your answer is a short report, and Owlery commits none of it.`,
+      "",
+      "An earlier frame stage left these files uncommitted. They are a draft no party read: read it, and rewrite it.",
+      `- \`${frame}/design.md\``,
+      "",
+      "The other work items of this repository whose base branch is this work item's, which you read on their branches with `git show <branch>:<path>`:",
+      "- `owlery/other`: its directory `agentory/threads/1795388800-other`, with `frame/design.md`",
+      "- `owlery/plain`: its directory `agentory/threads/1795388900-plain`, with no `frame/design.md`",
+      "- `owlery/bare`: its branch's head holds no directory of its own",
+      "",
+    ]);
+    expect(promptText(prompt)).toBe(prompt.shown);
+    const bare = framePrompt({ worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "main", frame, issue: null, name: "Cleared work", drafts: [], others: [] });
+    for (const said of ["- The issue: the work item names none, and was made from its name alone, `Cleared work`\n", "The folder holds no file an earlier frame stage left.\n", "No other work item of this repository has this work item's base branch.\n"]) expect(bare.shown, said).toContain(said);
+  });
+
+  it("names the frame stage in a chain's sentences without its round, and says where a chain rests once the frame is committed", () => {
+    expect(stageName("frame", 0)).toBe("The frame stage");
+    expect(stoppedSays("frame", 0, "the frame stage left no frame/plan.md")).toBe("The frame stage failed: the frame stage left no frame/plan.md.");
+    expect(runningSays("frame", 0)).toBe("The frame stage is running.");
+    expect(framedSays()).toBe("The frame is committed, and no stage of the chain builds from a frame: build it in a Claude Code pane of the work item, and start the chain once the build is committed.");
   });
 
   it("cuts a diff longer than the bound at the bound, and says how much of it the prompt holds", () => {
@@ -954,7 +1011,7 @@ describe("the routing a first start writes", () => {
 
   it("writes the rows of the route and the destination the person chose, as `docs/iadd.md` *A work item's route* gives them, with the day of the answer and the window's words, and today's text where no answer is given", () => {
     const rows = (route: RouteAnswer["route"], destination: RouteAnswer["destination"]) => routeRows(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination)));
-    const whole = { review: "through the review chain", destination: "open the pull request", inspection: "the inspector", merge: "the person", branch: "owlery/cleared-work", left: null };
+    const whole = { review: "through the review chain", destination: "open the pull request", inspection: "the inspector", merge: "the person", branch: "owlery/cleared-work", planning: "the session", left: null };
     expect(rows("whole", "pull-request")).toEqual(whole);
     expect(rows("whole", "stop")).toEqual({ ...whole, destination: "stop before the pull request" });
     expect(rows("whole", "merge")).toEqual({ ...whole, merge: "Owlery" });
@@ -1047,7 +1104,7 @@ describe("the routing a first start writes", () => {
       "```",
       "",
     ]);
-    expect(routeRows(judged)).toEqual({ review: "straight to the PR", destination: "open the pull request", inspection: "the inspector", merge: "Owlery", branch: "owlery/cleared-work", left: { judged: { day: "2026-11-30", read: null, by: "orchestrator", grounds: "One heading's words change, and nothing a check reads." } } });
+    expect(routeRows(judged)).toEqual({ review: "straight to the PR", destination: "open the pull request", inspection: "the inspector", merge: "Owlery", branch: "owlery/cleared-work", planning: "the session", left: { judged: { day: "2026-11-30", read: null, by: "orchestrator", grounds: "One heading's words change, and nothing a check reads." } } });
     const whole = judgedRoutingText(left.replace("| Inspection | the inspector |", "| Inspection | none |"), { route: "whole", grounds: "It changes the protocol." }, HEAD, "2026-11-30");
     expect(routeRows(whole)).toMatchObject({ review: "through the review chain", inspection: "the inspector", left: { judged: { read: HEAD, grounds: "It changes the protocol." } } });
     // A row written twice holds no value, which reads as `the inspector`, so the judgment leaves both lines as they stand.
@@ -1304,6 +1361,138 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     expect(commitsAfterMain(a.worktree).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record review round 1"]);
     for (const file of ["trail/gate.md", "inspection.md"]) expect(existsSync(join(a.worktree, DIRECTORY, file)), file).toBe(false);
     expect(status(a.worktree)).toEqual([]);
+  });
+
+  describe("the frame stage (#52)", () => {
+    /** The routing a first start writes, with `Planning` `framer`, as the handover to the daemon's chain writes it. */
+    const framerRouting = (branch: string): string => routingText(NAME, branch, TODAY).replace("| Planning | the session |", "| Planning | framer |");
+    /** The design a framer writes, with its mark as its last line unless `mark` gives another. */
+    const design = (mark = "Framed 2026-11-29 by framer, before the build."): string => `# Design: cleared work\n\n## Rule changes\n\n- nothing\n  why: the work changes no rule.\n\n${mark}\n`;
+    /** A framer that writes the frame's files given into the `frame/` folder of the work item's directory in its worktree, then answers with a short report. */
+    const framer = (files: Record<string, string>) =>
+      noted(fakeAdapter({ pieces: (_prompt, role) => [role?.role === "framer" ? "The frame is written." : "The fix pass is done."], work: (cwd, _prompt, role) => (role?.role === "framer" ? Object.entries(files).forEach(([file, text]) => write(cwd, `${DIRECTORY}/frame/${file}`, text)) : undefined) }));
+    const FRAME = { "design.md": design(), "plan.md": "# Implementation Plan: cleared work\n", "questions.md": "# Questions for the planner: cleared work\n" };
+    /** The work item at its base again, with its routing naming a framer and the issue it was picked from committed, and no build: the branch as a handover leaves it. */
+    function unbuilt(a: { worktree: string; baseCommit?: string | null; branch?: string | null }): void {
+      git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "main");
+      write(a.worktree, `${DIRECTORY}/routing.md`, framerRouting(branchOf(a as { branch: string | null })));
+      write(a.worktree, `${DIRECTORY}/issue.md`, "# Issue #52: a role session frames the work\n");
+      commitAll(a.worktree, "chore: declare the routing of the work item made from issue #52, and record the issue");
+    }
+
+    it("runs a framer session in the worktree, commits the frame it left in one commit with the trailer, enters the stage in the ledger as the framer at the frame, round 0, and rests where the frame is committed and nothing is built; a second start runs no stage (scenarios 2, 4, 7 and 9)", async () => {
+      const { adapter, events, started } = framer(FRAME);
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+      const a = workItems[0]!;
+      unbuilt(a);
+
+      expect(await c.startChain(a.id)).toBe("done");
+      const rested: Chain = { state: "rested", says: framedSays(), since: NOW, stages: [ended("frame", 0, 1)] };
+      expect(await c.chain(a.id, "rested")).toEqual(rested);
+      expect(commitsAfterMain(a.worktree).map(({ subject, body, paths }) => [subject, body, paths])).toEqual([
+        ["chore: declare the routing of the work item made from issue #52, and record the issue", "", [`${DIRECTORY}/issue.md`, `${DIRECTORY}/routing.md`]],
+        ["chore: record the frame of the work item", TRAILER, [`${DIRECTORY}/frame/design.md`, `${DIRECTORY}/frame/plan.md`, `${DIRECTORY}/frame/questions.md`]],
+      ]);
+      expect(status(a.worktree)).toEqual([]);
+      for (const [file, text] of Object.entries(FRAME)) expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/frame/${file}`), file).toBe(text);
+      // The session was launched as the framer at the frame, in the worktree, and its prompt names the issue's record, the directory and the frame/ folder.
+      expect(started.map(({ role, cwd }) => [role, cwd])).toEqual([[{ role: "framer", stage: "frame" }, a.worktree]]);
+      for (const said of [`- The work item's directory: \`${DIRECTORY}\``, `- The folder you write the frame in: \`${DIRECTORY}/frame/\``, `- The issue: \`${DIRECTORY}/issue.md\``, "The folder holds no file an earlier frame stage left."]) expect(started[0]?.prompt, said).toContain(said);
+      // The stage's process was stopped and had exited before the chain rested.
+      expect(events).toEqual(["start framer 1", "stop framer 1", "exit framer 1"]);
+      const ledger = await c.asked({ type: "readLedger", requestId: 3, workItemId: a.id });
+      expect(ledger.type === "ledger" ? ledger.entries.map(({ stage, chain }) => [stage, chain]) : ledger).toEqual([[{ role: "framer", stage: "frame" }, { kind: "frame", round: 0 }]]);
+
+      // The frame is committed and nothing is built, so a second start rests again and starts no session.
+      const at = head(a.worktree);
+      const before = c.messages.length;
+      expect(await c.startChain(a.id)).toBe("done");
+      await c.until(() => (c.messages.slice(before).some((m) => m.type === "inbox" && m.workItems[0]?.chain?.state === "running") ? true : undefined));
+      expect(await c.chain(a.id, "rested")).toEqual(rested);
+      expect([head(a.worktree), started.length]).toEqual([at, 1]);
+    });
+
+    it("commits nothing where the design ends with no framer's mark: the stage fails with the sentence, the files stay in the worktree, and the next start's prompt names them as a draft (scenario 5)", async () => {
+      const { adapter, started } = framer({ ...FRAME, "design.md": design("Drafted, and not marked.") });
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+      const a = workItems[0]!;
+      unbuilt(a);
+      const at = head(a.worktree);
+
+      expect(await c.startChain(a.id)).toBe("done");
+      const says = stoppedSays("frame", 0, `${DIRECTORY}/frame/design.md does not end with the framer's mark, \`Framed <date> by framer, before the build.\``);
+      expect(await c.chain(a.id, "stopped")).toMatchObject({ state: "stopped", says, stages: [{ kind: "frame", round: 0, state: "failed" }] });
+      expect(head(a.worktree)).toBe(at);
+      const drafts = ["design.md", "plan.md", "questions.md"].map((file) => `${DIRECTORY}/frame/${file}`);
+      expect(status(a.worktree)).toEqual(drafts.map((file) => `?? ${file}`));
+      for (const file of drafts) expect(existsSync(join(a.worktree, file)), file).toBe(true);
+
+      expect(await c.startChain(a.id)).toBe("done");
+      await c.until(() => (started.length === 2 ? true : undefined));
+      expect(started[1]?.prompt).toContain(["An earlier frame stage left these files uncommitted. They are a draft no party read: read it, and rewrite it.", ...drafts.map((file) => `- \`${file}\``)].join("\n"));
+    });
+
+    it("refuses, with nothing committed, a frame whose mark names another party, one with no mark under its Reframed lines, one that lacks frame/plan.md, one beside a change outside the frame/ folder, and one whose head moved, each with the sentence that names which; and commits a frame whose mark stands above its Reframed lines, with the record of decisions beside it (scenario 5)", async () => {
+      const made = temporaryRepository();
+      cleanups.push(made.remove);
+      const worktree = made.repo;
+      write(worktree, `${DIRECTORY}/routing.md`, framerRouting("main"));
+      const at = commitAll(worktree, "chore: declare the routing");
+      const place = { worktree, branch: "main", directory: join(worktree, DIRECTORY) };
+      const given: Standing = { ...NOTHING, head: at, planning: "framer" };
+      const frame = (more: Record<string, string> = {}): void => {
+        for (const [file, text] of Object.entries({ ...FRAME, ...more })) write(worktree, `${DIRECTORY}/frame/${file}`, text);
+      };
+      const refusal = async (): Promise<string> => {
+        try {
+          await recordFrame(place, given);
+          return "committed";
+        } catch (error) {
+          return `${error instanceof ChainStop ? "ChainStop" : "Error"}: ${error instanceof Error ? error.message : String(error)}`;
+        }
+      };
+      frame({ "design.md": design("Framed 2026-11-29 by the session, before the build.") });
+      expect(await refusal()).toBe(`ChainStop: ${DIRECTORY}/frame/design.md's mark names the session, and the routing names the framer as the work item's planner`);
+      frame({ "design.md": `${design("Reframed 2026-11-30 by framer, after round 1.")}` });
+      expect(await refusal()).toBe(`ChainStop: ${DIRECTORY}/frame/design.md does not end with the framer's mark, \`Framed <date> by framer, before the build.\``);
+      frame();
+      rmSync(join(worktree, DIRECTORY, "frame", "plan.md"));
+      expect(await refusal()).toBe(`ChainStop: the frame stage left no ${DIRECTORY}/frame/plan.md`);
+      frame();
+      write(worktree, "src/a.ts", "export {};\n");
+      expect(await refusal()).toBe("ChainStop: the worktree holds a change no commit holds outside the frame/ folder, at src/a.ts");
+      rmSync(join(worktree, "src"), { recursive: true });
+      // No refusal so far committed anything.
+      expect(head(worktree)).toBe(at);
+      write(worktree, "notes.txt", "moved\n");
+      git(worktree, "add", "notes.txt");
+      git(worktree, "commit", "--quiet", "-m", "chore: move the head");
+      expect(await refusal()).toBe(`ChainStop: the worktree's head moved during the frame stage, from ${at.slice(0, 7)} to ${head(worktree).slice(0, 7)}, so the frame stands on another tree than the one its prompt named`);
+      git(worktree, "reset", "--quiet", "--hard", at);
+      frame({ "design.md": `${design()}\nReframed 2026-11-30 by framer, after round 1.\n` });
+      write(worktree, `${DIRECTORY}/decisions.md`, "# Decisions\n");
+      expect(await refusal()).toBe("committed");
+      expect(git(worktree, "show", "--name-only", "--format=%s%n%b", "HEAD").trim().split("\n").filter(Boolean)).toEqual(["chore: record the frame of the work item", TRAILER, `${DIRECTORY}/decisions.md`, `${DIRECTORY}/frame/design.md`, `${DIRECTORY}/frame/plan.md`, `${DIRECTORY}/frame/questions.md`]);
+      expect(status(worktree)).toEqual([]);
+    });
+
+    it("reads the framer's mark as the pull request check reads it: the last line that is not empty and no Reframed line", () => {
+      expect(frameMarkOf(design())).toEqual({ when: "2026-11-29", who: "framer" });
+      expect(frameMarkOf(`${design()}\r\nReframed 2026-11-30 by framer, after round 2.\r\n\r\n`)).toEqual({ when: "2026-11-29", who: "framer" });
+      expect(frameMarkOf("  Framed 2026-11-29   by   framer,   before the build.  ")).toEqual({ when: "2026-11-29", who: "framer" });
+      for (const text of ["", "\n\n", design("Framed 2026-11-29 by framer."), design("Framed by framer, before the build."), `${design()}\nA line after the mark.\n`]) expect(frameMarkOf(text), JSON.stringify(text)).toBeNull();
+    });
+
+    it("owes round 1 and runs no framer where the routing names a framer and the branch holds a build (scenario 10)", async () => {
+      const answers: string[] = [];
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: (given) => (answers.push(proofs(given)), answers.at(-1) ?? "") }) });
+      const a = workItems[0]!;
+      write(a.worktree, `${DIRECTORY}/routing.md`, framerRouting(branchOf(a)));
+      commitAll(a.worktree, "chore: declare the work item's routing");
+      expect(await c.startChain(a.id)).toBe("done");
+      await c.until(() => (answers.length > 0 ? true : undefined));
+      expect(c.workItem(a.id)?.chain?.stages[0]).toMatchObject({ kind: "round", round: 1 });
+    });
   });
 
   it("reads the branch again once the chain rests, and the daemon's close waits for that read, so a case that removes its repository once the close has ended leaves no git at work there", async () => {
