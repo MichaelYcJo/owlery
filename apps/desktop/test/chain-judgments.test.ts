@@ -628,5 +628,15 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       await expect(recordRouteJudgment(person.place, await person.read(), SMALL, NOW)).rejects.toThrow(new ChainStop("the records owe no judgment of the route, so the orchestrator's answer is not written"));
       expect(git(person.repo, "status", "--porcelain").trim()).toBe("");
     });
+
+    it("is refused, with the routing as the person left it, where the worktree's routing holds an edit no commit holds: the person steps in by such an edit", async () => {
+      const { repo, place, read } = routed();
+      const stepped = git(repo, "show", `HEAD:${ROUTING}`).replace("| Review | through the review chain |", "| Review | straight to the PR |");
+      write(repo, ROUTING, stepped);
+      const at = head(repo);
+      await expect(recordRouteJudgment(place, await read(), SMALL, NOW)).rejects.toThrow(new ChainStop(`${ROUTING} holds a change no commit holds, so the orchestrator's judgment is not written over it`));
+      expect(head(repo)).toBe(at);
+      expect(readFileSync(join(repo, ROUTING), "utf8")).toBe(stepped);
+    });
   });
 });
