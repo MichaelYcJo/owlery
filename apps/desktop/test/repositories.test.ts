@@ -484,6 +484,11 @@ describe("RepositoryStore", () => {
       writeFileSync(join(dir, "repositories.json"), stored([{ ...before, request: 5 }, { ...before, id: 2, request: 3 }], count));
       expect(new RepositoryStore(dir, () => 3).newRequest(), String(count)).toBe(6);
     }
+    // A count above every request the file holds stands, since the requests that bore the ids below it were removed; a count that is no id reads as none.
+    writeFileSync(join(dir, "repositories.json"), stored([{ ...before, request: 3 }], 9));
+    expect(new RepositoryStore(dir, () => 3).newRequest()).toBe(9);
+    writeFileSync(join(dir, "repositories.json"), stored([{ ...before, request: 3 }], 0));
+    expect(new RepositoryStore(dir, () => 3).newRequest()).toBe(4);
     for (const wrong of ["1", 1.5, 0, -1]) {
       writeFileSync(join(dir, "repositories.json"), stored([{ ...before, request: wrong }]));
       expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
