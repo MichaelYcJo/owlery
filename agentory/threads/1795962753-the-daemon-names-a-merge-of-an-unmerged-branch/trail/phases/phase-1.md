@@ -30,7 +30,7 @@ No coordinate of `daemon.ts` the plan gives moved: `:647`, `#readBranch` with it
 - `daemon-work-items.test.ts` and `daemon-run.ts#WORK_ITEM_FIELDS`: `took` is a field of a work item the daemon read, so the field list gains it. The look's list and the archived work item's list leave it out, as they leave out `inspection` for the archived one.
 - `daemon-inbox.test.ts`, the case of a branch that is gone, leaves `took` out of what it expects, as it leaves out `inspection`.
 
-**The cases were written after the code, so their red was shown by mutation**, which is a departure from `skills/implement/SKILL.md` *2. Implement test-first*. Each break below ran with `agentic mutate`, one command each, after its commit (executed). The pty and built-app runs after 2026-11-30 00:10 ran under the machine lock.
+**The cases were written after the code, so their red was shown by mutation**, which is a departure from `skills/implement/SKILL.md` *2. Implement test-first*. Each break below ran with `agentic mutate`, one command each, after its commit (executed). Each break run over a `pty` or built-app file ran under the machine lock the orchestrator named.
 
 | Unit | Break | Cases | Verdict, and the line that failed |
 |---|---|---|---|
@@ -66,6 +66,8 @@ No coordinate of `daemon.ts` the plan gives moved: `:647`, `#readBranch` with it
 - `npx tsc --noEmit -p .` ran once in `apps/desktop` before the first commit, and printed nothing (executed, exit 0). That is the desktop app's whole typecheck, which contract rule 2 leaves to the broad gate, so it did not run again.
 
 **Machine-rule incidents.** Two `pty` runs of this phase overlapped another worktree's run, before the orchestrator's lock existed. The first was `chain.test.ts -t "#457|…"` at 2026-11-29 23:59, while `owlery-wt-460` ran `role-session.test.ts`. The second was the full `daemon-inbox.test.ts` at 2026-11-30 00:04, while `owlery-wt-460` ran `daemon.test.ts`. In each case the `ps` was printed before the run, and the run was not gated on it. Both runs passed. Every later `pty` and built-app run took the lock the orchestrator named.
+
+**The read of the range corrected one comment.** The comment above `Daemon#branches` in `daemon.ts` listed what is read at a head and did not name `took`. It names it now, in a commit after the one that first recorded this phase.
 
 **What stands that the range's read names.** `apps/desktop/role-bundle/agents/framer.md:68` tells the framer to read the other work items "on its branch with `git show <branch>:<path>`". That agrees with `TAKES_NO_UNMERGED_WORK` and stays.
 
