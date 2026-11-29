@@ -279,6 +279,18 @@ export interface RouteChoice {
   destination: DestinationChoice | null;
 }
 
+/** The routes the form's "Route" field and a pane's route question (`daemon/chain.ts#routeQuestions`) offer, in order, each with its words and the hint under the field while it is chosen (`docs/iadd.md` *A work item's route*). The first is chosen when the form opens. */
+export const ROUTE_OPTIONS: readonly { value: RouteName; label: string; hint: string }[] = [
+  { value: "whole", label: "Whole Owl Chain", hint: "Review rounds, the broad gate, and an inspection by an agent that built none of the work." },
+  { value: "left", label: "Leave it to the orchestrator", hint: "The orchestrator chooses the whole chain or the inspection only, and writes why. Until it can judge, it takes the whole chain." },
+  { value: "inspection", label: "Inspection only", hint: "The broad gate and an inspection, with no review round." },
+  { value: "review", label: "Review only", hint: "Review rounds and nothing after them. The pull request's check fails, since no inspection clears it." },
+  { value: "direct", label: "Direct, no records", hint: "One agent makes the change in this pane, with no records. Its pull request is not judged, and the pane's agent opens it." },
+];
+
+/** The words of the two destinations whose words take no base, as the form's "When it is done" and a pane's route question offer them. The merge's words name the base, so each place that offers it builds them. */
+export const DESTINATION_LABELS: Readonly<Record<"pull-request" | "stop", string>> = { "pull-request": "Open the pull request", stop: "Stop at the branch" };
+
 const ROUTE_NAMES: readonly RouteName[] = ["whole", "left", "inspection", "review", "direct"];
 const DESTINATION_CHOICES: readonly DestinationChoice[] = ["stop", "pull-request", "merge"];
 

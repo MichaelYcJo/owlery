@@ -46,6 +46,7 @@ import {
   type RouteAnswer,
   reviewedSays,
   routeAnswerOf,
+  routeQuestions,
   stepOwed,
   stoppedSays,
   undecidedAsk,
@@ -56,7 +57,7 @@ import type { MachineReader } from "../src/daemon/machine";
 import { declaredBranch, routeRows, routingAnswer, withQuestion } from "../src/daemon/decision-record";
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { Verdict } from "../src/daemon/inspection-records";
-import type { Chain, ChainStage } from "../src/shared/protocol";
+import { type Chain, type ChainStage, DESTINATION_LABELS, ROUTE_OPTIONS, type RouteName } from "../src/shared/protocol";
 import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, stageWorld, standing, status, withOwleryLines, write } from "./chain-run";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { branchOf, git, traced } from "./repositories";
@@ -849,6 +850,36 @@ describe("the routing a first start writes", () => {
     expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", "yes", answer("left", "pull-request"))).toBe(left);
   });
 
+  it("writes the rows of a route the person chose in a Claude Code pane as the form's, with the pane's answered line and *Why this way*", () => {
+    const pane = (route: RouteAnswer["route"], destination: RouteAnswer["destination"]): RouteAnswer => ({ ...answer(route, destination), in: "pane" });
+    for (const [route, destination] of [["whole", "pull-request"], ["left", "stop"], ["inspection", "stop"], ["review", "stop"]] as const) {
+      expect(routeRows(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, pane(route, destination))), `${route} ${destination}`).toEqual(routeRows(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination))));
+    }
+    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, pane("inspection", "stop")).split("\n").slice(-6)).toEqual([
+      "Answered 2026-11-29 by the person, in a Claude Code pane of Owlery.",
+      "",
+      "## Why this way",
+      "",
+      'The person chose the route "Inspection only" and "Stop at the branch" in a Claude Code pane of Owlery, before its first edit. The person\'s own session plans and builds the work.',
+      "",
+    ]);
+    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", "no", pane("review", "stop"))).toContain('\nThe person chose the route "Review only" and "Stop at the branch" in a Claude Code pane of Owlery, before its first edit. The person\'s own session plans and builds the work. The session that started the chain gave the answer on `Automation`.\n');
+    const left = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, pane("left", "pull-request"));
+    expect(routingAnswer(left, "Automation")).toBe("yes");
+    expect(left).toContain("\nAnswered 2026-11-29 by the person, who left the route to the orchestrator in a Claude Code pane of Owlery.\n");
+    expect(left).toContain('\nThe person left the route to the orchestrator in a Claude Code pane of Owlery and chose "Open the pull request". Owlery\'s code holds no judgment of the route yet (#51), so it wrote the rows of the whole Owl Chain, and the run goes on without stopping for a question. The person\'s own session plans and builds the work.\n');
+  });
+
+  it("reads who answered from `OWLERY_ROUTE`'s `in`: a pane where it says `pane`, the form where it is absent or says `form`, and no route where it says anything else", () => {
+    expect(routeAnswerOf('{"route":"inspection","destination":"stop","answered":"2026-11-29","in":"pane"}')).toStrictEqual({ route: "inspection", destination: "stop", answered: "2026-11-29", in: "pane" });
+    expect(routeAnswerOf('{"route":"inspection","destination":"stop","answered":"2026-11-29","in":"form"}')).toStrictEqual({ route: "inspection", destination: "stop", answered: "2026-11-29" });
+    expect(routeAnswerOf('{"route":"inspection","destination":"stop","answered":"2026-11-29"}')).toStrictEqual({ route: "inspection", destination: "stop", answered: "2026-11-29" });
+    expect(routeAnswerOf('{"route":"direct","destination":null,"answered":"2026-11-29","in":"pane"}')).toBe("direct");
+    for (const by of ['"window"', '"Pane"', "null", "1", '["pane"]'])
+      for (const route of ['"route":"inspection","destination":"stop"', '"route":"direct","destination":null'])
+        expect(routeAnswerOf(`{${route},"answered":"2026-11-29","in":${by}}`), `${route} ${by}`).toBeNull();
+  });
+
   it("reads the route a pane's environment names in `OWLERY_ROUTE`: a route with its destination and the day, the direct route, and none for a value that does not read", () => {
     expect(routeAnswerOf('{"route":"review","destination":"stop","answered":"2026-11-29"}')).toEqual({ route: "review", destination: "stop", answered: "2026-11-29" });
     for (const route of ["whole", "left", "inspection"] as const) {
@@ -870,6 +901,50 @@ describe("the routing a first start writes", () => {
       '{"route":"whole","destination":"toString","answered":"2026-11-29"}',
     ])
       expect(routeAnswerOf(unread), unread).toBeNull();
+  });
+});
+
+describe("the route question a pane puts (`routeQuestions`)", () => {
+  const offered = (value: RouteName) => {
+    const option = ROUTE_OPTIONS.find((route) => route.value === value);
+    return { label: option?.label, description: option?.hint };
+  };
+
+  it("asks the route and where the run ends in one call, and the two routes outside IADD in a second, with the form's labels and hints, and no merge", () => {
+    const { ask, apart } = routeQuestions();
+    expect(ask).toEqual({
+      questions: [
+        {
+          header: "Route",
+          question: "Which route does this work take?",
+          multiSelect: false,
+          options: [offered("whole"), offered("left"), offered("inspection"), { label: "Review only, or direct", description: "A route outside IADD, which you alone choose: review rounds with no inspection, or one agent with no records. The next question chooses one." }],
+        },
+        {
+          header: "Done",
+          question: 'Where does the run end? Owlery merges a pull request only where the "New work item" form chose it, so this pane offers no merge. The answer is not read under "Review only", which stops at the branch, or under "Direct, no records".',
+          multiSelect: false,
+          options: [
+            { label: "Open the pull request", description: "This session opens the pull request once the inspection is cleared." },
+            { label: "Stop at the branch", description: "The branch stays where the chain leaves it." },
+          ],
+        },
+      ],
+    });
+    expect(apart).toEqual({ questions: [{ header: "Route", question: "Which route outside IADD does this work take?", multiSelect: false, options: [offered("review"), offered("direct")] }] });
+  });
+
+  it("offers each of the form's routes once across the two calls, and each destination of `DESTINATION_LABELS`, within the two to four options `AskUserQuestion` takes a question", () => {
+    const { ask, apart } = routeQuestions();
+    const [route, done] = ask.questions;
+    expect([...(route?.options.slice(0, 3) ?? []), ...(apart.questions[0]?.options ?? [])].map(({ label }) => label)).toEqual(ROUTE_OPTIONS.map(({ label }) => label));
+    expect(done?.options.map(({ label }) => label)).toEqual([DESTINATION_LABELS["pull-request"], DESTINATION_LABELS.stop]);
+    for (const question of [...ask.questions, ...apart.questions]) {
+      expect(question.options.length, question.header).toBeGreaterThanOrEqual(2);
+      expect(question.options.length, question.header).toBeLessThanOrEqual(4);
+      expect(question.header.length, question.header).toBeLessThanOrEqual(12);
+      expect(question.options.filter(({ label }) => /merge/iu.test(label)), question.header).toEqual([]);
+    }
   });
 });
 
