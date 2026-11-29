@@ -69,6 +69,7 @@ import {
   repoNameOf,
   screenMoves,
   inspectionShown,
+  reviewedSays,
   sideBySideTitle,
   stageAhead,
   stageGrid,
@@ -1167,8 +1168,9 @@ function sendAnswers(): void {
 /**
  * Draws the view's foot for the view's work item: the inspection's place and its
  * words for the inspection its branch's head holds (./view, `inspectionShown`), with
- * the inspection's sentence under its head where the inspection lapsed, and the
- * sentence of the work item's chain (./view, `chainSays`) under them. The
+ * the inspection's sentence under its head where the inspection lapsed, or
+ * that the route took no inspection where the place stays blank for that
+ * (./view, `reviewedSays`), and the sentence of the work item's chain (./view, `chainSays`) under them. The
  * foot holds nothing to press.
  */
 function showInspection(workItem: WorkItem): void {
@@ -1176,7 +1178,7 @@ function showInspection(workItem: WorkItem): void {
   const shown = inspectionShown(workItem.inspection);
   inspectionHead.textContent = shown.words;
   // The daemon's sentence is plain text, never markup.
-  inspectionWhy.textContent = shown.why;
+  inspectionWhy.textContent = shown.why || reviewedSays(workItem);
   inspectionSays.textContent = chainSays(workItem, stageAhead(workItem, held.machine));
 }
 
@@ -1185,7 +1187,8 @@ function showInspection(workItem: WorkItem): void {
  * `pullRequestFacts`), or hides the section where it has none: its number
  * and its state on a row that opens it, the result of its checks, a row for
  * each check, which opens the check where GitHub gave it an address, how
- * many more checks GitHub listed, and why the last read failed. Each address
+ * many more checks GitHub listed, why Owlery holds a merge it was delegated,
+ * and why the last read failed. Each address
  * goes to the main process, which opens an `http` or `https` one alone, and
  * none in an app started in the background.
  */
@@ -1218,6 +1221,7 @@ function showPullRequest(workItem: WorkItem): void {
     }),
   );
   byId("pull-request-more").textContent = facts.foot;
+  byId("pull-request-held").textContent = facts.held;
   byId("pull-request-failure").textContent = facts.failure;
 }
 
