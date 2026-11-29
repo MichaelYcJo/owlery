@@ -72,7 +72,7 @@ Phase 4's search keeps these lines. `frame/keep-4.txt` holds them.
 | Kind | Where | Why it stays |
 |---|---|---|
 | Another work item's records | `agentory/threads/1795908406-the-window-offers-a-route-for-each-work-item/frame/design.md`, three lines | Each states what its work item read or decided at a named round or frame, a moment that stays true (contract rule 19). The settle after the release removes the directories. |
-| This work's own sentence | `apps/desktop/src/daemon/chain.ts#ROUTE_NOT_OWED_SAYS` | It says the records owe no judgment of the route, so no judgment is owed, and not that Owlery's code holds none. |
+| This work's own sentence | `apps/desktop/src/daemon/chain.ts#ROUTE_NOT_OWED_SAYS`, and the case of `apps/desktop/test/daemon-work-items.test.ts` that holds it word for word | It says the records owe no judgment of the route, so no judgment is owed, and not that Owlery's code holds none. |
 
 ## User scenarios & acceptance *(mandatory)*
 
