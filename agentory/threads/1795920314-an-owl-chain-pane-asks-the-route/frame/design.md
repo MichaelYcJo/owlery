@@ -134,7 +134,7 @@ A routing that names the branch gives `from: "routing"`, read through `decision-
 ### The turn socket's route lines
 
 ```ts
-type RouteAsk = { is: "route"; folder: string } | { is: "keep-route"; folder: string; route: RouteName; destination: DestinationChoice | null };
+type RouteAsk = { is: "route"; folder: string } | { is: "keep-route"; folder: string; route: unknown; destination: unknown }; // the socket passes the values unread, and `routeKept` refuses a choice that does not read
 type RouteReply = { is: "route"; stands: (RouteChoice & { answered: string; in: "form" | "pane" }) | null } | { is: "refused"; why: string };
 // TurnServer.listen(socketPath, giver, told, routes?: { asked(folder: string): RouteReply; kept(ask: Extract<RouteAsk, { is: "keep-route" }>): RouteReply })
 ```
