@@ -119,7 +119,8 @@ back to the framer; build to the part that holds.
 directory (rule 17) is `<scratchpad>/<work-item-id>/phase-<n>/`, where
 `<n>` is the phase, and in a fix pass
 `<scratchpad>/<work-item-id>/fix-<n>/`, where `<n>` is the round the pass
-fixes.
+fixes. In a role session of the daemon your scratch directory of rule 17
+is the scratch folder your prompt names.
 
 **A handoff's claim is measured where the handoff says.** Rule 5 has you
 open each coordinate your prompt carries, in the shape
@@ -176,17 +177,24 @@ role session of the daemon your commands run in the operating system's
 sandbox. The system refuses them a terminal device, every host but the
 loopback, a Unix socket outside the scratch folder your prompt names, and
 the reading of other processes, such as `ps` and `sysctl`. Your prompt says
-how a test that binds a socket in that folder runs. A test whose run meets
-one of those refusals is not worked around: no code or test is bent to
-pass it, and no command is changed to reach past the sandbox. Run the rest
+how a test that binds a socket in that folder runs, with `TMPDIR` set to
+the folder: run each file of your narrow set in that form. The form is your
+prompt's own and reaches past nothing, since the folder it names is the one
+place the sandbox lets a socket through. A socket refused to a run made
+without that form is no reason to leave its test: run the file again in
+that form. A test whose run in that form still meets one of those refusals
+is not worked around: no code or test is bent to pass it, and no other
+command is changed to reach past the sandbox. Of the files you run, only
+one the sandbox refuses in that form goes to the broad gate. Run the rest
 of your narrow set, and write each file you leave as one row of `gaps.md`
 *Not verified*: the Item cell names the file and quotes the line of its run
-that shows the refusal, and the Who must answer cell names the broad gate,
-which the daemon runs outside any role session. Where the repository's
-testing document names the tests a role session leaves, leave those
-without running them, and the Item cell of each quotes that document's
-sentence in place of a line of a run. In a pane's session your commands run
-under the person's own settings, and this paragraph does not apply.
+in that form that shows the refusal, and the Who must answer cell names the
+broad gate, which the daemon runs outside any role session. Where the
+repository's testing document names the tests a role session leaves, leave
+those without running them, and the Item cell of each quotes that
+document's sentence in place of a line of a run. In a pane's session your
+commands run under the person's own settings, and this paragraph does not
+apply.
 
 **Before you hand back, your range and the work item's records are read
 whole against HEAD.** In a phase and in a fix pass, after your last
