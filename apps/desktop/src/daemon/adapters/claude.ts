@@ -107,7 +107,7 @@ export function claudeArgs(cwd: string, launch: RoleLaunch | "refresh"): string[
     "--setting-sources",
     "",
     "--settings",
-    JSON.stringify({ disableAllHooks: true, autoMemoryEnabled: false, ...(launch === "refresh" ? {} : { sandbox: sandboxOf(launch.sandbox) }) }),
+    JSON.stringify({ disableAllHooks: true, autoMemoryEnabled: false, ...(launch === "refresh" ? {} : { sandbox: sandboxOf(launch.sandbox, launch.scratch) }) }),
     "--strict-mcp-config",
     "--permission-mode",
     "default",
@@ -132,8 +132,14 @@ export interface RoleLaunch {
   scratch: string | null;
 }
 
-/** The `sandbox` block of a role launch's settings, as Claude Code names its keys. */
-function sandboxOf(places: RoleLaunch["sandbox"]): unknown {
+/**
+ * The `sandbox` block of a role launch's settings, as Claude Code names its
+ * keys, for the places of the session's commands and its scratch folder or
+ * none. It names no `allowPty`, which where it reaches the sandbox opens
+ * every `/dev/ttys*` device, the person's other terminals among them, and no
+ * `excludedCommands`, which would run a command outside every bound.
+ */
+function sandboxOf(places: RoleLaunch["sandbox"], scratch: string | null): unknown {
   return {
     enabled: true,
     failIfUnavailable: true,
@@ -144,8 +150,10 @@ function sandboxOf(places: RoleLaunch["sandbox"]): unknown {
     // reaches the daemon with on the loopback and has it act outside the sandbox; `allowRead` gives back inside it the session's scratch
     // folder, and the folder of shell snapshots each command starts from, where the session's config folder stands there.
     filesystem: { allowWrite: places.allowWrite, denyWrite: places.denyWrite, denyRead: places.denyRead, allowRead: places.allowRead },
-    // No domain is allowed, and a host is refused with no request; a local server a test starts is reached on the loopback.
-    network: { strictAllowlist: true, allowedDomains: [], allowLocalBinding: true },
+    // No domain is allowed, and a host is refused with no request; a local server a test starts is reached on the loopback. A command
+    // binds and reaches a Unix socket in the session's scratch folder alone, so the daemon's `hooks.sock` and `turns.sock` in the run
+    // folder and every other socket of the machine stay refused; a session with no scratch folder binds none.
+    network: { strictAllowlist: true, allowedDomains: [], allowLocalBinding: true, ...(scratch === null ? {} : { allowUnixSockets: [scratch] }) },
   };
 }
 

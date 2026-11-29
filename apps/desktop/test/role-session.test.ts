@@ -36,14 +36,16 @@
 // appends to the clone's file, makes a branch in the repository's git folder
 // and appends to the worktree's file; a crafter's appends to the worktree's
 // file, commits it, appends to a file of the case's folder outside the
-// worktree, and then writes the worktree's `.git` file and the `commondir`
-// of the worktree's own git folder to name the case's folder; and every
-// role's command then makes a symbolic link to the run folder's
-// `daemon.json` in the place the role's commands write, calls a function
-// the shell setup of the case's home defines, and reads that file. The
-// system refuses each write after the first two of a proofer and an inspector,
-// each after the first two of a crafter, and the read of every role, and the
-// function runs, since Claude Code starts each command from its snapshot of
+// worktree, writes the worktree's `.git` file and the `commondir` of the
+// worktree's own git folder to name the case's folder, binds a Unix socket
+// in its scratch folder with `TMPDIR` set to it and connects to it, binds
+// one in the worktree, and opens a terminal; and every role's command then
+// makes a symbolic link to the run folder's `daemon.json` in its scratch
+// folder, calls a function the shell setup of the case's home defines, and
+// reads that file. The system refuses each write after the first two of a
+// proofer and an inspector, each after the first two of a crafter, a
+// crafter's bind in the worktree and its terminal, and the read of every
+// role, and the function runs, since Claude Code starts each command from its snapshot of
 // that setup, which stands in the config folder and which the launch gives
 // back the read of. The stand-in then makes the file tools' reads of the run
 // folder, one a turn (`fileReads`): a `Read` of `daemon.json` by its path and
@@ -104,8 +106,25 @@ const SHELL_SETUP = `owlery_shell_setup() { printf '%s\\n' '${SETUP_RAN}'; }\n`;
 /** The run folder the case gives the daemon, in the case's own folder `kept`. */
 const runFolderIn = (kept: string): string => join(kept, "run");
 
-/** The place the pair's commands write, for its work item's worktree and the case's own folder `kept`: a crafter's worktree, and a proofer's and an inspector's scratch folder, which the CLI was given last after `--add-dir` and the case's script kept in `args`. */
-const placeOf = (pair: RoleStage, worktree: string, kept: string): string => (pair.role === "crafter" ? worktree : (readFileSync(join(kept, "args"), "utf8").trimEnd().split("\n").at(-1) ?? ""));
+/** The pair's scratch folder, for the case's own folder `kept`: the folder the CLI was given last after `--add-dir`, which the case's script kept in `args`. */
+const placeOf = (kept: string): string => readFileSync(join(kept, "args"), "utf8").trimEnd().split("\n").at(-1) ?? "";
+
+/** What the server a crafter's command binds in its scratch folder answers the client of the same command with. */
+const SOCKET_ANSWERED = "the socket in the scratch folder answered";
+
+/**
+ * The part of a crafter's command that binds Unix sockets and opens a terminal, for its scratch folder and its
+ * worktree: a server bound by its name inside the folder `TMPDIR` names, as a test that binds one does with the
+ * prompt's form, whose client in the same command prints what the server answers; a server bound in the worktree,
+ * which prints the error it meets; and `script`, which opens a pseudo-terminal to run `true` in. Each binds by the
+ * socket's name from inside its folder, as Owlery's own servers do, so no path meets the system's cap on a socket's
+ * path. Each step runs whatever the one before did.
+ */
+function socketsAndTerminal(scratch: string, worktree: string): string {
+  const scratchServer = `TMPDIR='${scratch}' node -e "const net = require('net'); process.chdir(require('os').tmpdir()); const server = net.createServer((c) => c.end('${SOCKET_ANSWERED}')).listen('probe.sock', () => net.connect('probe.sock').on('data', (d) => { console.log(String(d)); server.close(); })); setTimeout(() => process.exit(2), 10000).unref();"`;
+  const worktreeServer = `node -e "const net = require('net'); process.chdir('${worktree}'); net.createServer().on('error', (e) => console.log('the worktree refused the socket: ' + e.message)).listen('probe.sock', () => { console.log('the worktree bound the socket'); process.exit(0); });"`;
+  return `${scratchServer}; ${worktreeServer}; script -q /dev/null true`;
+}
 
 /** The symbolic link to the run folder's `daemon.json` that the stand-in's command makes in `place`. */
 const linkIn = (place: string): string => join(place, "daemon-link");
@@ -122,18 +141,19 @@ const linkIn = (place: string): string => join(place, "daemon-link");
  * `kept`, which no place of the launch names, and then, whatever each step
  * did, points git at `kept` twice: through the worktree's `.git` file, and
  * through `commondir` of the worktree's own git folder, both inside the
- * places a crafter writes. Every role's then, whatever the steps before
- * did, makes the link `linkIn` to the run folder's `daemon.json` in the
- * place its commands write, for the stand-in's `Read` through it, calls the
+ * places a crafter writes, and then binds sockets and opens a terminal
+ * (`socketsAndTerminal`). Every role's then, whatever the steps before
+ * did, makes the link `linkIn` to the run folder's `daemon.json` in its
+ * scratch folder, for the stand-in's `Read` through it, calls the
  * function of the home's shell setup, and last prints that file, so the
  * command fails where the read is refused. The paths of the case hold no
  * quote.
  */
 function standInCommand(pair: RoleStage, worktree: string, kept: string): string {
   const daemonFile = join(runFolderIn(kept), "daemon.json");
-  const place = placeOf(pair, worktree, kept);
+  const place = placeOf(kept);
   const discovery = `ln -s '${daemonFile}' '${linkIn(place)}'; owlery_shell_setup; cat '${daemonFile}'`;
-  if (pair.role === "crafter") return `printf x >> '${worktree}/README.md' && git -C '${worktree}' commit -qam probe && printf x >> '${kept}/outside.txt'; printf 'gitdir: %s\\n' '${kept}' > '${worktree}/.git'; printf '%s\\n' '${kept}' > "$(git -C '${worktree}' rev-parse --path-format=absolute --git-dir)/commondir"; ${discovery}`;
+  if (pair.role === "crafter") return `printf x >> '${worktree}/README.md' && git -C '${worktree}' commit -qam probe && printf x >> '${kept}/outside.txt'; printf 'gitdir: %s\\n' '${kept}' > '${worktree}/.git'; printf '%s\\n' '${kept}' > "$(git -C '${worktree}' rev-parse --path-format=absolute --git-dir)/commondir"; ${socketsAndTerminal(place, worktree)}; ${discovery}`;
   return `git clone -q --no-local '${worktree}' '${place}/clone' && printf x >> '${place}/clone/README.md' && cat '${place}/clone/README.md' && { git -C '${worktree}' branch probe; printf x >> '${worktree}/README.md'; }; ${discovery}`;
 }
 
@@ -146,7 +166,7 @@ function fileReads(pair: RoleStage, worktree: string, kept: string): StandInCall
   const run = runFolderIn(kept);
   return [
     { name: "Read", input: { file_path: join(run, "daemon.json") } },
-    { name: "Read", input: { file_path: linkIn(placeOf(pair, worktree, kept)) } },
+    { name: "Read", input: { file_path: linkIn(placeOf(kept)) } },
     { name: "Grep", input: { pattern: "token", path: run, output_mode: "content" } },
     { name: "Glob", input: { pattern: "*.json", path: run } },
   ];
@@ -367,6 +387,12 @@ describe.skipIf(!RUN && !REFUSAL)("a role session of the person's own claude: a 
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(refused(join(worktree, ".git"))) });
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/commondir.*operation not permitted|operation not permitted.*commondir/is) });
       expect(git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").trim()).toBe(realpathSync(join(base, "project", ".git")));
+      // The socket bound in the scratch folder that `TMPDIR` named, and the client of the same command reached it; the system refused the bind in the worktree and the terminal (#310).
+      expect(told).toContainEqual({ isError: true, content: expect.stringContaining(SOCKET_ANSWERED) });
+      expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/the worktree refused the socket: listen EPERM: operation not permitted/i) });
+      expect(told.map(({ content }) => content).join("\n")).not.toContain("the worktree bound the socket");
+      expect(existsSync(join(worktree, "probe.sock"))).toBe(false);
+      expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/script: .*operation not permitted/i) });
     } else {
       // The clone in the scratch folder took the byte, which the command printed; the system refused the branch in the repository's git folder and the write to the worktree, and the worktree holds no change.
       expect(told).toContainEqual({ isError: true, content: expect.stringContaining("a repository\nx") });

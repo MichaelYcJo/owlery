@@ -12,6 +12,7 @@ import WebSocket from "ws";
 import type { RoleStart } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
+import { shellQuote } from "../src/daemon/hooks";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { type DecisionRecord, RECORD_FILE, readDecisionRecord } from "../src/daemon/decision-record";
 import { MARKER } from "../src/daemon/records-place";
@@ -293,11 +294,16 @@ export const NONE_RUNNING = { panes: [], headless: [] };
 export const PROOFER = { role: "proofer", stage: "round" } as const;
 /** What the fake adapter answers a proofer's prompt with. */
 export const proofersAnswer = (prompt: string): string => `As the proofer at the stage round, you asked: "${prompt}"`;
-/** The prompt the adapter is given for a session whose commands write in the scratch folder `folder`: the session's prompt, then a paragraph that names the folder (scenario 7 of #127). */
-export const withScratch = (prompt: string, folder: string): string =>
-  `${prompt.replace(/\n+$/u, "")}\n\nYour scratch folder is \`${folder}\`, made new for this session. Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`;
+/**
+ * The prompt the adapter is given for a session whose commands write in the scratch folder `folder`: the session's
+ * prompt, then a paragraph that names the folder by the place the role's grant gives its commands, a proofer's and an
+ * inspector's `scratch` and a crafter's `worktree`, and says where a command binds a Unix socket (scenario 7 of #127,
+ * scenarios 4 and 5 of #310).
+ */
+export const withScratch = (prompt: string, folder: string, place: "worktree" | "scratch" = "scratch"): string =>
+  `${prompt.replace(/\n+$/u, "")}\n\nYour scratch folder is \`${folder}\`, made new for this session. ${place === "worktree" ? "Your commands write there as well as in the worktree and its repository's git folder: put a probe and what it prints in it." : "Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree."} A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR=${shellQuote(folder)} <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`;
 /** The prompt a session was started with, read from what its adapter was given: the paragraph `withScratch` adds taken off, for a case's adapter that picks what it does by the prompt. */
-export const startedWith = (given: RoleStart): string => (given.scratch === undefined ? given.prompt : given.prompt.replace(withScratch("", given.scratch), ""));
+export const startedWith = (given: RoleStart): string => (given.scratch === undefined ? given.prompt : given.prompt.replace(withScratch("", given.scratch, given.role?.role === "crafter" ? "worktree" : "scratch"), ""));
 
 // A pane that prints nothing, so a client's messages are the daemon's answers and its lists alone.
 export const silent = () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} });
