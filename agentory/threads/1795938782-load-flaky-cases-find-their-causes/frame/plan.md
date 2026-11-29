@@ -1,0 +1,65 @@
+# Implementation Plan: four cases that fail under load wait for what they read
+
+## Technical context
+
+The tree as read at `62c13e34`.
+
+- **The daemon's start** (`apps/desktop/src/daemon/main.ts#main`). It constructs the `Daemon`, listens, writes `daemon.json` (`:117`), logs `listening on` (`:118`), and only then sets the SIGTERM and SIGINT handlers (`:119-120`). `stop` writes the stop line first and synchronously (`src/daemon/stop-record.ts#stopRecord`, through `console.log` to the file `daemon.log`). Every signaller reads the process id from `daemon.json`: `src/main/daemon-client.ts:155`, `test/built-app.ts#end` and `#stopNow`, and the cases of `test/daemon-restart.test.ts`.
+- **The timers a case measures.** `src/daemon/github.ts#runProcess` sets the limit with `setTimeout(limitMs)`, and in its callback the kill with `setTimeout(GATE_KILL_AFTER_MS)` (`src/daemon/gate.ts:23`, 2000). Node counts each timer in whole milliseconds of the loop's clock. The probes of `frame/design.md` *Grounding* show a chain of two timers measuring up to 1 ms short per timer, by `Date.now()` and by `performance.now()` alike.
+- **The built app's end** (`apps/desktop/test/built-app.ts#end`). It closes the debugging sessions, sends SIGTERM to the app's main process and to the daemon `daemon.json` names, waits 10 s with `untilGone`, kills what is left, waits 5 s more, removes the user data folder, and answers the ids it had to kill. It does not read the app's helper processes. The app starts with `OWLERY_BACKGROUND=1`, so it takes no focus and draws nothing on the screen (`#start`'s docstring, `src/main/main.ts:86`).
+- **The creation from an issue** (`src/daemon/daemon.ts:1157-1211`). It runs behind `this.changing`, through `pickedIssue` (the person's `gh`, limited by `GITHUB_LIMIT_MS`, 60 s), `createWorktree`, `recordPicked` (branch and commit under `commitBounds`), `beginSetup`, `readBranch` and `startSession`, then sends `workItemCreated`. The window closes the dialog and shows the view on that message (`src/renderer/renderer.ts:2018-2033`). `test/work-item-form.test.ts#create` waits for the view with `until`'s default of 15 s.
+- **The hook after a failed case** (`test/built-app.ts#atRestAfterFailure`). It presses Escape while `LEFT_OPEN` names a dialog or a menu, and stops at the first press after which the names stay the same for 2 s. The issue list of the form (`#work-item-issue-list`, its field `#work-item-issue` with `aria-expanded`) is no dialog and no menu.
+
+**Failure scenario of the chosen approach, six months on.** The 30 s bound of the app's end holds at the loads the probes reached, up to 85, but the tail past 10 s was never measured, because each probe's stop killed the main process at 10 s. On a machine loaded past that, the main process can take longer, and the same cases fail again, saying the same thing. They then fail in under a minute, and Q1's measurement says whether the product's background start should stop macOS from throttling it. The creation's 30 s bound has the same shape: if the runner's stall is a hang, not slowness, the case still fails, but its message now says which step the creation reached. A later framer then reads that message, not a guess.
+
+## Alternatives considered
+
+| Approach | Failure scenario | Verdict |
+|---|---|---|
+| #441: the case waits for the stop line with a bound (`eventually`) | A daemon the default action ended never writes the line, so the wait times out. And where the case is made to pass, it hides the product's defect: a daemon signalled right after it announced itself ends with no line and leaves its `daemon.json` behind. | Rejected. The cause is the daemon's, shown by the probe. |
+| #441: the handlers are set at the top of `main`, before anything is built | `stop` reads `daemon`, which does not exist yet, so a signal there throws, and `stop` would have to answer a half-built daemon. No signaller can reach the daemon before `daemon.json` names it, so this covers nothing the chosen order leaves open. | Rejected: a wider change for no reachable case. |
+| #441: the handlers are set before `writeDiscovery` | Covers every signaller in the tree, each of which reads `daemon.json`. A future signaller that takes the id from `spawn` would meet the window again. | **Chosen.** The comment at the lines says why they stand before the write. |
+| #443: `performance.now()` in place of `Date.now()` | 100 of 3000 chained 2 + 2 ms timers measured under 4 ms by `performance.now()` (*Grounding*): the timers fire early in real time, whatever clock reads them. | Rejected on the probe. |
+| #443: a wide fixed margin, such as 50 ms | Holds, but lets a timer that is 49 ms short pass, and the margin is a number nobody derived. | Rejected: the bound can be derived exactly. |
+| #443: drop the lower bounds | The case no longer shows that the 2 s before the kill are waited. | Rejected. |
+| #443: a helper that gives the sum of the timers less 1 ms for each | Assumes Node keeps counting timers in whole milliseconds. Where it counted finer, the bound would be 1 ms loose per timer, which still fails any skipped wait. | **Chosen.** |
+| #444, replacing the structure: `stop` quits the app through its own `app.quit()` over the main process's inspector, in place of SIGTERM | The app's own quit was starved the same way: `daemon-restart.test.ts:204` and `:240` failed in the probe after a quit from the menu. A different signal does not give the main process CPU. | Rejected on the probe. |
+| #444: keep the 10 s bound and count a zombie as gone | The main process was runnable, not a zombie, for the whole 10 s (*Grounding*, runs 1 and 2). | Rejected on the probe. |
+| #444: hold off macOS's throttling in the background start (`powerSaveBlocker.start("prevent-app-suspension")` while `OWLERY_BACKGROUND=1`) | What throttles the app is not shown (`pri` read the same for app and suite), so this may change the product and fix nothing. | Deferred to Q1's measurement. |
+| #444: `stop` kills at once and the cases stop asserting `[]` | An app that never quits at SIGTERM would pass. That is the defect the assertion exists to catch. | Rejected. |
+| #444, keeping the structure: SIGTERM, then a bounded wait of 30 s that also waits for the helpers | Premise: the app ends at SIGTERM once it is given CPU. Checked: alone, the cases pass (27 of 27, #444's body), and in the probes the apps that got CPU ended in 1.5 and 2.3 s. The tail past 10 s is unmeasured (*Technical context*). | **Chosen**, with Q2 as its measurement. |
+| #440: wait for the daemon's lists, not the view | The view is what the case pins. A wait on the lists would pass where the answer reaches the daemon's lists and the window never shows it. | Rejected. |
+| #440: retry the creation on a miss | A second creation hides the first one's stall, and leaves a second work item. | Rejected. |
+| #440: a 30 s bound, and a miss that names how far the creation went | If the stall is a hang, the case still fails. It fails with the step named. | **Chosen.** |
+| `atRestAfterFailure` presses Escape a fixed number of times whatever changes | Closes the list and the form, but it can no longer tell a dialog that stays open from one that closed, so it throws later and says less. | Rejected. |
+| `LEFT_OPEN` also counts an expanded combobox | A part Escape closes that is neither a dialog, a menu nor an expanded combobox would stop the hook again. The next such part gets added the same way. | **Chosen.** |
+
+## Phases
+
+| Phase | Delivers | Verified by | Status |
+|---|---|---|---|
+| 1 | *Scope* item 1 (#441) | `node scripts/test-in-electron.mjs test/daemon-restart.test.ts` from `apps/desktop`: the `app` layer, whose suite is `pnpm --filter @owlery/desktop run test:app`, the orchestrator's. The probe's method from `frame/design.md` *Grounding*, run from a clone under the crafter's scratch directory beside a load the crafter starts and stops: 40 signals at the moment of discovery with the old order and with the new one, each count in the phase record. | |
+| 2 | *Scope* item 2 (#443 and its class) | `node scripts/test-in-electron.mjs <the helper's case file> test/pull-request.test.ts test/daemon-client.test.ts test/worktrees.test.ts test/daemon-word.test.ts test/daemon-restart.test.ts` from `apps/desktop`: the `logic`, `process`, `pty` and `app` layers, whose suites are `pnpm --filter @owlery/desktop run test:unit` and `pnpm --filter @owlery/desktop run test:app`, the orchestrator's. From the repository's top level, `git grep -n -E 'toBeGreaterThanOrEqual\((3500\|600\|400\|10_000\|300\|WAIT_MS\|LIMIT_MS\|LIMIT_MS \+ COMMIT_END_GRACE_MS)\)' -- . ':!agentory/threads/1795938782-load-flaky-cases-find-their-causes'` prints nothing. The helper's case is shown red with the 1 ms per timer taken out. | |
+| 3 | *Scope* item 3 (#444 and its class) | `node scripts/test-in-electron.mjs test/role-bundle.test.ts test/daemon-restart.test.ts test/machine-dialog.test.ts test/work-item-form.test.ts` from `apps/desktop`, the `app` layer, alone. Once more, `test/role-bundle.test.ts test/daemon-restart.test.ts` beside a load the crafter starts and stops, at most twice, no broad gate on the machine, the times in the phase record. Every other file a timeout changes in, by the method *Scope* item 3 names, joins the first command. The suite is `pnpm --filter @owlery/desktop run test:app`, the orchestrator's. | |
+| 4 | *Scope* items 4 and 5 (#440) | `node scripts/test-in-electron.mjs test/work-item-form.test.ts` from `apps/desktop`, the `app` layer. The new case of *Scope* item 5 is shown red against the old `LEFT_OPEN`. The miss message of *Scope* item 4 is shown once against a creation that cannot finish, such as a stand-in for `gh` that hangs at `issue view`, in a scratch clone, and quoted in the phase record. The suite is `pnpm --filter @owlery/desktop run test:app`, the orchestrator's. | |
+
+## Overlap with the release
+
+Read on 2026-11-29 after `git fetch --all --prune`, each branch with `git diff --name-only $(git merge-base origin/release/v0.3.0 origin/<branch>) origin/<branch>` and its frame with `git show origin/<branch>:<path>`.
+
+| Work item | Where both change | Merges first | Grounds |
+|---|---|---|---|
+| #397, `feat/397-an-issue-made-work-item-is-easier-to-start-and-to-read`, at `f59ff21d` | `apps/desktop/test/work-item-form.test.ts`. #397 changes its `beforeAll` stand-in for `gh` (hunks at `:19`, `:38`, `:102-121`, `:298`) and adds cases after `:404` that end with the issue list and the form open. This work changes `create` (`:90-99`) and the `afterAll` timeout (`:134-138`), and adds a case. #397's new cases also run under the `atRestAfterFailure` that *Scope* item 5 widens. | #397 | #397 is in its review rounds, and this work is only framed. This work's changes to the file are small hunks apart from #397's, and they rebase onto it in a round this work spends anyway. #397's cases then get the wider `LEFT_OPEN` and the creation's bound when this work merges. |
+| #220, `feat/220-an-owl-chain-pane-asks-the-route`, at `4bd00440` | `apps/desktop/src/daemon/main.ts`: #220 changes the `TurnServer.listen` call (`:105-106`), and this work changes the order of `:117-120`. `apps/desktop/test/role-bundle.test.ts`: #220 adds to *the role bundle* (`:193-226`). This work changes no line there, and at most a timeout of the built-app cases at `:616-685` (*Scope* item 3). | #220 | #220 has recorded three rounds. The hunks do not touch, so the rebase is mechanical, and it is this work's to make. |
+| #52, #53, #54 and #55, at `689dac16`, `fe451dda`, `8018372a` and `529ead61` | None. Each branch changes only its own `frame/` files, and no design or plan of the four names `built-app.ts`, `work-item-form.test.ts`, `daemon-restart.test.ts`, `pull-request.test.ts`, `role-bundle.test.ts`, `machine-dialog.test.ts` or `src/daemon/main.ts`. | — | No meet as they stand framed. A build of theirs that adds a built-app case meets *Scope* item 3's bound, and it reads that constant when it merges after this work. |
+
+## Operational impact
+
+None for a person: one ordering in the daemon's start changes, and nothing else of the product. The suite's `BuiltApp#stop` can take up to its bound plus the kill's wait before it fails, where it took up to 15 s. A run that passes takes no longer. This pull request does not carry the release's version move.
+
+## Judgments of the run
+
+| Date | Judgment | Grounds | Judged against |
+|---|---|---|---|
+| | | | |
+| 2026-11-29 | *What the daemon could do beyond the issue* is filed: the load beside a failed case and the issue's draft as 446, a process that outlives its stop as 447. The frame's probes loaded the machine with thirty `yes` processes while other works ran; the build's probes load it only when no other work's broad gate or built-app file runs, and stop every load they start. | The first two reach past these four issues into the gate's record and the view; the frame's probes drove the machine's load past 130 while #220 and #51 ran tests. | `CLAUDE.md` *Framing and research*; `agentory/config.json` *Heavy commands* |
