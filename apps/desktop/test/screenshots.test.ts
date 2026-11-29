@@ -123,7 +123,15 @@
 // and the form's list names it on that issue's row. The view of the form
 // listing the issues puts the focus in "Issue" and presses ↓ once, and the
 // view after it types a word no listed issue holds and waits until the
-// issue the search found stands under "Found on GitHub". The run
+// issue the search found stands under "Found on GitHub". The view of the
+// form with two issues picked adds both listed issues with ↓ and ⌘Return
+// and presses the form's head, which closes the list. The request's two
+// work items are stored with no pane, and each holds its routing, its
+// `issue.md` and its batch, committed with git: the first a route question
+// of the orchestrator's judgment, the second two questions of its frame. So
+// both lines wait for answers, the sidebar's "Questions" counts the
+// request, the view of the question screen opens it from that item, and the
+// view of the work item whose batch waits opens the first one. The run
 // appends the entries of that chain's stages to the daemon's ledger, each
 // with what the stage used, so that work item's view opens to the back of
 // its inspection, with the finding, the commit that fixed it and each stage's
@@ -1096,7 +1104,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     mkdirSync(config, { recursive: true });
     handedFolder = join(made.base, "claude-work");
     mkdirSync(handedFolder, { recursive: true });
-    // The six work items the run stores before the app starts, each in a worktree made from `main`, on the branch Owlery makes at a first commit (`branchedWorktree`). The parked one holds one commit, then the records of a round that left no finding and of the broad gate's run, committed with git as a chain commits them, and no inspection, and its record of questions holds two of the inspector's and a decision the person reversed. The finished one holds one commit, and the commits of a chain that cleared it after one fix are made here and taken off its branch again: the branch takes them once the look is taken, and the stored pull request names the commit they end at. The queued one holds its routing and one open question, and its chain is parked on it. The shown one had its setup copy the ignored files and run its command, which succeeded, and its chain stopped where its broad gate failed after round 1; the run commits its records once the app has started. The one whose setup failed holds one commit, its routing and a decision the person reversed, and its setup's copy could not copy one ignored path; it has no chain. The one whose frame stage failed holds its routing, which names a framer, and its chain stopped at that stage.
+    // The eight work items the run stores before the app starts, each in a worktree made from `main`, on the branch Owlery makes at a first commit (`branchedWorktree`). The parked one holds one commit, then the records of a round that left no finding and of the broad gate's run, committed with git as a chain commits them, and no inspection, and its record of questions holds two of the inspector's and a decision the person reversed. The finished one holds one commit, and the commits of a chain that cleared it after one fix are made here and taken off its branch again: the branch takes them once the look is taken, and the stored pull request names the commit they end at. The queued one holds its routing and one open question, and its chain is parked on it. The shown one had its setup copy the ignored files and run its command, which succeeded, and its chain stopped where its broad gate failed after round 1; the run commits its records once the app has started. The one whose setup failed holds one commit, its routing and a decision the person reversed, and its setup's copy could not copy one ignored path; it has no chain. The one whose frame stage failed holds its routing, which names a framer, and its chain stopped at that stage. The request's two hold their records below, and no chain.
     const stored = Date.now();
     const parkedAt = await branchedWorktree({ folder: made.repo, title: PARKED, root: made.root });
     commitFile(parkedAt.worktree, "hotfix.ts");
