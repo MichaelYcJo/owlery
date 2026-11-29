@@ -97,7 +97,7 @@ The key, as Owlery's own `agentory/config.json` holds it after phase 2:
 - add
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
-  to: **A repository names its broad gate's input in `Check inputs` of the records root's `config.json`, and the daemon and the pull request check each ask git which paths it selects.** The value maps a check's name to a list of git pathspecs, and Owlery reads the entry of `Broad gate`. A run of the gate holds at a later commit where no path of its input differs between the two. The records root's `config.json` is always input, since it holds the gate's command and this declaration, and the closing records never are. Where the key is absent, where its value does not read, or where git refuses a pathspec of it, the input is every path outside the work item's directory, so a declaration that does not read costs a run and never skips one. Both readers hand the pathspecs to git, so the daemon and the check cannot match a path differently.
+  to: **A repository names its broad gate's input in `Check inputs` of the records root's `config.json`, and the daemon and the pull request check each ask git which paths it selects.** The value maps a check's name to a list of git pathspecs, and Owlery reads the entry of `Broad gate`. A run of the gate holds at a later commit where no path of its input differs between the two. The records root's `config.json` is always input, since it holds the gate's command and this declaration, and the closing records never are. Where the key is absent, where its value does not read, or where git refuses a pathspec of it, the input is every path outside the work item's directory, so a declaration that does not read costs a run and never skips one. Both readers hand the pathspecs to git, so the daemon and the check match a path alike wherever their gits take the list.
     check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/records-place.test.ts
 - change
   file: docs/architecture.ko.md
@@ -112,7 +112,7 @@ The key, as Owlery's own `agentory/config.json` holds it after phase 2:
 - add
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  to: **저장소는 전체 검사의 입력을 기록 뿌리의 `config.json`에 있는 `Check inputs`에 밝히고, 데몬과 PR 검사는 저마다 그것이 고르는 경로를 git에 묻습니다.** 값은 검사의 이름마다 git pathspec의 목록을 두고, Owlery는 `Broad gate`의 항목을 읽습니다. 전체 검사의 실행은 그 입력의 어떤 경로도 두 커밋 사이에서 다르지 않을 때 뒤의 커밋에서도 성립합니다. 기록 뿌리의 `config.json`은 전체 검사의 명령과 이 선언을 담으므로 언제나 입력이고, 마감 기록은 결코 입력이 아닙니다. 키가 없거나, 값이 읽히지 않거나, git이 그 pathspec을 거절하면 입력은 작업의 디렉터리 밖의 모든 경로입니다. 그래서 읽히지 않는 선언은 실행을 한 번 더 들게 할 뿐 건너뛰게 하지 않습니다. 두 읽는 쪽이 모두 pathspec을 git에 넘기므로, 데몬과 검사가 경로를 서로 다르게 맞춰 볼 수 없습니다.
+  to: **저장소는 전체 검사의 입력을 기록 뿌리의 `config.json`에 있는 `Check inputs`에 밝히고, 데몬과 PR 검사는 저마다 그것이 고르는 경로를 git에 묻습니다.** 값은 검사의 이름마다 git pathspec의 목록을 두고, Owlery는 `Broad gate`의 항목을 읽습니다. 전체 검사의 실행은 그 입력의 어떤 경로도 두 커밋 사이에서 다르지 않을 때 뒤의 커밋에서도 성립합니다. 기록 뿌리의 `config.json`은 전체 검사의 명령과 이 선언을 담으므로 언제나 입력이고, 마감 기록은 결코 입력이 아닙니다. 키가 없거나, 값이 읽히지 않거나, git이 그 pathspec을 거절하면 입력은 작업의 디렉터리 밖의 모든 경로입니다. 그래서 읽히지 않는 선언은 실행을 한 번 더 들게 할 뿐 건너뛰게 하지 않습니다. 두 읽는 쪽이 모두 pathspec을 git에 넘기므로, 두 쪽의 git이 그 목록을 받는 한 데몬과 검사는 경로를 같게 맞춰 봅니다.
     check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/records-place.test.ts
 - change
   file: docs/iadd.md
