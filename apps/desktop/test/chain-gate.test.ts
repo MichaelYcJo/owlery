@@ -487,7 +487,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     expect(await output(c, a.id, 2)).toEqual({ text: "hijklmno", cut: true });
   });
 
-  it("stops where the reader refuses a line of the gate's record the head holds, with the file and the line, and leaves the file as it is, and runs the gate again where the newest run names a commit the repository does not hold", async () => {
+  it("stops where the reader refuses a line of the gate's record the head holds, with the file and the line, and leaves the file as it is, and runs the gate again where the newest run names a commit the repository does not hold, after which the inspection of the cleared commit holds, since only the closing records changed since it", async () => {
     const { adapter, started } = noted(roles({ proofer: clean }));
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: settledWork, roleAdapter: adapter });
     const a = workItems[0]!;
@@ -508,10 +508,11 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
 
     writeFileSync(file, gateRecord(NAME, [["f".repeat(40), base]]));
     const rewritten = commitAll(a.worktree, "docs: name a run no commit bears");
-    expect(kinds(await again(c, a.id, "rested")).slice(-3)).toEqual([["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    const rested = await again(c, a.id, "rested");
+    expect(kinds(rested).slice(-3)).toEqual([["pull-request", "finished"], ["gate", "finished"], ["pull-request", "finished"]]);
     expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [["f".repeat(40), base], [rewritten, base]]));
-    // No round ran again: the one session more is the inspector's, on the commit the new run names.
-    expect(started.map(({ role }) => role?.role)).toEqual(["inspector", "inspector"]);
+    // No round and no inspector ran again: the first start's inspector cleared a commit whose tree differs from the head's in the closing records alone.
+    expect(started.map(({ role }) => role?.role)).toEqual(["inspector"]);
   });
 
   it("ends a running command where the daemon closes: the close does not wait for the command's own end, the shell and the process it started have exited, nothing is committed or kept, the run's entry of the ledger says the daemon stopped it, and the next daemon reads the chain as stopped while the broad gate ran", async () => {
