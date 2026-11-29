@@ -37,7 +37,7 @@ The daemon's chain starts no stage of a branch a person drives, so a pane runs i
 | Route | In a pane |
 |---|---|
 | The whole Owl Chain | The session starts the proofer, the crafter and the inspector as subagents, the chain command runs the gate, and at `cleared` the session opens the pull request with `body` and `gh pr create`, where the daemon's chain opens it in its own stage. |
-| Left to the orchestrator | As the whole Owl Chain, with `Automation` `yes` from the answer on: the bundle's hook refuses a question from the moment the route is kept, before `start` writes the row (*Scope* item 4). The daemon's chain hands a question to its orchestrator agent. |
+| Left to the orchestrator | After `start`, `owed` owes the step `route` before any other step but a park, and the orchestrator's subagent judges the route there (#51). The run then takes the route judged, the whole Owl Chain or the inspection alone. `Automation` is `yes` from the answer on: the bundle's hook refuses a question from the moment the route is kept, before `start` writes the row (*Scope* item 4). The daemon's chain hands a question to its orchestrator agent. |
 | The inspection alone | The gate and the inspection, with no round, as in the daemon's chain. |
 | The review alone | The rounds, then `reviewed`, where the session opens no pull request unless the person asks for one in this run. |
 | The direct route | The session that answered makes the change with no records, with the trailer the direct head names, and runs nothing of the chain. A pane started after the answer carries the direct head and no bundle (#372 phase 3 item 7). |
@@ -158,7 +158,7 @@ A server given no `routes` answers each route line with `{ is: "refused", why }`
 |---|---|
 | `routingText`, the answered line of a pane's answer | `Answered <date> by the person, in a Claude Code pane of Owlery.` |
 | the same, a route left to the orchestrator in a pane | `Answered <date> by the person, who left the route to the orchestrator in a Claude Code pane of Owlery.` |
-| `routingText`, *Why this way* of a pane's answer | `The person chose the route "<words>" and "<words>" in a Claude Code pane of Owlery, before its first edit. The person's own session plans and builds the work.`, with #372's sentence on `Automation` after it where one was given. A route left to the orchestrator keeps #372's sentence, with "in a Claude Code pane of Owlery" after "left the route to the orchestrator". |
+| `routingText`, *Why this way* of a pane's answer | `The person chose the route "<words>" and "<words>" in a Claude Code pane of Owlery, before its first edit. The person's own session plans and builds the work.`, with #372's sentence on `Automation` after it where one was given. A route left to the orchestrator keeps the sentences #51 writes for it (`cad8c3c3`), with "in a Claude Code pane of Owlery" after "left the route to the orchestrator". |
 | `choose-route`, no daemon | `No daemon of Owlery answers on this pane's socket, so a route answered here would be kept nowhere. Ask the person nothing of the route: \`start\` then writes the whole Owl Chain, as for a work item made before routes were offered.` |
 | `choose-route --answer`, the group's label with no label of `apart` | `"Review only, or direct" names two routes. Put the call \`apart\` names, and pass the label the person chose there.` |
 | `choose-route --answer`, a label it did not print | `"<label>" is none of the labels \`choose-route\` printed: <each label it printed, in double quotes>. Pass the label the person chose, as it was printed.` |
