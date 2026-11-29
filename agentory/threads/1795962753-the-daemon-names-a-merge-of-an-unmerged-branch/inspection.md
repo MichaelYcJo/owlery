@@ -34,3 +34,33 @@ Audited at `cb2bab68`, against the base `origin/release/v0.3.0` resolved to `23c
 target: cb2bab68 against 23c32bdd
 Verdict: withheld reason: (1) the orchestrator's pr.md (agentory/threads/1795962753-the-daemon-names-a-merge-of-an-unmerged-branch/pr.md) quotes neither frame/questions.md row Q1, a default taken under Automation yes on a question the frame names a person's, nor frame/plan.md Alternatives considered rows J, K and L, the framer's judgments left after rounds 1 and 2, which skills/code-review/orchestration.md (plugin 0.42.1, lines 452-460) says are quoted above the fold for the owner; (2) gaps.md Not verified (gaps.md:7-13) leaves every row unmarked though trail/gate.md run 18601bb6 answers rows 1, 2, 3 and 5, trail/rounds/round-1.md Confirmations answers rows 4 and 6, and trail/rounds/round-2.md Confirmations answers row 7, as trail/rounds/round-3.md says the orchestrator would mark before the gate
 ```
+
+## Claims re-run at `abb571af`
+
+Audited at `abb571af`, against the same base, `origin/release/v0.3.0` resolved to `23c32bdd` (`release/v0.3.0@{upstream}` and `release/v0.3.0` named no commit here). The commits after the earlier block's `cb2bab68` are `528ace2b`, which adds `inspection.md`, and `abb571af`, which changes `gaps.md` and `pr.md` alone (`git diff --name-only cb2bab68 HEAD`, executed). No code changed, so the claims of the table above that rest on the code, the build and the rounds were not re-run, and this audit re-runs what touches `gaps.md`, `pr.md` and the gate's coordinate. It ran in the branch worktree itself, read-only, and ran no test command.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate's newest run is at a commit only this work item's records follow | `trail/gate.md`, its last `iadd` block, `run: 18601bb6 against 23c32bdd` | `git merge-base --is-ancestor 18601bb6 HEAD`; `git log --ignore-submodules=none --no-merges --name-only 18601bb6..HEAD ^23c32bdd` | holds (executed): exit 0; the three commits after it, `cb2bab68`, `528ace2b` and `abb571af`, change `trail/gate.md`, `inspection.md`, `gaps.md` and `pr.md` alone, and no merge follows it |
+| The pull request body is `pr.md` above the heading and the records' text below it | the body file the spawn prompt names, written at `abb571af` | `agentic pr-body <item> --body <file> --base 23c32bdd --check` | holds (executed): exit 0, "matches" |
+| The five new quotes of `pr.md` stand word for word in the record each names | `pr.md:7-11` | `git grep -c -F '<quote>' -- <item>/frame` for each | holds (executed): Q1's question and its *Status* in `frame/questions.md`, the verdicts of rows J, K and L in `frame/plan.md`, one match each; each verdict quote is the opening of its row's *Verdict* cell (`frame/plan.md:39-41`, read) |
+| Every row of `gaps.md` *Not verified* opens with `closed` and says what closed it | `gaps.md:7-13` | `agentic unverified <item>` | holds (executed): exit 0, "0 open · 7 closed", "0 unreadable" |
+| Rows 1, 2, 3 and 5 are answered by the broad gate, whose suite runs every layer, the app layer among them | `gaps.md:7-9`, `:11` | read `scripts/gate.mjs:17` and `:37` (`SUITE = "pnpm -r run check"`), `package.json:6`, `apps/desktop/package.json:18` (`check` is `typecheck` then `test`), `apps/desktop/vitest.config.mts:23-40` (`test` with no filter runs the projects `logic`, `process`, `pty` and `app`) | holds (read): the suite is the whole suite, the typecheck and `test:app`'s project; that it passed at `18601bb6` is `trail/gate.md`'s record of the orchestrator's run, and the run itself was not repeated (contract rule 2) |
+| Row 4 is answered by round 1's *Confirmations* | `gaps.md:10` | read `trail/rounds/round-1.md:113-121` | holds (read): the built `takenWork` named both real cases of G6, `c29706c0` / `a39aee09` and `24e3f6b5` / `346e62c7`, by the round's probe; re-run at git's level in the table above |
+| Row 6 is answered by round 1's *Confirmations*, which read the shots | `gaps.md:12` | read `trail/rounds/round-1.md:143` | holds (read): the two inbox shots read against `docs/design.md` *A line of the inbox*, "Filter the history by tag" under "Needs you", its sentence on its second row cut by an ellipsis, in both appearances |
+| Row 7 is answered by round 2's *Confirmations*, which read the shots | `gaps.md:13` | read `trail/rounds/round-2.md:118-122` | holds (read): the view "took" in Night watch light and dark, the sentence after the approval line and before "Commits", whole, wrapped, in `--state-failed` |
+
+## The parties at `abb571af`
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | unchanged since `cb2bab68`: `frame/design.md` *Scope* items 1 to 10, *Removes* two rows; `frame/questions.md` Q1 on its default (a), whose answerer is a person, and Q2 on its default (a), whose answerer is the work | issue #457; the build; the diff (read, the table above) | none |
+| the build | unchanged since `cb2bab68`: phases 1 and 2, each with its commit in `frame/plan.md` *Phases* and its record under `trail/phases/` | the design; the diff; the sample above | none |
+| the last round | `trail/rounds/round-3.md`, target `778f0b55`, no finding; `:56` says rows 10, 12 and 13 are answered by rounds 1 and 2 and "The orchestrator marks them before the gate" | the tree at HEAD: `abb571af` marks those rows `closed`, each naming the round that answered it, and marks the rows the gate answered too. They were marked after the gate rather than before it; the round's sentence is dated to its target, and what it asked for stands at HEAD | none |
+| the changelog | unchanged since `cb2bab68`: four *Added* bullets and one *Process changes* row linking `57fd7535` | the design; the diff | none |
+| the orchestrator's part of the pull request body | `pr.md`: `Closes #457.`, quotes of *Scope* items 1, 3, 4 and 6, of `frame/questions.md` Q1 and its *Status*, of the verdicts of *Alternatives considered* rows J, K and L, and of *Judgments of the run* row 1, the attribution; `routing.md` *Why this way*, unchanged | `skills/code-review/orchestration.md` (plugin 0.42.1, lines 452-460): the default taken under `Automation` `yes` on the question a person answers, and the framer's judgments left after the rounds, now stand above the fold, each quoted from its row; `routing.md` quotes the owner's delegating words with their dates; the issue | none. Q2's default is not quoted: its answerer is the work, which answered it in phase 2 (`trail/phases/phase-2.md`), so nothing of it is left for the owner (read) |
+
+```iadd
+target: abb571af against 23c32bdd
+Verdict: cleared
+```
