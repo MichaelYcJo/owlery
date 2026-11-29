@@ -774,6 +774,35 @@ describe("the route of a work item", () => {
     expect(text).toContain("| Review | through the review chain |\n| Destination | stop before the pull request |\n| Inspection | none |\n");
     expect(text).toContain(`Answered ${dayOf(now)} by the person, in the "New work item" form of Owlery's window.`);
   });
+
+  it("writes the routing of a first chain start from the route the person answered in a pane, with the pane's answered line (scenario 6)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    mkdirSync(join(made.repo, "agentory"));
+    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+    writeFileSync(join(made.repo, "agentory", "config.json"), `${JSON.stringify({ "Broad gate": "true" })}\n`);
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "chore: records");
+    git(made.repo, "branch", "feat/paned");
+    const now = Date.UTC(2026, 10, 29, 12);
+    const { daemon: d, url } = await daemon({ worktreesRoot: made.root, now: () => now });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Paned", kind: "shell", cols: 80, rows: 24, base: "main", branch: "feat/paned" });
+    const { workItem } = await c.message("workItemCreated");
+    expect(d.routeKept({ is: "keep-route", folder: workItem.worktree, route: "review", destination: "stop" })).toMatchObject({ is: "route" });
+    writeFileSync(join(workItem.worktree, "feature.txt"), "a change\n");
+    git(workItem.worktree, "add", "--all");
+    git(workItem.worktree, "commit", "--quiet", "-m", "feat: a change");
+    await d.startChain(workItem.id, true);
+    const routing = (): string | undefined => {
+      const paths = git(workItem.worktree, "log", "--format=", "--name-only", "--diff-filter=A", "--", "agentory/threads").split("\n").filter((path) => path.endsWith("/routing.md"));
+      return paths[0] === undefined ? undefined : git(workItem.worktree, "show", `HEAD:${paths[0]}`);
+    };
+    const text = await c.until(routing, 15_000);
+    expect(text).toContain("| Review | through the review chain |\n| Destination | stop before the pull request |\n| Inspection | none |\n");
+    expect(text).toContain(`\nAnswered ${dayOf(now)} by the person, in a Claude Code pane of Owlery.\n`);
+  });
 });
 
 describe("the setup of a new worktree", () => {

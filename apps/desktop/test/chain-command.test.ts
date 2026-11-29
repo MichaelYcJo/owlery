@@ -755,6 +755,23 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.run(["route"])).toEqual({ code: 1, out: "", err: `${NO_ROUTES_SAYS}\n` });
   });
 
+  it("reads as no daemon a socket that closes with no answer, as a daemon of an earlier build does, and an answer that does not read, and `start` then writes today's routing (scenario 2)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    const socketPath = join(on.runDir, TURN_SOCKET);
+    for (const reply of ["", '{"is":"route","stands":{"route":"whole","destination":"stop","answered":"2026-11-29","in":"window"}}\n', '{"is":"route","stands":{"route":"review","destination":"pull-request","answered":"2026-11-29","in":"pane"}}\n', '{"is":"refused","why":""}\n']) {
+      const server = createServer((socket) => (reply === "" ? socket.destroy() : socket.end(reply)));
+      await new Promise<void>((resolve) => inside(dirname(socketPath), () => server.listen(basename(socketPath), resolve)));
+      expect(await on.run(["route"]), reply).toEqual({ code: 1, out: "", err: `${NO_DAEMON_ROUTE_SAYS}\n` });
+      expect(await on.run(answers("Inspection only")), reply).toEqual({ code: 1, out: "", err: `${NO_DAEMON_ROUTE_SAYS}\n` });
+      await new Promise((resolve) => inside(dirname(socketPath), () => server.close(resolve)));
+    }
+    const server = createServer((socket) => socket.destroy());
+    await new Promise<void>((resolve) => inside(dirname(socketPath), () => server.listen(basename(socketPath), resolve)));
+    cleanups.push(() => new Promise<void>((resolve) => inside(dirname(socketPath), () => server.close(() => resolve()))));
+    await on.said(["start"]);
+    expect(read(join(on.repo, DIRECTORY, "routing.md"))).toBe(routingText("1795388700-greet", BRANCH, TODAY));
+  });
+
   it("writes the route the daemon stores from a pane where `OWLERY_ROUTE` names none, with the pane's answered line and *Why this way*, `Automation` `yes` under a route left to the orchestrator, and refuses the direct route stored (scenario 6)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await routesKept(on, { route: "inspection", destination: "stop", answered: "2026-11-29", in: "pane" });
