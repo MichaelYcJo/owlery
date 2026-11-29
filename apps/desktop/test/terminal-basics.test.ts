@@ -806,9 +806,17 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
    * to be that pane's terminal. A drop, a drag, a paste the terminal makes
    * and a key in the page each reach the pane's process as the terminal's
    * data, which the page sends the daemon on its one socket in the order it
-   * sent it (src/renderer/work-item-view.ts, `term.onData`). So whatever
-   * such an act sent arrives before the key, and nothing is waited for
-   * once the key's byte is there.
+   * sent it (src/renderer/work-item-view.ts, `term.onData`). The socket keeps
+   * the order of the sends, not of the acts: an act's bytes come before the
+   * key only where the page's handler of the act sends them within that
+   * handler, with no timer and no awaited call before the send, as
+   * `takesDrops`, `takesPastes` and the terminal's key handling with
+   * `attachCustomKeyEventHandler` do. A byte a handler sent later than the
+   * key would arrive after it, and this read does not see it. So each case
+   * that calls this names in its comment the handler it rests on, and an act
+   * whose handler awaits before it sends, such as the menu's "Paste" or an
+   * image's paste through the main process, keeps `handedMeanwhile`'s wait.
+   * Nothing is waited for once the key's byte is there.
    */
   async function handedBeforeKey(): Promise<string> {
     expect(await app.evaluate<boolean>(`document.activeElement?.classList.contains("xterm-helper-textarea") === true`), `the keyboard in a pane's terminal, for the key ${AFTER} after the act`).toBe(true);
@@ -896,7 +904,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await untilReplayDrawn();
     await received.next(0);
     await drop(`document.querySelector("#stage .pane:not([hidden])")`, [file]);
-    // The drop gave the pane the keyboard, so the key after it goes there.
+    // The drop gave the pane the keyboard, so the key after it goes there. The pane's `drop` listener of `takesDrops` would paste the path within its own handler, so a paste would come before that key.
     expect(await handedBeforeKey()).toBe("");
   });
 
@@ -910,7 +918,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await app.evaluate<boolean>(PANE_HAS_KEYBOARD)).toBe(false);
     await app.click("#stage .pane:not([hidden])");
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane, at a click");
-    // The click hands the pane's process nothing, so a byte before the key after it is the drag's.
+    // The click hands the pane's process nothing, so a byte before the key after it is the drag's. The cut rests on the pane's `drop` listener of `takesDrops`, which pastes within that listener, so a paste the drag made would come before that key.
     expect(await handedBeforeKey()).toBe("");
   });
 
@@ -919,6 +927,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     writeFileSync(file, "");
     await received.next(0);
     await drop(`document.getElementById("view-title")`, [file]);
+    // The cut rests on `takesDrops`, whose `drop` listener on a pane pastes a dropped file's path within that listener, so a paste the drop made would come before the key after it.
     expect(await handedBeforeKey()).toBe("");
     expect(await app.pages()).toHaveLength(1);
   });
@@ -1031,7 +1040,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: 65, code: "KeyA", key: "a", text: "a" });
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 65, code: "KeyA", key: "a" });
-    // Its byte is the first the process receives, so no modifier key pressed by itself sent one: a key's byte goes the way `handedBeforeKey` says, in the order the keys were pressed.
+    // Its byte is the first the process receives, so no modifier key pressed by itself sent one in its key handler: the terminal's key handling and `attachCustomKeyEventHandler` send a key's byte within the press's own handler, so the bytes go the way `handedBeforeKey` says, in the order the keys were pressed.
     expect((await received.through("a")).toString("hex"), "the bytes up to the key A, after the modifier keys by themselves").toBe(Buffer.from("a").toString("hex"));
 
     // So does a press of the mouse outside the card, on the link itself too.
@@ -1439,7 +1448,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await app.evaluate<boolean>(MENU_OPEN)).toBe(false);
     expect(await app.evaluate<boolean>(`document.activeElement?.classList.contains("xterm-helper-textarea") === true`)).toBe(true);
     expect(await app.evaluate<string>(TAB_IN_FRONT)).toBe("Shell 1");
-    // No key pressed in the menu reached the pane's process. The keyboard is back in the first pane's terminal, so the key after them goes there.
+    // No key pressed in the menu reached the pane's process. The keyboard is back in the first pane's terminal, so the key after them goes there. The menu's `keydown` listener of `openMenu` reads each of them and sends nothing, and the terminal's key handling would send a key's byte within the press's own handler, so it would come before that key.
     expect(await handedBeforeKey()).toBe("");
     await app.click("#side-by-side");
     await app.click("#tabs .tab:nth-child(2) .label");
@@ -1587,7 +1596,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await pasteInto("owl text", true);
     expect((await received.next(Buffer.byteLength(pasted("owl text")))).toString("utf8")).toBe(pasted("owl text"));
     expect(await app.evaluateMain<number>("globalThis.__pasted")).toBe(1);
-    // A paste of nothing hands nothing, not an empty paste either. An empty paste is the terminal's own, so it would come before the key after it. Where the window asked the main process for an image's path, `__pasted` counts the request.
+    // A paste of nothing hands nothing, not an empty paste either. An empty paste is the terminal's own, sent within its `paste` listener, and `takesPastes` pastes paths within its own, so either would come before the key after it. An image's path comes through the main process, later than that key, so `__pasted` counts the request in its place.
     await pasteInto(null, false);
     expect(await handedBeforeKey()).toBe("");
     expect(await app.evaluateMain<number>("globalThis.__pasted")).toBe(1);
