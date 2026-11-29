@@ -17,4 +17,6 @@
 
 Phase 3 of `frame/plan.md` is not built. It waits for #53, and the spawn of phase 2 asked for phase 2 alone.
 
+The read of phase 2's range did not take `agentic range`'s file to its last line. The file held 11,093 lines, and 4,948 of them were the class `Daemon` whole, the unit around the hunks of `src/daemon/daemon.ts`. The read took every hunk of `src/`, `role-bundle/` and `test/` with three lines around it, from `git diff -U3 2bd57ed6..HEAD`, and each record of the work item whole.
+
 The read of phase 1's range did not take `agentic range`'s file to its last line. The file held 15,128 lines, most of them the units around the hunks of `src/daemon/daemon.ts` (the class `Daemon`, 4,533 lines in one hunk) and `src/renderer/index.html` (the whole page). The read took every hunk of the range with three lines around it, from `git diff -U3 cc8f6390..HEAD`, and each record of the work item whole.

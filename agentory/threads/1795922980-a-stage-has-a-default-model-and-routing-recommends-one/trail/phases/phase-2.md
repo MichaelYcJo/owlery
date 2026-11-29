@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase was built on `2bd57ed6`, the merge of `release/v0.3.0` at `5467eda3`, which holds #372 (pull request #423). Its build is in `98ad8d0f`, `6dd6739f`, `677fc246` and `78977cc3`.
+The phase was built on `2bd57ed6`, the merge of `release/v0.3.0` at `5467eda3`, which holds #372 (pull request #423). Its build is in `98ad8d0f`, `6dd6739f`, `677fc246` and `78977cc3`. Its record was committed at `511b8f61`. The read of the range after it corrected two head comments of `src/daemon/` and of two test files, rewrapped a paragraph of `skills/inspection/SKILL.md` and one of `stage-records.ts`, and named in `gaps.md` the run of `test/chain.test.ts`, at `7f73ebeb`.
 
 ### The merge that took #372
 
@@ -90,6 +90,8 @@ The cell's files are not the whole set of files that read a changed path, so the
 - `test/record-writer.test.ts` and `test/records-migration.test.ts`: 19 passed.
 - `test/chain-inspection.test.ts`, `test/chain-judgments.test.ts` and `test/chain-pull-request.test.ts`, one at a time: 20, 23 and 21 passed.
 - `test/chain-gate.test.ts`: at its first run its first case failed on the gate's `model: null`, which `78977cc3` gave the case. *runs a broad gate that failed while the machine was over its load once more* also failed, on a `peakMemory` of null where a number stands. The rerun at `78977cc3` passed all 19. The phase changed nothing of the reading of a gate's memory (`heavy-runs.ts#watchMemory`), so that one failure reads as a run the machine's load decided. Nobody ran that case at the base.
+
+After the read's corrections, `test/decision-record.test.ts`, `test/stage-models.test.ts` and `test/chain-command.test.ts` ran in one command at `7f73ebeb`, and 140 passed. `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/role-bundle.test.ts` failed once there, in *the built app's notice of an old CLI*: one process stood after the app stopped (`expected [ 91027 ] to deeply equal []`), and no process of that id stood when it was looked for. The file's next run passed all 27. The corrections changed the wrap of a paragraph of the skill and nothing the built app runs.
 
 `OWLERY_BACKGROUND=1 pnpm run test:app`, which the cell names, did not run: the spawn kept it from the crafter (`gaps.md` *Not verified*).
 
