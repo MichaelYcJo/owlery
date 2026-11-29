@@ -21,7 +21,7 @@ import { ChainStop, ROUTE_OWED_SAYS, type Step, closingRecord, roundBase, routeC
 import { lastVerdict } from "./chain-records";
 import { ROUTING_FILE, routeRows, workItemDirectory } from "./decision-record";
 import { INSPECTION_FILE } from "./inspection-records";
-import { commitNamed, fileAt, holdsCommit, pathsBetween } from "./worktrees";
+import { type LapsedPath, commitNamed, fileAt, holdsCommit, pathsSinceCleared } from "./worktrees";
 
 /** A commit as a sentence shows it: its first seven characters. */
 function shown(commit: string): string {
@@ -33,7 +33,13 @@ function lapsed(commit: string, why: string): Inspection {
   return { state: "lapsed", commit, why };
 }
 
-/** The sentence of a lapsed inspection where no path but a closing record differs from the cleared commit: which step the order owes. */
+/** The sentence of a lapsed inspection at a path (`worktrees.ts#pathsSinceCleared`): whether the head's content there moved, or the base's and the head does not hold it. */
+function lapsedSays({ path, on }: LapsedPath, commit: string): string {
+  if (on === "head") return `\`${path}\` changed after the cleared commit \`${shown(commit)}\`.`;
+  return `The base's \`${path}\` changed after the cleared commit \`${shown(commit)}\` forked from it, and the head does not hold the base's content there.`;
+}
+
+/** The sentence of a lapsed inspection where no path but a closing record lapsed it: which step the order owes. */
 function owedSays(step: Exclude<Step, { is: "cleared" }>, commit: string): string {
   const after = `after the cleared commit \`${shown(commit)}\``;
   if (step.is === "parked") return `The work item waits for the answers to its open questions ${after}.`;
@@ -59,8 +65,10 @@ function owedSays(step: Exclude<Step, { is: "cleared" }>, commit: string): strin
  * - The order owes nothing at the head (`stepOwed` answers `cleared`):
  *   cleared.
  * - Otherwise lapsed, and the sentence names the first path that is no
- *   closing record and differs between the cleared commit and the head, or,
- *   where none does, the step the order owes.
+ *   closing record at which the inspection lapsed by the head, read against
+ *   the base the order reads (`worktrees.ts#pathsSinceCleared`), or, where
+ *   none did, the step the order owes: the gate, after a merge of the base
+ *   that brought the base's own content.
  *
  * `base` is what round 1's target names the branch against (`roundBase`).
  * It throws what git throws other than through a `ChainStop`.
@@ -75,17 +83,19 @@ export async function inspectionAt(worktree: string, directory: string, head: st
   if (!(await holdsCommit(worktree, head, whole))) return lapsed(whole, `The branch no longer holds the cleared commit \`${shown(whole)}\`.`);
   let step: Step;
   let read: string;
+  let against: string;
   try {
     const standing = await standingOf(worktree, directory, head, base, "head");
     step = stepOwed(standing);
     read = standing.directory;
+    against = standing.base;
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
     return lapsed(whole, `The records at the head do not read: ${error.message.replace(/\.+$/u, "")}.`);
   }
   if (step.is === "cleared") return { state: "cleared", commit: whole, why: null };
-  const changed = (await pathsBetween(worktree, whole, head)).find((path) => !closingRecord(path, read));
-  return lapsed(whole, changed === undefined ? owedSays(step, whole) : `\`${changed}\` changed after the cleared commit \`${shown(whole)}\`.`);
+  const at = (await pathsSinceCleared(worktree, whole, head, against, read)).find(({ path }) => !closingRecord(path, read));
+  return lapsed(whole, at === undefined ? owedSays(step, whole) : lapsedSays(at, whole));
 }
 
 /**

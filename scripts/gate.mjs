@@ -1,11 +1,18 @@
 // The repository's broad gate, the command `agentory/config.json` names
 // under `Broad gate`. Run from the repository's top with no argument, it runs
 // the documents' leg (`scripts/documents-check.mjs`) and exits with its code
-// where the leg fails. It then takes as the base the remote-tracking branch,
+// where the leg fails. It then takes a base and reads the change: each path
+// that differs between the base's merge base with HEAD and HEAD, with each
+// path the working tree changes or does not track. The base is the commit
+// of the work item's newest run, where the one routing of `agentory/threads/`
+// whose `Branch` row names HEAD's branch, in the spelling of the template
+// `| Branch | <name> |`, has a `trail/gate.md` whose last `iadd` block, as
+// HEAD holds the file, is a run line `run: <commit> against <commit>` of a
+// commit HEAD holds (`newestRun`). So a merge of the base after a run that
+// brought documents alone runs no suite, and one that brought code runs it.
+// Where any of that does not hold, the base is the remote-tracking branch,
 // of `origin/main` and each `origin/release/*`, that leaves the fewest
-// commits to HEAD, and reads the change: each path that differs between
-// that branch's merge base with HEAD and HEAD, with each path the working
-// tree changes or does not track. Where the change is not empty and every
+// commits to HEAD. Where the change is not empty and every
 // path of it is a document the suite does not read, it says so in one line
 // and exits 0. Otherwise it says why and runs the suite, `pnpm -r run check`,
 // and exits with its code. A document is `CLAUDE.md`, either README or a
@@ -17,9 +24,11 @@
 // against that ref, with the line that says why on the error output, and
 // runs nothing: the job `changes` of `.github/workflows/check.yml` runs it.
 // A call of git that fails ends the gate at 1 with the call and what git
-// wrote (apps/desktop/test/repository-gate.test.ts).
+// wrote, but for the questions `newestRun` asks, where a failure is the
+// answer no (apps/desktop/test/repository-gate.test.ts).
 import { spawnSync } from "node:child_process";
-import { realpathSync, writeSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, writeSync } from "node:fs";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runDocumentsCheck } from "./documents-check.mjs";
 import { SUITE_READS } from "./suite-reads.mjs";
@@ -30,6 +39,9 @@ const SUITE = "pnpm -r run check";
 /** The documents at the repository's top, and the folders whose every file is one. */
 const DOCUMENT_FILES = ["CLAUDE.md", "README.md", "README.ko.md"];
 const DOCUMENT_FOLDERS = ["docs/", "agentory/"];
+
+/** The folder of the work items' records, from the repository's top. */
+const THREADS = "agentory/threads";
 
 /** A refusal that ends the gate at 1, with its line. */
 class Refusal extends Error {}
@@ -66,11 +78,11 @@ const isDocument = (/** @type {string} */ path) => DOCUMENT_FILES.includes(path)
 /**
  * `documents` where the change since `ref`, at the commit `sha`, holds
  * documents alone, none of them one the suite reads, and `suite` otherwise,
- * with the sentence that says why.
+ * with the sentence that says why, which names the base as `named`.
  */
-function decide(/** @type {string} */ ref, /** @type {string} */ sha) {
+function decide(/** @type {string} */ ref, /** @type {string} */ sha, named = ref) {
   const paths = changedPaths(ref);
-  const since = `The change since ${ref} at ${sha.slice(0, 12)}`;
+  const since = `The change since ${named} at ${sha.slice(0, 12)}`;
   if (paths.length === 0) return { word: "suite", why: `${since} is empty` };
   for (const path of paths) {
     if (!isDocument(path)) return { word: "suite", why: `${since} holds ${path}, which is no document` };
@@ -93,6 +105,78 @@ function nearestBase() {
   return nearest;
 }
 
+/** What git printed for `args`, or null where git did not start or exited non-zero: a question whose answer may be no. */
+function asked(/** @type {string[]} */ args) {
+  const ran = spawnSync("git", args, { encoding: "utf8" });
+  return ran.error === undefined && ran.status === 0 ? ran.stdout : null;
+}
+
+/** The run line of the daemon's run block (`apps/desktop/src/daemon/record-blocks.ts#RUN_BLOCK`). */
+const RUN_LINE = /^run: ([0-9a-f]{7,40}) against [0-9a-f]{7,40}$/u;
+
+/**
+ * The run line of the last `iadd` block of a gate record's text, or null
+ * where the last block is no run block of one line, or a fence is left open.
+ */
+function lastRun(/** @type {string} */ text) {
+  /** @type {string[][]} */
+  const blocks = [];
+  /** @type {string[] | null} */
+  let open = null;
+  for (const line of text.split("\n")) {
+    if (open === null && line === "```iadd") open = [];
+    else if (open !== null && line === "```") {
+      blocks.push(open);
+      open = null;
+    } else if (open !== null) open.push(line);
+  }
+  const last = blocks.at(-1);
+  if (open !== null || last === undefined || last.length !== 1) return null;
+  return RUN_LINE.exec(last[0] ?? "")?.[1] ?? null;
+}
+
+/**
+ * The work item's newest run, `{ record, sha }`, with the path of its
+ * `trail/gate.md` and the commit the run names, whole, or null where HEAD
+ * is on no branch, where no directory of `agentory/threads/` or two hold a
+ * `routing.md` whose one `Branch` row names HEAD's branch, where HEAD holds
+ * no `trail/gate.md` there or its last block is no run block, and where HEAD
+ * does not hold the run's commit. The routing is read from the working tree,
+ * as the daemon finds a work item (`decision-record.ts#workItemDirectories`),
+ * and the record as HEAD holds it, as the daemon reads a run
+ * (`chain.ts#standingOf`). Each is read in the one spelling its writer gives,
+ * and anything else is no run, so the gate decides from the nearest base.
+ */
+function newestRun() {
+  const branch = asked(["symbolic-ref", "--quiet", "--short", "HEAD"])?.trim();
+  if (branch === undefined || branch === "") return null;
+  let names;
+  try {
+    names = readdirSync(THREADS, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  } catch {
+    return null;
+  }
+  const row = `| Branch | ${branch} |`;
+  const naming = names.filter((name) => {
+    let text;
+    try {
+      text = readFileSync(join(THREADS, name, "routing.md"), "utf8");
+    } catch {
+      return false;
+    }
+    const rows = text.split("\n").filter((line) => line.startsWith("| Branch |"));
+    return rows.length === 1 && rows[0] === row;
+  });
+  if (naming.length !== 1) return null;
+  const record = `${THREADS}/${naming[0]}/trail/gate.md`;
+  const text = asked(["show", `HEAD:${record}`]);
+  const named = text === null ? null : lastRun(text);
+  if (named === null) return null;
+  const sha = asked(["rev-parse", "--verify", "--quiet", `${named}^{commit}`])?.trim();
+  if (sha === undefined || sha === "" || asked(["merge-base", "--is-ancestor", sha, "HEAD"]) === null) return null;
+  return { record, sha };
+}
+
 /** Runs the suite with the gate's own output and error output, and gives its exit code. */
 function suite() {
   const ran = spawnSync("pnpm", ["-r", "run", "check"], { stdio: "inherit" });
@@ -104,6 +188,16 @@ function main(/** @type {string[]} */ args) {
   if (args.length === 0) {
     const leg = runDocumentsCheck(process.cwd());
     if (leg !== 0) return leg;
+    const run = newestRun();
+    if (run !== null) {
+      const { word, why } = decide(run.sha, run.sha, `the newest run of ${run.record}`);
+      if (word === "documents") {
+        say(`${why}, so the suite did not run.`);
+        return 0;
+      }
+      say(`${why}, so the suite runs: ${SUITE}.`);
+      return suite();
+    }
     const base = nearestBase();
     if (base === null) {
       say(`No remote-tracking branch origin/main or origin/release/* stands, so the suite runs: ${SUITE}.`);
