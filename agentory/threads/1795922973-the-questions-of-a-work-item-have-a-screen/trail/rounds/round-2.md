@@ -44,6 +44,11 @@ frame/plan.md:113, the cell "Where both change" of the row #453, appended:
 ; `docs/iadd.md` *A work item's directory*, both editions, whose row of `decisions.md` #453 rewrites for its `step:` block and this work for the batch, so this work's operation takes #453's text as its `from:`
 ```
 
+```iadd
+verdict: fixed 2df3c68b
+answer: Folded by the framer at `2df3c68b`: the operations on `docs/iadd.md` *A work item's directory* and *A work item's route*, both editions, take #453's text as their `from:` and keep #453's step in their `to:`, and `frame/plan.md` *Overlap with the release* names the two sections in #453's row. The fix pass changed no file for it.
+```
+
 ### 2. A judged direct whose route question is answered with its default is never judged again on the built diff, so it never gets the step of the person's look, and the records say taking every default changes nothing the orchestrator judged
 
 ```iadd
@@ -76,6 +81,12 @@ gaps.md, a bullet of *Not done* after the one on #479:
 
 The orchestrator files that issue, and the fix pass writes its number into the bullet's last sentence.
 
+```iadd
+verdict: fixed 5b362366
+location: `apps/desktop/test/daemon-inbox.test.ts:1961`, `apps/desktop/test/chain.test.ts:296`
+answer: Built to the fold's row 5h (`2df3c68b`), not to the stated limit the round's fix writes: `Daemon#reroutingOf` owes no rewrite wherever `routeChoiceOf(rows).route` is the route the answer names, block or not, and its docstring says that the block stays with an answer that takes the judgment, and goes with one that names another route. `chain.ts#routeQuestion`'s docstring says the default keeps the orchestrator's judgment and the judgment made again on the built diff, and what each answer does. The case at `daemon-inbox.test.ts:1961` now reads the routing byte for byte as it stood, its block holding a judgment that read nothing built, and the answer recorded; it was red against the old `reroutingOf` at `expect(routing).toBe(judged)`, and `agentic mutate src/daemon/daemon.ts` putting back `rows.left === null` turns it red. The new case at `chain.test.ts:296` (scenario 6) reads `stepOwed` on that routing's rows: `route` on a build, `reviewed` at round 0 with nothing built. It was green against the old tree, since `stepOwed` was not changed, so its red was shown with the guard it names removed: `agentic mutate src/daemon/chain.ts` narrowing `stepOwed`'s route arm to `judged === null` turns it red. `changelog.md:8` says what each answer does. `frame/design.md:167` and `frame/plan.md:47` were folded at `2df3c68b`, and `gaps.md:23` is finding 4's. `git grep -n "changes nothing the orchestrator judged\|changes no route the orchestrator judged"` over `apps`, `docs` and this work item outside `trail/` prints nothing.
+```
+
 ### 3. `frame/plan.md` row 13a says `rerouted` reads the route's rows from `ROUTES`, and since the fix pass it reads `JUDGED_ROWS`
 
 ```iadd
@@ -89,6 +100,11 @@ Why it matters: row 13a reads "`withRoute` in `decision-record.ts` takes the row
 ```markdown
 frame/plan.md:71, in place of "and `chain.ts#rerouted` reads them from `ROUTES`":
 and `chain.ts#rerouted` reads them from `JUDGED_ROWS`
+```
+
+```iadd
+verdict: fixed 2df3c68b
+answer: Folded by the framer at `2df3c68b`: `frame/plan.md` row 13a says `rerouted` reads the rows from `JUDGED_ROWS`. The fix pass changed no file for it.
 ```
 
 ### 4. The records say only a picked branch reaches the step a moved direct leaves, and a judgment that failed at the creation reaches it on any branch
@@ -108,6 +124,11 @@ only where it read a built branch: a picked branch handed over from an issue wit
 ```
 
 The fix pass owes the same words to #479's body, which no commit of the branch holds.
+
+```iadd
+verdict: fixed 50561f89
+answer: `gaps.md:23` now says a judgment writes the route question beside the step where it read a built branch, "a picked branch handed over from an issue with the route left to the orchestrator, or a work item made from an issue whose judgment at its creation failed and ran again after a build was committed", in the words of `frame/plan.md` row 5f as the fold rewrote it at `2df3c68b`. The orchestrator rewrote #479's body to the same words.
+```
 
 ## Confirmations
 
