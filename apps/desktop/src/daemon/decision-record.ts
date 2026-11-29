@@ -5,8 +5,10 @@
 // outside every block is prose.
 //
 // This module finds the work item's directory by the branch its `routing.md`
-// names, rewrites that name for a renamed branch, reads a record, and holds
-// one function for each write. A write takes the file's text and returns the new
+// names, rewrites that name for a renamed branch, reads the route and the
+// choice of models its `routing.md` declares and writes its `Models` row
+// (`routeRows`, `withModels`), reads a record, and holds one function for
+// each write of a record. A write takes the file's text and returns the new
 // text, changes one block, and leaves every other line as it is. It throws
 // for a change the states do not allow. `writeRecord` reads the file, applies
 // a write and puts the whole file back, through the writer of a work item's

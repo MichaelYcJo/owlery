@@ -2,8 +2,9 @@
 // A work item's record of the decisions made for it without asking and of the
 // questions it was parked with: `decisions.md` of its directory. The cases
 // read a record, write each change of one, find a work item's directory by
-// its branch, name a renamed branch in its `routing.md`, and read a work
-// item's route from its `routing.md` as the pull request check reads it, in
+// its branch, name a renamed branch in its `routing.md`, read a work item's
+// route from its `routing.md` as the pull request check reads it, and read
+// and write the work item's choice of models in its `Models` row, in
 // temporary repositories and never in Owlery's own.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";

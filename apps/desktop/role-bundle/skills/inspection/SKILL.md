@@ -91,7 +91,7 @@ Pass the person's answer to `start` as `--models`, with each stage the
 person moved to another model, such as
 `--models 'round: sonnet, inspection: fable'`. Pass no `--models` where the
 person kept the models. The models are `fable`, `opus`, `sonnet` and
-`haiku`, and the stages those `stages` names. `start` writes the work
+`haiku`, and the stages are the ones `stages` names. `start` writes the work
 item's `Models` row, and `owed` then prints its model with `from`
 `routing`. After `start` nothing moves a stage to another model. Where the
 person asks for another later in the run, the row is changed in
@@ -105,8 +105,8 @@ the step: `agent`, the name of the bundle's agent, `model`, the model the
 stage runs on, the work item's choice in the `Models` row of its
 `routing.md`, the person's default from Owlery's Settings or the stage's
 own, or null where none names one, `from`, which of them it is (`routing`,
-`person`, `workflow` or `cli`), `rules`, the path of the role's rules file, and
-`prompt`, the path of the stage's prompt. Start a subagent of
+`person`, `workflow` or `cli`), `rules`, the path of the role's rules file,
+and `prompt`, the path of the stage's prompt. Start a subagent of
 the type `agent` names, on the model `model` names where it names one, and
 with no model where it is null, so that it runs on the model your subagent
 tool gives it by default. Tell it to read the file at

@@ -1,8 +1,9 @@
 // layer: logic
 // The model each stage runs on: the person's default of each stage, which the
 // daemon keeps in `stage-models.json` of its run folder, the order of
-// precedence one function gives both launches, and the Settings dialog's rows
-// of the stages with the sentence under them. Each case that writes a file
+// precedence one function gives both launches, the Settings dialog's rows of
+// the stages with the sentence under them, and the record of the models the
+// stages ran on, from the ledger's entries. Each case that writes a file
 // writes it under a temporary folder of its own.
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -130,10 +130,10 @@ export async function looseOutside(worktree: string, directory: string): Promise
  * given, the rows of the person's route where `route` gives one, and the
  * `Models` row where `models` holds a stage, through the writer of a work
  * item's records and commits that file alone, under the bounds given, so
- * the first round's target holds it. It throws
- * a `ChainStop` where two directories name the branch, where the worktree
- * holds no records root, where the new directory's name is taken, and what
- * the writer and the commit throw. A directory whose routing does not read
+ * the first round's target holds it. It throws a `ChainStop` where two
+ * directories name the branch, where the worktree holds no records root,
+ * where the new directory's name is taken, and what the writer and the
+ * commit throw. A directory whose routing does not read
  * as naming the branch, as for a branch's name with a `|` in it, is found by
  * no later step, and the chain then stops on the taken name.
  */
