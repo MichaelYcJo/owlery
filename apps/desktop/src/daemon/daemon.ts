@@ -4206,7 +4206,9 @@ export class Daemon {
    * `after` threw; a failed stage throws a `StageStopped` with the chain's
    * sentence, and its refused calls are counted on the stage and written to
    * no record. A daemon that closed meanwhile throws too, and stores
-   * nothing.
+   * nothing. A role that writes the frame, where the worktree holds no
+   * directory for the branch, starts no session: it throws a `ChainStop`
+   * with `NO_FRAME_FOLDER`, and the chain lists no stage.
    */
   private async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"]) => Promise<T>): Promise<T> {
     const held = this.store.workItem(workItemId);

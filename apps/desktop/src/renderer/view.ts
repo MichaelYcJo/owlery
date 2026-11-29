@@ -545,7 +545,7 @@ export const GATE_HEAD = "Broad gate";
  * Each kind of stage a chain runs: the stage in short, as a line of the
  * inbox names it while it runs, who runs it and what it is, and the place
  * it marks on the approval line, with the note under the role's name and
- * the mark's words while it works. The orchestrator's two kinds belong to
+ * the mark's words while it works. The orchestrator's kinds belong to
  * none of the four roles and mark no place, and neither does the pull
  * request stage, which the daemon runs after the inspection. The broad gate is no role's
  * session, so its words name no role, and it marks the inspector's place,
