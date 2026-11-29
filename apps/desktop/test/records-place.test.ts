@@ -253,6 +253,13 @@ describe("the records place", () => {
     }
   });
 
+  it("reads this repository's own declaration of the broad gate's input as written, so a change of it that does not read fails here and not as a gate run nobody asked for", () => {
+    // The read opens the root's config.json, which scripts/suite-reads.mjs names.
+    const own = readFileSync(ownFile("agentory/config.json"), "utf8");
+    const declared = (JSON.parse(own) as { "Check inputs"?: { "Broad gate"?: unknown } })["Check inputs"]?.["Broad gate"];
+    expect(gateInputOf(own, "agentory/threads/1-x")).toEqual({ pathspecs: declared, unread: null });
+  });
+
   it("reads no root from a `README.md` that holds more than the daemon reads of a file, or that links to what is no plain file, though each opens with the marker or leads to a folder", () => {
     const large = repository();
     write(large, "agentory/README.md", `${MARKER}\n${"a".repeat(REPOSITORY_FILE_BYTES)}`);
