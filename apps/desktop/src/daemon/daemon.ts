@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { TerminalSession } from "./pty";
 import { isKeepAwakeChoice } from "../shared/keep-awake";
-import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemRoute, type WorktreeSetup } from "../shared/protocol";
+import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import type { AccountLogins, LoginStatus, RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
@@ -87,6 +87,8 @@ import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWo
 import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, gateEnvironment, loginPath, outputCut, startGate } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
 import { setupPaneCommand, shellQuote, withoutPaneVariables } from "./hooks";
+import { ISSUE_FILE, readIssueRecord } from "./issue-record";
+import { type PickedIssue, listIssues, readIssue, readPickedIssue } from "./issues";
 import { type HoldAwake, KeepAwakeStore, type WakeDisplay, wantsAwake } from "./keep-awake";
 import { LastLook } from "./last-look";
 import { addHeavyRun, heavyRan, readHeavyRuns, watchMemory } from "./heavy-runs";
@@ -103,7 +105,7 @@ import { earlierRecordsSays, earlierRootOf, migrateRecords, planMigration } from
 import { type Held, RepositoryStore, setAsideNotice, type StoredRepository, type StoredWorkItem } from "./repositories";
 import { writeRecordFile } from "./record-writer";
 import { SessionLogWatch } from "./session-log";
-import { type InTurn, type Place, commitRecords, declaredDirectory, fixPassStage, gateOwed, recordFixPass, recordGate, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
+import { type InTurn, type Place, commitRecords, declaredDirectory, fixPassStage, gateOwed, recordFixPass, recordGate, recordIssue, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
 import { repositoryFileText } from "./repository-file";
 import { grantOf, verdictOn } from "./role-grants";
 import type { Verdict } from "./inspection-records";
@@ -112,7 +114,7 @@ import { refusedAt, routeAt, workItemInspection } from "./inspection-state";
 import type { StopCounts } from "./stop-record";
 import { writeWholeFile } from "./whole-file";
 import { INCLUDE_FILE, PANE_ENDED, SETUP_FILE, beginSetup, endedSetup, readSetup, signalEnded } from "./worktree-setup";
-import { BaseFetches, type BaseReads, baseDistance, branchChanges, branchCommits, branchHead, branchName, type BranchAsk, type BranchRead, type CommitBounds, commitPaths, createWorktree, fileAt, gitFolderOf, headCounts, headStands, makeBranch, newCommits, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, type Stands, standsAt, uncommittedPaths, whyNoCommit, whyNoCommitFrom, worktreeHead, worktreesRoot } from "./worktrees";
+import { BaseFetches, type BaseReads, type Worktree, baseDistance, branchChanges, branchCommits, branchHead, branchName, type BranchAsk, type BranchRead, type CommitBounds, commitPaths, createWorktree, fileAt, gitFolderOf, headCounts, headStands, makeBranch, newCommits, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, type Stands, standsAt, uncommittedPaths, whyNoCommit, whyNoCommitFrom, worktreeHead, worktreesRoot } from "./worktrees";
 
 /** How much of a state's text the daemon keeps, of each text it writes into a work item's record, and of a lapsed inspection's sentence it sends. */
 const STATE_TEXT_CHARS = 2000;
@@ -299,6 +301,7 @@ interface RecordRead {
   decisions: Decision[];
   questions: Question[];
   unread: Unread[];
+  issue: WorkItemIssue | null;
   recorded: Recorded;
 }
 
@@ -348,7 +351,7 @@ function recordedOf(recorded: Recorded): Recorded {
 }
 
 /** What a work item holds of its records where its worktree holds none. */
-const NO_RECORD: RecordRead = { decisions: [], questions: [], unread: [], recorded: NOTHING_RECORDED };
+const NO_RECORD: RecordRead = { decisions: [], questions: [], unread: [], issue: null, recorded: NOTHING_RECORDED };
 
 export interface PaneCommand {
   command: string;
@@ -908,9 +911,12 @@ export class Daemon {
    * directory, what the work item's records say of its chain
    * (`chain-records.ts`), with a verdict's reason or question cut at
    * `STATE_TEXT_CHARS`; a work item with no directory of its own says
-   * nothing of it. After the record's unread lines it names each `route`
-   * block of the work item's routing that the reader does not read, as the
-   * worktree holds the routing (`routeUnreadOf`).
+   * nothing of it. Beside them it reads the issue the work item was picked
+   * from, from `issue.md` of the directory (`issue-record.ts#readIssueRecord`):
+   * a record the reader refuses, or that cannot be read, is no issue, and the
+   * log says why where the read changed. After the record's unread lines it
+   * names each `route` block of the work item's routing that the reader does
+   * not read, as the worktree holds the routing (`routeUnreadOf`).
    */
   private readRecord({ item }: Held): boolean {
     const directory = workItemDirectory(item.worktree, item.branch);
@@ -921,6 +927,17 @@ export class Daemon {
         if (text !== null) record = readDecisionRecord(text);
       } catch (error) {
         record = { ...record, refusals: [{ line: 1, why: `the record cannot be read: ${error instanceof Error ? error.message : String(error)}` }] };
+      }
+    }
+    let issue: WorkItemIssue | null = null;
+    let issueUnread: string | null = null;
+    if (directory !== null) {
+      try {
+        const text = repositoryFileText(join(directory, ISSUE_FILE));
+        issue = text === null ? null : readIssueRecord(text);
+        if (text !== null && issue === null) issueUnread = "its reader refuses it";
+      } catch (error) {
+        issueUnread = error instanceof Error ? error.message : String(error);
       }
     }
     const since = this.times.since(item.id, [...record.decisions, ...record.questions].map(({ id, state }) => ({ id, state: state.is })), (this.options.now ?? Date.now)());
@@ -938,11 +955,14 @@ export class Daemon {
       })),
       questions: record.questions.map(({ id, asks, grounds, by, options, default: taken, state }) => ({ id, asks, grounds, by, options: options.map(({ label, implies }) => ({ label, implies })), default: taken, answer: state.is === "answered" ? state.answer : null, since: since.get(id) ?? null })),
       unread: [...[...record.refusals, ...record.notices].map(({ line, why }) => ({ line, why })).sort((a, b) => a.line - b.line), ...this.routeUnreadOf(directory)],
+      issue,
       recorded: recordedOf(readChainRecords(directory)),
     };
     const before = this.recordsRead.get(item.id);
     this.recordsRead.set(item.id, read);
-    return JSON.stringify(read) !== JSON.stringify(before ?? NO_RECORD);
+    const changed = JSON.stringify(read) !== JSON.stringify(before ?? NO_RECORD);
+    if (changed && issueUnread !== null) console.error(`the issue's record of work item ${String(item.id)} names no issue: ${issueUnread}`);
+    return changed;
   }
 
   /** Writes the times of the records where a read or a drop changed them. The store holds a change in memory before it writes it, so where the write throws the log says so, and the daemon goes on with what it holds. */
@@ -1163,8 +1183,17 @@ export class Daemon {
             // A route is read before anything is made, and so is the base a merge would go into.
             const route = message.route === undefined ? null : message.route;
             if (route !== null && !isRouteChoice(route)) throw new Error(`${JSON.stringify(route)} names no route of a work item, so no work item was created.`);
+            // An issue is named by a whole number from 1, and any other value is refused before anything is made.
+            const { issue: number } = message as { issue?: unknown };
+            if (number !== undefined && !(typeof number === "number" && Number.isSafeInteger(number) && number > 0)) throw new Error(`a work item starts from an issue by its number, and ${JSON.stringify(number)} is none`);
+            // The issue's record stands in the records, which the direct route does not write (docs/iadd.md, "A work item's route").
+            if (number !== undefined && route?.route === "direct") throw new Error("the direct route makes no records, and a work item made from an issue keeps the issue's record in them, so no work item was created. Choose another route, or clear the issue.");
             if (route?.destination === "merge") await this.mergeBase(message);
-            const place = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase, fetches: this.fetches });
+            // The issue is read again, so its record holds it as it stood when the person pressed Create, and nothing is made where gh cannot read it.
+            const picked = number === undefined ? null : await this.pickedIssue(message.repo, number);
+            const made = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase, fetches: this.fetches });
+            // The issue's record is committed before the setup copies a path or runs a command, so nothing of the setup stands in the worktree an undo removes.
+            const place = picked === null ? made : await this.recordPicked(made, message.title.trim() || basename(made.worktree), picked, route);
             // The included paths are copied before the work item is listed, so no pane of it starts before they stand. The command runs only as the form showed it.
             const setup = await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message));
             // A work item nobody named is called what its folder is, the number it got among it. The store adds the repository first where it does not keep it, and shows it again where it was hidden.
@@ -1176,6 +1205,8 @@ export class Daemon {
             this.dropGateOutput(stored.item.id);
             // A creation is also how a repository is added, so the inbox below says what it holds of the records place.
             this.readRecords(stored.repository);
+            // The issue's record was committed a moment ago, so the answer carries the issue.
+            if (picked !== null) this.readRecord(stored);
             if (place.branch === null) {
               // The worktree was checked out at its base commit a moment ago, so it holds nothing new and git is not asked.
               this.commitCounts.set(stored.item.id, 0);
@@ -1196,6 +1227,35 @@ export class Daemon {
           }
         };
         this.changing = this.changing.then(create);
+        return;
+      }
+      case "listIssues": {
+        const list = async (): Promise<void> => {
+          try {
+            const repo = await this.issuesRepository(message.repo);
+            const listed = await listIssues(this.githubCli(await this.commandEnvironment(), repo, "list the issues"));
+            this.send(socket, { type: "issues", requestId: message.requestId, ...listed });
+          } catch (error) {
+            this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+          }
+        };
+        // A list is a read of GitHub, so it waits behind no creation.
+        void list();
+        return;
+      }
+      case "readIssue": {
+        const view = async (): Promise<void> => {
+          try {
+            const { number } = message as { number: unknown };
+            if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1) throw new Error(`an issue is read by its number, and ${JSON.stringify(number)} is none`);
+            const repo = await this.issuesRepository(message.repo);
+            const issue = await readIssue(this.githubCli(await this.commandEnvironment(), repo, "read the issue"), number);
+            this.send(socket, { type: "issue", requestId: message.requestId, issue });
+          } catch (error) {
+            this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+          }
+        };
+        void view();
         return;
       }
       case "planWorkItem": {
@@ -2438,6 +2498,65 @@ export class Daemon {
    * - It takes the work item, its panes and its headless sessions off the
    *   lists and out of the store.
    */
+  /** The main checkout of the repository a folder of a list or a read of issues is inside, where `gh` resolves the repository. A folder that is not absolute, the empty one among them, would have git answer for the folder the daemon itself runs in. */
+  private async issuesRepository(folder: unknown): Promise<string> {
+    if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error(`the repository folder has to be a whole path from /, and ${JSON.stringify(folder)} is not`);
+    return repositoryOf(folder);
+  }
+
+  /** The issue a creation names, read again with its body and its comments through the person's `gh` in the repository's main checkout (`issues.ts#readPickedIssue`). */
+  private async pickedIssue(folder: string, number: number): Promise<PickedIssue> {
+    return readPickedIssue(this.githubCli(await this.commandEnvironment(), await this.issuesRepository(folder), "read the issue"), number);
+  }
+
+  /**
+   * The steps a creation from an issue takes once its worktree stands, before
+   * anything else of the work item: it makes the work item's branch where
+   * none was picked, named by `worktrees.ts#branchName` from the title and
+   * made by `worktrees.ts#makeBranch`, so the work item owns it; it refuses
+   * a worktree that holds no records root, with a sentence that names the
+   * base or the picked branch; and it writes and commits the issue's record
+   * (`stage-records.ts#recordIssue`) under the daemon's bounds of a commit,
+   * with the routing of the route the person chose in the form where
+   * `route` gives one, answered on the day of the creation.
+   * It gives the worktree as the work item is stored, with its branch. Where
+   * a step fails, it removes the worktree, with every file the creation wrote
+   * there, and the branch the creation made, a local branch made to track a
+   * remote's among them, and throws what failed: no work item is kept. A
+   * branch the person picked that was theirs stays.
+   */
+  private async recordPicked(place: Worktree, title: string, issue: PickedIssue, route: RouteChoice | null): Promise<Worktree> {
+    let made: string | null = null;
+    try {
+      let { branch } = place;
+      if (branch === null) {
+        branch = await branchName(place.repo, title, place.worktree);
+        // The name was free a moment ago, inside the queue of changes, and git makes the branch before a post-checkout hook can refuse the switch, so a branch at this name after a failure is the creation's.
+        made = branch;
+        await makeBranch(place.worktree, branch);
+      }
+      if (rootOf(place.worktree) === null) {
+        const [holder, on] = place.branch !== null ? [`the branch ${place.branch}`, place.branch] : place.baseBranch !== null ? [`the base ${place.baseBranch}`, place.baseBranch] : ["the commit the work item starts from", "that commit"];
+        throw new Error(`${holder} holds no records place, and a work item made from an issue keeps the issue's record there: the records place has to stand on ${on} first`);
+      }
+      const now = (this.options.now ?? Date.now)();
+      // The direct route is refused before a creation from an issue reaches here, so a route stands with its destination.
+      const answer: RouteAnswer | null = route === null || route.route === "direct" || route.destination === null ? null : { route: route.route, destination: route.destination, answered: dayOf(now) };
+      await recordIssue(place.worktree, branch, issue, now, this.commitBounds(), answer);
+      return { ...place, branch, ownsBranch: place.ownsBranch || made !== null };
+    } catch (error) {
+      const owned = made ?? (place.ownsBranch ? place.branch : null);
+      try {
+        // The worktree goes first, since git deletes no branch a worktree has checked out.
+        await removeWorktree(place.repo, place.worktree, true);
+        if (owned !== null) await removeBranch(place.repo, owned);
+      } catch (undo) {
+        console.error(`the creation from issue #${String(issue.number)} was not undone: ${undo instanceof Error ? undo.message : String(undo)}`);
+      }
+      throw error;
+    }
+  }
+
   private async deleteOne(id: number, stamp: string, force: boolean, told: Running): Promise<void> {
     const held = this.store.workItem(id);
     if (!held) throw new Error(`no work item ${String(id)}`);
@@ -4500,7 +4619,7 @@ export class Daemon {
     let failure: string | null = null;
     let says = "";
     try {
-      const cli = this.githubCli(env, worktree, "open");
+      const cli = this.githubCli(env, worktree, "open the pull request");
       const head = await worktreeHead(worktree);
       if (head !== standing.head) throw new Error(`the worktree's head moved from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)} while Owlery read the records`);
       const target = await pushTarget(worktree, base.branch);
@@ -4554,10 +4673,10 @@ export class Daemon {
     return this.options.gateEnv ?? gateEnvironment(process.env, await (this.gatePath ??= loginPath(process.env)));
   }
 
-  /** The person's `gh` in a worktree, run with the environment given: the `gh` option, or the first `gh` on that environment's `PATH`. It throws, with the second half of a sentence that says what Owlery cannot do without it, where none stands there. */
-  private githubCli(env: Record<string, string>, worktree: string, does: "open" | "read"): GitHubCli {
+  /** The person's `gh` in a folder, run with the environment given: the `gh` option, or the first `gh` on that environment's `PATH`. It throws, with the second half of a sentence that says what Owlery cannot do without it, where none stands there. */
+  private githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "list the issues" | "read the issue"): GitHubCli {
     const found = this.options.gh ?? findOnPath("gh", env.PATH);
-    if (found === null) throw new Error(`no gh stands on the PATH of the login shell, so Owlery cannot ${does} the pull request; GitHub's CLI is at https://cli.github.com`);
+    if (found === null) throw new Error(`no gh stands on the PATH of the login shell, so Owlery cannot ${does}; GitHub's CLI is at https://cli.github.com`);
     return { gh: typeof found === "string" ? [found] : found, env: ghEnvironment(env), cwd: worktree, limitMs: this.options.githubLimitMs ?? GITHUB_LIMIT_MS };
   }
 
@@ -4984,7 +5103,7 @@ export class Daemon {
     let read: PullRequest;
     let wait: number;
     try {
-      const cli = this.githubCli(await this.commandEnvironment(), item.worktree, "read");
+      const cli = this.githubCli(await this.commandEnvironment(), item.worktree, "read the pull request");
       const viewed = await viewPullRequest(cli, before.url);
       // Why the merge was held is read again at each read, and stands only where this read gives it again. Whether the inspection succeeded is the merge's to read, and is not stored.
       const { held: _, ...kept } = before;
@@ -5080,7 +5199,7 @@ export class Daemon {
     let found: PullRequest | null = null;
     try {
       if (item.branch === null) return false;
-      const cli = this.githubCli(await this.commandEnvironment(), item.worktree, "read");
+      const cli = this.githubCli(await this.commandEnvironment(), item.worktree, "read the pull request");
       const listed = await openPullRequests(cli, item.branch);
       const [only] = listed;
       if (listed.length === 1 && only !== undefined) {

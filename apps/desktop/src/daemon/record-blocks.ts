@@ -571,6 +571,20 @@ export const RULING_BLOCK = kind(
   },
 );
 
+/**
+ * The issue a work item was picked from, as `issue.md` of its directory holds
+ * it (`issue-record.ts`): its number, its address, its title, its state and
+ * the time it was picked, written as GitHub writes a time. No check reads
+ * it, so the pull request check spells none of it.
+ */
+export const ISSUE_BLOCK = kind("issue", [
+  ["issue:", spec(`(?<number>${ID})`, "one", `it is the issue's number, ${ID_SAYS}`)],
+  ["url:", spec(`https://${NOT_SPACE}+`, "one", "it is the issue's address, `https://` and no white space after it")],
+  ["title:", spec(TEXT, "one", TEXT_SAYS)],
+  ["state:", spec("open|closed", "one", "it is `open` or `closed`")],
+  ["picked:", spec("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", "one", "it is the time the issue was picked, written as `2026-11-29T10:00:00Z`")],
+]);
+
 // ---------------------------------------------------------------------------
 // What each refusal and notice says. The sentences shared with the Python
 // reader are its own, word for word, and the fixtures compare them.
