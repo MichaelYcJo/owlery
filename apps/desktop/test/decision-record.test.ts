@@ -538,6 +538,11 @@ describe("the batch of a work item's record", () => {
       expect(() => loose(open, "left", "2026-11-30")).toThrow("the batch rewrites a route to one the orchestrator judges among, and left is none of them");
       expect(() => rerouted(open, "review", "2026-11-30")).toThrow("the review alone stops at the branch, and the routing's destination is `open the pull request`");
       expect(() => rerouted(open, "direct", "2026-11-30")).toThrow("direct stops at the branch, and the routing's destination is `open the pull request`");
+      // A judged review moves to no direct, and a judged direct to no review, under that destination.
+      const reviewHeld = routing([["Review", "through the review chain"], ["Destination", "open the pull request"], ["Inspection", "none"]], JUDGED);
+      const directHeld = routing([["Review", "straight to the PR"], ["Destination", "open the pull request"], ["Inspection", "none"]], JUDGED);
+      expect(() => rerouted(reviewHeld, "direct", "2026-11-30")).toThrow("direct stops at the branch, and the routing's destination is `open the pull request`");
+      expect(() => rerouted(directHeld, "review", "2026-11-30")).toThrow("the review alone stops at the branch, and the routing's destination is `open the pull request`");
       expect(() => rerouted(open.replace("| Branch | feature |\n", ""), "inspection", "2026-11-30")).toThrow("the routing declares no branch");
     });
   });
