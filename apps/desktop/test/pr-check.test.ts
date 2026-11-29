@@ -15,6 +15,7 @@ import { planRecords, setUpRecords } from "../src/daemon/records-place";
 import { recordFrame } from "../src/daemon/stage-records";
 import { migrateRecords, planMigration } from "../src/daemon/records-migration";
 import { workItemInspection } from "../src/daemon/inspection-state";
+import { gateText } from "../src/daemon/inspection-records";
 import { type Cleanups, commitInspection, inspectionWith, proofs, roles, roundRecord, standing } from "./chain-run";
 import { commandOn, inspectThrough } from "./chain-command-run";
 import { git, temporaryRepository } from "./repositories";
@@ -168,12 +169,19 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     return made;
   };
 
-  /** Builds a branch `feature` of the repository `rootedBuild` builds, with one commit of `x` and no records of a work item; `baseCommit` is the commit of `main`. */
+  /** Nine lines, the first and the last as given: git merges a change of the first line and a change of the last as two hunks. */
+  const nine = (first: string, last: string): string => `${[first, "two", "three", "four", "five", "six", "seven", "eight", last].join("\n")}\n`;
+
+  /** Builds a branch `feature` of the repository `rootedBuild` builds, whose `main` also holds `CLAUDE.md` and `shared.txt` of nine lines, with one commit of `x` and of `shared.txt` with its first line changed, and no records of a work item; `baseCommit` is the commit of `main`. */
   const featureBuild = (): { base: string; repo: string; baseCommit: string } => {
     const made = rootedBuild();
+    write(made.repo, "CLAUDE.md", "# Working in this repository\n");
+    write(made.repo, "shared.txt", nine("one", "nine"));
+    commitAll(made.repo, "docs: the rules and a shared file");
     const baseCommit = git(made.repo, "rev-parse", "HEAD").trim();
     git(made.repo, "checkout", "--quiet", "-b", "feature");
     write(made.repo, "x", "x\n");
+    write(made.repo, "shared.txt", nine("one, on the branch", "nine"));
     commitAll(made.repo, "feat: x");
     return { ...made, baseCommit };
   };
@@ -664,14 +672,14 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(last()).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: no inspection at the head commit" } });
     expect(last()?.output.summary).toContain(`- agentory/threads/1-x/inspection.md:0  the inspection is behind HEAD: \`x\` changed after the commit it names, \`${withheld.gate.slice(0, 7)}\`, outside the closing records\n`);
     expect(last()?.output.summary).not.toContain("the inspection lapsed");
-    // A withheld verdict and a merge of the base after it whose commits leave the tree as it was: no inspection lapsed, and the arm names the path the base's commit touched.
+    // A withheld verdict and a merge of the base after it that keeps the branch's tree over the base's change of `README.md`: no inspection lapsed, and the arm names the path whose content on the base the head does not hold.
     const withheldMerged = await reviewed();
     gated(withheldMerged);
     inspected(withheldMerged, section(1, withheldMerged.gate, ...DAEMONS_LINES).replace("Verdict: cleared", "Verdict: withheld reason: x"));
-    mergeAsCleared(withheldMerged.repo, "revert");
+    mergeMain(withheldMerged.repo, (repo) => write(repo, "README.md", "a repository, changed on the base\n"), ["-s", "ours"]);
     expect((await run(withheldMerged, { body: null, args: ["--post"], env })).exit).toBe(1);
     expect(last()).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: no inspection at the head commit" } });
-    expect(last()?.output.summary).toContain(`- agentory/threads/1-x/inspection.md:0  the inspection is behind HEAD: a commit of the base that a merge brought after the commit it names, \`${withheldMerged.gate.slice(0, 7)}\`, touches \`other.txt\`, outside the work item's records\n`);
+    expect(last()?.output.summary).toContain(`- agentory/threads/1-x/inspection.md:0  the inspection is behind HEAD: the base's \`README.md\` changed after the commit it names, \`${withheldMerged.gate.slice(0, 7)}\`, forked from it, and HEAD does not hold the base's content there\n`);
 
     // An inspection whose commit HEAD does not descend from, and one whose commit the repository does not hold, have lapsed, as the daemon reads them.
     const off = await reviewed();
@@ -772,7 +780,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const design = ["# Design: x (#1)", "", "## Scope", "", "1. **x holds one line.**", "", "## Rule changes", "", "- change", "  file: docs/x.md", "  section: X", "  from: x holds no line.", "  to: **x holds one line.** Its reader reads one.", "", "## Removes", "", "| Removes | Coordinate | Where it lands, or why it can go |", "|---|---|---|", "| nothing | | |", "", "Framed 2026-11-29 by framer, before the build.", ""].join("\n");
     for (const [file, text] of [["design.md", design], ["plan.md", "# Implementation Plan: x (#1)\n"], ["questions.md", "# Questions for the planner: x (#1)\n"]] as const) write(made.repo, `agentory/threads/1-x/frame/${file}`, text);
     const at = git(made.repo, "rev-parse", "HEAD").trim();
-    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], directory: "agentory/threads/1-x", gateCommit: null, sinceGate: [], verdicts: [], clearedCommit: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", framed: false, built: false });
+    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], directory: "agentory/threads/1-x", gateCommit: null, sinceGate: [], droppedSinceGate: [], verdicts: [], clearedCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", framed: false, built: false });
     expect(git(made.repo, "log", "-1", "--format=%s%n%b").trim()).toBe("chore: record the frame of the work item\nIADD-Routing: 1-x");
     const framed = check(made, "draft");
     for (const line of framed.output.split("\n").filter((said) => said.includes("frame/") || /rule changes|Rule changes/u.test(said))) expect(line).toBe("");
@@ -820,108 +828,150 @@ describe("the pull request check", { timeout: 30_000 }, () => {
   });
 
   /**
-   * The branch `clearedBranch` makes, after which `main` gains a commit and
-   * the branch merges it: a commit of `other.txt`, or with `edit` an empty
-   * commit, whose merge commit itself changes `x`.
+   * Has `main` gain what `gain` writes, in a commit of its own, and merges
+   * `main` into `feature` with git's options given: `resolve` writes what
+   * the merge commit itself changes, before it is made.
    */
-  const mergedAfterInspection = async (edit: boolean): ReturnType<typeof clearedBranch> => {
-    const made = await clearedBranch();
-    git(made.repo, "checkout", "--quiet", "main");
-    if (edit) git(made.repo, "commit", "--quiet", "--allow-empty", "-m", "chore: nothing changed");
-    else {
-      write(made.repo, "other.txt", "Another file\n");
-      commitAll(made.repo, "feat: another file");
-    }
-    git(made.repo, "checkout", "--quiet", "feature");
-    git(made.repo, "merge", "--quiet", "--no-ff", "--no-commit", "main");
-    if (edit) {
-      write(made.repo, "x", "x, edited in the merge\n");
-      git(made.repo, "add", "x");
-    }
-    git(made.repo, "commit", "--quiet", "--no-edit");
-    expect(git(made.repo, "rev-list", "--parents", "-n", "1", "HEAD").trim().split(" ")).toHaveLength(3);
-    return made;
+  const mergeMain = (repo: string, gain: (repo: string) => void, options: string[] = [], resolve?: (repo: string) => void): void => {
+    git(repo, "checkout", "--quiet", "main");
+    gain(repo);
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "--allow-empty", "-m", "feat: the base moves");
+    git(repo, "checkout", "--quiet", "feature");
+    git(repo, "merge", "--quiet", "--no-ff", "--no-commit", ...options, "main");
+    resolve?.(repo);
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "--no-edit");
+    expect(git(repo, "rev-list", "--parents", "-n", "1", "HEAD").trim().split(" ")).toHaveLength(3);
   };
 
   /**
-   * Has `main` gain what leaves the cleared tree as it was once the branch
-   * `feature` merges it, and merges it: `x` as the branch committed it before
-   * the inspection, or a commit of `other.txt` and its revert. Each is a merge of
-   * the base after the inspection whose commits the daemon's rounds read.
+   * A branch `feature` as `featureBuild` builds it, then the records of a
+   * chain that cleared it, as the daemon writes and commits them; `gate` is
+   * the cleared commit, and `item` the work item as the daemon's reader
+   * takes it.
    */
-  const mergeAsCleared = (repo: string, how: "same file" | "revert"): void => {
-    git(repo, "checkout", "--quiet", "main");
-    if (how === "same file") {
-      write(repo, "x", "x\n");
-      commitAll(repo, "feat: x on the base");
-    } else {
-      write(repo, "other.txt", "Another file\n");
-      commitAll(repo, "feat: another file");
-      git(repo, "rm", "--quiet", "other.txt");
-      git(repo, "commit", "--quiet", "-m", "revert: another file");
-    }
-    git(repo, "checkout", "--quiet", "feature");
-    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", "main");
+  const clearedHistory = async (given: { inspection?: boolean; verdict?: string; target?: string } = {}) => {
+    const { baseCommit: base, ...made } = await featureWork.copy(cleanups);
+    const gate = commitInspection(made.repo, { workItem: "1-x", branch: "feature", base, ...given });
+    return { ...made, gate, item: { worktree: made.repo, branch: "feature", baseBranch: "main", baseCommit: base } };
+  };
+  type Cleared = Awaited<ReturnType<typeof clearedHistory>>;
+
+  const GATE_AT = "agentory/threads/1-x/trail/gate.md";
+
+  /** Commits a run of the broad gate at the head, below the runs the gate's record holds, as the daemon's gate stage writes it. */
+  const gatedAtHead = (repo: string): void => {
+    write(repo, GATE_AT, gateText(git(repo, "show", `HEAD:${GATE_AT}`), "1-x", { head: git(repo, "rev-parse", "HEAD").trim(), base: git(repo, "rev-parse", "main").trim() }));
+    commitAll(repo, "chore: record the broad gate's run");
   };
 
-  /** The inspection arm's line for a commit of the base, touching `path`, that a merge brought after the inspection of `gate`. */
-  const BROUGHT = (path: string, gate: string): string => `agentory/threads/1-x/inspection.md:0  the inspection lapsed: a commit of the base that a merge brought after the cleared commit \`${gate.slice(0, 7)}\` touches \`${path}\`, outside the work item's records; a new inspection is owed at HEAD\n`;
+  /** The check's line for a newest gate run, at the cleared commit `gate`, that a merge left behind HEAD at `path`. */
+  const GATE_BEHIND = (path: string, gate: string): string => `${GATE_AT}:0  the newest gate run is behind HEAD: \`${path}\` changed after the commit it names, \`${gate.slice(0, 7)}\`, outside the work item's records\n`;
+  /** The check's line for a cleared inspection that lapsed where the head's content of `path` moved since the cleared commit. */
+  const LAPSED_AT = (path: string, gate: string): string => `agentory/threads/1-x/inspection.md:0  the inspection lapsed: \`${path}\` changed after the cleared commit \`${gate.slice(0, 7)}\`, outside the closing records; a new inspection is owed at HEAD\n`;
+  /** The check's line for a cleared inspection that lapsed where the base's content of `path` moved and the head does not hold it. */
+  const DROPPED_AT = (path: string, gate: string): string => `agentory/threads/1-x/inspection.md:0  the inspection lapsed: the base's \`${path}\` changed after the cleared commit \`${gate.slice(0, 7)}\` forked from it, and HEAD does not hold the base's content there; a new inspection is owed at HEAD\n`;
+  /** The daemon's sentences of the same three. */
+  const GATE_OWED = (gate: string): string => `The broad gate is owed after the cleared commit \`${gate.slice(0, 7)}\`.`;
+  const CHANGED_AFTER = (path: string, gate: string): string => `\`${path}\` changed after the cleared commit \`${gate.slice(0, 7)}\`.`;
+  const DROPPED_SAYS = (path: string, gate: string): string => `The base's \`${path}\` changed after the cleared commit \`${gate.slice(0, 7)}\` forked from it, and the head does not hold the base's content there.`;
 
-  it("fails a merge of the base after the inspection, though the merge commit and the base's commit are read by no walk of the branch's commits: the inspection arm compares the cleared commit's tree with HEAD's, says that the inspection lapsed, and names the path that changed and the cleared commit", async () => {
-    const made = await mergedAfterInspection(false);
+  /**
+   * The merges of the base after a cleared inspection, each with the line
+   * the check prints and the sentence the daemon says, or null for both
+   * where the inspection holds at the head: the base's own change keeps it,
+   * and the gate is owed again at the merge.
+   */
+  const MERGES: [string, (made: Cleared) => void, ((gate: string) => string) | null, ((gate: string) => string) | null][] = [
+    ["a merge of a base that gained another file, with no run of the gate at the merge", ({ repo }) => mergeMain(repo, (at) => write(at, "other.txt", "Another file\n")), (gate) => GATE_BEHIND("other.txt", gate), GATE_OWED],
+    ["the same merge, with a run of the gate at the merge", ({ repo }) => {
+      mergeMain(repo, (at) => write(at, "other.txt", "Another file\n"));
+      gatedAtHead(repo);
+    }, null, null],
+    // The head of #452 the issue names: the merge of #450, which brought one line of `CLAUDE.md`.
+    ["a merge of a base that changed a line of CLAUDE.md, with a run of the gate at the merge", ({ repo }) => {
+      mergeMain(repo, (at) => write(at, "CLAUDE.md", "# Working in this repository\n\nA heavy check runs where its input changed.\n"));
+      gatedAtHead(repo);
+    }, null, null],
+    ["the same merge of CLAUDE.md, with no run of the gate at the merge", ({ repo }) => mergeMain(repo, (at) => write(at, "CLAUDE.md", "# Working in this repository\n\nA heavy check runs where its input changed.\n")), (gate) => GATE_BEHIND("CLAUDE.md", gate), GATE_OWED],
+    ["a merge commit that itself changes a source file, with a run of the gate at the merge", ({ repo }) => {
+      mergeMain(repo, () => undefined, [], (at) => write(at, "x", "x, edited in the merge\n"));
+      gatedAtHead(repo);
+    }, (gate) => LAPSED_AT("x", gate), (gate) => CHANGED_AFTER("x", gate)],
+    // The base never changed the path, so the head holds it as the base does only because the resolution took the work's change there back.
+    ["a merge commit that itself writes a file the branch changed back to the base's content, with a run of the gate at the merge", ({ repo }) => {
+      mergeMain(repo, () => undefined, [], (at) => write(at, "shared.txt", nine("one", "nine")));
+      gatedAtHead(repo);
+    }, (gate) => LAPSED_AT("shared.txt", gate), (gate) => CHANGED_AFTER("shared.txt", gate)],
+    ["a merge commit that itself removes a file the branch added, with a run of the gate at the merge", ({ repo }) => {
+      mergeMain(repo, () => undefined, [], (at) => git(at, "rm", "--quiet", "x"));
+      gatedAtHead(repo);
+    }, (gate) => LAPSED_AT("x", gate), (gate) => CHANGED_AFTER("x", gate)],
+    ["a clean merge of a branch hunk and a base hunk of one file, with a run of the gate at the merge", ({ repo }) => {
+      mergeMain(repo, (at) => write(at, "shared.txt", nine("one", "nine, on the base")));
+      expect(git(repo, "show", "HEAD:shared.txt")).toBe(nine("one, on the branch", "nine, on the base"));
+      gatedAtHead(repo);
+    }, (gate) => LAPSED_AT("shared.txt", gate), (gate) => CHANGED_AFTER("shared.txt", gate)],
+    ["a merge that keeps the cleared content of a file over the base's change of it, with a run of the gate at the merge", ({ repo }) => {
+      mergeMain(repo, (at) => write(at, "shared.txt", nine("one", "nine, on the base")), ["-s", "ours"]);
+      gatedAtHead(repo);
+    }, (gate) => DROPPED_AT("shared.txt", gate), (gate) => DROPPED_SAYS("shared.txt", gate)],
+    // The head's tree is the cleared tree, so the gate holds at the cleared commit; the daemon owes the gate again, since no inspection of that commit can hold at the head.
+    ["the same keeping merge, with no run of the gate at the merge", ({ repo }) => mergeMain(repo, (at) => write(at, "shared.txt", nine("one", "nine, on the base")), ["-s", "ours"]), (gate) => DROPPED_AT("shared.txt", gate), (gate) => DROPPED_SAYS("shared.txt", gate)],
+    ["a merge of a base that committed the file the branch committed before the inspection, byte for byte", ({ repo }) => mergeMain(repo, (at) => write(at, "x", "x\n")), null, null],
+    ["a merge of a base that gained a commit and its revert", ({ repo }) => {
+      mergeMain(repo, (at) => {
+        write(at, "other.txt", "Another file\n");
+        commitAll(at, "feat: another file");
+        git(at, "rm", "--quiet", "other.txt");
+      });
+    }, null, null],
+    // The base's change of a file of the work item's own directory is no part of the work the inspection read.
+    ["a merge that keeps the branch's tree over the base's change of a file of the work item's directory", ({ repo }) => mergeMain(repo, (at) => write(at, "agentory/threads/1-x/notes.md", "notes\n"), ["-s", "ours"]), null, null],
+  ];
+
+  it("gives one answer, in the check and in the daemon, for each merge of the base after the inspection: the base's own change keeps the inspection and owes the gate at the merge, and a path the pull request still changes whose content the merge moved, or whose content on the base the head does not hold, lapses it, as does a path the base never moved at which the merge took the work's change back", async () => {
+    const answers = [];
+    const owed = [];
+    for (const [name, make, line, says] of MERGES) {
+      const made = await clearedHistory();
+      make(made);
+      const inspection = await workItemInspection(made.item, git(made.repo, "rev-parse", "HEAD").trim());
+      const checked = check(made, "ready", false, false);
+      // Every line the check prints of the work item's records: the round's, the gate's and the inspection's among them, so a merge that owes a round, or a gate whose run holds, prints one more.
+      const printed = checked.output.split("\n").filter((said) => said.startsWith("agentory/threads/1-x/"));
+      answers.push([name, inspection, checked.exit, printed]);
+      owed.push([name, says === null ? { state: "cleared", commit: made.gate, why: null } : { state: "lapsed", commit: made.gate, why: says(made.gate) }, line === null ? 0 : 1, line === null ? [] : [line(made.gate).trimEnd()]]);
+    }
+    expect(answers).toEqual(owed);
+  }, 120_000);
+
+  it("compares the trees of the cleared commit and HEAD where the cleared commit shares no commit with the base, as a line of another history that a merge took in leaves it, and names the first path that differs", async () => {
+    const made = await rootedRepository();
+    git(made.repo, "checkout", "--quiet", "--orphan", "feature");
+    git(made.repo, "rm", "--quiet", "-r", "-f", ".");
+    write(made.repo, "agentory/threads/1-x/routing.md", routing("1-x", "feature"));
+    write(made.repo, "x", "x\n");
+    commitAll(made.repo, "feat: x on a line of its own", "1-x");
+    const target = git(made.repo, "rev-parse", "HEAD").trim();
+    write(made.repo, "agentory/threads/1-x/trail/rounds/round-1.md", ["# Review round 1: 1-x", "", "```iadd", `target: ${target} against main`, "```", "", "## Findings", "", "## Confirmations", ""].join("\n"));
+    commitAll(made.repo, "chore: record review round 1", "1-x");
+    const gate = git(made.repo, "rev-parse", "HEAD").trim();
+    gated({ repo: made.repo, gate });
+    inspected(made, section(1, gate, ...DAEMONS_LINES));
+    git(made.repo, "merge", "--quiet", "--no-edit", "--allow-unrelated-histories", "main");
+    // Git names no commit the cleared one shares with the base.
+    expect(() => git(made.repo, "merge-base", gate, "main")).toThrow();
     const merged = check(made, "ready", false, false);
-    expect(merged.output).toContain(`agentory/threads/1-x/inspection.md:0  the inspection lapsed: \`other.txt\` changed after the cleared commit \`${made.gate.slice(0, 7)}\`, outside the closing records; a new inspection is owed at HEAD\n`);
-    // The rounds arm and the gate arm walk the branch's own commits, and a merge brings none.
-    expect(merged.output).not.toContain("round-1.md:0");
-    expect(merged.output).not.toContain("gate.md:0");
+    expect(merged.output).toContain(LAPSED_AT("README.md", gate));
     expect(merged.exit).toBe(1);
   });
 
-  it("fails a merge commit after the inspection that itself changes a source file, where the base's commit it merges changes nothing", async () => {
-    const made = await mergedAfterInspection(true);
-    expect(git(made.repo, "diff", "--name-only", made.gate, "HEAD").trim().split("\n")).toEqual(["agentory/threads/1-x/inspection.md", "agentory/threads/1-x/trail/gate.md", "x"]);
-    const edited = check(made, "ready", false, false);
-    expect(edited.output).toContain(`agentory/threads/1-x/inspection.md:0  the inspection lapsed: \`x\` changed after the cleared commit \`${made.gate.slice(0, 7)}\`, outside the closing records; a new inspection is owed at HEAD\n`);
-    expect(edited.exit).toBe(1);
-  });
-
-  it("fails a merge of the base after the inspection whose change the cleared tree already holds, a file the branch committed before the inspection or a commit and its revert: the two trees hold the same, so the inspection arm names the path a commit of the base touched, under the title of a lapsed inspection", async () => {
-    const { url, sent } = await server();
-    for (const [how, path] of [["same file", "x"], ["revert", "other.txt"]] as const) {
-      const made = await clearedBranch();
-      mergeAsCleared(made.repo, how);
-      expect(git(made.repo, "diff", "--name-only", made.gate, "HEAD").trim().split("\n"), how).toEqual(["agentory/threads/1-x/inspection.md", "agentory/threads/1-x/trail/gate.md"]);
-      const merged = await run(made, { body: null, args: ["--post"], env: posting(url) });
-      expect(merged.output, how).toContain(BROUGHT(path, made.gate));
-      // The rounds arm and the gate arm walk the branch's own commits, and a merge brings none.
-      expect(merged.output, how).not.toContain("round-1.md:0");
-      expect(merged.output, how).not.toContain("gate.md:0");
-      expect(merged.exit, how).toBe(1);
-      expect(sent.at(-1)?.body, how).toMatchObject({ conclusion: "failure", output: { title: `Inspection of the Owl Chain lapsed: a commit landed after ${made.gate.slice(0, 7)}` } });
-    }
-  }, 60_000);
-
   it("gives the daemon's answer for each history of a work item's head: it passes where the daemon reads the inspection as cleared, and fails where the daemon reads it as lapsed or reads none", async () => {
-    /** A branch `feature` of a repository whose `main` holds the records root: one commit of `x`, then the records of a chain that cleared it, as the daemon writes and commits them. */
-    const history = async (given: { inspection?: boolean; verdict?: string; target?: string } = {}) => {
-      const { baseCommit: base, ...made } = await featureWork.copy(cleanups);
-      const gate = commitInspection(made.repo, { workItem: "1-x", branch: "feature", base, ...given });
-      return { ...made, gate, item: { worktree: made.repo, branch: "feature", baseBranch: "main", baseCommit: base } };
-    };
     const INSPECTION_AT = "agentory/threads/1-x/inspection.md";
-    const merge = (repo: string, edit: boolean): void => {
-      git(repo, "checkout", "--quiet", "main");
-      if (edit) git(repo, "commit", "--quiet", "--allow-empty", "-m", "chore: nothing changed");
-      else {
-        write(repo, "other.txt", "Another file\n");
-        commitAll(repo, "feat: another file");
-      }
-      git(repo, "checkout", "--quiet", "feature");
-      git(repo, "merge", "--quiet", "--no-ff", "--no-commit", "main");
-      if (edit) write(repo, "x", "x, edited in the merge\n");
-      commitAll(repo, "Merge branch 'main' into feature");
-    };
-    const histories: [string, (made: Awaited<ReturnType<typeof history>>) => void, "cleared" | "lapsed" | null, { inspection?: boolean; verdict?: string; target?: string }?, ((made: Awaited<ReturnType<typeof history>>) => string)?][] = [
+    // The merges of the base are the case above's, which holds the two readers' sentences too.
+    const histories: [string, (made: Cleared) => void, "cleared" | "lapsed" | null, { inspection?: boolean; verdict?: string; target?: string }?][] = [
       ["the cleared head", () => undefined, "cleared"],
       ["a commit that changes the inspection below its block", ({ repo }) => {
         write(repo, INSPECTION_AT, `${git(repo, "show", `HEAD:${INSPECTION_AT}`)}\nThe inspector's notes end here.\n`);
@@ -944,10 +994,6 @@ describe("the pull request check", { timeout: 30_000 }, () => {
         write(repo, "agentory/threads/1-x/trail/rounds/round-2.md", roundRecord("# Review round 2: 1-x", `${at}, fixes ${at}..${at}`));
         commitAll(repo, "chore: record review round 2");
       }, "lapsed"],
-      ["a merge of a base that gained a commit", ({ repo }) => merge(repo, false), "lapsed"],
-      ["a merge commit that itself changes a source file", ({ repo }) => merge(repo, true), "lapsed"],
-      ["a merge of a base that committed the file the branch committed before the inspection", ({ repo }) => mergeAsCleared(repo, "same file"), "lapsed", undefined, ({ gate }) => BROUGHT("x", gate)],
-      ["a merge of a base that gained a commit and its revert", ({ repo }) => mergeAsCleared(repo, "revert"), "lapsed", undefined, ({ gate }) => BROUGHT("other.txt", gate)],
       ["a merge of a base whose commits add and take back a file of the work item's directory alone", ({ repo }) => {
         git(repo, "checkout", "--quiet", "main");
         write(repo, "agentory/threads/1-x/notes.md", "notes\n");
@@ -987,13 +1033,11 @@ describe("the pull request check", { timeout: 30_000 }, () => {
       ["an inspection of no commit of the repository", () => undefined, "lapsed", { target: "d".repeat(40) }],
     ];
     const answers = [];
-    for (const [name, make, state, given, says] of histories) {
-      const made = await history(given);
+    for (const [name, make, , given] of histories) {
+      const made = await clearedHistory(given);
       make(made);
       const inspection = await workItemInspection(made.item, git(made.repo, "rev-parse", "HEAD").trim());
-      const checked = check(made, "ready", false, false);
-      answers.push([name, inspection?.state ?? null, checked.exit]);
-      if (says) expect(checked.output, name).toContain(says(made));
+      answers.push([name, inspection?.state ?? null, check(made, "ready", false, false).exit]);
     }
     expect(answers).toEqual(histories.map(([name, , state]) => [name, state, state === "cleared" ? 0 : 1]));
   }, 120_000);
