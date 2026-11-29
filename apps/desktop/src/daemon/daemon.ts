@@ -66,6 +66,7 @@ import {
   rulingsOf,
   runningSays,
   clearedSays,
+  reviewedSays,
   standingOf,
   stepOwed,
   stoppedSays,
@@ -3755,8 +3756,10 @@ export class Daemon {
    * before each stage it reads the step the records owe (`chain.ts#stepOwed`)
    * and runs that stage, the broad gate (`runGate`) and the inspection
    * (`runInspection`) among them. It rests `parked` where the records hold an
-   * open question, and `rested` where they owe no stage, the step `cleared`. Before it rests
-   * `rested` it runs the pull request stage where that is owed
+   * open question, and `rested` where they owe no stage: the step `cleared`,
+   * and the step `reviewed`, where the rounds hold and the route takes no
+   * inspection (`chain.ts#reviewedSays`). Before it rests `rested` at
+   * `cleared` it runs the pull request stage where that is owed
    * (`runPullRequest`), and rests with that stage's sentence once it ended
    * well. No state of the chain says whether an inspection holds: `WorkItem.inspection`
    * does, read from the branch's head. An inspector's `withheld` verdict stops
@@ -3811,6 +3814,7 @@ export class Daemon {
         if (step.is === "parked") return rest("parked", PARKED_SAYS);
         // The step `cleared` owes the pull request stage where the routing sends the work to one and the stored pull request does not carry the head.
         if (step.is === "cleared") return rest("rested", (await this.runPullRequest(held, directory, standing, step, base)) ?? clearedSays(step.round, step.at));
+        if (step.is === "reviewed") return rest("rested", reviewedSays(step.round));
         if (step.is === "gate") await this.runGate(held, directory, standing, step.round, base);
         else if (step.is === "inspection") {
           const withheld = await this.runInspection(held, directory, standing, step, base);

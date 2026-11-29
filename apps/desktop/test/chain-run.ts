@@ -17,7 +17,7 @@ import { basename, dirname, join } from "node:path";
 import WebSocket from "ws";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { type FakeAdapterOptions, fakeAdapter } from "../src/daemon/adapters/fake";
-import { PARKED_SAYS, type RoundStanding, routingText } from "../src/daemon/chain";
+import { PARKED_SAYS, type RouteAnswer, type RoundStanding, routingText } from "../src/daemon/chain";
 import { readRoundRecord } from "../src/daemon/round-record";
 import { RECORD_FILE, readDecisionRecord, withQuestion } from "../src/daemon/decision-record";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
@@ -658,12 +658,13 @@ export function inspectionWith(before: string | null, workItem: string, run: num
  * round 1 with no finding on the commit of that routing, the broad gate's
  * run on the commit of round 1's record against `base`, and an inspection of that
  * commit. Gives the cleared commit. `inspection: false` leaves the inspection out,
- * `verdict` is the verdict's word, and `target` the commit the verdict
- * names, the cleared commit where none is given.
+ * `verdict` is the verdict's word, `target` the commit the verdict
+ * names, the cleared commit where none is given, and `route` the person's
+ * answer the routing is written with, none where none is given.
  */
-export function commitInspection(folder: string, given: { workItem: string; branch: string; base: string; inspection?: boolean; verdict?: string; target?: string }): string {
+export function commitInspection(folder: string, given: { workItem: string; branch: string; base: string; inspection?: boolean; verdict?: string; target?: string; route?: RouteAnswer }): string {
   const directory = `agentory/threads/${given.workItem}`;
-  write(folder, `${directory}/routing.md`, routingText(given.workItem, given.branch, TODAY));
+  write(folder, `${directory}/routing.md`, routingText(given.workItem, given.branch, TODAY, null, given.route ?? null));
   const routed = commitAll(folder, "chore: declare the work item's routing");
   write(folder, `${directory}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${given.workItem}`, `${routed} against main`));
   const gate = commitAll(folder, "chore: record review round 1");

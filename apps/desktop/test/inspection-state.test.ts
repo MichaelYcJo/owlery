@@ -7,7 +7,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { roundBase, routingText, standingOf } from "../src/daemon/chain";
+import { type RouteAnswer, roundBase, routingText, standingOf } from "../src/daemon/chain";
 import { withQuestion } from "../src/daemon/decision-record";
 import { MARKER } from "../src/daemon/records-place";
 import { gateText } from "../src/daemon/inspection-records";
@@ -31,7 +31,7 @@ const HEADING = (round: number): string => `# Review round ${String(round)}: ${N
  * (`chain-run.ts#commitInspection`), with the options that helper takes.
  * `before` commits what the branch holds before the records.
  */
-function clearedBranch(options: { inspection?: boolean; verdict?: string; target?: string; before?: (repo: string) => void } = {}) {
+function clearedBranch(options: { inspection?: boolean; verdict?: string; target?: string; route?: RouteAnswer; before?: (repo: string) => void } = {}) {
   const made = temporaryRepository();
   cleanups.push(made.remove);
   const repo = made.repo;
@@ -134,6 +134,11 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     commitSource(repo, "A greeting\n");
     expect(git(repo, "diff", "--name-only", gate, "HEAD").trim().split("\n")).toEqual([`${DIRECTORY}/inspection.md`, `${DIRECTORY}/trail/gate.md`]);
     expect(await inspection()).toEqual({ state: "lapsed", commit: gate, why: `Review round 2 is owed after the cleared commit \`${gate.slice(0, 7)}\`.` });
+  });
+
+  it("is lapsed where the routing the cleared commit held takes no inspection, as records written by hand can, and says that the route takes none", async () => {
+    const { gate, inspection } = clearedBranch({ route: { route: "review", destination: "stop", answered: "2026-11-29" } });
+    expect(await inspection()).toEqual({ state: "lapsed", commit: gate, why: `The work item's route takes no inspection, so the order owes none after the cleared commit \`${gate.slice(0, 7)}\`.` });
   });
 
   it("is lapsed where the head holds an open question that the cleared commit held too, as records written by hand can, and says that the work item waits for its answers", async () => {

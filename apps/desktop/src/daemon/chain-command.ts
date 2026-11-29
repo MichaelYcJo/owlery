@@ -35,7 +35,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import type { RoleStage } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
-import { BASE_RECORDED, type ChainBase, ChainStop, ROUNDS_CEILING, type StagePrompt, type Standing, type Step, baseOf, chainStoppedSays, earlierRunSays, endedWith, gateBefore, gateNotRunSays, inFolder, promptText, recordedBase, roundNumber, stageName, standingOf, stepOwed, stoppedSays, twiceFailedWhy, whyNoBase } from "./chain";
+import { BASE_RECORDED, type ChainBase, ChainStop, ROUNDS_CEILING, type StagePrompt, type Standing, type Step, baseOf, chainStoppedSays, earlierRunSays, endedWith, gateBefore, gateNotRunSays, inFolder, promptText, recordedBase, roundNumber, routeAnswerOf, stageName, standingOf, stepOwed, stoppedSays, twiceFailedWhy, whyNoBase } from "./chain";
 import { ROUTING_FILE, routingAnswer, workItemDirectories } from "./decision-record";
 import { GATE_LIMIT_MS, gateEnvironment, startGate } from "./gate";
 import { backSection, bodyRecords, inspectionSection } from "./github";
@@ -105,6 +105,9 @@ export const BASE_OPTION = "Name another with `--base <branch or commit>`.";
 
 /** The answers `start` takes on `--automation`, which are the ones the pull request check reads in a routing's `Automation` row (`pr-check/lib/routing.py`). */
 const AUTOMATION_ANSWERS = ["yes", "no"] as const;
+
+/** What `start` is refused with where the pane's environment names the direct route, which makes no IADD records. */
+const DIRECT_ROUTE_SAYS = "This work item's route makes no IADD records, so no chain runs for it.";
 
 /** The option of `owed` and `fix-pass` that passes the ceiling's stop of one round, once the person has said to go on: its value is the number of the round whose record the stop stands on. */
 const PERSONS_WORD = "--persons-word";
@@ -272,7 +275,14 @@ async function standingHere(at: Here & { directory: string }, base: ChainBase): 
 /** The step a subcommand records, which the records must owe. It throws a `Refusal` that names the step they owe where it is another. */
 function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string): Extract<Step, { is: K }> {
   if (step.is === is) return step as Extract<Step, { is: K }>;
-  const owed = step.is === "parked" ? "the answers to the work item's open questions" : step.is === "cleared" ? "nothing more: the branch is cleared" : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
+  const owed =
+    step.is === "parked"
+      ? "the answers to the work item's open questions"
+      : step.is === "cleared"
+        ? "nothing more: the branch is cleared"
+        : step.is === "reviewed"
+          ? "nothing more: the work item's route takes no inspection"
+          : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
   throw new Refusal(`The records owe ${owed}, and \`${subcommand}\` records ${is === "fix-pass" ? "a fix pass" : is === "round" ? "a review round" : is === "gate" ? "the broad gate" : "the inspection"}. Ask \`owed\` for the step.`);
 }
 
@@ -337,7 +347,9 @@ function tell(context: CommandContext, line: StageLine): Promise<void> {
  * the bundle's workflow names them (`handed`). Where the step is a fix pass
  * the ceiling of rounds stops (`ceilingStops`), it prints the step `ceiling` with the round,
  * the ceiling and the open findings, and writes and commits nothing; the
- * same call with `--persons-word` naming that round hands the pass. Once the
+ * same call with `--persons-word` naming that round hands the pass. Where the
+ * rounds hold and the route takes no inspection, it prints the step
+ * `reviewed` with the last round, which hands no stage. Once the
  * prompt is written it tells the daemon the stage it hands, with the pane
  * `OWLERY_PANE_ID` names, or tells nothing where that names no pane; for a
  * step that hands no stage it tells the daemon that the worktree's stage
@@ -365,6 +377,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   const workItem = basename(at.directory);
   if (step.is === "parked") return none({ step: "parked" });
   if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });
+  if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head });
   if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
   const stage = { kind: step.is, round: step.round };
@@ -378,19 +391,30 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
  * Declares the work item's routing where no directory names the branch, as
  * the daemon's chain does at its first start. With `--automation` the
  * routing holds the `Automation` row with that answer, which `ask` reads,
- * and with no such option it holds no such row. It refuses, with nothing
+ * and with no such option it holds no such row. Where the pane's
+ * environment names the person's route in `OWLERY_ROUTE`
+ * (`chain.ts#routeAnswerOf`), the routing holds that route's rows and the
+ * person's answer with its day, and with none, or an empty one, it holds
+ * today's rows. It refuses, with nothing
  * written, what the daemon refuses a start for: a records root whose
  * `config.json` names no broad gate, a change no commit holds, a branch
  * that left its base, and a branch that holds no commit after its base. It
  * also refuses an answer other than `yes` and `no`, and an answer that a
  * routing which stands does not hold, since it writes no routing that
- * stands.
+ * stands; a route that does not read, which it names; the direct route,
+ * which makes no records; and `--automation no` under a route left to the
+ * orchestrator, which writes `yes`.
  */
 async function start(context: CommandContext, args: readonly string[]): Promise<object> {
   const { options } = parsed(args, ["--base", "--automation"]);
   const given = options.get("--automation");
   const automation = AUTOMATION_ANSWERS.find((answer) => answer === given) ?? null;
   if (given !== undefined && automation === null) throw new Refusal("`start` takes `--automation` with `yes` or `no`: whether the run goes on without stopping for a question.");
+  const named = context.env.OWLERY_ROUTE ?? "";
+  const route = named === "" ? null : routeAnswerOf(named);
+  if (named !== "" && route === null) throw new Refusal(`OWLERY_ROUTE holds ${named}, which names no route of a work item, so \`start\` writes no routing. A pane Owlery opens for a work item names the route the person chose there.`);
+  if (route === "direct") throw new Refusal(DIRECT_ROUTE_SAYS);
+  if (route?.route === "left" && automation === "no") throw new Refusal("The person left this work item's route to the orchestrator, whose run goes on without stopping for a question, so `start` takes no `--automation no`.");
   const at = await here(context);
   const { worktree, branch, head } = at;
   const root = rootOf(worktree) ?? "";
@@ -404,7 +428,7 @@ async function start(context: CommandContext, args: readonly string[]): Promise<
   if (loose.length > 0) throw new Refusal(`The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`);
   const base = await baseHere(context, at, options.get("--base"));
   if (base.commit !== null && (await newCommits(worktree, branch, base.commit)) === 0) throw new Refusal("The branch holds no commit after its base, so a round has nothing to read.");
-  const directory = await declaredDirectory(worktree, branch, context.now(), undefined, automation);
+  const directory = await declaredDirectory(worktree, branch, context.now(), undefined, automation, {}, route);
   return { step: "start", directory: relative(worktree, directory), declared: at.directory === null, head: at.directory === null ? await worktreeHead(worktree) : head };
 }
 

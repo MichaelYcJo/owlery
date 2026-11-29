@@ -36,6 +36,7 @@ function lapsed(commit: string, why: string): Inspection {
 function owedSays(step: Exclude<Step, { is: "cleared" }>, commit: string): string {
   const after = `after the cleared commit \`${shown(commit)}\``;
   if (step.is === "parked") return `The work item waits for the answers to its open questions ${after}.`;
+  if (step.is === "reviewed") return `The work item's route takes no inspection, so the order owes none ${after}.`;
   return `${stageName(step.is, step.round)} is owed ${after}.`;
 }
 

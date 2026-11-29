@@ -265,6 +265,12 @@ export interface WorktreeSetup {
   endedAt: number | null;
 }
 
+/** A work item's route as the person names it (`docs/iadd.md` *A work item's route*): the whole Owl Chain, a route left to the orchestrator, the inspection alone, the review alone, and the direct route, which makes no records. */
+export type RouteName = "whole" | "left" | "inspection" | "review" | "direct";
+
+/** Where a work item's run ends, as the person names it: at the branch, at an open pull request, or at a merge into the release branch. */
+export type DestinationChoice = "stop" | "pull-request" | "merge";
+
 /**
  * One piece of work, in a worktree of its own, of one repository: `repoId` is
  * that repository's id and `repo` its main checkout's top-level folder, `branch` the work
