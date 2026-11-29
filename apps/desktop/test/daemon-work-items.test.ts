@@ -1880,7 +1880,7 @@ describe("repositories", () => {
     expect([removed.workItems, removed.archived, removed.sessions]).toEqual([[], [], []]);
     expect((await c.message("exit")).id).toBe(session.id);
     expect(onDisk(repo, workItem.worktree)).toEqual(before);
-    expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8"))).toEqual({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [] });
+    expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8"))).toEqual({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, nextRequestId: 1, repositories: [] });
     // The repository is added again by a creation in it, and nothing of the removed work item is the new one's.
     c.send({ type: "createWorkItem", requestId: 6, repo, title: "Made after", kind: "shell", cols: 80, rows: 24 });
     const next = await c.message("workItemCreated", (m) => m.requestId === 6);
@@ -2047,7 +2047,7 @@ describe("repositories", () => {
     expect([existsSync(held.workItem.worktree), git(repo, "branch", "--list", "owlery/*").trim(), git(repo, "worktree", "list", "--porcelain").split("\n\n").filter((block) => block.trim() !== "").length]).toEqual([false, "", 1]);
     // The repository's own folder is no worktree a delete removes.
     expect([readFileSync(join(repo, "README.md"), "utf8"), git(repo, "status", "--porcelain")]).toEqual(["a repository\n", ""]);
-    expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8"))).toEqual({ nextWorkItemId: 3, nextRepositoryId: 2, nextGroupId: 1, repositories: [] });
+    expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8"))).toEqual({ nextWorkItemId: 3, nextRepositoryId: 2, nextGroupId: 1, nextRequestId: 1, repositories: [] });
   });
 
   it("starts no pane in a work item of a repository whose removal is deleting its work items, names the work item whose delete it was refused at, and starts one again after the refusal", async () => {
