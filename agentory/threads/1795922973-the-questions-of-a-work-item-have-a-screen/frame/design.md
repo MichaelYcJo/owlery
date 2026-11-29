@@ -1,0 +1,281 @@
+# Design: the questions of a work item have a screen (#53)
+
+## Grounding
+
+The tree as read at `e09974ab` (`release/v0.3.0`), with this work item's routing commit `308accaa` on it. #372 was read at `71d01681` of `origin/feat/372-the-window-offers-a-route-for-each-work-item`, and #50 at `52414156` of `origin/feat/50-a-work-item-starts-from-a-github-issue`, both with `git show` and neither checked out. The frames of #51, #52 and #129 were read in their worktrees at 2026-11-29T03:42Z, where each `frame/design.md` stood as the template with its title and mark and no scope, and #51's frame held a `frame/keep-4.txt` beside it (executed: `ls`, `wc -l`, `cat`, `grep -A6 '^## Scope'`).
+
+| Policy clause | What it fixes for this work |
+|---|---|
+| `gh issue view 53 --json body,comments` (executed) | *Re-triaged on 2026-11-28* holds over the text above it. The screen holds the batch: the one moment the person answers, while handing the work over. A question decided without asking after the batch does not come to it. The batch is ready at the end of the design stage on a route that runs one, and at routing on a route that does not. The batch holds the framer's questions (#52), the judged path and its reason where the route was left to the orchestrator (#51), and the models #129 recommends once #129 lands. What the batch changes is the stages that have not run. A request that hands over several work items asks all of them on one screen before the first work item's first edit. A step after the submission goes through the view's reversal #119 built. The frame states where a park is answered. The one comment, carried from #119 on 2026-11-22, adds that a line of an issue that leaves a decision to a person is checked against the tree before it enters the batch, which is the framer's and the orchestrator's judgment and not this screen's. |
+| `routing.md` *Why this way* (read) | The pull request goes into `release/v0.3.0`, and the owner's words that delegate its merge are quoted there. The build waits for the work it stands on to merge. |
+| `docs/product.md` *What we promise* (read) | "A person answers the questions about one issue once and walks away." Under `agentic`, what needs the person is asked once, in one batch, before the first edit of the request, for every work item the request hands over. A later question is decided from the code and the policy and recorded, and only what they cannot answer and the session cannot give itself parks its one work item. |
+| `docs/architecture.md` *What changes because Owlery is not a plugin*, row *Asking the person* (read) | The question screen is an input form with choices and defaults, so a phone can show it later. A decision made in place of asking is counted on the line and listed in the preview and the view. |
+| `docs/architecture.md` *Where Owlery started*, the table's last row (read) | "The question batch (`frame/questions.md`) Becomes the app's question screen". This work names the record the screen reads (*Rule changes*). |
+| `docs/architecture.md` *Records are committed to the repository*, the paragraphs opening **A work item's records are the one source** and **A decision is** (read) | `decisions.md` holds each decision and each question as an `iadd` block, the daemon reads it in the worktree whether or not it is committed, and an `open` question is an open row of the record, which the settle keeps. |
+| `docs/architecture.md` *Records are committed to the repository*, the paragraph opening **The daemon commits a person's word** (read) | An answer is a person's word: the daemon commits the record alone where no session of the work item works, and tries again after a failure. The batch's answers take that path. |
+| `docs/architecture.md` *Code runs the order, the orchestrator judges*, the table and the paragraph opening **Under the routing answer `agentic`** (read) | Batching what to ask into one set for every work item a request hands over is the orchestrator's judgment, and so is whether the tree already answers a line of an issue. A park starts nothing, stops nothing and refuses nothing in another work item, and "the person's answer in the app ends it". |
+| `docs/iadd.md` *How Owlery runs IADD*, row *A question after the outset*, and *The record blocks*, the bullet on `decisions.md` (read) | "The batch at the outset is milestone 3's." The question block holds `asks:`, `grounds:`, `by:`, `option:` lines, `default:`, `state:` and `answer:`, and the daemon alone reads it. |
+| `docs/iadd.md` *A workflow as data*, the paragraph opening **A stage runs on the first of these that names a model** (read) | A work item's own choice of a model is a row of its `routing.md`, which #129 builds. |
+| `docs/design.md` *Principles* 2, 3, 4 and 8, *Components and their states*, *The voice of the window's words* and *A pull request that changes the window carries its screenshots* (read) | The window reports and does not converse, so the screen is a form and draws no chat. One signal is spent on what needs the person. A state is said by a shape, a colour and words. A form this document does not state is written into both editions in the pull request that draws it, and none is left to the settle. A screenshot is taken of each view the work changes, in Night watch's two appearances and in each theme that draws the part otherwise. |
+| `docs/testing.md` *The layers*, *A case that only reads an input is a call* and *The runs of a work item* (read) | A case names its layer. A case whose fact is how the daemon reads an input is a call, with one case end to end for each arm. A phase runs the files it changed under the command of the suite that owns them, and the broad gate runs once. |
+| `CLAUDE.md` *Framing and research* (read) | The frame holds *What the daemon could do beyond the issue*, and the flow is thought through against the tools a developer uses every day. |
+| `agentory/follow-up.md` (executed: `ls agentory`) | The file does not stand, so no follow-up row waits on this work. |
+
+### What the tree already holds, read before anything is added
+
+- **#119 built the answer form, the record, the commit and the notification for a park** (read). `record-blocks.ts:483#QUESTION_BLOCK` reads a question with its options and its default. `decision-record.ts:406#withQuestion` and `:446#withAnswer` write it. The client's `answerQuestions` (`protocol.ts:942`, handled at `daemon.ts:1439`) answers every open question of one work item at once, and `Daemon#personWrote` (`daemon.ts:3281`) commits the record. `view.ts:818#askedSection` and `work-item-view.ts:1078#showQuestions` draw every question at once with its options as radio buttons, its default chosen, and a field for another answer. `view.ts:874#parkNotifications` raises "Waiting for your answer". `chain.ts:412#stepOwed` owes `parked` while any question of the record is open, so no stage runs past an open question.
+- **Every prompt the daemon writes for a stage already names `decisions.md`** as "The decisions and the answers to hold to" (`chain.ts:660`, `:687`, `:730`, `:762`, `:791`, read). An answer written into the record reaches the next stage with no new reader.
+- **The block reader refuses a line its kind does not name** (`record-blocks.ts:581`, read). A daemon of an earlier build therefore names a question block that holds this work's new lines as one it did not read, and decides nothing on it.
+- **The store keeps fields it does not check** (`repositories.ts:92#isStoredWorkItem`, read), so a daemon of an earlier build reads a file that holds `request`, and drops it at its next write.
+- **#372 offers a route in the "New work item" form**, among them "Leave it to the orchestrator" (`RouteName` `left`), and writes the whole Owl Chain's rows for it, since Owlery's code holds no judgment of the route yet (#372's `chain.ts:681`, `:713#routingText`, read at `71d01681`).
+- **#50 writes a work item's directory at its creation from an issue**, in one commit with its `routing.md` and its `issue.md` (#50's `stage-records.ts:186#recordIssue`, read at `52414156`), and its form picks one issue (#50's `frame/design.md` *Scope* item 6).
+
+So this work does not build a second answer form, reader, writer or commit. It marks which questions are the batch's, gathers a request's batch onto one screen, and adds the hand-over of several issues that makes a request of more than one work item.
+
+### The flow, against the tools of every day
+
+A developer triages in GitHub's issue list in the browser, where several issues are picked at once with their boxes and acted on together. In Owlery the same person presses ⌘N, types in "Issue", picks one issue with Return and adds two more with ⌘Return, as ⌘ adds to a selection in Finder and in Mail. They leave the route to the orchestrator and press "Create 3 work items", and go back to their editor and terminal. The framers run. When the last of the three has framed, one notification of macOS says the hand-over waits for answers, as a review request arrives once and not once for each comment. The press opens the question screen. Every question stands on its default, so a person who agrees with every default presses ⌘Return once, as GitHub's "Submit review" sends every pending comment of a review at once. A person who disagrees moves with Tab and the arrow keys, types a reason in Korean through the macOS input source, and sends. They leave. A later question never brings them back: it is decided and listed in the view, or it parks one work item, whose line says so. A person who changes their mind after sending writes a reversal in the view, as #119 built.
+
+### What the daemon could do beyond the issue
+
+The daemon outlives the window and sees every work item, record, cost and check result on the machine. Taken into this work, being cheap and inside the batch:
+
+- **One notification for a request, raised when its last work item's batch is ready**, and not one for each work item as it frames (*Scope* item 6).
+
+Left for issues the orchestrator files:
+
+- The screen names what each work item's framing cost so far, from the ledger the daemon keeps per work item, so the person sees the price of the questions before answering. The ledger is composed on demand for the inspection sheet alone (`docs/architecture.md` *State lives in three places*), so this is a new read path.
+- A batch the person leaves unanswered goes on with its defaults after a time the person sets in the settings (`frame/questions.md` Q1).
+- The screen marks a question of a kind the person answered with its default on their last few work items, read from the committed records the daemon already reads.
+- The view takes a reversal of an answer given in the batch, as #119's reversal takes one of a decision.
+- The phone's question screen, which reads the same protocol.
+- The batch shows what the framer answered from the tree in place of asking, so the person sees what was not asked.
+
+## Scope
+
+### In
+
+1. **A question of the batch says so in its block, and a batch that held no question says so in a block of its own.** `QUESTION_BLOCK` takes two optional lines: `asked: batch`, for a question asked in the batch at the outset, and `sets: route`, for a question whose answer rewrites the work item's route. A question without `asked:` is one that parks, as every question written before this work is. A block holding `sets:` without `asked: batch`, or `sets:` with no `option:` line, is refused with its sentence. A new kind, `BATCH_BLOCK`, opens with `batch: none` and holds one `grounds:`: the batch held no question for the person, and why. `readDecisionRecord` gives each question its `asked` and `sets`, and the record its `noBatch`, the grounds of that block or null. It names as refused a second `batch: none` block, and a `batch: none` block in a record that holds a question asked in the batch. `settle.ts` reads through the same reader, so an open question of the batch is an open row of the record, and a `batch: none` block is none.
+2. **The daemon writes the batch, and a route the person chooses there rewrites `routing.md`.** `decision-record.ts` gains `withBatchQuestion(text, question)`, which appends a question block with `asked: batch` and the `sets:` its question names; `withNoBatch(text, grounds)`, which appends the `batch: none` block; and `withRoute(text, route, date)`, which rewrites the `Review` and `Inspection` rows of a `routing.md` to the rows of #372's table for `whole`, `inspection` or `review`, writing an `Inspection` row where none stands, adds under *Why this way* the line `Changed <date> by the person, in the batch: <the route's words>.`, and leaves every other line as it is. `withRoute` refuses every other route, `review` under a `Destination` other than `stop before the pull request`, and a `routing.md` that declares no branch (`declaredBranch`).
+3. **A creation from an issue writes its batch at routing on a route that runs no design stage.** `stage-records.ts#recordIssue` (#50's) writes `decisions.md` into the same commit as `routing.md` and `issue.md`, where the routing's `Planning` row reads anything but `framer`. Where the person left the route to the orchestrator, it writes the route question (*Data & interfaces*, *The route question*). Where the person chose the route in the form, it writes `batch: none` with the grounds "The person chose the route in the "New work item" form, and the route runs no design stage." Where `Planning` reads `framer`, it writes no batch, and the frame stage writes it when it ends, through `stage-records.ts#batchAtFrame` (*Data & interfaces*), which #52's stage calls. A work item made without an issue gets no batch: it is not handed over, and its pane's session asks the person in the pane (`docs/architecture.md`, row *Asking the person*).
+4. **A request is the work items one creation hands over, and the daemon holds them together until their batch is answered.** `StoredWorkItem.request` holds the request's id, given by the store's `nextRequestId`, for every work item made from an issue, one or several (*Scope* item 8). `shared/batch.ts#requestBatch` reads a request's batch from the work items the daemon sends (*Data & interfaces*), and both the daemon and the window call it, so the two read one rule. A request is **ready** once each of its work items that is neither archived nor stopped holds its batch: a question asked in the batch, or `batch: none`. A work item whose chain stopped before its batch leaves its request, so one stopped stage holds no other work item, and its own batch, once its chain runs again and writes one, is asked on its own. `Daemon#whyNoChain` (`daemon.ts:3714`) refuses a start while the work item holds an open question of the batch, with "The work item waits for the answers of its batch, on the question screen.", and while another work item of its request does, with "The work item waits for its request's answers: <the other work items' titles, joined by commas and "and">." The existing sentence for an open question stays for a park.
+5. **`answerBatch` answers a request at once.** The client sends one answer for each open question of the batch of every work item of a ready request (*Data & interfaces*). The daemon reads every work item's record and checks every answer before it writes any, and refuses with no file changed: a request that is not ready, a question it does not hold as an open question of the batch, a question answered twice, a question left without an answer, an empty answer, an answer to a `sets: route` question that names none of its options, and every refusal `answerQuestions` makes for a work item's worktree. It then writes each work item's answers through `Daemon#personWrote`, the routing through `withRoute` where a route question was answered with a route that differs from the one its routing holds, answers `done`, and sends the lists. `personWrote` commits `routing.md` with the record where the word changed both, as one commit of those two files, and its tries after a failure cover both.
+6. **The window has one question screen, and a line, a notification and the view lead to it.** The sidebar holds "Questions" under "Inbox", with the count of the ready requests that hold an open question. The screen lists each such request, the first ready first, and under it each of its work items with each open question of its batch, in the form of *Data & interfaces*, *The screen*. "Send answers" sends `answerBatch` for the request. A line of a work item whose ready request holds an open question of its batch waits, and says "Waiting for answers (N questions)" in its second row, or "Waiting for its request's answers" where it holds none itself. A line whose request is not ready says "Its request is still being framed", and takes its state from what else the line reads. One notification is raised when a request becomes ready with an open question, titled with its first work item's title and "and N more" where it holds more, saying "Waiting for answers", and its press opens the screen at that request. The work item's view, while its batch waits, lists the questions without fields and holds "Answer the questions", which opens the screen at its request. After the answers it lists each question of the batch with its answer, under "Answered in the batch", until the look holds each as answered, as #119's section lists a park's. A record whose batch held no question shows in the view's facts as the row "Questions" with "None needed you." and the block's grounds.
+7. **A park stays in the work item's view, and the screen holds the batch alone.** `view.ts:250#parkedWith`, the park's notification and the view's answer form read the questions that park, those without `asked: batch`, and no question of the batch. A park arrives after the batch, for one work item, and its line and its view already carry it, so the screen is no place the person has to come back to for one work item's late question (`frame/plan.md` *Alternatives considered* row 4).
+8. **The "New work item" form hands over several issues in one creation.** The field "Issue" (#50's) adds the highlighted issue to the pick at ⌘Return and at a ⌘ press, where Return and a press still pick one in place of the pick. Each picked issue stands in the field as its number and title with a button that takes it out, and "Clear" takes them all. With two issues or more picked, "Name" and "Branch" are hidden, since each work item takes its issue's title as its name and a branch Owlery makes from it, as #50 makes one; "Open" is hidden, and the creation opens no pane; and the main button reads "Create N work items". The route and "When it is done" stand for each. `createWorkItem` carries `issues`, the numbers in the order picked, which replaces #50's `issue`. The daemon makes each work item as #50 makes one, every worktree and its records' commit before any setup, under one request. Where a step fails before the first setup, it removes every worktree and branch the creation made, keeps no work item, and answers with the sentence and the issue it failed at. It refuses the creation before making anything where the worktrees would pass their cap, with "The N work items would pass the cap of C worktrees by D." Each work item's setup then runs as one creation's does.
+9. **Korean typed into an answer arrives as typed.** The screen's fields take the person's input source. A Return or a ⌘Return pressed during a composition (`isComposing`, or the key code 229) does nothing, and the field keeps what was composed. The daemon writes the answer with the white space at its ends removed and no other change, as `answerQuestions` does.
+10. **The documents.** `docs/design.md` and `docs/design.ko.md` are written in this pull request, as their principle 8 asks: the rows "The question screen", "The "Questions" item of the sidebar" and "The issues of the "New work item" form" of *Components and their states*, the row of the questions a work item is parked with narrowed to a park, and *A pull request that changes the window carries its screenshots* with the new views and the request of the scene. Every other rule this work adds or changes is an operation of *Rule changes*, since #51, #52 and #129 change the same sections beside it.
+11. **Screenshots in every theme** (*User scenarios* row 12).
+
+### Out, and why
+
+- **The judgment of the route (#51), the framer's stage and its questions (#52), and the models (#129).** Each writes its questions into the batch through `withBatchQuestion`, and this work builds the batch they write into. Until #51 lands, the route question's default is the route the routing holds, and its grounds say no judgment was made. Until #52 lands, no route runs a design stage, so every batch is written at routing. #129 adds `sets: model <stage>`.
+- **The start of the chain after the batch (#55).** "Once the batch is answered, the daemon starts the chain itself" is #55's. This work refuses a start while the batch waits, and `answerQuestions`'s resumption of a parked chain stays for a park alone.
+- **A batch that goes on with its defaults by itself.** `frame/questions.md` Q1 holds it, and the batch waits until then.
+- **Changing an answer after the submission.** The issue sends that through the view's reversal #119 built, which reverses a decision. A reversal of an answer is filed (*What the daemon could do beyond the issue*).
+- **The inbox's four states (#56) and the approval line (#222).** This work sends the questions with `asked`, which both read, and draws the line's words for the batch.
+
+## User scenarios & acceptance *(mandatory)*
+
+| Scenario | Given / When / Then | Verifiable how |
+|---|---|---|
+| 1. The record holds the batch | Given a record with a question asked in the batch, a question with `sets: route`, a question that parks, and a `batch: none` block, when `readDecisionRecord` reads it, then each question carries its `asked` and `sets` and the record its `noBatch`. Given `sets:` without `asked: batch`, `sets:` with no option, two `batch: none` blocks, or `batch: none` beside a question of the batch, then the reader refuses at the line with its sentence. `withBatchQuestion`, `withNoBatch` and `withRoute` write blocks and rows the reader reads back, and `withRoute` refuses `direct`, `left`, `review` under `open the pull request`, and a routing that declares no branch. | `apps/desktop/test/decision-record.test.ts` and `apps/desktop/test/record-blocks.test.ts`, calls, each shown red with its arm removed |
+| 2. The settle keeps a directory whose batch waits | Given a released work item whose record holds an open question of the batch, when the settle reads the release, then it keeps the directory. Given `batch: none` alone, it keeps none for it. | `apps/desktop/test/settle.test.ts` |
+| 3. A creation from an issue writes its batch at routing | Given a creation from an issue with the route left to the orchestrator, when the daemon makes it, then the creation's one commit holds `decisions.md` with the route question, its default the route `routing.md` holds. Given the route chosen in the form, the commit holds `batch: none` with its grounds. Given a `Planning` row that reads `framer`, the commit holds no `decisions.md`. | `apps/desktop/test/daemon-work-items.test.ts` |
+| 4. The order and the chain hold the batch | Given a record with an open question of the batch, when `stepOwed` reads its standing, then it owes `parked`. Given two work items of one request, one with an open question of the batch and the other with `batch: none`, when the daemon is asked to start either chain, then each start is refused with its sentence, and once the batch is answered neither sentence stands. | `apps/desktop/test/chain.test.ts`, a call of `stepOwed`; `apps/desktop/test/daemon-inbox.test.ts` for the two refusals |
+| 5. `requestBatch` reads one rule | Given the work items of a request in each case, all with their batch, one without, one stopped before its batch, one archived, and every question answered, when `requestBatch` reads them, then it gives the request ready or not, the work items being framed and the open questions, as *Data & interfaces* states. | `apps/desktop/test/view.test.ts`, calls |
+| 6. The answers of a request go at once | Given a ready request of two work items, one with a route question and a question of the framer's, the other with two questions, when the client sends `answerBatch` with an answer to each, then each record holds its answers, the first work item's `routing.md` holds `straight to the PR` with the line of the change where the person chose "Inspection only", each work item's commit holds the files its word changed, and the answer is `done` before the lists that carry it. Each refusal of *Scope* item 5 changes no file of either worktree, and names its question. | `apps/desktop/test/daemon-inbox.test.ts`; `apps/desktop/test/daemon-word.test.ts` for the commit of the record with `routing.md`, and the try after a failed commit |
+| 7. The line, the notification and the view lead to the screen | Given a ready request with open questions, when the inbox draws its lines, then each says "Waiting for answers (N questions)" or "Waiting for its request's answers" and waits; a request not ready says "Its request is still being framed". Given the lists before and after the request became ready, `batchNotifications` gives one notification for the request, and none for a muted work item or a request it already gave one for. A park's line, notification and form read no question of the batch. The view's section and its facts row say what *Scope* item 6 states. | `apps/desktop/test/view.test.ts`, calls |
+| 8. The screen takes the answers by the keyboard | Given the built app with a ready request of two work items, when the screen opens, then the keyboard stands on the first question's chosen option, every question's default is chosen, ↑ and ↓ move a question's choice, Tab moves to the next question, a word typed in "Another answer" chooses it, a `sets: route` question has no such field, Return in a field moves to the next question, and ⌘Return sends. The records then hold each answer, and the screen and the "Questions" count drop the request. | `apps/desktop/test/question-screen.test.ts`, a new built-app file |
+| 9. Korean arrives as typed | Given the screen in the built app, when a composition of "날짜는 한국 시간으로" is replayed into "Another answer" through the debugging port, and Return and ⌘Return are pressed during the composition, then nothing is sent, the field holds what was composed, and once ⌘Return sends, the record's `answer:` line holds the words as composed. | `apps/desktop/test/question-screen.test.ts`, through `Input.imeSetComposition` and `Input.insertText` (`frame/questions.md` Q2) |
+| 10. A notification opens the screen | Given a request's notification, when it is pressed, then the window opens the question screen at that request. | `apps/desktop/test/notification-click.test.ts` |
+| 11. Several issues make one request | Given the form with two issues picked, when the person creates, then the daemon makes two work items under one request, each named by its issue's title, with its own branch, directory, `routing.md`, `issue.md` and batch in one commit, and opens no pane. Given a failure at the second issue's records, it removes both worktrees and both branches and keeps no work item. Given a cap the two would pass, it refuses before making either. In the built app the field adds an issue at ⌘Return, takes one out at its button, hides "Name", "Branch" and "Open" with two picked, and the button reads "Create 2 work items". | `apps/desktop/test/daemon-work-items.test.ts`; `apps/desktop/test/repositories.test.ts` for `request` and `nextRequestId`; `apps/desktop/test/view.test.ts` for the field's calls; `apps/desktop/test/work-item-form.test.ts` (built app) |
+| 12. Screenshots in every theme | Given the screenshot run's scene with a ready request of two work items handed over from two invented issues, when the run captures with `OWLERY_SCREENSHOT_THEMES=all`, then it writes the question screen, the inbox with the two lines and the "Questions" count, the view of a work item whose batch waits, and the "New work item" form with two issues picked, each in Night watch, Register and Desk, each dark and light. The review reads each against `docs/design.md`. | `OWLERY_SCREENSHOT_THEMES=all pnpm run screenshots` in `apps/desktop`; `apps/desktop/test/screenshots.test.ts` for the views' list; read at review |
+| 13. The documents hold | Given the changed documents, when the documents' leg runs, then every twin holds as many `#` and `|` lines. | `node scripts/documents-check.mjs` from the repository's top |
+
+## Data & interfaces
+
+### The record
+
+A question asked in the batch, as the daemon writes it into `decisions.md`, shown indented here so that no line of it reads as a block of this design:
+
+        question: 4
+        asks: Which route does this work item take?
+        grounds: The person left the route to the orchestrator. Owlery's code holds no judgment of the route yet (#51), so the routing holds the whole Owl Chain.
+        by: orchestrator
+        asked: batch
+        sets: route
+        option: `Whole Owl Chain` review rounds with their fix passes, the broad gate and the inspection
+        option: `Inspection only` the broad gate and the inspection, with no review round
+        default: `Whole Owl Chain`
+        state: open
+
+A record whose batch held no question for the person:
+
+        batch: none
+        grounds: The person chose the route in the "New work item" form, and the route runs no design stage.
+
+- `asked:` takes the one value `batch`, at most one line. `sets:` takes `route`, at most one line, and #129 adds `model <stage>`.
+- A question's id is the record's next id, which decisions share (`decision-record.ts:344#nextId`), so the client names a question by its work item and its id.
+
+### The route question
+
+- **Asked where** the person left the route to the orchestrator.
+- **Options:** "Whole Owl Chain" and "Inspection only", the routes the orchestrator chooses among (#372's table), with what each runs as what it implies. "Review only" is offered too where the routing's `Destination` reads `stop before the pull request`, since that route takes no other destination. The direct route is never offered: a work item that holds records cannot leave them.
+- **Default:** the route `routing.md` holds. **Grounds:** #51's reason where #51 wrote it, and otherwise the sentence of the example above.
+- **Answer:** an option's label alone, since a route is a row and not words. `withRoute` writes it only where it differs from the route the routing holds.
+
+### `stage-records.ts#batchAtFrame`
+
+`batchAtFrame(worktree, directory, asked: NewQuestion[], route: RouteQuestion | null)` writes the batch when a design stage ends: each of `asked` through `withBatchQuestion`, the route question where the route was left to the orchestrator, and `batch: none` with the grounds "The framer's design left no question for the person, and the person chose the route." where neither stands. The stage that calls it commits the record with its own records. #52's frame stage is its one caller.
+
+### `shared/batch.ts`
+
+```ts
+interface RequestBatch {
+  request: number;
+  /** The request's work items that are neither archived nor stopped before their batch, in the order they were made. */
+  workItems: WorkItem[];
+  /** Those among them that hold no batch yet: no question asked in the batch and no `batch: none`. */
+  framing: WorkItem[];
+  /** How many questions of the batch stand open across them. */
+  open: number;
+  /** No work item is framing, and a question is open. */
+  ready: boolean;
+}
+function requestBatch(workItems: readonly WorkItem[], request: number): RequestBatch;
+```
+
+A work item stopped before its batch is one whose `chain.state` is `stopped` and whose record holds neither a question of the batch nor `batch: none`.
+
+### The protocol
+
+- `Question` gains `asked: "batch" | "park"` and `sets: "route" | null`. A daemon of an earlier build sends neither, and a client reads their absence as `park` and null.
+- `WorkItem` gains `request: number | null` and `noBatch: string | null`, the grounds of `batch: none`. A daemon of an earlier build sends neither, and a client reads their absence as null.
+- From the window: `{ type: "answerBatch"; requestId: number; request: number; answers: { workItemId: number; questionId: number; answer: string }[] }`, answered by `done`, or by `error` with the refusal's sentence.
+- `createWorkItem` carries `issues?: number[]`, each a positive integer, none twice, which replaces #50's `issue?: number`. One number makes one work item as #50 does. Two or more make a request of several, and the daemon then reads neither `title`, `name`, `branch` nor `kind`.
+
+### The store
+
+- `StoredWorkItem.request: number | null`, null for a work item made without an issue and for one made before this work.
+- `nextRequestId` beside `nextWorkItemId` in `repositories.json`, which only rises. A file without it reads as 1 above the highest `request` it holds, and 1 where it holds none.
+
+### The screen
+
+- **Its place:** `main#questions-screen`, a screen of its own, as `main#summary-screen` is (`index.html:731`), opened from the sidebar's "Questions", from "Answer the questions" in a work item's view, and from the notification.
+- **Its head:** one sentence that counts, as the summary's does: "3 questions for 2 work items". With none: "No question waits for you." and the button "Go to the inbox".
+- **A request:** a section headed by when its last batch was ready, as in "Handed over 12 minutes ago", then each work item: its title, its issue's number, and each open question of its batch in the form #119's section draws one (`work-item-view.ts:1078#showQuestions`): what it asks, who asks it, its grounds, each option as a round mark and its words with what it implies, "Default" beside the default, and "Another answer" with its field, which a `sets:` question does not hold.
+- **Its foot:** "Send answers", the main button, and the hint "⌘Return sends the answers. Each question stands on its default until you choose another." A refusal stands above the button in the words the daemon sent. A request that is not ready is not listed.
+- **No state is kept but the page's own:** the choices and the words typed stand in the page until sent, and a redraw keeps them where the request and its questions are the same, as `askedSection`'s `key` keeps a park's.
+
+### The window's words
+
+| Where | Words |
+|---|---|
+| The sidebar | "Questions", with the count of ready requests that hold an open question |
+| A line whose request is ready, with its own questions | "Waiting for answers (1 question)", "Waiting for answers (3 questions)" |
+| A line whose request is ready, with none of its own | "Waiting for its request's answers" |
+| A line whose request is not ready | "Its request is still being framed" |
+| The notification | title: the first work item's title, and " and N more" where the request holds more; body: "Waiting for answers" |
+| The view, while the batch waits | head "Waiting for your answers", and the button "Answer the questions" |
+| The view, after the answers | head "Answered in the batch" |
+| The view's facts, for `batch: none` | "Questions": "None needed you." and the grounds |
+| The form, with two issues or more | the button "Create N work items" |
+| The refusals | each sentence of *Scope* items 4, 5 and 8 |
+
+## Rule changes
+
+- change
+  file: docs/iadd.md
+  section: How Owlery runs IADD
+  from: The batch at the outset is milestone 3's ([docs/roadmap.md](roadmap.md#milestones)).
+  to: The batch at the outset is asked on the app's question screen, for a work item handed over from an issue, and it holds every question of the work items one hand-over makes ([What changes because Owlery is not a plugin](architecture.md#what-changes-because-owlery-is-not-a-plugin)).
+- change
+  file: docs/iadd.ko.md
+  section: Owlery가 IADD를 돌리는 방식
+  from: 최초의 묶음은 마일스톤 3의 몫입니다([docs/roadmap.ko.md](roadmap.ko.md#마일스톤)).
+  to: 최초의 묶음은 이슈에서 맡긴 작업에 대해 앱의 질문 화면에서 묻고, 한 번 맡길 때 만든 작업들의 질문을 모두 담습니다([플러그인이 아니라서 달라지는 것](architecture.ko.md#플러그인이-아니라서-달라지는-것)).
+- change
+  file: docs/iadd.md
+  section: A work item's directory
+  from: each decision made without asking, each ruling, and each question that parks the work item, as blocks opened by `decision:` or `question:`,
+  to: each decision made without asking, each ruling, each question of the batch asked at the outset, and each question that parks the work item, as blocks opened by `decision:` or `question:`, or the one block `batch: none` where the batch held no question,
+- change
+  file: docs/iadd.ko.md
+  section: 작업의 디렉터리
+  from: 묻지 않고 내린 결정, 판단, 작업을 세워 두는 질문 하나하나. `decision:`이나 `question:`으로 여는 블록이고,
+  to: 묻지 않고 내린 결정, 판단, 처음에 묶음으로 물은 질문, 작업을 세워 두는 질문 하나하나. `decision:`이나 `question:`으로 여는 블록이고, 묶음에 질문이 없었으면 `batch: none` 블록 하나이며,
+- change
+  file: docs/iadd.md
+  section: The record blocks
+  from: The daemon alone reads them.
+  to: A question asked in the batch at the outset also holds `asked: batch`, and one whose answer rewrites the work item's route holds `sets: route`, with each route it offers as an `option:`. A record whose batch held no question for the person holds one block opened by `batch: none`, with its `grounds:`. The daemon alone reads them.
+- change
+  file: docs/iadd.ko.md
+  section: 기록의 블록
+  from: 이 블록들은 데몬만 읽습니다.
+  to: 처음에 묶음으로 물은 질문에는 `asked: batch`도 있고, 답이 작업의 경로를 고쳐 쓰는 질문에는 `sets: route`와 그 질문이 내놓는 경로마다 `option:`이 있습니다. 묶음에 사람에게 물을 질문이 없었던 기록에는 `batch: none`으로 여는 블록 하나와 그 `grounds:`가 있습니다. 이 블록들은 데몬만 읽습니다.
+- change
+  file: docs/architecture.md
+  section: Where Owlery started
+  from: | The question batch (`frame/questions.md`) | Becomes the app's question screen |
+  to: | The question batch (`frame/questions.md`) | Becomes the app's question screen, which shows the questions of `decisions.md` asked in the batch |
+- change
+  file: docs/architecture.ko.md
+  section: Owlery가 출발한 곳
+  from: | 질문 묶음(`frame/questions.md`) | 앱의 질문 화면이 됩니다 |
+  to: | 질문 묶음(`frame/questions.md`) | 앱의 질문 화면이 되고, 화면은 `decisions.md`에서 묶음으로 물은 질문을 보입니다 |
+- change
+  file: docs/architecture.md
+  section: What changes because Owlery is not a plugin
+  from: The app's question screen. It is an input form with choices and defaults, so it can also be shown on a phone once a mobile UI is attached.
+  to: The app's question screen, which holds the batch alone: every question of the work items one hand-over of issues makes, asked once before the first work item's first edit. It is an input form with choices and defaults, so it can also be shown on a phone once a mobile UI is attached. A question that parks is answered in its work item's view.
+- change
+  file: docs/architecture.ko.md
+  section: 플러그인이 아니라서 달라지는 것
+  from: 앱의 질문 화면. 선택지와 기본값이 있는 입력 양식이라, 모바일 화면을 붙이면 휴대폰에도 띄울 수 있습니다.
+  to: 앱의 질문 화면. 화면에는 묶음만 있습니다. 이슈를 한 번 맡길 때 만든 작업들의 질문을 모두, 첫 작업의 첫 편집 전에 한 번 묻습니다. 선택지와 기본값이 있는 입력 양식이라, 모바일 화면을 붙이면 휴대폰에도 띄울 수 있습니다. 작업을 멈춰 두는 질문은 그 작업의 화면에서 답합니다.
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: **A work item's records are the one source of the decisions made for it without asking and of the questions that park it.** They stand in `decisions.md` of the work item's directory, each as an `iadd` block.
+  to: **A work item's records are the one source of the decisions made for it without asking, of the questions of its batch, and of the questions that park it.** They stand in `decisions.md` of the work item's directory, each as an `iadd` block. A question of the batch says so in its block, and a record whose batch held no question for the person says so in a block of its own.
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: **작업의 기록은 묻지 않고 내린 결정과 그 작업을 멈춰 둔 질문이 있는 단 하나의 자리입니다.** 둘 다 작업 폴더의 `decisions.md`에 `iadd` 블록으로 하나씩 둡니다.
+  to: **작업의 기록은 묻지 않고 내린 결정, 그 작업의 묶음에 든 질문, 그 작업을 멈춰 둔 질문이 있는 단 하나의 자리입니다.** 모두 작업 폴더의 `decisions.md`에 `iadd` 블록으로 하나씩 둡니다. 묶음의 질문은 블록에 그렇다고 적고, 묶음에 사람에게 물을 질문이 없었던 기록은 그 사실을 블록 하나에 적습니다.
+- add
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  to: **A hand-over's batch is written when it is ready, and the daemon holds the hand-over's work items until it is answered.** A work item made from an issue holds its batch in `decisions.md`: the questions for the person, each with its options and its default, or one block saying none was needed. The batch is written at the end of the design stage on a route that runs one, and in the creation's commit on a route that does not. A route the person left to the orchestrator is asked there with the orchestrator's choice as its default, and the person's answer rewrites `routing.md` for the stages that have not run. The work items one creation hands over are one request, which the daemon keeps. The request is ready once each of its work items holds its batch, and a work item whose chain stopped before its batch leaves it. The daemon starts no stage of a work item while its request holds an open question of the batch, and one message of the person's answers the whole request.
+    check: apps/desktop/test/decision-record.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/view.test.ts
+- add
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  to: **맡긴 일의 묶음은 준비되면 기록하고, 데몬은 답이 올 때까지 그 일의 작업들을 붙잡아 둡니다.** 이슈에서 만든 작업은 묶음을 `decisions.md`에 둡니다. 사람에게 물을 질문마다 선택지와 기본값이 있고, 물을 것이 없었으면 그렇다고 적은 블록 하나가 있습니다. 묶음은 설계 단계를 거치는 경로에서는 설계 단계가 끝날 때, 거치지 않는 경로에서는 작업을 만드는 커밋에 기록합니다. 사람이 orchestrator에게 맡긴 경로는 그 묶음에서 orchestrator가 고른 경로를 기본값으로 묻고, 사람의 답은 아직 돌지 않은 단계를 위해 `routing.md`를 고쳐 씁니다. 한 번 만들어 맡긴 작업들은 요청 하나이고, 데몬이 그 요청을 기억합니다. 요청은 작업마다 묶음이 서면 준비되고, 묶음 전에 체인이 멈춘 작업은 요청에서 빠집니다. 데몬은 요청에 묶음의 열린 질문이 있는 동안 그 작업들의 어떤 단계도 시작하지 않고, 사람의 메시지 하나가 요청 전체에 답합니다.
+    check: apps/desktop/test/decision-record.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/daemon-inbox.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/view.test.ts
+- add
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  to: **The questions of a hand-over stand on one screen, and the person answers them once.** The "New work item" form hands over one issue or several in one creation. Each work item's questions for the person, each with its choices and its default chosen, wait on the question screen until every work item of the creation has its own, and one notification then says so. Each such line says "Waiting for answers". The person answers by the keyboard alone, takes every default at one press, and sends the answers of the whole hand-over at once. No stage of those work items starts before. A work item that needed no question skips the screen, and its view says so and why. A question that arises later does not come to the screen: it is decided and listed in the view, or parks its one work item, answered in that view.
+    check: apps/desktop/test/view.test.ts apps/desktop/test/question-screen.test.ts apps/desktop/test/work-item-form.test.ts apps/desktop/test/daemon-inbox.test.ts
+- add
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  to: **맡긴 일의 질문은 한 화면에 서고, 사람은 한 번 답합니다.** "New work item" 양식은 이슈 하나나 여럿을 한 번에 맡깁니다. 작업마다 사람에게 물을 질문은 선택지와 미리 골라 둔 기본값과 함께 질문 화면에서 기다리고, 한 번에 만든 작업이 모두 제 질문을 갖추면 알림 하나가 그렇다고 알립니다. 그런 작업의 줄은 "Waiting for answers"라고 말합니다. 사람은 키보드만으로 답하고, 한 번 눌러 모든 기본값을 택할 수 있으며, 맡긴 일 전체의 답을 한 번에 보냅니다. 그 전에는 그 작업들의 어떤 단계도 시작하지 않습니다. 물을 것이 없었던 작업은 화면을 건너뛰고, 작업 화면에 그렇다는 것과 그 까닭이 나옵니다. 나중에 생긴 질문은 이 화면에 오지 않습니다. 결정되어 작업 화면에 나오거나, 그 작업 하나를 멈춰 두고 그 작업 화면에서 답합니다.
+    check: apps/desktop/test/view.test.ts apps/desktop/test/question-screen.test.ts apps/desktop/test/work-item-form.test.ts apps/desktop/test/daemon-inbox.test.ts
+
+## Removes
+
+| Removes | Coordinate | Where it lands, or why it can go |
+|---|---|---|
+| The reading of every open question as a park: the line's question, the park's notification and the view's answer form take each open question of the record | `apps/desktop/src/renderer/view.ts:250#parkedWith` and its callers at `:196`, `:277`, `:298`, `:762`, `:819`, `:875`, `:1725` and `:2012` | `parkedWith` reads the questions without `asked: batch`, and the batch's questions are `shared/batch.ts#requestBatch`'s and the screen's (*Scope* items 6 and 7) |
+| The one sentence of `whyNoChain` for every open question | `apps/desktop/src/daemon/daemon.ts:3748` | It stays for a park, and the batch's two sentences of *Scope* item 4 stand beside it |
+| `createWorkItem`'s `issue`, one number | `apps/desktop/src/shared/protocol.ts`, `createWorkItem`, as #50 writes it | `issues`, which holds one number or several (*Data & interfaces*) |
+| "The batch at the outset is milestone 3's" | `docs/iadd.md` *How Owlery runs IADD*, both editions | the first operation of *Rule changes* |
+| The mapping of the batch to `frame/questions.md` alone | `docs/architecture.md` *Where Owlery started*, both editions | the table's row names the questions of `decisions.md` asked in the batch (*Rule changes*) |
+
+**This work adds two lines of the question block, a block kind, a message, a request the daemon keeps, a screen and a notification, and what each takes out in return is named here.** The batch reuses #119's reader, writer, commit of the person's word, answer form and notification, so no second of any of them stands. The batch's two lines take out the reading of every open question as a park, which would otherwise draw a hand-over's questions as a park's in each work item's view and raise one notification for each work item. `answerBatch` stands beside `answerQuestions` because its rule is the request's, every question of every work item at once, where a park's is one work item's. The request is the one fact that holds a hand-over's work items together. Without it, the first work item framed would be built before the last one's questions are asked, which the issue's *Done when* refuses. The `batch: none` block replaces nothing: before this work no record said that a work item needed no question, and the issue asks for one. Nothing this work adds records a blocked step.
+
+Framed 2026-11-29 by framer, before the build.
