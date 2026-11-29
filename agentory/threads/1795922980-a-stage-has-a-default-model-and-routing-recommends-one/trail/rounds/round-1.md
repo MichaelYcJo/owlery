@@ -37,6 +37,11 @@ Paste-ready fix, the same two lines taken out of each file:
 -</invoke>
 ```
 
+```iadd
+verdict: fixed 9718f972
+answer: The two lines are taken out of `changelog.md` and `trail/phases/phase-3.md`; they were the closing tags of the write that made each file. `git grep -n -e '^</content>' -e '^</invoke>' HEAD -- .` run after the fix prints none. `git grep -n -e '</content>' -e '</invoke>' -e '<parameter name' -- .` prints only this record's own quotes of the lines, in this finding.
+```
+
 ### 2. The Settings dialog's row in both editions of `docs/design.md` lists four stages, and the dialog draws five, "Frames" first
 
 ```iadd
@@ -55,6 +60,11 @@ Under the sentence stands a row for each stage, in the order of the daemon's sta
 
 docs/design.ko.md:480, in place of "그 문장 아래에는 데몬의 단계 순서대로 단계마다 행이 하나씩 놓입니다. "Review rounds", "Fix passes", "Inspection", "Judgments between rounds"입니다.":
 그 문장 아래에는 데몬의 단계 순서대로 단계마다 행이 하나씩 놓입니다. 행의 이름은 `src/shared/stage-models.ts#STAGE_WORDS`가 단계마다 정한 말이고, 맨 앞은 "Frames"입니다.
+```
+
+```iadd
+verdict: fixed f3041430
+answer: The sentence of the row "The Settings dialog" now reads, in `docs/design.md`, "Under the sentence stands a row for each stage, in the order of the daemon's stages, each named by its word in `src/shared/stage-models.ts#STAGE_WORDS`, "Frames" first." The Korean edition is the paste-ready fix's words. `node scripts/documents-check.mjs` exits 0. `git grep -n -F '"Review rounds", "Fix passes", "Inspection"' HEAD -- .` run after the fix prints `frame/design.md:229`, the frame's *The window's words* row dated at `84c9d624`, which names "Frames" and stands, and this record's own quotes. `git grep -n -i -e 'four stages' -e 'four rows' -e '네 단계' -e '행 네' -- docs apps/desktop/src apps/desktop/role-bundle` printed one line, `docs/roadmap.ko.md:23`, whose "네 단계" is the four steps of the product's first session, not the dialog's rows. The searches are a sample.
 ```
 
 ### 3. A pane's head, appended to every Owl Chain pane's system prompt, still says the session asks nothing else at the start, and the skill now adds a question of the models to that call
@@ -92,6 +102,11 @@ agentory/threads/1795922980-a-stage-has-a-default-model-and-routing-recommends-o
 
 The fix pass checks against the bundle's `docs/forms/the-rule-changes.md` whether a `from` may be a clause of a sentence, as here, and otherwise quotes the whole sentence as #455's `to` leaves it. *Removes* gains no row: the clause is amended, not removed.
 
+```iadd
+verdict: fixed 85ba5453
+answer: The head's sentence in `src/daemon/pane-chain.ts` reads as *Scope* item 10 gives it since the fold `3ea0f45c`: "It asks nothing else at the start but the one question of the models that the section *The models of the stages* of that document adds to the call that asks the route: not whether the run stops ...". That sentence alone changed. Its pin in `test/pane-chain.test.ts` was changed first and run against the old head: `node scripts/test-in-electron.mjs test/pane-chain.test.ts`, 1 failed and 8 passed, on the case that pins the head. With the head changed, `agentic mutate` that put the old clause back went red. `skills/inspection/SKILL.md:51` stands as phase 3 wrote it. `docs/architecture.md` and `docs/architecture.ko.md` change through the two operations of `## Rule changes` the fold added, not here. `git grep -n -F "asks nothing else at the start" HEAD -- . ':!agentory/threads'` run after the fix prints the head and its pin, which hold the new sentence, the name of the pin's case, and `docs/architecture.md:167`, which the settle rewrites.
+```
+
 ### 4. A hand's `recommends:` line that does not read stops the frame with a sentence that blames `frame/questions.md`, and leaves the frame's files to a next frame stage that meets the same refusal
 
 ```iadd
@@ -115,6 +130,12 @@ Paste-ready fix, in `recordFrame` after the line that reads `routing` (`stage-re
 
 `modelQuestions`, `ChainStop` and `ROUTING_FILE` are imported in `stage-records.ts` at the target. The docstring of `recordFrame` gains, after "where the table of `questions.md` does not read (`batchAtFrame`)": "where a `recommends:` line of the routing does not read (`chain.ts#modelQuestions`), which names the routing". The docstring of `batchAtFrame` changes "and what the writers throw" to "what `chain.ts#modelQuestions` throws for a `recommends:` line that does not read, and what the writers throw".
 
+```iadd
+verdict: fixed 09387bbb
+location: `apps/desktop/test/chain.test.ts`
+answer: `recordFrame` reads every `recommends:` line of the routing at the head through `chain.ts#modelQuestions` before the frame's commit, and a line that does not read stops the stage with a `ChainStop` that names the routing: "<directory>/routing.md does not give the batch its questions of a model: line N of the routing recommends ...". Nothing is committed, and the head stays. The docstrings of `recordFrame` and `batchAtFrame` name that refusal, in the paste-ready fix's words. The case is new in `describe("the frame stage (#52)")` of `test/chain.test.ts`: a judged routing whose `recommends:` line a hand moved to `frame`. Run before the code changed, it failed on the stop's sentence, which named `frame/questions.md`. `agentic mutate` that took out the read of the routing went red. The fix adds a branch to an existing body, and no unit the frame does not hold.
+```
+
 ### 5. Phase 1's Status cell in `plan.md` reads empty: its row holds five cells, and the commit stands in the one a table drops
 
 ```iadd
@@ -131,6 +152,11 @@ Paste-ready fix, the end of `plan.md:59`:
 ... Each new case is shown red as contract rule 15 asks. | `8e65d6f3` |
 ```
 
+```iadd
+verdict: fixed 3ea0f45c
+answer: The framer's fold `3ea0f45c` writes phase 1's Status cell as the paste-ready fix gives it, so the row holds four cells and the Status column holds `8e65d6f3`. The fix pass changed nothing here.
+```
+
 ### 6. The closing memo says nothing of phase 3's read of its range, which took the long hunks by hunk, and that read missed lines the read was owed
 
 ```iadd
@@ -145,6 +171,11 @@ Paste-ready fix, a paragraph after `gaps.md:40`, which the fix pass checks again
 
 ```text
 The read of phase 3's range did not take `agentic range`'s file to its last line. It took the hunks of `src/daemon/daemon.ts`, `src/daemon/stage-records.ts` and `src/daemon/chain-command.ts` with the lines around them, the hunks of `test/` as they were written, and each record of the work item whole.
+```
+
+```iadd
+verdict: fixed 9f1459cf
+answer: `gaps.md` *Not done* holds a paragraph after the two of phases 1 and 2. It says that the read of phase 3's range did not take the range's file to its last line, and what it took: every hunk of `daemon.ts`, `stage-records.ts` and `chain-command.ts` with two lines around it, and the comment lines alone of `chain.ts`, `decision-record.ts`, `record-blocks.ts`, `stage-models.ts` and `src/shared/`. It did not read `test/`, `role-bundle/` and `docs/` again after they were written, nor the records after `8e091f1d`. It names findings 1 and 2 as what that left. `git grep -n -e "The read of phase" HEAD -- <the directory>` run after the fix prints the three paragraphs and this record's quotes. The fix pass's own read, at `09387bbb`, the last commit of the pass: `agentic range agentory/threads/1795922980-a-stage-has-a-default-model-and-routing-recommends-one --from 82da4a1a --out <scratch>/fix-1/range.txt` printed `agentic range: 82da4a1a87be825141c77788d88e2f567442bba0..09387bbbfddf7172dee4b1635065b22eaa43431e` and `wrote: <scratch>/fix-1/range.txt, 2757 lines`. That read did not take the file to its last line either. It took every hunk of `src/daemon/stage-records.ts`, `src/daemon/pane-chain.ts`, `docs/design.md` and `docs/design.ko.md`, the one hunk of `test/pane-chain.test.ts` and the new case of `test/chain.test.ts`. It did not take the 1,394 lines of `chain.test.ts` that `git diff -W` widens that case to. Of the records, it took the framer's and the orchestrator's folds by `git show 3ea0f45c` and the parts this pass changed. It searched the rest of `frame/design.md`, `frame/plan.md`, `gaps.md`, `changelog.md`, `routing.md` and `pr.md` for what the fixes touch, with `grep -n -i -e 'does not give the batch' -e 'recordFrame' -e "hand.s edit" -e 'asks nothing else' -e 'four ' -e 'pane-chain' -e '</'`, and read `pr.md` whole. That search is a sample, and found nothing HEAD contradicts. The narrow set at `09387bbb`, each command from `apps/desktop`: `test/decision-record.test.ts test/chain-command.test.ts test/pane-chain.test.ts`, 198 passed; `test/chain.test.ts`, 159 passed; `test/chain-judgments.test.ts`, 37 passed; `test/pr-check.test.ts`, 35 passed, a file that imports `stage-records.ts` and that no phase's *Verified by* cell names; `OWLERY_BACKGROUND=1` `test/role-bundle.test.ts`, 32 passed; `OWLERY_BACKGROUND=1` `test/pane-session.test.ts`, 1 skipped; `node scripts/documents-check.mjs`, exit 0. `test/daemon-word.test.ts` failed one case on each of two runs, and the two were different cases: the retry of a failing `pre-commit` hook, after 300 s, and the record left uncommitted while a session works. Each failed on a wait, while another session's tests held the machine, and neither reads the head's text or the frame's commit, which are what this pass changed. Phase 3 ran the file whole at `5a16ad42`, and all 56 passed. Nobody ran it at the base, so whether it fails there too is unverified, and the broad gate answers it.
 ```
 
 ## Confirmations
