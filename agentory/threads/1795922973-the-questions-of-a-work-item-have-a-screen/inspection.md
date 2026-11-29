@@ -39,3 +39,29 @@ Audited at `21b1e7e3` against `137a110f`, the commit `origin/release/v0.3.0` res
 target: 21b1e7e3 against 137a110f
 Verdict: withheld reason: the orchestrator's closing memo line written by 4d49defa after round 4's target, gaps.md:24, names the case #482 holds as `apps/desktop/test/chain.test.ts:296`, and HEAD holds that case ("owes the judgment again once the branch holds a build ...") at `apps/desktop/test/chain.test.ts:307`, where it stood at 4d49defa too; line 296 is a line of the case before it, which opens at `:293`
 ```
+
+## Run 2, at `632b79aa`
+
+The commits after the audited `21b1e7e3` are `b01d05cf`, which commits this file as the run above wrote it (executed: `git show b01d05cf:<this file>` and the file at HEAD differ in nothing), and `3e7ef8a1` and `632b79aa`, which change `gaps.md` alone, its line 24 (executed: `git log --ignore-submodules=none --no-merges --name-only 21b1e7e3..HEAD ^137a110f`). No merge follows `21b1e7e3`, and no path outside the work item's directory changed (executed: `git diff --stat 21b1e7e3 HEAD -- apps` prints nothing). So this run re-runs the one claim whose coordinate those commits touched, and reads the parties again; every other row above stands for HEAD.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate's newest run is at a commit that only the work item's records follow | `trail/gate.md`, `run: 68834ac7 against 137a110f` | `git log --ignore-submodules=none --no-merges --name-only 68834ac7..HEAD ^137a110f` | holds (executed): `84c171d1`, `21b1e7e3`, `b01d05cf`, `3e7ef8a1` and `632b79aa` follow it, each under the work item's directory |
+| The pull request body, written again at HEAD, is `pr.md` above the records' line and the records below it | the body file the spawn names | `agentic pr-body agentory/threads/1795922973-the-questions-of-a-work-item-have-a-screen --body <file> --base 137a110f --check` | holds (executed): exit 0, "matches" |
+| The closing memo names the case #482 holds by its words | `gaps.md:24`, as `3e7ef8a1` and `632b79aa` rewrote it | `grep -c -F` and `grep -n -F` of "owes the judgment again once the branch holds a build where the batch's answer took a direct judged with nothing built" in `apps/desktop/test/chain.test.ts` | holds (executed): one case, at `chain.test.ts:307`, the case round 3's finding 3 names and #482 holds |
+| The same line's other coordinate names the comment #484 holds | `gaps.md:24`, `apps/desktop/src/renderer/list.ts:175` | `sed -n 175p apps/desktop/src/renderer/list.ts` | holds (executed): the second row's comment, which names neither "Waiting for answers" nor "Its request is still being framed" |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design, the build, the last round, the changelog | as the run above reads them; no commit since `21b1e7e3` changed them | the issue and the tree, as above | none |
+| the orchestrator's part of the pull request body | as above; `pr.md` is unchanged since `21b1e7e3` | each quote's file (`agentic pr-body --check`, exit 0) | none |
+| the closing memo, `gaps.md` | The cases and the comment that #482 and #484 hold, the case now named by its words | `chain.test.ts:307`, `list.ts:175`, #482 and #484 | none |
+
+```iadd
+target: 632b79aa against 137a110f
+Verdict: cleared
+```
