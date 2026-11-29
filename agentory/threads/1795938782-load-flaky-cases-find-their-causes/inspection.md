@@ -70,3 +70,43 @@ The third quote is fixed by quoting *Scope* item 5's own sentence, "`test/built-
 target: b172251e against cad8c3c3
 Verdict: withheld reason: `pr.md:1-4` (the orchestrator) closes #440, #441, #443 and #444, while each issue's *Done when* asks for ten runner runs or ten broad gates in a row that no party has run (`gaps.md:9-10`, `frame/questions.md` Q2), #440's also for a cause named with a run, which `frame/design.md:40` and Q3 leave read and not shown, and #440's body names `approval-line.test.ts:218-222` as not yet bounded; `pr.md:8` quotes "counts every part that Escape closes", which `src/renderer/work-item-view.ts:1733` contradicts; and `frame/design.md:47` with `trail/phases/phase-1.md:14` (the framer, the crafter) say the handlers' order cannot be shown red in one run, which the inspector's probe contradicts: a SIGTERM the daemon sends itself as `daemon.json` is renamed into place ends the old-order build with no stop line, every time and with no load
 ```
+
+## Run of 2026-11-29 at `d42e89b5`
+
+Audited `d42e89b5`, the branch's head, against `84985880`, which `origin/release/v0.3.0` now resolves to (`release/v0.3.0@{upstream}` and `release/v0.3.0` answer nothing in the worktree). `84985880` is the one commit `cad8c3c3..84985880` holds, #450's line of `CLAUDE.md`, and HEAD does not hold it; the branch's merge base with it is still `cad8c3c3`, so `git diff 84985880...HEAD` is the diff the earlier run read. The reference is the bodies of #440, #441, #443, #444 and #451 as `gh issue view` printed them on 2026-11-29, and the tree.
+
+**The gate's record.** `trail/gate.md`'s newest run is still `4cbdd0fd against cad8c3c3`. `git log --ignore-submodules=none --no-merges --name-only 4cbdd0fd..HEAD ^84985880` prints `b172251e`, `4925a6d5` and `d42e89b5`, every path under this work item's directory, and `git diff --stat 4cbdd0fd HEAD -- . ':!agentory/threads/1795938782-load-flaky-cases-find-their-causes'` prints nothing. Executed. So no code has changed since the earlier run, and its re-run claims stand for the code; this run re-runs only what `d42e89b5` touched.
+
+**The body.** `agentic pr-body 1795938782-load-flaky-cases-find-their-causes --body <scratchpad>/440-body.md --check` exited 0: the body is `pr.md` above `## From the records` and the records' text below it. Executed.
+
+No `agentory/parity.json` is carried, so no comparison with an original is owed.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The pull request closes none of the four issues and says what each still waits for | `pr.md:1-6`, `frame/plan.md:68` | read `pr.md` whole; `gh issue view 440 441 443 444` for each *Done when* | holds: `pr.md:1` reads `Refs`, no closing keyword stands in the file, and each of lines 3-6 matches its issue's unmet *Done when*, #440's `createBranched` reading among them |
+| #441's body now holds the preload's method, and the case goes there | `frame/design.md:47` | `gh issue view 441` | holds: its last paragraph names the `--require` preload that sends SIGTERM as `daemon.json` is renamed, status 143 with no stop line on the old order, exit 0 with one on the new |
+| #444's open question is filed as #451 | `frame/plan.md:68`, `pr.md:5` | `gh issue view 451` | holds: #451 is open in milestone 3 and asks what starves the main process, citing the frame's Q1 |
+| *Scope* 1 no longer says the order cannot be shown red | `frame/design.md:47`, `:15`, `:58` | `git grep -n -i -E 'shown red\|now and then\|cannot be shown\|not planted' -- agentory/threads/1795938782-load-flaky-cases-find-their-causes`, a sample by wording (rule 12) | holds: `:47` says a case can be planted and goes to #441; `:15` and `:58` defer to `:47` and hold with it. `trail/phases/phase-1.md:14` says the existing case at `daemon-restart.test.ts` fails against the old order "only now and then, under load", which is that case's, a signal from outside, and true; it is the crafter's record of its phase and is read as such |
+| The quotes of `pr.md` stand in the frame and hold at HEAD | `pr.md:8-9` | read `frame/design.md:47-48` and `src/daemon/main.ts:116-121` | holds: both are *Scope* items 1 and 2's headings word for word; the handlers stand above `writeDiscovery` |
+| The heading of *Scope* item 5, "`atRestAfterFailure` counts every part that Escape closes", holds at HEAD | `frame/design.md:51` | `git grep -n -E '"Escape"' -- src/renderer` from `apps/desktop`, each handler read against `LEFT_OPEN` (`test/built-app.ts:479`) | does not hold. It lists five handlers. The menus' (`menu.ts:171`, `work-item-view.ts:524`, `role="menu"`) and the issue list's (`view.ts:3701`, an expanded combobox) are counted. The find bar's (`work-item-view.ts:1733`) closes it at Escape, and `LEFT_OPEN` does not count it. The sidebar's search field (`sidebar.ts:61`) clears and leaves the search, which `LEFT_OPEN` does not count either. The list names key handlers only, so it is a sample: a `<dialog>` closes at Escape with no handler of its own, and `LEFT_OPEN` counts it |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | As in the earlier run, and now: *Scope* 1 plants no case here, and a case can be planted, in #441 (`:47`). *Scope* 5's heading: `atRestAfterFailure` "counts every part that Escape closes" (`:51`). | #441's body and the earlier run's probe on *Scope* 1. *Scope* 5's own sentence, which says what `LEFT_OPEN` adds, a combobox whose list is expanded. | `frame/plan.md:35` and the tree, on `:51`. The plan's chosen row says "A part Escape closes that is neither a dialog, a menu nor an expanded combobox would stop the hook again". The find bar at `work-item-view.ts:1733` is such a part. The heading is the sentence `pr.md:8` quoted, and the earlier verdict found it contradicted there. `d42e89b5` took the quote out of `pr.md` and left the sentence where it stands |
+| the build | Unchanged since the earlier run: no code follows `4cbdd0fd`. | the diff, as the earlier run read it | none |
+| the last round | Round 3, target `0fce07e4`. Only records follow it. `d42e89b5` is a fix of the inspection's grounds that no round read, and this run reads it as a verifying round would: `git diff 0fce07e4..HEAD -- agentory/threads/1795938782-load-flaky-cases-find-their-causes` adds `round-3.md`, the gate's record, `gaps.md:13`, `pr.md`, the earlier inspection, `frame/plan.md:68` and `frame/design.md:47`'s rewrite. | the tree, for each added sentence but the one below | the earlier verdict's ground on the Escape claim: the fix took one statement of it out and left `frame/design.md:51` (contract rule 12) |
+| the changelog | `changelog.md:5-8`, unchanged. It names the issues and closes none. | the diff, and `pr.md:1`'s `Refs` | none |
+| the orchestrator's part of the pull request body | `pr.md:1-6` refers to the four issues and closes none, saying what each waits for. `pr.md:8-9` quote *Scope* items 1 and 2. | each issue's *Done when*; #441's body and #451; the frame's text for each quote | none. `pr.md:5`'s "What starves the main process is #451" names the issue where the question stands, and reads so |
+
+**The earlier grounds.** The `Closes` lines are gone, and each issue's line says what it still waits for, so the first ground is answered. The quote of *Scope* item 5 is gone from `pr.md`, so `pr.md:8` no longer carries the Escape claim, but `frame/design.md:51` still does. That is the one statement left of the second ground. *Scope* 1 now says a case can be planted and where it goes, and #441's body holds the method, so the third ground is answered. `trail/phases/phase-1.md:14` is left as the crafter wrote it, and HEAD does not contradict it: its "only now and then" speaks of the existing case, which signals from outside.
+
+**What answers the rest.** A heading for *Scope* item 5 that says what `LEFT_OPEN` adds, such as "`atRestAfterFailure` counts a field's expanded list as something Escape closes", agrees with its own sentence, with `frame/plan.md:35` and with the tree.
+
+```iadd
+target: d42e89b5 against 84985880
+Verdict: withheld reason: `frame/design.md:51` (the framer), the heading of *Scope* item 5, says `atRestAfterFailure` "counts every part that Escape closes", which `src/renderer/work-item-view.ts:1733` (the find bar closes at Escape, and `test/built-app.ts:479` `LEFT_OPEN` does not count it) and `frame/plan.md:35` contradict; it is the sentence the earlier verdict found contradicted at `pr.md:8`, and `d42e89b5` removed that quote and left the sentence in the frame
+```
