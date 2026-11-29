@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase was built on `cc8f6390`, the committed frame, in four commits: `690b041f`, `6c02502a`, `72b7ddee` and `cddb9826`.
+The phase was built on `cc8f6390`, the committed frame, in four commits: `690b041f`, `6c02502a`, `72b7ddee` and `cddb9826`. Its record was committed at `fe01fb04`, and the read of the range after it corrected three comments of `src/daemon/` at `8e65d6f3`.
 
 ### The frame, judged before the build
 
