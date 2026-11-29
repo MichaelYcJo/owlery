@@ -53,6 +53,12 @@ holds a pull request whose base is not the one the person chose with that arm's 
 the base the person chose, the work item's stored base as `github.ts#pushTarget` names it, as `chosenBase`, which the pull request's base must equal,
 ```
 
+```iadd
+verdict: fixed 7c3ea85e
+location: `agentory/threads/1795908406-the-window-offers-a-route-for-each-work-item/frame/design.md:54-201`
+answer: The orchestrator's `7c3ea85e` applies the round's paste-ready fix to `frame/design.md` alone: *Scope* item 2 quotes item 7's condition, the arm list holds the base's two arms in their place and the sentence beside it is gone, scenario 9 states the other base, the stored base missing and the clone with no remote, and *Scope* item 12 names `chosenBase`. Only the work item's records change, so the inspector is the first reader of this fix.
+```
+
 ## Confirmations
 
 ```iadd
