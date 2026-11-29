@@ -15,7 +15,7 @@ import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
 import { paneCommands, shellQuote, writeHookSettings } from "../src/daemon/hooks";
 import { ISSUE_FILE, issueRecordSays, issueRecordText } from "../src/daemon/issue-record";
 import { carriedIn, paneHead, writePaneChain } from "../src/daemon/pane-chain";
-import { RECORD_FILE, readDecisionRecord, withBatchQuestion, withDecision } from "../src/daemon/decision-record";
+import { RECORD_FILE, readDecisionRecord, withBatchQuestion, withDecision, withStep } from "../src/daemon/decision-record";
 import { COMMIT_END_GRACE_MS } from "../src/daemon/worktrees";
 import { interruptToolCall, lines, SECOND_PROMPT, sessionLog } from "./interrupted-turn";
 import { type PullRequest, type ServerMessage, type WorkItem } from "../src/shared/protocol";
@@ -122,6 +122,33 @@ describe("the commit of a person's word", () => {
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's answers", body: "IADD-Routing: 1795330500-reversed", by: WHO, paths: [record] });
     expect(git(a.worktree, "show", `HEAD:${record}`)).toBe(readFileSync(join(directory, RECORD_FILE), "utf8"));
     expect(status(a.worktree)).toEqual(left);
+  });
+
+  it("commits a step the person marked taken as their word: `markStepTaken` is answered `done`, the record's step reads `taken` in a commit of the record alone whose subject names the step, and the inbox carries it; a step taken already and an id that names no step are refused in the window's words, with the record as it stood", async () => {
+    const { c, workItems } = await withWorkItems(["Looked at"]);
+    const a = workItems[0]!;
+    const directory = withDirectory(a, "1795946049-looked-at");
+    const record = "agentory/threads/1795946049-looked-at/decisions.md";
+    const look = { does: "Look at the work.", how: "Open `site/index.html` in a browser and read the hero.", grounds: "Done is the person's eye.", by: "orchestrator" };
+    writeFileSync(join(directory, RECORD_FILE), withStep(withDecision("", { kind: "default", decided: "Start from main.", grounds: "The default base." }), look));
+    git(a.worktree, "add", "--all");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: record the judgment");
+    const before = commitsIn(a.worktree);
+
+    c.send({ type: "markStepTaken", requestId: 1, workItemId: a.id, stepId: 2 });
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined), 3000);
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record that the person took step 2", body: "IADD-Routing: 1795946049-looked-at", by: WHO, paths: [record] });
+    expect(readDecisionRecord(git(a.worktree, "show", `HEAD:${record}`)).steps).toEqual([{ id: 2, ...look, state: "taken" }]);
+    expect(await c.until(() => (c.messages.some((m) => inboxItem(m, a.id)?.steps?.[0]?.state === "taken") ? true : undefined))).toBe(true);
+
+    const stood = readFileSync(join(directory, RECORD_FILE), "utf8");
+    c.send({ type: "markStepTaken", requestId: 2, workItemId: a.id, stepId: 2 });
+    expect(await c.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: "Step 2 is taken already." });
+    c.send({ type: "markStepTaken", requestId: 3, workItemId: a.id, stepId: 1 });
+    expect(await c.message("error", (m) => m.requestId === 3)).toEqual({ type: "error", requestId: 3, message: "No step 1 stands in the work item's record." });
+    expect(readFileSync(join(directory, RECORD_FILE), "utf8")).toBe(stood);
+    expect(commitsIn(a.worktree)).toBe(before + 1);
   });
 
   it("rewrites the `Branch` row of the work item's `routing.md` at a rename of its branch, in a commit of that file alone with the trailer that names the directory, so the work item still carries its decision at the reads after it; a rename of the name alone writes and commits nothing", async () => {

@@ -47,6 +47,7 @@ import {
   routeJudgmentOf,
   routePrompt,
   judgedRoutingText,
+  JUDGED_ROWS,
   ROUTE_HISTORY_ITEMS,
   routeHistory,
   routeJudgedSays,
@@ -276,6 +277,20 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...NOTHING, left: judgment(null), built: true })).toEqual({ is: "round", round: 1, target: `${HEAD} against main`, from: null });
     // A routing with no block is the person's, or one written before the judgment, and owes what its rows owe.
     expect(stepOwed({ ...alone, built: true })).toEqual({ is: "gate", round: 0, head: HEAD });
+  });
+
+  it("follows each judged route by the rows `JUDGED_ROWS` writes: direct with nothing built is judged again once the branch holds a build, and on the build owes `reviewed` at round 0; the review alone with nothing built is not judged again, and owes round 1, then `reviewed`; a routing the person chose owes no judgment under any rows", () => {
+    const rowsOf = (route: keyof typeof JUDGED_ROWS) => ({ ...NOTHING, ...JUDGED_ROWS[route] });
+    expect(stepOwed({ ...rowsOf("direct"), left: judgment(null), built: true })).toEqual({ is: "route", built: true });
+    expect(stepOwed({ ...rowsOf("direct"), left: judgment(null), built: false })).toEqual({ is: "reviewed", round: 0 });
+    expect(stepOwed({ ...rowsOf("direct"), left: judgment(A), built: true })).toEqual({ is: "reviewed", round: 0 });
+    // A round record a judgment of direct finds is no step of its rows.
+    expect(stepOwed({ ...rowsOf("direct"), left: judgment(A), built: true, rounds: [round(1, closedRecord(1, `${A} against main`, { 1: null }))] })).toEqual({ is: "reviewed", round: 0 });
+    expect(stepOwed({ ...rowsOf("review"), left: judgment(null), built: true })).toEqual({ is: "round", round: 1, target: `${HEAD} against main`, from: null });
+    expect(stepOwed({ ...rowsOf("review"), left: judgment(A), built: true, rounds: SETTLED })).toEqual({ is: "reviewed", round: 2 });
+    for (const route of ["whole", "inspection", "review", "direct"] as const) {
+      for (const built of [false, true]) expect(stepOwed({ ...rowsOf(route), built }).is, `${route}, built ${String(built)}`).not.toBe("route");
+    }
   });
 
   it("is the frame where the routing names a framer and the branch holds no round record, no frame and no build, and the rest `framed` once a frame stands; after the question that parks and the judgment of the route, and before round 1 under every route (scenarios 9 and 10 of #52)", () => {
@@ -699,20 +714,26 @@ describe("the orchestrator's answer", () => {
     expect(refused(() => rulingsOf("```iadd\nrules: 1 route\ndecided: Go on.\ngrounds: The frame.\n```\n", 1))).toContain("the reader refuses line 2 of its ruling: `rules: 1 route` does not read whole");
   });
 
-  /** An answer's block of the judgment of a route. */
-  const routeBlock = (route: string, grounds = "One heading's words change."): string => `\`\`\`iadd\nroute: ${route}\ngrounds: ${grounds}\n\`\`\`\n`;
+  /** An answer's block of the judgment of a route, with a `look:` line where one is given. */
+  const routeBlock = (route: string, grounds = "One heading's words change.", look: string | null = null): string => `\`\`\`iadd\nroute: ${route}\ngrounds: ${grounds}\n${look === null ? "" : `look: ${look}\n`}\`\`\`\n`;
+  const LOOK = "Open `site/index.html` in a browser and read the hero.";
 
-  it("is its judgment of the route where it holds one block that names the whole Owl Chain or the inspection alone, with its grounds, whatever stands around the block", () => {
-    expect(routeJudgmentOf(`I read the issue and the diff.\n\n${routeBlock("inspection")}\nThat is all.\n`)).toEqual({ route: "inspection", grounds: "One heading's words change." });
-    expect(routeJudgmentOf(routeBlock("whole", "It changes the protocol."))).toEqual({ route: "whole", grounds: "It changes the protocol." });
+  it("is its judgment of the route where it holds one block that names one of the four routes with its grounds, and a look under direct alone, whatever stands around the block", () => {
+    expect(routeJudgmentOf(`I read the issue and the diff.\n\n${routeBlock("inspection")}\nThat is all.\n`)).toEqual({ route: "inspection", grounds: "One heading's words change.", look: null });
+    expect(routeJudgmentOf(routeBlock("whole", "It changes the protocol."))).toEqual({ route: "whole", grounds: "It changes the protocol.", look: null });
+    expect(routeJudgmentOf(routeBlock("review", "A reviewer's reading decides it, and the run stops at the branch."))).toEqual({ route: "review", grounds: "A reviewer's reading decides it, and the run stops at the branch.", look: null });
+    expect(routeJudgmentOf(routeBlock("direct", "The person's eye decides the hero's tone.", LOOK))).toEqual({ route: "direct", grounds: "The person's eye decides the hero's tone.", look: LOOK });
   });
 
-  it("is refused where its block names a route outside the two, the review alone and the direct route among them, where it holds no such block or more than one, and where the reader refuses the block", () => {
-    for (const named of ["review", "direct", "none", "Whole", "left to the orchestrator"]) expect(refused(() => routeJudgmentOf(routeBlock(named))), named).toBe(`the orchestrator chooses the whole Owl Chain or the inspection alone, and the answer named \`${named}\``);
+  it("is refused where its block names a route outside the four, where a judgment of direct names no look and another route names one, where it holds no such block or more than one, and where the reader refuses the block", () => {
+    for (const named of ["none", "Whole", "Direct", "left to the orchestrator", "inspection alone"]) expect(refused(() => routeJudgmentOf(routeBlock(named))), named).toBe(`the orchestrator chooses the whole Owl Chain, the inspection alone, the review alone or direct, and the answer named \`${named}\``);
+    expect(refused(() => routeJudgmentOf(routeBlock("direct")))).toBe("a judgment of direct names what the person looks at on a `look:` line, and the answer holds none");
+    for (const named of ["whole", "inspection", "review"]) expect(refused(() => routeJudgmentOf(routeBlock(named, "Small.", LOOK))), named).toBe(`a \`look:\` line stands under a judgment of direct alone, and the answer named \`${named}\``);
     expect(refused(() => routeJudgmentOf("The inspection alone will do."))).toBe("its answer names no route: no `iadd` block of it opens with `route:`");
     expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}\n${routeBlock("inspection")}`))).toBe("its answer holds 2 blocks that open with `route:`, and a judgment is one");
     expect(refused(() => routeJudgmentOf("```iadd\nroute: inspection\n```\n"))).toBe("the reader refuses line 1 of its judgment of the route: the route block holds no `grounds:` line, and it holds one");
-    expect(refused(() => routeJudgmentOf("```iadd\nroute: inspection\ngrounds: Small.\nread: nothing built\n```\n"))).toBe("the reader refuses line 4 of its judgment of the route: `read: nothing built` is no field of a route block, which takes `route:` and `grounds:`, each written `<key>: <value>`");
+    expect(refused(() => routeJudgmentOf("```iadd\nroute: inspection\ngrounds: Small.\nread: nothing built\n```\n"))).toBe("the reader refuses line 4 of its judgment of the route: `read: nothing built` is no field of a route block, which takes `route:`, `grounds:` and `look:`, each written `<key>: <value>`");
+    expect(refused(() => routeJudgmentOf(`\`\`\`iadd\nroute: direct\ngrounds: Small.\nlook: ${LOOK}\nlook: And the footer.\n\`\`\`\n`))).toBe("the reader refuses line 5 of its judgment of the route: a second `look:` line: a route block holds one");
   });
 });
 
@@ -783,9 +804,9 @@ describe("a judgment's prompt", () => {
   });
 
   const threads = DIRECTORY.slice(0, DIRECTORY.lastIndexOf("/"));
-  const built = { worktree: WORKTREE, directory: DIRECTORY, issue: true, base: "main", built: true, paths: [{ path: "src/daemon/view.ts", added: 3, removed: 1 }, { path: "docs/design.md", added: 2, removed: 0 }], diff: "diff --git a/src/daemon/view.ts b/src/daemon/view.ts\n", history: ["owlery/greet: 2 review rounds; rounds, fix passes and judgments $1.20; broad gate and inspection $0.40", "owlery/sort: no review round; rounds, fix passes and judgments $0.00; broad gate and inspection $0.35"] };
+  const built = { worktree: WORKTREE, directory: DIRECTORY, issue: true, base: "main", built: true, paths: [{ path: "src/daemon/view.ts", added: 3, removed: 1 }, { path: "docs/design.md", added: 2, removed: 0 }], diff: "diff --git a/src/daemon/view.ts b/src/daemon/view.ts\n", history: ["owlery/greet: 2 review rounds; rounds, fix passes and judgments $1.20; broad gate and inspection $0.40", "owlery/sort: no review round; rounds, fix passes and judgments $0.00; broad gate and inspection $0.35"], destination: "open the pull request" as const, merge: "Owlery" as const };
 
-  it("gives the judgment of the route the directory, the routing, the issue's record, the folder of earlier work items' records, the block its answer holds, the earlier work items' costs, and each path the branch changed with its lines and the diff", () => {
+  it("gives the judgment of the route the directory, the routing, the issue's record, the folder of earlier work items' records, the four routes with what each runs, the person's destination and delegated merge with where a route with no inspection ends, the block its answer holds with its look under direct, the earlier work items' costs, and each path the branch changed with its lines and the diff", () => {
     const prompt = routePrompt(built);
     expect(prompt.shown.split("\n")).toEqual([
       `The judgment of the route of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
@@ -795,11 +816,16 @@ describe("a judgment's prompt", () => {
       `- The issue: \`${DIRECTORY}/issue.md\``,
       `- The records of the repository's earlier work items: \`${threads}/\``,
       "",
-      "The person left the route to you: choose the whole Owl Chain or the inspection alone, by the rule of your definition. Your answer holds one `iadd` block, written so:",
+      "The person left the route to you. Choose one, by the rule of your definition: `whole`, review rounds with their fix passes, the broad gate and the inspection; `inspection`, the broad gate and the inspection, with no review round; `review`, review rounds with their fix passes, with no broad gate and no inspection; `direct`, no review round, broad gate or inspection, with the person's look left as their step.",
+      "",
+      'The person chose "Open the pull request", and delegated the merge to Owlery. A route with no inspection ends at the branch whatever the destination: Owlery opens a pull request only at a cleared head, and merges only an inspected one.',
+      "",
+      "Your answer holds one `iadd` block, written so:",
       "",
       "```iadd",
-      "route: <whole or inspection>",
+      "route: <whole, inspection, review or direct>",
       "grounds: <what decided it, on one line>",
+      "look: <under direct alone: what the person looks at and how, on one line>",
       "```",
       "",
       "Owlery writes the route you chose into the routing's rows and your grounds into its `route` block, and commits it. Write no file and run no command: read the files of that worktree.",
@@ -827,6 +853,14 @@ describe("a judgment's prompt", () => {
     expect(routePrompt({ ...built, paths: [], diff: "" }).shown).toContain("\nThe branch holds a build, and Owlery read no path it changed outside the work item's directory against `main`: read its commits.\n");
     expect(routePrompt({ ...built, history: null }).shown).toContain("\nOwlery read no cost of this repository's earlier work items: the chain runs in a pane.\n\nThe branch changed these paths");
     expect(routePrompt({ ...built, diff: "x".repeat(PROMPT_DIFF_CHARS + 5) }).diff).toBe(`Their diff, its first ${String(PROMPT_DIFF_CHARS)} characters of ${String(PROMPT_DIFF_CHARS + 5)}. Read the files for the rest.\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
+  });
+
+  it("names in the judgment of the route the destination the person chose, and a delegated merge only where the person delegated it", () => {
+    const ends = " A route with no inspection ends at the branch whatever the destination: Owlery opens a pull request only at a cleared head, and merges only an inspected one.\n";
+    expect(routePrompt({ ...built, merge: "the person" }).shown).toContain(`\nThe person chose "Open the pull request".${ends}`);
+    // A routing that stops before the pull request reads `Merge` as the person's (`routeRows`), and the prompt names no merge whatever is given.
+    expect(routePrompt({ ...built, destination: "stop before the pull request", merge: "the person" }).shown).toContain(`\nThe person chose "Stop at the branch".${ends}`);
+    expect(routePrompt({ ...built, destination: "stop before the pull request", merge: "Owlery" }).shown).toContain(`\nThe person chose "Stop at the branch".${ends}`);
   });
 
   /** A ledger entry of a chain's stage of a work item of `/repos/owlery`, which ended at `endedAt`, costing `costUsd`. */
@@ -862,6 +896,9 @@ describe("a judgment's prompt", () => {
     expect(routeJudgedSays("whole", true, false)).toBe("The orchestrator judged the route: the whole Owl Chain.");
     expect(routeJudgedSays("inspection", false, true)).toBe("The orchestrator judged the route: the inspection alone. The route is asked in the work item's batch, on the question screen.");
     expect(routeJudgedSays("whole", true, true)).toBe("The orchestrator judged the route: the whole Owl Chain. The route is asked in the work item's batch, on the question screen.");
+    expect(routeJudgedSays("review", true, false)).toBe("The orchestrator judged the route: the review alone, which ends at the branch.");
+    expect(routeJudgedSays("direct", true, false)).toBe("The orchestrator judged the route: direct, and your look decides that the work is done.");
+    expect(routeJudgedSays("direct", false, false)).toBe("The orchestrator judged the route: direct, and your look decides that the work is done. The chain goes on once the work is built.");
   });
 });
 
@@ -1103,9 +1140,41 @@ describe("the routing a first start writes", () => {
     expect(routeRows(left)?.left).toEqual({ judged: null });
   });
 
+  it("writes each of the four judged routes into a routing left to it as `JUDGED_ROWS` gives its `Review` and `Inspection` rows, with the block's four lines and every other line as it was, `Destination` and `Merge` among them", () => {
+    const left = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("left", "merge"));
+    const before = left.split("\n");
+    const rows: Record<keyof typeof JUDGED_ROWS, [string, string]> = { whole: ["through the review chain", "the inspector"], inspection: ["straight to the PR", "the inspector"], review: ["through the review chain", "none"], direct: ["straight to the PR", "none"] };
+    for (const [route, [review, inspection]] of Object.entries(rows) as [keyof typeof JUDGED_ROWS, [string, string]][]) {
+      expect(JUDGED_ROWS[route], route).toEqual({ review, inspection });
+      const judged = judgedRoutingText(left, { route, grounds: `Judged ${route}.`, look: route === "direct" ? "Read the hero." : null }, HEAD, "2026-11-30");
+      expect(judged.split("\n"), route).toEqual([
+        ...before.slice(0, 4),
+        `| Review | ${review} |`,
+        "| Destination | open the pull request |",
+        `| Inspection | ${inspection} |`,
+        "| Merge | Owlery |",
+        ...before.slice(8, -3),
+        "route: left to the orchestrator",
+        "judged: 2026-11-30",
+        `read: ${HEAD}`,
+        "by: orchestrator",
+        `grounds: Judged ${route}.`,
+        "```",
+        "",
+      ]);
+      expect(routeRows(judged), route).toEqual({ review, destination: "open the pull request", inspection, merge: "Owlery", branch: "owlery/cleared-work", planning: "the session", left: { judged: { day: "2026-11-30", read: HEAD, by: "orchestrator", grounds: `Judged ${route}.` } } });
+    }
+    // A routing whose `Inspection` row is absent or written twice reads as `the inspector`, so a route that takes no inspection is refused there, and nothing is written.
+    const routed = { route: "review" as const, grounds: "Rounds alone.", look: null };
+    for (const unread of [left.replace("| Inspection | the inspector |\n", ""), left.replace("| Inspection | the inspector |", "| Inspection | the inspector |\n| Inspection | the inspector |")]) {
+      expect(() => judgedRoutingText(unread, routed, null, "2026-11-30")).toThrow("the routing's rows do not read as the route judged, `Review` `through the review chain` with `Inspection` `none`: a row of the two is absent or written twice");
+      expect(() => judgedRoutingText(unread, { route: "direct", grounds: "Taste.", look: "Read the hero." }, null, "2026-11-30")).toThrow("the routing's rows do not read as the route judged, `Review` `straight to the PR` with `Inspection` `none`: a row of the two is absent or written twice");
+    }
+  });
+
   it("writes the orchestrator's judgment into a routing left to it: the `Review` row of the route judged, `Inspection` `the inspector`, and the block's four lines, with every other line as it was", () => {
     const left = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("left", "merge"));
-    const grounds = { route: "inspection" as const, grounds: "One heading's words change,\nand nothing a check reads." };
+    const grounds = { route: "inspection" as const, grounds: "One heading's words change,\nand nothing a check reads.", look: null };
     const judged = judgedRoutingText(left, grounds, null, "2026-11-30");
     const before = left.split("\n");
     expect(judged.split("\n")).toEqual([
@@ -1121,13 +1190,13 @@ describe("the routing a first start writes", () => {
       "",
     ]);
     expect(routeRows(judged)).toEqual({ review: "straight to the PR", destination: "open the pull request", inspection: "the inspector", merge: "Owlery", branch: "owlery/cleared-work", planning: "the session", left: { judged: { day: "2026-11-30", read: null, by: "orchestrator", grounds: "One heading's words change, and nothing a check reads." } } });
-    const whole = judgedRoutingText(left.replace("| Inspection | the inspector |", "| Inspection | none |"), { route: "whole", grounds: "It changes the protocol." }, HEAD, "2026-11-30");
+    const whole = judgedRoutingText(left.replace("| Inspection | the inspector |", "| Inspection | none |"), { route: "whole", grounds: "It changes the protocol.", look: null }, HEAD, "2026-11-30");
     expect(routeRows(whole)).toMatchObject({ review: "through the review chain", inspection: "the inspector", left: { judged: { read: HEAD, grounds: "It changes the protocol." } } });
     // A row written twice holds no value, which reads as `the inspector`, so the judgment leaves both lines as they stand.
     const twice = left.replace("| Inspection | the inspector |", "| Inspection | none |\n| Inspection | none |");
     expect(judgedRoutingText(twice, grounds, null, "2026-11-30")).toContain("| Inspection | none |\n| Inspection | none |\n");
     // A judgment made again, on the built diff, takes the earlier one's place in the block.
-    const again = judgedRoutingText(judged, { route: "whole", grounds: "The build reaches the protocol." }, HEAD, "2026-12-01");
+    const again = judgedRoutingText(judged, { route: "whole", grounds: "The build reaches the protocol.", look: null }, HEAD, "2026-12-01");
     expect(again.split("\n")).toEqual([...before.slice(0, -3), "route: left to the orchestrator", "judged: 2026-12-01", `read: ${HEAD}`, "by: orchestrator", "grounds: The build reaches the protocol.", "```", ""]);
     // A routing with no block that leaves the route to the orchestrator takes no judgment: the person's, and one whose two blocks leave it to nobody.
     for (const taken of [routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("inspection", "merge")), `${left}\n\`\`\`iadd\nroute: left to the orchestrator\n\`\`\`\n`]) expect(() => judgedRoutingText(taken, grounds, null, "2026-11-30")).toThrow("the routing holds no `route` block that leaves the route to the orchestrator");
@@ -2407,8 +2476,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     });
 
     it("gives a work item whose chain stops before its batch a request of its own, so once it starts again its judgment and its open route question hold no work item of the request it left, and its batch is ready in its own request; a work item whose chain stops after its batch keeps its request (scenario 14)", async () => {
-      // The orchestrator first names a route outside IADD, which stops the judgment, and then the whole Owl Chain.
-      let named = "review";
+      // The orchestrator first names no route it chooses among, which stops the judgment, and then the whole Owl Chain.
+      let named = "none";
       const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `\`\`\`iadd\nroute: ${named}\ngrounds: The issue names a change of the protocol.\n\`\`\`\n` : judges(prompt));
       const left = (name: string, branch: string): string => routingText(name, branch, TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }, 7);
       // The proofer leaves no round record, so the first's round fails and its chain stops after its batch.
