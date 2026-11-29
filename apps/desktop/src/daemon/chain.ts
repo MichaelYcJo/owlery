@@ -228,17 +228,22 @@ export const INSPECTION_CHECK = "inspection";
  * holds for every workflow* 7), from values alone: the `Merge` and
  * `Destination` answers of the work item's `routing.md` at the branch's
  * head, `chosen`, whether the person chose the merge for the work item in
- * the "New work item" form (`StoredWorkItem.route`), the pull request as
- * `gh pr view` just gave it, `inspected` among it, the branch's head the
- * daemon read, the inspection the daemon reads at that head, the patterns of
- * the branches the person merges (`Daemon#personMergesOf`) and what
- * `github.ts#repositoryFacts` gave, or null where it gave nothing. Where the
- * routing delegates no merge or the pull request is not open, nothing was
- * asked of Owlery and `why` is null, so an edit of `routing.md` can take
- * the merge away. Otherwise it owes the merge, with the repository's default
- * method, only where the person chose it, since any session on the branch
- * can write the routing, so an edit of the routing never grants a merge;
- * the base passes `mergesInto` against GitHub's default branch, which the
+ * the "New work item" form (`StoredWorkItem.route`), `chosenBase`, the base
+ * the person chose it into, which is the work item's stored base as GitHub
+ * names it (`github.ts#pushTarget`), or null where the work item stores
+ * none, the pull request as `gh pr view` just gave it, `inspected` among it,
+ * the branch's head the daemon read, the inspection the daemon reads at that
+ * head, the patterns of the branches the person merges
+ * (`Daemon#personMergesOf`) and what `github.ts#repositoryFacts` gave, or
+ * null where it gave nothing. Where the routing delegates no merge or the
+ * pull request is not open, nothing was asked of Owlery and `why` is null,
+ * so an edit of `routing.md` can take the merge away. Otherwise it owes the
+ * merge, with the repository's default method, only where the person chose
+ * it, since any session on the branch can write the routing, so an edit of
+ * the routing never grants a merge; the pull request's base is the base the
+ * person chose, since a round's record, a pane's `gh pr create --base` or a
+ * `gh pr edit --base` can name another; the base passes `mergesInto`
+ * against GitHub's default branch, which the
  * merge is made against; the pull request is no draft; its head is the
  * branch's head the daemon read; the inspection is cleared there; and every
  * check GitHub lists passed, with `INSPECTION_CHECK` concluded `SUCCESS`
@@ -251,6 +256,7 @@ export function mergeOwed(given: {
   merge: RouteRows["merge"];
   destination: string | null;
   chosen: boolean;
+  chosenBase: string | null;
   pullRequest: Pick<PullRequest, "state" | "head" | "checks" | "list"> & { base: string; draft: boolean; inspected: boolean };
   head: string;
   inspection: Inspection | null;
@@ -261,6 +267,8 @@ export function mergeOwed(given: {
   if (given.merge !== "Owlery" || given.destination !== OPEN_PULL_REQUEST || pullRequest.state !== "open") return { owed: false, why: null };
   const held = (why: string): { owed: false; why: string } => ({ owed: false, why });
   if (!given.chosen) return held('The routing answers Merge Owlery, and the person chose no merge for this work item in the "New work item" form, so Owlery does not merge it.');
+  if (given.chosenBase === null) return held(`The pull request merges into ${pullRequest.base}, and the work item stores no base the person chose the merge into, so Owlery does not merge it.`);
+  if (pullRequest.base !== given.chosenBase) return held(`The pull request merges into ${pullRequest.base}, and the person chose the merge into ${given.chosenBase} in the "New work item" form, so Owlery does not merge it.`);
   if (facts === null) return held("Owlery merges no pull request while gh repo view does not give the repository's default branch and merge method.");
   if (!mergesInto(pullRequest.base, false, given.personMerges, facts.defaultBranch)) {
     if (pullRequest.base === facts.defaultBranch) return held(`Owlery never merges into ${pullRequest.base}, the repository's default branch.`);

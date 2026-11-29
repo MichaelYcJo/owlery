@@ -4961,7 +4961,10 @@ export class Daemon {
    * (`inspectionOf`), and from GitHub the repository's default branch and
    * merge method (`github.ts#repositoryFacts`), only where that routing
    * delegates the merge, and gives `mergeOwed` the person's own answer in the
-   * form, the stored route, beside it. Where the merge is owed it calls
+   * form, the stored route, beside it, with the base the person chose, the
+   * work item's stored base as GitHub names it (`github.ts#pushTarget`),
+   * which git reads in the worktree only where the person chose the merge.
+   * Where the merge is owed it calls
    * `gh pr merge` with the method and `--match-head-commit` at that head
    * (`github.ts#mergePullRequest`), and reads the pull request again where
    * the merge went through. A merge asked once at a head with the checks GitHub
@@ -4969,7 +4972,8 @@ export class Daemon {
    * it went through or not (`mergeAsks`). The pull request given holds in
    * `held` why the merge was not owed, or why the call did not go through,
    * and holds none where nothing was asked of Owlery. A read of git that
-   * fails is logged, and the pull request is not merged.
+   * fails is logged, and the pull request is not merged, as where
+   * `pushTarget` names no remote.
    */
   private async mergeRead({ repository, item }: Held, read: PullRequest, viewed: Viewed, cli: GitHubCli): Promise<PullRequest> {
     if (item.branch === null || viewed.state !== "open") return read;
@@ -4981,8 +4985,9 @@ export class Daemon {
       if (head === null || directory === null) return read;
       const rows = routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
       if (rows === null || rows.merge !== "Owlery") return read;
-      const [inspection, facts] = await Promise.all([this.inspectionOf(item, head), repositoryFacts(cli).catch(() => null)]);
-      owed = mergeOwed({ merge: rows.merge, destination: rows.destination, chosen: item.route?.destination === "merge", pullRequest: viewed, head, inspection, personMerges: this.personMergesOf(repository.folder), facts });
+      const chosen = item.route?.destination === "merge";
+      const [inspection, facts, chosenBase] = await Promise.all([this.inspectionOf(item, head), repositoryFacts(cli).catch(() => null), chosen ? pushTarget(item.worktree, item.baseBranch).then(({ base }) => base) : null]);
+      owed = mergeOwed({ merge: rows.merge, destination: rows.destination, chosen, chosenBase, pullRequest: viewed, head, inspection, personMerges: this.personMergesOf(repository.folder), facts });
     } catch (error) {
       console.error(`the merge of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       return read;

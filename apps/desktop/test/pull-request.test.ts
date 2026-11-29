@@ -61,11 +61,12 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
   const FACTS: RepositoryFacts = { defaultBranch: "main", method: "squash" };
   const passed = (name: string): PullRequestCheck => ({ name, state: "passed", link: null });
   const CLEARED: Inspection = { state: "cleared", commit: "b".repeat(40), why: null };
-  /** A routing that delegates the merge, the person's choice of the merge in the form, the repository's default patterns, and an open pull request into `release/x` at the branch's head, its checks passed with `inspection` among them concluded `SUCCESS`, read with the inspection cleared there: each case changes one of them. */
+  /** A routing that delegates the merge, the person's choice of the merge into `release/x` in the form, the repository's default patterns, and an open pull request into `release/x` at the branch's head, its checks passed with `inspection` among them concluded `SUCCESS`, read with the inspection cleared there: each case changes one of them. */
   const given = (more: Partial<Parameters<typeof mergeOwed>[0]> = {}, pullRequest: Partial<Parameters<typeof mergeOwed>[0]["pullRequest"]> = {}): Parameters<typeof mergeOwed>[0] => ({
     merge: "Owlery",
     destination: OPEN_PULL_REQUEST,
     chosen: true,
+    chosenBase: "release/x",
     pullRequest: { state: "open", head: HEAD, base: "release/x", draft: false, checks: "passed", list: [passed("build"), passed("inspection")], inspected: true, ...pullRequest },
     head: HEAD,
     inspection: CLEARED,
@@ -76,7 +77,7 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
 
   it("owes the merge, with the repository's default method, into a base that is not the default branch and matches none of the patterns, at a cleared head whose every listed check passed with inspection among them", () => {
     expect(mergeOwed(given())).toEqual({ owed: true, method: "squash" });
-    expect(mergeOwed(given({}, { base: "feature/y" }))).toEqual({ owed: true, method: "squash" });
+    expect(mergeOwed(given({ chosenBase: "feature/y" }, { base: "feature/y" }))).toEqual({ owed: true, method: "squash" });
     expect(mergeOwed(given({ facts: { defaultBranch: "main", method: "rebase" } }))).toEqual({ owed: true, method: "rebase" });
     expect(mergeOwed(given({ personMerges: ["production"] }))).toEqual({ owed: true, method: "squash" });
   });
@@ -90,9 +91,15 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     expect(mergeOwed(given({ chosen: false }))).toEqual({ owed: false, why: 'The routing answers Merge Owlery, and the person chose no merge for this work item in the "New work item" form, so Owlery does not merge it.' });
   });
 
+  it("owes none into a base other than the one the person chose the merge into, as a round's record, a pane's gh pr create --base or a gh pr edit --base can name, nor where the work item stores no base, and says which", () => {
+    expect(mergeOwed(given({}, { base: "release/y" }))).toEqual({ owed: false, why: 'The pull request merges into release/y, and the person chose the merge into release/x in the "New work item" form, so Owlery does not merge it.' });
+    expect(mergeOwed(given({ chosenBase: null }))).toEqual({ owed: false, why: "The pull request merges into release/x, and the work item stores no base the person chose the merge into, so Owlery does not merge it." });
+  });
+
   it("owes none into the default branch whatever the patterns hold, nor into a base a pattern matches, and says which", () => {
+    // The person chose the merge into the base the pull request names, which GitHub's default branch or the patterns, changed after the creation, now cover.
     for (const personMerges of [["~DEFAULT_BRANCH"], ["release/*"], []]) {
-      expect(mergeOwed(given({ personMerges }, { base: "main" })), personMerges.join(",")).toEqual({ owed: false, why: "Owlery never merges into main, the repository's default branch." });
+      expect(mergeOwed(given({ personMerges, chosenBase: "main" }, { base: "main" })), personMerges.join(",")).toEqual({ owed: false, why: "Owlery never merges into main, the repository's default branch." });
     }
     expect(mergeOwed(given({ personMerges: ["~DEFAULT_BRANCH", "release/*"] }))).toEqual({ owed: false, why: "Owlery never merges into release/x, which matches release/* of the branches you merge." });
     expect(mergeOwed(given({ personMerges: ["hotfix/*", "release/*", "~DEFAULT_BRANCH", "release/**"] }))).toEqual({ owed: false, why: "Owlery never merges into release/x, which matches release/*, release/** of the branches you merge." });

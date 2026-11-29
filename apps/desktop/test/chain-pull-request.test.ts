@@ -462,7 +462,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     expect(merges(stood.gh)).toHaveLength(1);
   });
 
-  it("says on the pull request why Owlery holds the merge, a base that is the default branch and a merge GitHub refused, and asks a refused merge again only once the checks changed (scenario 9)", async () => {
+  it("says on the pull request why Owlery holds the merge, a pull request into a base other than the one the person chose and a merge GitHub refused, and asks a refused merge again only once the checks changed (scenario 9)", async () => {
     const stood = await delegated({});
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
@@ -472,9 +472,9 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     expect((await c.chain(a.id, "rested")).says).toBe("Pull request #1 is open.");
     const create = stood.gh.calls().find((call) => call[1] === "create") ?? [];
     expect(create.slice(create.indexOf("--base"))).toEqual(["--base", "release/x"]);
-    // The stand-in's own view says the pull request goes into main, the repository's default branch.
+    // The stand-in's own view says the pull request goes into main, as a gh pr edit --base can retarget it, and the person chose the merge into the work item's stored base, release/x.
     const held = (): string | undefined => c.workItem(a.id)?.pullRequest?.held ?? undefined;
-    expect(await c.until(() => held())).toBe("Owlery never merges into main, the repository's default branch.");
+    expect(await c.until(() => held())).toBe('The pull request merges into main, and the person chose the merge into release/x in the "New work item" form, so Owlery does not merge it.');
     const at = head(a.worktree);
     stood.gh.answer("merge", { err: "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)\n", exit: 1 });
     stood.gh.answer("view", viewAt(at));
