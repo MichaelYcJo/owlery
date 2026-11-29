@@ -1,15 +1,17 @@
 // The "Issue" field of the "New work item" form: the list of the
 // repository's open issues the daemon reads through the person's `gh`, the
 // ones assigned to the person first, which the field asks for once it has
-// the focus, once for each opening of the form, the words typed that filter it, a number or an issue's address read
-// on its own, and the pick, which fills the name. What the field says and
-// which rows it shows are ./view's (`issueRows`, `issueSays`, `issueKey`); this
-// module draws them and sends the requests.
+// the focus, once for each opening of the form, the words typed that filter
+// it and that the daemon searches GitHub for once the typing pauses, a
+// number or an issue's address read on its own, and the pick, which fills
+// the name. What the field says and which rows it shows are ./view's
+// (`issueRows`, `issueSays`, `issueKey`, `issueToSearch`); this module draws
+// them and sends the requests.
 import type { ServerMessage, WorkItem } from "../shared/protocol";
 import { byId, part, request, send } from "./shared";
-import { type IssueList, type IssueRead, type IssueRow, issueActive, issueKey, issueListFoot, issueListHead, issueRefusal, issueRowHead, issueRows, issueSays, issueToRead } from "./view";
+import { type IssueList, type IssueRead, type IssueRow, type IssueSearch, issueActive, issueKey, issueListFoot, issueListHead, issueRefusal, issueRowHead, issueRows, issueSays, issueToRead, issueToSearch } from "./view";
 
-/** How long the field waits after a key before it reads the number typed, so a number typed digit by digit is read once. */
+/** How long the field waits after a key before it reads the number typed or searches the words typed, so a number typed digit by digit is read once and words typed letter by letter are searched once. */
 const READ_WAIT_MS = 300;
 
 /** What the field asks of the form around it. */
@@ -25,15 +27,15 @@ export interface IssueFieldWorld {
 }
 
 export interface IssueField {
-  /** Forgets the list, the reads and the pick, at each opening of the form and at each change of its repository field. An answer to a request asked before is shown nowhere. */
+  /** Forgets the list, the reads, the searches and the pick, at each opening of the form and at each change of its repository field. An answer to a request asked before is shown nowhere. */
   reset(): void;
   /** Turns the field off, under "Register the repository only", and on again. */
   disable(off: boolean): void;
   /** The issue picked, or null. */
   picked(): IssueRow | null;
-  /** Takes the daemon's answer to a list or a read the field asked, and answers whether the message was one. */
+  /** Takes the daemon's answer to a list, a search or a read the field asked, and answers whether the message was one. */
   take(message: ServerMessage): boolean;
-  /** Takes the refusal of a list or a read the field asked, and answers whether it was one. */
+  /** Takes the refusal of a list, a search or a read the field asked, and answers whether it was one. */
   refused(refusal: { requestId?: number; message: string; unknown?: true }): boolean;
 }
 
@@ -54,13 +56,19 @@ export function issueField(world: IssueFieldWorld): IssueField {
   const reads = new Map<number, IssueRead>();
   /** The number each read under way asks, by its request's id. */
   const reading = new Map<number, number>();
+  /** Each search asked at this opening, by its words, and the words each search under way asks, by its request's id. */
+  const searches = new Map<string, IssueSearch>();
+  const searching = new Map<number, string>();
+  /** Whether the daemon refused a search as a request it does not know, at this opening. */
+  let searchUnknown = false;
   let typed = "";
   let open = false;
   let active: number | null = null;
   let chosen: IssueRow | null = null;
-  let readTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The pause after a key, at whose end the field reads a number or searches words. */
+  let typedTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const rows = (): IssueRow[] => issueRows(listed, typed, reads, world.carriers());
+  const rows = (): IssueRow[] => issueRows(listed, typed, reads, world.carriers(), searches);
 
   function askList(): void {
     const repo = world.repo().trim();
@@ -74,10 +82,29 @@ export function issueField(world: IssueFieldWorld): IssueField {
     send({ type: "listIssues", requestId: listRequest, repo });
   }
 
+  /** Asks what the text typed needs once the typing paused: the read of its number, or the search of its words. */
+  function askTyped(): void {
+    clearTimeout(typedTimer);
+    typedTimer = undefined;
+    askRead();
+    askSearch();
+  }
+
+  /** Asks the daemon to search GitHub for the words typed, where `issueToSearch` names them. */
+  function askSearch(): void {
+    const words = issueToSearch(listed, typed, searches, searchUnknown);
+    const repo = world.repo().trim();
+    if (words === null || repo === "") return;
+    const requestId = request();
+    asked.add(requestId);
+    searching.set(requestId, words);
+    searches.set(words, { state: "searching" });
+    send({ type: "searchIssues", requestId, repo, words });
+    draw();
+  }
+
   /** Asks the daemon to read the number typed, where `issueToRead` names one. */
   function askRead(): void {
-    clearTimeout(readTimer);
-    readTimer = undefined;
     const number = issueToRead(listed, typed, reads);
     const repo = world.repo().trim();
     if (number === null || repo === "") return;
@@ -132,7 +159,7 @@ export function issueField(world: IssueFieldWorld): IssueField {
         return [item, rowElement(row, at)];
       }),
     );
-    foot.textContent = issueListFoot(listed, typed);
+    foot.textContent = issueListFoot(listed, typed, searches);
     // A list with nothing in it stands nowhere: what the field says stands under the field.
     listPlace.hidden = !listOpen || (shown.length === 0 && head.textContent === "" && foot.textContent === "");
     field.setAttribute("aria-expanded", String(!listPlace.hidden));
@@ -142,7 +169,7 @@ export function issueField(world: IssueFieldWorld): IssueField {
       field.setAttribute("aria-activedescendant", `work-item-issue-${String(activeRow.number)}`);
       document.getElementById(`work-item-issue-${String(activeRow.number)}`)?.scrollIntoView({ block: "nearest" });
     }
-    const said = field.disabled ? { text: "", again: false } : issueSays(listed, typed, reads, shown, chosen, world.recordsLacking());
+    const said = field.disabled ? { text: "", again: false } : issueSays(listed, typed, reads, shown, chosen, world.recordsLacking(), searches, searchUnknown);
     says.textContent = said.text;
     again.hidden = !said.again;
   }
@@ -162,8 +189,8 @@ export function issueField(world: IssueFieldWorld): IssueField {
     typed = field.value;
     open = true;
     active = issueActive(typed, rows().length);
-    clearTimeout(readTimer);
-    readTimer = setTimeout(askRead, READ_WAIT_MS);
+    clearTimeout(typedTimer);
+    typedTimer = setTimeout(askTyped, READ_WAIT_MS);
     draw();
   });
   field.addEventListener("keydown", (event) => {
@@ -209,8 +236,11 @@ export function issueField(world: IssueFieldWorld): IssueField {
       listRequest = undefined;
       reads.clear();
       reading.clear();
-      clearTimeout(readTimer);
-      readTimer = undefined;
+      searches.clear();
+      searching.clear();
+      searchUnknown = false;
+      clearTimeout(typedTimer);
+      typedTimer = undefined;
       typed = "";
       open = document.activeElement === field;
       active = null;
@@ -234,7 +264,19 @@ export function issueField(world: IssueFieldWorld): IssueField {
         listRequest = undefined;
         listed = { state: "listed", issues: message.issues, assigned: message.assigned, cut: message.cut };
         active = issueActive(typed, rows().length);
+        // A number typed before the list answered is read now. Words typed before it are searched at the end of the pause, or now where the pause has ended.
         askRead();
+        if (typedTimer === undefined) askSearch();
+        draw();
+        return true;
+      }
+      if (message.type === "foundIssues") {
+        const words = searching.get(message.requestId);
+        if (words === undefined) return true;
+        searching.delete(message.requestId);
+        searches.set(words, { state: "found", issues: message.issues, cut: message.cut });
+        // The found rows stand after the listed ones, so a row the person highlighted stays highlighted.
+        active ??= issueActive(typed, rows().length);
         draw();
         return true;
       }
@@ -256,6 +298,18 @@ export function issueField(world: IssueFieldWorld): IssueField {
         listRequest = undefined;
         const { says: text, older } = issueRefusal(refusal);
         listed = { state: "refused", says: text, again: !older };
+        draw();
+        return true;
+      }
+      const words = searching.get(requestId);
+      if (words !== undefined) {
+        searching.delete(requestId);
+        const { says: text, older } = issueRefusal(refusal);
+        // A daemon of an earlier build is asked no more search at this opening, and the words keep no refusal of their own.
+        if (older) {
+          searchUnknown = true;
+          searches.delete(words);
+        } else searches.set(words, { state: "refused", says: text });
         draw();
         return true;
       }
