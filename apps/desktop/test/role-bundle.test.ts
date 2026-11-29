@@ -275,6 +275,8 @@ describe("the role bundle", () => {
     // The route's rule on the issue's three grounds, for every repository, and its answer's block with `look:` under `direct` (issue #453), and that a pane's session starts the orchestrator's subagent for it (issue #51).
     for (const said of [
       "which of four routes a work item the person left to it takes",
+      "The route it judges is one of four: the whole Owl Chain, the inspection alone, the review alone and direct.",
+      "The route you judge is one of four: the whole Owl Chain, the inspection alone, the review alone and direct.",
       "**The three forms of an answer.** The judgment of a route is one block, whose first line reads `route: whole`, `route: inspection`, `route: review` or `route: direct`. A block of `direct` holds a `look:` line after its `grounds:` line, and a block of any other route holds none:",
       "**The route is judged by who decides that the work is done, what a wrong result costs, and how large and how well specified the work is.**",
       "The person left you four routes, and your prompt says what runs in each: `whole`, the whole Owl Chain; `inspection`, the inspection alone; `review`, the review alone; and `direct`.",

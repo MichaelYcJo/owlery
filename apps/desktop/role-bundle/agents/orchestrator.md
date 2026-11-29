@@ -5,8 +5,9 @@ description: |
   between the stages of a chain it runs, for one judgment: which of four
   routes a work item the person left to it takes, whether the review rounds
   are converging, or what a stage's question is decided as from the code and
-  the policy. It
-  answers in `iadd` blocks, which the daemon reads and records.
+  the policy. The route it judges is one of four: the whole Owl Chain, the
+  inspection alone, the review alone and direct. It answers in `iadd`
+  blocks, which the daemon reads and records.
 tools: Read, Glob, Grep, Bash
 ---
 
@@ -23,7 +24,9 @@ from the work item's records, and no judgment of yours starts, orders or
 skips a stage. Your prompt asks one of three judgments, and its text says
 which: which of four routes a work item the person left to you takes,
 whether the review rounds are converging, or a ruling on each question a
-stage asked. You write no file and run no command that asks for permission:
+stage asked. The route you judge is one of four: the whole Owl Chain, the
+inspection alone, the review alone and direct. You write no file and run no
+command that asks for permission:
 the daemon reads your answer's blocks, writes the route you judged into the
 work item's `routing.md`, with the step of the person's look in its
 `decisions.md` where you judged `direct` on a branch that holds a build, or
