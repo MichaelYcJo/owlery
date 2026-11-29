@@ -5,7 +5,9 @@
 | Item | Who must answer |
 |---|---|
 | Phase 1: the unit suite (`pnpm --filter @owlery/desktop run test`), the built-app suite (`pnpm --filter @owlery/desktop run test:app`) and the broad gate (`node scripts/gate.mjs`), with the typecheck of the whole project, at the phase's commit `abd187f4`. These include every test file that imports `shared/protocol.ts`, `renderer/view.ts` or `daemon/chain.ts` and that phase 1's *Verified by* cell does not name | the orchestrator, at the broad gate |
+| Phase 2: the unit suite, the built-app suite and the broad gate at `54e10534`, with the typecheck of the whole project. These include every test file that imports `daemon.ts`, `chain-command.ts`, `turn-socket.ts`, `repositories.ts`, `hooks.ts`, `pane-chain.ts`, `chain.ts` or `inspection-state.ts` and that neither phase 2's *Verified by* cell nor `trail/phases/phase-2.md` item 11 names | the orchestrator, at the broad gate |
+| Phase 2: `main.ts` passes `Daemon#routeAsked` and `#routeKept` to `TurnServer.listen`, which no case runs, since no case starts `main.ts`. Only a pane of the built app that runs `route` on a daemon `main.ts` started reaches it | the orchestrator, in the built app, with `frame/questions.md` Q3 |
 
 ## Not done
 
-Phase 1 leaves the refusals of `daemon.ts#createWorkItem`, at lines 3142 to 3147 of `abd187f4`, quoting "Open the pull request" as literal words. The words are those of `shared/protocol.ts#DESTINATION_LABELS`. `frame/design.md` *Scope* item 1 names `view.ts` and `chain.ts` as the readers of the constant, and #50 changes `daemon.ts` in the same release. Reading the constant there is a change to four sentences a person reads, and the framer or the orchestrator decides whether this work takes it.
+nothing. Phase 2 took the four refusals of `daemon.ts#mergeBase` that phase 1 left quoting "Open the pull request" by hand, as `frame/plan.md` *Judgments of the run* row 2 asks (`trail/phases/phase-2.md` item 8).
