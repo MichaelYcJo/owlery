@@ -9,7 +9,7 @@ No row needs a person. The judgments the issue left open, each answered from the
 - How a line of fewer places is laid out in each theme: `plan.md` *Alternatives considered* row 6.
 - Whether the line is drawn from the workflow file instead of a table of routes: `plan.md` *Alternatives considered* row 7.
 - Whether the route's words meet the floor of contrast: `frame/design.md` *Grounding*, the row of `docs/design.md` principle 9.
-- Which work items keep the four places: `frame/design.md` *Grounding*, the rows of `daemon.ts#workItemOf` and of `approval-line.test.ts:155`.
+- Which work items draw the crafter's, the proofer's and the inspector's places with no route: `frame/design.md` *Grounding*, the rows of `daemon.ts#workItemOf` and of `approval-line.test.ts:155`.
 - Whether `approval-line.test.ts` stays within its layer's budget with two more work items: `apps/desktop/scripts/layers.mjs` at `cd4d93e5` gives the `app` layer 100,000 ms a file, and #376's frame measured the file at 11.0 s on 2026-11-29.
 
 | # | Question | Who can answer | Options & what each implies | Default until answered | Status |
