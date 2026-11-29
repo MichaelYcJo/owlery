@@ -55,3 +55,26 @@ Each run was from `apps/desktop`, one command at a time, and each after `ps` sho
 - Phase 4's search against `frame/keep-4.txt`, at the tree `8cd67ba0` commits: it printed nothing and exited 0. The phase removed the three lines that opened with `<`, which no keep file held, and wrote no line of a kept kind, so the keep file is unchanged.
 
 The other test files that open the bundle's folder, `test/claude-adapter.test.ts`, `test/chain-command.test.ts`, `test/pane-chain.test.ts` and `test/heavy-run.test.ts`, were not run, since the spawn named `test/role-bundle.test.ts` and the `logic` files alone. `gaps.md` names them.
+
+## The merge of release/v0.3.0
+
+`92e1aa87` merges `origin/release/v0.3.0` at `76fef6bf` into `60ee7646`. It brings #52, the frame stage (`d8964bee`), and #397 with #399 (`76fef6bf`). Git left seven files in conflict. Each resolution keeps both sides' meaning, judged against this work's phases 1 to 4 and `git show d8964bee` and `git show 76fef6bf`:
+
+- **`src/daemon/chain.ts`, the comment of `stepOwed`.** This work's bullet on the judgment of the route stands as phase 3 wrote it, the inspection alone or direct judged again once the branch holds a build. #52's bullet on the frame and `framed` follows it, in the order the code tests them. The code of `stepOwed` merged without a conflict.
+- **`test/chain.test.ts`.** This work's case on the rows `JUDGED_ROWS` writes for each judged route and #52's case on the frame stand side by side. The judged routing's case keeps this work's `look: null` and takes #52's `planning: "the session"` in the rows `routeRows` reads. One line had no conflict and failed the first run: this work's case on the four judged routes compared `routeRows` with an object that lacked `planning`, which #52 added to `RouteRows`. The merge adds `planning: "the session"` there.
+- **`test/view.test.ts`, the imports.** This work's `JUDGED_LABEL` and `LeftStep`, and #397's `ListedIssue`.
+- **`test/screenshots.ts`, `VIEWS` and its comment.** The list holds `judged-direct` and then `frame` after `direct`, and `issues-found` after `issues`, with the comment's words for each view in the same order.
+- **`test/screenshots.test.ts`.** The file's head names the scene's thirteen work items, the one judged direct and the one whose frame stage failed among them, and both views. The list of Night watch's files holds both views in each appearance. The count of the shots and the last index follow `VIEWS` times six, 168 and 167. The handlers of `judged-direct` and `frame` stand side by side. The sentence on the look the second client sends counts thirteen work items.
+- **`docs/design.md` and `docs/design.ko.md`.** Every row each side wrote stands: in the row of the approval line, this work's steps and judged direct with #52's sentence that no route the window offers runs the frame stage and its note "Framing"; this work's row of the steps and its words in the row of the view's route; #397's search in the row of the form's issue, with this work's sentence of the four routes in the row of the form's route; and in the list of the views, this work's judged direct with #397's form with words typed. The paragraph on `pnpm run screenshots` names thirteen work items, and holds this work's judged direct and #52's failed frame stage with each one's view.
+
+The merge commit's message is the one its spawn set, with no `# Conflicts:` lines, as `git log -1 --format=%B` printed it (executed).
+
+Each run was from `apps/desktop`, one command at a time, after `ps` showed no other worktree's `agentic gate`, screenshot run or test run, except the second run of `test/chain.test.ts` below (executed):
+
+- `node scripts/test-in-electron.mjs test/chain.test.ts`: 1 failed and 138 passed, before the fix of `planning` above. After it, 139 passed. That second run started while another worktree's `test-in-electron.mjs` showed in `ps`, so it was run once more with none showing: 139 passed at `92e1aa87`.
+- `node scripts/test-in-electron.mjs test/view.test.ts test/chain-command.test.ts`: 709 passed.
+- `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/screenshots.test.ts`, without `OWLERY_SCREENSHOTS`: 7 passed and 1 skipped, the run itself.
+- `node scripts/documents-check.mjs` from the repository's top: "The documents' leg passed: 8 documents, each with its Korean twin."
+- `tsc -p <scratch>/tsconfig.json`, a scratch config over `src/daemon/chain.ts`, `test/chain.test.ts`, `test/screenshots.test.ts`, `test/screenshots.ts` and `test/view.test.ts`: exit 0.
+
+The screenshot run did not run here. The shots of `judged-direct` and `frame` are not yet taken at this tree. The list of the views in `docs/design.md` *A pull request that changes the window carries its screenshots* names no view of a work item whose frame stage failed, and neither edition named it at `76fef6bf`. This merge adds none, and the hand-back names it for `agentory/follow-up.md`.
