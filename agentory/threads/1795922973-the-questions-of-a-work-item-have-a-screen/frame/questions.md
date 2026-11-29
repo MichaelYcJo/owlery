@@ -21,7 +21,7 @@ The fold after phase 2 left these open, and the branch answered each:
 
 - What becomes of a work item of a request whose records owe no step that writes its batch: the daemon writes its batch before its build, and it waits with its request. `frame/plan.md` *Alternatives considered* row 14a.
 - Whether phase 3 changes what the chain says after a judgment whose commit wrote the route question. `frame/plan.md` *Alternatives considered* row 15a.
-- Which option the route question takes as its default where the judged route is not offered. `frame/design.md` *Data & interfaces*, *The route question*.
+- Which option the route question takes as its default: the judged route's, which the options hold for each route #453's judgment gives. `frame/plan.md` *Alternatives considered* row 5a.
 
 The fold after phases 3 and 4 left this open, and the policy answered it:
 
