@@ -1,6 +1,6 @@
-# The suite's times, from before issue #200 to after issue #377
+# The suite's times, from before issue #200 to issue #376
 
-**One whole run of the desktop app's suite on the owner's Mac took 789 s before issue #200 and 283 s at whole run M3, after its phases 1 to 4 and 7, and the three layers before the built app ended at 576 s and at 96 s.** The sum of those layers' file times fell from 1,707 s to 712 s, and the built-app layer, which the work did not cut, from 210 s to 185 s. On GitHub's runner the step `pnpm -r run check` of `check`'s one job took 826 s before the work. The runner's times after it come from the pull request's own `check` run, which no commit of the branch can hold, and the orchestrator writes them on issue #200. Issue #377 cut the git processes of the daemon's reads, and whole run W1 after it took 279 s, against 293 s at W0 before it, with the three layers ending at 90 s against 101 s. The targets these runs are read against stand in [docs/testing.md *The budget*](../../../docs/testing.md#the-budget).
+**One whole run of the desktop app's suite on the owner's Mac took 789 s before issue #200 and 283 s at whole run M3, after its phases 1 to 4 and 7, and the three layers before the built app ended at 576 s and at 96 s.** The sum of those layers' file times fell from 1,707 s to 712 s, and the built-app layer, which the work did not cut, from 210 s to 185 s. On GitHub's runner the step `pnpm -r run check` of `check`'s one job took 826 s before the work. The runner's times after it come from the pull request's own `check` run, which no commit of the branch can hold, and the orchestrator writes them on issue #200. Issue #377 cut the git processes of the daemon's reads, and whole run W1 after it took 279 s, against 293 s at W0 before it, with the three layers ending at 90 s against 101 s. Issue #376 ran the built-app files three at a time and cut the waits of their longest file, and the layer run alone took 189.1 s and 186.4 s before it and 56.2 s and 56.4 s after it. The targets these runs are read against stand in [docs/testing.md *The budget*](../../../docs/testing.md#the-budget).
 
 ## What was measured
 
@@ -35,7 +35,7 @@ W0's `apps/` is the same as at `d181e877`, the commit #377's frame read, and W1'
 
 ## The layers
 
-Each figure is in seconds from the run's start. The three layers before the built app run beside each other, and the built-app files then run one at a time.
+Each figure is in seconds from the run's start. In each run below, the three layers before the built app ran beside each other, and the built-app files then ran one at a time.
 
 | Run | The three layers end | `logic`, the sum | `process`, the sum | `pty`, the sum | The three layers, the sum | The built-app files run | Their span | Their sum |
 |---|---|---|---|---|---|---|---|---|
@@ -93,6 +93,68 @@ Issue #379 asks that a whole run read `chain.test.ts` and `pr-check.test.ts` at 
 
 - **`chain.test.ts` read 59.5 s in W1**, against 66.5 s in W0 and 66.2 s in M3. That is 1.39 times its 42.9 s alone, as W0's 66.5 s was 1.42 times its 46.8 s alone. W1 printed no reporter's table, and the reporter's time of a file adds its collection and its setup to the span, so W1 does not say whether the reporter would read the file above 60 s.
 - **`pr-check.test.ts` read 62.1 s in W1**, against 64.6 s in W0 and 66.1 s in M3. Alone it took 44.6 s at `d622a1ca` and 43.5 s at `3e983ae4`, so the work took 1.1 s of its time alone. In W1 it took 1.43 times its time alone, and in W0 1.45 times. So what keeps it above 60 s in a whole run is its 43.5 s alone, lengthened by the files that run beside it.
+
+## The built-app layer of issue #376
+
+**On 2026-11-29 the built-app layer run alone took 189.1 s and 186.4 s at `959c31ba`, before issue #376, and 56.2 s and 56.4 s at `94f5141c`, after its build.** Before the work the files ran one at a time, each building `dist/` itself. After it the run builds `dist/` once, three files run at a time, and the longest file, `terminal-basics.test.ts`, waits less. Every case passed in each of the four runs. A whole run with the three other layers, and the broad gate, are the orchestrator's, and they are not in this section.
+
+### The four runs
+
+Each run is `OWLERY_BACKGROUND=1 pnpm run test:app` in `apps/desktop` of a `git clone --no-local` of the work's worktree, with three reporters named on its command line in place of the configuration's `default` and `scripts/test-times.mjs`: vitest's verbose reporter, its JSON report, and a probe reporter that wrote each case's end as the case ended. So no run printed the times report of `scripts/test-times.mjs`. The two clones were made at `959c31ba`, the branch's routing commit, and at `94f5141c`. Every path under `apps/` at `94f5141c` is the same as at `62023b76`, the commit of the build's last code. The runs went one at a time, interleaved in the order of the table, so B1 and A1 form one pair and B2 and A2 the other. Each started once the 1-minute load average had fallen under 4, and no other command of this work ran beside it. The runs were taken under the shared machine's load. Other work items' agents ran on the machine, and by the orchestrator's reading Spotlight's indexing did too. The load stood between 4.50 and 5.19 while the first run waited to start, and the load read every 10 s during the runs stood between 2.13 and 4.64. The load is `sysctl -n vm.loadavg`'s 1-minute figure, just before and just after the run.
+
+| Run | Commit | The reporter's duration | First file's start to last file's end | The files' sum | Cases | Load before | Load after |
+|---|---|---|---|---|---|---|---|
+| B1 | `959c31ba` | 189.09 s | 188.8 s | 166.3 s | 251 passed, 7 skipped | 3.77 | 3.79 |
+| A1 | `94f5141c` | 56.16 s | 55.9 s | 145.3 s | 251 passed, 7 skipped | 3.36 | 3.85 |
+| B2 | `959c31ba` | 186.38 s | 186.1 s | 163.7 s | 251 passed, 7 skipped | 3.62 | 3.26 |
+| A2 | `94f5141c` | 56.36 s | 56.3 s | 145.7 s | 251 passed, 7 skipped | 2.99 | 3.88 |
+
+Within each pair the layer took 132.9 s and 130.0 s less after the work, and in each pair 0.30 of its time before. Before the work, the 22.5 s and 22.4 s between the files' sum and the span were the 1.5 s before the first file's cases and the time between one file's end and the next file's start. After it, the span is the longest file's 52.6 s and 52.7 s, with 1.7 s before its start and 1.6 s and 1.8 s after its end. The files' sum fell by 18 to 21 s, most of it in `terminal-basics.test.ts`.
+
+### Each file, and where its time goes
+
+The column *Alone* is the reporter's line for each file run alone at `959c31ba`, in the profiled runs of the work's frame, at loads between 1.58 and 2.90. The four runs' columns are each file's span in the JSON report. The two sources differ, and a file's *Alone* figure differs by up to 3.9 s from its span in B1 and B2, so only the four runs' columns compare with each other. `launch`, `screenshots`, `pane-session` and `role-session` skip their cases without their variables, and each spans under 0.1 s.
+
+| File | Alone | B1 | B2 | A1 | A2 |
+|---|---|---|---|---|---|
+| `terminal-basics` | 71.6 | 71.8 | 69.7 | 52.6 | 52.7 |
+| `daemon-restart` | 31.8 | 30.5 | 30.6 | 30.0 | 30.8 |
+| `work-item-menu` | 17.2 | 14.7 | 14.5 | 14.6 | 14.6 |
+| `work-item-form` | 13.8 | 12.7 | 12.8 | 12.7 | 12.8 |
+| `approval-line` | 11.0 | 7.1 | 7.1 | 7.2 | 6.9 |
+| `inspection-sheet-view` | 7.7 | 6.1 | 6.1 | 6.0 | 6.0 |
+| `korean-input` | 7.4 | 7.3 | 7.3 | 7.0 | 7.0 |
+| `machine-dialog` | 6.0 | 4.9 | 4.9 | 4.6 | 4.5 |
+| `decisions-and-questions` | 4.5 | 2.2 | 2.2 | 2.2 | 2.2 |
+| `role-bundle` | 3.9 | 3.7 | 3.7 | 3.3 | 3.3 |
+| `theme-controls` | 2.5 | 1.2 | 1.2 | 1.2 | 1.2 |
+| `keep-awake` | 2.2 | 2.2 | 2.2 | 2.0 | 1.9 |
+| `notification-click` | 2.2 | 0.4 | 0.4 | 0.5 | 0.5 |
+| `records-dialog` | 2.0 | 1.1 | 1.1 | 1.2 | 1.1 |
+| `memory` | 0.4 | 0.4 | 0.0 | 0.2 | 0.0 |
+
+The profile of the frame summed, for each case, the time in the harness's waits and calls, the time of the app's start and build, and each delay of 20 ms or more that a line of a test file asks for. A delay summed is the time asked for, so it is a lower bound of the time spent.
+
+- **The app's start and its build are not the cause.** Each file's build took 0.17 to 0.23 s and its start of the app 0.32 to 0.40 s, about 8 s across the files that start an app.
+- **`terminal-basics.test.ts` spent 43.3 s of its 70.2 s of cases in delays its own lines ask for, and 28.0 s of them waited for something not to happen.** 14.0 s went to 28 waits of 500 ms after the list of addresses the opener was handed had reached its count. 9.5 s went to a whole second at each cell where a case expected no link. 4.5 s went to 9 waits of 500 ms after an act that should hand the pane's process nothing. Another 4.8 s were polls that waited on a state and held the link card's 300 ms pause, and about 10.5 s were single waits of 300 ms to 1 s. Issue #376 waits once for each claim, reads a cell's missing link from the row's cached links, and sends a key after an act where the act's bytes would travel with it, as [docs/testing.md *Waits*](../../../docs/testing.md#waits) gives the rule.
+- **`daemon-restart.test.ts` and `work-item-form.test.ts` wait out the app's own limits of 10 s.** `daemon-restart`'s case "ends within 15 seconds a press of the refresh button…" took 21.2 s: 10.2 s for the window's wait of 10 s on an answer, and 10.5 s that check that the wait's sentence does not follow the refusal. Its quit case took 2.4 s, 2 s of it one fixed wait. `work-item-form`'s case "creates while the fetch is under way…" took 10.2 s, the 10 s the daemon gives the remote. Each case's fact is the limit the app ships with, so issue #376 kept them, and issue #306 holds the sort of their waits.
+- **The other files' fixed waits, such as `approval-line`'s and `inspection-sheet-view`'s on the daemon's reads, are waits on a state or issue #306's.** Issue #376 left them as they are.
+
+### Three files at once
+
+The frame's trials ran three built-app files at once, with `maxWorkers: 3`, the files' own builds turned off and `dist/` built once before the run. Each is the reporter's duration of the run.
+
+| Files | Beside the run | Result | Duration | Load before | Load after |
+|---|---|---|---|---|---|
+| `terminal-basics`, `daemon-restart`, `work-item-menu` | nothing | 83 passed | 71.07 s | 1.80 | 2.15 |
+| the same | nothing | 83 passed | 70.95 s | 1.89 | 2.14 |
+| the same | eight `yes` processes | 83 passed | 75.17 s | 4.34 | 9.52 |
+| `terminal-basics`, `inspection-sheet-view`, `decisions-and-questions` | eight `yes` processes | 44 passed | 71.94 s | 3.21 | 7.97 |
+| `work-item-form`, `approval-line`, `korean-input` | nothing | 50 passed, 1 skipped | 14.07 s | 2.14 | 1.95 |
+| `machine-dialog`, `theme-controls`, `notification-click` | nothing | 28 passed | 6.08 s | 3.17 | 3.23 |
+| `records-dialog`, `role-bundle`, `keep-awake` | nothing | 31 passed, 1 failed | 3.65 s | 3.23 | 3.21 |
+
+The first three files took 120.55 s one after another by their lines alone, and 71.07 s and 70.95 s at once. The failure of the last trial was `role-bundle`'s case "is the bundle of the tree at dist/bundle…", which builds again to see a planted file go, and whose build the trial had turned off with the others. That case's own build rewrites the `dist/` every running app reads, so issue #376 builds `dist/` once before the files and has that case build into a folder of its own. Issue #118 had seen the link card's case miss with eight built apps at once in a whole run on the owner's 10-core Mac, at loads up to 8.7.
 
 ## The runner before the work
 
