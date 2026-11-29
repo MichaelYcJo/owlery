@@ -1396,7 +1396,7 @@ describe("headless sessions", () => {
           write(join(frame, ".gitignore")),
           write(join(frame, ".gitattributes")),
           write(`${ROOT}/threads/${NAME}/frame/notes/.GIT/config`),
-          write(join(frame, ".g‌it", "config")),
+          write(join(frame, ".g\u200cit", "config")),
           // Allowed: names that hold git but do not open with `.git`.
           write(join(frame, "git-notes.md")),
           write(join(frame, "figures", "a.git.png")),
@@ -1406,7 +1406,7 @@ describe("headless sessions", () => {
           `refused: Write: ${GIT_IN_FRAME(frame, join(frame, ".gitignore"))}`,
           `refused: Write: ${GIT_IN_FRAME(frame, join(frame, ".gitattributes"))}`,
           `refused: Write: ${GIT_IN_FRAME(frame, `${ROOT}/threads/${NAME}/frame/notes/.GIT/config`)}`,
-          `refused: Write: ${GIT_IN_FRAME(frame, join(frame, ".g‌it", "config"))}`,
+          `refused: Write: ${GIT_IN_FRAME(frame, join(frame, ".g\u200cit", "config"))}`,
           "allowed: Write",
           "allowed: Write",
         ]);
