@@ -97,7 +97,7 @@ Out, each with its home:
 - `WorkItemIssue`: `{ number: number; title: string; url: string }`. `WorkItem.issue?: WorkItemIssue | null`, read from `issue.md` of the work item's directory in its worktree, committed or not, with the other records (`daemon.ts:857#readRecord`). A daemon of an earlier build sends none, and a client reads its absence as null.
 - `ListedIssue`: `{ number: number; title: string; url: string; labels: string[]; assignees: string[]; updatedAt: string }`.
 - From the window: `{ type: "listIssues"; requestId: number; repo: string }` and `{ type: "readIssue"; requestId: number; repo: string; number: number }`. `createWorkItem` gains `issue?: number`, a positive integer, refused otherwise before anything is made.
-- From the daemon: `{ type: "issues"; requestId: number; issues: ListedIssue[]; cut: boolean }`, with `cut` where the list holds as many issues as its limit, and `{ type: "issue"; requestId: number; issue: ListedIssue & { state: "open" | "closed" } }`. A failure is the `error` answer that exists, with a sentence of *Scope* item 1.
+- From the daemon: `{ type: "issues"; requestId: number; issues: ListedIssue[]; assigned: ListedIssue[]; cut: boolean }`, with `issues` the newest open issues, `assigned` the open issues assigned to the person `gh` is logged in as, and `cut` where the newest hold as many issues as their limit, and `{ type: "issue"; requestId: number; issue: ListedIssue & { state: "open" | "closed" } }`. A failure is the `error` answer that exists, with a sentence of *Scope* item 1.
 
 `src/daemon/issues.ts`: `listIssues(cli)`, `readIssue(cli, number)` and `readPickedIssue(cli, number)`, with the folder in `cli.cwd`, the form's fields in `VIEW_FIELDS` and the creation's in `PICKED_FIELDS`, and the readers of each answer, with the sentence of each failure. It runs `gh` as `github.ts#runProcess` runs it: no shell, no terminal, a process group of its own, ended at the limit. `Daemon#githubCli`'s sentence for a missing `gh` names what Owlery cannot do, the pull request or the issues.
 
@@ -200,7 +200,7 @@ The record holds no cost, no state of the daemon and nothing of the person's mac
 - add
   file: docs/design.md
   section: Components and their states
-  to: | The issue of a work item | The issue's number, as `#50`, in `--font-fact` and `--ink-faint` after the title in the first row of its line, which the title's cut never hides, and in a view's facts as the row "Issue", with the number and the title. A press on either opens the issue on GitHub, and a press on the line's number selects no line. The line's menu holds "Open issue #50 on GitHub". A work item with no issue shows none of them. | The number underlined | — | The number in `--ink-muted` on a selected line | The ring, on the view's row | — |
+  to: | The issue of a work item | The issue's number, as `#50`, in `--font-fact` and `--ink-faint` after the title in the first row of its line, at the end of the room the title takes and before the line's marks and its age, which the title's cut never hides, and in a view's facts as the row "Issue", with the number and the title. A press on either opens the issue on GitHub, and a press on the line's number selects no line. The line's menu holds "Open issue #50 on GitHub". A work item with no issue shows none of them. | The number underlined | — | The number in `--ink-muted` on a selected line | The ring, on the view's row | — |
 - add
   file: docs/design.ko.md
   section: 부분과 그 상태
@@ -208,7 +208,7 @@ The record holds no cost, no state of the daemon and nothing of the person's mac
 - add
   file: docs/design.ko.md
   section: 부분과 그 상태
-  to: | 작업의 이슈 | 줄의 첫 행에서 제목 뒤에 이슈 번호를 `#50`처럼 `--font-fact`와 `--ink-faint`로 쓰고, 제목이 잘려도 번호는 가려지지 않습니다. 작업 화면의 사실 목록에는 "Issue" 행으로 번호와 제목을 씁니다. 둘 중 어느 것을 눌러도 GitHub의 이슈가 열리고, 줄의 번호를 누르면 어떤 줄도 골라지지 않습니다. 줄의 메뉴에는 "Open issue #50 on GitHub"이 있습니다. 이슈가 없는 작업은 이 중 아무것도 보이지 않습니다. | 번호에 밑줄 | — | 골라진 줄에서는 번호가 `--ink-muted` | 작업 화면의 행에 고리 | — |
+  to: | 작업의 이슈 | 줄의 첫 행에서 제목이 차지하는 자리의 끝, 줄의 표시와 나이 앞에 이슈 번호를 `#50`처럼 `--font-fact`와 `--ink-faint`로 쓰고, 제목이 잘려도 번호는 가려지지 않습니다. 작업 화면의 사실 목록에는 "Issue" 행으로 번호와 제목을 씁니다. 둘 중 어느 것을 눌러도 GitHub의 이슈가 열리고, 줄의 번호를 누르면 어떤 줄도 골라지지 않습니다. 줄의 메뉴에는 "Open issue #50 on GitHub"이 있습니다. 이슈가 없는 작업은 이 중 아무것도 보이지 않습니다. | 번호에 밑줄 | — | 골라진 줄에서는 번호가 `--ink-muted` | 작업 화면의 행에 고리 | — |
 - change
   file: docs/design.md
   section: Components and their states
@@ -232,12 +232,12 @@ The record holds no cost, no state of the daemon and nothing of the person's mac
 - add
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
-  to: **The screenshot run's "New work item" form lists two invented issues, and the view's work item carries one of them.** The run's stand-in for `gh` answers `issue list` and `issue view` beside the read of the pull request, and notes each call. The view's work item's records hold an `issue.md`, so its line shows the issue's number and its view the row "Issue". The run opens the form, puts the focus in "Issue" and takes the shot of the view `issues`, the list standing over the form.
+  to: **The screenshot run's "New work item" form lists two invented issues, and the view's work item carries one of them.** The run's stand-in for `gh` answers `issue list` and `issue view` beside the read of the pull request, and notes each call. The view's work item's records hold an `issue.md`, so its line shows the issue's number and its view the row "Issue". Beside the view `dialog`, the run takes the view `issues`: it opens the form, puts the focus in "Issue" and presses ↓ once, so the list stands over the form with its first issue highlighted.
     check: apps/desktop/test/screenshots.test.ts
 - add
   file: docs/design.ko.md
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
-  to: **스크린샷 실행의 "New work item" 양식은 지어낸 이슈 둘을 보이고, 작업 화면의 작업은 그중 하나를 지닙니다.** 실행의 `gh` 대역은 PR 읽기와 함께 `issue list`와 `issue view`에도 답하고, 호출을 하나하나 적습니다. 작업 화면의 작업은 기록에 `issue.md`를 두므로, 그 줄은 이슈 번호를, 그 화면은 "Issue" 행을 보입니다. 실행은 양식의 사진을 찍기 전에 양식을 열고, "Issue"에 초점을 두고, ↓를 한 번 누릅니다.
+  to: **스크린샷 실행의 "New work item" 양식은 지어낸 이슈 둘을 보이고, 작업 화면의 작업은 그중 하나를 지닙니다.** 실행의 `gh` 대역은 PR 읽기와 함께 `issue list`와 `issue view`에도 답하고, 호출을 하나하나 적습니다. 작업 화면의 작업은 기록에 `issue.md`를 두므로, 그 줄은 이슈 번호를, 그 화면은 "Issue" 행을 보입니다. 실행은 `dialog` 화면과 따로 `issues` 화면을 찍습니다. 양식을 열고, "Issue"에 초점을 두고, ↓를 한 번 눌러, 첫 이슈가 골라진 목록이 양식 위에 선 모습입니다.
     check: apps/desktop/test/screenshots.test.ts
 
 ## Removes
