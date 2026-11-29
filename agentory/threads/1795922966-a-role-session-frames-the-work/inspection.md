@@ -33,3 +33,24 @@ Not re-run: the phases' counts of passing cases and their mutation runs over fil
 target: 06dac773 against d475473f
 Verdict: withheld reason: agentory/threads/1795922966-a-role-session-frames-the-work/gaps.md:33, the closing memo the pull request body copies at its line 168, says of the crafter grant's .git writes "The fix pass left it as it is, and no issue was filed for it.", where frame/plan.md:69 (the orchestrator's judgment) says it "is filed as #460" and the tracker holds #460 open for it; and phase 1's keep search of frame/plan.md:34, piped to diff against frame/keep-1.txt, exits 1 at HEAD on agentory/threads/1795920314-an-owl-chain-pane-asks-the-route/frame/design.md:76, a line of #458's records the merge de0a5350 brought, which keep-1.txt does not hold and frame/design.md:216 (Kept lines row 2) does not name
 ```
+
+## Run 2: `7ee1e94d` against `d475473f`
+
+This run audits what came after the block above, whose `target:` is `06dac773`. `git log --ignore-submodules=none --no-merges --name-only de0a5350..HEAD ^d475473f` lists `7ee1e94d`, which touches `frame/design.md`, `frame/keep-1.txt`, `gaps.md` and `inspection.md` of this work item alone, and `06dac773`, which touches `trail/gate.md` alone. So the gate's run at `de0a5350` still holds for HEAD, and no code changed after it (executed). The claims of the run above that no commit since `06dac773` touched are not re-run. The line the block above calls "#458's records" is the record of the work item for issue #220, which PR #458 merged (`f8111b09`), and the commit names it #220's.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The body's copy of the records is what `agentic pr-body` composes at HEAD | the recomposed body file the orchestrator's message names | `agentic pr-body agentory/threads/1795922966-a-role-session-frames-the-work --body <52-body.md> --check` | holds (executed): exit 0, "matches"; the body's line 168 now reads "… and the orchestrator filed it as #460." |
+| The closing memo says the crafter's grant is filed as #460 | `gaps.md:33` at `7ee1e94d` | `git diff 06dac773..HEAD -- gaps.md`; `git grep -n -i -e 'no issue was filed' -e 'no issue filed' -e '#460' -- agentory/threads/1795922966-a-role-session-frames-the-work`, a sample under rules 12 and 19 | holds (executed): `gaps.md:33` and `frame/plan.md:69` both name #460, which the tracker holds open (run 1). The search also prints `trail/rounds/round-1.md:133` and `trail/rounds/round-2.md:47`, each dated to its own close or round, and the lines of this file that quote run 1's reason |
+| Phase 1's keep search, piped to `diff` against `frame/keep-1.txt`, prints nothing at HEAD | `frame/plan.md:34`; `frame/keep-1.txt` at `7ee1e94d` | the command of `frame/plan.md:34` from the worktree's top at HEAD | holds (executed): exit 0. `keep-1.txt` gains the line of `agentory/threads/1795920314-an-owl-chain-pane-asks-the-route/frame/design.md`, and `frame/design.md:216` (*Kept lines* row 2) names #220's `frame/design.md`, "which the merge `de0a5350` brought" |
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| The design (`frame/design.md` *Kept lines*) | The kept lines of other work items' records include #220's frame, which the merge brought | the keep search at HEAD, exit 0 | none. `frame/design.md:211` still dates the search's print to `aa82150a`, before the merge brought the eighteenth line, and row 2's cell says the merge brought it, so the paragraph has one reading |
+| The build, the last round, the changelog | as in run 1; no code, no round record and no `changelog.md` changed after `06dac773` | run 1's re-runs | none |
+| The orchestrator's part of the pull request body and the closing memo | `pr.md` is unchanged since run 1 (`git diff 06dac773..HEAD` names no `pr.md`); `gaps.md:33` and `frame/plan.md:69` say #460 | each other and the tracker | none |
+
+```iadd
+target: 7ee1e94d against d475473f
+Verdict: cleared
+```
