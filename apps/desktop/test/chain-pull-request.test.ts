@@ -393,13 +393,14 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
 
   /**
    * A work item `Merged work` whose stored route is the whole Owl Chain with
-   * the merge into its base, and whose base is `release/x`, a branch the
-   * default patterns do not match: the daemon `standing` started is closed,
-   * the store is given the route and the base, and a daemon started again
-   * writes them into the routing at the chain's first start, so round 1
-   * targets `release/x` and `Merge` answers `Owlery`.
+   * the merge into its base, or the destination given, and whose base is
+   * `release/x`, a branch the default patterns do not match: the daemon
+   * `standing` started is closed, the store is given the route and the
+   * base, and a daemon started again writes them into the routing at the
+   * chain's first start, so round 1 targets `release/x` and `Merge` answers
+   * `Owlery` where the destination is the merge.
    */
-  const delegated = async (options: Partial<DaemonOptions>) => {
+  const delegated = async (options: Partial<DaemonOptions>, destination = "merge") => {
     const stood = await standing(cleanups, ["Merged work"], { roleAdapter: roles({ proofer: clean }), ...options });
     await stood.d.close();
     git(stood.made.repo, "branch", "release/x", "main");
@@ -408,7 +409,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     if (!existsSync(file)) writeStore(stood.runDir, stood.made.repo, stood.workItems);
     const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
     const [repository] = stored.repositories;
-    repository!.workItems[0] = { ...repository!.workItems[0], baseBranch: "release/x", route: { route: "whole", destination: "merge", answeredAt: NOW } };
+    repository!.workItems[0] = { ...repository!.workItems[0], baseBranch: "release/x", route: { route: "whole", destination, answeredAt: NOW } };
     writeFileSync(file, JSON.stringify(stored), { mode: 0o600 });
     return stood;
   };
@@ -487,6 +488,28 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     stood.gh.answer("view", viewAt(at, {}, ["build", "inspection"]));
     await c.until(() => (merges(stood.gh).length === 2 ? true : undefined));
     await c.until(() => (held() === undefined ? true : undefined));
+  });
+
+  it("makes no merge where a commit on the branch, as a pane's session can make one, writes Merge Owlery into the routing of a work item whose person chose to open the pull request in the form, and says so on the pull request (scenario 9)", async () => {
+    const stood = await delegated({}, "pull-request");
+    const a = stood.workItems[0]!;
+    const name = "1795388700-merged-work";
+    write(a.worktree, `agentory/threads/${name}/routing.md`, routingText(name, branchOf(a), TODAY, null, { route: "whole", destination: "merge", answered: TODAY }));
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
+    const c = await client({ url, d }, cleanups);
+    await c.message("ready");
+    expect(await c.startChain(a.id)).toBe("done");
+    expect((await c.chain(a.id, "rested")).says).toBe("Pull request #1 is open.");
+    const at = head(a.worktree);
+    expect(git(a.worktree, "show", `${at}:agentory/threads/${name}/routing.md`)).toContain("| Merge | Owlery |");
+    // GitHub's view holds every arm the merge reads but the person's choice: a cleared head into release/x, every check passed.
+    stood.gh.answer("view", viewAt(at));
+    const views = (): number => stood.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
+    const seen = views();
+    await c.until(() => (views() >= seen + 3 ? true : undefined));
+    expect(merges(stood.gh)).toEqual([]);
+    expect(c.workItem(a.id)?.pullRequest?.held).toBe('The routing answers Merge Owlery, and the person chose no merge for this work item in the "New work item" form, so Owlery does not merge it.');
   });
 
   it("finds gh on the PATH of the broad gate's environment where the daemon's options name none", async () => {

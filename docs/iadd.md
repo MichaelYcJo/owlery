@@ -59,7 +59,7 @@ The app keeps the name Owlery, which the owner set on 2026-11-28 with the concep
 
 ### A work item's route
 
-**A work item's route says which stages of the Owl Chain run for it, and its destination says where the run ends.** The person chooses both in the "New work item" form, once, when the work item is made, and the rows of `routing.md` hold them. A later change is the person stepping in, by an edit of `routing.md` that the next step owed follows.
+**A work item's route says which stages of the Owl Chain run for it, and its destination says where the run ends.** The person chooses both in the "New work item" form, once, when the work item is made, and the rows of `routing.md` hold them. A later change is the person stepping in, by an edit of `routing.md` that the next step owed follows. Such an edit can take the merge away and never grants it, since any session on the branch can write `routing.md`: Owlery merges a pull request only where the person chose "Merge into <base>" in the form.
 
 | Route | The window's words | What runs | `routing.md` | Who may choose it |
 |---|---|---|---|---|

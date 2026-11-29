@@ -61,11 +61,12 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
   const FACTS: RepositoryFacts = { defaultBranch: "main", method: "squash" };
   const passed = (name: string): PullRequestCheck => ({ name, state: "passed", link: null });
   const CLEARED: Inspection = { state: "cleared", commit: "b".repeat(40), why: null };
-  /** A routing that delegates the merge, the repository's default patterns, and an open pull request into `release/x` at the branch's head, its checks passed with `inspection` among them, read with the inspection cleared there: each case changes one of them. */
+  /** A routing that delegates the merge, the person's choice of the merge in the form, the repository's default patterns, and an open pull request into `release/x` at the branch's head, its checks passed with `inspection` among them concluded `SUCCESS`, read with the inspection cleared there: each case changes one of them. */
   const given = (more: Partial<Parameters<typeof mergeOwed>[0]> = {}, pullRequest: Partial<Parameters<typeof mergeOwed>[0]["pullRequest"]> = {}): Parameters<typeof mergeOwed>[0] => ({
     merge: "Owlery",
     destination: OPEN_PULL_REQUEST,
-    pullRequest: { state: "open", head: HEAD, base: "release/x", draft: false, checks: "passed", list: [passed("build"), passed("inspection")], ...pullRequest },
+    chosen: true,
+    pullRequest: { state: "open", head: HEAD, base: "release/x", draft: false, checks: "passed", list: [passed("build"), passed("inspection")], inspected: true, ...pullRequest },
     head: HEAD,
     inspection: CLEARED,
     personMerges: ["~DEFAULT_BRANCH"],
@@ -80,16 +81,21 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     expect(mergeOwed(given({ personMerges: ["production"] }))).toEqual({ owed: true, method: "squash" });
   });
 
-  it("asks nothing where the routing does not delegate the merge, or the pull request is no longer open", () => {
+  it("asks nothing where the routing does not delegate the merge, as where an edit of it took away the merge the person chose, or the pull request is no longer open", () => {
     for (const more of [{ merge: "the person" as const }, { destination: "stop before the pull request" }, { destination: null }]) expect(mergeOwed(given(more)), JSON.stringify(more)).toEqual({ owed: false, why: null });
     for (const state of ["merged", "closed"] as const) expect(mergeOwed(given({}, { state })), state).toEqual({ owed: false, why: null });
+  });
+
+  it("owes none where the person did not choose the merge in the form, though the routing at the head answers Merge Owlery, since any session on the branch can write that row: an edit of the routing never grants the merge", () => {
+    expect(mergeOwed(given({ chosen: false }))).toEqual({ owed: false, why: 'The routing answers Merge Owlery, and the person chose no merge for this work item in the "New work item" form, so Owlery does not merge it.' });
   });
 
   it("owes none into the default branch whatever the patterns hold, nor into a base a pattern matches, and says which", () => {
     for (const personMerges of [["~DEFAULT_BRANCH"], ["release/*"], []]) {
       expect(mergeOwed(given({ personMerges }, { base: "main" })), personMerges.join(",")).toEqual({ owed: false, why: "Owlery never merges into main, the repository's default branch." });
     }
-    expect(mergeOwed(given({ personMerges: ["~DEFAULT_BRANCH", "release/*"] }))).toEqual({ owed: false, why: "Owlery never merges into release/x, which matches the branches you merge (~DEFAULT_BRANCH, release/*)." });
+    expect(mergeOwed(given({ personMerges: ["~DEFAULT_BRANCH", "release/*"] }))).toEqual({ owed: false, why: "Owlery never merges into release/x, which matches release/* of the branches you merge." });
+    expect(mergeOwed(given({ personMerges: ["hotfix/*", "release/*", "~DEFAULT_BRANCH", "release/**"] }))).toEqual({ owed: false, why: "Owlery never merges into release/x, which matches release/*, release/** of the branches you merge." });
   });
 
   it("owes none where GitHub gave no default branch and merge method, for a draft, for a head that moved, and without a cleared inspection at the head, and says why", () => {
@@ -101,12 +107,15 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     }
   });
 
-  it("owes none while a check runs, where a check failed, where GitHub lists no check, and where none of the checks it lists is inspection, and says why", () => {
+  it("owes none while a check runs, where a check failed, where GitHub lists no check, where none of the checks it lists is inspection, and where the check inspection concluded other than SUCCESS, and says why", () => {
     expect(mergeOwed(given({}, { checks: "pending", list: [{ name: "build", state: "pending", link: null }, passed("inspection")] }))).toEqual({ owed: false, why: "A check on the pull request's head still runs, and Owlery merges once every check has passed." });
     expect(mergeOwed(given({}, { checks: "failed", list: [{ name: "lint", state: "failed", link: null }, passed("inspection")] }))).toEqual({ owed: false, why: "The check lint failed on the pull request's head, so Owlery does not merge it." });
+    const none = "GitHub lists no check inspection that concluded SUCCESS on the pull request's head, so Owlery does not merge it.";
     for (const list of [[], [passed("build")]]) {
-      expect(mergeOwed(given({}, { checks: list.length === 0 ? "none" : "passed", list })), String(list.length)).toEqual({ owed: false, why: "GitHub lists no check inspection on the pull request's head, so Owlery does not merge it." });
+      expect(mergeOwed(given({}, { checks: list.length === 0 ? "none" : "passed", list, inspected: false })), String(list.length)).toEqual({ owed: false, why: none });
     }
+    // A NEUTRAL or SKIPPED inspection, such as the draft's "judged when it is ready", passes the line's mark and judged nothing.
+    expect(mergeOwed(given({}, { inspected: false }))).toEqual({ owed: false, why: none });
   });
 });
 
@@ -149,6 +158,23 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
       const { [without]: _, ...rest } = view as Record<string, unknown>;
       expect(await refusal(viewPullRequest(calling(made, JSON.stringify(rest)).cli, view.url)), without).toBe("gh pr view printed no pull request Owlery reads");
     }
+  });
+
+  it("says whether the check inspection concluded SUCCESS on the head, from every check GitHub lists, where a NEUTRAL or SKIPPED one passes the line's mark", async () => {
+    const made = repository();
+    const run = (name: string, status: string, conclusion: string | null) => ({ __typename: "CheckRun", name, status, conclusion, detailsUrl: null });
+    const view = (rollup: unknown[]) => JSON.stringify({ number: 3, url: "https://github.com/owner/project/pull/3", state: "OPEN", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "release/x", mergedAt: null, statusCheckRollup: rollup });
+    const inspected = async (rollup: unknown[]): Promise<boolean | undefined> => (await viewPullRequest(calling(made, view(rollup)).cli, "https://github.com/owner/project/pull/3")).inspected;
+    expect(await inspected([run("records", "COMPLETED", "SUCCESS"), run("inspection", "COMPLETED", "SUCCESS")])).toBe(true);
+    expect(await inspected([{ __typename: "StatusContext", context: "inspection", state: "SUCCESS", targetUrl: null }])).toBe(true);
+    // Beyond the checks the daemon keeps, the whole list is read.
+    expect(await inspected([...Array.from({ length: 60 }, (_, index) => run(`build-${String(index)}`, "COMPLETED", "SUCCESS")), run("inspection", "COMPLETED", "SUCCESS")])).toBe(true);
+    for (const conclusion of ["NEUTRAL", "SKIPPED", "FAILURE"]) {
+      const read = await viewPullRequest(calling(made, view([run("records", "COMPLETED", "SUCCESS"), run("inspection", "COMPLETED", conclusion)])).cli, "https://github.com/owner/project/pull/3");
+      expect(read.inspected, conclusion).toBe(false);
+      expect(read.checks, conclusion).toBe(conclusion === "FAILURE" ? "failed" : "passed");
+    }
+    for (const rollup of [[], [run("records", "COMPLETED", "SUCCESS")], [run("inspection", "IN_PROGRESS", null)], [{ __typename: "StatusContext", context: "inspection", state: "PENDING", targetUrl: null }]]) expect(await inspected(rollup), JSON.stringify(rollup)).toBe(false);
   });
 });
 

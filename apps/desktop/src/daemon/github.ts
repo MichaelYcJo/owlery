@@ -20,7 +20,7 @@ import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";
 import type { PullRequest, PullRequestCheck } from "../shared/protocol";
 import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText } from "../shared/inspection-sheet";
-import { type MergeMethod, ROUNDS_FOLDER, type RepositoryFacts, roundFile } from "./chain";
+import { INSPECTION_CHECK, type MergeMethod, ROUNDS_FOLDER, type RepositoryFacts, roundFile } from "./chain";
 import { readDecisionRecord } from "./decision-record";
 import { gfmLines } from "./record-blocks";
 import { readGate, readInspection } from "./inspection-records";
@@ -332,8 +332,17 @@ export async function editPullRequest(cli: GitHubCli, url: string, bodyFile: str
   await pr(cli, "edit", [url, "--body-file", bodyFile]);
 }
 
-/** What `gh pr view` gives of a pull request that the stage and the watch store: its number, its address, its state, its head, its base, whether it is a draft, and its checks. */
-export type Viewed = Pick<PullRequest, "number" | "url" | "state" | "head" | "checks" | "list" | "listCount"> & Required<Pick<PullRequest, "base" | "draft">>;
+/**
+ * What `gh pr view` gives of a pull request: what the stage and the watch
+ * store, its number, its address, its state, its head, its base, whether it
+ * is a draft, and its checks; and `inspected`, which they do not store: whether
+ * a check `INSPECTION_CHECK` that GitHub lists on the head, among all it
+ * lists and not only the kept ones, concluded `SUCCESS`, which
+ * `chain.ts#mergeOwed` reads, since a `NEUTRAL` or a `SKIPPED` one, such as
+ * the check's "Draft: judged when it is ready", passes the line's mark and
+ * judged nothing.
+ */
+export type Viewed = Pick<PullRequest, "number" | "url" | "state" | "head" | "checks" | "list" | "listCount"> & Required<Pick<PullRequest, "base" | "draft">> & { inspected: boolean };
 
 const STATES: Record<string, PullRequest["state"]> = { OPEN: "open", MERGED: "merged", CLOSED: "closed" };
 
@@ -342,7 +351,8 @@ export async function viewPullRequest(cli: GitHubCli, url: string): Promise<View
   const value = json(await pr(cli, "view", [url, "--json", VIEW_FIELDS]));
   const state = isRecord(value) && typeof value.state === "string" ? STATES[value.state] : undefined;
   if (!isRecord(value) || typeof value.number !== "number" || typeof value.url !== "string" || typeof value.headRefOid !== "string" || typeof value.baseRefName !== "string" || typeof value.isDraft !== "boolean" || state === undefined || !Array.isArray(value.statusCheckRollup)) throw new Error("gh pr view printed no pull request Owlery reads");
-  return { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(value.statusCheckRollup) };
+  const inspected = value.statusCheckRollup.some((entry) => isRecord(entry) && ((entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK && entry.status === "COMPLETED" && entry.conclusion === "SUCCESS") || (entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK && entry.state === "SUCCESS")));
+  return { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(value.statusCheckRollup), inspected };
 }
 
 /** The merge methods as `gh repo view` names the one GitHub's merge button offers the person first. */

@@ -59,7 +59,7 @@ check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/decision-recor
 
 ### 작업의 경로
 
-**작업의 경로는 그 작업에 Owl Chain의 어느 단계가 도는지를 정하고, 목적지는 실행이 어디서 끝나는지를 정합니다.** 사람은 둘을 "New work item" 양식에서, 작업을 만들 때 한 번 고르고, `routing.md`의 행이 그것을 담습니다. 나중에 바꾸는 것은 사람이 끼어드는 일이고, 사람이 `routing.md`를 고치면 다음에 할 단계가 그것을 따릅니다.
+**작업의 경로는 그 작업에 Owl Chain의 어느 단계가 도는지를 정하고, 목적지는 실행이 어디서 끝나는지를 정합니다.** 사람은 둘을 "New work item" 양식에서, 작업을 만들 때 한 번 고르고, `routing.md`의 행이 그것을 담습니다. 나중에 바꾸는 것은 사람이 끼어드는 일이고, 사람이 `routing.md`를 고치면 다음에 할 단계가 그것을 따릅니다. 그 편집은 머지를 거둘 수는 있어도 주지는 못합니다. 브랜치의 어느 세션이든 `routing.md`를 쓸 수 있기 때문이고, Owlery가 머지하는 PR은 사람이 양식에서 "Merge into <base>"를 고른 작업의 것뿐입니다.
 
 | 경로 | 창의 말 | 무엇이 도는지 | `routing.md` | 누가 고를 수 있는지 |
 |---|---|---|---|---|

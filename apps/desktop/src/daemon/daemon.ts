@@ -4466,7 +4466,7 @@ export class Daemon {
         await editPullRequest(cli, open.url, body.file);
         url = open.url;
       }
-      const viewed = await viewPullRequest(cli, url);
+      const { inspected: _, ...viewed } = await viewPullRequest(cli, url);
       const pullRequest: PullRequest = { ...viewed, pushed: head, readAt: now(), failure: null };
       if (this.closed) throw new ChainStop("the daemon closed");
       this.store.setWorkItem(item.id, { pullRequest });
@@ -4867,7 +4867,9 @@ export class Daemon {
    * not a client is connected: its stored route's destination is the merge,
    * or the last read of its branch found a routing whose `Merge` row answers
    * `Owlery` (`WorkItem.route`). Whether the merge is made is
-   * `chain.ts#mergeOwed`'s, read at each read of the pull request.
+   * `chain.ts#mergeOwed`'s, read at each read of the pull request, which
+   * holds a routing's `Owlery` where the stored route is not the merge and
+   * says so on the pull request.
    */
   private owesMerge(item: Held["item"]): boolean {
     return item.route?.destination === "merge" || this.branches.get(item.id)?.route?.destination === "merge";
@@ -4921,9 +4923,10 @@ export class Daemon {
     try {
       const cli = this.githubCli(await this.commandEnvironment(), item.worktree, "read");
       const viewed = await viewPullRequest(cli, before.url);
-      // Why the merge was held is read again at each read, and stands only where this read gives it again.
+      // Why the merge was held is read again at each read, and stands only where this read gives it again. Whether the inspection succeeded is the merge's to read, and is not stored.
       const { held: _, ...kept } = before;
-      read = { ...kept, ...viewed, readAt: now(), failure: null };
+      const { inspected: __, ...shown } = viewed;
+      read = { ...kept, ...shown, readAt: now(), failure: null };
       if (this.owesMerge(item)) read = await this.mergeRead(held, read, viewed, cli);
       wait = read.checks === "pending" || read.head !== read.pushed ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
     } catch (error) {
@@ -4944,7 +4947,8 @@ export class Daemon {
    * the work item's `routing.md` at that head and the inspection there
    * (`inspectionOf`), and from GitHub the repository's default branch and
    * merge method (`github.ts#repositoryFacts`), only where that routing
-   * delegates the merge. Where the merge is owed it calls `gh pr merge` with
+   * delegates the merge, and gives `mergeOwed` the person's own answer in the
+   * form, the stored route, beside it. Where the merge is owed it calls `gh pr merge` with
    * the method and `--match-head-commit` at that head
    * (`github.ts#mergePullRequest`), and reads the pull request again where
    * the merge went through. A merge asked once at a head with the checks GitHub
@@ -4965,7 +4969,7 @@ export class Daemon {
       const rows = routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
       if (rows === null || rows.merge !== "Owlery") return read;
       const [inspection, facts] = await Promise.all([this.inspectionOf(item, head), repositoryFacts(cli).catch(() => null)]);
-      owed = mergeOwed({ merge: rows.merge, destination: rows.destination, pullRequest: viewed, head, inspection, personMerges: this.personMergesOf(repository.folder), facts });
+      owed = mergeOwed({ merge: rows.merge, destination: rows.destination, chosen: item.route?.destination === "merge", pullRequest: viewed, head, inspection, personMerges: this.personMergesOf(repository.folder), facts });
     } catch (error) {
       console.error(`the merge of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       return read;
@@ -4983,7 +4987,8 @@ export class Daemon {
     }
     this.mergeAsks.set(item.id, { asked, held: null });
     try {
-      return { ...read, ...(await viewPullRequest(cli, viewed.url)) };
+      const { inspected: _, ...merged } = await viewPullRequest(cli, viewed.url);
+      return { ...read, ...merged };
     } catch {
       // The next read of the watch reads the merged pull request.
       return read;
@@ -5012,7 +5017,8 @@ export class Daemon {
       const [only] = listed;
       if (listed.length === 1 && only !== undefined) {
         const viewed = await viewPullRequest(cli, only.url);
-        found = await this.mergeRead(held, { ...viewed, pushed: viewed.head, readAt: now(), failure: null }, viewed, cli);
+        const { inspected: _, ...shown } = viewed;
+        found = await this.mergeRead(held, { ...shown, pushed: viewed.head, readAt: now(), failure: null }, viewed, cli);
       }
     } catch (error) {
       console.error(`the pull request of work item ${String(item.id)} was not looked for: ${error instanceof Error ? error.message : String(error)}`);
