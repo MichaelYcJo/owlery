@@ -28,7 +28,7 @@ The constraint is the plugin's text. Its `SessionStart` hook prints, into the sa
 
 | Phase | Delivers | Verified by | Status |
 |---|---|---|---|
-| 1 | `frame/design.md` *Scope* items 1, 2, 3 and 4, and the cases of *User scenarios & acceptance* rows 1 and 2 | Unit suite, in `apps/desktop`: `node scripts/test-in-electron.mjs test/pane-chain.test.ts` (process), then `node scripts/test-in-electron.mjs test/daemon-word.test.ts` alone (pty), which writes `paneHead()` into a run folder and reads it back. Built-app suite: `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/role-bundle.test.ts`, then `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/pane-session.test.ts`, each of which reads `paneHead()` from the built app's run folder. Each new case shown red against the old head | |
+| 1 | `frame/design.md` *Scope* items 1, 2, 3 and 4, and the cases of *User scenarios & acceptance* rows 1 and 2 | Unit suite, in `apps/desktop`: `node scripts/test-in-electron.mjs test/pane-chain.test.ts` (process), then `node scripts/test-in-electron.mjs test/daemon-word.test.ts` alone (pty), which writes `paneHead()` into a run folder and reads it back. Built-app suite: `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/role-bundle.test.ts`, then `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/pane-session.test.ts`, each of which reads `paneHead()` from the built app's run folder. Each new case shown red against the old head | `b01496e8` |
 
 *Scope* item 5 is this frame's `## Rule changes`, which no phase builds. Row 3 of *User scenarios & acceptance* is held by a case this work does not change, which the broad gate runs, and row 4 is `frame/questions.md` Q1.
 
