@@ -53,7 +53,7 @@ A developer reads a pull request's checks on GitHub as a list of the jobs that r
 
 | Scenario | Given / When / Then | Verifiable how |
 |---|---|---|
-| 1. No route holds three places | Given a work item that carries `recorded` and no `route`, when the line is drawn, then it holds crafter, proofer and inspector, and the framer only where its records hold a frame, and its head holds no route's words. | `apps/desktop/test/view.test.ts`, the group of `approvalPlaces`; `apps/desktop/test/approval-line.test.ts`, its first case |
+| 1. No route holds three places | Given a work item that carries `recorded` and no `route`, when the line is drawn, then it holds crafter, proofer and inspector, and the framer only where something says of it, a frame in its records or an open question naming it, and its head holds no route's words. | `apps/desktop/test/view.test.ts`, the group of `approvalPlaces`; `apps/desktop/test/approval-line.test.ts`, its first case |
 | 2. The whole Owl Chain | Given `route` `whole`, or `left`, and records that hold no frame, when the line is drawn, then it holds crafter, proofer and inspector, and its head says "Whole Owl Chain", or "Leave it to the orchestrator". | `view.test.ts` |
 | 3. The inspection alone | Given `route` `inspection` and records that hold no round, when the line is drawn, then it holds crafter and inspector, and its head says "Inspection only". | `view.test.ts` |
 | 4. The review alone | Given `route` `review`, when the line is drawn, then it holds crafter and proofer, its head says "Review only", and no place holds the inspection's place. In the built app the last place holds no joining rule and nothing runs past the column in any theme or appearance. | `view.test.ts`; `approval-line.test.ts`, the new case of a committed routing that answers `Inspection` `none` |
@@ -92,13 +92,13 @@ The window's forms this work changes are written into `docs/design.md` and `docs
   file: docs/product.md
   section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
   from: Each role has a place, with a mark, the role's name and a short note
-  to: Each role the work item's route takes has a place, and a role the route leaves out stands only where something says of it, with a mark, the role's name and a short note
+  to: Each role the work item's route takes has a place, the whole Owl Chain's roles where the work item carries no route, and a role the route leaves out stands only where something says of it, with a mark, the role's name and a short note
     check: apps/desktop/test/view.test.ts apps/desktop/test/approval-line.test.ts
 - change
   file: docs/product.ko.md
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   from: 역할마다 자리가 있고
-  to: 작업의 경로가 거치는 역할마다 자리가 있고, 경로가 빼는 역할은 무언가 그 역할을 말할 때만 자리가 서며
+  to: 작업의 경로가 거치는 역할마다, 경로가 없는 작업에서는 Owl Chain 전체가 거치는 역할마다 자리가 있고, 경로가 빼는 역할은 무언가 그 역할을 말할 때만 자리가 서며
     check: apps/desktop/test/view.test.ts apps/desktop/test/approval-line.test.ts
 
 ## Removes
