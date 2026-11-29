@@ -8,10 +8,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { OPEN_PULL_REQUEST, pullRequestOwed } from "../src/daemon/chain";
-import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, CHECKS_KEPT, SECTION_CLOSE, SECTION_OPEN, backSection, bodyRecords, checksOf, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, withBackSection, withInspectionSection } from "../src/daemon/github";
+import { OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain";
+import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, CHECKS_KEPT, SECTION_CLOSE, SECTION_OPEN, backSection, bodyRecords, checksOf, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "../src/daemon/github";
 import { type Cleanups, bareRemote, commitAll, write } from "./chain-run";
-import type { BackFinding, ChainStageKind, LedgerEntry, PullRequest, BackRecords } from "../src/shared/protocol";
+import type { BackFinding, ChainStageKind, Inspection, LedgerEntry, PullRequest, PullRequestCheck, BackRecords } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { git, runs, temporaryClone, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -53,6 +53,102 @@ describe("whether a cleared chain owes the pull request stage", () => {
     for (const destination of ["stop before the pull request", null, "Open the pull request"]) expect(pullRequestOwed(destination, null, HEAD), String(destination)).toBe(false);
     expect(pullRequestOwed(OPEN_PULL_REQUEST, stored("merged", "d".repeat(40)), HEAD)).toBe(false);
     expect(pullRequestOwed(OPEN_PULL_REQUEST, stored("open"), HEAD)).toBe(false);
+  });
+});
+
+describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
+  const HEAD = "c".repeat(40);
+  const FACTS: RepositoryFacts = { defaultBranch: "main", method: "squash" };
+  const passed = (name: string): PullRequestCheck => ({ name, state: "passed", link: null });
+  const CLEARED: Inspection = { state: "cleared", commit: "b".repeat(40), why: null };
+  /** A routing that delegates the merge, the repository's default patterns, and an open pull request into `release/x` at the branch's head, its checks passed with `inspection` among them, read with the inspection cleared there: each case changes one of them. */
+  const given = (more: Partial<Parameters<typeof mergeOwed>[0]> = {}, pullRequest: Partial<Parameters<typeof mergeOwed>[0]["pullRequest"]> = {}): Parameters<typeof mergeOwed>[0] => ({
+    merge: "Owlery",
+    destination: OPEN_PULL_REQUEST,
+    pullRequest: { state: "open", head: HEAD, base: "release/x", draft: false, checks: "passed", list: [passed("build"), passed("inspection")], ...pullRequest },
+    head: HEAD,
+    inspection: CLEARED,
+    personMerges: ["~DEFAULT_BRANCH"],
+    facts: FACTS,
+    ...more,
+  });
+
+  it("owes the merge, with the repository's default method, into a base that is not the default branch and matches none of the patterns, at a cleared head whose every listed check passed with inspection among them", () => {
+    expect(mergeOwed(given())).toEqual({ owed: true, method: "squash" });
+    expect(mergeOwed(given({}, { base: "feature/y" }))).toEqual({ owed: true, method: "squash" });
+    expect(mergeOwed(given({ facts: { defaultBranch: "main", method: "rebase" } }))).toEqual({ owed: true, method: "rebase" });
+    expect(mergeOwed(given({ personMerges: ["production"] }))).toEqual({ owed: true, method: "squash" });
+  });
+
+  it("asks nothing where the routing does not delegate the merge, or the pull request is no longer open", () => {
+    for (const more of [{ merge: "the person" as const }, { destination: "stop before the pull request" }, { destination: null }]) expect(mergeOwed(given(more)), JSON.stringify(more)).toEqual({ owed: false, why: null });
+    for (const state of ["merged", "closed"] as const) expect(mergeOwed(given({}, { state })), state).toEqual({ owed: false, why: null });
+  });
+
+  it("owes none into the default branch whatever the patterns hold, nor into a base a pattern matches, and says which", () => {
+    for (const personMerges of [["~DEFAULT_BRANCH"], ["release/*"], []]) {
+      expect(mergeOwed(given({ personMerges }, { base: "main" })), personMerges.join(",")).toEqual({ owed: false, why: "Owlery never merges into main, the repository's default branch." });
+    }
+    expect(mergeOwed(given({ personMerges: ["~DEFAULT_BRANCH", "release/*"] }))).toEqual({ owed: false, why: "Owlery never merges into release/x, which matches the branches you merge (~DEFAULT_BRANCH, release/*)." });
+  });
+
+  it("owes none where GitHub gave no default branch and merge method, for a draft, for a head that moved, and without a cleared inspection at the head, and says why", () => {
+    expect(mergeOwed(given({ facts: null }))).toEqual({ owed: false, why: "Owlery merges no pull request while gh repo view does not give the repository's default branch and merge method." });
+    expect(mergeOwed(given({}, { draft: true }))).toEqual({ owed: false, why: "The pull request is a draft, and Owlery merges none." });
+    expect(mergeOwed(given({}, { head: "d".repeat(40) }))).toEqual({ owed: false, why: "The pull request's head ddddddd is not the branch's head ccccccc, so Owlery does not merge it." });
+    for (const inspection of [null, { state: "lapsed", commit: "b".repeat(40), why: "`feature.txt` changed after the cleared commit `bbbbbbb`." } as const]) {
+      expect(mergeOwed(given({ inspection })), String(inspection?.state)).toEqual({ owed: false, why: "No inspection is cleared at the pull request's head, so Owlery does not merge it." });
+    }
+  });
+
+  it("owes none while a check runs, where a check failed, where GitHub lists no check, and where none of the checks it lists is inspection, and says why", () => {
+    expect(mergeOwed(given({}, { checks: "pending", list: [{ name: "build", state: "pending", link: null }, passed("inspection")] }))).toEqual({ owed: false, why: "A check on the pull request's head still runs, and Owlery merges once every check has passed." });
+    expect(mergeOwed(given({}, { checks: "failed", list: [{ name: "lint", state: "failed", link: null }, passed("inspection")] }))).toEqual({ owed: false, why: "The check lint failed on the pull request's head, so Owlery does not merge it." });
+    for (const list of [[], [passed("build")]]) {
+      expect(mergeOwed(given({}, { checks: list.length === 0 ? "none" : "passed", list })), String(list.length)).toEqual({ owed: false, why: "GitHub lists no check inspection on the pull request's head, so Owlery does not merge it." });
+    }
+  });
+});
+
+describe("the calls of gh the merge makes (scenario 9)", () => {
+  /** A stand-in for gh in the repository's folder that notes its arguments in `args` and prints `out`, exiting with `code`, and the call's interface. */
+  const calling = (made: { base: string; repo: string }, out: string, code = 0) => {
+    const gh = join(made.base, "gh");
+    standIn(gh, `printf '%s\\n' "$@" > '${join(made.base, "args")}'\nprintf '%s' '${out}'\nexit ${String(code)}`);
+    return { cli: { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 10_000 }, args: () => readFileSync(join(made.base, "args"), "utf8").trimEnd().split("\n") };
+  };
+
+  it("reads the repository's default branch and the method GitHub's merge button offers first through one gh repo view, and refuses an answer it does not read", async () => {
+    const made = repository();
+    for (const [method, as] of [["SQUASH", "squash"], ["MERGE", "merge"], ["REBASE", "rebase"]] as const) {
+      const { cli, args } = calling(made, JSON.stringify({ defaultBranchRef: { name: "trunk" }, viewerDefaultMergeMethod: method }));
+      expect(await repositoryFacts(cli)).toEqual({ defaultBranch: "trunk", method: as });
+      expect(args()).toEqual(["repo", "view", "--json", "defaultBranchRef,viewerDefaultMergeMethod"]);
+    }
+    for (const out of ["not json", JSON.stringify({ defaultBranchRef: null, viewerDefaultMergeMethod: "SQUASH" }), JSON.stringify({ defaultBranchRef: { name: "" }, viewerDefaultMergeMethod: "SQUASH" }), JSON.stringify({ defaultBranchRef: { name: "main" }, viewerDefaultMergeMethod: "FAST_FORWARD" })]) {
+      expect(await refusal(repositoryFacts(calling(made, out).cli)), out).toBe("gh repo view printed no default branch and merge method Owlery reads");
+    }
+    expect(await refusal(repositoryFacts(calling(made, "", 4).cli))).toBe("gh repo view exited with code 4");
+  });
+
+  it("merges by the pull request's address with the method and the head it is given, which GitHub refuses where the head moved, and gives what gh said where it refused", async () => {
+    const made = repository();
+    const merged = calling(made, "");
+    await mergePullRequest(merged.cli, "https://github.com/owner/project/pull/3", "squash", "c".repeat(40));
+    expect(merged.args()).toEqual(["pr", "merge", "https://github.com/owner/project/pull/3", "--squash", "--match-head-commit", "c".repeat(40)]);
+    const refused = calling(made, "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)", 1);
+    expect(await refusal(mergePullRequest(refused.cli, "https://github.com/owner/project/pull/3", "rebase", "d".repeat(40)))).toBe("gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)");
+    expect(refused.args()).toEqual(["pr", "merge", "https://github.com/owner/project/pull/3", "--rebase", "--match-head-commit", "d".repeat(40)]);
+  });
+
+  it("keeps a pull request's base and whether it is a draft from gh pr view, and refuses a view that holds neither", async () => {
+    const made = repository();
+    const view = { number: 3, url: "https://github.com/owner/project/pull/3", state: "OPEN", isDraft: true, headRefOid: "c".repeat(40), baseRefName: "release/x", mergedAt: null, statusCheckRollup: [] };
+    expect(await viewPullRequest(calling(made, JSON.stringify(view)).cli, view.url)).toMatchObject({ base: "release/x", draft: true, head: "c".repeat(40) });
+    for (const without of ["baseRefName", "isDraft"]) {
+      const { [without]: _, ...rest } = view as Record<string, unknown>;
+      expect(await refusal(viewPullRequest(calling(made, JSON.stringify(rest)).cli, view.url)), without).toBe("gh pr view printed no pull request Owlery reads");
+    }
   });
 });
 

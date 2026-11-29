@@ -570,9 +570,10 @@ describe("the route of a work item", () => {
     expect((await later.message("ready")).workItems.find((item) => item.id === workItem.id)?.route).toEqual({ route: "review", destination: "stop" });
   });
 
-  it("refuses a route that does not read, and a merge into a base the branches the person merges match, and creates nothing; takes a merge into any other base (scenario 6)", async () => {
+  it("refuses a route that does not read, a merge into a base the branches the person merges match and a merge into the default branch, and creates nothing; takes a merge into any other base (scenario 6)", async () => {
     const made = clone();
     git(made.repo, "branch", "release/v1", "main");
+    git(made.repo, "branch", "feature/y", "main");
     const { url } = await daemon({ worktreesRoot: made.root });
     const c = await client(url);
     await c.message("ready");
@@ -596,7 +597,11 @@ describe("the route of a work item", () => {
     c.send({ type: "setRepository", requestId: 40, id: repoId, personMerges: ["release/*"] });
     await c.message("done", (m) => m.requestId === 40);
     expect(await create(41, { base: "release/v1", route: { route: "whole", destination: "merge" } })).toMatchObject({ type: "error", message: `release/v1 matches the branches you merge (release/*) in the repository's settings, so Owlery does not merge into it. Choose "Open the pull request" or another base.` });
-    expect(await create(42, { base: "main", route: { route: "whole", destination: "merge" } })).toMatchObject({ type: "workItemCreated" });
+    // The default branch stays the person's to merge though the patterns leave it out.
+    for (const [at, base] of ["main", "origin/main"].entries()) {
+      expect(await create(42 + at, { base, route: { route: "whole", destination: "merge" } })).toMatchObject({ type: "error", message: `${base} is the repository's default branch, which Owlery never merges into, whatever the branches you merge hold. Choose "Open the pull request" or another base.` });
+    }
+    expect(await create(44, { base: "feature/y", route: { route: "whole", destination: "merge" } })).toMatchObject({ type: "workItemCreated" });
   });
 
   it("keeps the patterns of the branches the person merges a setting sets, sends them on the repository and in a plan, reads none and an empty list as the default, and refuses one that is no list of texts (scenario 6)", async () => {

@@ -141,7 +141,7 @@ export interface Repository {
   records: RecordsPlace;
   /** Which chain the repository's Claude Code panes run. A daemon of an earlier build sends none. */
   chain: RepositoryChain;
-  /** The patterns of the branches the person merges, in a GitHub ruleset's syntax (`matchesBranch`), into which Owlery never merges a pull request (`mergesInto`), or null where the person set none: `PERSON_MERGES_DEFAULT`, the repository's default branch alone, then stands. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  /** The patterns of the branches the person merges, in a GitHub ruleset's syntax (`matchesBranch`), into which Owlery never merges a pull request (`mergesInto`), nor into the repository's default branch whatever they hold, or null where the person set none: `PERSON_MERGES_DEFAULT`, the repository's default branch alone, then stands. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   personMerges?: string[] | null;
   /** The id of the account set on the repository, or null where none is set there. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   accountId?: number | null;
@@ -328,14 +328,19 @@ export function matchesBranch(name: string, pattern: string, defaultBranch: stri
 
 /**
  * Whether Owlery may merge a pull request into a base (`docs/iadd.md` *A
- * work item's route*): where the base's name, without a remote's name,
- * matches none of `personMerges`, the patterns of the branches the person
- * merges (`matchesBranch`). `remote` says that the base is a remote's
- * branch, named `<remote>/<branch>`, whose first slash ends the remote's
- * name.
+ * work item's route*): where the base's name, without a remote's name, is
+ * not the repository's default branch, `defaultBranch`, and matches none of
+ * `personMerges`, the patterns of the branches the person merges
+ * (`matchesBranch`). The default branch is the person's to merge whatever
+ * the patterns hold, so a list without `~DEFAULT_BRANCH` adds branches to
+ * it and takes none away, and where the default branch is not known no base
+ * is merged into, since any may be it. `remote` says that the base is a
+ * remote's branch, named `<remote>/<branch>`, whose first slash ends the
+ * remote's name.
  */
 export function mergesInto(base: string, remote: boolean, personMerges: readonly string[], defaultBranch: string | null): boolean {
   const name = remote ? base.slice(base.indexOf("/") + 1) : base;
+  if (defaultBranch === null || name === defaultBranch) return false;
   return !personMerges.some((pattern) => matchesBranch(name, pattern, defaultBranch));
 }
 
@@ -532,7 +537,7 @@ export interface PullRequest {
   state: "open" | "merged" | "closed";
   /** The commit GitHub held as the pull request's head at the last read. */
   head: string;
-  /** The commit the pull request stage last pushed. */
+  /** The commit the pull request stage last pushed, or, for a pull request the watch found open for a work item that owes a merge and the daemon pushed none of, its head when it was found. */
   pushed: string;
   /** The result of its checks: `none` where GitHub lists no check, `failed` where one failed, `pending` where none failed and one is pending, and `passed` otherwise. */
   checks: "none" | "pending" | "passed" | "failed";
@@ -544,6 +549,12 @@ export interface PullRequest {
   readAt: number;
   /** Why the last read failed, as one sentence with `gh`'s first line, or null where it succeeded. */
   failure: string | null;
+  /** The branch the pull request merges into, as GitHub names it, at the last read. A daemon of an earlier build, and a store it wrote, hold none. */
+  base?: string;
+  /** Whether GitHub held the pull request as a draft at the last read. A daemon of an earlier build, and a store it wrote, hold none. */
+  draft?: boolean;
+  /** Why Owlery did not merge a pull request whose work item delegated the merge to it (`daemon/chain.ts#mergeOwed`), or why GitHub refused the merge, as a sentence the work item's view shows under the pull request. It stands only where it holds a sentence, and a client reads its absence as none. */
+  held?: string | null;
 }
 
 /**

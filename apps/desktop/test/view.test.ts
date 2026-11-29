@@ -1180,9 +1180,9 @@ describe("mergePatterns", () => {
     expect(mergePatterns(" , ")).toBeNull();
   });
 
-  it("names the default branch the plan gave in the field's hint", () => {
-    expect(mergesHint("main")).toBe("Owlery never merges a pull request into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch, main. Empty, the default branch alone.");
-    expect(mergesHint(null)).toContain("names the default branch. Empty,");
+  it("says in the field's hint that the default branch is never merged into whatever the patterns hold, naming the one the plan gave (scenario 9)", () => {
+    expect(mergesHint("main")).toBe("Owlery never merges a pull request into the default branch, main, nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch.");
+    expect(mergesHint(null)).toBe("Owlery never merges a pull request into the default branch, nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch.");
   });
 });
 
@@ -3059,6 +3059,15 @@ describe("mergesInto", () => {
     // A local branch whose name holds a slash keeps it whole.
     expect(mergesInto("origin/main", false, ["~DEFAULT_BRANCH"], "main")).toBe(true);
   });
+
+  it("merges into the default branch under no list of patterns, one without ~DEFAULT_BRANCH and an empty one among them, and into no base where the default branch is not known (scenario 9)", () => {
+    for (const patterns of [["release/*"], ["production"], []]) {
+      expect(mergesInto("main", false, patterns, "main"), patterns.join(",")).toBe(false);
+      expect(mergesInto("origin/main", true, patterns, "main"), patterns.join(",")).toBe(false);
+      expect(mergesInto("feature/x", false, patterns, null), patterns.join(",")).toBe(false);
+    }
+    expect(mergesInto("feature/x", false, ["release/*"], "main")).toBe(true);
+  });
 });
 
 describe("isRouteChoice", () => {
@@ -3096,6 +3105,10 @@ describe("routeFields", () => {
     expect(fields.destination).toBe("merge");
     expect(fields.destinationHint).toBe("Owlery merges the pull request into release once its inspection is cleared at its head and every check has passed. It never merges into a branch you merge: main, production.");
     expect(routeFields(OWL, "/r/project", false, "whole", "merge", "release/v0.3.0").destinations.at(-1)?.label).toBe("Merge into release/v0.3.0");
+    // Patterns that leave out the default branch keep it among the branches the hint names, first.
+    expect(routeFields({ ...OWL, personMerges: ["production"] }, "/r/project", false, "whole", "merge", "release/v0.3.0").destinationHint).toBe("Owlery merges the pull request into release/v0.3.0 once its inspection is cleared at its head and every check has passed. It never merges into a branch you merge: main, production.");
+    const leftOut = routeFields({ ...OWL, personMerges: ["production"] }, "/r/project", false, "whole", "merge", "origin/main");
+    expect(leftOut.destinations.map(({ value }) => value)).toEqual(["pull-request", "stop"]);
     // A base the patterns match offers no merge, and a merge chosen gives way to the pull request.
     const intoMain = routeFields(OWL, "/r/project", false, "whole", "merge", "origin/main");
     expect([intoMain.destinations.map(({ value }) => value), intoMain.destination]).toEqual([["pull-request", "stop"], "pull-request"]);
@@ -5707,10 +5720,10 @@ describe("a work item's pull request", () => {
     expect(lineText({ ...LOGIN, chain: RESTS }, undefined, false)).toEqual({ says: "branch", text: LOGIN.branch });
   });
 
-  it("lists in the view the pull request's number with its address, its state, the result of its checks, each check with its mark, its state's word and its address, how many more checks there are, and why the last read failed", () => {
+  it("lists in the view the pull request's number with its address, its state, the result of its checks, each check with its mark, its state's word and its address, how many more checks there are, why Owlery held a merge it was delegated, and why the last read failed", () => {
     const passed = { name: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link };
-    expect(pullRequestFacts(PASSED)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks passed", rows: [passed], foot: "", failure: "" });
-    expect(pullRequestFacts(PENDING)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks running", rows: [{ name: "inspection", mark: "working", words: "Running", link: null }], foot: "", failure: "" });
+    expect(pullRequestFacts(PASSED)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks passed", rows: [passed], foot: "", held: "", failure: "" });
+    expect(pullRequestFacts(PENDING)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks running", rows: [{ name: "inspection", mark: "working", words: "Running", link: null }], foot: "", held: "", failure: "" });
     // The checks in the order the daemon keeps them, the failed ones first.
     expect(pullRequestFacts(FAILED)).toMatchObject({ checks: "2 checks failed", rows: [{ name: "build", mark: "failed", words: "Failed", link: BUILD_FAILED.link }, { name: "lint", mark: "failed", words: "Failed", link: null }, passed] });
     expect(pullRequestFacts(with_({ checks: "failed", list: [BUILD_FAILED, INSPECTION_PASSED], listCount: 2 }))?.checks).toBe("1 check failed");
@@ -5722,6 +5735,8 @@ describe("a work item's pull request", () => {
     // A read that failed keeps the facts of the read before it, and the view says so under the rows.
     expect(pullRequestFacts(with_({ checks: "passed", list: [INSPECTION_PASSED], listCount: 1, failure: "gh pr view exited with code 1: HTTP 502" }))?.failure).toBe("The last read failed, so the facts above are from the read before it: gh pr view exited with code 1: HTTP 502.");
     expect(pullRequestFacts(with_({ failure: "gh pr view printed no pull request Owlery reads." }))?.failure).toBe("The last read failed, so the facts above are from the read before it: gh pr view printed no pull request Owlery reads.");
+    // Why Owlery held a merge it was delegated stands under the rows as the daemon said it.
+    expect(pullRequestFacts(with_({ checks: "passed", list: [INSPECTION_PASSED], listCount: 1, held: "Owlery never merges into main, the repository's default branch." }))?.held).toBe("Owlery never merges into main, the repository's default branch.");
     // A work item without a pull request, and one of a daemon of an earlier build, which sends no such field, list none.
     expect(pullRequestFacts(LOGIN)).toBeNull();
     const { pullRequest: _, ...earlier } = LOGIN;

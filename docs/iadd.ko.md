@@ -76,8 +76,8 @@ check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/decision-recor
 | PR 열기 | Open the pull request | `Destination` `open the pull request`, `Merge` `the person`. `Merge` 행이 없는 라우팅도 같게 읽습니다 | Owl Chain 전체, 검수만, orchestrator에게 맡긴 경로. 기본값입니다 |
 | base로 머지 | Merge into `<base>` | `Destination` `open the pull request`, `Merge` `Owlery` | 같은 경로들에서, 작업의 base가 사람이 머지하는 브랜치의 어느 패턴에도 맞지 않을 때. 사람만 고릅니다 |
 
-**사람이 머지하는 브랜치는 저장소마다 둔 설정이고, GitHub ruleset이 브랜치 이름을 쓰는 문법의 패턴 목록이며, 사람이 바꾸기 전까지는 `~DEFAULT_BRANCH` 하나입니다.** 패턴에서 `*`는 이름의 한 마디 안에서, `**`는 `/`를 넘어 맞고, `~DEFAULT_BRANCH`는 저장소의 기본 브랜치를 가리키므로 `main`, `release/*`, `hotfix/**`를 함께 둘 수 있습니다. base는 리모트 이름을 빼고 읽습니다. 머지 목적지는 작업의 base가 어느 패턴에도 맞지 않을 때만 제공하고, Owlery가 머지하는 곳은 어느 패턴에도 맞지 않는 base뿐입니다([모든 워크플로에 성립하는 것](#모든-워크플로에-성립하는-것) 7). Owlery가 기본 브랜치를 모르면 `~DEFAULT_BRANCH`가 모든 base에 맞으므로, 머지는 제공되지 않습니다.
-check: apps/desktop/test/view.test.ts apps/desktop/test/daemon-work-items.test.ts
+**사람이 머지하는 브랜치는 저장소마다 둔 설정이고, GitHub ruleset이 브랜치 이름을 쓰는 문법의 패턴 목록이며, 사람이 바꾸기 전까지는 `~DEFAULT_BRANCH` 하나입니다.** 패턴에서 `*`는 이름의 한 마디 안에서, `**`는 `/`를 넘어 맞고, `~DEFAULT_BRANCH`는 저장소의 기본 브랜치를 가리키므로 `main`, `release/*`, `hotfix/**`를 함께 둘 수 있습니다. base는 리모트 이름을 빼고 읽습니다. 저장소의 기본 브랜치는 목록이 무엇을 담든 늘 사람이 머지하는 브랜치에 듭니다. `~DEFAULT_BRANCH`를 뺀 목록은 브랜치를 더할 뿐이고, 기본 브랜치를 빼지 않습니다. 머지 목적지는 작업의 base가 기본 브랜치가 아니고 어느 패턴에도 맞지 않을 때만 제공하고, Owlery가 머지하는 곳은 그 둘이 다 성립하는 base뿐입니다([모든 워크플로에 성립하는 것](#모든-워크플로에-성립하는-것) 7). Owlery가 기본 브랜치를 모르면 어느 base든 기본 브랜치일 수 있으므로, 머지는 제공되지도 이루어지지도 않습니다.
+check: apps/desktop/test/view.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/pull-request.test.ts
 
 **`Inspection`은 `the inspector`나 `none`으로, `Merge`는 `the person`이나 `Owlery`로 답합니다.** 두 행은 `Planning`, `Implementation`, `Automation`처럼 있어도 없어도 됩니다. 행이 없거나, 두 번 적혔거나, 다른 답을 담으면 `the inspector`와 `the person`으로 읽으므로, 두 행이 생기기 전에 쓴 라우팅은 전과 같게 읽힙니다. `stop before the pull request` 아래의 `Merge` 행은 `the person`으로 읽습니다. 머지에는 PR이 있어야 하기 때문입니다.
 
@@ -167,8 +167,8 @@ Owl Chain의 두 파일은 앱에 실려 나가고, 앱의 버전이 곧 두 파
 4. **아무도 건너뛰지 못하는 연결은 코드가 지킨다.** 다음에 할 단계는 커밋된 기록에서 뼈대의 함수를 거쳐 나옵니다. 어떤 문서도, 어떤 에이전트도 단계를 시작하거나, 순서를 정하거나, 건너뛰지 않습니다.
 5. **선언한 검사는 검수한 커밋에서 통과한다.** Owl Chain의 검수자 모듈은 저장소의 `Broad gate` 명령을 유일한 검사로 밝힙니다. Owlery의 코드가 그것을 돌리고, 통과한 실행은 하나하나 검수한 커밋의 `trail/gate.md`에 있습니다.
 6. **검수는 무엇이 자신을 냈는지 밝힌다.** 판정 블록은 워크플로, 검수자 모듈, 작업을 만든 세션 하나하나, 검수한 세션, 그 모델, Owlery의 버전을 밝힙니다.
-7. **합격한 검수 없이는 PR이 없고, 판정은 검사다.** Owlery는 합격한 head에서만 PR을 열고, 검사 `inspection`을 올리며, 리뷰를 쓰지 않습니다. Owlery가 PR을 머지하는 것은 사람이 그 작업의 목적지로 머지를 골랐고, 그 PR이 사람이 머지하는 브랜치의 어느 패턴에도 맞지 않는 base로 가며, PR의 head에서 검수가 합격이고 GitHub가 그 head에 늘어놓는 검사가 모두 통과한 동안뿐입니다. 사람이 머지하는 브랜치는 저장소 설정이 담고, 사람이 바꾸기 전까지는 기본 브랜치를 담습니다.
-check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/gate.test.ts
+7. **합격한 검수 없이는 PR이 없고, 판정은 검사다.** Owlery는 합격한 head에서만 PR을 열고, 검사 `inspection`을 올리며, 리뷰를 쓰지 않습니다. Owlery가 PR을 머지하는 것은 사람이 그 작업의 목적지로 머지를 골랐고, 그 PR이 사람이 머지하는 브랜치가 아닌 base로 가며, PR의 head에서 검수가 합격이고 GitHub가 그 head에 늘어놓는 검사가 모두 통과한 동안뿐입니다. 사람이 머지하는 브랜치는 저장소의 기본 브랜치와, 저장소 설정이 담은 패턴에 맞는 브랜치이고, 기본 브랜치는 설정이 무엇을 담든 그 안에 듭니다.
+check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/pull-request.test.ts
 
 ### Owl Chain에만 있는 것
 

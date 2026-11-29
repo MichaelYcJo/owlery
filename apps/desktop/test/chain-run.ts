@@ -178,14 +178,14 @@ export interface GhAnswer {
   held?: boolean;
 }
 
-/** The four calls Owlery makes of `gh`, each a `pr` subcommand. */
-export const GH_CALLS = ["list", "create", "edit", "view"] as const;
+/** The calls Owlery makes of `gh`, each named as the stand-in keys its answer: a `pr` subcommand, and `repo` for `gh repo view`. */
+export const GH_CALLS = ["list", "create", "edit", "view", "merge", "repo"] as const;
 
 /** A stand-in for the person's `gh`, as `ghStandIn` makes one. */
 export interface GhStandIn {
   /** The command a daemon's `gh` option names. */
   gh: [string];
-  /** Each call's arguments, in the order the calls came. It throws where a call was none of `pr list`, `pr create`, `pr edit` and `pr view`. */
+  /** Each call's arguments, in the order the calls came. It throws where a call was none of `pr list`, `pr create`, `pr edit`, `pr view`, `pr merge` and `repo view`. */
   calls: () => string[][];
   /** The text of the file each call's `--body-file` named, read when the call came, and null for a call that named none. */
   bodies: () => (string | null)[];
@@ -206,10 +206,14 @@ export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
  * file its `--body-file` names, and answers from the files `answer` writes,
  * a call that a `held` answer holds once the case releases it. Where the
  * case set no answer, `pr list` lists no pull request, `pr create` and `pr
- * edit` print the address `PULL_REQUEST_URL`, and `pr view` answers that
- * pull request open, with the worktree's head as its head and no check. A
- * call that is none of the four is answered with exit 97 and noted, and the
- * case's cleanup then fails: Owlery writes no review and merges nothing.
+ * edit` print the address `PULL_REQUEST_URL`, `pr view` answers that pull
+ * request open into `main`, no draft, with the worktree's head as its head
+ * and no check, `pr merge` prints nothing and exits with 0, and `repo view`
+ * names `main` as the default branch and squash as the merge method. Owlery
+ * merges a pull request only where `chain.ts#mergeOwed` owes it, so a case
+ * that delegates no merge sees no `pr merge`. A call that is none of the six
+ * is answered with exit 97 and noted, and the case's cleanup then fails:
+ * Owlery writes no review.
  */
 export function ghStandIn(cleanups: Cleanups, base: string): GhStandIn {
   const folder = join(base, `gh-${String(cleanups.length)}`);
@@ -221,12 +225,14 @@ export function ghStandIn(cleanups: Cleanups, base: string): GhStandIn {
 function writeGhStandIn(folder: string): void {
   mkdirSync(folder);
   const script = join(folder, "gh");
-  const view = `{"number":1,"url":"${PULL_REQUEST_URL}","state":"OPEN","isDraft":false,"headRefOid":"%s","mergedAt":null,"statusCheckRollup":[]}`;
+  const view = `{"number":1,"url":"${PULL_REQUEST_URL}","state":"OPEN","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,"statusCheckRollup":[]}`;
   standIn(
     script,
     [
       `d='${folder}'`,
-      'a="$d/answer-$2"',
+      // A call's answer is keyed by its `pr` subcommand, and `gh repo view`'s by `repo`.
+      'k=$2; if [ "$1" = repo ]; then k=repo; fi',
+      'a="$d/answer-$k"',
       // The watch calls gh for several pull requests at once, so a call takes its number under a lock, and the count names it once its arguments are noted.
       'until mkdir "$d/lock" 2>/dev/null; do sleep 0.01; done',
       'n=$(($(cat "$d/count" 2>/dev/null || echo 0) + 1))',
@@ -238,16 +244,18 @@ function writeGhStandIn(folder: string): void {
       'rmdir "$d/lock"',
       'prev=""',
       'for arg in "$@"; do if [ "$prev" = "--body-file" ]; then cat "$arg" > "$d/body-$n"; fi; prev=$arg; done',
-      'case "$1 $2" in "pr list"|"pr create"|"pr edit"|"pr view") ;; *) exit 97 ;; esac',
+      'case "$1 $2" in "pr list"|"pr create"|"pr edit"|"pr view"|"pr merge"|"repo view") ;; *) exit 97 ;; esac',
       // A held call takes the release, and also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release.
-      'if [ -e "$d/held-$n" ]; then while [ ! -e "$d/released-$2" ] && [ -e "$0" ]; do sleep 0.02; done; rm -f "$d/released-$2"; fi',
+      'if [ -e "$d/held-$n" ]; then while [ ! -e "$d/released-$k" ] && [ -e "$0" ]; do sleep 0.02; done; rm -f "$d/released-$k"; fi',
       'if [ -e "$a.stubborn" ]; then trap "" TERM; exec sleep 30; fi',
       'if [ -e "$a.hangs" ]; then exec sleep 30; fi',
       'if [ -e "$a.seconds" ]; then sleep "$(cat "$a.seconds")"; fi',
       'if [ -e "$a.err" ]; then cat "$a.err" >&2; fi',
       'if [ -e "$a.out" ]; then cat "$a.out"',
-      'elif [ "$2" = list ]; then echo "[]"',
-      `elif [ "$2" = view ]; then printf '${view}\\n' "$(git rev-parse HEAD)"`,
+      'elif [ "$k" = list ]; then echo "[]"',
+      `elif [ "$k" = view ]; then printf '${view}\\n' "$(git rev-parse HEAD)"`,
+      'elif [ "$k" = merge ]; then :',
+      `elif [ "$k" = repo ]; then echo '{"defaultBranchRef":{"name":"main"},"viewerDefaultMergeMethod":"SQUASH"}'`,
       `else echo '${PULL_REQUEST_URL}'`,
       "fi",
       'exit "$(cat "$a.exit" 2>/dev/null || echo 0)"',
@@ -262,8 +270,8 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
   const noted = (): string[][] => Array.from({ length: count() }, (_, index) => readFileSync(join(folder, `call-${String(index + 1)}`), "utf8").replace(/\n$/u, "").split("\n"));
   const calls = (): string[][] => {
     const all = noted();
-    const other = all.find(([pr, call]) => pr !== "pr" || !(GH_CALLS as readonly string[]).includes(call ?? ""));
-    if (other !== undefined) throw new Error(`gh was called with ${other.join(" ")}, which is none of pr list, pr create, pr edit and pr view`);
+    const other = all.find(([group, call]) => (group === "repo" ? call !== "view" : group !== "pr" || call === "repo" || !(GH_CALLS as readonly string[]).includes(call ?? "")));
+    if (other !== undefined) throw new Error(`gh was called with ${other.join(" ")}, which is none of pr list, pr create, pr edit, pr view, pr merge and repo view`);
     return all;
   };
   cleanups.push(() => void calls());

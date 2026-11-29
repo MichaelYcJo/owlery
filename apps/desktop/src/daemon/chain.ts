@@ -24,7 +24,9 @@
 // routing sends it to a pull request and the pull request the daemon stores
 // does not carry the branch's head (`pullRequestOwed`): no step of the order,
 // since what GitHub holds is no record. `Daemon#runPullRequest` runs it, and
-// commits nothing, so the inspection it carries stands.
+// commits nothing, so the inspection it carries stands. Where the routing
+// delegates the merge, the watch (`Daemon#readPullRequest`) then merges the
+// open pull request where `mergeOwed` owes it, from values alone as well.
 //
 // The route (`docs/iadd.md` *A work item's route*) takes parts of that
 // order away and adds none: under the inspection alone no round is owed and
@@ -37,8 +39,8 @@
 // from the code and the policy, or whether it parks the work item. An
 // inspector's `undecided` verdict is such a question.
 import { join, relative } from "node:path";
-import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, PullRequest, RoleStage, RouteName } from "../shared/protocol";
-import { CHAIN_STAGE_KINDS, roleStageOf } from "../shared/protocol";
+import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, PullRequest, RoleStage, RouteName } from "../shared/protocol";
+import { CHAIN_STAGE_KINDS, mergesInto, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
 import { RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows } from "./decision-record";
 import { shellQuote } from "./hooks";
@@ -207,6 +209,61 @@ export function pullRequestOwed(destination: string | null, stored: PullRequest 
   if (destination !== OPEN_PULL_REQUEST) return false;
   if (stored === null || stored.state === "closed") return true;
   return stored.state === "open" && stored.pushed !== head;
+}
+
+/** How GitHub merges a pull request: the methods `gh pr merge` names as `--squash`, `--merge` and `--rebase`. */
+export type MergeMethod = "squash" | "merge" | "rebase";
+
+/** What `github.ts#repositoryFacts` reads of the repository on GitHub: its default branch, and the method GitHub's merge button offers the person first. */
+export interface RepositoryFacts {
+  defaultBranch: string;
+  method: MergeMethod;
+}
+
+/** The name of the check Owlery's pull request check posts, which a merge waits for among the checks GitHub lists. */
+export const INSPECTION_CHECK = "inspection";
+
+/**
+ * Whether the watch owes a pull request Owlery's merge (`docs/iadd.md` *What
+ * holds for every workflow* 7), from values alone: the `Merge` and
+ * `Destination` answers of the work item's `routing.md` at the branch's
+ * head, the pull request as `gh pr view` just gave it, the branch's head the
+ * daemon read, the inspection the daemon reads at that head, the patterns of
+ * the branches the person merges (`Daemon#personMergesOf`) and what
+ * `github.ts#repositoryFacts` gave, or null where it gave nothing. Where the
+ * routing delegates no merge or the pull request is not open, nothing was
+ * asked of Owlery and `why` is null. Otherwise it owes the merge, with the
+ * repository's default method, only where the base passes `mergesInto`
+ * against GitHub's default branch, which the merge is made against, the pull
+ * request is no draft, its head is the branch's head the daemon read, the
+ * inspection is cleared there, and every check GitHub lists passed with
+ * `INSPECTION_CHECK` among the checks the daemon kept; and where it does not,
+ * `why` is the first of those that fails, as a sentence the window shows.
+ */
+export function mergeOwed(given: {
+  merge: RouteRows["merge"];
+  destination: string | null;
+  pullRequest: Pick<PullRequest, "state" | "head" | "checks" | "list"> & { base: string; draft: boolean };
+  head: string;
+  inspection: Inspection | null;
+  personMerges: readonly string[];
+  facts: RepositoryFacts | null;
+}): { owed: true; method: MergeMethod } | { owed: false; why: string | null } {
+  const { pullRequest, facts } = given;
+  if (given.merge !== "Owlery" || given.destination !== OPEN_PULL_REQUEST || pullRequest.state !== "open") return { owed: false, why: null };
+  const held = (why: string): { owed: false; why: string } => ({ owed: false, why });
+  if (facts === null) return held("Owlery merges no pull request while gh repo view does not give the repository's default branch and merge method.");
+  if (!mergesInto(pullRequest.base, false, given.personMerges, facts.defaultBranch)) {
+    return held(pullRequest.base === facts.defaultBranch ? `Owlery never merges into ${pullRequest.base}, the repository's default branch.` : `Owlery never merges into ${pullRequest.base}, which matches the branches you merge (${given.personMerges.join(", ")}).`);
+  }
+  if (pullRequest.draft) return held("The pull request is a draft, and Owlery merges none.");
+  if (pullRequest.head !== given.head) return held(`The pull request's head ${pullRequest.head.slice(0, 7)} is not the branch's head ${given.head.slice(0, 7)}, so Owlery does not merge it.`);
+  if (given.inspection?.state !== "cleared") return held("No inspection is cleared at the pull request's head, so Owlery does not merge it.");
+  if (pullRequest.checks === "pending") return held("A check on the pull request's head still runs, and Owlery merges once every check has passed.");
+  const failed = pullRequest.list.find((check) => check.state === "failed");
+  if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the pull request's head, so Owlery does not merge it.`);
+  if (pullRequest.checks !== "passed" || !pullRequest.list.some((check) => check.name === INSPECTION_CHECK)) return held(`GitHub lists no check ${INSPECTION_CHECK} on the pull request's head, so Owlery does not merge it.`);
+  return { owed: true, method: facts.method };
 }
 
 /** The sentence of a chain an inspector's `withheld` verdict stopped: the verdict's reason, as the inspector wrote it, ended with one full stop. */

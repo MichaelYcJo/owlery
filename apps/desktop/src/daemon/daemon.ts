@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { TerminalSession } from "./pty";
 import { isKeepAwakeChoice } from "../shared/keep-awake";
-import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, mergesInto, type Running, type Inspection, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorktreeSetup } from "../shared/protocol";
+import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, type Running, type Inspection, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorktreeSetup } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import type { AccountLogins, LoginStatus, RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
@@ -52,6 +52,7 @@ import {
   inFolder,
   leftOpen,
   leftOpenAgain,
+  mergeOwed,
   notConvergingSays,
   notResumedSays,
   parkedGrounds,
@@ -80,7 +81,7 @@ import {
 } from "./chain";
 import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, withAnswer, withBranch, withDecision, withQuestion, withReversal, workItemDirectories, workItemDirectory, writeRecord } from "./decision-record";
 import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, gateEnvironment, loginPath, outputCut, startGate } from "./gate";
-import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, viewPullRequest, withBackSection, withInspectionSection } from "./github";
+import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
 import { setupPaneCommand, withoutPaneVariables } from "./hooks";
 import { type HoldAwake, KeepAwakeStore, type WakeDisplay, wantsAwake } from "./keep-awake";
 import { LastLook } from "./last-look";
@@ -660,6 +661,8 @@ export class Daemon {
   // What waits on the watch: each settles once the turn that starts after it was added has ended, which is the turn that reads what `readOutside` made due.
   private readonly turnWaits: (() => void)[] = [];
   private watchTimer: NodeJS.Timeout | undefined;
+  // Each merge the watch asked of GitHub, by the work item's id: the head and the checks it was asked at, and why it did not go through, or null where it did. A merge is asked again only once the head or the checks change (`mergeRead`).
+  private readonly mergeAsks = new Map<number, { asked: string; held: string | null }>();
   // The watch's reads under way: one turn of reads runs at a time.
   private watching: Promise<void> | undefined;
   private closed = false;
@@ -713,6 +716,8 @@ export class Daemon {
         void this.readAgentNotice();
         // No pane outlives a daemon, so a folder whose first sign-in had not ended when the last one stopped is decided now.
         for (const { id } of this.accounts.adding()) void this.endAdd(id);
+        // A merge the person delegated is read whether or not a client ever connects.
+        this.scheduleWatch();
         resolve((server.address() as AddressInfo).port);
       });
     });
@@ -3107,12 +3112,14 @@ export class Daemon {
   }
 
   /**
-   * Refuses a creation that asks Owlery to merge its pull request where the
-   * base it starts from matches a pattern of the branches the person merges
-   * (`mergesInto`): the base the creation names, or the repository's default
-   * base where it names none, read against the repository's settings and the
-   * clone's default branch, as the form's plan reads them. The sentence
-   * names the base, and nothing is made.
+   * Refuses a creation that asks Owlery to merge its pull request where
+   * `mergesInto` refuses the base it starts from: the base the creation
+   * names, or the repository's default base where it names none, read
+   * against the repository's settings and the clone's default branch, as the
+   * form's plan reads them. The sentence names the base and says which part
+   * of the rule refused it: a pattern of the branches the person merges, a
+   * default branch Owlery cannot tell, or the default branch itself, which
+   * the patterns may leave out. Nothing is made.
    */
   private async mergeBase(message: { repo: string; title: string; name?: string; base?: string }): Promise<void> {
     const plan = await planWorktree({ folder: message.repo, title: message.title, name: message.name, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase });
@@ -3120,7 +3127,11 @@ export class Daemon {
     const remote = base !== null && plan.remoteBases.includes(base) && !plan.localBases.includes(base);
     const patterns = this.personMergesOf(await repositoryOf(message.repo));
     if (base === null) throw new Error('The work item would start from no branch, so Owlery has no base to merge its pull request into. Choose "Open the pull request" or a base.');
-    if (!mergesInto(base, remote, patterns, plan.defaultBranch)) throw new Error(`${base} matches the branches you merge (${patterns.join(", ")}) in the repository's settings, so Owlery does not merge into it. Choose "Open the pull request" or another base.`);
+    if (mergesInto(base, remote, patterns, plan.defaultBranch)) return;
+    const name = remote ? base.slice(base.indexOf("/") + 1) : base;
+    if (patterns.some((pattern) => matchesBranch(name, pattern, plan.defaultBranch))) throw new Error(`${base} matches the branches you merge (${patterns.join(", ")}) in the repository's settings, so Owlery does not merge into it. Choose "Open the pull request" or another base.`);
+    if (plan.defaultBranch === null) throw new Error('Owlery cannot tell the repository\'s default branch, which it never merges into, so it merges into no base. Choose "Open the pull request".');
+    throw new Error(`${base} is the repository's default branch, which Owlery never merges into, whatever the branches you merge hold. Choose "Open the pull request" or another base.`);
   }
 
   /**
@@ -4812,20 +4823,24 @@ export class Daemon {
   }
 
   /**
-   * Arranges the watch's next turn, at the earliest time one of the watched
-   * pull requests is due (`watched`), in place of the turn arranged before,
-   * where no turn is under way. The turns follow one another while a client
-   * is connected: a turn that comes while none is reads nothing and arranges
-   * no other, and the hello of the next client to connect starts them again.
-   * A daemon that closed arranges none, and nothing the watch does holds the
-   * daemon or the Mac. What waits for the next turn (`turnWaits`) is settled
-   * once that turn has ended, and at once where no pull request is watched.
+   * Arranges the watch's next turn, at the earliest time one of the pull
+   * requests a turn would read now is due (`watchedNow`), in place of the turn
+   * arranged before, where no turn is under way. While a client is connected
+   * the turns read every watched work item. While none is they read only the
+   * work items that owe a merge, which the person delegated in order to walk
+   * away, and a turn that comes with none of those reads nothing and arranges
+   * no other: the hello of the next client to connect starts the turns again.
+   * The daemon arranges a turn once it listens, so a merge owed is read
+   * before any client connects. A daemon that closed arranges none, and
+   * nothing the watch does holds the daemon or the Mac. What waits for the
+   * next turn (`turnWaits`) is settled once that turn has ended, and at once
+   * where no pull request is read.
    */
   private scheduleWatch(): void {
     if (this.closed || this.watching) return;
     clearTimeout(this.watchTimer);
     this.watchTimer = undefined;
-    const watched = this.watched();
+    const watched = this.watchedNow();
     if (watched.length === 0) {
       for (const end of this.turnWaits.splice(0)) end();
       return;
@@ -4833,10 +4848,9 @@ export class Daemon {
     const next = Math.min(...watched.map(({ item }) => this.pullRequestDue.get(item.id) ?? 0));
     this.watchTimer = setTimeout(() => {
       this.watchTimer = undefined;
-      // Nobody is told what the watch reads while no client is connected.
-      if (this.clients.size === 0 || this.closed) return;
+      if (this.closed) return;
       const waits = this.turnWaits.splice(0);
-      const due = this.watched().filter(({ item }) => (this.pullRequestDue.get(item.id) ?? 0) <= Date.now());
+      const due = this.watchedNow().filter(({ item }) => (this.pullRequestDue.get(item.id) ?? 0) <= Date.now());
       const turn = Promise.all(due.map((held) => this.readPullRequest(held))).then((changed) => {
         if (changed.includes(true)) this.broadcastInbox();
       });
@@ -4848,15 +4862,42 @@ export class Daemon {
     }, Math.max(0, next - Date.now()));
   }
 
-  /** The work items whose pull request the watch reads: each that is not archived, whose stored pull request is open, and whose chain does not run, since its pull request stage stores a newer one. */
+  /**
+   * Whether a work item owes Owlery a merge, as the watch reads it whether or
+   * not a client is connected: its stored route's destination is the merge,
+   * or the last read of its branch found a routing whose `Merge` row answers
+   * `Owlery` (`WorkItem.route`). Whether the merge is made is
+   * `chain.ts#mergeOwed`'s, read at each read of the pull request.
+   */
+  private owesMerge(item: Held["item"]): boolean {
+    return item.route?.destination === "merge" || this.branches.get(item.id)?.route?.destination === "merge";
+  }
+
+  /**
+   * The work items the watch reads: each that is not archived and whose
+   * chain does not run, since its pull request stage stores a newer pull
+   * request, and whose stored pull request is open, or which owes a merge
+   * (`owesMerge`), has a branch and stores no pull request, as one whose pull
+   * request a pane's session opened, whose open pull request the watch then
+   * looks for (`findPullRequest`).
+   */
   private watched(): Held[] {
-    return this.store.workItems().filter(({ item }) => item.archivedAt === null && item.pullRequest?.state === "open" && !this.chains.has(item.id));
+    return this.store.workItems().filter(({ item }) => item.archivedAt === null && !this.chains.has(item.id) && (item.pullRequest?.state === "open" || (item.pullRequest === null && item.branch !== null && this.owesMerge(item))));
+  }
+
+  /** The watched work items a turn reads now: every one while a client is connected, and only those that owe a merge while none is. */
+  private watchedNow(): Held[] {
+    const watched = this.watched();
+    return this.clients.size > 0 ? watched : watched.filter(({ item }) => this.owesMerge(item));
   }
 
   /**
    * Reads a work item's open pull request again from GitHub, with one call
    * of the person's `gh` (`github.ts#viewPullRequest`), and stores what it
-   * gives with the commit the stage pushed. The next read is due after
+   * gives with the commit the stage pushed. Where the work item owes a merge
+   * (`owesMerge`), the read then merges it where `chain.ts#mergeOwed` owes
+   * the merge (`mergeRead`), and stores why it did not where it did not. The
+   * next read is due after
    * `prPollMs` while the checks are pending or GitHub's head is not the
    * pushed commit, and after `prRestPollMs` otherwise. Where the call fails
    * or its answer does not read, the stored pull request keeps what the
@@ -4864,19 +4905,26 @@ export class Daemon {
    * next read is due after `prRestPollMs`. Where `readOutside` made every
    * pull request due while `gh` was asked, the next read stays due now. A
    * work item that left the watch while `gh` was asked, or whose pull
-   * request the stage replaced, keeps what it holds. It answers whether the
-   * stored pull request changed in more than the time of its read.
+   * request the stage replaced, keeps what it holds. A work item that stores
+   * no pull request is looked for instead (`findPullRequest`). It answers
+   * whether the stored pull request changed in more than the time of its
+   * read.
    */
-  private async readPullRequest({ item }: Held): Promise<boolean> {
+  private async readPullRequest(held: Held): Promise<boolean> {
+    const { item } = held;
     const before = item.pullRequest;
-    if (before === null) return false;
+    if (before === null) return this.findPullRequest(held);
     const asks = this.pullRequestAsks;
     const now = this.options.now ?? Date.now;
     let read: PullRequest;
     let wait: number;
     try {
-      const viewed = await viewPullRequest(this.githubCli(await this.commandEnvironment(), item.worktree, "read"), before.url);
-      read = { ...before, ...viewed, readAt: now(), failure: null };
+      const cli = this.githubCli(await this.commandEnvironment(), item.worktree, "read");
+      const viewed = await viewPullRequest(cli, before.url);
+      // Why the merge was held is read again at each read, and stands only where this read gives it again.
+      const { held: _, ...kept } = before;
+      read = { ...kept, ...viewed, readAt: now(), failure: null };
+      if (this.owesMerge(item)) read = await this.mergeRead(held, read, viewed, cli);
       wait = read.checks === "pending" || read.head !== read.pushed ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
     } catch (error) {
       read = { ...before, failure: (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "") };
@@ -4887,6 +4935,94 @@ export class Daemon {
     if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
     this.store.setWorkItem(item.id, { pullRequest: read });
     return JSON.stringify({ ...read, readAt: 0 }) !== JSON.stringify({ ...before, readAt: 0 });
+  }
+
+  /**
+   * Merges a pull request the watch just read (`viewed`, which `read` holds
+   * as the store keeps it) where `chain.ts#mergeOwed` owes the merge, and
+   * gives the pull request to store. It reads from git the branch's head,
+   * the work item's `routing.md` at that head and the inspection there
+   * (`inspectionOf`), and from GitHub the repository's default branch and
+   * merge method (`github.ts#repositoryFacts`), only where that routing
+   * delegates the merge. Where the merge is owed it calls `gh pr merge` with
+   * the method and `--match-head-commit` at that head
+   * (`github.ts#mergePullRequest`), and reads the pull request again where
+   * the merge went through. A merge asked once at a head with the checks GitHub
+   * listed is not asked again until the head or the checks change, whether
+   * it went through or not (`mergeAsks`). The pull request given holds in
+   * `held` why the merge was not owed, or why the call did not go through,
+   * and holds none where nothing was asked of Owlery. A read of git that
+   * fails is logged, and the pull request is not merged.
+   */
+  private async mergeRead({ repository, item }: Held, read: PullRequest, viewed: Viewed, cli: GitHubCli): Promise<PullRequest> {
+    if (item.branch === null || viewed.state !== "open") return read;
+    let head: string | null;
+    let owed: ReturnType<typeof mergeOwed>;
+    try {
+      head = await branchHead(repository.folder, item.branch);
+      const directory = workItemDirectory(item.worktree, item.branch);
+      if (head === null || directory === null) return read;
+      const rows = routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
+      if (rows === null || rows.merge !== "Owlery") return read;
+      const [inspection, facts] = await Promise.all([this.inspectionOf(item, head), repositoryFacts(cli).catch(() => null)]);
+      owed = mergeOwed({ merge: rows.merge, destination: rows.destination, pullRequest: viewed, head, inspection, personMerges: this.personMergesOf(repository.folder), facts });
+    } catch (error) {
+      console.error(`the merge of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
+      return read;
+    }
+    if (!owed.owed) return owed.why === null ? read : { ...read, held: owed.why };
+    const asked = JSON.stringify([head, viewed.list, viewed.listCount]);
+    const earlier = this.mergeAsks.get(item.id);
+    if (earlier?.asked === asked) return earlier.held === null ? read : { ...read, held: earlier.held };
+    try {
+      await mergePullRequest(cli, viewed.url, owed.method, head);
+    } catch (error) {
+      const why = `Owlery's merge did not go through: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`;
+      this.mergeAsks.set(item.id, { asked, held: why });
+      return { ...read, held: why };
+    }
+    this.mergeAsks.set(item.id, { asked, held: null });
+    try {
+      return { ...read, ...(await viewPullRequest(cli, viewed.url)) };
+    } catch {
+      // The next read of the watch reads the merged pull request.
+      return read;
+    }
+  }
+
+  /**
+   * Looks for the open pull request of a work item that owes a merge and
+   * stores none, as one a pane's session opened, through one `gh pr list`
+   * of its branch (`github.ts#openPullRequests`). Where it lists one, the
+   * watch reads it (`github.ts#viewPullRequest`), merges it where the merge
+   * is owed (`mergeRead`), and stores it with its head as the commit pushed.
+   * Where it lists none or more than one, or a call fails, which the log
+   * says, nothing is stored and the next look is due after `prRestPollMs`.
+   * It answers whether a pull request was stored.
+   */
+  private async findPullRequest(held: Held): Promise<boolean> {
+    const { item } = held;
+    const asks = this.pullRequestAsks;
+    const now = this.options.now ?? Date.now;
+    let found: PullRequest | null = null;
+    try {
+      if (item.branch === null) return false;
+      const cli = this.githubCli(await this.commandEnvironment(), item.worktree, "read");
+      const listed = await openPullRequests(cli, item.branch);
+      const [only] = listed;
+      if (listed.length === 1 && only !== undefined) {
+        const viewed = await viewPullRequest(cli, only.url);
+        found = await this.mergeRead(held, { ...viewed, pushed: viewed.head, readAt: now(), failure: null }, viewed, cli);
+      }
+    } catch (error) {
+      console.error(`the pull request of work item ${String(item.id)} was not looked for: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (this.closed || !this.watched().some((watched) => watched.item.id === item.id && watched.item.pullRequest === null)) return false;
+    const wait = found?.checks === "pending" ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
+    if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
+    if (found === null) return false;
+    this.store.setWorkItem(item.id, { pullRequest: found });
+    return true;
   }
 
   /** Reads the counts now, or gives the read under way: one read runs at a time. */

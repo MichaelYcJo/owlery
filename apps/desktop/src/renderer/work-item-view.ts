@@ -1187,7 +1187,8 @@ function showInspection(workItem: WorkItem): void {
  * `pullRequestFacts`), or hides the section where it has none: its number
  * and its state on a row that opens it, the result of its checks, a row for
  * each check, which opens the check where GitHub gave it an address, how
- * many more checks GitHub listed, and why the last read failed. Each address
+ * many more checks GitHub listed, why Owlery holds a merge it was delegated,
+ * and why the last read failed. Each address
  * goes to the main process, which opens an `http` or `https` one alone, and
  * none in an app started in the background.
  */
@@ -1220,6 +1221,7 @@ function showPullRequest(workItem: WorkItem): void {
     }),
   );
   byId("pull-request-more").textContent = facts.foot;
+  byId("pull-request-held").textContent = facts.held;
   byId("pull-request-failure").textContent = facts.failure;
 }
 

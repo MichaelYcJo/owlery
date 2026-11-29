@@ -2145,6 +2145,8 @@ export interface PullRequestFacts {
   rows: { name: string; mark: HeadlessMark; words: string; link: string | null }[];
   /** How many more checks GitHub listed than the daemon kept, or nothing. */
   foot: string;
+  /** Why Owlery did not merge a pull request whose work item delegated the merge to it, or why its merge did not go through, as the daemon said it (`PullRequest.held`), or nothing. */
+  held: string;
   /** Why the last read failed, where it did, or nothing. */
   failure: string;
 }
@@ -2155,9 +2157,10 @@ const CHECK_SAYS: Record<PullRequestCheck["state"], { mark: HeadlessMark; words:
 /**
  * The facts of a work item's pull request as its view lists them, as GitHub
  * last answered the daemon: the number with its address, the state, the
- * result of the checks and each check's row. A read that failed keeps the
- * facts of the read before it, and its sentence stands under the rows. Null
- * for a work item without a pull request.
+ * result of the checks and each check's row. Why Owlery held a merge it was
+ * delegated stands under the rows. A read that failed keeps the facts of the
+ * read before it, and its sentence stands under them. Null for a work item
+ * without a pull request.
  */
 export function pullRequestFacts(workItem: WorkItem): PullRequestFacts | null {
   const pullRequest = pullRequestOf(workItem);
@@ -2172,6 +2175,7 @@ export function pullRequestFacts(workItem: WorkItem): PullRequestFacts | null {
     checks,
     rows: pullRequest.list.map((check) => ({ name: check.name, ...CHECK_SAYS[check.state], link: check.link })),
     foot: listFoot(pullRequest.list.length, pullRequest.listCount, "check", "checks", ""),
+    held: pullRequest.held ?? "",
     failure: failure === "" || /[.?!]$/u.test(failure) ? failure : `${failure}.`,
   };
 }
@@ -3558,10 +3562,12 @@ export interface RouteFields {
  * destination the fields hold and the base the menu holds (`baseMenu`).
  * "When it is done" offers "Open the pull request", which it holds when the
  * form opens, "Stop at the branch", and "Merge into <base>" where the base,
- * without a remote's name, matches none of the patterns of the branches the
- * person merges (`shared/protocol.ts#mergesInto`), the base named without
- * the remote's name, as GitHub names the branch the pull request merges
- * into. Under the review alone it offers "Stop at the branch" alone, and
+ * without a remote's name, is not the default branch and matches none of the
+ * patterns of the branches the person merges (`shared/protocol.ts#mergesInto`),
+ * the base named without the remote's name, as GitHub names the branch the
+ * pull request merges into. The merge's hint names the default branch first
+ * among the branches the person merges, whatever the patterns hold. Under the
+ * review alone it offers "Stop at the branch" alone, and
  * under the direct route it does not stand. A destination the field no
  * longer offers gives way to the first one offered.
  */
@@ -3578,7 +3584,7 @@ export function routeFields(plan: FormPlan | null, repo: string, only: boolean, 
   const hints: Record<DestinationChoice, string> = {
     "pull-request": "Owlery opens the pull request once the inspection is cleared.",
     stop: "The branch stays where the chain leaves it.",
-    merge: `Owlery merges the pull request into ${into ?? ""} once its inspection is cleared at its head and every check has passed. It never merges into a branch you merge: ${(answered?.personMerges ?? PERSON_MERGES_DEFAULT).map((pattern) => (pattern === DEFAULT_BRANCH_PATTERN ? (answered?.defaultBranch ?? "the default branch") : pattern)).join(", ")}.`,
+    merge: `Owlery merges the pull request into ${into ?? ""} once its inspection is cleared at its head and every check has passed. It never merges into a branch you merge: ${[DEFAULT_BRANCH_PATTERN, ...(answered?.personMerges ?? PERSON_MERGES_DEFAULT).filter((pattern) => pattern !== DEFAULT_BRANCH_PATTERN)].map((pattern) => (pattern === DEFAULT_BRANCH_PATTERN ? (answered?.defaultBranch ?? "the default branch") : pattern)).join(", ")}.`,
   };
   return { shown: !only && answered !== null && answered.owl, route, routeHint, destinationShown: route !== "direct", destinations, destination: chosen, destinationHint: chosen === null ? "" : hints[chosen] };
 }
@@ -3668,9 +3674,9 @@ export function mergesText(repository: Pick<Repository, "personMerges">): string
   return (repository.personMerges ?? []).join(", ");
 }
 
-/** What the settings dialog says under the field of the branches the person merges, naming the default branch the plan gave where it gave one. */
+/** What the settings dialog says under the field of the branches the person merges: that the default branch is never merged into whatever the patterns hold (`shared/protocol.ts#mergesInto`), naming the one the plan gave where it gave one, and how a pattern is written. */
 export function mergesHint(defaultBranch: string | null): string {
-  return `Owlery never merges a pull request into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ${DEFAULT_BRANCH_PATTERN} names the default branch${defaultBranch === null ? "" : `, ${defaultBranch}`}. Empty, the default branch alone.`;
+  return `Owlery never merges a pull request into the default branch${defaultBranch === null ? "," : `, ${defaultBranch},`} nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ${DEFAULT_BRANCH_PATTERN} names the default branch.`;
 }
 
 /** The accounts a daemon keeps and the id of the default one, as the window holds them. */
