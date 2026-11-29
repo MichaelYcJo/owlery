@@ -87,13 +87,17 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
       `[...document.querySelectorAll(${JSON.stringify(`${within} section.approval`)})].map((section) => ({ head: section.querySelector("h3").firstChild.textContent, route: section.querySelector("h3 .route")?.textContent ?? null, places: [...section.querySelectorAll(".place")].map((place) => { const mark = place.querySelector(".state-icon"); return { role: place.dataset.role, mark: [...mark.classList].filter((name) => name !== "state-icon" && name !== "state"), name: place.querySelector(".name").textContent, note: place.querySelector(".note").textContent, label: mark.getAttribute("aria-label"), inspection: place.querySelector(".mark")?.dataset.inspection ?? null, join: place.querySelector(".join") !== null }; }) }))`,
     );
 
-  /** Each width that runs past its box: the column's, the section's and each place's, with the box's own, and the section's room. */
+  /** Each width that runs past its box, the column's, the section's and each place's, with the box's own, and the places' widths where they do not share the line's width alike, with the section's room. */
   const overflows = (where: keyof typeof WHERE): Promise<{ room: number; over: string[] }> =>
     app.evaluate(`(() => {
       const column = document.querySelector(${JSON.stringify(WHERE[where].column)});
       const section = document.querySelector(${JSON.stringify(`${WHERE[where].detail} section.approval`)});
-      const boxes = [["column", column], ["section", section], ...[...section.querySelectorAll(".place")].map((place) => [place.dataset.role, place])];
-      return { room: section.clientWidth, over: boxes.filter(([, box]) => box.scrollWidth > box.clientWidth).map(([name, box]) => name + " " + box.scrollWidth + " in " + box.clientWidth) };
+      const places = [...section.querySelectorAll(".place")];
+      const boxes = [["column", column], ["section", section], ...places.map((place) => [place.dataset.role, place])];
+      const line = section.querySelector(".places").getBoundingClientRect().width;
+      const widths = places.map((place) => place.getBoundingClientRect().width);
+      const shared = widths.every((width) => Math.abs(width - line / places.length) < 1) ? [] : ["places " + widths.map(Math.round).join(" ") + " of the line's " + Math.round(line)];
+      return { room: section.clientWidth, over: [...boxes.filter(([, box]) => box.scrollWidth > box.clientWidth).map(([name, box]) => name + " " + box.scrollWidth + " in " + box.clientWidth), ...shared] };
     })()`);
 
   /** A person's choice in one of the two controls of the sidebar's foot. */
@@ -198,7 +202,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     return found;
   };
 
-  it("keeps the section and each place within its column in every theme and in each appearance, in the view and in the preview", async () => {
+  it("keeps the section and each place within its column, and the places sharing the line's width alike, in every theme and in each appearance, in the view and in the preview", async () => {
     const found = await overflowsEverywhere(async (where) => {
       if (where === "view") {
         await openView(workItem);
@@ -218,7 +222,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     return branched(second.item(title)!, requestId + 20);
   };
 
-  it('draws, for a work item whose committed routing takes no inspection, the crafter\'s and the proofer\'s places, the words "Review only" after the heading, no inspection\'s place and no rule after the last place, in the view and in the preview, and keeps them within the column in every theme and appearance', async () => {
+  it('draws, for a work item whose committed routing takes no inspection, the crafter\'s and the proofer\'s places, the words "Review only" after the heading, no inspection\'s place and no rule after the last place, in the view and in the preview, and keeps the places within the column, sharing the line\'s width alike, in every theme and appearance', async () => {
     const beta = await createBranched("Beta", 4);
     commitFile(beta.worktree, "search.ts");
     const directory = join(beta.worktree, "agentory", "threads", "2-beta");

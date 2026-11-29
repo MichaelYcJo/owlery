@@ -801,9 +801,8 @@ export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {
 
 /** The words of a work item's route on the head of its approval line, as the form's "Route" field names the route (`ROUTE_OPTIONS`), or null where the work item carries no route and for the direct route, which draws no line. */
 export function approvalRoute(workItem: WorkItem): string | null {
-  const route = workItem.route?.route ?? null;
-  if (route === null || route === "direct") return null;
-  return ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? null;
+  const route = workItem.route?.route;
+  return route === "direct" ? null : (ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? null);
 }
 
 /** What a place's mark says to a pointer and to a screen reader: the role's name, a colon, and its words, with the age where it has one, as in "Proofer: Needs you, 12 min". */
