@@ -15,7 +15,7 @@
 **The next phase needs two facts.**
 
 - `docs/iadd.md` *What holds for every workflow* 7 states the merge rule at `9c5cd709`, and its `check:` line names no `test/pull-request.test.ts`, where phase 4's calls of `mergeOwed` stand (*User scenarios* row 9). Phase 4 adds the file to that line in both editions.
-- `routeRows` returns `inspection` and `merge` already read as `the inspector` and `the person` where a row gives no answer, so `stepOwed` (phase 2) and `mergeOwed` (phase 4) take no default of their own.
+- `routeRows` returns `inspection` and `merge` already read as `the inspector` and `the person` where a row gives no answer, so `stepOwed` (phase 2) and `mergeOwed` (phase 4) take no default of their own where `routeRows` reads a declaration. Phase 2's `standingOf` takes `through the review chain` and `the inspector` where `routeRows` gives `null`, a routing that is no declaration (`trail/phases/phase-2.md`).
 
 **No keep file changed.** No line of `frame/keep-1.txt` or `frame/keep-4.txt` was added, changed or removed, and the phase wrote no line of a kept kind: the search of *The searches* with `keep-1.txt` printed nothing at `5b4c3679` (executed, below). Before the build the same search printed the four lines this phase rewrites, in `README.md`, `README.ko.md`, `docs/iadd.md` and `docs/iadd.ko.md`, as `<` lines, so it can fail.
 
