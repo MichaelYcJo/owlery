@@ -16,7 +16,9 @@
 // ended once `round`, `fix-pass` or `inspect` recorded the role's answer or
 // `owed` handed no stage, which the daemon carries as the work item's
 // `paneStage`. It waits for no answer to that, and prints the same where no
-// daemon listens.
+// daemon listens. `choose-route` asks the daemon there the route the work item
+// stores, or has it keep the route the person answered in the pane, and
+// `start` asks it the stored route where the pane's environment names none.
 //
 // Each subcommand but `ask` and `run` prints one JSON object on its first
 // line and exits with 0, or writes a sentence to its error output and exits
@@ -33,11 +35,11 @@ import { execFile, spawn } from "node:child_process";
 import { constants } from "node:os";
 import { mkdirSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import type { RoleStage } from "../shared/protocol";
+import { DESTINATION_LABELS, type DestinationChoice, ROUTE_OPTIONS, type RoleStage, type RouteChoice, type RouteName } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
-import { BASE_RECORDED, type ChainBase, ChainStop, ROUNDS_CEILING, type StagePrompt, type Standing, type Step, baseOf, chainStoppedSays, earlierRunSays, endedWith, gateBefore, gateNotRunSays, inFolder, promptText, recordedBase, roundNumber, routeAnswerOf, routeJudgedSays, routeJudgmentOf, stageName, standingOf, stepOwed, stoppedSays, twiceFailedWhy, whyNoBase } from "./chain";
-import { ROUTING_FILE, routingAnswer, workItemDirectories } from "./decision-record";
+import { APART_LABEL, BASE_RECORDED, type ChainBase, ChainStop, ROUNDS_CEILING, type RouteAnswer, type StagePrompt, type Standing, type Step, baseOf, chainStoppedSays, earlierRunSays, endedWith, gateBefore, gateNotRunSays, inFolder, promptText, recordedBase, roundNumber, routeAnswerOf, routeChoiceOf, routeJudgedSays, routeJudgmentOf, routeQuestions, stageName, standingOf, stepOwed, stoppedSays, twiceFailedWhy, whyNoBase } from "./chain";
+import { ROUTING_FILE, routeRows, routingAnswer, workItemDirectories } from "./decision-record";
 import { GATE_LIMIT_MS, gateEnvironment, startGate } from "./gate";
 import { backSection, bodyRecords, inspectionSection } from "./github";
 import { shellQuote } from "./hooks";
@@ -49,7 +51,8 @@ import { repositoryFileText } from "./repository-file";
 import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
 import { type Stage, loadWorkflow, stageFor } from "./workflow";
-import { type Ran, type RunEnd, type StageLine, TURN_SOCKET, type TurnRequest, takeTurn, tellStage } from "./turn-socket";
+import { DIRECT_SAYS } from "./pane-chain";
+import { type Ran, type RunEnd, type StageLine, type StoredAnswer, TURN_SOCKET, type TurnRequest, askRoute, takeTurn, tellStage } from "./turn-socket";
 import { type Place, declaredDirectory, fixPassStage, gateOwed, recordFixPass, recordGate, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
 import { writeWholeFile } from "./whole-file";
 import { newCommits, readsAt, standsAt, uncommittedPaths, whyNoCommitFrom, worktreeHead } from "./worktrees";
@@ -83,12 +86,13 @@ export interface CommandEnd {
 }
 
 /** The subcommands, in the order the usage names them. */
-export const SUBCOMMANDS = ["owed", "start", "route", "round", "fix-pass", "gate", "inspect", "body", "migrate", "ask", "run"] as const;
+export const SUBCOMMANDS = ["owed", "choose-route", "start", "route", "round", "fix-pass", "gate", "inspect", "body", "migrate", "ask", "run"] as const;
 
 /** The usage, which a run with no subcommand or an unknown one is refused with. */
 export const USAGE = [
   "Usage, in a work item's worktree:",
   "  owed [--base <base>] [--persons-word <round>]         the step the records owe, with the stage's prompt",
+  "  choose-route [--answer <label>]...                    the work item's route, or the question that asks it",
   "  start [--base <base>] [--automation <yes or no>]      declare the work item's routing",
   "  route <answer-file> [--base <base>]                   record the orchestrator's judgment of the route",
   "  round <answer-file> [--base <base>]                   record a proofer's answer",
@@ -410,15 +414,162 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   return { printed: { step: "inspection", round: step.round, run: step.run, commit: step.commit, target, ...handed(context, workItem, "inspection", `inspection-${String(step.run)}`, prompt) }, stage };
 }
 
+/** A route that stands for the work item, as `choose-route` prints it: the route, its destination, null for the direct route alone, and where it was read, a routing that names the branch, the "New work item" form's answer or a pane's. */
+interface Stands {
+  route: RouteName;
+  destination: DestinationChoice | null;
+  from: "routing" | "form" | "pane";
+}
+
+/** What `routeStanding` read: a route the person answered with where it was answered, none, a value of `OWLERY_ROUTE` that does not read, no daemon that answers, or the daemon's refusal. */
+type RouteStanding = { is: "stands"; answer: RouteAnswer | "direct"; from: "form" | "pane" } | { is: "none" } | { is: "unread"; named: string } | { is: "no daemon" } | { is: "refused"; why: string };
+
+/** What `choose-route` is refused with where no daemon answers on the turn socket. */
+export const NO_DAEMON_ROUTE_SAYS = "No daemon of Owlery answers on this pane's socket, so a route answered here would be kept nowhere. Ask the person nothing of the route: `start` then writes the whole Owl Chain, as for a work item made before routes were offered.";
+
+/** A stored route as the routing is written from it: the direct route, or the answer with its day and `in` `pane` where a pane gave it. */
+function answerOfStored(stands: StoredAnswer): RouteAnswer | "direct" {
+  if (stands.route === "direct" || stands.destination === null) return "direct";
+  return { route: stands.route, destination: stands.destination, answered: stands.answered, ...(stands.in === "pane" ? { in: stands.in } : {}) };
+}
+
+/**
+ * The person's answer on the work item's route that stands for the
+ * worktree, which `choose-route` and `start` read alike: the route `OWLERY_ROUTE`
+ * names (`chain.ts#routeAnswerOf`), and where the pane's environment names
+ * none, or an empty one, the route the daemon stores for the work item,
+ * asked on the turn socket (`turn-socket.ts#askRoute`).
+ */
+async function routeStanding(context: CommandContext, worktree: string): Promise<RouteStanding> {
+  const named = context.env.OWLERY_ROUTE ?? "";
+  if (named !== "") {
+    const answer = routeAnswerOf(named);
+    if (answer === null) return { is: "unread", named };
+    return { is: "stands", answer, from: answer !== "direct" && answer.in === "pane" ? "pane" : "form" };
+  }
+  const reply = await askRoute(turnSocket(context), { is: "route", folder: worktree });
+  if (reply === null) return { is: "no daemon" };
+  if (reply.is === "refused") return { is: "refused", why: reply.why };
+  return reply.stands === null ? { is: "none" } : { is: "stands", answer: answerOfStored(reply.stands), from: reply.stands.in };
+}
+
+/** The route a `Stands` names, from the answer `routeStanding` read. */
+function standsOf(answer: RouteAnswer | "direct", from: Stands["from"]): Stands {
+  return answer === "direct" ? { route: "direct", destination: null, from } : { route: answer.route, destination: answer.destination, from };
+}
+
+/** The route the `routing.md` of the one directory that names the worktree's branch declares, or null where HEAD names no branch, where no directory or more than one names it, and where the routing is no declaration. A route left to the orchestrator whose `route` block holds no judgment yet stands as `left`, as `inspection-state.ts#routeAt` sends `left` for it; once it is judged, it stands as the route judged. */
+async function routingStands(worktree: string): Promise<Stands | null> {
+  const branch = await gitSays(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  if (branch === null || branch === "") return null;
+  const directories = workItemDirectories(worktree, branch);
+  const [directory] = directories;
+  if (directory === undefined || directories.length > 1) return null;
+  const rows = routeRows(repositoryFileText(join(directory, ROUTING_FILE)) ?? "");
+  if (rows === null) return null;
+  const { route, destination } = routeChoiceOf(rows);
+  return { route: rows.left !== null && rows.left.judged === null ? "left" : route, destination, from: "routing" };
+}
+
+/** The words of a route, as the form and `choose-route` print them. */
+const routeLabel = (route: RouteName): string => ROUTE_OPTIONS.find(({ value }) => value === route)?.label ?? route;
+
+/** What `choose-route --answer` is refused with where a route stands. */
+function standsSays(route: RouteName): string {
+  return `The work item's route stands: "${routeLabel(route)}". A later change is an edit of its routing.md, which the next step owed follows.`;
+}
+
+/**
+ * The route and the destination the labels the person chose name, as
+ * `choose-route` printed them: one route's label, and at most one label of where
+ * the run ends. The review alone takes the branch whatever was chosen, the
+ * direct route takes no destination, and a route of the three others with
+ * no destination's label takes the pull request, the form's default. The
+ * label of the two routes outside IADD is read as no label where a label
+ * of `apart` stands beside it, since the person who chose it then chose
+ * one of `apart`'s. It throws a `Refusal` for that label given without a
+ * label of `apart`, for a label `choose-route` did not print, and for labels that
+ * name no route, two routes or two destinations.
+ */
+function choiceOf(labels: readonly string[]): RouteChoice {
+  const destinations = Object.entries(DESTINATION_LABELS) as [Exclude<DestinationChoice, "merge">, string][];
+  const { ask, apart } = routeQuestions();
+  const printed = [...ask.questions, ...apart.questions].flatMap(({ options }) => options.map(({ label }) => label));
+  const apartLabels = apart.questions.flatMap(({ options }) => options.map(({ label }) => label));
+  const withApart = labels.some((label) => apartLabels.includes(label));
+  const routes: RouteName[] = [];
+  const ends: DestinationChoice[] = [];
+  for (const label of labels) {
+    if (label === APART_LABEL && withApart) continue;
+    if (label === APART_LABEL) throw new Refusal(`"${APART_LABEL}" names two routes. Put the call \`apart\` names, and pass the label the person chose there.`);
+    const route = ROUTE_OPTIONS.find((option) => option.label === label)?.value;
+    const end = destinations.find(([, words]) => words === label)?.[0];
+    if (route === undefined && end === undefined) throw new Refusal(`"${label}" is none of the labels \`choose-route\` printed: ${printed.map((words) => `"${words}"`).join(", ")}. Pass the label the person chose, as it was printed.`);
+    if (route !== undefined) routes.push(route);
+    if (end !== undefined) ends.push(end);
+  }
+  const [route] = routes;
+  if (route === undefined || routes.length > 1 || ends.length > 1) throw new Refusal(`\`choose-route --answer\` takes one route's label and at most one label of where the run ends, as \`choose-route\` printed them, and was given ${labels.length === 0 ? "none" : labels.map((label) => `"${label}"`).join(", ")}.`);
+  return { route, destination: route === "direct" ? null : route === "review" ? "stop" : (ends[0] ?? "pull-request") };
+}
+
+/**
+ * The route of the work item, before its first edit, as a pane's session
+ * asks it. It runs where the worktree's HEAD names no branch, since it
+ * writes no record. With no option it prints the route that stands, from
+ * a `routing.md` that names the branch, then from `OWLERY_ROUTE`, then
+ * from the daemon's store (`routeStanding`), or, where none stands, the
+ * pane's question as the input of `AskUserQuestion` calls
+ * (`chain.ts#routeQuestions`). With `--answer <label>`, given once for
+ * each label the person chose, it reads them (`choiceOf`), has the daemon
+ * keep that route as the work item's (`Daemon#routeKept`), and prints the
+ * route kept, with the direct head's sentence where the route is direct.
+ * It refuses where no daemon answers, before it prints any question, and
+ * passes on the daemon's refusals unchanged. It refuses an answer where a
+ * route stands, and a value of `OWLERY_ROUTE` that does not read.
+ */
+async function chooseRoute(context: CommandContext, args: readonly string[]): Promise<object> {
+  const labels: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] ?? "";
+    if (arg !== "--answer") throw new Refusal(`The subcommand takes no option ${arg}.\n${USAGE}`);
+    const label = args[index + 1];
+    if (label === undefined) throw new Refusal(`The option ${arg} names nothing.\n${USAGE}`);
+    labels.push(label);
+    index += 1;
+  }
+  const answering = labels.length > 0;
+  const choice = answering ? choiceOf(labels) : null;
+  const worktree = await gitSays(context.cwd, ["rev-parse", "--show-toplevel"]);
+  if (worktree === null || worktree === "") throw new Refusal(`${context.cwd} is in no worktree of a repository, and the chain command runs in a work item's worktree.`);
+  const routing = await routingStands(worktree);
+  const standing: RouteStanding = routing === null ? await routeStanding(context, worktree) : { is: "none" };
+  if (standing.is === "unread") throw new Refusal(`OWLERY_ROUTE holds ${standing.named}, which names no route of a work item. A pane Owlery opens for a work item names the route the person chose there.`);
+  const stands = routing ?? (standing.is === "stands" ? standsOf(standing.answer, standing.from) : null);
+  if (choice === null) {
+    if (stands !== null) return { step: "choose-route", stands };
+    if (standing.is === "no daemon") throw new Refusal(NO_DAEMON_ROUTE_SAYS);
+    if (standing.is === "refused") throw new Refusal(standing.why);
+    return { step: "choose-route", stands: null, ...routeQuestions() };
+  }
+  if (stands !== null) throw new Refusal(standsSays(stands.route));
+  const reply = await askRoute(turnSocket(context), { is: "keep-route", folder: worktree, route: choice.route, destination: choice.destination });
+  if (reply === null) throw new Refusal(NO_DAEMON_ROUTE_SAYS);
+  if (reply.is === "refused") throw new Refusal(reply.why);
+  const kept: Stands = { route: reply.stands?.route ?? choice.route, destination: reply.stands === null ? choice.destination : reply.stands.destination, from: "pane" };
+  return { step: "choose-route", stands: kept, ...(kept.route === "direct" ? { direct: DIRECT_SAYS } : {}) };
+}
+
 /**
  * Declares the work item's routing where no directory names the branch, as
  * the daemon's chain does at its first start. With `--automation` the
  * routing holds the `Automation` row with that answer, which `ask` reads,
- * and with no such option it holds no such row. Where the pane's
- * environment names the person's route in `OWLERY_ROUTE`
- * (`chain.ts#routeAnswerOf`), the routing holds that route's rows and the
- * person's answer with its day, and with none, or an empty one, it holds
- * today's rows. It refuses, with nothing
+ * and with no such option it holds no such row. Where a route stands for
+ * the work item (`routeStanding`), in `OWLERY_ROUTE` or, where the pane's
+ * environment names none, in the daemon's store, the routing holds that
+ * route's rows and the person's answer with its day and where it was given,
+ * and with none, with no daemon that answers, and where the daemon keeps
+ * no work item of the worktree, it holds today's rows. It refuses, with nothing
  * written, what the daemon refuses a start for: a records root whose
  * `config.json` names no broad gate, a change no commit holds, a branch
  * that left its base, and a branch that holds no commit after its base. It
@@ -433,13 +584,13 @@ async function start(context: CommandContext, args: readonly string[]): Promise<
   const given = options.get("--automation");
   const automation = AUTOMATION_ANSWERS.find((answer) => answer === given) ?? null;
   if (given !== undefined && automation === null) throw new Refusal("`start` takes `--automation` with `yes` or `no`: whether the run goes on without stopping for a question.");
-  const named = context.env.OWLERY_ROUTE ?? "";
-  const route = routeAnswerOf(named);
-  if (named !== "" && route === null) throw new Refusal(`OWLERY_ROUTE holds ${named}, which names no route of a work item, so \`start\` writes no routing. A pane Owlery opens for a work item names the route the person chose there.`);
-  if (route === "direct") throw new Refusal(DIRECT_ROUTE_SAYS);
-  if (route?.route === "left" && automation === "no") throw new Refusal("The person left this work item's route to the orchestrator, whose run goes on without stopping for a question, so `start` takes no `--automation no`.");
   const at = await here(context);
   const { worktree, branch, head } = at;
+  const standing = await routeStanding(context, worktree);
+  if (standing.is === "unread") throw new Refusal(`OWLERY_ROUTE holds ${standing.named}, which names no route of a work item, so \`start\` writes no routing. A pane Owlery opens for a work item names the route the person chose there.`);
+  const route = standing.is === "stands" ? standing.answer : null;
+  if (route === "direct") throw new Refusal(DIRECT_ROUTE_SAYS);
+  if (route?.route === "left" && automation === "no") throw new Refusal("The person left this work item's route to the orchestrator, whose run goes on without stopping for a question, so `start` takes no `--automation no`.");
   const root = rootOf(worktree) ?? "";
   if ((readRecordsPlace(worktree).broadGate ?? "").trim() === "") throw new Refusal(`${root}/config.json of the worktree names no command under "Broad gate", so no broad gate can run on this branch and no inspection can be given. Name the repository's check there, and commit it.`);
   const inside = at.directory === null ? null : relative(worktree, at.directory);
@@ -681,13 +832,18 @@ function questionsAsked(input: string): string[] | null {
  * refuses it and hands the session what the command wrote to its error
  * output. It refuses where the `routing.md` of the one directory that names
  * the worktree's branch answers `Automation` `yes`, unless a question of the
- * call opens with `NO_DEFAULT` and a reason. It lets every other call
- * through: outside a worktree, where HEAD names no branch, where no
- * directory or more than one names the branch, and where the routing holds
- * no such row or another answer. An input it cannot read as the call's event
- * is named as not read, with exit code 1, which refuses nothing. It does not
- * judge whether a question is the person's to answer: the form makes the
- * session write why no default can be taken.
+ * call opens with `NO_DEFAULT` and a reason. Where HEAD names no branch,
+ * and where no directory or more than one names the branch, it reads the
+ * route that stands as `start` does (`routeStanding`), and refuses the same
+ * way under a route left to the orchestrator, with a sentence that says
+ * where the question's row goes once `start` has made the directory. It
+ * lets every other call through: outside a worktree, where no route stands
+ * there, the route question itself among them, under another route, where
+ * no daemon answers, and where the routing holds no such row or another
+ * answer. An input it cannot read as the call's event is named as not read,
+ * with exit code 1, which refuses nothing. It does not judge whether a
+ * question is the person's to answer: the form makes the session write why
+ * no default can be taken.
  */
 async function ask(context: CommandContext, args: readonly string[]): Promise<CommandEnd> {
   parsed(args, []);
@@ -695,20 +851,22 @@ async function ask(context: CommandContext, args: readonly string[]): Promise<Co
   const worktree = await gitSays(context.cwd, ["rev-parse", "--show-toplevel"]);
   if (worktree === null || worktree === "") return through;
   const branch = await gitSays(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
-  if (branch === null || branch === "") return through;
-  const directories = workItemDirectories(worktree, branch);
+  const directories = branch === null || branch === "" ? [] : workItemDirectories(worktree, branch);
   const [directory] = directories;
-  if (directory === undefined || directories.length > 1) return through;
-  if (routingAnswer(repositoryFileText(join(directory, ROUTING_FILE)) ?? "", "Automation") !== "yes") return through;
+  let why: string;
+  if (directory !== undefined && directories.length === 1) {
+    if (routingAnswer(repositoryFileText(join(directory, ROUTING_FILE)) ?? "", "Automation") !== "yes") return through;
+    const inside = relative(worktree, directory);
+    why = `${inside}/${ROUTING_FILE} answers \`Automation\` \`yes\`, so this run does not stop for a question. Go on with the question's default, and write the question with that default as a row of ${inside}/frame/questions.md.`;
+  } else {
+    const standing = await routeStanding(context, worktree);
+    if (standing.is !== "stands" || standing.answer === "direct" || standing.answer.route !== "left") return through;
+    why = "The person left this work item's route to the orchestrator, so this run does not stop for a question. Go on with the question's default, and once `start` has made the work item's directory, write the question with that default as a row of its frame/questions.md.";
+  }
   const questions = questionsAsked(context.input === undefined ? "" : await context.input());
   if (questions === null) return { code: 1, out: "", err: "The input of `ask` is not the event of an `AskUserQuestion` call, a JSON object whose `tool_input.questions` holds each question's text, so `ask` decides nothing on it.\n" };
   if (questions.some((question) => question.startsWith(NO_DEFAULT) && question.slice(NO_DEFAULT.length).trim() !== "")) return through;
-  const inside = relative(worktree, directory);
-  return {
-    code: 2,
-    out: "",
-    err: `${inside}/${ROUTING_FILE} answers \`Automation\` \`yes\`, so this run does not stop for a question. Go on with the question's default, and write the question with that default as a row of ${inside}/frame/questions.md. Where no default can be taken, ask again with the question opening \`${NO_DEFAULT}\` and the reason after those words.\n`,
-  };
+  return { code: 2, out: "", err: `${why} Where no default can be taken, ask again with the question opening \`${NO_DEFAULT}\` and the reason after those words.\n` };
 }
 
 /** The exit code of a refusal of the runner's, which runs no command: a run with no name, words not after `--`, a folder in no worktree, and a name the repository does not hold. 64 is the code of a usage error, so it is told apart from a command's own failure. */
@@ -840,7 +998,7 @@ async function migrate(context: CommandContext, args: readonly string[]): Promis
   return { migrated: plan.from, moved: plan.moves.length, removed: plan.removes, written: plan.writes.map((write) => write.path), commit: await worktreeHead(worktree) };
 }
 
-const RUNS: Record<Exclude<(typeof SUBCOMMANDS)[number], "ask" | "run">, (context: CommandContext, args: readonly string[]) => Promise<object>> = { owed, start, route, round, "fix-pass": fixPass, gate, inspect, body, migrate };
+const RUNS: Record<Exclude<(typeof SUBCOMMANDS)[number], "ask" | "run">, (context: CommandContext, args: readonly string[]) => Promise<object>> = { owed, "choose-route": chooseRoute, start, route, round, "fix-pass": fixPass, gate, inspect, body, migrate };
 
 /** The subcommands that end in their own way, each as its own comment says. */
 const OWN_ENDS: Record<"ask" | "run", (context: CommandContext, args: readonly string[]) => Promise<CommandEnd>> = { ask, run };

@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { TerminalSession } from "./pty";
 import { isKeepAwakeChoice } from "../shared/keep-awake";
-import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup } from "../shared/protocol";
+import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup, DESTINATION_LABELS, ROUTE_OPTIONS } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import type { AccountLogins, LoginStatus, RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
@@ -97,7 +97,7 @@ import { type HoldAwake, KeepAwakeStore, type WakeDisplay, wantsAwake } from "./
 import { LastLook } from "./last-look";
 import { addHeavyRun, heavyRan, readHeavyRuns, watchMemory } from "./heavy-runs";
 import { BROAD_GATE_NAME, LOAD_EVERY_MS, MachineTurns, NO_READING_LIMIT } from "./machine-turns";
-import { type GivenTurn, type HeavyRunTaken, type StageLine, type TurnGiver, turnGiver } from "./turn-socket";
+import { type GivenTurn, type HeavyRunTaken, type RouteLine, type RouteReply, type StageLine, type TurnGiver, turnGiver } from "./turn-socket";
 import { placesFree, type QueueRank, queueOrder } from "./agent-queue";
 import { AgentMemoryStore, CAPS, LimitsStore, type MachineReader } from "./machine";
 import { agentsProposal, capRefusal, CHARS_PER_LINE, heavyProposal, KEEP_FREE_BYTES, panesProposal, SCROLLBACK_DEFAULT, worktreesProposal } from "../shared/machine";
@@ -374,8 +374,8 @@ export interface PaneStart {
   accountDir: string | null;
   /** The id of the conversation a pane resumes, given only where a pane's account is changed and its hook events carried one. */
   resume?: string;
-  /** The person's answer on the work item's route in the "New work item" form, with the day it was given on the person's clock, `YYYY-MM-DD`, or null where the work item stores none (`paneRoute`). Absent where the start names no work item's route at all, which reads as null. */
-  route?: (RouteChoice & { answered: string }) | null;
+  /** The person's answer on the work item's route, in the "New work item" form or, with `in` `pane`, in a Claude Code pane, with the day it was given on the person's clock, `YYYY-MM-DD`, or null where the work item stores none (`paneRoute`). Absent where the start names no work item's route at all, which reads as null. */
+  route?: (RouteChoice & { answered: string; in?: "pane" }) | null;
 }
 
 export interface DaemonOptions {
@@ -2963,10 +2963,10 @@ export class Daemon {
     return item === undefined ? null : roundBase(item.baseBranch, item.baseCommit, "") || null;
   }
 
-  /** The route a pane of the work item is started with (`PaneStart.route`): the stored answer, with the day of the creation on the person's clock, or null where the work item stores none. */
+  /** The route a pane of the work item is started with (`PaneStart.route`): the stored answer, with the day it was given on the person's clock and `in` `pane` where a pane gave it, or null where the work item stores none. */
   private paneRoute(workItemId: number): PaneStart["route"] {
     const route = this.store.workItem(workItemId)?.item.route ?? null;
-    return route === null ? null : { route: route.route, destination: route.destination, answered: dayOf(route.answeredAt) };
+    return route === null ? null : { route: route.route, destination: route.destination, answered: dayOf(route.answeredAt), ...(route.in === "pane" ? { in: route.in } : {}) };
   }
 
   /**
@@ -3304,12 +3304,12 @@ export class Daemon {
     const base = message.base ?? plan.defaultBase;
     const remote = base !== null && plan.remoteBases.includes(base) && !plan.localBases.includes(base);
     const patterns = this.personMergesOf(await repositoryOf(message.repo));
-    if (base === null) throw new Error('The work item would start from no branch, so Owlery has no base to merge its pull request into. Choose "Open the pull request" or a base.');
+    if (base === null) throw new Error(`The work item would start from no branch, so Owlery has no base to merge its pull request into. Choose "${DESTINATION_LABELS["pull-request"]}" or a base.`);
     if (mergesInto(base, remote, patterns, plan.defaultBranch)) return;
     const name = remote ? base.slice(base.indexOf("/") + 1) : base;
-    if (patterns.some((pattern) => matchesBranch(name, pattern, plan.defaultBranch))) throw new Error(`${base} matches the branches you merge (${patterns.join(", ")}) in the repository's settings, so Owlery does not merge into it. Choose "Open the pull request" or another base.`);
-    if (plan.defaultBranch === null) throw new Error('Owlery cannot tell the repository\'s default branch, which it never merges into, so it merges into no base. Choose "Open the pull request".');
-    throw new Error(`${base} is the repository's default branch, which Owlery never merges into, whatever the branches you merge hold. Choose "Open the pull request" or another base.`);
+    if (patterns.some((pattern) => matchesBranch(name, pattern, plan.defaultBranch))) throw new Error(`${base} matches the branches you merge (${patterns.join(", ")}) in the repository's settings, so Owlery does not merge into it. Choose "${DESTINATION_LABELS["pull-request"]}" or another base.`);
+    if (plan.defaultBranch === null) throw new Error(`Owlery cannot tell the repository's default branch, which it never merges into, so it merges into no base. Choose "${DESTINATION_LABELS["pull-request"]}".`);
+    throw new Error(`${base} is the repository's default branch, which Owlery never merges into, whatever the branches you merge hold. Choose "${DESTINATION_LABELS["pull-request"]}" or another base.`);
   }
 
   /**
@@ -3423,7 +3423,7 @@ export class Daemon {
   /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; and with the heavy command of its worktree that waits for a turn on the machine. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, so a null says that the head holds none. */
   private workItemOf({ repository, item }: Held): WorkItem {
     const read = this.branches.get(item.id);
-    // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the route the window shows, below.
+    // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below.
     const { worktreeSize: _size, route: stored, ...shown } = item;
     // The routing at the head names the route where the daemon read one there, and the person's answer stands before it.
     const route = read?.route ?? (stored === null ? null : { route: stored.route, destination: stored.destination });
@@ -3494,6 +3494,45 @@ export class Daemon {
     const same = was !== undefined && was.kind === line.kind && was.round === line.round;
     this.paneStages.set(id, { paneId: line.pane, kind: line.kind, round: line.round, since: same ? was.since : (this.options.now ?? Date.now)() });
     if (!same) this.broadcastInbox();
+  }
+
+  /** The work item that is not archived whose worktree the folder is, by its real path, or a refusal that names the folder. */
+  private routedItem(folder: string): Held | { refused: RouteReply } {
+    const real = realPathOf(folder);
+    const held = this.store.workItems().find(({ item }) => item.archivedAt === null && realPathOf(item.worktree) === real);
+    return held ?? { refused: { is: "refused", why: `${folder} is the worktree of no work item Owlery keeps, so no route is kept for it.` } };
+  }
+
+  /** The route the work item whose worktree the folder is stores, as the chain command's `choose-route` and `start` ask it on the turn socket (`turn-socket.ts#RouteLine`): the person's answer with the day it was given on the person's clock and where it was given, null where it stores none, or a refusal where the folder is no work item's worktree. */
+  routeAsked(folder: string): RouteReply {
+    const held = this.routedItem(folder);
+    if ("refused" in held) return held.refused;
+    const stored = held.item.route;
+    return { is: "route", stands: stored === null ? null : { route: stored.route, destination: stored.destination, answered: dayOf(stored.answeredAt), in: stored.in ?? "form" } };
+  }
+
+  /**
+   * Stores the person's answer in a Claude Code pane as the route of the
+   * work item whose worktree the line's folder is, with the daemon's clock
+   * and `in` `pane` (`RepositoryStore#answerRoute`), for every route, the
+   * direct one among them, sends every client the lists, so the work item's
+   * route stands there before any routing does, and answers with the route
+   * kept. It refuses, with a sentence and with nothing stored, a folder that
+   * is no work item's worktree, a choice that names no route
+   * (`isRouteChoice`), the merge, which only the "New work item" form
+   * grants, and a work item that already stores a route.
+   */
+  routeKept(line: Extract<RouteLine, { is: "keep-route" }>): RouteReply {
+    const held = this.routedItem(line.folder);
+    if ("refused" in held) return held.refused;
+    const choice = { route: line.route, destination: line.destination };
+    if (!isRouteChoice(choice)) return { is: "refused", why: `${JSON.stringify(choice)} names no route of a work item, so no route is kept.` };
+    if (choice.destination === "merge") return { is: "refused", why: 'Owlery merges a pull request only where the person chose it in the "New work item" form, so a pane keeps no merge.' };
+    const stored = held.item.route;
+    if (stored !== null) return { is: "refused", why: `The work item's route stands: "${ROUTE_OPTIONS.find(({ value }) => value === stored.route)?.label ?? stored.route}". A later change is an edit of its routing.md, which the next step owed follows.` };
+    if (!this.store.answerRoute(held.item.id, choice, "pane")) return { is: "refused", why: `${JSON.stringify(choice)} names no route of a work item, so no route is kept.` };
+    this.broadcastInbox();
+    return this.routeAsked(line.folder);
   }
 
   /** Drops the stage the pane told, where one stands, and says whether one stood. The caller sends the lists. */
@@ -4164,11 +4203,11 @@ export class Daemon {
     }
   }
 
-  /** The work item's directory in its worktree, for a chain, made and committed with its `routing.md` where none names the branch (`stage-records.ts#declaredDirectory`), from the daemon's clock and in the worktree's turn, with the rows of the route the person chose in the "New work item" form where the work item stores one. The direct route never reaches here (`whyNoChain`). */
+  /** The work item's directory in its worktree, for a chain, made and committed with its `routing.md` where none names the branch (`stage-records.ts#declaredDirectory`), from the daemon's clock and in the worktree's turn, with the rows of the route the person chose in the "New work item" form or in a Claude Code pane where the work item stores one. The direct route never reaches here (`whyNoChain`). */
   private chainDirectory({ item }: Held): Promise<string> {
     const { worktree } = item;
     const stored = item.route;
-    const answer: RouteAnswer | null = stored === null || stored.route === "direct" || stored.destination === null ? null : { route: stored.route, destination: stored.destination, answered: dayOf(stored.answeredAt) };
+    const answer: RouteAnswer | null = stored === null || stored.route === "direct" || stored.destination === null ? null : { route: stored.route, destination: stored.destination, answered: dayOf(stored.answeredAt), ...(stored.in === "pane" ? { in: stored.in } : {}) };
     return declaredDirectory(worktree, chainBranch(item), (this.options.now ?? Date.now)(), (act) => this.inWorktree(worktree, act), null, this.commitBounds(), answer);
   }
 

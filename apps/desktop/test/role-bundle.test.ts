@@ -17,7 +17,7 @@ import { ROUTE_ANSWER_BLOCK, RULING_BLOCK } from "../src/daemon/record-blocks";
 import { MARKER } from "../src/daemon/records-place";
 import { sectionOf } from "../src/daemon/inspection-records";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
-import { ROLE_STAGES, type ServerMessage } from "../src/shared/protocol";
+import { DESTINATION_LABELS, ROLE_STAGES, ROUTE_OPTIONS, type ServerMessage } from "../src/shared/protocol";
 import { alive, buildInto, BuiltApp, untilGone } from "./built-app";
 import { parkedOnAQuestion } from "./chain-run";
 import { git, temporaryRepository } from "./repositories";
@@ -247,6 +247,34 @@ describe("the role bundle", () => {
       "| `cleared` | The branch is cleared at the commit `commit` names. Where the work goes to a pull request,",
     ])
       expect(flat, said).toContain(said);
+  });
+
+  it("tells a pane's session to run `choose-route` before its first edit, to put the calls it prints unchanged, to pass the labels the person chose and no other, to ask nothing where a route stands, and to ask no `Automation`, branch or base, and states no route, label or hint of its own (scenario 9)", () => {
+    const text = read("skills/inspection/SKILL.md");
+    const flat = text.replace(/\s+/gu, " ");
+    expect(text).toContain("\n## The route, before the first edit\n");
+    expect(flat).toContain("Use when: before the first edit of the work a person hands the session, to ask the route;");
+    for (const said of [
+      'Before your first edit of the work a person hands you, run `"$OWLERY_CHAIN" choose-route`.',
+      "Where `stands` names a route, the route stands: ask the person nothing of it, and start the work.",
+      "Where `stands` is null, put the call `ask` holds, unchanged, as the input of one `AskUserQuestion` call.",
+      "Where the person chose the option that stands for the two routes of `apart`, put the call `apart` holds the same way.",
+      "Then run `choose-route` with `--answer <label>` for each label the person chose, as it was printed, and with no other label.",
+      "Ask nothing else at the start: not whether the run stops for a question, which the route decides, not the branch, which is the worktree's, and not the base, which `OWLERY_BASE` names.",
+      "| `start` | Run `start`. It makes the work item's directory and commits its `routing.md`, with the route that stands and the `Automation` row that route gives. |",
+      "`start` writes that row from the route: a route left to the orchestrator writes `yes`, and every other route writes no row. Ask the person nothing of it.",
+    ])
+      expect(flat, said).toContain(said);
+    for (const gone of [
+      "*A run under `Automation` `yes`* below says when it takes `--automation`.",
+      "Pass `--automation yes` where the person said in this run that it goes on without stopping for questions, and `--automation no` where the person said that it stops for them. Pass neither where the person said nothing of it, and the routing then holds no such row.",
+    ])
+      expect(flat, gone).not.toContain(gone);
+    for (const { label, hint } of ROUTE_OPTIONS) {
+      expect(flat, label).not.toContain(`"${label}"`);
+      expect(flat, hint).not.toContain(hint);
+    }
+    for (const label of Object.values(DESTINATION_LABELS)) expect(flat, label).not.toContain(`"${label}"`);
   });
 
   it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected", () => {

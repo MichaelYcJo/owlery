@@ -39,12 +39,12 @@ export interface StoredWorkItem {
   accountId: number | null;
   /** Its worktree's size, as `du -sk` measured it once after its setup, in kilobytes of 1,024 bytes, with the time of the measure; null until it is measured. */
   worktreeSize: WorktreeSize | null;
-  /** The person's answer on its route in the "New work item" form, with the daemon's clock at the creation, or null where the creation carried none. Nothing changes it after the creation. */
+  /** The person's answer on its route, in the "New work item" form with the daemon's clock at the creation, or in a Claude Code pane of the work item with the daemon's clock at the answer (`RepositoryStore#answerRoute`), or null where neither carried one. A pane's answer sets it once where the creation carried none, and nothing changes it after that. */
   route: StoredRoute | null;
 }
 
-/** A route as the store keeps it: the person's answer and when it was given. */
-export type StoredRoute = RouteChoice & { answeredAt: number };
+/** A route as the store keeps it: the person's answer, when it was given, and `in` `pane` where the person gave it in a Claude Code pane, which is absent where the form took it and in every store an earlier build wrote. */
+export type StoredRoute = RouteChoice & { answeredAt: number; in?: "pane" };
 
 /** The size of a worktree, measured. */
 export interface WorktreeSize {
@@ -93,7 +93,8 @@ function isGroup(value: unknown): value is Group {
 type WrittenWorkItem = Omit<StoredWorkItem, "ownsBranch" | "setup" | "chain" | "pullRequest" | "accountId" | "worktreeSize" | "route"> & { ownsBranch?: boolean; setup?: WorktreeSetup | null; chain?: WrittenChain | null; pullRequest?: PullRequest | null; accountId?: number | null; worktreeSize?: WorktreeSize | null; route?: StoredRoute | null };
 
 function isStoredRoute(value: unknown): value is StoredRoute {
-  return isRouteChoice(value) && typeof (value as { answeredAt?: unknown }).answeredAt === "number";
+  const { answeredAt, in: by } = value as { answeredAt?: unknown; in?: unknown };
+  return isRouteChoice(value) && typeof answeredAt === "number" && (by === undefined || by === "pane");
 }
 
 function isWorktreeSize(value: unknown): value is WorktreeSize {
@@ -341,7 +342,7 @@ export class RepositoryStore {
         hidden,
         addedAt,
         groups: groups.map((group) => ({ id: group.id, name: group.name })),
-        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt } : null })),
+        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt, ...(route.in === "pane" ? { in: route.in } : {}) } : null })),
         accountId: accountId ?? null,
         personMerges: personMerges ? [...personMerges] : null,
       });
@@ -418,6 +419,22 @@ export class RepositoryStore {
     repository.workItems.push(item);
     this.write();
     return { repository, item };
+  }
+
+  /**
+   * Stores the person's answer in a Claude Code pane as the work item's
+   * route, with the store's clock and `in` `pane`, and answers whether it
+   * stored it: not where no work item has the id, where the work item
+   * stores a route, where the choice is no route (`isRouteChoice`), and
+   * where its destination is the merge, which only the "New work item" form
+   * grants. The store is written only where the route is stored.
+   */
+  answerRoute(id: number, choice: RouteChoice, at: "pane"): boolean {
+    const item = this.workItem(id)?.item;
+    if (item === undefined || item.route !== null || !isRouteChoice(choice) || choice.destination === "merge") return false;
+    item.route = { route: choice.route, destination: choice.destination, answeredAt: this.now(), in: at };
+    this.write();
+    return true;
   }
 
   /**
