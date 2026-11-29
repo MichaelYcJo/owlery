@@ -1,8 +1,8 @@
 // What turns a stage's answer into a committed record of a work item, and
-// what a stage is handed before it runs. Two callers share it: the daemon's
-// chain (`Daemon#runChain`), whose stages are headless sessions, and the
-// chain command (`chain-command.ts`), which a pane's session calls with each
-// role's answer. So a record is written under one set of checks whoever ran
+// what a stage is handed before it runs. The daemon's chain
+// (`Daemon#runChain`), whose stages are headless sessions, and the chain
+// command (`chain-command.ts`), which a pane's session calls with each role's
+// answer, share it. So a record is written under one set of checks whoever ran
 // the stage, and the daemon's reader of an inspection and the pull request check
 // read the same records from both (docs/architecture.md, "Records are
 // committed to the repository"). The daemon's creation of a work item from an
