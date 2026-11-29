@@ -47,7 +47,7 @@ import { join, relative } from "node:path";
 import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, LedgerEntry, PullRequest, RoleStage, RouteName } from "../shared/protocol";
 import { CHAIN_STAGE_KINDS, DESTINATION_LABELS, matchesBranch, mergesInto, ROUTE_OPTIONS, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
-import { RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows, withRouteJudgment } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows, withRoute, withRouteJudgment } from "./decision-record";
 import { shellQuote } from "./hooks";
 import { ISSUE_FILE } from "./issue-record";
 import { ASK_BLOCK, CONVERGENCE_BLOCK, ROUND_BASE, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, type Block, type Kind, assemble, field, gfmLines, read, stripped } from "./record-blocks";
@@ -910,6 +910,22 @@ const LEFT_SAYS = "The orchestrator judges the route, and the block below holds 
  */
 export function judgedRoutingText(text: string, judged: OrchestratorRoute, read: string | null, day: string): string {
   return withRouteJudgment(text, ROUTES[judged.route].review, { day, read, by: "orchestrator", grounds: judged.grounds });
+}
+
+/** The routes a person's answer in the batch rewrites a routing to: the whole Owl Chain, the inspection alone and the review alone. */
+export type BatchRoute = Exclude<RouteName, "left" | "direct">;
+
+/**
+ * The text of a routing with the route a person chose in the batch written
+ * in (`decision-record.ts#withRoute`): the rows of the route as `ROUTES`
+ * holds them, the line that says the change on the day given, and no
+ * `route` block. It throws for a route that leaves the route to the
+ * orchestrator and for the direct route, which a work item that holds
+ * records cannot take, and what that writer throws.
+ */
+export function rerouted(text: string, route: BatchRoute, day: string): string {
+  if (route !== "whole" && route !== "inspection" && route !== "review") throw new Error(`the batch rewrites a route to the whole Owl Chain, the inspection alone or the review alone, and ${String(route)} is none of them`);
+  return withRoute(text, ROUTES[route], day);
 }
 
 /** The day of a time as the person's own clock has it, `YYYY-MM-DD`, as a routing names the day of an answer. */

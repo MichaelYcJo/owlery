@@ -24,8 +24,8 @@ const PLACE = { title: "Fix the login bug", repo: "/r/project", branch: "owlery/
 const { repo: _repo, ...OWN } = PLACE;
 /** A work item's fields as a build wrote them before Owlery kept whether it made the branch. */
 const { ownsBranch: _owns, ...CUT } = PLACE;
-/** What a work item holds of the fields set after its creation, by a person, by its setup, by its chain or by its pull request stage, before any is set, and of the route of a creation that carried none. */
-const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null, route: null };
+/** What a work item holds of the fields set after its creation, by a person, by its setup, by its chain or by its pull request stage, before any is set, and of the route and the request of a creation that carried none. */
+const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null, route: null, request: null };
 /** What a repository holds of the fields a person sets, before any is set. */
 const PLAIN = { name: null, icon: null, defaultBase: null, hidden: false, groups: [], accountId: null, personMerges: null };
 /** The setup of a work item's worktree, as the daemon records one that ended. */
@@ -459,6 +459,37 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).addWorkItem(PLACE).item.id).toBe(4);
   });
 
+  it("keeps the request a creation hands a work item, gives each request an id no request bore from a count it keeps beside the others, reads a work item written before requests were kept with none, and refuses a file whose request is no number", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    const request = store.newRequest();
+    const first = store.addWorkItem(PLACE, null, request);
+    const second = store.addWorkItem({ ...PLACE, repo: "/r/docs" }, { route: "left", destination: "pull-request" }, request);
+    const alone = store.addWorkItem(PLACE);
+    expect([request, first.item.request, second.item.request, alone.item.request]).toEqual([1, 1, 1, null]);
+    expect(store.newRequest()).toBe(2);
+    expect(whole(dir)).toMatchObject({ nextRequestId: 2 });
+    const later = new RepositoryStore(dir, () => 2);
+    expect([1, 2, 3].map((id) => later.workItem(id)?.item.request)).toEqual([1, 1, null]);
+    expect(later.workItem(1)?.item).toEqual({ id: 1, ...OWN, createdAt: 1, ...UNSET, request: 1 });
+    expect(later.newRequest()).toBe(2);
+
+    const { request: _none, ...before } = { id: 1, ...OWN, createdAt: 1, ...UNSET };
+    const stored = (workItems: object[], count?: number): string => JSON.stringify({ nextWorkItemId: 9, nextRepositoryId: 2, nextGroupId: 1, ...(count === undefined ? {} : { nextRequestId: count }), repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems }] });
+    writeFileSync(join(dir, "repositories.json"), stored([before]));
+    const earlier = new RepositoryStore(dir, () => 3);
+    expect([earlier.workItem(1)?.item.request, earlier.newRequest()]).toEqual([null, 1]);
+    // A file with no count of requests, as an earlier build writes one, goes on from one past the highest request it holds, and a count below it gives none twice either.
+    for (const count of [undefined, 2]) {
+      writeFileSync(join(dir, "repositories.json"), stored([{ ...before, request: 5 }, { ...before, id: 2, request: 3 }], count));
+      expect(new RepositoryStore(dir, () => 3).newRequest(), String(count)).toBe(6);
+    }
+    for (const wrong of ["1", 1.5, 0, -1]) {
+      writeFileSync(join(dir, "repositories.json"), stored([{ ...before, request: wrong }]));
+      expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
+    }
+  });
+
   it("gives no id twice, to a work item or to a repository, though the one that bore it was removed, and keeps the next id of each kind in its file", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);
@@ -603,14 +634,14 @@ describe("RepositoryStore", () => {
     const kept = join(dir, KEPT);
     expect([lstatSync(kept).ino, lstatSync(kept).mode]).toEqual([held.ino, held.mode]);
     // The store with no repository stands at the old path before any change.
-    expect(whole(dir)).toEqual({ ...from, repositories: [] });
+    expect(whole(dir)).toEqual({ ...from, nextRequestId: 1, repositories: [] });
     const setAside = store.setAside();
     expect(setAside).toEqual({ refused, keptAs: kept });
     expect(setAside && setAsideNotice(setAside)).toBe(`Owlery could not read its list of repositories, so it kept the file as ${kept} and started with none. Nothing in that file was changed.`);
     // No id the refused file gave is given again where the file states its counts.
     const { item, repository } = store.addWorkItem(PLACE);
     expect([item.id, repository.id]).toEqual([from.nextWorkItemId, from.nextRepositoryId]);
-    expect(whole(dir)).toEqual({ nextWorkItemId: from.nextWorkItemId + 1, nextRepositoryId: from.nextRepositoryId + 1, nextGroupId: from.nextGroupId, repositories: [repository] });
+    expect(whole(dir)).toEqual({ nextWorkItemId: from.nextWorkItemId + 1, nextRepositoryId: from.nextRepositoryId + 1, nextGroupId: from.nextGroupId, nextRequestId: 1, repositories: [repository] });
     if (bytes !== null) {
       chmodSync(kept, 0o600);
       expect(readFileSync(kept, "utf8")).toBe(bytes);

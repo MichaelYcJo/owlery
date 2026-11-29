@@ -18,15 +18,18 @@ import {
   routeUnread,
   withAnswer,
   withApplied,
+  withBatchQuestion,
   withBranch,
   withCarried,
   withDecision,
+  withNoBatch,
   withQuestion,
   withReversal,
   workItemDirectories,
   workItemDirectory,
   writeRecord,
 } from "../src/daemon/decision-record";
+import { rerouted } from "../src/daemon/chain";
 import { MARKER } from "../src/daemon/records-place";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 import { git, temporaryRepository } from "./repositories";
@@ -141,6 +144,8 @@ describe("the reader of a work item's record", () => {
         asks: "May the run push the branch to `origin`?",
         grounds: "No document of the repository grants it, and a session cannot grant itself a push.",
         by: "inspector",
+        asked: "park",
+        sets: null,
         options: [
           { label: "yes", implies: "The branch is pushed and the pull request opens." },
           { label: "no", implies: "The work item stays on this machine." },
@@ -154,6 +159,8 @@ describe("the reader of a work item's record", () => {
         asks: "Which token signs the release?",
         grounds: "No file of the repository holds one.",
         by: null,
+        asked: "park",
+        sets: null,
         options: [],
         default: null,
         state: { is: "answered", answer: "The one in the keychain item `owlery-release`." },
@@ -163,8 +170,8 @@ describe("the reader of a work item's record", () => {
   });
 
   it("returns nothing for a text with no block, and an option with nothing after its label as one that implies nothing", () => {
-    expect(readDecisionRecord("")).toEqual({ decisions: [], questions: [], refusals: [], notices: [] });
-    expect(readDecisionRecord(HEAD)).toEqual({ decisions: [], questions: [], refusals: [], notices: [] });
+    expect(readDecisionRecord("")).toEqual({ decisions: [], questions: [], noBatch: null, refusals: [], notices: [] });
+    expect(readDecisionRecord(HEAD)).toEqual({ decisions: [], questions: [], noBatch: null, refusals: [], notices: [] });
     const bare = readDecisionRecord(block("question: 1", "asks: Go on?", "grounds: None stands.", "option: `yes`", "state: open"));
     expect(bare.questions.map((question) => question.options)).toEqual([[{ label: "yes", implies: "" }]]);
   });
@@ -237,6 +244,159 @@ describe("the reader of a work item's record", () => {
     expect(record.decisions.map((decision) => decision.id)).toEqual([1]);
     expect(record.refusals).toEqual([]);
     expect(record.notices).toEqual([{ line: 9, why: expect.stringContaining("not read") }]);
+  });
+});
+
+describe("the batch of a work item's record", () => {
+  const ROUTE_QUESTION = block(
+    "question: 2",
+    "asks: Which route does this work item take?",
+    "grounds: The person left the route to the orchestrator, which judged the whole Owl Chain.",
+    "by: orchestrator",
+    "asked: batch",
+    "sets: route",
+    "option: `Whole Owl Chain` review rounds with their fix passes, the broad gate and the inspection",
+    "option: `Inspection only` the broad gate and the inspection, with no review round",
+    "default: `Whole Owl Chain`",
+    "state: open",
+  );
+  const FRAMERS = block("question: 3", "asks: Does the screen keep a draft?", "grounds: The issue says nothing of a draft.", "by: framer", "asked: batch", "state: answered", "answer: No.");
+  const NONE = block("batch: none", 'grounds: The person chose the route in the "New work item" form, and the route runs no design stage.');
+
+  it("reads a question asked in the batch with what it sets, one that sets nothing, and a question that parks, and a record whose batch held no question by its grounds", () => {
+    const text = `${HEAD}${ROUTE}${ROUTE_QUESTION}${FRAMERS}${TOKEN}`;
+    const record = readDecisionRecord(text);
+    expect(record.refusals).toEqual([]);
+    expect(record.questions.map(({ id, asked, sets, options, default: taken, state }) => ({ id, asked, sets, options: options.map(({ label }) => label), default: taken, state }))).toEqual([
+      { id: 2, asked: "batch", sets: "route", options: ["Whole Owl Chain", "Inspection only"], default: "Whole Owl Chain", state: { is: "open" } },
+      { id: 3, asked: "batch", sets: null, options: [], default: null, state: { is: "answered", answer: "No." } },
+      { id: 6, asked: "park", sets: null, options: [], default: null, state: { is: "answered", answer: "The one in the keychain item `owlery-release`." } },
+    ]);
+    expect(record.noBatch).toBeNull();
+
+    const none = readDecisionRecord(`${HEAD}${ROUTE}${NONE}${PUSH}`);
+    expect(none).toMatchObject({ refusals: [], noBatch: 'The person chose the route in the "New work item" form, and the route runs no design stage.' });
+    // A question that parks stands beside a batch that held none, and the decisions keep their ids.
+    expect([none.decisions.map(({ id }) => id), none.questions.map(({ id, asked }) => [id, asked])]).toEqual([[1], [[2, "park"]]]);
+  });
+
+  /** Each question block of the batch the reader refuses at its opener, with the refusal's sentence. */
+  const REFUSED_QUESTIONS: { name: string; lines: string[]; why: string }[] = [
+    { name: "`sets:` without `asked: batch`", lines: ["question: 7", "asks: Which route?", "grounds: Left.", "sets: route", "option: `Whole Owl Chain`", "state: open"], why: "the question block holds a `sets:` line and no `asked: batch`: only a question of the batch rewrites the work item's route" },
+    { name: "`sets:` with no option", lines: ["question: 7", "asks: Which route?", "grounds: Left.", "asked: batch", "sets: route", "state: open"], why: "the question block holds a `sets:` line and no `option:` line: a question that rewrites the route offers each route as an option" },
+  ];
+
+  it.each(REFUSED_QUESTIONS)("refuses a question of $name at its opener, and returns the blocks around it", ({ lines, why }) => {
+    const text = `${HEAD}${ROUTE}${block(...lines)}${TOKEN}`;
+    const record = readDecisionRecord(text);
+    expect(record.questions.map(({ id }) => id)).toEqual([6]);
+    expect(record.refusals).toEqual([{ line: openerOf(text, "question: 7"), why }]);
+  });
+
+  it("refuses an `asked:` and a `sets:` it does not take, and a `batch:` line that reads otherwise than `none`, at that line", () => {
+    const asked = `${ROUTE}${block("question: 7", "asks: X?", "grounds: Y.", "asked: outset", "state: open")}`;
+    expect(readDecisionRecord(asked).refusals).toEqual([{ line: lineOf(asked, "asked: outset"), why: "`asked: outset` does not read whole as `asked: <value>`: it reads `batch`, for a question asked in the batch at the outset" }]);
+    const sets = `${ROUTE}${block("question: 7", "asks: X?", "grounds: Y.", "asked: batch", "sets: model frame", "option: `opus`", "state: open")}`;
+    expect(readDecisionRecord(sets).refusals).toEqual([{ line: lineOf(sets, "sets: model frame"), why: "`sets: model frame` does not read whole as `sets: <value>`: it reads `route`, for a question whose answer rewrites the work item's route" }]);
+    const some = `${ROUTE}${block("batch: some", "grounds: Y.")}`;
+    expect(readDecisionRecord(some)).toMatchObject({ noBatch: null, refusals: [{ line: lineOf(some, "batch: some"), why: "`batch: some` does not read whole as `batch: <value>`: it reads `none`: the batch held no question for the person" }] });
+  });
+
+  it("refuses a second `batch: none` block and keeps the first, and refuses a `batch: none` block beside a question of the batch, open or answered, at its opener", () => {
+    const twice = `${HEAD}${NONE}${block("batch: none", "grounds: Again.")}`;
+    expect(readDecisionRecord(twice)).toMatchObject({
+      noBatch: 'The person chose the route in the "New work item" form, and the route runs no design stage.',
+      refusals: [{ line: openerOf(twice, "grounds: Again.") - 1, why: "a block above opens with `batch: none` too: a record holds one, so this block is not read" }],
+    });
+    for (const question of [ROUTE_QUESTION, FRAMERS]) {
+      for (const text of [`${HEAD}${question}${NONE}`, `${HEAD}${NONE}${question}`]) {
+        const record = readDecisionRecord(text);
+        expect(record.noBatch).toBeNull();
+        expect(record.questions).toHaveLength(1);
+        expect(record.refusals).toEqual([{ line: openerOf(text, "batch: none"), why: "the record holds a question asked in the batch, so this `batch: none` block is not read: a batch holds its questions or says it held none" }]);
+      }
+    }
+    // A question that parks is no question of the batch, so the block beside it reads.
+    expect(readDecisionRecord(`${HEAD}${PUSH}${NONE}`)).toMatchObject({ refusals: [], noBatch: expect.stringContaining("no design stage") });
+  });
+
+  it("writes a question of the batch with what it sets, open, and the block of a batch that held none, each read back as written", () => {
+    const route = withBatchQuestion(`${HEAD}${ROUTE}`, {
+      asks: "Which route does this work item take?",
+      grounds: "The person left the route to the orchestrator, which judged the whole Owl Chain.",
+      by: "orchestrator",
+      sets: "route",
+      options: [
+        { label: "Whole Owl Chain", implies: "review rounds with their fix passes, the broad gate and the inspection" },
+        { label: "Inspection only", implies: "the broad gate and the inspection, with no review round" },
+      ],
+      default: "Whole Owl Chain",
+    });
+    expect(route).toBe(`${HEAD}${ROUTE}${ROUTE_QUESTION.trimEnd()}\n`);
+    const framers = withBatchQuestion(route, { asks: "Does the screen keep a draft?", grounds: "The issue says nothing of a draft.", by: "framer" });
+    expect(readDecisionRecord(framers).questions.map(({ id, asked, sets }) => [id, asked, sets])).toEqual([
+      [2, "batch", "route"],
+      [3, "batch", null],
+    ]);
+
+    const none = withNoBatch(`${HEAD}${ROUTE}`, ' The person chose the route in the "New work item" form,\nand the route runs no design stage. ');
+    expect(none).toBe(`${HEAD}${ROUTE}${NONE.trimEnd()}\n`);
+    // A block with no id gives none away: the next decision takes the id after the highest one.
+    expect(readDecisionRecord(withDecision(none, { kind: "scope", decided: "X.", grounds: "Y." })).decisions.map(({ id }) => id)).toEqual([1, 2]);
+    expect(readDecisionRecord(withQuestion(NONE, { asks: "X?", grounds: "Y." })).questions.map(({ id, asked }) => [id, asked])).toEqual([[1, "park"]]);
+  });
+
+  it("throws for a batch the record would not read: a question that sets the route and offers none, a question beside `batch: none`, a second `batch: none`, and `batch: none` beside a question of the batch", () => {
+    expect(() => withBatchQuestion(HEAD, { asks: "Which route?", grounds: "Left.", sets: "route" })).toThrow("the question block holds a `sets:` line and no `option:` line");
+    expect(() => withBatchQuestion(`${HEAD}${NONE}`, { asks: "X?", grounds: "Y." })).toThrow("the record holds `batch: none`, so no question is added to its batch");
+    expect(() => withNoBatch(`${HEAD}${NONE}`, "Again.")).toThrow("the record holds `batch: none` already");
+    expect(() => withNoBatch(`${HEAD}${FRAMERS}`, "None.")).toThrow("the record holds a question asked in the batch, so its batch held one");
+    // A question that parks leaves the batch's block to be written.
+    expect(readDecisionRecord(withNoBatch(`${HEAD}${PUSH}`, "None.")).noBatch).toBe("None.");
+  });
+
+  describe("the route a person chooses in the batch", () => {
+    /** A `routing.md` as a creation writes one, with a *Why this way* and the rows given. */
+    const routing = (rows: [string, string][], after = ""): string =>
+      ["# Routing: 2-b", "", "| Axis | Answer |", "|---|---|", ...rows.map(([axis, answer]) => `| ${axis} | ${answer} |`), "| Planning | the session |", "| Branch | feature |", "", "## Why this way", "", "The person left the route to the orchestrator.", "", after].join("\n");
+    const JUDGED = block("route: left to the orchestrator", "judged: 2026-11-29", "read: nothing built", "by: orchestrator", "grounds: One heading's words change.");
+
+    it("rewrites `Review` and `Inspection` to the route's rows, writes an `Inspection` row after `Destination` where none stands, says the change under *Why this way*, and leaves every other line as it was", () => {
+      const before = routing([["Review", "through the review chain"], ["Destination", "open the pull request"]]);
+      const after = rerouted(before, "inspection", "2026-11-30");
+      expect(after).toBe(
+        routing(
+          [["Review", "straight to the PR"], ["Destination", "open the pull request"], ["Inspection", "the inspector"]],
+          "Changed 2026-11-30 by the person, in the batch: Inspection only.\n",
+        ),
+      );
+      expect(routeRows(after)).toMatchObject({ review: "straight to the PR", inspection: "the inspector", destination: "open the pull request", branch: "feature", left: null });
+      const back = rerouted(after, "whole", "2026-12-01");
+      expect(routeRows(back)).toMatchObject({ review: "through the review chain", inspection: "the inspector" });
+      expect(back.split("\n").filter((line) => line.startsWith("Changed "))).toEqual(["Changed 2026-11-30 by the person, in the batch: Inspection only.", "Changed 2026-12-01 by the person, in the batch: Whole Owl Chain."]);
+      const review = rerouted(routing([["Review", "through the review chain"], ["Destination", "stop before the pull request"], ["Inspection", "the inspector"]]), "review", "2026-11-30");
+      expect(routeRows(review)).toMatchObject({ review: "through the review chain", inspection: "none", destination: "stop before the pull request" });
+    });
+
+    it("takes the `route` block out of a routing that left the route to the orchestrator, judged or not, since the person's answer leaves it to nobody", () => {
+      for (const left of [block("route: left to the orchestrator"), JUDGED]) {
+        const before = routing([["Review", "straight to the PR"], ["Destination", "open the pull request"], ["Inspection", "the inspector"]], left);
+        expect(routeRows(before)?.left).not.toBeNull();
+        const after = rerouted(before, "whole", "2026-11-30");
+        expect(routeRows(after)).toMatchObject({ review: "through the review chain", inspection: "the inspector", left: null });
+        expect(after).not.toContain("route: left to the orchestrator");
+        expect(after.endsWith("The person left the route to the orchestrator.\n\nChanged 2026-11-30 by the person, in the batch: Whole Owl Chain.\n")).toBe(true);
+      }
+    });
+
+    it("refuses a route outside the batch's, the review alone under a destination that opens the pull request, and a routing that declares no branch, and changes nothing", () => {
+      const open = routing([["Review", "through the review chain"], ["Destination", "open the pull request"]]);
+      const loose = rerouted as (text: string, route: string, day: string) => string;
+      expect(() => loose(open, "left", "2026-11-30")).toThrow("the batch rewrites a route to the whole Owl Chain, the inspection alone or the review alone, and left is none of them");
+      expect(() => loose(open, "direct", "2026-11-30")).toThrow("and direct is none of them");
+      expect(() => rerouted(open, "review", "2026-11-30")).toThrow("the review alone stops at the branch, and the routing's destination is `open the pull request`");
+      expect(() => rerouted(open.replace("| Branch | feature |\n", ""), "inspection", "2026-11-30")).toThrow("the routing declares no branch");
+    });
   });
 });
 

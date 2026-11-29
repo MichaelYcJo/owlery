@@ -57,16 +57,17 @@ export function branchOf(workItem: { branch: string | null }): string {
 }
 
 /** A work item as a case writes it into the store: the fields a creation gives, with its branch and whether Owlery made it as the case says. */
-export type StoredPlace = Pick<StoredWorkItem, "id" | "title" | "createdAt" | "worktree" | "baseCommit" | "baseBranch" | "branch" | "ownsBranch">;
+export type StoredPlace = Pick<StoredWorkItem, "id" | "title" | "createdAt" | "worktree" | "baseCommit" | "baseBranch" | "branch" | "ownsBranch"> & { request?: number | null };
 
 /**
  * Writes `repositories.json` in a run folder, before the daemon that reads
  * it: one repository, the folder `repo`, holding the work items given with
- * nothing set on them. A case makes a work item with no branch, or one on a
- * branch Owlery did not make, this way.
+ * nothing set on them but the request a place names. A case makes a work
+ * item with no branch, one on a branch Owlery did not make, or work items
+ * one creation handed over together, this way.
  */
 export function writeStore(runDir: string, repo: string, workItems: readonly StoredPlace[]): void {
-  const items = workItems.map((place): StoredWorkItem => ({ ...place, pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null, route: null }));
+  const items = workItems.map((place): StoredWorkItem => ({ ...place, pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null, route: null, request: place.request ?? null }));
   const repository = { id: 1, folder: repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: 1, groups: [], workItems: items, accountId: null };
   writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: Math.max(0, ...workItems.map(({ id }) => id)) + 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }), { mode: 0o600 });
 }

@@ -64,13 +64,13 @@ import {
   type WrittenChain,
 } from "../src/daemon/chain";
 import type { MachineReader } from "../src/daemon/machine";
-import { declaredBranch, routeRows, routingAnswer, withQuestion } from "../src/daemon/decision-record";
+import { declaredBranch, routeRows, routingAnswer, withBatchQuestion, withNoBatch, withQuestion } from "../src/daemon/decision-record";
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { Verdict } from "../src/daemon/inspection-records";
 import { type Chain, type ChainStage, DESTINATION_LABELS, type LedgerEntry, ROUTE_OPTIONS, type RouteName } from "../src/shared/protocol";
 import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, stageWorld, standing, status, withOwleryLines, write } from "./chain-run";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
-import { branchOf, git, temporaryRepository, traced } from "./repositories";
+import { branchOf, git, temporaryRepository, traced, writeStore } from "./repositories";
 import { frameMarkOf, recordFrame } from "../src/daemon/stage-records";
 import { world } from "./worlds";
 
@@ -2281,6 +2281,33 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       await refusedWith(stood, b.id, /decisions\.md is a link, and Owlery reads it only as a file of its own/u, stands(b.worktree));
       expect(stood.c.messages.some((m) => m.type === "headless")).toBe(false);
       expect(stood.c.workItem(b.id)?.chain).toBeNull();
+    });
+
+    it("refuses a work item whose record holds an open question of its batch, and one whose request's other work item holds one, each with its sentence, and neither once the batch is answered", async () => {
+      const stood = await standing(cleanups, ["Asked", "Handed over with it", "Apart"], { roleAdapter: roles() });
+      const [a, b, apart] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0], (typeof stood.workItems)[0]];
+      const route = { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route" as const, options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" };
+      for (const [item, name] of [[a, "1795388700-asked"], [b, "1795388701-handed-over-with-it"], [apart, "1795388702-apart"]] as const) {
+        write(item.worktree, `agentory/threads/${name}/routing.md`, routingText(name, branchOf(item), TODAY));
+        commitAll(item.worktree, "chore: declare the routing by hand");
+      }
+      // The record of the batch stands written and not committed, as a creation's daemon leaves it until the commit of its turn.
+      write(a.worktree, "agentory/threads/1795388700-asked/decisions.md", withBatchQuestion("", route));
+      write(b.worktree, "agentory/threads/1795388701-handed-over-with-it/decisions.md", withNoBatch("", "The person chose the route in the form, and the route runs no design stage."));
+      // The third holds an open question of the batch in a request of its own, so it holds neither of the two.
+      write(apart.worktree, "agentory/threads/1795388702-apart/decisions.md", withBatchQuestion("", route));
+      // The run folder as a creation of the first two from two issues leaves it, read by a second daemon.
+      await stood.d.close();
+      writeStore(stood.runDir, stood.made.repo, stood.workItems.map(({ id, title, createdAt, worktree, baseCommit, baseBranch, branch }) => ({ id, title, createdAt, worktree, baseCommit, baseBranch, branch, ownsBranch: true, request: id === apart.id ? 2 : 1 })));
+      const c = await client(await stood.start(), cleanups);
+      await c.message("ready");
+      const second = { ...stood, c };
+      await refusedWith(second, a.id, "The work item waits for the answers of its batch, on the question screen.", stands(a.worktree));
+      await refusedWith(second, b.id, "The work item waits for its request's answers: Asked.", stands(b.worktree));
+      c.send({ type: "answerBatch", requestId: 50, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: "Whole Owl Chain" }] });
+      await c.message("done", (m) => m.requestId === 50);
+      expect(await c.startChain(b.id)).toBe("done");
+      expect(await c.startChain(a.id)).toBe("done");
     });
   });
 

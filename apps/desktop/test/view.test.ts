@@ -230,6 +230,7 @@ import {
 import { isRouteChoice, matchesBranch, mergesInto, ROUTE_OPTIONS, unreadPattern } from "../src/shared/protocol";
 import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type RouteName, type Inspection, type BackRecords, type SessionInfo, type TabColour, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
+import { requestBatch } from "../src/shared/batch";
 
 const LOGIN: WorkItem = {
   id: 1,
@@ -6171,5 +6172,46 @@ describe("a work item's pull request", () => {
     expect(decisionLines(merged, 4000).map((line) => line.id)).toEqual([2, 1]);
     // A closed pull request takes nothing off.
     expect(decisionMark({ ...CLOSED, decisions }, null)).toEqual({ text: "1 decided, 1 reversed", title: "1 decision without asking, 1 reversed" });
+  });
+});
+
+describe("the batch of a request", () => {
+  const ROUTE_QUESTION: Question = { id: 1, asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", asked: "batch", sets: "route", options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain", answer: null, since: 10 };
+  const FRAMERS: Question = { id: 2, asks: "Does the screen keep a draft?", grounds: "The issue says nothing of a draft.", by: "framer", asked: "batch", sets: null, options: [], default: null, answer: null, since: 10 };
+  const PARK: Question = { id: 3, asks: "May the run push?", grounds: "No document grants it.", by: "inspector", options: [], default: null, answer: null, since: 20 };
+  const STOPPED_CHAIN: Chain = { state: "stopped", says: "The frame stage failed.", since: 30, stages: [] };
+  /** A work item of the request given, with the id, the questions and the fields given. */
+  const of = (id: number, fields: Partial<WorkItem>, request: number | null = 7): WorkItem => ({ ...LOGIN, id, title: `Work item ${String(id)}`, request, ...fields });
+
+  it("is ready once each of its work items holds its batch, a question of it or `batch: none`, and a question of it is open, and counts the open questions of the batch alone", () => {
+    const asked = of(4, { questions: [ROUTE_QUESTION, FRAMERS, PARK] });
+    const none = of(2, { noBatch: "The person chose the route in the form, and the route runs no design stage." });
+    const other = of(3, { questions: [{ ...FRAMERS, answer: null }] }, 8);
+    expect(requestBatch([asked, other, none, LOGIN], 7)).toEqual({ request: 7, workItems: [none, asked], framing: [], open: 2, ready: true });
+  });
+
+  it("is not ready while a work item of it holds no batch yet, and names that work item as being framed", () => {
+    const asked = of(1, { questions: [ROUTE_QUESTION] });
+    const framing = of(2, { questions: [PARK] });
+    expect(requestBatch([asked, framing], 7)).toEqual({ request: 7, workItems: [asked, framing], framing: [framing], open: 1, ready: false });
+  });
+
+  it("leaves out a work item whose chain stopped before its batch and one that is archived, so neither holds the others, and keeps one whose chain stopped after its batch", () => {
+    const asked = of(1, { questions: [ROUTE_QUESTION] });
+    const stopped = of(2, { chain: STOPPED_CHAIN });
+    const archived = of(3, { archivedAt: 40, questions: [FRAMERS] });
+    const stoppedAfter = of(4, { chain: STOPPED_CHAIN, questions: [FRAMERS] });
+    expect(requestBatch([asked, stopped, archived, stoppedAfter], 7)).toEqual({ request: 7, workItems: [asked, stoppedAfter], framing: [], open: 2, ready: true });
+  });
+
+  it("is not ready where every question of its batch is answered, nor where it holds no work item, and reads a work item and a question of an earlier daemon, which send neither the request nor where a question was asked, as of no request and parked", () => {
+    const answered = of(1, { questions: [{ ...ROUTE_QUESTION, answer: "Inspection only" }] });
+    const none = of(2, { noBatch: "None." });
+    expect(requestBatch([answered, none], 7)).toEqual({ request: 7, workItems: [answered, none], framing: [], open: 0, ready: false });
+    expect(requestBatch([answered], 9)).toEqual({ request: 9, workItems: [], framing: [], open: 0, ready: false });
+    const { asked: _asked, sets: _sets, ...earlier } = FRAMERS;
+    const { request: _request, ...unasked } = of(3, { questions: [earlier] });
+    expect(requestBatch([unasked as WorkItem], 7).workItems).toEqual([]);
+    expect(requestBatch([of(3, { questions: [earlier] })], 7)).toMatchObject({ framing: [{ id: 3 }], open: 0, ready: false });
   });
 });
