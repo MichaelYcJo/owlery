@@ -100,7 +100,7 @@ async function routesKept(on: Awaited<ReturnType<typeof commandOn>>, stored: Sto
   return { kept, keeper };
 }
 
-/** The `--answer` options of `route` for the labels a person chose. */
+/** The `--answer` options of `choose-route` for the labels a person chose. */
 const answers = (...labels: string[]): string[] => ["choose-route", ...labels.flatMap((label) => ["--answer", label])];
 
 describe("the chain command", { timeout: 60_000 }, () => {
@@ -739,6 +739,12 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.said(["choose-route"], { OWLERY_ROUTE: '{"route":"left","destination":"stop","answered":"2026-11-29","in":"pane"}' })).toEqual({ step: "choose-route", stands: { route: "left", destination: "stop", from: "pane" } });
     await on.said(["start"], { OWLERY_ROUTE: '{"route":"inspection","destination":"stop","answered":"2026-11-29"}' });
     expect(await on.said(["choose-route"], { OWLERY_ROUTE: '{"route":"whole","destination":"pull-request","answered":"2026-11-29"}' })).toEqual({ step: "choose-route", stands: { route: "inspection", destination: "stop", from: "routing" } });
+    const left = await commandOn(cleanups, { world: greetWork });
+    const leftRoute = '{"route":"left","destination":"pull-request","answered":"2026-11-29","in":"pane"}';
+    await left.said(["start"], { OWLERY_ROUTE: leftRoute });
+    // A routing whose `route` block holds no judgment yet stands as the route the person left, as `routeAt` sends `left` for it.
+    expect(await left.said(["choose-route"], { OWLERY_ROUTE: leftRoute })).toEqual({ step: "choose-route", stands: { route: "left", destination: "pull-request", from: "routing" } });
+    expect(await left.run(["choose-route", "--answer", "Inspection only"], { OWLERY_ROUTE: leftRoute })).toEqual({ code: 1, out: "", err: 'The work item\'s route stands: "Leave it to the orchestrator". A later change is an edit of its routing.md, which the next step owed follows.\n' });
   });
 
   it("keeps the labels the person chose as the work item's route through the daemon and prints the route kept: a route and where its run ends in either order, the form's default where none is chosen, the branch under the review alone, and the direct route with the direct head's sentence (scenario 4)", async () => {
@@ -764,7 +770,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     }
   });
 
-  it("refuses an answer with its sentence and keeps nothing: the label of the two routes outside IADD, a label `route` did not print, two routes' labels, two destinations', no route's, a route that stands, a value of `OWLERY_ROUTE` that does not read, no daemon, and the daemon's own refusal, which it passes on unchanged (scenario 4)", async () => {
+  it("refuses an answer with its sentence and keeps nothing: the label of the two routes outside IADD, a label `choose-route` did not print, two routes' labels, two destinations', no route's, a route that stands, a value of `OWLERY_ROUTE` that does not read, no daemon, and the daemon's own refusal, which it passes on unchanged (scenario 4)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     expect(await on.run(answers("Inspection only"))).toEqual({ code: 1, out: "", err: `${NO_DAEMON_ROUTE_SAYS}\n` });
     const { kept, keeper } = await routesKept(on);

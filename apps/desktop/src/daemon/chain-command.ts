@@ -442,7 +442,7 @@ function standsOf(answer: RouteAnswer | "direct", from: Stands["from"]): Stands 
   return answer === "direct" ? { route: "direct", destination: null, from } : { route: answer.route, destination: answer.destination, from };
 }
 
-/** The route the `routing.md` of the one directory that names the worktree's branch declares, or null where HEAD names no branch, where no directory or more than one names it, and where the routing is no declaration. */
+/** The route the `routing.md` of the one directory that names the worktree's branch declares, or null where HEAD names no branch, where no directory or more than one names it, and where the routing is no declaration. A route left to the orchestrator whose `route` block holds no judgment yet stands as `left`, as `inspection-state.ts#routeAt` sends `left` for it; once it is judged, it stands as the route judged. */
 async function routingStands(worktree: string): Promise<Stands | null> {
   const branch = await gitSays(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   if (branch === null || branch === "") return null;
@@ -450,7 +450,9 @@ async function routingStands(worktree: string): Promise<Stands | null> {
   const [directory] = directories;
   if (directory === undefined || directories.length > 1) return null;
   const rows = routeRows(repositoryFileText(join(directory, ROUTING_FILE)) ?? "");
-  return rows === null ? null : { ...routeChoiceOf(rows), from: "routing" };
+  if (rows === null) return null;
+  const { route, destination } = routeChoiceOf(rows);
+  return { route: rows.left !== null && rows.left.judged === null ? "left" : route, destination, from: "routing" };
 }
 
 /** The words of a route, as the form and `choose-route` print them. */
