@@ -5610,8 +5610,12 @@ export class Daemon {
    * says of it (`chain.ts#takenWorkSays`): read against the base commit and,
    * where the work item records one that names a commit, its base branch. A
    * base branch that names no commit, as after it was deleted, renamed or
-   * pruned, is left out, as `#chainBase` leaves it out, so the line and the
-   * chain's refusal read the same range. It is read with the work item's
+   * pruned, is left out, as `#chainBase` leaves the stored one out, and the
+   * base commit alone bounds the reading. The line reads the stored base,
+   * which the chain also reads until round 1's record names another: until
+   * then the line and the chain's refusal read the same range, and from then
+   * on the chain reads the recorded base (`chain.ts#baseOf`) and the line
+   * still reads the stored one. It is read with the work item's
    * own directory the one `decision-record.ts#workItemDirectory` finds for
    * the branch in its worktree. Null where it took none, and where git could
    * not say, which the log then says.
