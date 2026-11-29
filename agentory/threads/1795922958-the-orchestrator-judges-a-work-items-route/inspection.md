@@ -66,3 +66,39 @@ The branch does not merge with the base as it stands: `git merge-tree --write-tr
 target: 260caabd against 3ba85fc6
 Verdict: cleared
 ```
+
+## Re-audit at fd947b13
+
+This audit read the tree at `fd947b13`, the branch's head, against the base `release/v0.3.0`, which resolves here only as `origin/release/v0.3.0`, at `3ba85fc6`. `trail/gate.md`'s newest run names `acceecb3 against 3ba85fc6`, an ancestor of HEAD, and the one commit after it, `fd947b13`, touches only `gaps.md` and `trail/gate.md` of this work item (executed, `git log --ignore-submodules=none --no-merges --name-only acceecb3..HEAD ^3ba85fc6`). `agentic pr-body … --body <scratchpad>/51-body.md --check` exited 0 (executed). No `agentory/parity.json` stands at HEAD (executed, `git cat-file -e`), so no comparison with an original is owed. `git merge-tree --write-tree HEAD 3ba85fc6` exits 0 (executed): the conflict the earlier block named is resolved.
+
+Since the earlier block's target, `260caabd`, the merge `7326c20f` takes `3ba85fc6` (#445), `bc1deda2` replaces the four shots, and `3e8962d7` rewrites one row in `docs/design.md`, `docs/design.ko.md` and `gaps.md`. Every other commit touches only this work item's records (executed, `git log --no-merges --name-only a1e43bba..HEAD ^3ba85fc6`). Under `apps/`, `git diff 3ba85fc6^ 3ba85fc6` and `git diff a1e43bba 7326c20f` give the same patch-id, `087c5fb2`, and `git diff aced9dfb a1e43bba` and `git diff 3ba85fc6 HEAD` give the same, `07f9add0` (executed, `git patch-id --stable`). So the merge applied each side unchanged under `apps/`, and HEAD's change against the base is this branch's own. The earlier blocks' executed runs on code the merge did not touch stand. This audit re-runs the cases in the files both sides changed, `view.ts` and `view.test.ts`, and the daemon's case that the rewritten row of the approval line stands on.
+
+The re-runs ran in a `git clone --no-local` of the worktree, checked out at `fd947b13`, under `<scratchpad>/1795922958-the-orchestrator-judges-a-work-items-route/at-base-3/`, with the worktree's two `node_modules` linked in. Each run is `node scripts/test-in-electron.mjs <file> [-t <pattern>]` from `apps/desktop`. Each guard was taken out with one edit and put back with `git checkout --` before the next run. The worktree under audit was not changed.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The merged `view.ts` and `view.test.ts` hold both works' cases | `trail/rounds/round-7.md` *Probes* (673 passed at `e9d9f52d`) | `test/view.test.ts test/themes.test.ts` at HEAD | holds: 2 files, 673 passed, exit 0 |
+| A refused `route` block is worded as a line of `routing.md` in the merged `view.ts` | `changelog.md:7`; `view.test.ts:1326` | `test/view.test.ts -t "names a \`route\` block of the routing that was not read"`, with `view.ts:481`'s `file ?? "decisions.md"` made `decisions.md` | holds: red at `view.test.ts:1328`, received `"Line 24 of decisions.md was not read: a block above opens with \`route:\` too: …"` where `routing.md` is expected |
+| The fact "Route" names the judged route with who judged it, the day and the grounds, in the merged `view.ts` | `changelog.md:9`; `docs/design.md:474`; `view.test.ts:5393` | `test/view.test.ts -t "says the work item's route after its base"`, with `routeFact`'s judged arm (`view.ts:2174`) taken out | holds: red at `view.test.ts:5399`, received "Left to the orchestrator, not judged yet. …" where "Inspection only, judged by the orchestrator on 2026-11-29: …" is expected |
+| A route left to the orchestrator holds the whole Owl Chain's places until it is judged, and the judged route's places after (round 6's fix in `3e8962d7`) | `docs/design.md:473`, `docs/design.ko.md:473`; `trail/rounds/round-7.md` *Confirmations* round-6#1 | `test/daemon-inbox.test.ts -t "sends the route left to the orchestrator with no judgment"` at HEAD, then with `Review` taken out of `withRouteJudgment`'s rewrite (`decision-record.ts:440`) | holds: 1 passed at HEAD. With the guard taken out, red at `daemon-inbox.test.ts:1970`, received `route: "whole"` where `"inspection"` is expected. `approvalPlaces` takes `ROUTE_PLACES[route]` from `workItem.route.route` (`view.ts:792-796`, read), so the places follow the route the daemon sends. Both editions' line 473 state the clause (read) |
+| `Removes`: nothing of the ten rows stands, after the merge | `frame/design.md` *Removes*; `frame/plan.md:46-50` | *Phase 4's search* from the clone's top, `diff` against `frame/keep-4.txt`; `node scripts/documents-check.mjs` | holds: `diff` exited 0. The documents' leg passed, 8 documents, each with its Korean twin |
+| The shot links name the commit that holds the shots, whole | `gaps.md:32-35` (round 6 finding 2 named them at `:31-34`, before `fd947b13` added the row at `:24`) | read, and round 7's executed `git cat-file -e` rows | read: each link names `bc1deda205ec63eb70db64ef45ada6d8821c8945`, and no commit after `bc1deda2` touches `screenshots/` (`git log a1e43bba..HEAD`, executed) |
+| The broad gate passed at `acceecb3`, and the gate before it at the same commit failed two cases under the indexing's load | `trail/gate.md:12`; `gaps.md:24` | not re-run (rule 2) | read: the run names `acceecb3 against 3ba85fc6`, and only the records follow it. Issue #448 is open and names the two cases and the gate that passed after (`gh issue view 448`, read). The built-app files the merge reaches, `approval-line.test.ts` and `screenshots.test.ts`, are `app` layer files the gate runs (`vitest.config.mts:38`, read), so the gate answers round 7's row on them |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | Unchanged since the earlier block (`git diff a1e43bba..HEAD` touches no file under `frame/`, executed) | the build, the documents' rows 473 and 474 | none |
+| the build | HEAD's change under `apps/` against the base is the branch's own change against `aced9dfb`, unchanged by the merge (the patch-id rows above). `3e8962d7` rewrites line 473 of each edition of `docs/design.md` and nothing under `apps/` | the design, the changelog, the last round, #445's approval line as merged | none |
+| the last round | Round 7 (`target: e9d9f52d`) confirms round 6's two fixes in `3e8962d7` and finds nothing | read at HEAD: `docs/design.md:473` and `docs/design.ko.md:473` hold round 6's snippet, and `gaps.md:32-35` its four links. `git diff e9d9f52d..HEAD` over the work item's records adds `round-7.md`, the gate's run and the one row of `gaps.md:24`, and that row agrees with `trail/gate.md` and issue #448 | none |
+| the changelog | Unchanged since the earlier block | `chain.ts:1249`, `routeFact` (`view.ts:2170`), `withRouteJudgment` (`decision-record.ts:440`), each run above or in the earlier blocks | none |
+| the orchestrator's part of the pull request body | `pr.md` unchanged since the earlier block: "Part of #51", closing no issue, with four quotes of *Scope* | issue #51's section *Decided on 2026-11-29* (`gh issue view 51`, read; the issue was last updated at 17:11 +0900, before the earlier block's commit) | none |
+| the orchestrator's judgments of the run | `routing.md` unchanged. Its *Why this way* quotes the owner's words that delegate the work, and the build waits for the work it stands on to merge, which `7326c20f` took | the diff: the merge brings only the base's change, and the branch's own change stays what earlier blocks read. Each phase whose Status cell in `frame/plan.md` holds a commit, 1 to 4, has its `trail/phases/phase-N.md`, and phase 5, built after #50's merge, has `phase-5.md` (`ls trail/phases`, executed) | none |
+
+```iadd
+target: fd947b13 against 3ba85fc6
+Verdict: cleared
+```
