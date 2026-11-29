@@ -38,6 +38,8 @@ function owedSays(step: Exclude<Step, { is: "cleared" }>, commit: string): strin
   const after = `after the cleared commit \`${shown(commit)}\``;
   if (step.is === "parked") return `The work item waits for the answers to its open questions ${after}.`;
   if (step.is === "route") return ROUTE_OWED_SAYS;
+  if (step.is === "frame") return `The frame is owed ${after}.`;
+  if (step.is === "framed") return `The build of the frame is owed ${after}.`;
   if (step.is === "reviewed") return `The work item's route takes no inspection, so the order owes none ${after}.`;
   return `${stageName(step.is, step.round)} is owed ${after}.`;
 }

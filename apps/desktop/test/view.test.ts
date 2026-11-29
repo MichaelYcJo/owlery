@@ -1761,6 +1761,15 @@ describe("the approval line", () => {
     expect(read({ ...RUNS_ROUND, questions: [ASKS] })?.[2]).toEqual(["proofer", "waiting", "Needs you", "Proofer: Needs you, 12 min"]);
   });
 
+  it("marks the framer's place working while the chain's frame stage runs, with the note and the words \"Framing\", and failed where that stage failed, with its failure under the line; over what the records say of it (scenario 8 of #52)", () => {
+    const framing = chained("running", stage({ kind: "frame", round: 0 }));
+    expect(read(framing)).toEqual([["framer", "working", "Framing", "Framer: Framing, 4 min"], ...(read(RECORDED) ?? []).slice(1)]);
+    expect(under(framing)).toEqual([]);
+    const failed = chained("stopped", stage({ kind: "frame", round: 0, state: "failed", failure: "the frame stage left no frame/plan.md", endedAt: NOW - MINUTE }));
+    expect(read(failed)).toEqual([["framer", "failed", "Failed", "Framer: Framing failed"], ...(read(RECORDED) ?? []).slice(1)]);
+    expect(under(failed)).toEqual(["Framer: The frame stage left no frame/plan.md."]);
+  });
+
   it("marks the proofer's place failed where the chain's newest stage is a round that failed, and the crafter's where it is a fix pass, each over what the records say and with the stage's failure under the line, and marks no place for a judgment or a ruling that failed or for a failed stage that is not the newest", () => {
     const why = "the session reached its time limit and was stopped";
     const failed = (fields: Partial<ChainStage>): ChainStage => stage({ state: "failed", failure: why, endedAt: NOW - MINUTE, ...fields });
