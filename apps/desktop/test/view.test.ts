@@ -1661,8 +1661,10 @@ describe("the approval line", () => {
     expect(read(routed({ ...UNFRAMED, recorded: NOTHING }, "inspection"))).toEqual([CRAFTED, NONE_STARTED[3]]);
     expect(read(routed(UNFRAMED, "review"))).toEqual([CRAFTED, PROOFED]);
     // A place of the route stands where nothing says of it yet.
-    expect(read(routed(EMPTY, "review"))).toEqual(NONE_STARTED.slice(1, 3));
+    expect(read(routed(EMPTY, "whole"))).toEqual(NONE_STARTED.slice(1));
+    expect(read(routed(EMPTY, "left"))).toEqual(NONE_STARTED.slice(1));
     expect(read(routed(EMPTY, "inspection"))).toEqual([NONE_STARTED[1], NONE_STARTED[3]]);
+    expect(read(routed(EMPTY, "review"))).toEqual(NONE_STARTED.slice(1, 3));
     expect((["whole", "left", "inspection", "review"] as const).map((route) => approvalRoute(routed(UNFRAMED, route)))).toEqual(["Whole Owl Chain", "Leave it to the orchestrator", "Inspection only", "Review only"]);
   });
 
