@@ -74,4 +74,4 @@ None. No migration, environment variable, dependency or compatibility break. A c
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-11-30 | The pull request's title takes `feat:`: the daemon names, at each head, the work a work item took from another work item's unmerged branch, its chains stop on it, and its line says how to take the work once it lands. | Issue #457 asks for a refusal and a line the daemon did not have; the pull request check's refusal at the end stands as it was. | `skills/commit-pr-convention/SKILL.md`; issue #457 *Done when* |
