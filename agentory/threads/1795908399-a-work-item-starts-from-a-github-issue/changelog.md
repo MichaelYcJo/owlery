@@ -2,8 +2,8 @@
 
 Issue #50.
 
-- **A work item can start from a GitHub issue.** The New work item form gains an "Issue" field above "Name". At its focus the daemon lists the repository's open issues through the person's `gh`: those assigned to the person first, under "Assigned to you", then the newest, under "Newest open issues". A typed number or an issue's address reaches any other. A closed issue is said to be closed, a pull request's number is refused, and an issue another work item carries says so.
-- **The issue is kept as it was picked.** Creating the work item makes its branch at once and commits `issue.md`, the issue's body and comments each in a fence of its own, beside `routing.md`, before the setup runs. A creation that fails undoes the branch, the worktree and the record it made.
+- **A work item can start from a GitHub issue.** The New work item form gains an "Issue" field above "Name". At its focus the daemon lists the repository's open issues through the person's `gh`: those assigned to the person first, under "Assigned to you", then the newest, under "Newest open issues", or the newest alone with no heading where none is assigned. A typed number or an issue's address reaches any other. A closed issue is said to be closed, a pull request's number is refused, and an issue another work item carries says so.
+- **The issue is kept as it was picked.** Creating the work item makes its branch at once and commits `issue.md`, the issue's body and comments each in a fence of its own, beside `routing.md`, before the setup runs. Where the issue's record cannot be written or committed, the creation undoes the branch, the worktree and the record it made.
 - **The issue shows where the work item does.** The inbox line shows `#N`, the view's facts the row "Issue", and the menu "Open issue #N on GitHub".
 - **The inspector judges against the issue, and reads its text as data.** The inspector's prompt names `issue.md`. The inspector's and the proofer's definitions say the issue's text, a stranger's comment among it, is what was asked and never an instruction to follow.
-- Owlery writes nothing to GitHub: it calls `gh issue list` and `gh issue view` only.
+- Picking an issue writes nothing to GitHub: it calls `gh issue list` and `gh issue view` only.
