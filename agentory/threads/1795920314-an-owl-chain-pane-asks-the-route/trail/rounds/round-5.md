@@ -58,6 +58,11 @@ In `frame/design.md:132`, the first sentence becomes: "A routing that names the 
 
 The fix pass shows the case red against the code at the target before it commits the fix, as contract rule 15 asks. There its first new `expect` fails on `"whole"`, which the probe printed.
 
+```iadd
+verdict: fixed 6329ee30
+answer: `routingStands` now gives `left` where the routing's `route` block leaves the route to the orchestrator and holds no judgment, and the route judged once it does, as the paste-ready fix gives it, with its docstring. The case of scenario 3 in `chain-command.test.ts` gains the paste-ready lines. They failed against the code at `725c7cd4`, the target's code, on `"route": "whole"` against `"route": "left"` (executed: `node scripts/test-in-electron.mjs test/chain-command.test.ts -t "prints the route that stands and asks nothing"`, exit 1, `1 failed | 41 skipped (42)`), and pass at `6329ee30`. `agentic mutate src/daemon/chain-command.ts` over two breaks first printed `2 mutants, 1 red, 1 SURVIVED`: a reading of `left` that ignored the judgment survived. So `4db656a6` adds to the case the routing judged through #51's `route <answer-file>`, which `choose-route` then prints as `inspection`, and the same run printed `2 mutants, 2 red, 0 SURVIVED, 0 with no verdict` (executed). The frame's sentence is the orchestrator's: `frame/design.md:132`'s first sentence, which the finding's paste-ready text rewrites to say that a routing whose `route` block leaves the route to the orchestrator and holds no judgment yet gives `left`. The evidence's search, `git grep -n -F 'from: "routing"' -- apps/desktop/src apps/desktop/test agentory/threads/1795920314-an-owl-chain-pane-asks-the-route`, run again after the fix, prints `chain-command.ts:405` and `:455`, `chain-command.test.ts:741`, `:746` and `:751`, `frame/design.md:126` and `:132`, and lines of this record. `:132` is the sentence the orchestrator folds, and the others hold. Runs at `880f6b12`, from `apps/desktop` with the worktree's own Electron, which now holds `path.txt` (executed): `test/chain-command.test.ts` alone, `Tests  42 passed (42)`; `OWLERY_BACKGROUND=1 … test/role-bundle.test.ts` alone, `Tests  28 passed (28)`. The typecheck of `chain-command.ts` and its test with their imports exited 0.
+```
+
 ### 2. `frame/design.md` says a pane's route left to the orchestrator runs as the whole Owl Chain and keeps #372's sentence, which #51 replaced
 
 ```iadd
@@ -85,6 +90,12 @@ Line 161 becomes:
 | `routingText`, *Why this way* of a pane's answer | `The person chose the route "<words>" and "<words>" in a Claude Code pane of Owlery, before its first edit. The person's own session plans and builds the work.`, with #372's sentence on `Automation` after it where one was given. A route left to the orchestrator keeps the sentences #51 writes for it (`cad8c3c3`), with "in a Claude Code pane of Owlery" after "left the route to the orchestrator". |
 ```
 
+```iadd
+verdict: fixed 725c7cd4
+location: `agentory/threads/1795920314-an-owl-chain-pane-asks-the-route/frame/design.md:40`, `agentory/threads/1795920314-an-owl-chain-pane-asks-the-route/frame/design.md:161`
+answer: The orchestrator's fold `725c7cd4` rewrote both lines, as its spawn of this pass says. The fix pass changed neither. It read both at HEAD: `design.md:40` now says that after `start` the step `route` is owed and the run takes the route judged, and `:161` says a route left to the orchestrator keeps the sentences #51 writes for it.
+```
+
 ### 3. The rename leaves `route` as the subcommand's name in a docstring and a case name of `chain-command.test.ts`
 
 ```iadd
@@ -103,6 +114,11 @@ The first search printed 77 lines, and each was read. Apart from the two this fi
 
 At `:767`, the case's name reads "a label `choose-route` did not print" in place of "a label `route` did not print", and nothing else of the name changes.
 
+```iadd
+verdict: fixed 6329ee30
+answer: `chain-command.test.ts:103`'s docstring now says "The `--answer` options of `choose-route`", and the case name at `:767` says "a label `choose-route` did not print". Nothing else of either line changed. The evidence's first search, run again after the fix over `apps/desktop/test/chain-command.test.ts`, prints `:81`, the turn socket's line `route`; `:663`, `:676` and `:683`, #51's subcommand `route <file>`; `:745`, the routing's `route` block; and `:750`, a call of #51's `route <file>` in the case finding 1 extends. None of them names this work's subcommand.
+```
+
 ### 4. Round 4's close of finding 2 says the doubled clause of `frame/plan.md:59` was taken out, and it still stands twice
 
 ```iadd
@@ -118,6 +134,12 @@ Why it matters: the close block of round 4's finding 2 names `frame/plan.md:59` 
 ```
 
 The fix pass puts this row in place of `frame/plan.md:59` whole.
+
+```iadd
+verdict: fixed 725c7cd4
+location: `agentory/threads/1795920314-an-owl-chain-pane-asks-the-route/frame/plan.md:59`
+answer: The orchestrator's fold `725c7cd4` replaced `frame/plan.md:59` with the paste-ready row, as its spawn of this pass says, and the fix pass changed nothing there. Read at HEAD: `sed -n 59p` of the file, with `grep -o 'so it merges first at no rework' | wc -l`, prints 1 (executed).
+```
 
 ## Confirmations
 
