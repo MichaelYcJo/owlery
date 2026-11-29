@@ -9,7 +9,9 @@ The issue left these judgments open, and the tree answered each. The grounds sta
 - Whether the chains refuse such a branch: both do, where they refuse a branch that left its base (`design.md` G10).
 - Which prompts hold the rule: the frame stage's and the fix pass's, the pane's skill, and `CLAUDE.md` for the orchestrator session (`design.md` G11, G12, G13, G14).
 - Where the line puts it and in what state: waiting, after a parked question and a stopped chain (`design.md` G15).
-- Whether the pull request carries screenshots: it does, since it changes the renderer (`design.md` G16).
+- Where the whole sentence stands, which the line cuts at its width: in the preview and the work item's view (`design.md` *Scope* item 4; `plan.md` *Alternatives considered* J and K).
+- What the reading takes where the stored base branch names no commit: the base commit alone, as the chain does (`design.md` *Scope* item 2).
+- Whether the pull request carries screenshots: it does, of the inbox and of the view of the scene's work item, since it changes the renderer (`design.md` G16).
 - Whether the check's refusal can go: it stays (`plan.md` *Alternatives considered* E).
 - Whether the reading needs a bound on its output: it does not (`design.md` G21).
 
