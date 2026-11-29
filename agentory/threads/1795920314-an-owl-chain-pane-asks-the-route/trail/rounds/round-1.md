@@ -53,6 +53,11 @@ agentory/threads/1795920314-an-owl-chain-pane-asks-the-route/frame/design.md:132
 The group's label "Review only, or direct" passed beside a label of `apart` is read as no label, and passed without one it is refused.
 ```
 
+```iadd
+verdict: fixed 256d0736
+answer: `choiceOf` now reads the group's label as no label where a label of `apart` stands beside it, and still refuses it alone, as the paste-ready fix gives it, with the docstring's sentence on the refusal rewritten. The skill's sentence and its pin `role-bundle.test.ts:206` stay. The case "keeps the labels the person chose" of `chain-command.test.ts` gains two answers, the group's label, "Stop at the branch" and "Review only", and "Direct, no records" with the group's label after it. It failed against `choiceOf` as `d9c2d6b2` holds it, with the group's refusal (executed, exit 1, `1 failed | 1 passed | 38 skipped`), and passes at `256d0736`. `agentic mutate` over the two new lines first printed `2 mutants, 1 red, 1 SURVIVED`. A `withApart` that read any second label survived, so `dabd8a76` adds the refusal of the group's label beside a destination's and no label of `apart` to the refusals' case, and the same run then printed `2 mutants, 2 red, 0 SURVIVED, 0 with no verdict` (executed). `df3227ac` rewrites `route`'s docstring, which said `--answer` is "given once or twice", to "given once for each label the person chose". The frame's sentence at `frame/design.md:132` is not written here: the crafter does not write `frame/design.md`, and the orchestrator folds it. The evidence's search, `git grep -n -F "for each label the person chose" -- apps docs agentory/threads/1795920314-an-owl-chain-pane-asks-the-route`, run again after `df3227ac`, prints `role-bundle.test.ts:206`, the pin that stays, and two lines of this record. The skill's sentence wraps between "person" and "chose", so the search does not print it. Narrow set after the fix, each from `apps/desktop` with `ELECTRON_OVERRIDE_DIST_PATH` set to `…/electron/dist/Electron.app/Contents/MacOS` (executed): `chain-command.test.ts pane-chain.test.ts hooks.test.ts` in one command, 76 passed; `repositories.test.ts`, 49 passed; `OWLERY_BACKGROUND=1 … role-bundle.test.ts` alone, 27 passed. Phase 1's search with `keep-1.txt` printed nothing, with exit 0, and the typecheck of `chain-command.ts` and its test with their imports exited 0.
+```
+
 ### 2. The design names the turn socket's route lines `RouteAsk`, and the code names them `RouteLine` and their handler `RouteKeeper`
 
 ```iadd
@@ -70,6 +75,12 @@ type RouteReply = { is: "route"; stands: (RouteChoice & { answered: string; in: 
 // TurnServer.listen(socketPath, giver, told, routes?: RouteKeeper), where RouteKeeper is { asked(folder: string): RouteReply; kept(line: Extract<RouteLine, { is: "keep-route" }>): RouteReply }
 ```
 
+```iadd
+verdict: fixed fb839cf4
+location: `agentory/threads/1795920314-an-owl-chain-pane-asks-the-route/frame/design.md:137-139`
+answer: the orchestrator's fold replaces `RouteAsk` with the code's `RouteLine` and names the handler `RouteKeeper`, as the paste-ready text gives them (`turn-socket.ts:175`). The same fold writes finding 1's frame sentence after "in either order." at `frame/design.md:132`, and rewrites *Scope* item 2's "given once or twice" to "given once for each label the person chose". `git grep -n RouteAsk -- agentory/threads/1795920314-an-owl-chain-pane-asks-the-route/frame` prints nothing.
+```
+
 ### 3. The closing memo states what another work item changes and predicts the merge that brings it, a state no commit of this branch changes
 
 ```iadd
@@ -84,6 +95,11 @@ Why it matters: *Not done* says "#222 changes `view.ts`, so the merge that bring
 agentory/threads/1795920314-an-owl-chain-pane-asks-the-route/gaps.md:16, replaced whole:
 
 Phase 3 leaves the docstring of `view.ts#routeFields` quoting "Open the pull request" and "Stop at the branch" in prose, at lines 3564, 3565 and 3571 of `a22df1c2`. It describes what the form offers, and no case and no search reads it. So this work leaves it, and a later change of `routeFields` rewords it where the orchestrator wants the quotes gone.
+```
+
+```iadd
+verdict: fixed 5f587499
+answer: `gaps.md:16` is replaced whole with the paste-ready sentence, which names no other work item and no merge. The evidence's search, `git grep -n -F "#222 changes" -- agentory/threads/1795920314-an-owl-chain-pane-asks-the-route`, run again after the fix, prints `frame/plan.md:59`, `trail/phases/phase-3.md:15`, and two lines of this record. The finding gives each of them standing: the overlap table and the phase record are dated to their reading, and this record holds the finding. `5f587499` also writes the work item's `changelog.md`, which the last phase owed and did not write.
 ```
 
 ## Confirmations
