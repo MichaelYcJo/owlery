@@ -16,6 +16,23 @@ const APP_DIR = join(__dirname, "..");
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
+ * How long the app's main process, and each of its helpers, is given to end
+ * once it is asked to, by the harness's stop or by the app's own quit,
+ * before a case reads it as left. On 2026-11-29, with three built apps
+ * started at once on a machine at loads of 46 to 85, the main process of an
+ * app started in the background stayed runnable and got 30 ms of CPU or less
+ * in the 10 s it was given before, while its daemon ended within 0.6 s; the
+ * main processes that got CPU ended in 1.5 and 2.3 s (issue #444).
+ */
+export const APP_END_MS = 30_000;
+
+/** How long `stop` waits for what it killed to be gone. */
+const KILLED_MS = 5_000;
+
+/** The longest `stop` takes, and a margin: what a hook or a case that awaits it gives itself. Vitest gives a hook 10 s unless it names another time. */
+export const STOP_MS = APP_END_MS + KILLED_MS + 10_000;
+
+/**
  * The machine every start of the app reads in place of the one the suite runs
  * on, as `OWLERY_MACHINE` holds it: the owner's Mac as the framer's probe read
  * it on 2026-11-25, 36 GB of memory, 12 cores of which 6 are performance
@@ -74,6 +91,41 @@ export async function untilGone(pids: readonly number[], ms: number): Promise<nu
   const deadline = Date.now() + ms;
   while (pids.some(alive) && Date.now() < deadline) await sleep(50);
   return pids.filter(alive);
+}
+
+/** The ids of the processes whose parent is the process, as `pgrep -P` lists them at this call: none where it has no child or has ended. */
+function childrenOf(pid: number): number[] {
+  try {
+    return execFileSync("pgrep", ["-P", String(pid)], { encoding: "utf8" }).split("\n").filter((line) => line.trim() !== "").map(Number);
+  } catch {
+    // `pgrep` exits 1 where no process has the parent.
+    return [];
+  }
+}
+
+/**
+ * Asks the main process and the others to end, and waits `ms` at most for
+ * them and for the main process's helpers, its children as they stood before
+ * the signal, which end with it and are not asked. It kills each one still
+ * there then, waits for those to be gone, and answers with them, the main
+ * process and the others first. A helper still running once its main process
+ * has ended has another parent, so the helpers are read before the signal.
+ */
+export async function endWithHelpers(main: number, others: readonly number[], ms: number): Promise<number[]> {
+  const helpers = childrenOf(main);
+  const asked = [main, ...others];
+  for (const pid of asked) if (alive(pid)) process.kill(pid, "SIGTERM");
+  // The daemon is a child of the main process while both run, so it is named once.
+  const left = await untilGone([...new Set([...asked, ...helpers])], ms);
+  for (const pid of left) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // It ended after the wait read it.
+    }
+  }
+  await untilGone(left, KILLED_MS);
+  return left;
 }
 
 /** True while the process runs. One that ended and that its parent has not read yet is listed by the system and does not run. */
@@ -250,7 +302,7 @@ export class BuiltApp {
       return started;
     } catch (error) {
       child.kill("SIGTERM");
-      if (child.pid !== undefined) for (const pid of await untilGone([child.pid], 10_000)) process.kill(pid, "SIGKILL");
+      if (child.pid !== undefined) for (const pid of await untilGone([child.pid], APP_END_MS)) process.kill(pid, "SIGKILL");
       rmSync(userData, { recursive: true, force: true });
       throw error;
     }
@@ -383,9 +435,12 @@ export class BuiltApp {
   /**
    * Stops the app and the daemon its run folder names at this call, each by
    * its process id, and removes the user data folder. The daemon outlives
-   * the app while a pane's process runs, so it is stopped here. It answers with the process ids that
-   * were still there ten seconds after they were asked to end, which it then
-   * kills. A second call answers what the first did.
+   * the app while a pane's process runs, so it is stopped here. It waits
+   * too for the app's helpers, the main process's children as they stood
+   * before the signal, which end with the main process. It answers with the
+   * process ids of the app, its helpers and the daemon that were still there
+   * `APP_END_MS` after the app and the daemon were asked to end, which it
+   * then kills. A second call answers what the first did.
    */
   stop(): Promise<number[]> {
     this.stopped ??= this.end();
@@ -400,7 +455,7 @@ export class BuiltApp {
   stopNow(): void {
     endNow(
       [this.child.pid, this.daemonPid()].filter((pid): pid is number => pid !== undefined),
-      10_000,
+      APP_END_MS,
     );
     rmSync(this.userData, { recursive: true, force: true });
   }
@@ -408,11 +463,8 @@ export class BuiltApp {
   private async end(): Promise<number[]> {
     this.page.close();
     this.main?.close();
-    const pids = [this.child.pid, this.daemonPid()].filter((pid): pid is number => pid !== undefined);
-    for (const pid of pids) if (alive(pid)) process.kill(pid, "SIGTERM");
-    const left = await untilGone(pids, 10_000);
-    for (const pid of left) process.kill(pid, "SIGKILL");
-    await untilGone(left, 5_000);
+    const daemon = this.daemonPid();
+    const left = await endWithHelpers(this.pid, daemon === undefined ? [] : [daemon], APP_END_MS);
     rmSync(this.userData, { recursive: true, force: true });
     return left;
   }

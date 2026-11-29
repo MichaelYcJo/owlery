@@ -7,7 +7,7 @@ import WebSocket from "ws";
 import { readDiscovery } from "../src/daemon/discovery";
 import { MARKER } from "../src/daemon/records-place";
 import { deleteSays } from "../src/renderer/view";
-import { atRestAfterFailure, BuiltApp } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { parkedOnAQuestion } from "./chain-run";
 import { git, temporaryRepository } from "./repositories";
 
@@ -57,7 +57,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
 
   afterAll(async () => {
     expect(await app.stop()).toEqual([]);
-  });
+  }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
   afterEach(atRestAfterFailure(() => app));
@@ -266,7 +266,7 @@ describe.skipIf(process.platform !== "darwin")("the new work item form and the s
   afterAll(async () => {
     expect(await app?.stop()).toEqual([]);
     made?.remove();
-  });
+  }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
   afterEach(atRestAfterFailure(() => app));
@@ -370,7 +370,7 @@ describe.skipIf(process.platform !== "darwin")("the sessions that wait for the m
   afterAll(async () => {
     expect(await app?.stop()).toEqual([]);
     made?.remove();
-  });
+  }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
   afterEach(atRestAfterFailure(() => app));

@@ -26,7 +26,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MARKER, workflowText } from "../src/daemon/records-place";
 import { APPEARANCES, THEMES } from "../src/shared/appearance";
 import type { ClientMessage, ServerMessage, SessionInfo, WorkItem } from "../src/shared/protocol";
-import { BuiltApp } from "./built-app";
+import { BuiltApp, STOP_MS } from "./built-app";
 import { commitInspection } from "./chain-run";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -162,7 +162,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     second?.close();
     await app?.stop();
     made?.remove();
-  }, 30_000);
+  }, STOP_MS);
 
   it('draws one section headed "Approval line" in the view\'s right column and in the inbox\'s preview, with the four places in order, each with its mark, its name and its note, and the inspection\'s place in the inspector\'s', async () => {
     expect(await sections("#view-detail")).toEqual([{ head: "Approval line", places: EXPECTED }]);
