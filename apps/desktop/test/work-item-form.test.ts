@@ -19,8 +19,10 @@
 // keyboard and the creation from it, with the line's number, the view's
 // row and the menu's item that open the issue; the pick of a number the list
 // does not hold, closed, by the pointer, a pull request's number, a pasted
-// address and Escape; and a `gh` that is not logged in, with List again. No
-// call of the stand-in reaches GitHub, and each is a list or a read.
+// address and Escape; a `gh` that is not logged in, with List again; and the
+// hook after a case that failed with the list open, which closes the list and
+// then the form. No call of the stand-in reaches GitHub, and each is a list
+// or a read.
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, type TestContext } from "vitest";
