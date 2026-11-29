@@ -83,6 +83,7 @@ const NO_TURN: readonly ChainStageKind[] = ["gate", "pull-request"];
 
 /** Each kind's name in a stage's line, typed over every kind, so a kind with no name does not compile. */
 const STAGE_NAMES: Record<ChainStageKind, (round: number) => string> = {
+  route: () => "The orchestrator's judgment of the route",
   round: (round) => `Round ${String(round)}`,
   "fix-pass": (round) => `Fix pass on round ${String(round)}`,
   judgment: (round) => `Judgment after round ${String(round)}`,

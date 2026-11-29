@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { earlierRunSays, endedWith } from "../src/daemon/chain";
 import { gateText } from "../src/daemon/inspection-records";
-import { ASK_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, ISSUE_BLOCK, QUESTION_BLOCK, ROUND_RECORD, RULING_BLOCK, RUN_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read, type BlocksRead } from "../src/daemon/record-blocks";
+import { ASK_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, ISSUE_BLOCK, QUESTION_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read, type BlocksRead } from "../src/daemon/record-blocks";
 
 const PR_CHECK_LIB = join(__dirname, "..", "..", "..", "pr-check", "lib");
 
@@ -298,9 +298,39 @@ describe("the reader of an iadd block", () => {
     expect(twice.refusals).toEqual([{ line: 9, why: "a second `default:` line: a question block holds one", block: 1 }]);
   });
 
+  it("reads a routing's route block as left to the orchestrator alone, or with the four lines of a judgment, and refuses another route, a day, a read and a who it does not take, and some of the four lines without the rest", () => {
+    const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, ""].join("\n");
+    const refusal = (text: string): string => read(text, [ROUTE_BLOCK]).refusals.map(({ line, why }) => `${String(line)}: ${why}`).join("; ");
+    const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+    const four = (read = COMMIT): string[] => ["judged: 2026-11-29", `read: ${read}`, "by: orchestrator", "grounds: One heading's words change."];
+    const alone = read(block("route: left to the orchestrator"), [ROUTE_BLOCK]);
+    expect(alone.refusals).toEqual([]);
+    expect(alone.blocks.map((each) => [each.kind.name, [...each.fields.keys()]])).toEqual([["route", ["route:"]]]);
+    const judged = read(block("route: left to the orchestrator", ...four()), [ROUTE_BLOCK]);
+    expect(judged.refusals).toEqual([]);
+    expect(judged.blocks.map((each) => [field(each, "judged:")?.value, field(each, "read:")?.groups.commit, field(each, "by:")?.value, field(each, "grounds:")?.value])).toEqual([["2026-11-29", COMMIT, "orchestrator", "One heading's words change."]]);
+    expect(read(block("route: left to the orchestrator", ...four("nothing built")), [ROUTE_BLOCK]).blocks.map((each) => [field(each, "read:")?.value, field(each, "read:")?.groups.commit])).toEqual([["nothing built", undefined]]);
+
+    expect(refusal(block("route: whole"))).toBe("2: `route: whole` does not read whole as `route: <value>`: it reads `left to the orchestrator`");
+    expect(refusal(block("route: left to the orchestrator", "judged: 29 November", ...four().slice(1)))).toBe("3: `judged: 29 November` does not read whole as `judged: <value>`: it is the day of the judgment, written `YYYY-MM-DD`");
+    expect(refusal(block("route: left to the orchestrator", ...four("0123abc")))).toBe("4: `read: 0123abc` does not read whole as `read: <value>`: it is the commit whose diff the judgment read, whole, as 40 hex digits, or `nothing built`");
+    expect(refusal(block("route: left to the orchestrator", ...four().slice(0, 2), "by: proofer", ...four().slice(3)))).toBe("5: `by: proofer` does not read whole as `by: <value>`: it reads `orchestrator`");
+    expect(refusal(block("route: left to the orchestrator", "judged: 2026-11-29", "by: orchestrator"))).toBe("1: the route block holds `judged:` and `by:` and not `read:` or `grounds:`: a judgment writes the four lines together, and a route not judged yet holds none of them");
+    expect(refusal(block("route: left to the orchestrator", "grounds: Small."))).toBe("1: the route block holds `grounds:` and not `judged:`, `read:` or `by:`: a judgment writes the four lines together, and a route not judged yet holds none of them");
+  });
+
   describe("the kinds a stage's answer holds", () => {
     const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, ""].join("\n");
     const refusal = (text: string, kinds: Parameters<typeof read>[1]): string => read(text, kinds).refusals.map(({ line, why }) => `${String(line)}: ${why}`).join("; ");
+
+    it("reads the judgment of a route as a route's name and its grounds, any name, and refuses a judgment with no grounds, another key and a second line of either key", () => {
+      const got = read(`${block("route: inspection", "grounds: One heading's words change.")}\n${block("route: review", "grounds: Only the rounds.")}`, [ROUTE_ANSWER_BLOCK]);
+      expect(got.refusals).toEqual([]);
+      expect(got.blocks.map((each) => [each.kind.name, field(each, "route:")?.value, field(each, "grounds:")?.value])).toEqual([["route", "inspection", "One heading's words change."], ["route", "review", "Only the rounds."]]);
+      expect(refusal(block("route: whole"), [ROUTE_ANSWER_BLOCK])).toBe("1: the route block holds no `grounds:` line, and it holds one");
+      expect(refusal(block("route: whole", "grounds: Large.", "read: nothing built"), [ROUTE_ANSWER_BLOCK])).toBe("4: `read: nothing built` is no field of a route block, which takes `route:` and `grounds:`, each written `<key>: <value>`");
+      expect(refusal(block("route: whole", "route: inspection", "grounds: Both."), [ROUTE_ANSWER_BLOCK])).toBe("3: a second `route:` line: a route block holds one");
+    });
 
     it("reads a stage's question: what it asks and its grounds, any number of options each with a label and what it implies, and at most one default that names an option", () => {
       const got = read(block("asks: May the pass push the branch to `origin`?", "grounds: No document grants it.", "option: `yes` The branch is pushed.", "option: `no`", "default: `no`"), [ASK_BLOCK]);

@@ -38,6 +38,7 @@ work around it.
 | `step` | What you do |
 |---|---|
 | `start` | Run `start`. It makes the work item's directory and commits its `routing.md`. *A run under `Automation` `yes`* below says when it takes `--automation`. |
+| `route` | The person left the work item's route to the orchestrator, and its judgment is owed on the branch as it stands. Start the orchestrator's subagent as *A role is a subagent of the bundle* says, write its answer, unchanged, to a file outside the worktree, and run `route <file>`. The command writes the route judged into `routing.md` and commits it. `built` says whether the branch holds a build yet. Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1 or the broad gate on the records alone. |
 | `round` | Start the role as *A role is a subagent of the bundle* says. Write its answer, unchanged, to a file outside the worktree, and run `round <file>`. The answer's `asks` holds each question the proofer asked: decide each as *What you judge* says. |
 | `fix-pass` | The round left open the findings `open` lists. Judge first what *What you judge* asks before a fix pass. Then make the pass yourself, or start the role, as *The fix pass* says, and run `fix-pass --by <id>`. |
 | `ceiling` | Round `round` left open the findings `open` lists, and the chain stops for the person from round `ceiling` on, with no judgment. Tell the person the round, its open findings and what the rounds kept finding, and run nothing more of the chain. Once the person has said in this run, after that stop, to go on, run `owed --persons-word <round>` with the round the step named, and pass the same option to `fix-pass` for that pass. Pass the option on no other ground. |
@@ -66,7 +67,7 @@ follows the base that record names, whatever is passed.
 
 ## A role is a subagent of the bundle
 
-For `round`, `fix-pass` and `inspection`, `owed` prints four more values:
+For `route`, `round`, `fix-pass` and `inspection`, `owed` prints four more values:
 `agent`, the name of the bundle's agent, `model`, the model the stage runs
 on, or null where the stage names none, `rules`, the path of the role's
 rules file, and `prompt`, the path of the stage's prompt. Start a subagent of
@@ -98,9 +99,13 @@ it is yours where you make the pass.
 
 ## What you judge
 
-You make the two judgments that Owlery's daemon asks its orchestrator agent
-in its own chain. `agents/orchestrator.md` holds the rule of each, and you
-judge by that rule.
+You judge the convergence of the rounds and the questions of a stage, which
+Owlery's daemon asks its orchestrator agent in its own chain.
+`agents/orchestrator.md` holds the rule of each, and you judge by that rule.
+The route of a work item the person left to the orchestrator is the
+orchestrator's subagent's to judge, at the step `route`, and never yours:
+the session that builds would otherwise choose whether its own build is
+reviewed.
 
 - Before a fix pass on the record of round 2 or a later round below the
   ceiling of rounds, judge whether the review rounds are converging, by
