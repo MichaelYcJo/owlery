@@ -536,8 +536,6 @@ export class BaseFetches {
   private async fetchOf(repo: string, base: string, reuse: boolean): Promise<BaseFetch> {
     const ref = await baseRef(repo, base);
     if (ref === null) throw noBase(repo, base);
-    // The keeper closed while the ref was read.
-    if (this.closing.signal.aborted) throw new Error(`the daemon closed, so ${base} is not fetched`);
     const key = `${repo}\n${ref}`;
     const joined = this.underWay.get(key);
     if (joined !== undefined) return joined;

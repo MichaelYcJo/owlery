@@ -2870,6 +2870,28 @@ describe("what a person sets on a work item", () => {
     expect([ready.workItems, ready.archived.map((w) => [w.id, w.archivedAt])]).toEqual([[], [[workItem.id, 77]]]);
   });
 
+  it("waits at its close for the read of the branch a restore asks for", async () => {
+    const made = repository();
+    // The reads of the counts come once, at the hello, so the read of the branches the case holds is the restore's.
+    const { daemon: d, c, url, workItem } = await withWorkItem(made, { commitPollMs: 600_000, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }) });
+    await allExited(url);
+    c.send({ type: "archiveWorkItem", requestId: 1, id: workItem.id, running: NONE_RUNNING });
+    await c.message("done", (m) => m.requestId === 1);
+    const held = heldGit(made.base, READ_OF_THE_BRANCHES);
+    c.send({ type: "restoreWorkItem", requestId: 2, id: workItem.id });
+    await c.message("done", (m) => m.requestId === 2);
+    await c.until(() => (held.waiting() ? true : undefined));
+    let closed = false;
+    const closing = d.close().then(() => {
+      closed = true;
+    });
+    // A wait that measures time on purpose: a close that did not wait for the read would resolve within it.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(closed).toBe(false);
+    held.release();
+    await closing;
+  });
+
   it("answers an archive and a restore that name no work item it holds, and an archive that names no running sessions, with an error, and archives nothing", async () => {
     const { c, url, workItem } = await withWorkItem(repository());
     c.send({ type: "archiveWorkItem", requestId: 1, id: 9, running: NONE_RUNNING });

@@ -1062,14 +1062,9 @@ export class Daemon {
     // A read of git under way, of the commits or of one branch, and the watch's turn, whose calls of gh the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
     const reads = [this.readingCommits, ...this.branchReads, this.watching].map((read) => read?.catch(() => undefined));
     await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched]);
-    // A step of the queue or a read before it can queue another step, which starts nothing now, so each tail is waited for until none stands behind it.
-    for (const tail of [() => this.changing, () => this.measuring]) {
-      let waited: Promise<void>;
-      do {
-        waited = tail();
-        await waited;
-      } while (waited !== tail());
-    }
+    // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
+    await this.changing;
+    await this.measuring;
   }
 
   /**

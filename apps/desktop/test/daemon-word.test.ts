@@ -181,13 +181,16 @@ describe("the commit of a person's word", () => {
     expect([later?.branch, later?.decisions.map((decision) => decision.says)]).toEqual(["owlery/second-name", ["Start from main."]]);
   });
 
-  it("waits at its close for a rename of the branch under way, a step of the queue of what takes a folder or a branch: the close resolves once the rename's git has ended, and the branch stands renamed", async () => {
+  it("waits at its close for a rename of the branch under way, a step of the queue of what takes a folder or a branch: the close resolves once the rename's git has ended, the branch stands renamed, and a rename queued behind it starts nothing", async () => {
     const { d, c, made, workItems } = await withWorkItems(["First name"]);
     const a = workItems[0]!;
     // The rename is held at git's own rename of the branch.
-    const held = heldGit(cleanups, made.base, '[ "$1" = branch ] && [ "$2" = -m ]');
+    const held = heldGit(cleanups, made.base, '[ "$1" = branch ] && [ "$2" = -m ] && [ "$3" = owlery/first-name ]');
     c.send({ type: "renameWorkItem", requestId: 1, id: a.id, title: "Second name", branch: true });
     await c.until(() => (held.waiting() ? true : undefined));
+    // The second rename waits on the queue behind the first, and its turn comes after the close.
+    c.send({ type: "renameWorkItem", requestId: 2, id: a.id, title: "Third name", branch: true });
+    await settled(c);
     let closed = false;
     const closing = d.close().then(() => {
       closed = true;
