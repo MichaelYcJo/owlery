@@ -86,14 +86,27 @@ export function shellQuote(value: string): string {
 /**
  * What a Claude Code pane that carries the owl chain is launched with: the
  * role bundle's folder, the file of the pane's head, and the launcher of the
- * chain command. `pane-chain.ts` writes the two files and says which folder
- * carries the chain.
+ * chain command, with the file of the direct head beside them, which a pane
+ * of a work item on the direct route carries in their place (`DirectHead`).
+ * `pane-chain.ts` writes the three files and says which folder carries the
+ * chain.
  */
 export interface PaneChain {
   bundleDir: string;
   headFile: string;
   launcher: string;
+  directHeadFile: string;
 }
+
+/** What a Claude Code pane of a work item on the direct route carries in a folder on the owl chain: the file of the direct head alone, and no bundle and no chain command. */
+export interface DirectHead {
+  headFile: string;
+  bundleDir?: never;
+  launcher?: never;
+}
+
+/** What a Claude Code pane carries: the owl chain, or the direct head. */
+export type PaneCarried = PaneChain | DirectHead;
 
 /**
  * The command of a Claude Code pane: the user's interactive login shell, so
@@ -111,12 +124,15 @@ export interface PaneChain {
  * environment. Without it nothing is set, and `claude` reads the folder the
  * shell gives it. With `resume`, the id of a conversation, `claude` starts
  * on that conversation, and the command ends with it in place of
- * `--continue`, since the two choose a conversation each.
+ * `--continue`, since the two choose a conversation each. A pane that
+ * carries the direct head alone ends its system prompt with that head and
+ * loads no bundle.
  */
-export function claudePaneCommand(env: NodeJS.ProcessEnv, settingsFile: string, continueLatest = false, chain: PaneChain | null = null, accountDir: string | null = null, resume: string | null = null): { command: string; args: string[] } {
+export function claudePaneCommand(env: NodeJS.ProcessEnv, settingsFile: string, continueLatest = false, chain: PaneCarried | null = null, accountDir: string | null = null, resume: string | null = null): { command: string; args: string[] } {
   const shell = env.SHELL || "/bin/zsh";
   const under = accountDir === null ? "" : `env ${CONFIG_DIR_VARIABLE}=${shellQuote(accountDir)} `;
-  const carried = chain === null ? "" : ` --plugin-dir ${shellQuote(chain.bundleDir)} --append-system-prompt-file ${shellQuote(chain.headFile)}`;
+  const bundle = chain?.bundleDir === undefined ? "" : ` --plugin-dir ${shellQuote(chain.bundleDir)}`;
+  const carried = chain === null ? "" : `${bundle} --append-system-prompt-file ${shellQuote(chain.headFile)}`;
   const conversation = resume !== null ? ` --resume ${shellQuote(resume)}` : continueLatest ? " --continue" : "";
   return { command: shell, args: ["-l", "-i", "-c", `exec ${under}claude --settings ${shellQuote(settingsFile)}${carried}${conversation}`] };
 }
@@ -125,8 +141,8 @@ export function claudePaneCommand(env: NodeJS.ProcessEnv, settingsFile: string, 
  * The names of the variables a pane's command sets for that one pane, which
  * `paneCommands` and `setupPaneCommand` read here and nowhere else: its id,
  * the hook socket it reports to, the runner of heavy commands where the
- * daemon wrote one, and, on the owl chain, the chain command and the work
- * item's base. A process started in an Owlery pane holds the pane's, so a
+ * daemon wrote one, and, on the owl chain, the chain command, the work
+ * item's base and its route. A process started in an Owlery pane holds the pane's, so a
  * daemon, and the broad gate's command, started there takes none of them
  * from its own environment (`withoutPaneVariables`): a pane holds them only
  * where its own command sets them. The run folder is the daemon's, set by
@@ -135,7 +151,7 @@ export function claudePaneCommand(env: NodeJS.ProcessEnv, settingsFile: string, 
  * set it in their own environment, and under System default Owlery leaves
  * it as they set it.
  */
-export const PANE_VARIABLES = { id: "OWLERY_PANE_ID", hookSocket: "OWLERY_HOOK_SOCKET", runner: "OWLERY_RUN", chain: "OWLERY_CHAIN", base: "OWLERY_BASE" } as const;
+export const PANE_VARIABLES = { id: "OWLERY_PANE_ID", hookSocket: "OWLERY_HOOK_SOCKET", runner: "OWLERY_RUN", chain: "OWLERY_CHAIN", base: "OWLERY_BASE", route: "OWLERY_ROUTE" } as const;
 
 /** `env` without the variables of the pane a process was started from (`PANE_VARIABLES`). */
 export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string, string>>(env: T): T {
@@ -152,8 +168,11 @@ export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string
  * `carries` says what a Claude Code pane of a start carries of the owl
  * chain, so this module reads no repository and no settings of the person's
  * itself. A pane that carries the chain also holds the launcher of the chain
- * command in `OWLERY_CHAIN`, and the work item's base in `OWLERY_BASE` where
- * the start names one. Every pane takes `settingsFile`. A shell is asked
+ * command in `OWLERY_CHAIN`, the work item's base in `OWLERY_BASE` where
+ * the start names one, and the person's answer on the work item's route in
+ * `OWLERY_ROUTE` where the start names one, as one line of JSON that
+ * `chain.ts#routeAnswerOf` reads. A pane that carries the direct head holds
+ * none of the three. Every pane takes `settingsFile`. A shell is asked
  * nothing and carries nothing, in whatever folder it opens. Where the start
  * names the folder of the pane's account, a Claude Code pane is given it in
  * its command (`claudePaneCommand`) and a shell in its environment, so a
@@ -164,13 +183,21 @@ export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string
  * pane does (`setupPaneCommand`); a sign-in pane, which runs the command its
  * account's login gives, holds none.
  */
-export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socketPath: string, carries: (start: PaneStart) => PaneChain | null = () => null, runner: string | null = null): (kind: PaneKind, id: number, start: PaneStart) => PaneCommand {
+export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socketPath: string, carries: (start: PaneStart) => PaneCarried | null = () => null, runner: string | null = null): (kind: PaneKind, id: number, start: PaneStart) => PaneCommand {
   return (kind, id, start) => {
-    const chain = kind === "claude" ? carries(start) : null;
+    const carried = kind === "claude" ? carries(start) : null;
+    const chain = carried?.launcher === undefined ? null : carried;
     const account: Record<string, string> = kind === "claude" || start.accountDir === null ? {} : { [CONFIG_DIR_VARIABLE]: start.accountDir };
+    const route = start.route ?? null;
     return {
-      ...(kind === "claude" ? claudePaneCommand(env, settingsFile, start.continueLatest, chain, start.accountDir, start.resume ?? null) : loginShell(env)),
-      env: { [PANE_VARIABLES.id]: String(id), [PANE_VARIABLES.hookSocket]: socketPath, ...runnerEnv(runner), ...account, ...(chain === null ? {} : { [PANE_VARIABLES.chain]: chain.launcher, ...(start.base === null ? {} : { [PANE_VARIABLES.base]: start.base }) }) },
+      ...(kind === "claude" ? claudePaneCommand(env, settingsFile, start.continueLatest, carried, start.accountDir, start.resume ?? null) : loginShell(env)),
+      env: {
+        [PANE_VARIABLES.id]: String(id),
+        [PANE_VARIABLES.hookSocket]: socketPath,
+        ...runnerEnv(runner),
+        ...account,
+        ...(chain === null ? {} : { [PANE_VARIABLES.chain]: chain.launcher, ...(start.base === null ? {} : { [PANE_VARIABLES.base]: start.base }), ...(route === null ? {} : { [PANE_VARIABLES.route]: JSON.stringify({ route: route.route, destination: route.destination, answered: route.answered }) }) }),
+      },
     };
   };
 }

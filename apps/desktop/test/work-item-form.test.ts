@@ -9,11 +9,12 @@
 // window draws the work item it made with no branch, a creation on a local
 // branch the person picked, and a branch a worktree holds, which the form
 // offers disabled with that worktree's folder, the setup a repository names,
-// from the form to the work item's view, and the folder the Browse button
+// from the form to the work item's view, the route and where its run ends
+// on a repository on the owl chain, and the folder the Browse button
 // asks for, which a background start answers with none. Its remote is a
 // folder beside the clone, and then a stand-in that never answers, so nothing
 // reaches the network.
-import { realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { FIRST_WORDS, SECOND_WORDS } from "../src/shared/names";
@@ -292,6 +293,51 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
     } finally {
       rmSync(join(clone.repo, ".worktreeinclude"));
       rmSync(join(clone.repo, ".worktreesetup"));
+    }
+  });
+
+  it("offers the route and where its run ends on a repository on the owl chain, with each option's hint, a merge only into a base the branches the person merges do not match, and stores the route a creation sends (scenario 6)", async () => {
+    // The main checkout holds Owlery's workflow, so the repository is on the owl chain, until the case ends.
+    const workflow = join(clone.repo, ".github", "workflows", "owlery-inspection.yml");
+    mkdirSync(join(clone.repo, ".github", "workflows"), { recursive: true });
+    writeFileSync(workflow, "name: inspection\n");
+    try {
+      // The form is opened on the clone's folder, which an earlier case typed, and which this case types where it runs alone.
+      await app.click("#new-work-item");
+      await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
+      if ((await app.evaluate<string>(`document.getElementById("work-item-repo").value`)) !== clone.repo) {
+        await app.evaluate(`document.getElementById("work-item-repo").select()`);
+        await app.cdp("Input.insertText", { text: clone.repo });
+      }
+      const name = await app.evaluate<string>(`document.getElementById("work-item-title").placeholder`);
+      await app.until(`[${JSON.stringify(later(`owlery/${name}`))}, ${JSON.stringify(later(`owlery/${name}-2`))}].includes(document.getElementById("work-item-branch").textContent)`, "the branch of the new opening's name");
+      const fields = `document.getElementById("work-item-route-fields")`;
+      await app.until(`!${fields}.hidden`, "the route's fields");
+      const options = (id: string): Promise<string[]> => app.evaluate<string[]>(`[...document.getElementById(${JSON.stringify(id)}).options].map((option) => option.value + " | " + option.label)`);
+      const choose = (id: string, value: string): Promise<unknown> => app.evaluate(`(() => { const menu = document.getElementById(${JSON.stringify(id)}); menu.value = ${JSON.stringify(value)}; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+      expect(await options("work-item-route")).toEqual(["whole | Whole Owl Chain", "left | Leave it to the orchestrator", "inspection | Inspection only", "review | Review only", "direct | Direct, no records"]);
+      expect(await app.evaluate<string[]>(`[document.getElementById("work-item-route").value, document.getElementById("work-item-destination").value]`)).toEqual(["whole", "pull-request"]);
+      expect(await text("work-item-route-hint")).toBe("Review rounds, the broad gate, and an inspection by an agent that built none of the work.");
+      expect(await text("work-item-destination-hint")).toBe("Owlery opens the pull request once the inspection is cleared.");
+      // The base is the remote's `main`, the clone's default branch, which the default pattern names, so no merge is offered.
+      expect(await options("work-item-destination")).toEqual(["pull-request | Open the pull request", "stop | Stop at the branch"]);
+      await choose("work-item-base", "feature");
+      expect(await options("work-item-destination")).toEqual(["pull-request | Open the pull request", "stop | Stop at the branch", "merge | Merge into feature"]);
+      await choose("work-item-destination", "merge");
+      expect(await text("work-item-destination-hint")).toBe("Owlery merges the pull request into feature once its inspection is cleared at its head and every check has passed. It never merges into a branch you merge: main.");
+      await choose("work-item-route", "review");
+      expect([await options("work-item-destination"), await text("work-item-route-hint")]).toEqual([["stop | Stop at the branch"], "Review rounds and nothing after them. The pull request's check fails, since no inspection clears it."]);
+      await choose("work-item-route", "direct");
+      expect(await app.evaluate<boolean>(`document.getElementById("work-item-destination-field").hidden`)).toBe(true);
+      await app.click("#work-item-register-only");
+      expect(await app.evaluate<boolean>(`${fields}.hidden`)).toBe(true);
+      await app.click("#work-item-register-only");
+      await choose("work-item-route", "review");
+      await create(name);
+      const stored = JSON.parse(readFileSync(join(app.userData, "run", "repositories.json"), "utf8")) as { repositories: { workItems: { title: string; route: unknown }[] }[] };
+      expect(stored.repositories[0]?.workItems.find((item) => item.title === name)?.route).toMatchObject({ route: "review", destination: "stop" });
+    } finally {
+      rmSync(join(clone.repo, ".github"), { recursive: true, force: true });
     }
   });
 
