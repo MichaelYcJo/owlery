@@ -164,14 +164,14 @@ export async function declaredDirectory(worktree: string, branch: string, now: n
 /**
  * The prompt of the orchestrator's judgment of a route left to it
  * (`chain.ts#routePrompt`): the record of the issue where the directory
- * holds one (`chain.ts#issueRecordPath`), and, where the branch holds a
- * build (`Standing.built`), what it changed outside the work item's
- * directory since it left its base, each path with its lines, and the diff.
+ * holds one (`chain.ts#issueRecordPath`), and what the branch changed
+ * outside the work item's directory since it left its base, each path with
+ * its lines, and the diff, which is nothing where it holds no build.
  * `history` is the costs of the repository's earlier work items
  * (`chain.ts#routeHistory`), or null where the caller reads no ledger.
  */
 export async function routeStage(place: Place, standing: Standing, base: ChainBase, history: readonly string[] | null): Promise<StagePrompt> {
-  const changed = standing.built ? await changedOutside(place.worktree, base.reads, standing.head, standing.directory) : { paths: [], text: "" };
+  const changed = await changedOutside(place.worktree, base.reads, standing.head, standing.directory);
   return routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, paths: changed.paths, diff: changed.text, history });
 }
 
