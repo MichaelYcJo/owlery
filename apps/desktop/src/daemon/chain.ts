@@ -640,7 +640,8 @@ export function routingText(workItem: string, branch: string, date: string, auto
   const automated = left ? "yes" : automation;
   const route = answer === null ? null : ROUTES[answer.route];
   const destination = answer === null ? null : DESTINATIONS[answer.destination];
-  const gave = automation === null || left ? "" : " The session that started the chain gave the answer on `Automation`.";
+  // A route left to the orchestrator says why it holds `Automation` `yes` in its own sentence.
+  const gave = automation === null ? "" : " The session that started the chain gave the answer on `Automation`.";
   const session = " The person's own session plans and builds the work.";
   const why =
     answer === null
