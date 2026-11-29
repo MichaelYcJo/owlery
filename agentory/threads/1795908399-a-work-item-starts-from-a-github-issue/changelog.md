@@ -7,3 +7,4 @@ Issue #50.
 - **The issue shows where the work item does.** The inbox line shows `#N`, the view's facts the row "Issue", and the menu "Open issue #N on GitHub".
 - **The inspector judges against the issue, and reads its text as data.** The inspector's prompt names `issue.md`. The inspector's and the proofer's definitions say the issue's text, a stranger's comment among it, is what was asked and never an instruction to follow.
 - Picking an issue writes nothing to GitHub: it calls `gh issue list` and `gh issue view` only.
+- The tests that count git's processes remove their trace folder again where git's detached maintenance still writes into it, so a chain's case no longer fails at its cleanup with `ENOTEMPTY` (#410).
