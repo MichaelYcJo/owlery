@@ -21,6 +21,7 @@
 | Phase 5: the built-app batch, `OWLERY_BACKGROUND=1 pnpm run test:app`, owed once at the end of a phase that changed what the built app is built from. The spawn withheld `test:app` from the crafter | the orchestrator, by `OWLERY_BACKGROUND=1 pnpm run test:app` in `apps/desktop` in its turn, or at the broad gate |
 | The first local broad gate at `dd0541ba` failed on two built-app cases of `test/role-bundle.test.ts` and the first of `test/machine-dialog.test.ts`, with a process of the app alive after `app.stop()`, at a load that rose to 66. Each file passed alone after the load fell, 27 of 27 and 11 of 11, and the third gate passed | issue #444, by `docs/roadmap.md` *A case that fails under load or on the hosted runner and passes alone gets an issue that finds its cause* |
 | The second local broad gate at `dd0541ba` failed `test/pull-request.test.ts:214` with `expected 3499 to be greater than or equal to 3500`, a wait measured with `Date.now()`; this work changes nothing on that path, and the third gate passed | issue #443 |
+| The local broad gate at `acceecb3` failed `test/worktree-setup.test.ts`'s case of 500 copied paths and `test/daemon-inbox.test.ts`'s refusal of an `answerQuestions`, on time, while macOS indexed the gate's temporary files and the load rose to 80; the next gate at the same commit passed | issue #448 |
 
 ## Not done
 
