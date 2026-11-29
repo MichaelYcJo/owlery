@@ -76,7 +76,7 @@ const ROUTE_PLACES: Record<Exclude<RouteName, "direct">, readonly Role[]> = {
   review: ["crafter", "proofer"],
 };
 // approvalPlaces(workItem): null where `recorded` is absent, as at cd4d93e5, and where `workItem.route?.route` is "direct".
-//   With no route: the whole Owl Chain's row, crafter, proofer and inspector. With a route: each role of ROUTE_PLACES[route], and each other role whose reached state is not NOT_STARTED.
+//   With no route: the whole Owl Chain's row, crafter, proofer and inspector, and the framer where its reached state is not NOT_STARTED, as a frame its records hold or a question the framer asks. With a route: each role of ROUTE_PLACES[route], and each other role whose reached state is not NOT_STARTED.
 export function approvalRoute(workItem: WorkItem): string | null; // ROUTE_OPTIONS' label of the route; null with no route and for "direct"
 ```
 

@@ -52,7 +52,7 @@ The spawn names #372 and #220. #50's branch was read too, since it changes the s
 
 ## Operational impact
 
-None. No migration, no environment variable and no dependency. A daemon of an earlier build sends no `route`, and the window then draws the crafter's, the proofer's and the inspector's places, as for any work item with no route. This pull request carries no version move.
+None. No migration, no environment variable and no dependency. A daemon of an earlier build sends no `route`, and the window then draws the crafter's, the proofer's and the inspector's places, and the framer's only where something says of it, as for any work item with no route. This pull request carries no version move.
 
 ## Judgments of the run
 
