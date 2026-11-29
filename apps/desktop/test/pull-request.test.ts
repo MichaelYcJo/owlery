@@ -15,6 +15,7 @@ import type { BackFinding, ChainStageKind, Inspection, LedgerEntry, PullRequest,
 import { composeBack } from "../src/shared/inspection-sheet";
 import { git, runs, temporaryClone, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
+import { leastSpan } from "./timer-bounds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -211,7 +212,8 @@ describe("a call of gh past its time limit", () => {
     expect(runs(pid)).toBe(false);
     began = Date.now();
     expect(await refusal(calling(made, 'trap "" TERM; exec sleep 30'))).toBe("gh pr list did not end within 1.5 seconds and was stopped");
-    expect(Date.now() - began).toBeGreaterThanOrEqual(3500);
+    // The limit's timer, and the kill's timer 2 seconds after the signal.
+    expect(Date.now() - began).toBeGreaterThanOrEqual(leastSpan(1500, 2000));
     expect(Date.now() - began).toBeLessThan(10_000);
   });
 });

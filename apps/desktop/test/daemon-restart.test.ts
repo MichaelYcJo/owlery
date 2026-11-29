@@ -27,6 +27,7 @@ import { alive, BuiltApp, freePort, untilGone } from "./built-app";
 import { openReceiverPane, Received, RECEIVER } from "./korean-pane";
 import { type Cleanups, clean, client, commitInspection, roles, standing } from "./chain-run";
 import { branchOf, git, temporaryRepository } from "./repositories";
+import { leastSpan } from "./timer-bounds";
 
 /** The title `openReceiverPane` gives the work item it creates. */
 const TITLE = "Korean input";
@@ -294,8 +295,8 @@ describe("a request a daemon of an earlier build leaves unanswered, in the built
     await app.click("#refresh-lists");
     await app.until(`document.getElementById("refresh-lists").getAttribute("aria-busy") === "true"`, "the refresh button at work");
     await app.until(`document.getElementById("status")?.textContent === ${JSON.stringify(NOT_ANSWERED)}`, "the status line's sentence for a request the daemon has not answered", 15_000);
-    // The window's wait ended the request, not the refresh's own longer one.
-    expect(Date.now() - pressed).toBeGreaterThanOrEqual(10_000);
+    // The window's wait ended the request, not the refresh's own longer one: the one timer of the page's wait.
+    expect(Date.now() - pressed).toBeGreaterThanOrEqual(leastSpan(10_000));
     expect(await app.evaluate(STATUS)).toEqual({ text: NOT_ANSWERED, notice: true });
     expect(await app.evaluate(`document.getElementById("refresh-lists").hasAttribute("aria-busy")`)).toBe(false);
     // The stand-in received the press's request, answered nothing, and was kept.
