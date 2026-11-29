@@ -785,7 +785,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     "judged-direct": async () => {
       await app.click(`#repositories button[data-work-item="${JUDGED_DIRECT_ID}"]`);
       await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(JUDGED_DIRECT)} && ${ROLES_DRAWN} === "crafter" && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === ${JSON.stringify(JUDGED_LABEL.direct)} && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(DIRECT_LINE)} && document.querySelector("#view-detail section.steps li.step .how")?.textContent === ${JSON.stringify(JUDGED_DIRECT_LOOK)} && document.querySelector("#view-detail section.steps li.step button")?.textContent === "Mark taken"`, `the view of ${JUDGED_DIRECT}, its approval line holding the crafter's place after the words "${JUDGED_LABEL.direct}", its foot saying that the person's look decides it is done, and its step left with "Mark taken"`);
-      // The steps stand under the approval line, so the column is scrolled until the steps are the last thing in it.
+      // The steps stand under the approval line, so the column is scrolled until the steps stand in it whole; at the window's size they already do, so the column stays at its top with the commits and the changes under the steps.
       await app.evaluate(`document.querySelector("#view-detail section.steps").scrollIntoView({ block: "end" })`);
     },
     frame: async () => {
