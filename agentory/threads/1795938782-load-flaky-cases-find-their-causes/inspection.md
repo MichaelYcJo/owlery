@@ -143,3 +143,36 @@ Audited `f5d8752a`, the branch's head, against `84985880`, which `origin/release
 target: f5d8752a against 84985880
 Verdict: cleared
 ```
+
+## Run of 2026-11-29 at `1babe32c`
+
+Audited `1babe32c`, the branch's head, against `84985880`, which `origin/release/v0.3.0` resolves to. HEAD now holds the base (`git merge-base --is-ancestor 84985880 HEAD` exits 0). This run reads only what follows the block above (`target: f5d8752a`): `bb1e264c`, which adds that block to `inspection.md`, and the merge `1babe32c`, whose parents are `bb1e264c` and `84985880`.
+
+**The gate's record.** `trail/gate.md`'s newest run is still `4cbdd0fd against cad8c3c3`. `git log --ignore-submodules=none --no-merges --name-only 4cbdd0fd..HEAD ^84985880` lists no path outside this work item's directory. Executed. `git diff --stat 4cbdd0fd HEAD -- . ':!agentory/threads/1795938782-load-flaky-cases-find-their-causes'` prints `CLAUDE.md` alone, one line added, and `git diff 1babe32c^1 1babe32c` is that line, the release's #450. Executed. No code has changed since the gate's run.
+
+**The body.** `agentic pr-body agentory/threads/1795938782-load-flaky-cases-find-their-causes --body <scratchpad>/440-body.md --check` exited 0. Executed.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The merge brings only the release's line of `CLAUDE.md` | `1babe32c` | `git show --stat 1babe32c`; `git diff 1babe32c^1 1babe32c` | holds: `CLAUDE.md`, 1 insertion, the bullet "A heavy check runs where its input changed, and a merge of another work runs only what that merge touches" |
+| The line asks this work for no screenshot run | `CLAUDE.md` (the added bullet) | `git diff --name-only 84985880...HEAD \| grep -E 'src/renderer\|test/screenshots.ts\|docs/design.md\|\.png$'` | holds: exit 1, nothing printed. The work's diff touches none of the paths the line names, and commits no shot. `test/screenshots.test.ts` is in the diff for its `afterAll` bound alone (`trail/phases/phase-3.md:5`), and the line does not name it |
+| The line asks for no second broad gate | the same bullet: the broad gate runs "again only where code changed after it" | the `4cbdd0fd..HEAD` diff above | holds: only `CLAUDE.md` and this work item's records follow the gate's commit |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | Unchanged since `f5d8752a`. Its *Grounding* cites `CLAUDE.md` with `Heavy commands` for which commands the phases run, and the added bullet leaves that rule as it was | the tree | none |
+| the build | Unchanged: no code follows `4cbdd0fd` | the diff, as the first run read it | none |
+| the last round | Round 3, target `0fce07e4`. Only records and the release's line of `CLAUDE.md` follow it | the tree | none |
+| the changelog | `changelog.md:5-8`, unchanged | the diff, `pr.md:1` | none |
+| the orchestrator's part of the pull request body | `pr.md`, unchanged since `d42e89b5`. It names no base tip and no merge | as in the earlier blocks | none |
+
+**The ground.** The merge adds one rule of the repository's working. It changes neither the code nor any record of this work, and neither the design, the build, the rounds, the changelog nor `pr.md` speaks of what it amends. What it asks after a merge is either nothing for this work (a screenshot run) or already met (no second broad gate).
+
+```iadd
+target: 1babe32c against 84985880
+Verdict: cleared
+```
