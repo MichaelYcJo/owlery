@@ -161,8 +161,8 @@ function insideFolder(path: string, worktree: string, folder: string): boolean {
  * the grant runs commands, and every other call is refused, with the name of
  * the rule that refused it. Among them is a write inside the place that names
  * a file of git's: under `worktree` a part named `.git` or `.gitattributes`,
- * and under `frame` a part whose name opens with `.git`. The rule reads no command's text: it
- * answers a command by the role alone.
+ * and under `frame` a part whose name opens with `.git`. The rule reads no
+ * command's text: it answers a command by the role alone.
  */
 export function verdictOn(role: RoleStage, request: { action: PermissionAction; path: string | null }, worktree: string, writable: string): Verdict {
   const grant = grantOf(role);

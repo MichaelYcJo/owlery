@@ -1328,11 +1328,11 @@ describe("headless sessions", () => {
         write(join(worktree, ".git")),
         write("sub/.git/config"),
         write("sub/.GIT/config"),
-        write(".g‌it/config"),
+        write(".g\u200cit/config"),
         // Refused as a `.gitattributes`, which chooses the driver git runs on a file: at the top, deeper in mixed case, and with a code point HFS+ ignores.
         write(".gitattributes"),
         write("sub/.GitAttributes"),
-        write(".gitattr‌ibutes"),
+        write(".gitattr\u200cibutes"),
         // Allowed: git's files that choose no program the daemon's git runs, and names that hold git but are neither of the two.
         write(".gitignore"),
         write(".gitmodules"),
@@ -1345,9 +1345,9 @@ describe("headless sessions", () => {
         `refused: Write: ${GIT_IN_WORKTREE(join(worktree, ".git"))}`,
         `refused: Write: ${GIT_IN_WORKTREE("sub/.git/config")}`,
         `refused: Write: ${GIT_IN_WORKTREE("sub/.GIT/config")}`,
-        `refused: Write: ${GIT_IN_WORKTREE(".g‌it/config")}`,
+        `refused: Write: ${GIT_IN_WORKTREE(".g\u200cit/config")}`,
       ]);
-      expect(answers.slice(4, 7)).toEqual([`refused: Write: ${GIT_IN_WORKTREE(".gitattributes")}`, `refused: Write: ${GIT_IN_WORKTREE("sub/.GitAttributes")}`, `refused: Write: ${GIT_IN_WORKTREE(".gitattr‌ibutes")}`]);
+      expect(answers.slice(4, 7)).toEqual([`refused: Write: ${GIT_IN_WORKTREE(".gitattributes")}`, `refused: Write: ${GIT_IN_WORKTREE("sub/.GitAttributes")}`, `refused: Write: ${GIT_IN_WORKTREE(".gitattr\u200cibutes")}`]);
       expect(answers.slice(7)).toEqual(["allowed: Write", "allowed: Write", "allowed: Write", "allowed: Write", "allowed: Write"]);
       // The rule that refused is named `outside-worktree`, which a row of the work item's refusals carries.
       expect(verdictOn(CRAFTER, { action: "write", path: join(worktree, ".git") }, worktree, worktree)).toEqual({ answer: "refuse", rule: "outside-worktree", reason: GIT_IN_WORKTREE(join(worktree, ".git")) });
