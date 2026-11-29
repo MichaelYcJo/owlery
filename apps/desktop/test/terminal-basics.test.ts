@@ -181,14 +181,14 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     return held;
   }
 
-  // A case that fails stops at its failing line, and leaves the panes it opened and "Side by side" as they were there. The cases after it start from one tab, the first pane's, with "Side by side" off. A case that passes leaves what the case after it reads: it closes its panes itself, or hands its pane on, as the case "makes a path a pane printed a link…" hands its pane to the case after it. So this acts after a case that failed alone. It is bounded as a case is, since its wait for one tab is the 15 seconds of `BuiltApp.until`, past Vitest's 10-second bound for a hook.
+  // A case that fails stops at its failing line, and leaves the panes it opened, the screen in front and "Side by side" as they were there. The cases after it start from the first work item's view in front, with one tab, the first pane's, and "Side by side" off. A case that passes leaves what the case after it reads: it closes its panes itself, or hands its pane on, as the case "makes a path a pane printed a link…" hands its pane to the case after it. So this acts after a case that failed alone. A failed case that left another work item's view or another screen in front would otherwise fail every case after it, each at its own bound, so this puts the first work item's view back in front before it waits for one tab. Its wait for the view and its wait for one tab take up to the 15 seconds of `BuiltApp.until` each, past Vitest's 10-second bound for a hook, so it is bounded at the sum and a little more.
   afterEach(async ({ task }) => {
     if (task.result?.state !== "fail") return;
     const left = await closeFromElsewhere(...openedPanes);
+    if (!(await app.evaluate<boolean>(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === "Korean input"`))) await viewOf("Korean input");
     if (left.length > 0) await app.until(`${TABS}.length === 1`, "one tab, once the panes the failed case left are closed");
-    // The button is pressed from the page, since a case that failed may have left another screen in front of the view that holds it.
     await app.evaluate(`void (document.getElementById("side-by-side").getAttribute("aria-pressed") === "true" && document.getElementById("side-by-side").click())`);
-  }, 30_000);
+  }, 45_000);
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
   afterEach(atRestAfterFailure(() => app));
 
@@ -2007,7 +2007,10 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // Side by side, a press in the bar's field over the pane not in front puts that pane in front, and the field keeps the keyboard.
     await app.click("#side-by-side");
     await app.until(`document.getElementById("stage").dataset.tiles === "2"`, "two panes side by side");
-    await app.click(`#stage .pane[data-tile="1"] .xterm-screen`);
+    // The first pane comes back onto the stage with the screen it had alone, as wide as the stage, until its terminal takes the tile's size a frame or more later. The middle of so wide a screen is the tile's right edge, where the terminal's scroll bar stands, so the click waits for the screen to fit the tile.
+    await app.until(`(() => { const tile = document.querySelector('#stage .pane[data-tile="1"]:not([hidden])'); return tile.querySelector(".xterm-screen").getBoundingClientRect().right <= tile.getBoundingClientRect().right; })()`, "the first pane's screen within its tile");
+    // A screen that left the stage keeps the number of the tile it stood in, so the tile is the one not hidden.
+    await app.click(`#stage .pane[data-tile="1"]:not([hidden]) .xterm-screen`);
     await app.until(`${TAB_IN_FRONT} === "Shell 1"`, "the first pane in front");
     expect(await app.evaluate<boolean>(FIND_OPEN)).toBe(true);
     await app.click("#find-field");
