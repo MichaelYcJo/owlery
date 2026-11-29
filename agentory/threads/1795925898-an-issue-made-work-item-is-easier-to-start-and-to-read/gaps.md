@@ -16,9 +16,9 @@
 
 Nothing of the work is left. The issue picker's search as the screenshot run draws it, on the merged tree:
 
-![Night watch dark, the issue picker's search](../blob/e93a603b/agentory/threads/1795925898-an-issue-made-work-item-is-easier-to-start-and-to-read/screenshots/night-watch-dark-issues-found.png?raw=true)
-![Night watch light, the issue picker's search](../blob/e93a603b/agentory/threads/1795925898-an-issue-made-work-item-is-easier-to-start-and-to-read/screenshots/night-watch-light-issues-found.png?raw=true)
-![Register dark, the issue picker's search](../blob/e93a603b/agentory/threads/1795925898-an-issue-made-work-item-is-easier-to-start-and-to-read/screenshots/register-dark-issues-found.png?raw=true)
-![Register light, the issue picker's search](../blob/e93a603b/agentory/threads/1795925898-an-issue-made-work-item-is-easier-to-start-and-to-read/screenshots/register-light-issues-found.png?raw=true)
-![Desk dark, the issue picker's search](../blob/e93a603b/agentory/threads/1795925898-an-issue-made-work-item-is-easier-to-start-and-to-read/screenshots/desk-dark-issues-found.png?raw=true)
-![Desk light, the issue picker's search](../blob/e93a603b/agentory/threads/1795925898-an-issue-made-work-item-is-easier-to-start-and-to-read/screenshots/desk-light-issues-found.png?raw=true)
+![Night watch dark, the issue picker's search](../blob/6a4c9cff/agentory/threads/1795925898-an-issue-made-work-item-is-easier-to-start-and-to-read/screenshots/night-watch-dark-issues-found.png?raw=true)
+![Night watch light, the issue picker's search](../blob/6a4c9cff/agentory/threads/1795925898-an-issue-made-work-item-is-easier-to-start-and-to-read/screenshots/night-watch-light-issues-found.png?raw=true)
+![Register dark, the issue picker's search](../blob/6a4c9cff/agentory/threads/1795925898-an-issue-made-work-item-is-easier-to-start-and-to-read/screenshots/register-dark-issues-found.png?raw=true)
+![Register light, the issue picker's search](../blob/6a4c9cff/agentory/threads/1795925898-an-issue-made-work-item-is-easier-to-start-and-to-read/screenshots/register-light-issues-found.png?raw=true)
+![Desk dark, the issue picker's search](../blob/6a4c9cff/agentory/threads/1795925898-an-issue-made-work-item-is-easier-to-start-and-to-read/screenshots/desk-dark-issues-found.png?raw=true)
+![Desk light, the issue picker's search](../blob/6a4c9cff/agentory/threads/1795925898-an-issue-made-work-item-is-easier-to-start-and-to-read/screenshots/desk-light-issues-found.png?raw=true)
