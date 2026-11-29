@@ -85,3 +85,32 @@ One commit follows the second block, `7fb68bc6`, and it touches `inspection.md` 
 target: 7fb68bc6f59e134eb1d67f85512dc117d5220cf6 against d8964bee0b84d1d36b948dbc490892fdb6a70f98
 Verdict: withheld reason: pr.md:4, the orchestrator's part of the body, quotes frame/design.md:67 (a row dated to the framer, before the build) as present fact, and HEAD contradicts two of its words: "This work changes neither" is false, since ca4cf897 rewrites apps/desktop/test/view.test.ts:5458 and :5473 inside #50's case (row.assigned to row.group), and test/work-item-form.test.ts:331 lies inside the case at :317, with #50's form case at :355. Put in a record the sentence that holds at HEAD (both cases by name, the form case's line, and that phase 1 respelled the group in two assertions of the view case), quote that in pr.md in place of pr.md:4, then compose the body again
 ```
+
+## Re-run at 8a386486
+
+One commit follows the third block, `8a386486`, and it touches `inspection.md`, `pr.md`, `frame/design.md` and `frame/plan.md` alone (`git log --ignore-submodules=none --no-merges --name-only d404b305..HEAD ^d8964bee` names no path outside this work item's directory), so the broad gate's run at `d404b305` stands for HEAD. `inspection.md`'s change is the third block, appended as written. `origin/release/v0.3.0` still resolves to `d8964bee`. This run reads every quoted line of `pr.md` against HEAD.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The recomposed body is `pr.md` above the line and the records' text below it | the body file the spawn names | `agentic pr-body <item> --body <file> --check` | executed: exit 0, "matches" |
+| Each quote of `pr.md:3` to `:8` is its coordinate's text | `pr.md:3-8` | for each line, `grep -c -F` of the quoted words in the file it cites; `frame/plan.md:74` and `:79` are *Judgments of the run* rows 1 and 6, `frame/design.md:44`, `:47` and `:51` are *Scope* items 1, 4 and 8, `frame/design.md:67` is *User scenarios* row 1 | executed: holds, 1 match each, each at the coordinate named |
+| `pr.md:3`: "Assigned to me" stands in #50's picker, this work adds the search, and the pull request names it so | `frame/plan.md:74` | `pr.md:4` read; the cases below | read: holds |
+| `pr.md:4`: #50's cases open at `test/view.test.ts:5454` and `test/work-item-form.test.ts:355`, and phase 1 (`ca4cf897`) changes only how the view case writes a row's group, in two of its assertions | `frame/design.md:67`, as folded in `8a386486` | `sed -n 5454p` and `sed -n 355p` of the two files; `git blame -s -L 5454,5478 d8964bee..HEAD -- apps/desktop/test/view.test.ts` and `git blame -s -L 355,420 d8964bee..HEAD -- apps/desktop/test/work-item-form.test.ts`, each case's span up to the next `it(` | executed: holds. Each line opens the case it names. Inside the view case only `:5458` and `:5473` come from this work, both `ca4cf897`, both the row's group (`row.group`, `group: "assigned"`); no line of the form case does. `trail/phases/phase-1.md` names both files among what it ran |
+| `pr.md:5`: the daemon searches a repository's open issues through the person's `gh` | `frame/design.md:44` | `issues.ts#searchIssues` and the daemon's case `searchIssues` read; the first run's re-runs (`issues.test.ts` red at base; `daemon-work-items.test.ts` 137 passed at HEAD's code) | read and executed: holds |
+| `pr.md:6`: the list shows what the search found after the listed issues | `frame/design.md:47` | `view.ts#issueRows` read; the first run's `view.test.ts` red at base | read and executed: holds |
+| `pr.md:7`: a pane is told where the record is at each launch | `frame/design.md:51` | `grep -n "commandFor(" apps/desktop/src/daemon/daemon.ts`; the first run's re-runs of scenario 12 and round 2's case | executed: holds. Both launches of a work item's pane, `:2307` (a change of account) and `:3030` (a start), build their start through `paneStart`; `:3137` is a setup pane, which the design tells nothing |
+| `pr.md:8`: the title takes `feat:` | `frame/plan.md:79` | none; no pull request stands | read: a judgment of a title still to be written, and nothing at HEAD contradicts it |
+| The fold's other statements of the folded facts | `frame/design.md:11`, `trail/phases/phase-1.md:5`, `trail/rounds/round-1.md:136` | `git grep -n -E "work-item-form.test.ts:331|changes neither" -- agentory/threads/<item>/`, a sample | read: each states `:331` of a dated commit, `52414156` (the frame's *Grounding* dates its coordinates to it) or `9df0404c`; `frame/plan.md:59`'s "changes neither" is about #55; `frame/plan.md:80` records the fold |
+| `Closes #397.` against its *Done when* | issue #397 | the rows above and the first run's | read and executed: holds. The search through `gh issue list --search` and its cases are this work's; "Assigned to me" and its cases are #50's, which `pr.md:3-4` name |
+| `Closes #399.` against its *Done when* | issue #399 | the first run's re-runs | executed: holds for the command line every case compares. Whether an interactive Claude Code pane keeps both the head's file and the paragraph, and the paragraph after `/clear`, stays `unverified`, with `frame/questions.md` Q1 open and `gaps.md` naming the orchestrator or the owner, by hand in the built app |
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the orchestrator's part of the pull request body | `Closes #397. Closes #399.`; "Assigned to me" in #50's picker and its two cases at their lines at HEAD; the search; the found rows; the pane's paragraph at each launch; the title's prefix | `frame/plan.md:68` and `:74`; `frame/design.md:67` as folded; the tree at `8a386486` | none found |
+| the design | as in the first run's table, with *User scenarios* row 1 folded to HEAD | the diff; the build; `pr.md` | none found |
+| the build, the last round, the changelog | as in the first run's table; `8a386486` changes none of them | as in the first run | none found; the changelog's "after `/clear`" stays `unverified` as above |
+
+```iadd
+target: 8a3864867b46d1b3e728feb32fd927eecdcc3035 against d8964bee0b84d1d36b948dbc490892fdb6a70f98
+Verdict: cleared
+```
