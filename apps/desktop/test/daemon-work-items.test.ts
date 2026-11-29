@@ -633,6 +633,23 @@ describe("the route of a work item", () => {
     expect((await plan(8)).owl).toBe(true);
   });
 
+  it("refuses a setting whose patterns hold a part of the ruleset syntax Owlery does not read, naming each such pattern, and keeps the patterns the repository held (scenario 11)", async () => {
+    const made = clone();
+    const { url } = await daemon({ worktreesRoot: made.root });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "addRepository", requestId: 1, folder: made.repo });
+    await c.message("done", (m) => m.requestId === 1);
+    const set = async (requestId: number, personMerges: unknown) => {
+      c.send({ type: "setRepository", requestId, id: 1, personMerges } as ClientMessage);
+      return await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === requestId));
+    };
+    expect(await set(2, ["hotfix/**"])).toMatchObject({ type: "done" });
+    expect(await set(3, ["release/*", "release/v?", "~ALL"])).toEqual({ type: "error", requestId: 3, message: "Owlery does not read release/v?, ~ALL: of a GitHub ruleset's syntax it reads *, ** and ~DEFAULT_BRANCH, and no ?, no [ ], no backslash, no other ~ name and no refs/heads/. The settings were not changed." });
+    c.send({ type: "planWorkItem", requestId: 4, repo: made.repo, title: "Planned" });
+    expect((await c.message("workItemPlan", (m) => m.requestId === 4)).personMerges).toEqual(["hotfix/**"]);
+  });
+
   it("starts no chain for a work item on the direct route where no directory names its branch, and passes over the route where one does (scenario 6)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);

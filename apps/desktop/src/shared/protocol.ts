@@ -304,20 +304,38 @@ export const DEFAULT_BRANCH_PATTERN = "~DEFAULT_BRANCH";
 export const PERSON_MERGES_DEFAULT: readonly string[] = [DEFAULT_BRANCH_PATTERN];
 
 /**
+ * Whether a pattern of the branches the person merges holds a part of a
+ * GitHub ruleset's `ref_name` syntax that `matchesBranch` does not read: `?`,
+ * `[`, a backslash, a `~` name other than `~DEFAULT_BRANCH` itself, `~ALL`
+ * among them, or the prefix `refs/heads/`. The settings refuse such a
+ * pattern, and `matchesBranch` reads it as matching every name.
+ */
+export function unreadPattern(pattern: string): boolean {
+  return pattern !== DEFAULT_BRANCH_PATTERN && (/[?[\\~]/u.test(pattern) || pattern.startsWith("refs/heads/"));
+}
+
+/**
  * Whether a branch's name matches a pattern of the branches the person
  * merges, in the syntax of a GitHub ruleset's `ref_name` written without
  * `refs/heads/`: `*` matches any characters within one segment, so no `/`,
- * `**` matches any characters across segments, `/` among them, and every
- * other character matches itself, a dot among them. `~DEFAULT_BRANCH` matches
- * the repository's default branch, `defaultBranch`, and every name where
- * that branch is not known, so that no merge is offered into a branch that
- * may be it.
+ * `**` matches any characters across segments, `/` among them, `**` followed
+ * by `/` matches zero or more whole segments, each with its `/`, as GitHub's
+ * reading does, and every other character matches itself, a dot, a brace and
+ * a lone `]` among them. `~DEFAULT_BRANCH` matches the repository's
+ * default branch, `defaultBranch`, and every name where that branch is not
+ * known, so that no merge is offered into a branch that may be it. A pattern
+ * `unreadPattern` names matches every name, so that a part of the syntax
+ * Owlery does not read never lets a merge through.
  */
 export function matchesBranch(name: string, pattern: string, defaultBranch: string | null): boolean {
   if (pattern === DEFAULT_BRANCH_PATTERN) return defaultBranch === null || name === defaultBranch;
+  if (unreadPattern(pattern)) return true;
   let expression = "";
   for (let at = 0; at < pattern.length; at += 1) {
-    if (pattern.startsWith("**", at)) {
+    if (pattern.startsWith("**/", at)) {
+      expression += "(?:.*/)?";
+      at += 2;
+    } else if (pattern.startsWith("**", at)) {
       expression += ".*";
       at += 1;
     } else if (pattern[at] === "*") expression += "[^/]*";

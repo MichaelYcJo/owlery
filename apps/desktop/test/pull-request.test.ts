@@ -98,6 +98,10 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     expect(mergeOwed(given({ personMerges: ["hotfix/*", "release/*", "~DEFAULT_BRANCH", "release/**"] }))).toEqual({ owed: false, why: "Owlery never merges into release/x, which matches release/*, release/** of the branches you merge." });
   });
 
+  it("owes none where a pattern holds a part of the ruleset syntax Owlery does not read, and names that pattern as the one that matches (scenario 11)", () => {
+    expect(mergeOwed(given({ personMerges: ["~DEFAULT_BRANCH", "~ALL"] }))).toEqual({ owed: false, why: "Owlery never merges into release/x, which matches ~ALL of the branches you merge." });
+  });
+
   it("owes none where GitHub gave no default branch and merge method, for a draft, for a head that moved, and without a cleared inspection at the head, and says why", () => {
     expect(mergeOwed(given({ facts: null }))).toEqual({ owed: false, why: "Owlery merges no pull request while gh repo view does not give the repository's default branch and merge method." });
     expect(mergeOwed(given({}, { draft: true }))).toEqual({ owed: false, why: "The pull request is a draft, and Owlery merges none." });
