@@ -19,8 +19,9 @@
 // keyboard and the creation from it, with the line's number, the view's
 // row and the menu's item that open the issue; the pick of a number the list
 // does not hold, closed, by the pointer, a pull request's number, a pasted
-// address and Escape; and a `gh` that is not logged in, with List again. No
-// call of the stand-in reaches GitHub, and each is a list or a read.
+// address and Escape; the search of the words typed, once for each words;
+// and a `gh` that is not logged in, with List again. No call of the
+// stand-in reaches GitHub, and each is a list, a search or a read.
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -38,6 +39,8 @@ const ISSUE_URL = (number: number): string => `https://github.com/owner/project/
 const REDIRECT = { number: 41, title: "The login redirect drops the query string", url: ISSUE_URL(41), labels: [{ name: "bug" }], assignees: [{ login: "dana" }], updatedAt: "2026-11-28T09:00:00Z" };
 const EXPORT = { number: 43, title: "Export the history as CSV", url: ISSUE_URL(43), labels: [{ name: "enhancement" }], assignees: [], updatedAt: "2026-11-27T09:00:00Z" };
 const CLOSED = { number: 9, title: "Drop the INI reader", url: ISSUE_URL(9), state: "CLOSED", labels: [], assignees: [{ login: "sam" }], updatedAt: "2026-10-01T09:00:00Z" };
+/** The open issue the stand-in's search finds for any words, which neither list holds. It is an invented example. */
+const SCROLL = { number: 38, title: "Keep the scroll position of a pane", url: ISSUE_URL(38), labels: [], assignees: [], updatedAt: "2026-11-20T09:00:00Z" };
 const PULL = { number: 12, title: "Read the settings from JSON", url: "https://github.com/owner/project/pull/12", state: "MERGED", labels: [], assignees: [], updatedAt: "2026-11-01T09:00:00Z" };
 /** What a read of an open issue adds to its list's fields, which the creation's read asks for. */
 const PICKED = { state: "OPEN", body: "Steps:\n1. Sign in from /history?sort=date\n2. Land on /history", author: { login: "dana" }, createdAt: "2026-11-20T09:00:00Z", comments: [] };
@@ -102,12 +105,13 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
     git(clone.repo, "checkout", "--quiet", "-b", "feature");
     featureCommit = commitFile(clone.repo, "feature.txt");
     remoteCommit = commitFile(clone.origin, "moved.txt");
-    // The stand-in for `gh`: it notes each call, lists the two open issues, and the one assigned to the person for a list of those, unless `list.exit` names the code a list exits with, and reads an issue by the file of its number, or says that the number names nothing. Every other call exits 97.
+    // The stand-in for `gh`: it notes each call, lists the two open issues, the one assigned to the person for a list of those, and the one its search finds for a search, unless `list.exit` names the code a list exits with, and reads an issue by the file of its number, or says that the number names nothing. Every other call exits 97.
     ghFolder = join(clone.base, "gh-bin");
     mkdirSync(ghFolder);
     writeFileSync(join(ghFolder, "list.json"), JSON.stringify([REDIRECT, EXPORT]));
     // The issues assigned to the person `gh` is logged in as, dana.
     writeFileSync(join(ghFolder, "list-mine.json"), JSON.stringify([REDIRECT]));
+    writeFileSync(join(ghFolder, "search.json"), JSON.stringify([SCROLL]));
     for (const issue of [{ ...REDIRECT, ...PICKED }, { ...EXPORT, ...PICKED }, { ...CLOSED, ...PICKED, state: "CLOSED" }, PULL]) writeFileSync(join(ghFolder, `view-${String(issue.number)}.json`), JSON.stringify(issue));
     standIn(
       join(ghFolder, "gh"),
@@ -115,7 +119,7 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
         `d='${ghFolder}'`,
         'printf \'%s\\n\' "$*" >> "$d/calls"',
         'case "$1 $2" in',
-        '  "issue list") if [ -e "$d/list.exit" ]; then echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit "$(cat "$d/list.exit")"; fi; case "$*" in *"--assignee @me"*) cat "$d/list-mine.json" ;; *) cat "$d/list.json" ;; esac ;;',
+        '  "issue list") if [ -e "$d/list.exit" ]; then echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit "$(cat "$d/list.exit")"; fi; case "$*" in *"--assignee @me"*) cat "$d/list-mine.json" ;; *" --search "*) cat "$d/search.json" ;; *) cat "$d/list.json" ;; esac ;;',
         '  "issue view") if [ -e "$d/view-$3.json" ]; then cat "$d/view-$3.json"; else echo "GraphQL: Could not resolve to an issue or pull request with the number of $3. (repository.issue)" >&2; exit 1; fi ;;',
         "  *) exit 97 ;;",
         "esac",
@@ -298,8 +302,8 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
   /** What the field says under itself. */
   const issueSays = `document.querySelector("#work-item-issue-says .says").textContent`;
   /** A key pressed in the page, as a person's arrives. */
-  const press = async (key: "ArrowDown" | "Enter" | "Escape"): Promise<void> => {
-    const code = { ArrowDown: 40, Enter: 13, Escape: 27 }[key];
+  const press = async (key: "ArrowDown" | "Enter" | "Escape" | "Backspace"): Promise<void> => {
+    const code = { ArrowDown: 40, Enter: 13, Escape: 27, Backspace: 8 }[key];
     await app.cdp("Input.dispatchKeyEvent", { type: key === "Enter" ? "keyDown" : "rawKeyDown", key, code: key, windowsVirtualKeyCode: code, ...(key === "Enter" ? { text: "\r" } : {}) });
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: code });
   };
@@ -398,6 +402,36 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
     await app.cdp("Input.insertText", { text: EXPORT.url });
     await app.until(`${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#43" && ${ROWS}[0].getAttribute("aria-selected") === "true"`, "the listed issue 43 for its pasted address, highlighted");
     // Escape closes the list and leaves the form open, and the next Escape closes the form.
+    await press("Escape");
+    await app.until(`document.getElementById("work-item-issue-list").hidden && document.getElementById("work-item-dialog").open`, "the list closed and the form open");
+    await press("Escape");
+    await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
+  });
+
+  it("searches GitHub for the words typed once the typing pauses, lists what the search found after the listed issues under Found on GitHub, and searches each words once at an opening; an opening, a focus and a typed number searched nothing (scenarios 2, 4 and 5, #397)", async () => {
+    const search = (words: string): string => `issue list --state open --search ${words} --limit 100 --json number,title,url,labels,assignees,updatedAt`;
+    /** The searches the stand-in noted, once it noted `count`, five seconds at most. */
+    const searched = async (count: number): Promise<string[]> => {
+      const noted = (): string[] => ghCalls().filter((call) => call.includes(" --search "));
+      for (const deadline = Date.now() + 5_000; noted().length < count && Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 100)));
+      return noted();
+    };
+    // The cases before opened the form, put the focus in "Issue", and typed numbers and an address, and none of it searched.
+    expect(await searched(0)).toEqual([]);
+    await openForm();
+    await app.click("#work-item-issue");
+    await app.until(`${ROWS}.length === 2`, "the two open issues");
+    await app.cdp("Input.insertText", { text: "scroll" });
+    await app.until(`${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#38" && ${GROUPS}.join() === "Found on GitHub"`, "the issue the search found, under Found on GitHub");
+    expect(await rows()).toEqual([`#38 | ${SCROLL.title}`]);
+    expect(await searched(1)).toEqual([search("scroll")]);
+    await app.cdp("Input.insertText", { text: "s" });
+    expect(await searched(2)).toEqual([search("scroll"), search("scrolls")]);
+    await press("Backspace");
+    await app.until(`document.getElementById("work-item-issue").value === "scroll" && ${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#38"`, "the words before, with the answer the search gave them");
+    // A wait that measures time on purpose: the field asks after a pause of 300 ms, so a second search for "scroll" would be noted within a second.
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(await searched(2)).toEqual([search("scroll"), search("scrolls")]);
     await press("Escape");
     await app.until(`document.getElementById("work-item-issue-list").hidden && document.getElementById("work-item-dialog").open`, "the list closed and the form open");
     await press("Escape");

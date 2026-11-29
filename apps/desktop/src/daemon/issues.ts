@@ -1,9 +1,10 @@
 // The reach to a repository's issues on GitHub, where a person picks the
 // issue a work item starts from: the list of the open issues, the newest
-// and the ones assigned to the person, and the read of one, through the
-// person's `gh`, run as the pull request's calls are run
-// (`github.ts#runProcess`). Owlery writes nothing to an issue, so it calls
-// `gh issue list` and `gh issue view` and no other command of `gh issue`
+// and the ones assigned to the person, the search of the open issues for the
+// words the person typed, and the read of one, through the person's `gh`,
+// run as the pull request's calls are run (`github.ts#runProcess`). Owlery
+// writes nothing to an issue, so it calls `gh issue list`, the search among
+// it, and `gh issue view`, and no other command of `gh issue`
 // (docs/product.md, "What we promise").
 //
 // Each answer of `gh` is read by a reader that takes its text, and a failure
@@ -168,6 +169,18 @@ export async function listIssues(cli: GitHubCli): Promise<{ issues: ListedIssue[
   const [newest, mine] = await Promise.all([list([]), list(["--assignee", "@me"])]);
   const issues = issuesOf(newest);
   return { issues, assigned: issuesOf(mine), cut: issues.length >= ISSUES_LISTED };
+}
+
+/**
+ * The open issues of that repository GitHub's search finds for the words, as
+ * `gh issue list --search` gives them, which takes GitHub's search syntax and
+ * reads each issue's title, body and comments: `ISSUES_LISTED` at most, in
+ * `gh`'s order, with whether the answer holds as many as it asked for. The
+ * words reach `gh` as the value of `--search`, whole.
+ */
+export async function searchIssues(cli: GitHubCli, words: string): Promise<{ issues: ListedIssue[]; cut: boolean }> {
+  const issues = issuesOf(await issue(cli, "list", ["--state", "open", "--search", words, "--limit", String(ISSUES_LISTED), "--json", LIST_FIELDS], "search the issues", "type the words again"));
+  return { issues, cut: issues.length >= ISSUES_LISTED };
 }
 
 /** One issue of that repository by its number, open or closed, for the form. */

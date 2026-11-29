@@ -84,7 +84,7 @@ import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess,
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
 import { setupPaneCommand, shellQuote, withoutPaneVariables } from "./hooks";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
-import { type PickedIssue, listIssues, readIssue, readPickedIssue } from "./issues";
+import { type PickedIssue, listIssues, readIssue, readPickedIssue, searchIssues } from "./issues";
 import { type HoldAwake, KeepAwakeStore, type WakeDisplay, wantsAwake } from "./keep-awake";
 import { LastLook } from "./last-look";
 import { addHeavyRun, heavyRan, readHeavyRuns, watchMemory } from "./heavy-runs";
@@ -1238,6 +1238,22 @@ export class Daemon {
           }
         };
         void view();
+        return;
+      }
+      case "searchIssues": {
+        const search = async (): Promise<void> => {
+          try {
+            const { words } = message as { words: unknown };
+            if (typeof words !== "string" || words.trim() === "") throw new Error(`issues are searched by words, and ${JSON.stringify(words)} holds none`);
+            const repo = await this.issuesRepository(message.repo);
+            const found = await searchIssues(this.githubCli(await this.commandEnvironment(), repo, "search the issues"), words);
+            this.send(socket, { type: "foundIssues", requestId: message.requestId, words, ...found });
+          } catch (error) {
+            this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+          }
+        };
+        // A search is a read of GitHub, as a list is, so it waits behind no creation.
+        void search();
         return;
       }
       case "planWorkItem": {
@@ -4624,7 +4640,7 @@ export class Daemon {
   }
 
   /** The person's `gh` in a folder, run with the environment given: the `gh` option, or the first `gh` on that environment's `PATH`. It throws, with the second half of a sentence that says what Owlery cannot do without it, where none stands there. */
-  private githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "list the issues" | "read the issue"): GitHubCli {
+  private githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "list the issues" | "search the issues" | "read the issue"): GitHubCli {
     const found = this.options.gh ?? findOnPath("gh", env.PATH);
     if (found === null) throw new Error(`no gh stands on the PATH of the login shell, so Owlery cannot ${does}; GitHub's CLI is at https://cli.github.com`);
     return { gh: typeof found === "string" ? [found] : found, env: ghEnvironment(env), cwd: worktree, limitMs: this.options.githubLimitMs ?? GITHUB_LIMIT_MS };

@@ -206,9 +206,12 @@ import {
   issueRows,
   issueSays,
   issueToRead,
+  issueToSearch,
+  SEARCH_OLDER_SAYS,
   typedIssue,
   type IssueList,
   type IssueRead,
+  type IssueSearch,
   type FormPlan,
   type HeldAccounts,
   type InboxLine,
@@ -227,7 +230,7 @@ import {
   routeOf,
 } from "../src/renderer/view";
 import { isRouteChoice, matchesBranch, mergesInto, unreadPattern } from "../src/shared/protocol";
-import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type Inspection, type BackRecords, type SessionInfo, type TabColour, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
+import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type ListedIssue, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type Inspection, type BackRecords, type SessionInfo, type TabColour, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
 
 const LOGIN: WorkItem = {
@@ -5350,7 +5353,7 @@ describe("the Issue field of the New work item form", () => {
     // Issue 43 is assigned to the person and older than 41, and the newest list holds it too.
     const mine: IssueList = { state: "listed", issues: [REDIRECT, EXPORT], assigned: [EXPORT], cut: false };
     const rows = issueRows(mine, "", NO_READS, []);
-    expect(rows.map((row) => [row.number, row.assigned])).toEqual([[43, true], [41, false]]);
+    expect(rows.map((row) => [row.number, row.group])).toEqual([[43, "assigned"], [41, "newest"]]);
     expect(rows.map((_, at) => issueRowHead(rows, at))).toEqual(["Assigned to you", "Newest open issues"]);
     // An assigned issue the newest do not hold, past the newest 100, stands first too.
     const older = { ...CLOSED, number: 3, url: URL(3), title: "Name the settings file" };
@@ -5365,7 +5368,7 @@ describe("the Issue field of the New work item form", () => {
     const newestOnly = issueRows(mine, "login", NO_READS, []);
     expect(newestOnly.map((_, at) => issueRowHead(newestOnly, at))).toEqual([""]);
     // A typed number reaches an assigned issue the newest do not hold, and the list names its repository from it.
-    expect(issueRows({ state: "listed", issues: [], assigned: [older], cut: false }, "#3", NO_READS, [])).toEqual([{ number: 3, title: "Name the settings file", url: URL(3), facts: "sam", carriedBy: null, closed: false, assigned: true }]);
+    expect(issueRows({ state: "listed", issues: [], assigned: [older], cut: false }, "#3", NO_READS, [])).toEqual([{ number: 3, title: "Name the settings file", url: URL(3), facts: "sam", carriedBy: null, closed: false, group: "assigned" }]);
     expect(issueToRead({ state: "listed", issues: [], assigned: [older], cut: false }, "#3", NO_READS)).toBeNull();
     expect(issueListHead({ state: "listed", issues: [], assigned: [older], cut: false })).toBe("Open issues of owner/project");
     expect(issueSays({ state: "listed", issues: [], assigned: [older], cut: false }, "", NO_READS, [], null, false).text).toBe("");
@@ -5379,7 +5382,7 @@ describe("the Issue field of the New work item form", () => {
     // A number among words is a word, matched in the issue's number as `#41`.
     expect(numbers(issueRows(LISTED, "#4 export", NO_READS, []))).toEqual([43]);
     expect(numbers(issueRows(LISTED, "nothing matches", NO_READS, []))).toEqual([]);
-    expect(issueRows(LISTED, "", NO_READS, [])[1]).toEqual({ number: 43, title: "Export the history as CSV", url: URL(43), facts: "enhancement, history", carriedBy: null, closed: false, assigned: false });
+    expect(issueRows(LISTED, "", NO_READS, [])[1]).toEqual({ number: 43, title: "Export the history as CSV", url: URL(43), facts: "enhancement, history", carriedBy: null, closed: false, group: "newest" });
     expect(issueRows(LISTED, "", NO_READS, [])[0]?.facts).toBe("bug · dana");
   });
 
@@ -5394,7 +5397,7 @@ describe("the Issue field of the New work item form", () => {
     expect(issueRows(LISTED, "9", reading, [])).toEqual([]);
     expect(issueSays(LISTED, "9", reading, [], null, false)).toEqual({ text: "Reading #9…", again: false });
     const read = new Map<number, IssueRead>([[9, { state: "read", issue: CLOSED }]]);
-    expect(issueRows(LISTED, URL(9), read, [])).toEqual([{ number: 9, title: "Drop the INI reader", url: URL(9), facts: "sam", carriedBy: null, closed: true, assigned: false }]);
+    expect(issueRows(LISTED, URL(9), read, [])).toEqual([{ number: 9, title: "Drop the INI reader", url: URL(9), facts: "sam", carriedBy: null, closed: true, group: "newest" }]);
     // A number the list does not hold is read before the list answers too.
     expect(issueToRead({ state: "listing" }, "9", NO_READS)).toBe(9);
   });
@@ -5419,21 +5422,99 @@ describe("the Issue field of the New work item form", () => {
     expect(issueKey("Enter", true, rows.length, 0)).toEqual({ act: "pick", at: 0 });
   });
 
-  it("heads the list with the repository its issues' addresses name, and says under a cut list how many it holds and that a number reaches another", () => {
+  it("heads the list with the repository its issues' addresses name, and says under a cut list with nothing typed how many it holds and that words search them all, or a number reaches another", () => {
     expect(issueListHead(LISTED)).toBe("Open issues of owner/project");
     expect(issueListHead({ state: "listed", issues: [], assigned: [], cut: false })).toBe("");
     expect(issueListHead({ state: "listing" })).toBe("");
     const cut: IssueList = { state: "listed", issues: [REDIRECT, EXPORT], assigned: [], cut: true };
-    expect(issueListFoot(cut, "")).toBe("The 2 newest open issues. Type a number for another.");
+    expect(issueListFoot(cut, "")).toBe("The 2 newest open issues. Type words to search them all, or a number.");
     expect(issueListFoot(cut, "#9")).toBe("");
+    // Words typed search them all, so the cut list's sentence stands under no words.
+    expect(issueListFoot(cut, "export")).toBe("");
     expect(issueListFoot(LISTED, "")).toBe("");
   });
 
-  it("says that the list is read, why it was refused with List again, that no listed issue matches the words, that the repository has no open issue, and that a closed issue picked is closed", () => {
+  describe("the search of GitHub for the words typed (#397)", () => {
+    const SCROLL = { number: 38, title: "Keep the scroll position of a pane", url: URL(38), labels: ["enhancement"], assignees: [], updatedAt: "2026-11-20T00:00:00Z" };
+    const NAMED = { number: 30, title: "Name a pane by its folder", url: URL(30), labels: [], assignees: ["sam"], updatedAt: "2026-11-10T00:00:00Z" };
+    const NO_SEARCHES = new Map<string, IssueSearch>();
+    /** The searches of one opening: the answer for `words`, which found `issues`. */
+    const found = (words: string, issues: ListedIssue[], cut = false) => new Map<string, IssueSearch>([[words, { state: "found", issues, cut }]]);
+
+    it("asks to search the words typed once the list is read, with their spaces cut to one, once for each words at an opening, and again for words whose search was refused; and not for nothing typed, a number, an address, before the list is read, while it is refused, or once the daemon does not know the search (scenarios 4 and 5)", () => {
+      expect(issueToSearch(LISTED, "scroll", NO_SEARCHES, false)).toBe("scroll");
+      expect(issueToSearch(LISTED, "  scroll   position ", NO_SEARCHES, false)).toBe("scroll position");
+      // Words a listed issue matches are searched too, since the search reads bodies and comments.
+      expect(issueToSearch(LISTED, "login", NO_SEARCHES, false)).toBe("login");
+      for (const typed of ["", "   ", "41", "#9", URL(9), "https://github.com/other/tool/issues/9"]) expect(issueToSearch(LISTED, typed, NO_SEARCHES, false), typed).toBeNull();
+      for (const list of [{ state: "unasked" }, { state: "listing" }, { state: "refused", says: "the repository has no remote, so it has no issue on GitHub to pick", again: true }] as IssueList[]) expect(issueToSearch(list, "scroll", NO_SEARCHES, false), list.state).toBeNull();
+      expect(issueToSearch(LISTED, "scroll", NO_SEARCHES, true)).toBeNull();
+      const searches = new Map<string, IssueSearch>([
+        ["scroll", { state: "found", issues: [SCROLL], cut: false }],
+        ["scrolls", { state: "searching" }],
+        ["pane", { state: "refused", says: "gh issue list exited with code 1: rate limited" }],
+      ]);
+      // Typed again after "scrolls", "scroll" is answered already, and "scrolls" is under way.
+      expect(issueToSearch(LISTED, "scroll ", searches, false)).toBeNull();
+      expect(issueToSearch(LISTED, "scrolls", searches, false)).toBeNull();
+      expect(issueToSearch(LISTED, "pane", searches, false)).toBe("pane");
+    });
+
+    it("lists each issue the search found for the words typed after every listed row, under Found on GitHub, in gh's order, each issue once by its address, naming the work item that carries it; and no row for an answer to other words or a search under way (scenarios 2, 3 and 4)", () => {
+      // A cut list holds no issue with the word, and the search found one past the newest.
+      const cut: IssueList = { ...LISTED, cut: true };
+      const past = issueRows(cut, "scroll", NO_READS, [], found("scroll", [SCROLL]));
+      expect(past).toEqual([{ number: 38, title: SCROLL.title, url: URL(38), facts: "enhancement", carriedBy: null, closed: false, group: "found" }]);
+      expect(past.map((_, at) => issueRowHead(past, at))).toEqual(["Found on GitHub"]);
+      // Issue 43 is listed and found: it stands once, in its listed group, and 38 after it.
+      const both = issueRows(LISTED, "history", NO_READS, [], found("history", [EXPORT, SCROLL]));
+      expect(both.map((row) => [row.number, row.group])).toEqual([[43, "newest"], [38, "found"]]);
+      expect(both.map((_, at) => issueRowHead(both, at))).toEqual(["Newest open issues", "Found on GitHub"]);
+      // Under each group the person has: the assigned, the newest, then the found in gh's order.
+      const mine: IssueList = { ...LISTED, assigned: [EXPORT] };
+      const three = issueRows(mine, "the", NO_READS, [], found("the", [REDIRECT, SCROLL, NAMED]));
+      expect(three.map((row) => [row.number, row.group])).toEqual([[43, "assigned"], [41, "newest"], [38, "found"], [30, "found"]]);
+      expect(three.map((_, at) => issueRowHead(three, at))).toEqual(["Assigned to you", "Newest open issues", "Found on GitHub", ""]);
+      // A listed issue the words do not match where the list reads, and the search found by its body, stands under Found on GitHub.
+      expect(issueRows(LISTED, "querystring", NO_READS, [], found("querystring", [REDIRECT])).map((row) => [row.number, row.group])).toEqual([[41, "found"]]);
+      // The answer is kept by the words, so the same words with other spaces find it, and other words do not.
+      expect(numbers(issueRows(LISTED, " scroll ", NO_READS, [], found("scroll", [SCROLL])))).toEqual([38]);
+      expect(numbers(issueRows(LISTED, "scrol", NO_READS, [], found("scroll", [SCROLL])))).toEqual([]);
+      expect(numbers(issueRows(LISTED, "scroll", NO_READS, [], new Map<string, IssueSearch>([["scroll", { state: "searching" }]])))).toEqual([]);
+      // A typed number shows its one issue, and no found row.
+      expect(numbers(issueRows(LISTED, "41", NO_READS, [], found("41", [SCROLL])))).toEqual([41]);
+      const carrier = { ...LOGIN, title: "Keep the scroll", issue: { number: 38, title: SCROLL.title, url: URL(38) } };
+      expect(issueRows(LISTED, "scroll", NO_READS, [carrier], found("scroll", [SCROLL]))[0]?.carriedBy).toBe("Keep the scroll");
+    });
+
+    it("says under the list that it searches GitHub for the words, and that the search found as many as it asks for, with nothing for an answer that holds fewer (scenario 8)", () => {
+      expect(issueListFoot(LISTED, "scroll", new Map<string, IssueSearch>([["scroll", { state: "searching" }]]))).toBe('Searching GitHub for "scroll"…');
+      const hundred = Array.from({ length: 100 }, (_, at) => ({ ...SCROLL, number: 100 + at, url: URL(100 + at) }));
+      expect(issueListFoot(LISTED, "scroll", found("scroll", hundred, true))).toBe("The first 100 issues GitHub's search found. Type more words for fewer.");
+      expect(issueListFoot(LISTED, "scroll", found("scroll", [SCROLL]))).toBe("");
+      // An answer to other words is said nowhere.
+      expect(issueListFoot(LISTED, "scrolls", found("scroll", hundred, true))).toBe("");
+    });
+
+    it("says under the field that no open issue matches once the search found none, the search's refusal, and, where the daemon does not know the search, that no listed issue matches and that the daemon searches no issues; and nothing while a row stands or the search is under way (scenarios 6 and 8)", () => {
+      expect(issueSays(LISTED, "scroll", NO_READS, [], null, false, found("scroll", []), false)).toEqual({ text: 'No open issue matches "scroll". Type a number for another.', again: false });
+      const refusal = "gh is not logged in to GitHub, so Owlery cannot search the issues: run `gh auth login` in a terminal, then type the words again";
+      expect(issueSays(LISTED, "scroll", NO_READS, [], null, false, new Map<string, IssueSearch>([["scroll", { state: "refused", says: refusal }]]), false)).toEqual({ text: refusal, again: false });
+      expect(issueSays(LISTED, "nothing", NO_READS, [], null, false, NO_SEARCHES, true).text).toBe(`No listed issue matches "nothing". Type a number for another. ${SEARCH_OLDER_SAYS}`);
+      expect(SEARCH_OLDER_SAYS).toBe(`Owlery's background process is from another build and searches no issues. Choose "Restart Daemon…" from the menu to replace it.`);
+      // The foot says that it searches, and before the pause nothing is asked yet.
+      expect(issueSays(LISTED, "scroll", NO_READS, [], null, false, new Map<string, IssueSearch>([["scroll", { state: "searching" }]]), false).text).toBe("");
+      expect(issueSays(LISTED, "scroll", NO_READS, [], null, false, NO_SEARCHES, false).text).toBe("");
+      const rows = issueRows(LISTED, "scroll", NO_READS, [], found("scroll", [SCROLL]));
+      expect(issueSays(LISTED, "scroll", NO_READS, rows, null, false, found("scroll", [SCROLL]), false).text).toBe("");
+      expect(issueSays(LISTED, "scroll", NO_READS, [], null, true, found("scroll", []), false).text).toBe(`No open issue matches "scroll". Type a number for another. ${ISSUE_NEEDS_RECORDS}`);
+    });
+  });
+
+  it("says that the list is read, why it was refused with List again, that the repository has no open issue, and that a closed issue picked is closed", () => {
     expect(issueSays({ state: "listing" }, "", NO_READS, [], null, false)).toEqual({ text: "Listing the open issues…", again: false });
     const refusal = "gh is not logged in to GitHub, so Owlery cannot list the issues: run `gh auth login` in a terminal, then list again";
     expect(issueSays({ state: "refused", says: refusal, again: true }, "", NO_READS, [], null, false)).toEqual({ text: refusal, again: true });
-    expect(issueSays(LISTED, "nothing", NO_READS, [], null, false).text).toBe('No listed issue matches "nothing". Type a number for another.');
     expect(issueSays({ state: "listed", issues: [], assigned: [], cut: false }, "", NO_READS, [], null, false).text).toBe("The repository has no open issue. Type the number of a closed one.");
     expect(issueSays(LISTED, "", NO_READS, issueRows(LISTED, "", NO_READS, []), null, false)).toEqual({ text: "", again: false });
     const closed = issueRows(LISTED, "9", new Map([[9, { state: "read", issue: CLOSED }]]), [])[0] ?? null;

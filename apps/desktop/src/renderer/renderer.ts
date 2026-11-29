@@ -2040,6 +2040,7 @@ function onMessage(message: ServerMessage): void {
     }
     case "issues":
     case "issue":
+    case "foundIssues":
       issues.take(message);
       return;
     case "baseFetched":
@@ -2106,7 +2107,7 @@ function onMessage(message: ServerMessage): void {
       // Nothing was created or started. Where the daemon does not know the request, each place below shows the window's sentence, which names "Restart Daemon…", in place of the daemon's (./view, `refusalSays`).
       const said = refusalSays(message);
       requestRefused(message.requestId);
-      // The refusal of a list or a read of issues is the "Issue" field's to show, under it, with its own sentence for a daemon that lists none.
+      // The refusal of a list, a search or a read of issues is the "Issue" field's to show, under it, with its own sentence for a daemon that lists or searches none.
       if (issues.refused(message)) return;
       // A refresh's refusal is said in the status line, and the lists stand as they were.
       if (refreshing.refused(message.requestId, said)) return;
