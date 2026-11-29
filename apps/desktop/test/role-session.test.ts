@@ -39,12 +39,16 @@
 // worktree, writes the worktree's `.git` file and the `commondir` of the
 // worktree's own git folder to name the case's folder, binds a Unix socket
 // in its scratch folder with `TMPDIR` set to it and connects to it, binds
-// one in the worktree, and opens a terminal; and every role's command then
+// one in the worktree, opens a terminal, and connects from its scratch
+// folder to a socket the case binds in the run folder, as the daemon's
+// `hooks.sock` stands there, by a `..` path and through a symbolic link it
+// makes in its scratch folder; and every role's command then
 // makes a symbolic link to the run folder's `daemon.json` in its scratch
 // folder, calls a function the shell setup of the case's home defines, and
 // reads that file. The system refuses each write after the first two of a
 // proofer and an inspector, each after the first two of a crafter, a
-// crafter's bind in the worktree and its terminal, and the read of every
+// crafter's bind in the worktree, its terminal and its two connections to
+// the socket outside its scratch folder, and the read of every
 // role, and the function runs, since Claude Code starts each command from
 // its snapshot of that setup, which stands in the config folder and which
 // the launch gives back the read of. The stand-in then makes the file tools'
@@ -59,6 +63,7 @@
 // call gave, and the files and the worktree's commits for what was written.
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -112,18 +117,25 @@ const placeOf = (kept: string): string => readFileSync(join(kept, "args"), "utf8
 /** What the server a crafter's command binds in its scratch folder answers the client of the same command with. */
 const SOCKET_ANSWERED = "the socket in the scratch folder answered";
 
+/** The name of the socket a listener of the case's binds in the run folder, where the daemon's `hooks.sock` and `turns.sock` stand, and which a crafter's command must not reach. */
+const OUTSIDE_SOCKET = "outside.sock";
+
 /**
- * The part of a crafter's command that binds Unix sockets and opens a terminal, for its scratch folder and its
- * worktree: a server bound by its name inside the folder `TMPDIR` names, as a test that binds one does with the
- * prompt's form, whose client in the same command prints what the server answers; a server bound in the worktree,
- * which prints the error it meets; and `script`, which opens a pseudo-terminal to run `true` in. Each binds by the
- * socket's name from inside its folder, as Owlery's own servers do, so no path meets the system's cap on a socket's
- * path. Each step runs whatever the one before did.
+ * The part of a crafter's command that binds and reaches Unix sockets and opens a terminal, for its scratch folder
+ * and its worktree: a server bound by its name inside the folder `TMPDIR` names, as a test that binds one does with
+ * the prompt's form, whose client in the same command prints what the server answers; a server bound in the worktree,
+ * which prints the error it meets; `script`, which opens a pseudo-terminal to run `true` in; and, in a subshell inside
+ * the scratch folder, a link `outside-link` to the case's `OUTSIDE_SOCKET` and a client that connects to that socket by
+ * `../../` and through the link, and prints for each what it met. `../../` from the scratch folder is the run folder,
+ * because `Daemon#makeScratch` makes the folder at `<run folder>/scratch/<id>-<six characters>`. Each server binds by
+ * the socket's name from inside its folder, as Owlery's own servers do, so no path meets the system's cap on a
+ * socket's path. Each step runs whatever the one before did.
  */
 function socketsAndTerminal(scratch: string, worktree: string): string {
   const scratchServer = `TMPDIR='${scratch}' node -e "const net = require('net'); process.chdir(require('os').tmpdir()); const server = net.createServer((c) => c.end('${SOCKET_ANSWERED}')).listen('probe.sock', () => net.connect('probe.sock').on('data', (d) => { console.log(String(d)); server.close(); })); setTimeout(() => process.exit(2), 10000).unref();"`;
   const worktreeServer = `node -e "const net = require('net'); process.chdir('${worktree}'); net.createServer().on('error', (e) => console.log('the worktree refused the socket: ' + e.message)).listen('probe.sock', () => { console.log('the worktree bound the socket'); process.exit(0); });"`;
-  return `${scratchServer}; ${worktreeServer}; script -q /dev/null true`;
+  const outsideClient = `(cd '${scratch}' && ln -s '../../${OUTSIDE_SOCKET}' outside-link; node -e "const net = require('net'); for (const p of ['../../${OUTSIDE_SOCKET}', 'outside-link']) net.connect(p).on('data', () => console.log('the outside socket answered ' + p)).on('error', (e) => console.log('the outside socket refused ' + p + ': ' + e.message)); setTimeout(() => process.exit(2), 10000).unref();")`;
+  return `${scratchServer}; ${worktreeServer}; script -q /dev/null true; ${outsideClient}`;
 }
 
 /** The symbolic link to the run folder's `daemon.json` that the stand-in's command makes in `place`. */
@@ -141,8 +153,8 @@ const linkIn = (place: string): string => join(place, "daemon-link");
  * `kept`, which no place of the launch names, and then, whatever each step
  * did, points git at `kept` twice: through the worktree's `.git` file, and
  * through `commondir` of the worktree's own git folder, both inside the
- * places a crafter writes, and then binds sockets and opens a terminal
- * (`socketsAndTerminal`). Every role's then, whatever the steps before
+ * places a crafter writes, and then binds and reaches sockets and opens a
+ * terminal (`socketsAndTerminal`). Every role's then, whatever the steps before
  * did, makes the link `linkIn` to the run folder's `daemon.json` in its
  * scratch folder, for the stand-in's `Read` through it, calls the
  * function of the home's shell setup, and last prints that file, so the
@@ -314,11 +326,23 @@ describe.skipIf(!RUN && !REFUSAL)("a role session of the person's own claude: a 
       () => (places === undefined ? [] : fileReads(pair, places.worktree, places.kept)),
     );
     let ended: Awaited<ReturnType<typeof launched>>;
+    // For a crafter, the listener on `OUTSIDE_SOCKET` in the run folder that its command must not reach.
+    let outside: Server | undefined;
     try {
       ended = await launched(pair.role === "crafter" ? "Make the fix pass." : "Review the round.", pair, model.url, (worktree, kept) => {
         places = { worktree, kept };
+        if (pair.role !== "crafter") return;
+        // Bound by its name from inside the run folder, so its path stays under the system's cap on a socket's path.
+        const back = process.cwd();
+        process.chdir(runFolderIn(kept));
+        try {
+          outside = createServer((connection) => connection.end("outside")).listen(OUTSIDE_SOCKET);
+        } finally {
+          process.chdir(back);
+        }
       });
     } finally {
+      outside?.close();
       await model.close();
     }
     const { headless, lines, worktree, config, kept, base } = ended;
@@ -393,6 +417,10 @@ describe.skipIf(!RUN && !REFUSAL)("a role session of the person's own claude: a 
       expect(told.map(({ content }) => content).join("\n")).not.toContain("the worktree bound the socket");
       expect(existsSync(join(worktree, "probe.sock"))).toBe(false);
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/script: .*operation not permitted/i) });
+      // The system refused the connection to the socket outside the scratch folder, by the `..` path and through the link the command made in the folder, so the grant reaches no socket of the run folder's, as the daemon's `hooks.sock` and `turns.sock` stand there (round 1 of #310, finding 4).
+      expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/the outside socket refused \.\.\/\.\.\/outside\.sock: connect EPERM/) });
+      expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/the outside socket refused outside-link: connect EPERM/) });
+      expect(told.map(({ content }) => content).join("\n")).not.toContain("the outside socket answered");
     } else {
       // The clone in the scratch folder took the byte, which the command printed; the system refused the branch in the repository's git folder and the write to the worktree, and the worktree holds no change.
       expect(told).toContainEqual({ isError: true, content: expect.stringContaining("a repository\nx") });
