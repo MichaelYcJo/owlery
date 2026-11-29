@@ -79,7 +79,7 @@ The key, as Owlery's own `agentory/config.json` holds it after phase 2:
 
 - **The value is an object.** Each key names a check: `Broad gate`, or a name `Heavy commands` holds. Each value is a list of git pathspecs, written from the repository's top as `git diff` takes them after `--`. This work reads the `Broad gate` entry alone. An entry for a heavy command is the grammar the part that leaves reads, and no reader of this work judges it.
 - **The gate's input at a commit** is the paths those pathspecs select, as that commit's own `config.json` holds them: read through `git show <commit>:<root>/config.json` in the daemon, and from the checked-out tree in the check. Two rules hold whatever the list says. The records root's `config.json` is always input, since it holds the gate's command and this declaration. The closing records are never input, since the gate's own record would otherwise owe the gate again.
-- **Where the key is absent**, the input is every path outside the work item's directory: the rule the check's gate arm reads today (G6). Where the key or its `Broad gate` value does not read as a non-empty list of non-empty text, or git refuses a pathspec of it, each reader takes that same input and names the value it did not read. A declaration that does not read then costs a run and never skips one.
+- **Where the key is absent**, the input is every path outside the work item's directory: the rule the check's gate arm reads today (G6). Where the key or its `Broad gate` value does not read as a non-empty list of non-empty text, or git refuses a pathspec of it, each reader takes that same input and names the value it did not read. Where git refuses that input too, as a git that takes no list of exclusions alone would (`frame/questions.md` Q1), the check reads the change with no pathspec and leaves the work item's directory out by its path, as its gate arm read it before `Check inputs`, and the daemon's chain stops with git's words. A declaration that does not read then costs a run and never skips one, on any git.
 - **`Standing`**: `sinceGate` holds the paths of the gate's input that differ between the gate's commit and the head; `inspected` is *Scope* item 4's commit, and null where `gateCommit` is null. `Step` keeps its shape: `inspection.commit` and `cleared.at` take `inspected` in place of the gate's commit.
 
 ## Rule changes
@@ -97,7 +97,7 @@ The key, as Owlery's own `agentory/config.json` holds it after phase 2:
 - add
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
-  to: **A repository names its broad gate's input in `Check inputs` of the records root's `config.json`, and the daemon and the pull request check each ask git which paths it selects.** The value maps a check's name to a list of git pathspecs, and Owlery reads the entry of `Broad gate`. A run of the gate holds at a later commit where no path of its input differs between the two. The records root's `config.json` is always input, since it holds the gate's command and this declaration, and the closing records never are. Where the key is absent, where its value does not read, or where git refuses a pathspec of it, the input is every path outside the work item's directory, so a declaration that does not read costs a run and never skips one. Both readers hand the pathspecs to git, so the daemon and the check cannot match a path differently. The owner set the rule on 2026-11-29, that the broad gate runs once at the head the inspection reads and again only where code changed after it, and issue #456 carried it into the daemon.
+  to: **A repository names its broad gate's input in `Check inputs` of the records root's `config.json`, and the daemon and the pull request check each ask git which paths it selects.** The value maps a check's name to a list of git pathspecs, and Owlery reads the entry of `Broad gate`. A run of the gate holds at a later commit where no path of its input differs between the two. The records root's `config.json` is always input, since it holds the gate's command and this declaration, and the closing records never are. Where the key is absent, where its value does not read, or where git refuses a pathspec of it, the input is every path outside the work item's directory, so a declaration that does not read costs a run and never skips one. Both readers hand the pathspecs to git, so the daemon and the check cannot match a path differently.
     check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/records-place.test.ts
 - change
   file: docs/architecture.ko.md
@@ -112,7 +112,7 @@ The key, as Owlery's own `agentory/config.json` holds it after phase 2:
 - add
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  to: **저장소는 전체 검사의 입력을 기록 뿌리의 `config.json`에 있는 `Check inputs`에 밝히고, 데몬과 PR 검사는 저마다 그것이 고르는 경로를 git에 묻습니다.** 값은 검사의 이름마다 git pathspec의 목록을 두고, Owlery는 `Broad gate`의 항목을 읽습니다. 전체 검사의 실행은 그 입력의 어떤 경로도 두 커밋 사이에서 다르지 않을 때 뒤의 커밋에서도 성립합니다. 기록 뿌리의 `config.json`은 전체 검사의 명령과 이 선언을 담으므로 언제나 입력이고, 마감 기록은 결코 입력이 아닙니다. 키가 없거나, 값이 읽히지 않거나, git이 그 pathspec을 거절하면 입력은 작업의 디렉터리 밖의 모든 경로입니다. 그래서 읽히지 않는 선언은 실행을 한 번 더 들게 할 뿐 건너뛰게 하지 않습니다. 두 읽는 쪽이 모두 pathspec을 git에 넘기므로, 데몬과 검사가 경로를 서로 다르게 맞춰 볼 수 없습니다. 주인은 2026-11-29에 전체 검사가 검수가 읽는 head에서 한 번 돌고 그 뒤에 코드가 바뀐 곳에서만 다시 돈다는 규칙을 정했고, 이슈 #456이 그것을 데몬에 옮겼습니다.
+  to: **저장소는 전체 검사의 입력을 기록 뿌리의 `config.json`에 있는 `Check inputs`에 밝히고, 데몬과 PR 검사는 저마다 그것이 고르는 경로를 git에 묻습니다.** 값은 검사의 이름마다 git pathspec의 목록을 두고, Owlery는 `Broad gate`의 항목을 읽습니다. 전체 검사의 실행은 그 입력의 어떤 경로도 두 커밋 사이에서 다르지 않을 때 뒤의 커밋에서도 성립합니다. 기록 뿌리의 `config.json`은 전체 검사의 명령과 이 선언을 담으므로 언제나 입력이고, 마감 기록은 결코 입력이 아닙니다. 키가 없거나, 값이 읽히지 않거나, git이 그 pathspec을 거절하면 입력은 작업의 디렉터리 밖의 모든 경로입니다. 그래서 읽히지 않는 선언은 실행을 한 번 더 들게 할 뿐 건너뛰게 하지 않습니다. 두 읽는 쪽이 모두 pathspec을 git에 넘기므로, 데몬과 검사가 경로를 서로 다르게 맞춰 볼 수 없습니다.
     check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/records-place.test.ts
 - change
   file: docs/iadd.md
@@ -175,25 +175,45 @@ The key, as Owlery's own `agentory/config.json` holds it after phase 2:
   from: 검사의 전체 검사 부분은 데몬의 전체 검사 단계와 마찬가지로 가장 새 실행의 트리와 HEAD의 트리를 비교하므로, 머지를 지나 선 검수는 전체 검사가 통과한 트리 위에 섭니다.
   to: 검사의 전체 검사 부분은 데몬의 전체 검사 단계와 마찬가지로 전체 검사의 입력에서 가장 새 실행의 트리와 HEAD의 트리를 비교하므로, 머지를 지나 선 검수는 그 입력에서 전체 검사가 통과한 트리 위에 섭니다.
 - change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: The inspected commit is the commit of the newest run of `trail/gate.md`, and the round records at that commit are its rounds.
+  to: The inspected commit is the newest commit that only the closing records follow, at which the newest run of `trail/gate.md` holds, and the round records at that commit are its rounds.
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: 검수한 커밋은 `trail/gate.md`의 가장 새 실행이 가리키는 커밋이고, 그 커밋에 있는 회차 기록이 그 검수의 회차입니다.
+  to: 검수한 커밋은 마감 기록만 뒤따르는 가장 새 커밋, 곧 `trail/gate.md`의 가장 새 실행이 성립하는 커밋이고, 그 커밋에 있는 회차 기록이 그 검수의 회차입니다.
+- change
+  file: docs/product.md
+  section: The inspection belongs to the product and looks the same everywhere
+  from: | Inspection record | Which commit was judged against which base, whether the broad gate passed on that commit, the number of review rounds and the verdict. Also who judged it (which model, which rules version) | The product. It stays as a file in the user's repository |
+  to: | Inspection record | Which commit was judged against which base, the commit the broad gate passed on and whether its run holds at the judged commit, the number of review rounds and the verdict. Also who judged it (which model, which rules version) | The product. It stays as a file in the user's repository |
+- change
+  file: docs/product.ko.md
+  section: 검수는 제품의 것이고, 어디서든 같은 모양으로 나옵니다
+  from: | 검수 기록 | 어느 커밋을 어느 기준에 대해 판정했는지, 전체 검사가 그 커밋에서 통과했는지, 리뷰 회차 수, 판정. 그리고 누가(어느 모델, 어느 규칙 버전) 판정했는지 | 제품. 사용자의 저장소에 파일로 남음 |
+  to: | 검수 기록 | 어느 커밋을 어느 기준에 대해 판정했는지, 전체 검사가 통과한 커밋과 그 실행이 판정한 커밋에서 성립하는지, 리뷰 회차 수, 판정. 그리고 누가(어느 모델, 어느 규칙 버전) 판정했는지 | 제품. 사용자의 저장소에 파일로 남음 |
+- change
   file: docs/product.md
   section: The inspection
   from: A merge of the base keeps it or lapses it as [The three states, as Owlery reads them](iadd.md#the-three-states-as-owlery-reads-them) says, and owes the broad gate at the merged head.
-  to: A merge of the base keeps it or lapses it as [The three states, as Owlery reads them](iadd.md#the-three-states-as-owlery-reads-them) says, and owes the broad gate at the merged head where the merge changed a path of the gate's input.
+  to: A merge of the base keeps it or lapses it as [The three states, as Owlery reads them](iadd.md#the-three-states-as-owlery-reads-them) says, and owes the broad gate as the row of a merge in [How Owlery runs IADD](iadd.md#how-owlery-runs-iadd) says.
 - change
   file: docs/product.ko.md
   section: 검수
   from: 베이스를 머지한 커밋은 [Owlery가 읽는 세 상태](iadd.ko.md#owlery가-읽는-세-상태)가 말하는 대로 검수를 그대로 두거나 효력을 잃게 하고, 머지한 head에서 전체 검사를 빚집니다.
-  to: 베이스를 머지한 커밋은 [Owlery가 읽는 세 상태](iadd.ko.md#owlery가-읽는-세-상태)가 말하는 대로 검수를 그대로 두거나 효력을 잃게 하고, 머지가 전체 검사의 입력에 드는 경로를 바꿨으면 머지한 head에서 전체 검사를 빚집니다.
+  to: 베이스를 머지한 커밋은 [Owlery가 읽는 세 상태](iadd.ko.md#owlery가-읽는-세-상태)가 말하는 대로 검수를 그대로 두거나 효력을 잃게 하고, [Owlery가 IADD를 돌리는 방식](iadd.ko.md#owlery가-iadd를-돌리는-방식)의 머지 행이 말하는 대로 전체 검사를 빚집니다.
 - change
   file: docs/product.md
   section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
   from: Wherever the work happens, a commit that lands after the inspection lapses it, but for a merge of the base that brings only the base's own content, which keeps it and owes the broad gate at the merge.
-  to: Wherever the work happens, a commit that lands after the inspection lapses it, but for a merge of the base that brings only the base's own content, which keeps it and owes the broad gate at the merge where the merge changed a path of the gate's input.
+  to: Wherever the work happens, a commit that lands after the inspection lapses it, but for a merge of the base that brings only the base's own content, which keeps it and owes the broad gate as [How Owlery runs IADD](iadd.md#how-owlery-runs-iadd) says.
 - change
   file: docs/product.ko.md
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   from: 베이스의 내용만 들여오는 베이스 머지는 예외로, 검수를 그대로 두고 머지한 커밋에서 전체 검사를 빚집니다.
-  to: 베이스의 내용만 들여오는 베이스 머지는 예외로, 검수를 그대로 두고 머지가 전체 검사의 입력에 드는 경로를 바꿨으면 머지한 커밋에서 전체 검사를 빚집니다.
+  to: 베이스의 내용만 들여오는 베이스 머지는 예외로, 검수를 그대로 두고 [Owlery가 IADD를 돌리는 방식](iadd.ko.md#owlery가-iadd를-돌리는-방식)이 말하는 대로 전체 검사를 빚집니다.
 
 ## Removes
 
