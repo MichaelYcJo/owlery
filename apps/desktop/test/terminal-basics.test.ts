@@ -813,9 +813,10 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
    * `takesDrops`, `takesPastes` and the terminal's key handling with
    * `attachCustomKeyEventHandler` do. A byte a handler sent later than the
    * key would arrive after it, and this read does not see it. So each case
-   * that calls this names in its comment the handler it rests on, and an act
-   * whose handler awaits before it sends, such as the menu's "Paste" or an
-   * image's paste through the main process, keeps `handedMeanwhile`'s wait.
+   * that calls this names in its comment the handler it rests on. An act
+   * whose handler awaits before it sends is not read with this: an image's
+   * paste through the main process keeps `handedMeanwhile`'s wait, and the
+   * menu's "Paste" of an empty clipboard is read with `Received#next`'s moment.
    * Nothing is waited for once the key's byte is there.
    */
   async function handedBeforeKey(): Promise<string> {
