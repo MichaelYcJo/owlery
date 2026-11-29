@@ -90,8 +90,8 @@ describe("a broad gate's command", { timeout: 30_000 }, () => {
 
   it("kills the group where the command has not exited once the wait after the signal is over", async () => {
     const cwd = folder();
-    // An ignored signal stays ignored in what the shell starts.
-    const gate = startGate({ command: "trap '' TERM; sleep 30 & echo $! > child; echo $$ > shell; wait", cwd, env: ENV, killAfterMs: 200 });
+    // An ignored signal stays ignored in what the shell starts. The shell replaces itself with a `sleep`, so the group's leader ignores the signal and only the kill ends it: a shell that rested on `wait` could see that builtin return and exit 0 on its own, which a broad gate under load once read (#477).
+    const gate = startGate({ command: "trap '' TERM; sleep 30 & echo $! > child; echo $$ > shell; exec sleep 30", cwd, env: ENV, killAfterMs: 200 });
     const pids = [Number(await written(join(cwd, "child"))), Number(await written(join(cwd, "shell")))];
     const before = Date.now();
     await gate.stop();
