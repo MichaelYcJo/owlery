@@ -216,14 +216,15 @@ describe("the question screen in the built app", { timeout: 60_000 }, () => {
     await enter();
     await enter(4);
     await new Promise((resolve) => setTimeout(resolve, 1_000));
+    // Neither press moved the keyboard or sent the request, and the field holds what is composed.
+    expect(await keyboardOn()).toMatchObject({ workItem: "4", on: "other-answer", value: COMPOSED });
+    expect(recordOf("delta").questions.map(({ state }) => state.is)).toEqual(["open"]);
+    expect(await app.evaluate(`document.querySelectorAll("#questions-screen section.request").length`)).toBe(1);
     // The replay reaches the field as a composition: each Return says so (frame/questions.md Q2), so the case holds the guard's arm of `isComposing`, and the call of `view.ts#questionKey` holds its arm of the key code 229.
     expect(await app.evaluate(`window.__returns`)).toEqual([
       { composing: true, code: 13, meta: false },
       { composing: true, code: 13, meta: true },
     ]);
-    expect(await keyboardOn()).toMatchObject({ workItem: "4", on: "other-answer", value: COMPOSED });
-    expect(recordOf("delta").questions.map(({ state }) => state.is)).toEqual(["open"]);
-    expect(await app.evaluate(`document.querySelectorAll("#questions-screen section.request").length`)).toBe(1);
     // The composition ends with the words as composed, and ⌘Return then sends them.
     await app.cdp("Input.insertText", { text: COMPOSED });
     expect(await keyboardOn()).toMatchObject({ value: COMPOSED });
