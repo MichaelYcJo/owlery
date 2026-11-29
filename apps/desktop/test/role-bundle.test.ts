@@ -7,7 +7,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { claudeArgs, versionNotice } from "../src/daemon/adapters/claude";
 import { PLUGIN_NAME, roleDocuments, rulesText, toolsOf } from "../src/daemon/adapters/claude-roles";
@@ -18,7 +18,7 @@ import { MARKER } from "../src/daemon/records-place";
 import { sectionOf } from "../src/daemon/inspection-records";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { ROLE_STAGES, type ServerMessage } from "../src/shared/protocol";
-import { alive, buildApp, BuiltApp, untilGone } from "./built-app";
+import { alive, buildInto, BuiltApp, untilGone } from "./built-app";
 import { parkedOnAQuestion } from "./chain-run";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -384,19 +384,22 @@ describe("the role bundle", () => {
 });
 
 describe("the built app's role bundle", () => {
-  beforeAll(() => buildApp(), 60_000);
-
   const cleanups: (() => Promise<void> | void)[] = [];
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
 
-  it("is the bundle of the tree at dist/bundle, each file with the same bytes and no file more, a file an earlier build left there among them, but the definition of each stage that names a model, whose frontmatter ends with that model", () => {
-    const built = join(APP_DIR, "dist", "bundle");
+  it("is the bundle of the tree at dist/bundle, each file with the same bytes and no file more, a file an earlier build left there among them, but the definition of each stage that names a model, whose frontmatter ends with that model", { timeout: 30_000 }, () => {
+    // The build of a folder of the case's own, as `node build.mjs <folder>` names it: every app the run starts loads `dist/`, and a build rewrites the folder it writes.
+    // The case makes two whole builds, so it carries a bound of its own: on GitHub's macOS runner beside two other built-app files, run 46213275662, the two and the case's reads took 5.3 s, where the median build of `measure:launch` alone on a Mac was 180 ms (issue #376's phase 1).
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-build-")));
+    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    buildInto(folder);
+    const built = join(folder, "bundle");
     // A file the tree's bundle holds no more: a build replaces the folder whole, so a session never loads it.
     mkdirSync(join(built, "hooks"), { recursive: true });
     writeFileSync(join(built, "hooks", "session-start.json"), "{}\n");
-    buildApp();
+    buildInto(folder);
     const files = filesOf(BUNDLE);
     expect(filesOf(built)).toEqual(files);
     // A pane's session may start a stage's subagent with no model, so the built definition names the stage's model.
@@ -561,7 +564,6 @@ describe("the built app's role bundle", () => {
 // The window's status line against the daemon the app starts, whose adapter finds a stand-in for the CLI through a stand-in for the login shell.
 describe("the built app's notice of an old CLI", { timeout: 120_000 }, () => {
   it("says in the status line that the CLI the daemon found is older than the oldest version checked, says it again in a page loaded anew, and shows the daemon's state once the CLI is a checked version", async () => {
-    buildApp();
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-old-cli-")));
     const script = (name: string, body: string): string => {
       return standIn(join(folder, name), body);
@@ -614,7 +616,6 @@ describe("the built app's notice of an old CLI", { timeout: 120_000 }, () => {
 // The window's status line against the daemon the app starts on a run folder whose `repositories.json` holds no JSON.
 describe("the built app's notice of a kept repositories file", { timeout: 120_000 }, () => {
   it("says in the status line, drawn as a notice, where the daemon kept a `repositories.json` it could not read", async () => {
-    buildApp();
     // The login shell names no CLI, so the person's own Claude Code is not read.
     const app = await BuiltApp.start({ SHELL: "/usr/bin/true" }, { writeRun: (runDir) => writeFileSync(join(runDir, "repositories.json"), "{ not json", { mode: 0o600 }) });
     let left: number[];

@@ -7,7 +7,7 @@ import WebSocket from "ws";
 import { readDiscovery } from "../src/daemon/discovery";
 import { MARKER } from "../src/daemon/records-place";
 import { deleteSays } from "../src/renderer/view";
-import { atRestAfterFailure, BuiltApp, buildApp } from "./built-app";
+import { atRestAfterFailure, BuiltApp } from "./built-app";
 import { parkedOnAQuestion } from "./chain-run";
 import { git, temporaryRepository } from "./repositories";
 
@@ -50,7 +50,6 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
   };
 
   beforeAll(async () => {
-    buildApp();
     // `SHELL` is a program that prints nothing, so the daemon's lookup at its start finds no `claude`, and the status line does not depend on the person's Claude Code.
     app = await BuiltApp.start({ SHELL: "/usr/bin/true" });
     await app.until(`document.getElementById("status")?.textContent === "Daemon running, no agent"`, "the daemon's state in the status line");
@@ -250,7 +249,6 @@ describe.skipIf(process.platform !== "darwin")("the new work item form and the s
   const WARNING = "The disk may not hold this worktree: 10.2 GB free, 10 GB kept free, and a worktree of this repository takes 440 MB. This is worktree 2 of a cap of 1.";
 
   beforeAll(async () => {
-    buildApp();
     made = temporaryRepository();
     const worktree = join(made.root, "measured");
     git(made.repo, "worktree", "add", "--quiet", "-b", "owlery/measured", worktree);
@@ -348,7 +346,6 @@ describe.skipIf(process.platform !== "darwin")("the sessions that wait for the m
   const TITLE = "Rename the settings file";
 
   beforeAll(async () => {
-    buildApp();
     made = temporaryRepository();
     mkdirSync(join(made.repo, "agentory"));
     writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
