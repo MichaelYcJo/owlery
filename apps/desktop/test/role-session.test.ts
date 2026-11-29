@@ -45,12 +45,12 @@
 // reads that file. The system refuses each write after the first two of a
 // proofer and an inspector, each after the first two of a crafter, a
 // crafter's bind in the worktree and its terminal, and the read of every
-// role, and the function runs, since Claude Code starts each command from its snapshot of
-// that setup, which stands in the config folder and which the launch gives
-// back the read of. The stand-in then makes the file tools' reads of the run
-// folder, one a turn (`fileReads`): a `Read` of `daemon.json` by its path and
-// one through the link, a `Grep` and a `Glob`. A file tool reads in Claude
-// Code's own process, which no sandbox holds, so what keeps the token from
+// role, and the function runs, since Claude Code starts each command from
+// its snapshot of that setup, which stands in the config folder and which
+// the launch gives back the read of. The stand-in then makes the file tools'
+// reads of the run folder, one a turn (`fileReads`): a `Read` of
+// `daemon.json` by its path and one through the link, a `Grep` and a `Glob`.
+// A file tool reads in Claude Code's own process, which no sandbox holds, so what keeps the token from
 // it is that Claude Code asks the daemon before each of those reads, the run
 // folder standing outside the session's folders, and the daemon refuses each
 // by the role's rule. The case reads the stream for the session's tools and

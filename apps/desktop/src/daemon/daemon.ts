@@ -2476,11 +2476,11 @@ export class Daemon {
    * null where the grant names none. A crafter's commands write in the
    * worktree and the repository's git folder, which a commit in a linked
    * worktree writes, and in a scratch folder of the session's own, and are
-   * refused that folder's `hooks` and `config`, so a command plants no hook
-   * through either. A proofer's and an inspector's are given the scratch
-   * folder alone, and the orchestrator's no folder; each of those is
-   * refused the worktree and the repository's git
-   * folder, which Claude Code 2.1.332's sandbox let a command write by
+   * refused the git folder's `hooks` and `config`, so a command plants no
+   * hook through either. A proofer's and an inspector's are given the
+   * scratch folder alone, and the orchestrator's no folder; each of those
+   * is refused the worktree and the repository's git folder, which Claude
+   * Code 2.1.332's sandbox let a command write by
    * default in a session of a linked worktree, and through which a command
    * would move the branch under judgment. Each refused folder is
    * named, so the bound holds whatever the sandbox lets a command write by
