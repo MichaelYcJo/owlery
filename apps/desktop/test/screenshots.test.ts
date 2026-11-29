@@ -17,7 +17,8 @@
 // view of the lapsed one, the views of the three made on a route, the view of the one whose frame stage failed, the view of the one whose setup failed, a work item's menu, the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
 // the dialog that renames that tab, the "New work item" form with "Review only" chosen, the
-// "New work item" form listing a repository's issues, the
+// "New work item" form listing a repository's issues, the form with a word
+// typed and the issue GitHub's search found, the
 // repository's settings, the Accounts dialog, the Accounts dialog while the
 // login of an account "Add an account" adds runs, the Accounts dialog with
 // the row that login named, the Machine dialog, the app's Settings dialog,
@@ -113,12 +114,15 @@
 // request again through `gh` while the window is connected, and the login
 // shell's PATH names a stand-in first (fixtures/sample-gh/gh), which
 // answers that read and the form's list and read of the repository's two
-// invented issues, the first of them assigned to the person, and notes each
+// invented issues, the first of them assigned to the person, and its search
+// with one more invented issue that neither list holds, and notes each
 // call, so no call reaches GitHub. The view's
 // work item holds an `issue.md` of the first of them, committed with its
 // routing, so its line shows the issue's number, its view the row "Issue",
 // and the form's list names it on that issue's row. The view of the form
-// listing the issues puts the focus in "Issue" and presses ↓ once. The run
+// listing the issues puts the focus in "Issue" and presses ↓ once, and the
+// view after it types a word no listed issue holds and waits until the
+// issue the search found stands under "Found on GitHub". The run
 // appends the entries of that chain's stages to the daemon's ledger, each
 // with what the stage used, so that work item's view opens to the back of
 // its inspection, with the finding, the commit that fixed it and each stage's
@@ -359,6 +363,9 @@ const MARKED_NAME = "build";
 const SHOWN_RECORDS = "1795396357-fix-the-login-redirect";
 /** The grounds of the orchestrator's judgment of the shown work item's route, which its view's fact "Route" shows. */
 const SHOWN_GROUNDS = "The redirect changes how a session's login is read, which the protocol carries.";
+/** The word the view "issues-found" types into "Issue", which no listed issue holds, and the number of the issue the stand-in for `gh` finds for any search (fixtures/sample-gh/gh). */
+const FOUND_WORD = "scroll";
+const FOUND_ISSUE = 38;
 /** The issue the shown work item was picked from, as the stand-in for `gh` lists and reads it (fixtures/sample-gh/gh), and the line's and the view's words of it. */
 const SHOWN_ISSUE = { number: 41, title: "The login redirect drops the query string", url: "https://github.com/owner/project/issues/41", labels: ["bug"], assignees: ["dana"], updatedAt: "2026-11-28T09:00:00Z", state: "open" as const };
 const SHOWN_ISSUE_FACT = `#${String(SHOWN_ISSUE.number)} ${SHOWN_ISSUE.title}`;
@@ -463,6 +470,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-rename.png",
       "night-watch-dark-dialog.png",
       "night-watch-dark-issues.png",
+      "night-watch-dark-issues-found.png",
       "night-watch-dark-settings.png",
       "night-watch-dark-accounts.png",
       "night-watch-dark-accounts-adding.png",
@@ -489,6 +497,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-rename.png",
       "night-watch-light-dialog.png",
       "night-watch-light-issues.png",
+      "night-watch-light-issues-found.png",
       "night-watch-light-settings.png",
       "night-watch-light-accounts.png",
       "night-watch-light-accounts-adding.png",
@@ -500,9 +509,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-check-move.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(156);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(156);
-    expect(all[155]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
+    expect(all).toHaveLength(162);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(162);
+    expect(all[161]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {
@@ -811,6 +820,15 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
       await app.until(`document.querySelector('#work-item-issues li[role="option"]')?.getAttribute("aria-selected") === "true"`, "the first issue highlighted");
     },
+    "issues-found": async () => {
+      await show.inbox();
+      await openForm("");
+      // A word no listed issue holds, typed into "Issue", is searched on GitHub once the typing pauses, and the stand-in's search finds one issue past the list.
+      await app.click("#work-item-issue");
+      await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
+      await app.cdp("Input.insertText", { text: FOUND_WORD });
+      await app.until(`[...document.querySelectorAll('#work-item-issues li[role="option"] .number')].map((number) => number.textContent).join() === ${JSON.stringify(`#${String(FOUND_ISSUE)}`)} && [...document.querySelectorAll("#work-item-issues li.group")].map((group) => group.textContent).join() === "Found on GitHub" && document.getElementById("work-item-issues-foot").textContent === ""`, "the issue the search found, under Found on GitHub, with the search ended");
+    },
     settings: async () => {
       await show.inbox();
       await openSettings();
@@ -904,6 +922,9 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
     },
     issues: async () => {
+      await leave.dialog?.();
+    },
+    "issues-found": async () => {
       await leave.dialog?.();
     },
     settings: async () => {
@@ -1290,10 +1311,11 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(written.map(pngSize)).toEqual(wanted.map(() => ({ width: WINDOW_SIZE.width, height: WINDOW_SIZE.height })));
     // A view that was not drawn, or a theme the page did not take, writes the bytes of the file before it.
     expect(new Set(written.map((bytes) => createHash("sha256").update(bytes).digest("hex"))).size).toBe(wanted.length);
-    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull request, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, and the form's list of the repository's issues. No call wrote to an issue, and none reached GitHub.
+    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull request, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, and the form's list of the repository's issues and its search of a word. No call wrote to an issue, and none reached GitHub.
     const calls = readFileSync(join(app.userData, "run", "sample-gh.calls"), "utf8").split("\n").filter((line) => line !== "");
     expect(calls.filter((call) => call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("issue list ")).length).toBeGreaterThan(0);
+    expect(calls.filter((call) => call.startsWith(`issue list --state open --search ${FOUND_WORD} `)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith("issue list ") && !call.startsWith("issue view "))).toEqual([]);
   }, 300_000);
 });

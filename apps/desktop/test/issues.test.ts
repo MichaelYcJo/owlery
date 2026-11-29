@@ -1,13 +1,14 @@
 // layer: process
 // The reach to a repository's issues through the person's `gh`
 // (`src/daemon/issues.ts`): the readers of what `gh issue list` and
-// `gh issue view` print, each called with text, and the calls run on a
-// stand-in for `gh` in a temporary repository, which say each failure in one
+// `gh issue view` print, each called with text, and the calls, the list, the
+// search and the reads, run on a stand-in for `gh` in a temporary
+// repository, which say each failure in one
 // sentence the person can act on. No case reaches GitHub.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ISSUES_LISTED, LIST_FIELDS, PICKED_FIELDS, VIEW_FIELDS, issueOf, issuesOf, listIssues, pickedOf, readIssue, readPickedIssue } from "../src/daemon/issues";
+import { ISSUES_LISTED, LIST_FIELDS, PICKED_FIELDS, VIEW_FIELDS, issueOf, issuesOf, listIssues, pickedOf, readIssue, readPickedIssue, searchIssues } from "../src/daemon/issues";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -98,6 +99,31 @@ describe("the calls of gh issue", () => {
     const many = Array.from({ length: ISSUES_LISTED }, (_, index) => ({ number: index + 1, title: `Issue ${String(index + 1)}`, url: `https://github.com/owner/project/issues/${String(index + 1)}` }));
     const full = calling({ out: JSON.stringify(many) });
     expect((await listIssues(full.cli)).cut).toBe(true);
+  });
+
+  it("searches the open issues for the words through gh's search, as many as a list asks for at most, in the repository's folder and in gh's order, with each issue's state, and says the answer is cut where it holds that many", async () => {
+    const open = JSON.stringify((JSON.parse(LISTED) as Record<string, unknown>[]).map((entry) => ({ ...entry, state: "OPEN" })));
+    const { cli, calls } = calling({ out: open });
+    expect(await searchIssues(cli, "start -label:bug")).toEqual({ issues: issuesOf(LISTED), cut: false });
+    expect(calls()).toEqual([`issue list --state open --search start -label:bug --limit ${String(ISSUES_LISTED)} --json ${LIST_FIELDS},state`]);
+    const many = Array.from({ length: ISSUES_LISTED }, (_, index) => ({ number: index + 1, title: `Issue ${String(index + 1)}`, url: `https://github.com/owner/project/issues/${String(index + 1)}`, state: "OPEN" }));
+    expect((await searchIssues(calling({ out: JSON.stringify(many) }).cli, "issue")).cut).toBe(true);
+  });
+
+  it("leaves out of a search's answer each issue that is not open, which words such as `x ) OR ( y` reach past gh's `state:open`, and still says the answer is cut where gh gave as many as it asks for (round 1, finding 1)", async () => {
+    const entry = (number: number, state: string) => ({ number, title: `Issue ${String(number)}`, url: `https://github.com/owner/project/issues/${String(number)}`, state });
+    const answer = [entry(9, "CLOSED"), entry(7, "OPEN"), { ...entry(5, "OPEN"), state: undefined }];
+    expect((await searchIssues(calling({ out: JSON.stringify(answer) }).cli, "x ) OR ( y")).issues.map((issue) => issue.number)).toEqual([7]);
+    const many = Array.from({ length: ISSUES_LISTED }, (_, index) => entry(index + 1, index === 0 ? "CLOSED" : "OPEN"));
+    expect(await searchIssues(calling({ out: JSON.stringify(many) }).cli, "issue")).toMatchObject({ cut: true });
+  });
+
+  it("says, for a search, that gh is not logged in where it exits with 4 and that the person types the words again, and passes gh's first line where gh refuses the words", async () => {
+    expect(await refusal(searchIssues(calling({ err: "To get started with GitHub CLI, please run:  gh auth login\n", exit: 4 }).cli, "scroll"))).toBe("gh is not logged in to GitHub, so Owlery cannot search the issues: run `gh auth login` in a terminal, then type the words again");
+    const said = "cannot use pull request search qualifiers with `gh issue list`; use `gh pr list` instead";
+    const made = calling({ err: `${said}\n`, exit: 1 });
+    git(made.repo, "remote", "add", "origin", "https://github.com/owner/project.git");
+    expect(await refusal(searchIssues(made.cli, "is:pr scroll"))).toBe(`gh issue list exited with code 1: ${said}`);
   });
 
   it("reads one issue for the form with the form's fields, and the picked issue with its body and comments", async () => {
