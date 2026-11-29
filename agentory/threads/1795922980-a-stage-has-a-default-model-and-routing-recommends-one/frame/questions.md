@@ -10,7 +10,7 @@ The judgments the issue left open that the tree answered, each with the place th
 - Whether the record the recommendation cites can tell one model's stages from another's: `frame/design.md` *Grounding*, the row of the ledger; `plan.md` rows 7a and 7b.
 - What an unreadable `Models` row does: `plan.md` rows 8a and 8b.
 - Which of *Done when*'s other lines this work builds: `frame/design.md` *Grounding*, the row of the issue, and *Scope* *Out, and why*.
-- How a pane's question of the models stands beside #220's "Ask nothing else at the start": `frame/design.md` *Grounding*, the row of `skills/inspection/SKILL.md` *The route, before the first edit*; `plan.md` rows 9a to 9d.
+- How a pane's question of the models stands beside #220's "Ask nothing else at the start": `frame/design.md` *Grounding*, the row of `skills/inspection/SKILL.md` *The route, before the first edit*, and *Scope* item 10, which also settles the pane's head's sentence; `plan.md` rows 9a to 9d.
 - Where the batch's question of a model joins #53's batch, which Q1 asked before #53 merged: `frame/design.md` *Grounding*, the row of #53's merged batch; `plan.md` rows 11a and 11b.
 
 | # | Question | Who can answer | Options & what each implies | Default until answered | Status |
