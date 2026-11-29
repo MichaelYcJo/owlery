@@ -63,3 +63,25 @@ One commit follows the block above, `989431de`, and it touches `inspection.md` a
 target: 989431def8643bdad055fd553d116f99c3b1f9ef against d8964bee0b84d1d36b948dbc490892fdb6a70f98
 Verdict: withheld reason: frame/plan.md:68 says pr.md names #50's cases as what holds #397's "Assigned to me" (frame/design.md User scenarios row 1); pr.md at 989431de quotes frame/plan.md Judgments row 1, which names #50's picker and Q1 and no case, so the body still says nowhere which case holds the half of #397's Done when "A case holds each" that #50 built. Add to pr.md a quote of frame/design.md User scenarios row 1, or rewrite frame/plan.md:68 to what pr.md holds, then compose the body again
 ```
+
+## Re-run at 7fb68bc6
+
+One commit follows the second block, `7fb68bc6`, and it touches `inspection.md` and `pr.md` alone (`git log --ignore-submodules=none --no-merges --name-only d404b305..HEAD ^d8964bee`), so the broad gate's run at `d404b305` stands for HEAD. `inspection.md`'s change is the second block, appended as written. `origin/release/v0.3.0` still resolves to `d8964bee`.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The recomposed body is `pr.md` above the line and the records' text below it | the body file the spawn names | `agentic pr-body <item> --body <file> --check` | executed: exit 0, "matches" |
+| `pr.md:4` quotes `frame/design.md` *User scenarios & acceptance* row 1's verification cell as it stands | `pr.md:4` | `frame/design.md:67` read | read: holds, word for word |
+| "It names #50's cases as what holds "Assigned to me" (`frame/design.md` *User scenarios* row 1)" | `frame/plan.md:68` | `pr.md` read at `7fb68bc6` | read: holds. `pr.md:4` names both cases from that row |
+| "This work changes neither" of #50's two cases, now in the orchestrator's part of the body | `pr.md:4`, quoting `frame/design.md:67`, a row dated to the framer, before the build | `git diff -U0 d8964bee...HEAD -- apps/desktop/test/view.test.ts`; `git log -S'row.group]' d8964bee..HEAD -- apps/desktop/test/view.test.ts` | executed: does not hold. `ca4cf897` rewrites two assertions inside #50's case "lists the issues assigned to the person first, under Assigned to you…": `view.test.ts:5458`, `[row.number, row.assigned]` to `[row.number, row.group]`, and `:5473`, `assigned: true` to `group: "assigned"`. The order they hold is #50's; their spelling is this work's |
+| `test/work-item-form.test.ts:331` is #50's case of the form, now in the orchestrator's part of the body | `pr.md:4`, quoting `frame/design.md:67`, a coordinate at `52414156` (`frame/design.md` *Grounding*) | `grep -n '  it(' apps/desktop/test/work-item-form.test.ts` at HEAD | executed: does not hold at HEAD. Line 331 stands inside the case that opens at `:317`, "shows the plan of a name typed in a form opened again…"; #50's case "lists the open issues once the Issue field has the focus…" opens at `:355`. `trail/phases/phase-1.md` already found the coordinate moved, to 315 at `9df0404c` |
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the orchestrator's part of the pull request body | `Closes #397. Closes #399.`; "Assigned to me" stands in #50's picker, held by #50's two cases, which this work changes neither of; *Scope* items 1, 4 and 8; the title's prefix | `frame/plan.md:68` and `:74`; each quote is its coordinate's text | the tree: `ca4cf897` changes two assertions of the `view.test.ts` case, and `work-item-form.test.ts:331` names another case at HEAD |
+| the design, the build, the last round, the changelog | as in the first run's table; `7fb68bc6` changes none of them | as in the first run | as in the first run |
+
+```iadd
+target: 7fb68bc6f59e134eb1d67f85512dc117d5220cf6 against d8964bee0b84d1d36b948dbc490892fdb6a70f98
+Verdict: withheld reason: pr.md:4, the orchestrator's part of the body, quotes frame/design.md:67 (a row dated to the framer, before the build) as present fact, and HEAD contradicts two of its words: "This work changes neither" is false, since ca4cf897 rewrites apps/desktop/test/view.test.ts:5458 and :5473 inside #50's case (row.assigned to row.group), and test/work-item-form.test.ts:331 lies inside the case at :317, with #50's form case at :355. Put in a record the sentence that holds at HEAD (both cases by name, the form case's line, and that phase 1 respelled the group in two assertions of the view case), quote that in pr.md in place of pr.md:4, then compose the body again
+```
