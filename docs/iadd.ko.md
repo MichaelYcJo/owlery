@@ -68,7 +68,7 @@ check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/decision-recor
 | 리뷰만 | Review only | 지적 수정을 곁들인 리뷰 회차만 돌고, 전체 검사와 검수는 없습니다. 체인은 `reviewed` 단계에서 끝나고, 그 브랜치의 PR은 `Not cleared: the work item's route takes no inspection`이라는 제목으로 검사에서 실패합니다 | `Review` `through the review chain`, `Inspection` `none`, `Destination` `stop before the pull request` | 사람만 |
 | 직접 경로 | Direct, no records | 사람의 칸에서 에이전트 하나가 하고, `agentory/threads/` 아래에 디렉터리를 두지 않습니다. 커밋마다 `IADD-Routing: no work item`으로 끝나고, 검사는 그 PR을 `Not judged: no work item is declared`로 통과시킵니다 | `routing.md` 없음 | 사람만 |
 
-**orchestrator에게 맡긴** 경로("Leave it to the orchestrator")는 따로 선 경로가 아닙니다. orchestrator가 Owl Chain 전체나 검수만을 고르고 그 근거를 적습니다. Owlery의 코드에는 아직 그런 판단이 없고 이슈 #51이 그것을 만들기 때문에, Owlery는 Owl Chain 전체의 행을 쓰고 *Why this way*에 그렇게 적습니다. IADD 밖의 경로, 곧 리뷰만과 직접 경로는 orchestrator가 고르는 경로가 아닙니다.
+**orchestrator에게 맡긴** 경로("Leave it to the orchestrator")는 따로 선 경로가 아닙니다. orchestrator가 Owl Chain 전체나 검수만을 고르고 그 근거를 적습니다. 판단하기 전까지 routing에는 Owl Chain 전체의 행과, 판단이 아직 없는 `route` 블록이 들어 있습니다. 판단은 `Review`를 고른 경로로 다시 쓰고, 블록에 그 날짜, 읽은 커밋 또는 `nothing built`, 근거를 채웁니다. 만들기 전에 내린 검수만 판단은, 만든 diff를 보고 다시 내립니다. 사람은 블록을 지우는 행 수정으로 끼어들고, 블록이 없는 routing에는 판단이 요구되지 않습니다. IADD 밖의 경로, 곧 리뷰만과 직접 경로는 orchestrator가 고르는 경로가 아닙니다.
 
 | 목적지 | 창의 말 | `routing.md` | 어디서 제공하는지 |
 |---|---|---|---|
@@ -90,7 +90,7 @@ check: apps/desktop/test/pr-check.test.ts apps/desktop/test/decision-record.test
 
 | 파일 | 담는 것 |
 |---|---|
-| `routing.md` | `Review`, `Destination`, `Inspection`, `Merge`, `Planning`, `Implementation`, `Automation`, `Branch` 행과 그 까닭. `Review`는 `through the review chain`이나 `straight to the PR`로, `Destination`은 `open the pull request`나 `stop before the pull request`로 답합니다. 이 두 답과 `Branch`가 없는 파일은 어떤 작업도 선언하지 않습니다. `Inspection`은 `the inspector`나 `none`으로, `Merge`는 `the person`이나 `Owlery`로 답하며, [작업의 경로](#작업의-경로)가 읽는 대로 읽습니다 |
+| `routing.md` | `Review`, `Destination`, `Inspection`, `Merge`, `Planning`, `Implementation`, `Automation`, `Branch` 행과 그 까닭. `Review`는 `through the review chain`이나 `straight to the PR`로, `Destination`은 `open the pull request`나 `stop before the pull request`로 답합니다. 이 두 답과 `Branch`가 없는 파일은 어떤 작업도 선언하지 않습니다. `Inspection`은 `the inspector`나 `none`으로, `Merge`는 `the person`이나 `Owlery`로 답하며, [작업의 경로](#작업의-경로)가 읽는 대로 읽습니다. orchestrator에게 맡긴 경로에는 `route` 블록이 하나 더 있고, 판단을 내리면 그 블록에 판단이 남습니다 |
 | `frame/design.md`, `frame/plan.md`, `frame/questions.md` | 설계, 단계, 그리고 답이나 기본값을 붙인 질문 |
 | `decisions.md` | 묻지 않고 내린 결정, 판단, 작업을 세워 두는 질문 하나하나. `decision:`이나 `question:`으로 여는 블록이고, 블록마다 `grounds:`와 상태가 있습니다 |
 | `trail/phases/phase-N.md` | 단계 하나를 지으며 찾은 것 |
@@ -108,6 +108,7 @@ check: apps/desktop/test/pr-check.test.ts apps/desktop/test/decision-record.test
 - **리뷰 회차**에는 `target: <commit> against <base>`로 여는 블록이 하나 있고, 검증 회차는 `target: <commit>, fixes <a>..<b>`로 씁니다. 이 블록은 `original:`을 많아야 하나 가집니다. 발견은 `## Findings` 아래 저마다 `### <n>. <증상>` 절에 서고, `severity:`로 여는 블록을 가집니다. 값은 `must`나 `should`이지만 읽는 쪽은 아무 낱말이나 받습니다. 블록에는 `location:`과, 주장이 밝히는 경우의 `evidence:`, 그리고 `regression:`과 `reopens:` 가운데 많아야 하나가 있습니다. `regression:`은 `round-<N>#<n>`이나 `round-<N>`을, `reopens:`는 `round-<N>#<n>`을 가리킵니다. 닫는 블록은 `verdict:`(`fixed <commit>`, `rejected`, `deferred <home>`)로 열고, `answer:`와 `location:`을 가질 수 있습니다. 확인은 `confirms: round-<N>#<n>` 또는 `confirms: none` 블록입니다.
 - **검수**는 검수자가 돌 때마다 덧붙이고 고치지 않는 블록 하나입니다. `target: <commit> against <base>`, 많아야 하나인 `original:`, 그리고 `cleared`, `withheld reason: <…>`, `undecided question: <…>` 가운데 하나로 쓰는 `Verdict:`가 있습니다. Owlery의 코드는 `built-by:`(작업을 만든 세션 하나하나), `inspected-by:`, `model:`, `rules:`(`owlery <version>`), `workflow:`, `inspector:`를 더합니다.
 - **gate 기록**에는 통과한 실행마다 `run: <commit> against <base commit>` 블록이 하나씩 있습니다.
+- orchestrator에게 경로를 맡긴 **`routing.md`**에는 `route: left to the orchestrator`로 여는 블록이 하나 있습니다. orchestrator가 판단하기 전에는 이 줄만 있고, 판단한 뒤에는 `judged:`(날짜, `YYYY-MM-DD`), `read:`(diff를 읽은 커밋 전체, 또는 `nothing built`), `by: orchestrator`, `grounds:`가 함께 붙습니다. 네 줄은 함께 있거나 함께 없습니다. 이 블록은 데몬과 체인 명령만 읽고, pull request 검사는 블록이 있는 routing의 행을 블록이 없을 때와 똑같이 읽습니다.
 - **`decisions.md`**에는 결정마다 `decision: <id> <kind>`로 여는 블록이 하나씩 있습니다. kind는 `route`, `default`, `scope`, `answered` 가운데 하나입니다. 블록에는 `decided:`, `grounds:`, 많아야 하나인 `by:`, `state:`(`decided`, `reversed`, `applied <commit>`, `carried <home>`), 그리고 `decided`가 아닌 상태에서는 `reversal:`이 있습니다. 질문은 `question: <id>`로 여는 블록이고, `asks:`, `grounds:`, 많아야 하나인 `by:`, 몇 개든 되는 `option:` 줄, 많아야 하나인 `default:`, `state:`(`open`이나 `answered`), 그리고 답한 뒤의 `answer:`가 있습니다. 이 블록들은 데몬만 읽습니다.
 
 ### Owlery가 읽는 세 상태

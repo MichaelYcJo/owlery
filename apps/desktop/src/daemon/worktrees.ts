@@ -1595,6 +1595,31 @@ export async function diffBetween(worktree: string, from: string, to: string, si
   return { paths: nulPaths(paths), text };
 }
 
+/** The paths `to` changed since the commit it last shared with `from`, as `git diff --name-only <from>...<to>` names them, each once. It throws git's words where either names no commit, and where the two share no commit, which git refuses with exit code 128; the chain and the chain command reach neither, since a chain's base is refused first where it shares no commit with the head (`chain.ts#whyNoBase`). The reader of an inspection at a head (`inspection-state.ts`) asks no such refusal first, and gives git's words to its caller, which logs them. */
+export async function pathsSinceFork(worktree: string, from: string, to: string): Promise<string[]> {
+  return nulPaths(await git(worktree, ["diff", "--name-only", "--no-renames", "-z", `${from}...${to}`], BRANCH_OUTPUT_BYTES));
+}
+
+/**
+ * What `to` changed outside `folder`, a folder from the worktree's top,
+ * since the commit it last shared with `from`: each path with the lines it
+ * added and removed, as `git diff --numstat` counts them and a binary file
+ * as none, and the diff's text of those paths. It throws git's words where
+ * either names no commit.
+ */
+export async function changedOutside(worktree: string, from: string, to: string, folder: string): Promise<{ paths: { path: string; added: number; removed: number }[]; text: string }> {
+  const args = ["--no-renames", `${from}...${to}`, "--", ".", `:(exclude)${folder}`];
+  const [counts, text] = await Promise.all([git(worktree, ["diff", "--numstat", "-z", ...args], BRANCH_OUTPUT_BYTES), git(worktree, ["diff", ...args], BRANCH_OUTPUT_BYTES)]);
+  const paths = counts
+    .split("\0")
+    .filter((row) => row !== "")
+    .map((row) => {
+      const [added = "", removed = "", path = ""] = row.replace(/^\n+/, "").split("\t");
+      return { path, added: Number(added) || 0, removed: Number(removed) || 0 };
+    });
+  return { paths, text };
+}
+
 /** The text of the file at a path, from the worktree's top, as a commit holds it, or null where the commit holds no file there. */
 export async function fileAt(worktree: string, commit: string, path: string): Promise<string | null> {
   try {
