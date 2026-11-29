@@ -23,10 +23,11 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { alive, BuiltApp, freePort, untilGone } from "./built-app";
+import { alive, APP_END_MS, BuiltApp, freePort, STOP_MS, untilGone } from "./built-app";
 import { openReceiverPane, Received, RECEIVER } from "./korean-pane";
 import { type Cleanups, clean, client, commitInspection, roles, standing } from "./chain-run";
 import { branchOf, git, temporaryRepository } from "./repositories";
+import { leastSpan } from "./timer-bounds";
 
 /** The title `openReceiverPane` gives the work item it creates. */
 const TITLE = "Korean input";
@@ -186,7 +187,8 @@ describe("a restart of the daemon in the built app", { timeout: 60_000 }, () => 
     expect(named(bystanderDir)).toBe(bystander.pid);
   });
 
-  it("leaves the daemon and its sessions running at a plain Quit, and the harness then ends the daemon the run folder names", async () => {
+  // The app's own quit, the harness's stop and the waits around them.
+  it("leaves the daemon and its sessions running at a plain Quit, and the harness then ends the daemon the run folder names", { timeout: APP_END_MS + STOP_MS + 30_000 }, async () => {
     const daemon = app.daemonPid() as number;
     // A pane of the new daemon: the receiver writes its process id anew.
     rmSync(`${received}.pid`, { force: true });
@@ -201,7 +203,7 @@ describe("a restart of the daemon in the built app", { timeout: 60_000 }, () => 
     // What the quit entry's role runs, called once the inspector's session is closed: a main process whose inspector holds a session waits for it at its end.
     await app.evaluateMain("(setTimeout(() => electron.app.quit(), 200), true)");
     app.leaveMain();
-    expect(await untilGone([app.pid], 10_000), "the app's process, still there").toEqual([]);
+    expect(await untilGone([app.pid], APP_END_MS), "the app's process, still there").toEqual([]);
     // A quit that stopped the daemon has ended it by now.
     await sleep(1000);
     expect([daemon, pane].map(alive)).toEqual([true, true]);
@@ -237,7 +239,7 @@ describe("a complete quit in the built app", { timeout: 60_000 }, () => {
     // A main process whose inspector holds a session waits for it at its end.
     app.leaveMain();
     await app.click("#daemon-submit");
-    expect(await untilGone([app.pid, daemon, pane], 10_000), "the app, its daemon and the pane's process, still there").toEqual([]);
+    expect(await untilGone([app.pid, daemon, pane], APP_END_MS), "the app, its daemon and the pane's process, still there").toEqual([]);
     // A window that lost its daemon reloads a second later, and a load asks for the daemon.
     await sleep(2000);
     expect(existsSync(join(runDir, "daemon.json"))).toBe(false);
@@ -294,8 +296,8 @@ describe("a request a daemon of an earlier build leaves unanswered, in the built
     await app.click("#refresh-lists");
     await app.until(`document.getElementById("refresh-lists").getAttribute("aria-busy") === "true"`, "the refresh button at work");
     await app.until(`document.getElementById("status")?.textContent === ${JSON.stringify(NOT_ANSWERED)}`, "the status line's sentence for a request the daemon has not answered", 15_000);
-    // The window's wait ended the request, not the refresh's own longer one.
-    expect(Date.now() - pressed).toBeGreaterThanOrEqual(10_000);
+    // The window's wait ended the request, not the refresh's own longer one: the one timer of the page's wait.
+    expect(Date.now() - pressed).toBeGreaterThanOrEqual(leastSpan(10_000));
     expect(await app.evaluate(STATUS)).toEqual({ text: NOT_ANSWERED, notice: true });
     expect(await app.evaluate(`document.getElementById("refresh-lists").hasAttribute("aria-busy")`)).toBe(false);
     // The stand-in received the press's request, answered nothing, and was kept.

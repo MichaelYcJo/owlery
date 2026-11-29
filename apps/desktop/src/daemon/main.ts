@@ -114,10 +114,12 @@ async function main(): Promise<void> {
   // A `daemon.json` that still stands names a daemon that did not remove it: one that was killed, crashed or lost its Mac's power, where no daemon answers at its address with its token.
   const standing = readDiscovery(runDir);
   if (standing && standing.pid !== process.pid && (await readyOf(standing)) === undefined) console.log(endedLine(process.pid, new Date(), standing.pid));
-  writeDiscovery(runDir, { port, token, pid: process.pid, build });
-  console.log(`owlery daemon ${process.pid} listening on 127.0.0.1:${port}`);
+  // Every process that signals the daemon takes its id from `daemon.json`, so the handlers are set before the file names it. A signal
+  // that came between the write and the handlers met the system's default action, which ended the daemon with no stop line (issue #441).
   process.on("SIGTERM", () => void stop(0, "signal SIGTERM"));
   process.on("SIGINT", () => void stop(0, "signal SIGINT"));
+  writeDiscovery(runDir, { port, token, pid: process.pid, build });
+  console.log(`owlery daemon ${process.pid} listening on 127.0.0.1:${port}`);
 }
 
 main().catch((error: unknown) => {

@@ -28,7 +28,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MARKER, workflowText } from "../src/daemon/records-place";
 import { APPEARANCES, THEMES } from "../src/shared/appearance";
 import type { ClientMessage, RouteChoice, ServerMessage, SessionInfo, WorkItem } from "../src/shared/protocol";
-import { BuiltApp } from "./built-app";
+import { BuiltApp, STOP_MS } from "./built-app";
 import { commitInspection } from "./chain-run";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -169,7 +169,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     second?.close();
     await app?.stop();
     made?.remove();
-  }, 30_000);
+  }, STOP_MS);
 
   it('draws one section headed "Approval line" in the view\'s right column and in the inbox\'s preview for a work item that carries no route, with no route\'s words and the crafter\'s, the proofer\'s and the inspector\'s places in order, and no framer\'s place while its records hold no frame, each with its mark, its name and its note, and the inspection\'s place in the inspector\'s', async () => {
     expect(second.item("Alpha")?.route).toBeUndefined();
