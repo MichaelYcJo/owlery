@@ -70,3 +70,32 @@ No `agentory/parity.json` stands, so no comparison with an original is owed.
 target: 143ea54a against 42c82dcf
 Verdict: withheld reason: Q1's answerer as `143ea54a` writes it, `gaps.md:10` (closing memo, `Who must answer`) and the last sentence of `frame/questions.md:14` (*Default until answered*), is the log of the first `inspection` check that runs this work's check, but HEAD's check asks git of the gate's input and prints the notice of a refused declaration only in `broad_gate` (`pr-check/skills/code-review/scripts/chain_check.py:1953`, notice at `:1911`), which it reaches only for a pull request that declares a work item whose `trail/gate.md` holds a run block (it returns at `:2631` where no work item is declared, and at `:1937` or `:1950` where the record is absent or holds no run), so where that first check is over any other pull request its log is silent on any git and reads as Q1 (a); the two records owe the answerer that condition, a check over a pull request whose declared work item's `trail/gate.md` holds a run block
 ```
+
+## Claims re-run at `f14dcc28`
+
+The audit of `f14dcc28` against the same base, resolved the same way. The commits since the block above's `target:`, `143ea54a`, are `2dd3c89c` (`inspection.md`) and `f14dcc28` (`frame/questions.md` and `gaps.md`), so only the claims at those coordinates are re-run, and the parties are read again. Nothing was run in a clone, and the worktree under audit was not changed but for this section.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate's newest run, `6ca9222d`, holds at HEAD: only this work item's records follow it | `trail/gate.md:4` | `git merge-base --is-ancestor 6ca9222d HEAD`; `git log --ignore-submodules=none --no-merges --name-only 6ca9222d..HEAD ^42c82dcf` | holds: an ancestor of HEAD, followed by `f8391d1e`, `fe1e6c54`, `d04ec963`, `143ea54a`, `2dd3c89c` and `f14dcc28`, each changing paths under `agentory/threads/1795962752-the-daemon-reruns-only-what-a-change-touched/` alone (executed) |
+| The pull request body file's copy of the records is what the records give at HEAD | the body file the spawn prompt names | `agentic pr-body agentory/threads/1795962752-the-daemon-reruns-only-what-a-change-touched --body <file> --base 42c82dcf… --check` | holds: exit 0, "is `pr.md` above `## From the records` and the records' text below it" (executed) |
+| `f14dcc28` changes the answerer's sentence in the two records and nothing else | the coordinator's message; `f14dcc28` | `git diff 143ea54a..HEAD --stat`; `git diff 143ea54a..HEAD` over the two records | holds: one line of `frame/questions.md` (row Q1, *Default until answered*, its last sentence) and one of `gaps.md` (row 10, `Who must answer`); no path outside the work item's records (executed) |
+| Q1 is answered by the first `inspection` check that runs this work's check over a pull request whose declared work item's `trail/gate.md` holds a run block, "since the check asks git about the gate's input there alone", once the workflow clones a release that carries this work | `gaps.md:10`, `frame/questions.md:14` (*Default until answered*, its last sentence) | read `chain_check.py` at HEAD, unchanged since the block above: `gate_input_read`'s one caller at `:1953`, after `:1937` (no record) and `:1950` (no run block), inside the loop over declared work items, which `:2625-2631` skips where none is declared; `v0.2.2`'s `pr-check/` holds no reader of `Check inputs` (the block above) | holds: the condition the sentence names is the one place the check asks git of the input and appends the notice (`:1911`). A gate record whose line `lib/fields.py` refuses returns at `:1948` before the input too, and its log then carries that refusal as the gate arm's problem, not a silence, so it cannot read as (a) (read) |
+| No other record of the present states Q1's answerer | the block above's row; `f14dcc28` | `git grep -n -i -E 'first pull request\|after this work merge\|run log\|clones a release\|holds a run block'` over the work item's directory but `inspection.md` and `trail/rounds/` | holds for that sample: `frame/questions.md:14` and `gaps.md:10` alone (executed) |
+
+## The parties at `f14dcc28`
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| The design | as the first block's table reads it; Q1's answerer is the first `inspection` check over a pull request whose declared work item's gate record holds a run block, once the workflow clones a release that carries this work | the issue, the build and the changelog, as the first table reads them; `chain_check.py:1953,2631` and `.github/workflows/owlery-inspection.yml:36` | none |
+| The build | unchanged since `fe1e6c54`: no path outside the work item's records changed | the design's *Scope* items 1 to 10, as the first table reads them | none |
+| The last round | Round 3, unchanged; its `## Not judged` row names the old answerer and is dated to `dd74a2b5` | the tree, as the first table reads it | none |
+| The changelog | unchanged; its last bullet says the check reaches this repository's pull requests with the release that moves the workflow's pin | the build; the answerer's condition on the release | none |
+| The orchestrator's part of the pull request body | unchanged: it quotes Q1's default by its first sentence | the records it quotes (`agentic pr-body --check`, exit 0) | none |
+
+No `agentory/parity.json` stands, so no comparison with an original is owed.
+
+```iadd
+target: f14dcc28 against 42c82dcf
+Verdict: cleared
+```
