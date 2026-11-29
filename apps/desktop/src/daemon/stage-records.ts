@@ -43,7 +43,6 @@ import {
   roundRecordOf,
   routingText,
   inspectionPrompt,
-  issueRoutingText,
 } from "./chain";
 import { RECORD_FILE, ROUTING_FILE, routingAnswer, withApplied, workItemDirectories, writeRecord } from "./decision-record";
 import { ISSUE_FILE, issueRecordText } from "./issue-record";
@@ -167,9 +166,11 @@ function newDirectory(worktree: string, root: string, branch: string, now: numbe
  * item's directory in its worktree, and commits it, at the work item's
  * creation (`Daemon`'s `createWorkItem`). Where no directory names the
  * branch, it makes one, `<root>/threads/<seconds>-<slug>/` as
- * `declaredDirectory` names one, with a `routing.md` (`chain.ts#issueRoutingText`)
- * beside the `issue.md` (`issue-record.ts#issueRecordText`). Where one names
- * it, as for a branch the person picked, it writes `issue.md` there alone.
+ * `declaredDirectory` names one, with a `routing.md` (`chain.ts#routingText`)
+ * of the person's answer on the route where `route` gives one, and of the
+ * issue, beside the `issue.md` (`issue-record.ts#issueRecordText`). Where one
+ * names it, as for a branch the person picked, it writes `issue.md` there
+ * alone, and the routing that stands there holds the route.
  * It commits the files it wrote together and nothing else, on the branch,
  * with the trailer `IADD-Routing:` that names the directory, under the bounds
  * given (`worktrees.ts#commitPaths`), and gives the directory. It throws,
@@ -180,7 +181,7 @@ function newDirectory(worktree: string, root: string, branch: string, now: numbe
  * among them: the files then stand written and not committed, and the
  * caller removes the worktree.
  */
-export async function recordIssue(worktree: string, branch: string, issue: PickedIssue, now: number, bounds: CommitBounds = {}): Promise<string> {
+export async function recordIssue(worktree: string, branch: string, issue: PickedIssue, now: number, bounds: CommitBounds = {}, route: RouteAnswer | null = null): Promise<string> {
   const root = rootOf(worktree);
   if (root === null) throw new ChainStop("the worktree holds no place for work records");
   const directories = workItemDirectories(worktree, branch);
@@ -190,7 +191,7 @@ export async function recordIssue(worktree: string, branch: string, issue: Picke
   const directory = found ?? made?.directory ?? "";
   const record = join(directory, ISSUE_FILE);
   if (existsSync(record)) throw new ChainStop(`${relative(worktree, record)} stands already, so the work item carries an issue, and it takes no second one`);
-  const files: [string, string][] = [...(made === null ? [] : [[join(directory, ROUTING_FILE), issueRoutingText(made.name, branch, dayOf(now), issue.number)] as [string, string]]), [record, issueRecordText(issue, now)]];
+  const files: [string, string][] = [...(made === null ? [] : [[join(directory, ROUTING_FILE), routingText(made.name, branch, dayOf(now), null, route, issue.number)] as [string, string]]), [record, issueRecordText(issue, now)]];
   try {
     for (const [file, text] of files) writeRecordFile(worktree, file, text);
   } catch (error) {

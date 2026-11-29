@@ -1168,12 +1168,14 @@ export class Daemon {
             // An issue is named by a whole number from 1, and any other value is refused before anything is made.
             const { issue: number } = message as { issue?: unknown };
             if (number !== undefined && !(typeof number === "number" && Number.isSafeInteger(number) && number > 0)) throw new Error(`a work item starts from an issue by its number, and ${JSON.stringify(number)} is none`);
+            // The issue's record stands in the records, which the direct route does not write (docs/iadd.md, "A work item's route").
+            if (number !== undefined && route?.route === "direct") throw new Error("the direct route makes no records, and a work item made from an issue keeps the issue's record in them, so no work item was created. Choose another route, or clear the issue.");
             if (route?.destination === "merge") await this.mergeBase(message);
             // The issue is read again, so its record holds it as it stood when the person pressed Create, and nothing is made where gh cannot read it.
             const picked = number === undefined ? null : await this.pickedIssue(message.repo, number);
             const made = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase, fetches: this.fetches });
             // The issue's record is committed before the setup copies a path or runs a command, so nothing of the setup stands in the worktree an undo removes.
-            const place = picked === null ? made : await this.recordPicked(made, message.title.trim() || basename(made.worktree), picked);
+            const place = picked === null ? made : await this.recordPicked(made, message.title.trim() || basename(made.worktree), picked, route);
             // The included paths are copied before the work item is listed, so no pane of it starts before they stand. The command runs only as the form showed it.
             const setup = await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message));
             // A work item nobody named is called what its folder is, the number it got among it. The store adds the repository first where it does not keep it, and shows it again where it was hidden.
@@ -2496,14 +2498,16 @@ export class Daemon {
    * made by `worktrees.ts#makeBranch`, so the work item owns it; it refuses
    * a worktree that holds no records root, with a sentence that names the
    * base or the picked branch; and it writes and commits the issue's record
-   * (`stage-records.ts#recordIssue`) under the daemon's bounds of a commit.
+   * (`stage-records.ts#recordIssue`) under the daemon's bounds of a commit,
+   * with the routing of the route the person chose in the form where
+   * `route` gives one, answered on the day of the creation.
    * It gives the worktree as the work item is stored, with its branch. Where
    * a step fails, it removes the worktree, with every file the creation wrote
    * there, and the branch the creation made, a local branch made to track a
    * remote's among them, and throws what failed: no work item is kept. A
    * branch the person picked that was theirs stays.
    */
-  private async recordPicked(place: Worktree, title: string, issue: PickedIssue): Promise<Worktree> {
+  private async recordPicked(place: Worktree, title: string, issue: PickedIssue, route: RouteChoice | null): Promise<Worktree> {
     let made: string | null = null;
     try {
       let { branch } = place;
@@ -2517,7 +2521,10 @@ export class Daemon {
         const [holder, on] = place.branch !== null ? [`the branch ${place.branch}`, place.branch] : place.baseBranch !== null ? [`the base ${place.baseBranch}`, place.baseBranch] : ["the commit the work item starts from", "that commit"];
         throw new Error(`${holder} holds no records place, and a work item made from an issue keeps the issue's record there: the records place has to stand on ${on} first`);
       }
-      await recordIssue(place.worktree, branch, issue, (this.options.now ?? Date.now)(), this.commitBounds());
+      const now = (this.options.now ?? Date.now)();
+      // The direct route is refused before a creation from an issue reaches here, so a route stands with its destination.
+      const answer: RouteAnswer | null = route === null || route.route === "direct" || route.destination === null ? null : { route: route.route, destination: route.destination, answered: dayOf(now) };
+      await recordIssue(place.worktree, branch, issue, now, this.commitBounds(), answer);
       return { ...place, branch, ownsBranch: place.ownsBranch || made !== null };
     } catch (error) {
       const owned = made ?? (place.ownsBranch ? place.branch : null);

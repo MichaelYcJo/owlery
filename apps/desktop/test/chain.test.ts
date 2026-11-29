@@ -38,7 +38,6 @@ import {
   roundBase,
   roundRecordOf,
   routingText,
-  issueRoutingText,
   rulingPrompt,
   rulingsOf,
   runningSays,
@@ -798,8 +797,8 @@ describe("the routing a first start writes", () => {
     expect(routingAnswer(text, "Automation")).toBeNull();
   });
 
-  it("declares the branch of a work item made from an issue with the rows a first start writes, no Automation row, and a line that says Owlery answered it at the creation from that issue", () => {
-    const text = issueRoutingText(NAME, "owlery/cleared-work", "2026-11-23", 7);
+  it("declares the branch of a work item made from an issue with no route given with the rows a first start writes, no Automation row, and a line that says Owlery answered it at the creation from that issue", () => {
+    const text = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, null, 7);
     expect(declaredBranch(text)).toBe("owlery/cleared-work");
     expect(text.split("\n").slice(0, 10)).toEqual(routingText(NAME, "owlery/cleared-work", "2026-11-23").split("\n").slice(0, 10));
     expect(text.split("\n").slice(10)).toEqual([
@@ -870,6 +869,15 @@ describe("the routing a first start writes", () => {
     expect(left).toContain('\nThe person left the route to the orchestrator and chose "Open the pull request". Owlery\'s code holds no judgment of the route yet (#51), so it wrote the rows of the whole Owl Chain, and the run goes on without stopping for a question. The person\'s own session plans and builds the work.\n');
     expect(routingAnswer(left, "Automation")).toBe("yes");
     expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", "yes", answer("left", "pull-request"))).toBe(left);
+  });
+
+  it("writes, for a work item made from an issue, the rows and the answer of the route the person chose, and closes its Why this way with the issue that issue.md holds", () => {
+    const ISSUE = " The work item was made from issue #7, which `issue.md` beside this file holds as it stood then.";
+    for (const [route, destination] of [["whole", "pull-request"], ["whole", "merge"], ["left", "stop"], ["inspection", "pull-request"], ["review", "stop"]] as const) {
+      const lines = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination)).split("\n");
+      const why = lines.length - 2;
+      expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination), 7).split("\n"), `${route} ${destination}`).toEqual([...lines.slice(0, why), `${lines[why] ?? ""}${ISSUE}`, ""]);
+    }
   });
 
   it("reads the route a pane's environment names in `OWLERY_ROUTE`: a route with its destination and the day, the direct route, and none for a value that does not read", () => {

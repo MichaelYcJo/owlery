@@ -717,9 +717,14 @@ const DESTINATIONS: Record<DestinationChoice, { destination: RouteRows["destinat
  * command's `start` takes from a pane's session, and no such row where none
  * is given: nothing the daemon reads says whether a run stops for a
  * question, and the pull request check reads the file as a declaration
- * without the row.
+ * without the row. Where `issue` names the issue a work item was made from,
+ * the routing is written at the work item's creation
+ * (`stage-records.ts#recordIssue`): with no answer given, it says that Owlery
+ * answered it at that creation, in place of the first start, and the work
+ * item was made from the issue `issue.md` holds; with the person's answer,
+ * its *Why this way* closes with that issue.
  */
-export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null, answer: RouteAnswer | null = null): string {
+export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null, answer: RouteAnswer | null = null, issue: number | null = null): string {
   const left = answer?.route === "left";
   const automated = left ? "yes" : automation;
   const route = answer === null ? null : ROUTES[answer.route];
@@ -727,12 +732,16 @@ export function routingText(workItem: string, branch: string, date: string, auto
   // A route left to the orchestrator says why it holds `Automation` `yes` in its own sentence.
   const gave = automation === null ? "" : " The session that started the chain gave the answer on `Automation`.";
   const session = " The person's own session plans and builds the work.";
+  // The issue `issue.md` holds, which closes the Why this way of a work item made from one.
+  const picked = issue === null ? "" : ` The work item was made from issue #${String(issue)}, which \`issue.md\` beside this file holds as it stood then.`;
   const why =
     answer === null
-      ? `The branch was built in the person's own session, and its chain was started for an inspection of it.${gave}`
+      ? issue === null
+        ? `The branch was built in the person's own session, and its chain was started for an inspection of it.${gave}`
+        : `${picked.trimStart()} The person's own session plans and builds the work, and the work goes through the review chain to a pull request.`
       : left
-        ? `The person left the route to the orchestrator and chose "${destination?.words ?? ""}". Owlery's code holds no judgment of the route yet (#51), so it wrote the rows of the whole Owl Chain, and the run goes on without stopping for a question.${session}`
-        : `The person chose the route "${route?.words ?? ""}" and "${destination?.words ?? ""}".${session}${gave}`;
+        ? `The person left the route to the orchestrator and chose "${destination?.words ?? ""}". Owlery's code holds no judgment of the route yet (#51), so it wrote the rows of the whole Owl Chain, and the run goes on without stopping for a question.${session}${picked}`
+        : `The person chose the route "${route?.words ?? ""}" and "${destination?.words ?? ""}".${session}${gave}${picked}`;
   return [
     `# Routing: ${workItem}`,
     "",
@@ -747,34 +756,11 @@ export function routingText(workItem: string, branch: string, date: string, auto
     ...(automated === null ? [] : [`| Automation | ${automated} |`]),
     `| Branch | ${branch} |`,
     "",
-    answer === null ? `Answered ${date} by Owlery, at the first start of the work item's chain.` : left ? `Answered ${answer.answered} by the person, who left the route to the orchestrator.` : `Answered ${answer.answered} by the person, in the "New work item" form of Owlery's window.`,
+    answer === null ? `Answered ${date} by Owlery, at ${issue === null ? "the first start of the work item's chain" : `the work item's creation from issue #${String(issue)}`}.` : left ? `Answered ${answer.answered} by the person, who left the route to the orchestrator.` : `Answered ${answer.answered} by the person, in the "New work item" form of Owlery's window.`,
     "",
     "## Why this way",
     "",
     why,
-    "",
-  ].join("\n");
-}
-
-/**
- * The `routing.md` of a directory the daemon makes at the creation of a work
- * item picked from an issue, which commits it with the issue's record
- * (`stage-records.ts#recordIssue`): the rows `routingText` writes with no
- * answer and no `Automation` row, and a line that says Owlery answered it at
- * the work item's creation from the issue.
- */
-export function issueRoutingText(workItem: string, branch: string, date: string, issue: number): string {
-  const [, , ...rows] = routingText(workItem, branch, date).split("\n");
-  return [
-    `# Routing: ${workItem}`,
-    "",
-    ...rows.slice(0, rows.indexOf("")),
-    "",
-    `Answered ${date} by Owlery, at the work item's creation from issue #${String(issue)}.`,
-    "",
-    "## Why this way",
-    "",
-    `The work item was made from issue #${String(issue)}, which \`issue.md\` beside this file holds as it stood then. The person's own session plans and builds the work, and the work goes through the review chain to a pull request.`,
     "",
   ].join("\n");
 }

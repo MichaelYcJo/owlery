@@ -643,6 +643,33 @@ describe("a work item made from an issue", () => {
     expect([...gh.calls().slice(0, 2).sort(), ...gh.calls().slice(2)]).toEqual(["issue list --state open --assignee @me --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue list --state open --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt,body,author,createdAt,comments"]);
   });
 
+  it("commits, for a creation from an issue, the routing of the route the person chose in the form, with each route the form offers that keeps records, and refuses the direct route, which makes no records, before anything is made", async () => {
+    const { repo, root, gh, c, url } = await picking();
+    const day = dayOf(NOW);
+    // A merge's destination is refused before the issue is read where the clone names no default branch, as this repository with no remote, so its rows are `chain.test.ts`'s.
+    const routes = [
+      { route: "whole", destination: "pull-request" },
+      { route: "left", destination: "stop" },
+      { route: "inspection", destination: "pull-request" },
+      { route: "review", destination: "stop" },
+    ] as const;
+    for (const [at, route] of routes.entries()) {
+      const title = `From an issue ${String(at)}`;
+      c.send(create(repo, 10 + at, { title, route }));
+      const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 10 + at);
+      const branch = `owlery/from-an-issue-${String(at)}`;
+      const name = `${String(Math.floor(NOW / 1000))}-from-an-issue-${String(at)}`;
+      expect(workItem).toMatchObject({ branch, issue: { number: 7 } });
+      expect(git(repo, "show", `${branch}:agentory/threads/${name}/routing.md`), `${route.route} ${route.destination}`).toBe(routingText(name, branch, day, null, { ...route, answered: day }, 7));
+    }
+    const views = gh.calls().filter((call) => call.startsWith("issue view")).length;
+    c.send(create(repo, 20, { title: "Direct", route: { route: "direct", destination: null } }));
+    expect((await c.message("error", (m) => m.requestId === 20)).message).toBe("the direct route makes no records, and a work item made from an issue keeps the issue's record in them, so no work item was created. Choose another route, or clear the issue.");
+    expect(gh.calls().filter((call) => call.startsWith("issue view"))).toHaveLength(views);
+    expect(existsSync(join(root, "project", "direct"))).toBe(false);
+    expect((await (await client(url)).message("ready")).workItems.map((item) => item.title)).toEqual(routes.map((_, at) => `From an issue ${String(at)}`));
+  });
+
   it("refuses an issue that is no whole number from 1, and a number gh answers with a pull request, before anything is made, and a read or a list that names no whole number or no whole folder", async () => {
     const { repo, root, gh, c } = await picking();
     for (const [requestId, issue] of [[1, 0], [2, 1.5], [3, "7"]] as const) {
