@@ -2073,6 +2073,13 @@ describe("the work a branch took from another work item's branch", { timeout: 60
     git(a.worktree, "reset", "--quiet", "--hard", own);
     // The lists carried `took` at the merge, so a null is the reading of the head after the reset.
     expect(await c.until(() => (c.workItem(a.id)?.took === null ? true : undefined))).toBe(true);
+    // The base branch moves on with a commit of a work item that landed, and a merge of the base brings it: the base holds it, so nothing is named.
+    write(made.repo, "landed.txt", "Landed\n");
+    git(made.repo, "add", "landed.txt");
+    git(made.repo, "commit", "--quiet", "-m", "feat: landed", "-m", "IADD-Routing: 1795388900-landed");
+    git(a.worktree, "merge", "--quiet", "--no-ff", "-m", "merge main", "main");
+    const based = await c.until(() => (c.workItem(a.id)?.commits?.[0]?.subject === "merge main" ? c.workItem(a.id) : undefined));
+    expect(based.took).toBeNull();
   });
 });
 
