@@ -1550,7 +1550,7 @@ describe("the approval line", () => {
   /** The lines of text under the places. */
   const under = (workItem: WorkItem): string[] | null => approvalPlaces(workItem)?.flatMap((place) => (place.under === null ? [] : [place.under])) ?? null;
 
-  it("fills the four places in the order framer, crafter, proofer, inspector from what the records say and the branch's commits, and leaves each not started where they say nothing", () => {
+  it("fills the four places of a work item that carries no route, in the order framer, crafter, proofer, inspector, from what the records say and the branch's commits, and leaves each not started where they say nothing", () => {
     expect(read(RECORDED)).toEqual([
       ["framer", "finished", "Framed", "Framer: Framed"],
       ["crafter", "finished", "1 commit", "Crafter: 1 commit"],

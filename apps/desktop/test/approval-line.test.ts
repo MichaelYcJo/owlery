@@ -7,7 +7,7 @@
 // commits a file and writes the records a stage would write there: the
 // routing that names the branch, and two round records. The daemon reads
 // them at its next pass, and the view's right column and the inbox's preview
-// draw the line. A second work item, made by a later case, has the records of
+// draw the line. Another work item, made by a later case, has the records of
 // an inspection committed on its branch as a chain commits them, and then one more
 // commit, which lapses that inspection. One more work item stands in the run folder
 // before the app starts, with a chain a daemon stored as stopped, so the
@@ -301,7 +301,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     await app.until(`document.querySelector('#inbox-screen [data-part="preview-title"]')?.textContent === ${JSON.stringify(title)}`, `the preview of ${title}`);
   };
 
-  /** The second work item, whose branch the next case clears and the one after it lapses, and the commit its inspection names. */
+  /** The work item whose branch the next case clears and the one after it lapses, and the commit its inspection names. */
   let gamma: WorkItem;
   let clearedAt: string;
 
