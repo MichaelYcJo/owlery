@@ -421,7 +421,8 @@ describe("the new work item form in the built app", { timeout: 30_000 }, () => {
     await openForm();
     await app.click("#work-item-issue");
     await app.until(`${ROWS}.length === 2`, "the two open issues");
-    await app.cdp("Input.insertText", { text: "scroll" });
+    // Each letter is an input of its own, all in one task of the page, so the pause alone keeps the field from searching the first letters.
+    await app.evaluate(`(() => { const field = document.getElementById("work-item-issue"); for (const letter of "scroll") { field.value += letter; field.dispatchEvent(new Event("input", { bubbles: true })); } })()`);
     await app.until(`${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#38" && ${GROUPS}.join() === "Found on GitHub"`, "the issue the search found, under Found on GitHub");
     expect(await rows()).toEqual([`#38 | ${SCROLL.title}`]);
     expect(await searched(1)).toEqual([search("scroll")]);

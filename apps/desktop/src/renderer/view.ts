@@ -3564,7 +3564,7 @@ function listedIssues(list: IssueList): { issue: ListedIssue; group: "assigned" 
 
 /** The words the field searches for the text typed: the text with the spaces around and between its words cut to one, or "" for none. */
 function searchWords(typed: string): string {
-  return typed.trim().split(/\s+/u).filter((word) => word !== "").join(" ");
+  return typed.trim().split(/\s+/u).join(" ");
 }
 
 /** The search kept for the words of the text typed, where the text names no issue by its number or its address and holds words. */

@@ -655,6 +655,9 @@ describe("a work item made from an issue", () => {
       expect((await c.message("error", (m) => m.requestId === requestId)).message).toBe(`issues are searched by words, and ${JSON.stringify(words)} holds none`);
     }
     expect(gh.calls()).toEqual(["issue list --state open --search scroll --limit 100 --json number,title,url,labels,assignees,updatedAt"]);
+    // The answer repeats the words as the request gave them.
+    c.send({ type: "searchIssues", requestId: 8, repo, words: "Scroll  position " });
+    expect((await c.message("foundIssues", (m) => m.requestId === 8)).words).toBe("Scroll  position ");
     gh.answer("search", { err: "To get started with GitHub CLI, please run:  gh auth login\n", exit: 4 });
     c.send({ type: "searchIssues", requestId: 5, repo, words: "scroll" });
     expect((await c.message("error", (m) => m.requestId === 5)).message).toBe("gh is not logged in to GitHub, so Owlery cannot search the issues: run `gh auth login` in a terminal, then type the words again");
