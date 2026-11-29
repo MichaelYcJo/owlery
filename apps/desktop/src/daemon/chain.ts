@@ -44,7 +44,7 @@
 // it parks the work item. An inspector's `undecided` verdict is such a
 // question.
 import { join, relative } from "node:path";
-import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, PullRequest, RoleStage, RouteName } from "../shared/protocol";
+import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, LedgerEntry, PullRequest, RoleStage, RouteName } from "../shared/protocol";
 import { CHAIN_STAGE_KINDS, matchesBranch, mergesInto, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
 import { RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows, withRouteJudgment } from "./decision-record";
@@ -120,8 +120,9 @@ export class ChainStop extends Error {}
 /** A stage that failed: its message is the chain's whole sentence, which names the stage and says why. */
 export class StageStopped extends Error {}
 
-/** What a stage is called in a sentence. The broad gate, the inspection and the pull request stage are named without their round: a chain runs each after its rounds. */
+/** What a stage is called in a sentence. The broad gate, the inspection and the pull request stage are named without their round: a chain runs each after its rounds. The judgment of the route is named without its round too: it is owed before any round. */
 export function stageName(kind: ChainStageKind, round: number): string {
+  if (kind === "route") return "The orchestrator's judgment of the route";
   if (kind === "gate") return "The broad gate";
   if (kind === "inspection") return "The inspector's session";
   if (kind === "pull-request") return "The pull request stage";
@@ -1062,7 +1063,7 @@ export function rulingPrompt(given: { round: number; worktree: string; directory
 }
 
 /** The path of the record of the issue a work item was picked from, `issue.md` of the work item's directory, given and returned from the worktree's top. */
-function issueRecordPath(directory: string): string {
+export function issueRecordPath(directory: string): string {
   return `${directory}/issue.md`;
 }
 
@@ -1228,6 +1229,54 @@ export function routeJudgmentOf(answer: string): OrchestratorRoute {
   const route = field(block, "route:")?.value ?? "";
   if (route !== "whole" && route !== "inspection") throw new ChainStop(`the orchestrator chooses the whole Owl Chain or the inspection alone, and the answer named \`${route}\``);
   return { route, grounds: field(block, "grounds:")?.value ?? "" };
+}
+
+/** How many earlier work items of a repository the judgment of a route is given the costs of, the most recent first. */
+export const ROUTE_HISTORY_ITEMS = 20;
+
+/** The kinds of stage whose cost `routeHistory` counts as the review's, and as the gate's and the inspection's. */
+const REVIEW_COSTS: readonly ChainStageKind[] = ["route", "round", "fix-pass", "judgment", "ruling"];
+const CLOSING_COSTS: readonly ChainStageKind[] = ["gate", "inspection"];
+
+/** A sum of costs in US dollars, as a line of `routeHistory` gives it, marked where a usage in it was converted at API prices. */
+function costLine(entries: readonly LedgerEntry[]): string {
+  const reported = entries.flatMap(({ usage }) => (usage === null || usage.costUsd === null ? [] : [usage]));
+  const sum = reported.reduce((total, usage) => total + (usage.costUsd ?? 0), 0);
+  return `$${sum.toFixed(2)}${reported.some((usage) => usage.converted) ? ", converted at API prices" : ""}`;
+}
+
+/**
+ * One line for each earlier work item of the repository `repo` in the
+ * ledger's entries, the most recent first by its last stage's end, at most
+ * `ROUTE_HISTORY_ITEMS` of them: its branch, its review rounds, counted as
+ * the highest round of a `round` entry, the cost of its judgments of the
+ * route, rounds, fix passes, judgments and rulings, and the cost of its broad
+ * gate and inspection, each marked where a usage in it was converted. The
+ * work item `workItemId` names has no line, nor has one with no entry that
+ * names a chain's stage. A cost no entry reported counts as none.
+ */
+export function routeHistory(entries: readonly LedgerEntry[], repo: string, workItemId: number): string[] {
+  const items = new Map<number, LedgerEntry[]>();
+  for (const entry of entries) {
+    if (entry.repo !== repo || entry.workItemId === workItemId || entry.chain === null) continue;
+    items.set(entry.workItemId, [...(items.get(entry.workItemId) ?? []), entry]);
+  }
+  const last = (held: readonly LedgerEntry[]): number => Math.max(...held.map(({ endedAt }) => endedAt));
+  return [...items.values()]
+    .sort((a, b) => last(b) - last(a))
+    .slice(0, ROUTE_HISTORY_ITEMS)
+    .map((held) => {
+      const rounds = Math.max(0, ...held.flatMap(({ chain }) => (chain?.kind === "round" ? [chain.round] : [])));
+      const branch = [...held].reverse().find(({ branch: named }) => named !== null)?.branch ?? "no branch";
+      const of = (kinds: readonly ChainStageKind[]): LedgerEntry[] => held.filter(({ chain }) => chain !== null && kinds.includes(chain.kind));
+      const counted = rounds === 0 ? "no review round" : rounds === 1 ? "1 review round" : `${String(rounds)} review rounds`;
+      return `${branch}: ${counted}; rounds, fix passes and judgments ${costLine(of(REVIEW_COSTS))}; broad gate and inspection ${costLine(of(CLOSING_COSTS))}`;
+    });
+}
+
+/** What is said once the orchestrator judged a route left to it: the route it chose, and, where the branch holds no build yet, that the chain goes on once the work is built. A chain of the daemon rests with it where nothing is built. */
+export function routeJudgedSays(route: OrchestratorRoute["route"], built: boolean): string {
+  return `The orchestrator judged the route: ${route === "whole" ? "the whole Owl Chain" : "the inspection alone"}.${built ? "" : " The chain goes on once the work is built."}`;
 }
 
 /** What the daemon records of the judgment of convergence, as a decision's text. */

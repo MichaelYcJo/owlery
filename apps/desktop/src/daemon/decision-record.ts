@@ -16,6 +16,7 @@
 // The record holds no clock and nothing of what the person has seen: both are
 // the daemon's state.
 import { readdirSync } from "node:fs";
+import type { RouteJudgment } from "../shared/protocol";
 import { basename, join } from "node:path";
 import { DECISION_BLOCK, QUESTION_BLOCK, ROUTE_BLOCK, assemble, field, gfmLines, read, stripped, walk, type Block, type Kind } from "./record-blocks";
 import { rootOf } from "./records-place";
@@ -95,13 +96,8 @@ const DESTINATION_ANSWERS = ["open the pull request", "stop before the pull requ
 const INSPECTION_ANSWERS = ["the inspector", "none"] as const;
 const MERGE_ANSWERS = ["the person", "Owlery"] as const;
 
-/** The orchestrator's judgment of a route the person left to it, as the routing's `route` block holds it: the day, the commit whose diff it read, or null where nothing was built, who judged, and the grounds. */
-export interface RouteJudgment {
-  day: string;
-  read: string | null;
-  by: "orchestrator";
-  grounds: string;
-}
+/** The orchestrator's judgment of a route the person left to it, as the protocol carries it to the window. */
+export type { RouteJudgment } from "../shared/protocol";
 
 /** A work item's route as its `routing.md` answers it (`docs/iadd.md` *A work item's route*), with the branch it declares. */
 export interface RouteRows {

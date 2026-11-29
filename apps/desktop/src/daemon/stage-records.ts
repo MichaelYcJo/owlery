@@ -38,11 +38,13 @@ import {
   fixPassRecord,
   fixedCommitsHeld,
   inFolder,
+  issueRecordPath,
   judgedRoutingText,
   refusalsText,
   roundFile,
   roundPrompt,
   roundRecordOf,
+  routePrompt,
   routingText,
   inspectionPrompt,
   stepOwed,
@@ -53,7 +55,7 @@ import { writeRecordFile } from "./record-writer";
 import { readRecordsPlace, rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, inspectionText, readInspection, sectionOf } from "./inspection-records";
-import { type CommitBounds, commitPaths, diffBetween, fileAt, holdsCommit, slugFor, trailerValues, uncommittedPaths, worktreeHead } from "./worktrees";
+import { type CommitBounds, changedOutside, commitPaths, diffBetween, fileAt, holdsCommit, slugFor, trailerValues, uncommittedPaths, worktreeHead } from "./worktrees";
 
 /** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktrees.ts#commitPaths`), the default limit and no signal where none are given. */
 export interface Place {
@@ -158,6 +160,20 @@ export async function declaredDirectory(worktree: string, branch: string, now: n
 
 // ---------------------------------------------------------------------------
 // The orchestrator's judgment of a route left to it.
+
+/**
+ * The prompt of the orchestrator's judgment of a route left to it
+ * (`chain.ts#routePrompt`): the record of the issue where the directory
+ * holds one (`chain.ts#issueRecordPath`), and, where the branch holds a
+ * build (`Standing.built`), what it changed outside the work item's
+ * directory since it left its base, each path with its lines, and the diff.
+ * `history` is the costs of the repository's earlier work items
+ * (`chain.ts#routeHistory`), or null where the caller reads no ledger.
+ */
+export async function routeStage(place: Place, standing: Standing, base: ChainBase, history: readonly string[] | null): Promise<StagePrompt> {
+  const changed = standing.built ? await changedOutside(place.worktree, base.reads, standing.head, standing.directory) : { paths: [], text: "" };
+  return routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, paths: changed.paths, diff: changed.text, history });
+}
 
 /**
  * Writes the orchestrator's judgment of a route the person left to it into

@@ -11,7 +11,7 @@ import { readDecisionRecord, routeRows } from "../src/daemon/decision-record";
 import { MARKER } from "../src/daemon/records-place";
 import { recordRouteJudgment } from "../src/daemon/stage-records";
 import type { Chain } from "../src/shared/protocol";
-import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, givenFix, givenQuestions, head, noted, proofs, roles, round, roundRecord, rulingBlock, stageWorld, standing, status, write } from "./chain-run";
+import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, givenFix, givenQuestions, head, judges, noted, proofs, roles, round, roundRecord, rulingBlock, stageWorld, standing, status, write } from "./chain-run";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { world } from "./worlds";
 
@@ -637,6 +637,63 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       await expect(recordRouteJudgment(place, await read(), SMALL, NOW)).rejects.toThrow(new ChainStop(`${ROUTING} holds a change no commit holds, so the orchestrator's judgment is not written over it`));
       expect(head(repo)).toBe(at);
       expect(readFileSync(join(repo, ROUTING), "utf8")).toBe(stepped);
+    });
+  });
+
+  describe("a chain whose route is left to the orchestrator", () => {
+    const ROUTING = `${DIRECTORY}/routing.md`;
+    const answerOf = (route: string) => (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `I read the issue and the diff.\n\n\`\`\`iadd\nroute: ${route}\ngrounds: One file's greeting changes.\n\`\`\`\n` : judges(prompt));
+    /** The work item `Cleared work` on the fake adapter whose orchestrator names the route given, its routing left to the orchestrator and committed, with `before` run on its worktree first. */
+    const left = async (route: string, before: (worktree: string) => void = () => undefined) => {
+      const noting = noted(roles({ orchestrator: answerOf(route) }));
+      const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noting.adapter });
+      const a = stood.workItems[0]!;
+      before(a.worktree);
+      write(a.worktree, ROUTING, routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }));
+      const routed = commitAll(a.worktree, "chore: declare the work item's routing");
+      expect(await stood.c.startChain(a.id)).toBe("done");
+      return { ...stood, a, routed, started: noting.started };
+    };
+    const stagesOf = (chain: Chain): [string, number, string][] => chain.stages.map(({ kind, round, state }) => [kind, round, state]);
+
+    it("runs the judgment of the route first on a built branch, and under the inspection alone writes the judged routing, then the broad gate and the inspection with no round, and the chain clears", async () => {
+      const { c, a, routed, started } = await left("inspection");
+      const chain = await c.chain(a.id, "rested");
+      expect(stagesOf(chain)).toEqual([["route", 0, "finished"], ["gate", 0, "finished"], ["inspection", 0, "finished"], ["pull-request", 0, "finished"]]);
+      expect(started.map(({ role }) => role?.role)).toEqual(["orchestrator", "inspector"]);
+      const prompt = started[0]?.prompt ?? "";
+      expect(prompt.split("\n")[0]).toBe(`The judgment of the route of the work item \`${NAME}\`, in its worktree \`${a.worktree}\`. Every path below is from that worktree's top.`);
+      expect(prompt).toContain("\n- The issue: the work item names none, so no issue's text is among what you read\n");
+      expect(prompt).toContain("\nOwlery holds no cost of this repository's earlier work items.\n");
+      expect(prompt).toContain("\nThe branch changed these paths outside the work item's directory against `main`, with the lines each added and removed:\n- `feature.txt`: 1 added, 0 removed\n");
+      expect(prompt).toContain("diff --git a/feature.txt b/feature.txt");
+      expect(prompt).not.toContain("diff --git a/agentory");
+      const subjects = commitsAfterMain(a.worktree).map(({ subject }) => subject);
+      expect(subjects).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record the orchestrator's judgment of the work item's route", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
+      expect(routeRows(git(a.worktree, "show", `HEAD:${ROUTING}`))).toMatchObject({ review: "straight to the PR", left: { judged: { day: TODAY, read: routed, grounds: "One file's greeting changes." } } });
+    });
+
+    it("runs round 1 after the judgment of the whole Owl Chain, and stops with the refusal's sentence where the answer names a route outside IADD, with the routing as it was", async () => {
+      const whole = await left("whole");
+      const chain = await whole.c.chain(whole.a.id, "rested");
+      expect(stagesOf(chain).slice(0, 2)).toEqual([["route", 0, "finished"], ["round", 1, "finished"]]);
+      expect(routeRows(git(whole.a.worktree, "show", `HEAD:${ROUTING}`))?.review).toBe("through the review chain");
+
+      const review = await left("review");
+      const stopped = await review.c.chain(review.a.id, "stopped");
+      expect(stopped.says).toBe("The orchestrator's judgment of the route failed: the orchestrator chooses the whole Owl Chain or the inspection alone, and the answer named `review`.");
+      expect(stagesOf(stopped)).toEqual([["route", 0, "failed"]]);
+      expect(head(review.a.worktree)).toBe(review.routed);
+      expect(routeRows(git(review.a.worktree, "show", `HEAD:${ROUTING}`))?.left).toEqual({ judged: null });
+    });
+
+    it("rests once the orchestrator judged a branch that holds the records alone, with the route chosen and that the chain goes on once the work is built, and runs no round on the records", async () => {
+      const { c, a, started } = await left("inspection", (worktree) => git(worktree, "reset", "--quiet", "--hard", "HEAD~1"));
+      const chain = await c.chain(a.id, "rested");
+      expect(chain.says).toBe("The orchestrator judged the route: the inspection alone. The chain goes on once the work is built.");
+      expect(stagesOf(chain)).toEqual([["route", 0, "finished"]]);
+      expect(started[0]?.prompt).toContain("\nNothing is built yet: the branch changed no path outside the work item's directory against `main`.\n");
+      expect(routeRows(git(a.worktree, "show", `HEAD:${ROUTING}`))?.left?.judged?.read).toBeNull();
     });
   });
 });

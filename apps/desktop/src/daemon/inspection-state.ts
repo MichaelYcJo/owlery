@@ -16,7 +16,7 @@
 // rule of its own on what may follow an inspection, and stores nothing; the daemon
 // reads it again each time a branch's head moves and when it starts.
 import { join, relative } from "node:path";
-import type { Inspection, RouteChoice, WorkItem } from "../shared/protocol";
+import type { Inspection, WorkItem, WorkItemRoute } from "../shared/protocol";
 import { ChainStop, ROUTE_OWED_SAYS, type Step, closingRecord, roundBase, stageName, standingOf, stepOwed } from "./chain";
 import { lastVerdict } from "./chain-records";
 import { ROUTING_FILE, routeRows, workItemDirectory } from "./decision-record";
@@ -102,7 +102,8 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
  * What the routing the commit `head` of a work item's branch holds says of
  * its route, found as `workItemInspection` finds the directory: `route`, the
  * route the window shows (`WorkItem.route`), as the whole Owl Chain, the
- * inspection alone or the review alone, with the destination its rows give,
+ * inspection alone or the review alone, with the destination its rows give
+ * and, where its `route` block leaves the route to the orchestrator, `left`,
  * and `reviewed`, the head itself where the route takes no inspection and
  * the order owes the step `reviewed` there (`chain.ts#stepOwed`). Both are
  * null where the worktree holds no directory the routing of the branch
@@ -112,19 +113,20 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
  * stands. The order is read only where the routing answers `Inspection`
  * `none`. It throws what git throws other than through a `ChainStop`.
  */
-export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string): Promise<{ route: RouteChoice | null; reviewed: string | null }> {
+export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string): Promise<{ route: WorkItemRoute | null; reviewed: string | null }> {
   const directory = workItemDirectory(item.worktree, item.branch);
   const rows = directory === null ? null : routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
   if (directory === null || rows === null) return { route: null, reviewed: null };
   const route = rows.review === "straight to the PR" ? "inspection" : rows.inspection === "none" ? "review" : "whole";
   const destination = rows.destination === "stop before the pull request" ? "stop" : rows.merge === "Owlery" ? "merge" : "pull-request";
-  if (rows.inspection !== "none") return { route: { route, destination }, reviewed: null };
+  const shown: WorkItemRoute = rows.left === null ? { route, destination } : { route, destination, left: rows.left };
+  if (rows.inspection !== "none") return { route: shown, reviewed: null };
   try {
     const step = stepOwed(await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head"));
-    return { route: { route, destination }, reviewed: step.is === "reviewed" ? head : null };
+    return { route: shown, reviewed: step.is === "reviewed" ? head : null };
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
-    return { route: { route, destination }, reviewed: null };
+    return { route: shown, reviewed: null };
   }
 }
 

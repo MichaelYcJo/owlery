@@ -1595,6 +1595,26 @@ export async function diffBetween(worktree: string, from: string, to: string, si
   return { paths: nulPaths(paths), text };
 }
 
+/**
+ * What `to` changed outside `folder`, a folder from the worktree's top,
+ * since the commit it last shared with `from`: each path with the lines it
+ * added and removed, as `git diff --numstat` counts them and a binary file
+ * as none, and the diff's text of those paths. It throws git's words where
+ * either names no commit.
+ */
+export async function changedOutside(worktree: string, from: string, to: string, folder: string): Promise<{ paths: { path: string; added: number; removed: number }[]; text: string }> {
+  const args = ["--no-renames", `${from}...${to}`, "--", ".", `:(exclude)${folder}`];
+  const [counts, text] = await Promise.all([git(worktree, ["diff", "--numstat", "-z", ...args], BRANCH_OUTPUT_BYTES), git(worktree, ["diff", ...args], BRANCH_OUTPUT_BYTES)]);
+  const paths = counts
+    .split("\0")
+    .filter((row) => row !== "")
+    .map((row) => {
+      const [added = "", removed = "", path = ""] = row.replace(/^\n+/, "").split("\t");
+      return { path, added: Number(added) || 0, removed: Number(removed) || 0 };
+    });
+  return { paths, text };
+}
+
 /** The text of the file at a path, from the worktree's top, as a commit holds it, or null where the commit holds no file there. */
 export async function fileAt(worktree: string, commit: string, path: string): Promise<string | null> {
   try {

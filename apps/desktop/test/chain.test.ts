@@ -44,6 +44,10 @@ import {
   routeJudgmentOf,
   routePrompt,
   judgedRoutingText,
+  ROUTE_HISTORY_ITEMS,
+  routeHistory,
+  routeJudgedSays,
+  stageName,
   inspectionPrompt,
   clearedSays,
   type RouteAnswer,
@@ -59,7 +63,7 @@ import type { MachineReader } from "../src/daemon/machine";
 import { declaredBranch, routeRows, routingAnswer, withQuestion } from "../src/daemon/decision-record";
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { Verdict } from "../src/daemon/inspection-records";
-import type { Chain, ChainStage } from "../src/shared/protocol";
+import type { Chain, ChainStage, LedgerEntry } from "../src/shared/protocol";
 import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, stageWorld, standing, status, withOwleryLines, write } from "./chain-run";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { branchOf, git, traced } from "./repositories";
@@ -750,6 +754,39 @@ describe("a judgment's prompt", () => {
     expect(nothing.diff).toBe("");
     expect(routePrompt({ ...built, history: null }).shown).toContain("\nOwlery read no cost of this repository's earlier work items: the chain runs in a pane.\n\nThe branch changed these paths");
     expect(routePrompt({ ...built, diff: "x".repeat(PROMPT_DIFF_CHARS + 5) }).diff).toBe(`Their diff, its first ${String(PROMPT_DIFF_CHARS)} characters of ${String(PROMPT_DIFF_CHARS + 5)}. Read the files for the rest.\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
+  });
+
+  /** A ledger entry of a chain's stage of a work item of `/repos/owlery`, which ended at `endedAt`, costing `costUsd`. */
+  const entry = (workItemId: number, kind: ChainStage["kind"], round: number, endedAt: number, costUsd: number | null, more: Partial<LedgerEntry> = {}): LedgerEntry => ({ workItemId, repo: "/repos/owlery", branch: `owlery/item-${String(workItemId)}`, stage: null, chain: { kind, round }, startedAt: endedAt - 1, endedAt, state: "finished", stopped: null, usage: { costUsd, converted: false, models: [] }, account: null, ...more });
+
+  it("gives the judgment of the route one line for each earlier work item of the repository, the most recent first, with its rounds, the cost of its review and of its gate and inspection apart, and none of the work item judged, of another repository, or of no chain's stage", () => {
+    const entries = [
+      entry(1, "round", 1, 10, 0.5),
+      entry(1, "fix-pass", 1, 11, 0.25),
+      entry(1, "round", 2, 12, 0.25, { usage: { costUsd: 0.25, converted: true, models: [] } }),
+      entry(1, "gate", 2, 13, null, { usage: null }),
+      entry(1, "inspection", 2, 14, 0.4),
+      entry(2, "route", 0, 30, 0.05),
+      entry(2, "inspection", 0, 31, 0.3),
+      entry(3, "round", 1, 40, 9),
+      entry(4, "round", 1, 50, 9, { repo: "/repos/other" }),
+      entry(5, "round", 1, 60, 9, { chain: null }),
+    ];
+    expect(routeHistory(entries, "/repos/owlery", 3)).toEqual([
+      "owlery/item-2: no review round; rounds, fix passes and judgments $0.05; broad gate and inspection $0.30",
+      "owlery/item-1: 2 review rounds; rounds, fix passes and judgments $1.00, converted at API prices; broad gate and inspection $0.40",
+    ]);
+    expect(routeHistory([], "/repos/owlery", 3)).toEqual([]);
+    const many = Array.from({ length: ROUTE_HISTORY_ITEMS + 2 }, (_, index) => entry(index + 10, "round", 1, index, 0.1));
+    expect(routeHistory(many, "/repos/owlery", 0)).toHaveLength(ROUTE_HISTORY_ITEMS);
+    expect(routeHistory(many, "/repos/owlery", 0)[0]).toBe(`owlery/item-${String(ROUTE_HISTORY_ITEMS + 11)}: 1 review round; rounds, fix passes and judgments $0.10; broad gate and inspection $0.00`);
+  });
+
+  it("names the judgment of the route in the chain's sentences, and says what it judged and that the chain goes on once the work is built where nothing is", () => {
+    expect(stageName("route", 0)).toBe("The orchestrator's judgment of the route");
+    expect(stoppedSays("route", 0, "its answer names no route")).toBe("The orchestrator's judgment of the route failed: its answer names no route.");
+    expect(routeJudgedSays("inspection", false)).toBe("The orchestrator judged the route: the inspection alone. The chain goes on once the work is built.");
+    expect(routeJudgedSays("whole", true)).toBe("The orchestrator judged the route: the whole Owl Chain.");
   });
 });
 
