@@ -1606,6 +1606,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       frame({ "design.md": `${design()}\nReframed 2026-11-30 by framer, after round 1.\n` });
       write(worktree, `${DIRECTORY}/decisions.md`, "# Decisions\n");
       expect(await refusal()).toBe("committed");
+      // The head holds no issue's record, so the work item was handed over in no request, and its frame writes no batch.
+      expect(git(worktree, "show", `HEAD:${DIRECTORY}/decisions.md`)).toBe("# Decisions\n");
       expect(git(worktree, "show", "--name-only", "--format=%s%n%b", "HEAD").trim().split("\n").filter(Boolean)).toEqual(["chore: record the frame of the work item", TRAILER, `${DIRECTORY}/decisions.md`, `${DIRECTORY}/frame/design.md`, `${DIRECTORY}/frame/plan.md`, `${DIRECTORY}/frame/questions.md`]);
       expect(status(worktree)).toEqual([]);
     });
@@ -2338,6 +2340,14 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(readFileSync(join(a.worktree, "agentory/threads/1795388700-asked/routing.md"), "utf8")).toBe(routingText("1795388700-asked", branchOf(a), TODAY));
       expect(await c.startChain(b.id)).toBe("done");
       expect(await c.startChain(a.id)).toBe("done");
+      // Each holds its batch, so neither stops before its round while the other stands in their request.
+      for (const item of [a, b]) {
+        const ended = await c.until(() => {
+          const chain = c.workItem(item.id)?.chain;
+          return chain !== null && chain !== undefined && chain.state !== "running" ? chain : undefined;
+        });
+        expect(ended.stages.map(({ kind, round }) => [kind, round]), item.title).toContainEqual(["round", 1]);
+      }
     });
 
     /** Two work items of one request, each with a routing committed by hand and the record given, written and not committed, read by a second daemon from a run folder that holds the request. */

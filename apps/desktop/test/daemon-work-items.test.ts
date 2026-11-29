@@ -921,6 +921,29 @@ describe("a work item made from an issue", () => {
     expect(existsSync(join(root, "project", "carried"))).toBe(false);
     expect(git(repo, "rev-parse", "carried").trim()).toBe(tip);
   });
+
+  it("writes no batch at the creation on a picked branch whose routing names a framer, whose frame writes it, nor on one whose record holds its batch already, and commits issue.md alone there (scenario 3)", async () => {
+    const { repo, c } = await picking();
+    const declare = (branch: string, routing: string, record: string | null): void => {
+      git(repo, "switch", "--quiet", "-c", branch, "main");
+      const directory = join(repo, "agentory", "threads", `1-${branch}`);
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(join(directory, "routing.md"), routing);
+      if (record !== null) writeFileSync(join(directory, RECORD_FILE), record);
+      git(repo, "add", "agentory");
+      git(repo, "commit", "--quiet", "-m", `chore: declare ${branch}`);
+      git(repo, "switch", "--quiet", "main");
+    };
+    const BATCHED = "```iadd\nbatch: none\ngrounds: Written before.\n```\n";
+    declare("framed", routingText("1-framed", "framed", "2026-11-29").replace("| Planning | the session |", "| Planning | framer |"), null);
+    declare("batched", routingText("1-batched", "batched", "2026-11-29"), BATCHED);
+    for (const [requestId, branch] of [[1, "framed"], [2, "batched"]] as const) {
+      c.send(create(repo, requestId, { branch, title: branch }));
+      await c.message("workItemCreated", (m) => m.requestId === requestId);
+      expect(git(repo, "show", "--name-only", "--format=", branch).trim(), branch).toBe(`agentory/threads/1-${branch}/issue.md`);
+    }
+    expect(git(repo, "show", `batched:agentory/threads/1-batched/${RECORD_FILE}`)).toBe(BATCHED);
+  });
 });
 
 describe("the route of a work item", () => {
