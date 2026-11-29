@@ -2,8 +2,9 @@
 // A work item's record of the decisions made for it without asking and of the
 // questions it was parked with: `decisions.md` of its directory. The cases
 // read a record, write each change of one, find a work item's directory by
-// its branch, and name a renamed branch in its `routing.md`, in temporary
-// repositories and never in Owlery's own.
+// its branch, name a renamed branch in its `routing.md`, and read a work
+// item's route from its `routing.md` as the pull request check reads it, in
+// temporary repositories and never in Owlery's own.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -12,8 +13,8 @@ import {
   RECORD_FILE,
   type RouteRows,
   owedWords,
-  routeRows,
   readDecisionRecord,
+  routeRows,
   withAnswer,
   withApplied,
   withBranch,
@@ -624,7 +625,7 @@ describe("a work item's route", () => {
     const parsed = JSON.parse(run.stdout) as ({ review: string; destination: string; branch: string; inspection: string | null; merge: string | null } | null)[];
     const read = parsed.map((got) => (got === null ? null : { review: got.review, destination: got.destination, inspection: got.inspection ?? "the inspector", merge: got.merge ?? "the person", branch: got.branch }));
     expect(read).toEqual(ROUTES.map(({ route: expected }) => expected));
-    // The check gives no answer, and no default of its own, where a row holds none of its two.
+    // The check gives no answer, and no default of its own, for a routing written before the two rows.
     expect(parsed.map((got) => [got?.inspection, got?.merge])[1]).toEqual([null, null]);
   });
 });

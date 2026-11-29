@@ -202,9 +202,10 @@ def parse(text):
     `templates/records/sdd-routing.md` is the only spelling a
     session should copy, and a test parses that file so it cannot drift.
 
-    The two optional rows are read independently of each other. One answered
-    and one absent is a common state -- a session that framed the work itself
-    and spawned `crafter` to build it -- so neither may stand in for the other.
+    `Implementation` and `Planning` are read independently of each other.
+    One answered and one absent is a common state -- a session that framed
+    the work itself and spawned `crafter` to build it -- so neither may stand
+    in for the other.
 
     `Automation` is the fifth row and it is read on the same looser terms, for
     the same reason one step further along: no script decides anything on it,
@@ -215,9 +216,9 @@ def parse(text):
 
     `Inspection` and `Merge` are read on the same terms, for the same reason:
     every routing written before them holds neither. A wrong answer in
-    `Inspection` changes no outcome, only the words of the title of a pull
-    request that fails for want of an inspection, and `Merge` is the daemon's
-    to read. `Merge` under `stop before the pull request` is unanswered too,
+    `Inspection` changes no outcome of the check, only the words of the title
+    of a pull request that fails for want of an inspection, and `Merge` is the
+    daemon's to read. `Merge` under `stop before the pull request` is unanswered too,
     since a merge needs a pull request the route never opens.
 
     **What it reads is `table_rows`', which skips a row a renderer does not
