@@ -143,6 +143,16 @@ Left for issues:
   file: docs/architecture.ko.md
   section: Claude Code를 띄우는 옵션
   to: | 칸의 `--append-system-prompt <text>` | 이슈에서 만든 작업의 Claude Code 칸: 이슈의 기록을 밝히는 문단이며, 칸이 머리말 파일을 실으면 그 뒤에 옵니다([세션마다 싣는 것](#세션마다-싣는-것)) |
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: Where the person puts the focus in it, the daemon lists the repository's open issues through the person's `gh`, the open issues assigned to the person first, under "Assigned to you", then the newest under "Newest open issues", each issue once and 100 at most of each; where none is assigned, the newest stand with no heading, and the person picks one by keyboard or pointer.
+  to: Where the person puts the focus in it, the daemon lists the repository's open issues through the person's `gh`, the open issues assigned to the person first, under "Assigned to you", then the newest under "Newest open issues", each issue once and 100 at most of each; where the newest stand alone, they stand with no heading, and the person picks one by keyboard or pointer.
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: 사람이 그 칸에 초점을 두면 데몬은 사람의 `gh`로 저장소의 열린 이슈 가운데 사람에게 할당된 것을 "Assigned to you" 아래 먼저, 그다음 새것을 "Newest open issues" 아래 보이고(이슈마다 한 번, 각각 100개까지, 할당된 것이 없으면 새것만 제목 없이), 사람은 키보드나 포인터로 하나를 고릅니다.
+  to: 사람이 그 칸에 초점을 두면 데몬은 사람의 `gh`로 저장소의 열린 이슈 가운데 사람에게 할당된 것을 "Assigned to you" 아래 먼저, 그다음 새것을 "Newest open issues" 아래 보이고(이슈마다 한 번, 각각 100개까지, 새것만 있으면 제목 없이), 사람은 키보드나 포인터로 하나를 고릅니다.
 
 ## Removes
 
