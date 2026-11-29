@@ -561,10 +561,11 @@ describe("a work item made from an issue", () => {
   /**
    * A stand-in for the person's `gh` in a folder under `base`, which notes
    * each call's arguments and answers `issue list`, the search among it, and
-   * `issue view` from the files `answer` writes, `[]` and nothing where none
-   * stands, and exits 97 for every other call.
+   * `issue view` from the files `answer` writes, a read of one number from
+   * the file `view-<number>` names where one stands, `[]` and nothing where
+   * none stands, and exits 97 for every other call.
    */
-  function issueGh(base: string): { gh: [string]; calls: () => string[]; answer: (call: "list" | "search" | "view", answer: { out?: string; err?: string; exit?: number }) => void } {
+  function issueGh(base: string): { gh: [string]; calls: () => string[]; answer: (call: "list" | "search" | "view" | `view-${number}`, answer: { out?: string; err?: string; exit?: number }) => void } {
     const folder = join(base, "gh-issues");
     mkdirSync(folder);
     standIn(
@@ -574,6 +575,8 @@ describe("a work item made from an issue", () => {
         'printf \'%s\\n\' "$*" >> "$d/calls"',
         'case "$1 $2" in "issue list"|"issue view") ;; *) exit 97 ;; esac',
         'k=$2; case "$*" in *" --search "*) k=search ;; esac',
+        // A read of one number is answered from its own file where one stands, so two issues can be read apart.
+        'if [ "$2" = view ] && [ -e "$d/view-$3.out" ]; then k="view-$3"; fi',
         'if [ -e "$d/$k.err" ]; then cat "$d/$k.err" >&2; fi',
         'if [ -e "$d/$k.out" ]; then cat "$d/$k.out"; elif [ "$2" = list ]; then echo "[]"; fi',
         'exit "$(cat "$d/$k.exit" 2>/dev/null || echo 0)"',
@@ -612,7 +615,7 @@ describe("a work item made from an issue", () => {
     return { ...made, gh, d, url, c };
   }
 
-  const create = (repo: string, requestId: number, more: Record<string, unknown> = {}) => ({ type: "createWorkItem", requestId, repo, title: "Start from an issue", kind: "shell", cols: 80, rows: 24, issue: 7, ...more });
+  const create = (repo: string, requestId: number, more: Record<string, unknown> = {}) => ({ type: "createWorkItem", requestId, repo, title: "Start from an issue", kind: "shell", cols: 80, rows: 24, issues: [7], ...more });
 
   it("lists the open issues and reads one, and makes a work item from one: it reads the issue again, makes the branch at once, commits routing.md, issue.md and the record of its batch in one new directory with the routing trailer, and lists the work item with its issue; gh is called for issue list and issue view alone", async () => {
     const { repo, root, gh, c, url } = await picking();
@@ -680,7 +683,7 @@ describe("a work item made from an issue", () => {
     await c.message("started", (m) => m.requestId === 2);
     expect(starts.at(-1)?.issueRecord).toEqual(issueRecord);
     // A work item made with no issue names no record, so its starts compare as they did before.
-    c.send(create(repo, 3, { title: "Made with no issue", issue: undefined }));
+    c.send(create(repo, 3, { title: "Made with no issue", issues: undefined }));
     await c.message("workItemCreated", (m) => m.requestId === 3);
     expect("issueRecord" in (starts.at(-1) ?? {})).toBe(false);
     // A record the reader refuses names no issue, so a later pane is told of none.
@@ -833,9 +836,17 @@ describe("a work item made from an issue", () => {
   it("refuses an issue that is no whole number from 1, and a number gh answers with a pull request, before anything is made, and a read or a list that names no whole number or no whole folder", async () => {
     const { repo, root, gh, c } = await picking();
     for (const [requestId, issue] of [[1, 0], [2, 1.5], [3, "7"]] as const) {
-      c.send(create(repo, requestId, { issue }));
+      c.send(create(repo, requestId, { issues: [issue] }));
       expect((await c.message("error", (m) => m.requestId === requestId)).message).toBe(`a work item starts from an issue by its number, and ${JSON.stringify(issue)} is none`);
     }
+    // The issues are a list, each named once.
+    c.send(create(repo, 10, { issues: 7 }));
+    expect((await c.message("error", (m) => m.requestId === 10)).message).toBe("a work item starts from issues named by their numbers, and 7 names none");
+    c.send(create(repo, 11, { issues: [7, 8, 7] }));
+    expect((await c.message("error", (m) => m.requestId === 11)).message).toBe("issue #7 is named twice, so no work item was created");
+    c.send(create(repo, 12, { issues: [7, 8], route: { route: "direct", destination: null } }));
+    expect((await c.message("error", (m) => m.requestId === 12)).message).toBe("the direct route makes no records, and a work item made from an issue keeps the issue's record in them, so no work item was created. Choose another route, or clear the issues.");
+    expect(gh.calls().filter((call) => call.startsWith("issue view"))).toEqual([]);
     gh.answer("view", { out: JSON.stringify({ ...VIEWED, number: 7, url: "https://github.com/owner/project/pull/7", state: "MERGED" }) });
     c.send(create(repo, 4));
     expect((await c.message("error", (m) => m.requestId === 4)).message).toBe("#7 is a pull request's number, and a work item starts from an issue");
@@ -894,6 +905,52 @@ describe("a work item made from an issue", () => {
     expect((await c.message("error", (m) => m.requestId === 1)).message).toContain("post-checkout refused");
     expect(existsSync(join(root, "project", "start-from-an-issue"))).toBe(false);
     expect(git(repo, "branch", "--list", "owlery/*").trim()).toBe("");
+    expect((await (await client(url)).message("ready")).workItems).toEqual([]);
+  });
+
+  const SECOND = { ...VIEWED, number: 8, title: "Hand over a second issue", url: "https://github.com/owner/project/issues/8" };
+
+  it("hands over two issues in one creation: two work items under one request, each named by its issue's title, on a branch of its own whose one commit holds its routing.md, issue.md and batch, with no pane, and answers done after the lists that hold them, reading neither the title, the name nor the branch it was sent (scenario 11)", async () => {
+    const { repo, root, gh, c, url } = await picking();
+    gh.answer("view-8", { out: JSON.stringify(SECOND) });
+    c.send(create(repo, 1, { title: "Not read", name: "not-read", branch: "not/read", issues: [7, 8], route: { route: "whole", destination: "pull-request" } }));
+    await c.message("done", (m) => m.requestId === 1);
+    const lists = c.messages.findIndex((m) => m.type === "inbox" && m.workItems.length === 2);
+    expect(lists).toBeGreaterThan(-1);
+    expect(lists).toBeLessThan(c.messages.findIndex((m) => m.type === "done" && m.requestId === 1));
+    expect(c.messages.some((m) => m.type === "workItemCreated")).toBe(false);
+    const ready = await (await client(url)).message("ready");
+    expect(ready.workItems.map(({ title, branch, ownsBranch, worktree, issue }) => ({ title, branch, ownsBranch, worktree, issue: issue?.number }))).toEqual([
+      { title: "Start from an issue", branch: "owlery/start-from-an-issue", ownsBranch: true, worktree: join(root, "project", "start-from-an-issue"), issue: 7 },
+      { title: "Hand over a second issue", branch: "owlery/hand-over-a-second-issue", ownsBranch: true, worktree: join(root, "project", "hand-over-a-second-issue"), issue: 8 },
+    ]);
+    const [first, second] = ready.workItems.map((item) => item.request);
+    expect(first).toEqual(expect.any(Number));
+    expect(second).toBe(first);
+    // No pane of the creation's kind started, and no setup ran.
+    expect(ready.sessions).toEqual([]);
+    for (const slug of ["start-from-an-issue", "hand-over-a-second-issue"]) {
+      const branch = `owlery/${slug}`;
+      const name = `${String(Math.floor(NOW / 1000))}-${slug}`;
+      expect(git(repo, "rev-list", "--count", `main..${branch}`).trim()).toBe("1");
+      expect(git(repo, "show", "--name-only", "--format=", branch).trim().split("\n")).toEqual([`agentory/threads/${name}/${RECORD_FILE}`, `agentory/threads/${name}/issue.md`, `agentory/threads/${name}/routing.md`]);
+      expect(git(repo, "show", `${branch}:agentory/threads/${name}/${RECORD_FILE}`)).toContain("batch: none");
+    }
+    expect(git(repo, "branch", "--list", "not/read").trim()).toBe("");
+  });
+
+  it("undoes a hand-over of two issues whose second commit a hook refuses: it names the issue it failed at with the hook's words, and both worktrees, both branches and every work item are gone (scenario 11)", async () => {
+    const { repo, root, gh, c, url } = await picking();
+    gh.answer("view-8", { out: JSON.stringify(SECOND) });
+    standIn(join(repo, ".git", "hooks", "pre-commit"), 'if git diff --cached --name-only | grep -q hand-over-a-second-issue; then echo "lint refused the second" >&2; exit 1; fi\nexit 0');
+    c.send(create(repo, 1, { issues: [7, 8] }));
+    const refused = (await c.message("error", (m) => m.requestId === 1)).message;
+    expect(refused).toMatch(/^Issue #8 could not be handed over, so no work item was created: the commit of the issue's record failed: /u);
+    expect(refused).toContain("lint refused the second");
+    expect(existsSync(join(root, "project", "start-from-an-issue"))).toBe(false);
+    expect(existsSync(join(root, "project", "hand-over-a-second-issue"))).toBe(false);
+    expect(git(repo, "branch", "--list", "owlery/*").trim()).toBe("");
+    expect(git(repo, "worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree "))).toHaveLength(1);
     expect((await (await client(url)).message("ready")).workItems).toEqual([]);
   });
 

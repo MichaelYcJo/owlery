@@ -217,8 +217,48 @@ function shownCommand(message: { setupCommand?: unknown }): string | null {
  */
 function checkNaming(message: { repo: unknown; title: unknown; name?: unknown }): void {
   if (typeof message.repo !== "string" || typeof message.title !== "string") throw new Error("a work item needs a repository folder and a title");
-  if (!isAbsolute(message.repo)) throw new Error(`the repository folder has to be a whole path from /, and ${JSON.stringify(message.repo)} is not`);
+  checkFolder(message.repo);
   if (message.name !== undefined && typeof message.name !== "string") throw new Error("a work item's name, where one is sent, is a string");
+}
+
+/**
+ * Removes what a creation from issue `number` made, once a later step of it
+ * failed: the worktree, with every file the creation wrote there, and then
+ * `owned`, the branch the creation made, where it made one, since git deletes
+ * no branch a worktree has checked out. An undo that fails is logged, and the
+ * failure that called it is what the creation answers.
+ */
+async function undoCreation(place: Worktree, owned: string | null, number: number): Promise<void> {
+  try {
+    await removeWorktree(place.repo, place.worktree, true);
+    if (owned !== null) await removeBranch(place.repo, owned);
+  } catch (undo) {
+    console.error(`the creation from issue #${String(number)} was not undone: ${undo instanceof Error ? undo.message : String(undo)}`);
+  }
+}
+
+/** Refuses a repository folder that is no whole path from /, as `checkNaming` does, for a creation of several issues, which reads no title and no name. */
+function checkFolder(repo: unknown): void {
+  if (typeof repo !== "string") throw new Error("a work item needs a repository folder");
+  if (!isAbsolute(repo)) throw new Error(`the repository folder has to be a whole path from /, and ${JSON.stringify(repo)} is not`);
+}
+
+/**
+ * The issues a creation names, in the order the person picked them, and none
+ * where it names none. It refuses, before anything is made, a value that is
+ * no list, a number that is no whole number from 1, and an issue named twice.
+ */
+function issuesOf(message: { issues?: unknown }): number[] {
+  const { issues } = message;
+  if (issues === undefined) return [];
+  if (!Array.isArray(issues)) throw new Error(`a work item starts from issues named by their numbers, and ${JSON.stringify(issues)} names none`);
+  const numbers: number[] = [];
+  for (const number of issues as unknown[]) {
+    if (!(typeof number === "number" && Number.isSafeInteger(number) && number > 0)) throw new Error(`a work item starts from an issue by its number, and ${JSON.stringify(number)} is none`);
+    if (numbers.includes(number)) throw new Error(`issue #${String(number)} is named twice, so no work item was created`);
+    numbers.push(number);
+  }
+  return numbers;
 }
 
 /** How long a pane's silent start lasts where the options name no time. */
@@ -1211,20 +1251,26 @@ export class Daemon {
       case "createWorkItem": {
         const create = async (): Promise<void> => {
           try {
-            checkNaming(message);
+            // The issues are read first: two or more hand them over in one request, whose work items take their names and branches from their issues, so its title, name, branch and kind of pane are not read.
+            const numbers = issuesOf(message);
+            const several = numbers.length > 1;
+            if (several) checkFolder(message.repo);
+            else checkNaming(message);
             // A base that is no string never reaches git, and one that is reaches it only as a ref the repository holds.
             if (message.base !== undefined && typeof message.base !== "string") throw new Error(`a work item starts from a branch's name, and ${JSON.stringify(message.base)} is none`);
             // So does a branch to check out.
-            if (message.branch !== undefined && typeof message.branch !== "string") throw new Error(`a work item checks out a branch by its name, and ${JSON.stringify(message.branch)} is none`);
+            if (!several && message.branch !== undefined && typeof message.branch !== "string") throw new Error(`a work item checks out a branch by its name, and ${JSON.stringify(message.branch)} is none`);
             // A route is read before anything is made, and so is the base a merge would go into.
             const route = message.route === undefined ? null : message.route;
             if (route !== null && !isRouteChoice(route)) throw new Error(`${JSON.stringify(route)} names no route of a work item, so no work item was created.`);
-            // An issue is named by a whole number from 1, and any other value is refused before anything is made.
-            const { issue: number } = message as { issue?: unknown };
-            if (number !== undefined && !(typeof number === "number" && Number.isSafeInteger(number) && number > 0)) throw new Error(`a work item starts from an issue by its number, and ${JSON.stringify(number)} is none`);
             // The issue's record stands in the records, which the direct route does not write (docs/iadd.md, "A work item's route").
-            if (number !== undefined && route?.route === "direct") throw new Error("the direct route makes no records, and a work item made from an issue keeps the issue's record in them, so no work item was created. Choose another route, or clear the issue.");
-            if (route?.destination === "merge") await this.mergeBase(message);
+            if (numbers.length > 0 && route?.route === "direct") throw new Error(`the direct route makes no records, and a work item made from an issue keeps the issue's record in them, so no work item was created. Choose another route, or clear the ${several ? "issues" : "issue"}.`);
+            if (route?.destination === "merge") await this.mergeBase(several ? { repo: message.repo, title: "", base: message.base } : message);
+            if (several) {
+              await this.handOver(socket, message, numbers, route);
+              return;
+            }
+            const [number] = numbers;
             // The issue is read again, so its record holds it as it stood when the person pressed Create, and nothing is made where gh cannot read it.
             const picked = number === undefined ? null : await this.pickedIssue(message.repo, number);
             const made = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase, fetches: this.fetches });
@@ -2617,16 +2663,66 @@ export class Daemon {
       await recordIssue(place.worktree, branch, issue, now, this.commitBounds(), answer);
       return { ...place, branch, ownsBranch: place.ownsBranch || made !== null };
     } catch (error) {
-      const owned = made ?? (place.ownsBranch ? place.branch : null);
-      try {
-        // The worktree goes first, since git deletes no branch a worktree has checked out.
-        await removeWorktree(place.repo, place.worktree, true);
-        if (owned !== null) await removeBranch(place.repo, owned);
-      } catch (undo) {
-        console.error(`the creation from issue #${String(issue.number)} was not undone: ${undo instanceof Error ? undo.message : String(undo)}`);
-      }
+      await undoCreation(place, made ?? (place.ownsBranch ? place.branch : null), issue.number);
       throw error;
     }
+  }
+
+  /**
+   * A creation that hands over several issues in one request
+   * (`createWorkItem`'s `issues`). It reads every issue first, then makes
+   * each work item as a creation from one issue does, named by its issue's
+   * title, on a branch made from that title, from the base the creation
+   * names: every worktree and its records' commit (`recordPicked`) before
+   * any setup copies a path or runs a command. Where a step fails before the
+   * first setup, it removes every worktree and every branch the creation
+   * made, keeps no work item, and throws a sentence that names the issue it
+   * failed at. Each work item is then stored under one request, its setup
+   * runs as one creation's does, and no pane of the creation's kind starts:
+   * the work is handed over, and nobody drives it from a pane. It answers
+   * `done` after the lists that hold the work items, and judges the route of
+   * each where the person left it to the orchestrator.
+   */
+  private async handOver(socket: WebSocket, message: Extract<ClientMessage, { type: "createWorkItem" }>, numbers: readonly number[], route: RouteChoice | null): Promise<void> {
+    const failedAt = async <T>(number: number, step: () => Promise<T>): Promise<T> => {
+      try {
+        return await step();
+      } catch (error) {
+        throw new Error(`Issue #${String(number)} could not be handed over, so no work item was created: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    };
+    const picked: PickedIssue[] = [];
+    for (const number of numbers) picked.push(await failedAt(number, () => this.pickedIssue(message.repo, number)));
+    const places: { place: Worktree; title: string; number: number }[] = [];
+    try {
+      for (const issue of picked) {
+        const made = await failedAt(issue.number, () => createWorktree({ folder: message.repo, title: issue.title, base: message.base, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase, fetches: this.fetches }));
+        const title = issue.title.trim() || basename(made.worktree);
+        places.push({ place: await failedAt(issue.number, () => this.recordPicked(made, title, issue, route)), title, number: issue.number });
+      }
+    } catch (error) {
+      // The last made goes first, so each undo meets the repository as its creation left it.
+      for (const { place, number } of places.reverse()) await undoCreation(place, place.ownsBranch ? place.branch : null, number);
+      throw error;
+    }
+    const request = this.store.newRequest();
+    const stored: Held[] = [];
+    for (const { place, title } of places) {
+      // The included paths are copied, and the command runs only as the form showed it, as for one creation.
+      const setup = await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message));
+      const held = this.store.addWorkItem({ title, ...place }, route, request);
+      this.times.drop([held.item.id]);
+      this.dropGateOutput(held.item.id);
+      stored.push(held);
+      this.readRecords(held.repository);
+      this.readRecord(held);
+      await this.readBranch(held);
+      if (this.startSetup(socket, message, held.item.id, place.worktree, setup)?.state !== "running") this.measureWorktree(held.item.id);
+    }
+    this.flushTimes();
+    this.broadcastInbox();
+    this.send(socket, { type: "done", requestId: message.requestId });
+    if (route?.route === "left") for (const held of stored) this.judgeRoute(held.item.id);
   }
 
   private async deleteOne(id: number, stamp: string, force: boolean, told: Running): Promise<void> {

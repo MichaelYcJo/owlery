@@ -683,7 +683,11 @@
       /* The "Issue" field: a picked issue stands in it as its number and its title, with "Clear" after it. While it has the focus its list stands under it and under what it says, over the fields below, each issue a row of a list of records, under the words of its group where issues are assigned to the person, and the row the arrow keys moved to is selected as a selected line is. The list stands over the form and not in it, so a press under it lands where the pointer was when the list closes. */
       #work-item-issue-place { display: flow-root; position: relative; }
       #work-item-issue-field { margin-bottom: var(--space-3); }
-      #work-item-issue[readonly] { color: var(--ink); }
+      #work-item-issue-picks { display: flex; flex-direction: column; gap: var(--space-1); margin: 0 0 var(--space-3); }
+      #work-item-issue-picks li { display: flex; align-items: baseline; gap: var(--space-4); min-width: 0; font-size: var(--size-second); }
+      #work-item-issue-picks .number { flex: none; font-family: var(--font-fact); color: var(--ink-muted); }
+      #work-item-issue-picks .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+      #work-item-issue-picks button { flex: none; }
       #work-item-issue-list { position: absolute; top: calc(100% - var(--space-5) + var(--space-2)); left: 0; right: 0; z-index: 1; padding: var(--space-3); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); }
       #work-item-issues-head { margin-bottom: var(--space-2); font-size: var(--size-caption); color: var(--ink-muted); }
       #work-item-issues-head:empty { display: none; }
@@ -699,7 +703,7 @@
       #work-item-issues .facts { grid-area: facts; display: flex; gap: var(--space-4); min-width: 0; font-size: var(--size-caption); }
       #work-item-issues .facts > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #work-item-issues .labels { font-family: var(--font-fact); color: var(--ink-faint); }
-      #work-item-issues .carried, #work-item-issues .closed { flex: none; color: var(--ink-muted); }
+      #work-item-issues .carried, #work-item-issues .closed, #work-item-issues .picked { flex: none; color: var(--ink-muted); }
       #work-item-issues .facts:empty { display: none; }
       #work-item-issues-foot { margin-top: var(--space-2); font-size: var(--size-caption); color: var(--ink-faint); }
       #work-item-issues-foot:empty { display: none; }
@@ -944,6 +948,8 @@
               <button type="button" id="work-item-issue-clear" class="quiet" hidden>Clear</button>
             </span>
           </label>
+          <!-- The issues picked, in the order picked, each with a button that takes it out. -->
+          <ul id="work-item-issue-picks" aria-label="Issues picked" hidden></ul>
           <p id="work-item-issue-says" aria-live="polite"><span class="says"></span><button type="button" id="work-item-issue-again" class="quiet" hidden>List again</button></p>
           <div id="work-item-issue-list" hidden>
             <p id="work-item-issues-head"></p>
@@ -951,7 +957,8 @@
             <p id="work-item-issues-foot"></p>
           </div>
         </div>
-        <label>
+        <!-- "Name", "Branch" and "Open" are hidden with two issues or more picked (./view.ts, pickedForm). -->
+        <label id="work-item-title-field">
           Name
           <span class="row"><input id="work-item-title" autocomplete="off" /></span>
         </label>
@@ -970,7 +977,7 @@
             <select id="work-item-branch-menu" disabled></select>
           </span>
         </label>
-        <label>
+        <label id="work-item-kind-field">
           Open
           <span class="row">
             <select id="work-item-kind"></select>

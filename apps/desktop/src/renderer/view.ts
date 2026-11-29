@@ -3591,15 +3591,15 @@ export function notificationOpens(session: Pick<SessionInfo, "id" | "workItemId"
  * the work item by `name`. `base` is the menu's choice, and null where the
  * menu holds none or the request is a plan. `branch` is the branch picked to
  * check out (`branchMenu`), and null where none is picked or the request is
- * a plan: the daemon then makes the worktree with no branch. `issue` is the
- * number of the issue picked in the "Issue" field, and null where none is
- * picked or the request is a plan. An empty folder
+ * a plan: the daemon then makes the worktree with no branch. `issues` are
+ * the numbers of the issues picked in the "Issue" field, in the order picked,
+ * and none where none is picked or the request is a plan. An empty folder
  * is refused here, in the form's own words. The daemon refuses every folder
  * that is not absolute, since it would run git with one in the daemon's own
  * folder.
  */
-export function workItemFields(repo: string, title: string, name: string, base: string | null, branch: string | null, issue: number | null = null): { repo: string; title: string; name: string; base?: string; branch?: string; issue?: number } | { error: string } {
-  const fields = { repo: repo.trim(), title: title.trim(), name, ...(base === null ? {} : { base }), ...(branch === null ? {} : { branch }), ...(issue === null ? {} : { issue }) };
+export function workItemFields(repo: string, title: string, name: string, base: string | null, branch: string | null, issues: readonly number[] = []): { repo: string; title: string; name: string; base?: string; branch?: string; issues?: number[] } | { error: string } {
+  const fields = { repo: repo.trim(), title: title.trim(), name, ...(base === null ? {} : { base }), ...(branch === null ? {} : { branch }), ...(issues.length === 0 ? {} : { issues: [...issues] }) };
   if (!fields.repo) return { error: "Choose the repository folder." };
   return fields;
 }
@@ -3681,24 +3681,29 @@ function branchParts(plan: { branch: string; localBases: string[] }, picked: str
 /**
  * What the form shows under the name: what the creation does of the branch,
  * as `branchParts` says it for `picked`, the branch the "Branch" menu holds
- * or "" for none, and for `issue`, whether an issue is picked; the folder the work item will get, and the setup its
+ * or "" for none, and for `issues`, how many issues are picked; the folder the work item will get, and the setup its
  * repository names, before the person creates it: the copy where
  * `.worktreeinclude` stands, and the command `.worktreesetup` holds; and the
- * warning of the room the worktree would take, where the daemon sent its
- * disk (`shared/machine.ts#planWarning`). Where the plan names no held
+ * warning of the room the worktrees would take, one for each issue picked
+ * and one where none is, where the daemon sent its disk
+ * (`shared/machine.ts#planWarning`). With two issues or more picked, each
+ * work item takes a branch and a folder of its issue's title, so the place
+ * names neither, and holds the setup and the warning alone. Where the plan names no held
  * branches, as a daemon of an earlier build's, which cuts the plan's branch
  * at the creation, the place shows that branch's name alone. Where the
  * daemon refused the plan, `failed`, its message stands in the branch's
  * place. Nothing where the form holds no answer for the repository field's
  * text.
  */
-export function planLine(plan: FormPlan | null, repo: string, picked: string, issue = false): { branch: PlanPart[]; worktree: string; setup: string; warning: string; failed: boolean } {
+export function planLine(plan: FormPlan | null, repo: string, picked: string, issues = 0): { branch: PlanPart[]; worktree: string; setup: string; warning: string; failed: boolean } {
   const shown = planOf(plan, repo);
   if (shown === null) return { branch: [], worktree: "", setup: "", warning: "", failed: false };
   if ("error" in shown) return { branch: [{ text: shown.error, fact: false }], worktree: "", setup: "", warning: "", failed: true };
   const setup = [shown.includes ? "Copies the ignored files .worktreeinclude names from the main checkout." : null, shown.setupCommand === null ? null : `Then runs: ${shown.setupCommand.trim()}`].filter((sentence) => sentence !== null).join(" ");
-  const branch = shown.held === null ? [{ text: shown.branch, fact: true }] : branchParts(shown, picked, issue);
-  return { branch, worktree: shown.worktree, setup, warning: shown.disk === null ? "" : planWarning(shown.disk), failed: false };
+  const warning = shown.disk === null ? "" : planWarning(shown.disk, Math.max(issues, 1));
+  if (issues > 1) return { branch: [], worktree: "", setup, warning, failed: false };
+  const branch = shown.held === null ? [{ text: shown.branch, fact: true }] : branchParts(shown, picked, issues > 0);
+  return { branch, worktree: shown.worktree, setup, warning, failed: false };
 }
 
 /** A branch the person picked in the form's "Branch" menu, and the repository field's text it was picked under. */
@@ -3916,7 +3921,7 @@ export function issueListFoot(list: IssueList, typed: string, searches: Readonly
 
 /**
  * What the field says under itself, and whether it offers "List again":
- * with an issue picked, that a closed one is closed; otherwise why the list
+ * first, of each issue `picked` that is closed, that it is closed; then why the list
  * could not be read, with "List again" where the refusal says another list
  * could answer otherwise; that it lists; for a typed number or address, that
  * it is read, why the read was refused, as for a pull request's number, or
@@ -3929,9 +3934,9 @@ export function issueListFoot(list: IssueList, typed: string, searches: Readonly
  * `recordsLacking` says the repository lacks the records place, that
  * sentence follows.
  */
-export function issueSays(list: IssueList, typed: string, reads: ReadonlyMap<number, IssueRead>, rows: readonly IssueRow[], picked: IssueRow | null, recordsLacking: boolean, searches: ReadonlyMap<string, IssueSearch> = NO_SEARCHES, unknown = false): { text: string; again: boolean } {
-  const said = (first: string, again = false) => ({ text: [first, recordsLacking ? ISSUE_NEEDS_RECORDS : ""].filter((part) => part !== "").join(" "), again });
-  if (picked !== null) return said(picked.closed ? `#${String(picked.number)} is closed.` : "");
+export function issueSays(list: IssueList, typed: string, reads: ReadonlyMap<number, IssueRead>, rows: readonly IssueRow[], picked: readonly IssueRow[], recordsLacking: boolean, searches: ReadonlyMap<string, IssueSearch> = NO_SEARCHES, unknown = false): { text: string; again: boolean } {
+  const closed = picked.flatMap((row) => (row.closed ? [`#${String(row.number)} is closed.`] : []));
+  const said = (first: string, again = false) => ({ text: [...closed, first, recordsLacking ? ISSUE_NEEDS_RECORDS : ""].filter((part) => part !== "").join(" "), again });
   if (list.state === "refused") return said(list.says, list.again);
   if (list.state === "listing") return said("Listing the open issues…");
   const asked = typedIssue(typed);
@@ -3952,17 +3957,28 @@ export function issueSays(list: IssueList, typed: string, reads: ReadonlyMap<num
   return said(search.search?.state === "found" ? `No open issue matches "${search.words}". Type a number for another.` : "");
 }
 
-/** What a key in the "Issue" field does (`issueKey`): open the list, move its highlight to a row or to none, pick a row, or close the list. */
-export type IssueKeyAct = { act: "open" } | { act: "move"; to: number | null } | { act: "pick"; at: number } | { act: "close" };
+/** What a key in the "Issue" field does (`issueKey`): open the list, move its highlight to a row or to none, pick a row in place of the pick, add a row to the pick, or close the list. */
+export type IssueKeyAct = { act: "open" } | { act: "move"; to: number | null } | { act: "pick"; at: number } | { act: "add"; at: number } | { act: "close" };
 
-/** What a key in the field does: where the list is closed, ↓ opens it, and every other key is the dialog's, so Return presses "Create" and Escape closes the form. While it is open, ↓ and ↑ move the highlight among `count` rows from `active`, the highlighted row or null for none, Return picks the highlighted row or closes the list where none is, and Escape closes the list. Null for a key the field leaves to the dialog. */
-export function issueKey(key: string, open: boolean, count: number, active: number | null): IssueKeyAct | null {
+/** What a key in the field does: where the list is closed, ↓ opens it, and every other key is the dialog's, so Return presses "Create" and Escape closes the form. While it is open, ↓ and ↑ move the highlight among `count` rows from `active`, the highlighted row or null for none, Return picks the highlighted row in place of the pick, ⌘Return (`command`) adds it to the pick, and either closes the list where no row is highlighted, and Escape closes the list. Null for a key the field leaves to the dialog. */
+export function issueKey(key: string, open: boolean, count: number, active: number | null, command = false): IssueKeyAct | null {
   if (!open) return key === "ArrowDown" ? { act: "open" } : null;
   if (key === "ArrowDown") return { act: "move", to: count === 0 ? null : active === null ? 0 : Math.min(active + 1, count - 1) };
   if (key === "ArrowUp") return { act: "move", to: count === 0 ? null : active === null ? count - 1 : Math.max(active - 1, 0) };
-  if (key === "Enter") return active !== null && active < count ? { act: "pick", at: active } : { act: "close" };
+  if (key === "Enter") return active !== null && active < count ? { act: command ? "add" : "pick", at: active } : { act: "close" };
   if (key === "Escape") return { act: "close" };
   return null;
+}
+
+/** The issues picked once the person picked `row`: `row` alone in place of the pick, or, where `add` says ⌘ was held, the pick with `row` after it, which an issue already picked does not join twice. */
+export function issuePick(picked: readonly IssueRow[], row: IssueRow, add: boolean): IssueRow[] {
+  if (!add) return [row];
+  return picked.some(({ number }) => number === row.number) ? [...picked] : [...picked, row];
+}
+
+/** What the "New work item" form shows for `count` issues picked: with two or more, `several`, under which "Name", "Branch" and "Open" are hidden, since each work item takes its issue's title and a branch Owlery makes from it and the creation opens no pane, and the words of its main button. */
+export function pickedForm(count: number): { several: boolean; create: string } {
+  return count > 1 ? { several: true, create: `Create ${String(count)} work items` } : { several: false, create: "Create" };
 }
 
 /** The row highlighted once the text typed changed: the first, where something is typed and a row matches, so Return picks it, and none for an empty field, where ↓ highlights the first. */

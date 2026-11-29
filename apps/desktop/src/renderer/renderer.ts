@@ -74,6 +74,7 @@ import {
   notificationOpens,
   PLAN_AWAITED,
   planAnswer,
+  pickedForm,
   planLine,
   REGISTER_ONLY_SAYS,
   recordsDialog,
@@ -200,6 +201,8 @@ const workItemDialog = byId<HTMLDialogElement>("work-item-dialog");
 const workItemForm = byId<HTMLFormElement>("work-item-form");
 const repoField = byId<HTMLInputElement>("work-item-repo");
 const titleField = byId<HTMLInputElement>("work-item-title");
+const titleFieldPlace = byId("work-item-title-field");
+const kindFieldPlace = byId("work-item-kind-field");
 const planPlace = byId("work-item-plan");
 const branchPlace = byId("work-item-branch");
 const worktreePlace = byId("work-item-worktree");
@@ -225,7 +228,7 @@ const renamePlanPlace = byId("rename-plan");
 const renameError = byId("rename-error");
 const renameButton = byId<HTMLButtonElement>("rename-submit");
 const registerOnly = byId<HTMLInputElement>("work-item-register-only");
-// The form's "Issue" field (./issue-field): a pick fills the name, and the place under the name says that the creation makes the branch with the issue's record.
+// The form's "Issue" field (./issue-field): a pick of one issue fills the name, and the place under the name says that the creation makes the branch with the issue's record. Two issues or more hide the name, the branch and the kind of pane (./view, `pickedForm`).
 const issues = issueField({
   repo: () => repoField.value,
   recordsLacking: () => {
@@ -233,12 +236,13 @@ const issues = issueField({
     return repository !== undefined && recordsOf(repository)?.root === null;
   },
   carriers: () => [...held.workItems, ...held.archived],
-  picked: (row) => {
-    if (row !== null) {
+  picked: (rows) => {
+    const [row] = rows;
+    if (rows.length === 1 && row !== undefined) {
       titleField.value = row.title;
       askPlanSoon();
     }
-    showPlan();
+    showFormMode();
   },
 });
 const settingsDialog = byId<HTMLDialogElement>("settings-dialog");
@@ -1715,7 +1719,10 @@ function showFormMode(): void {
   titleField.disabled = only;
   kindField.disabled = only;
   issues.disable(only);
-  createButton.textContent = only ? "Register" : "Create";
+  const form = pickedForm(only ? 0 : issues.picked().length);
+  titleFieldPlace.hidden = form.several;
+  kindFieldPlace.hidden = form.several;
+  createButton.textContent = only ? "Register" : form.create;
   showPlan();
 }
 
@@ -1771,7 +1778,8 @@ function showPlan(): void {
     return;
   }
   const branches = branchMenu(formPlan, branchChoice, repoField.value);
-  const line = planLine(formPlan, repoField.value, branches.value, issues.picked() !== null);
+  const picked = issues.picked().length;
+  const line = planLine(formPlan, repoField.value, branches.value, picked);
   // A branch's name is set apart from the words around it.
   branchPlace.replaceChildren(
     ...line.branch.map(({ text, fact }) => {
@@ -1797,7 +1805,7 @@ function showPlan(): void {
       option.disabled = disabled;
       return option;
     });
-  branchFieldPlace.hidden = !branches.shown;
+  branchFieldPlace.hidden = !branches.shown || pickedForm(picked).several;
   branchField.replaceChildren(new Option("No branch yet", ""), ...optionGroup("Local", offered(branches.local)), ...optionGroup("Remote", offered(branches.remote)));
   branchField.disabled = branches.local.length === 0 && branches.remote.length === 0;
   branchField.value = branches.value;
@@ -1898,7 +1906,10 @@ function takePlan(requestId: number, answered: PlanAnswered): boolean {
 }
 
 function createWorkItem(): void {
-  const fields = workItemFields(repoField.value, titleField.value, formName, baseMenu(formPlan, baseChoice, repoField.value).value, branchMenu(formPlan, branchChoice, repoField.value).value || null, issues.picked()?.number ?? null);
+  const picked = issues.picked().map(({ number }) => number);
+  // Two issues or more take their names and branches from their issues, so no branch picked under the hidden menu goes with them.
+  const branch = pickedForm(picked.length).several ? null : branchMenu(formPlan, branchChoice, repoField.value).value || null;
+  const fields = workItemFields(repoField.value, titleField.value, formName, baseMenu(formPlan, baseChoice, repoField.value).value, branch, picked);
   if ("error" in fields) {
     formError.textContent = fields.error;
     return;
@@ -2079,6 +2090,13 @@ function onMessage(message: ServerMessage): void {
       tell("");
       // A refresh's `done` follows the `inbox` that answers it, which the window has drawn by now.
       if (refreshing.answered(message.requestId)) return;
+      // A creation of several issues is answered with `done`, after the lists that hold its work items, and opens no pane, so the form closes on the inbox.
+      if (message.requestId === formRequest) {
+        formRequest = undefined;
+        tell(createdSays);
+        if (workItemDialog.open) workItemDialog.close();
+        return;
+      }
       if (trashing?.requestId === message.requestId) {
         // The daemon no longer keeps the repository, so its folder goes to the Trash now, as the person chose. A failure is said in the status line.
         const { folder } = trashing;
