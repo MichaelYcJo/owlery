@@ -49,7 +49,7 @@ A scratch tsconfig over the seven files' TypeScript passed before the merge was 
 - `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/pane-session.test.ts`: 1 skipped, since the file runs nothing without `OWLERY_PANE_RUN`. The command proves no case of this phase.
 - `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/work-item-form.test.ts`: 18 passed. The merge changed the file and its helpers (`c60416ab`).
 - `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/screenshots.test.ts`: 7 passed, 1 skipped. The merge changed the file.
-- `OWLERY_BACKGROUND=1 OWLERY_SCREENSHOT_THEMES=all OWLERY_SCREENSHOT_DIR=<scratch> pnpm run screenshots`, once, since the merge brought renderer changes: 156 files. `gaps.md` *Not done* says what it showed of this work item's shots.
+- `OWLERY_BACKGROUND=1 OWLERY_SCREENSHOT_THEMES=all OWLERY_SCREENSHOT_DIR=<scratch> pnpm run screenshots`, once, since the merge brought renderer changes: 156 files. It wrote each of this work item's six `issues-found` files with other bytes. Its `night-watch-dark-issues-found.png`, opened beside the committed one, draws the same form, "Found on GitHub" and "#38 Keep the scroll position of a pane", over an inbox that holds the work items the merged release adds to the scene, and the other five were compared by their bytes alone. The crafter wrote no shot; `a987c6ca` took the six again on the merged tree.
 - From the repository's top, `node scripts/documents-check.mjs`: "8 documents, each with its Korean twin", since the merge changed `docs/design.md` and `docs/design.ko.md`.
 
 `OWLERY_BACKGROUND=1 pnpm run test:app`, which the *Verified by* cell names once at the phase's end, did not run: the spawn forbade it, and `gaps.md` names its answerer.

@@ -14,4 +14,4 @@
 
 ## Not done
 
-The shots under `screenshots/` were not taken again. Phase 1 committed them before the merge `ceb3cf57`. The screenshot run at `a1f16d41` wrote each of the six files with other bytes. Its `night-watch-dark-issues-found.png`, opened beside the committed one, draws the same form, "Found on GitHub" and "#38 Keep the scroll position of a pane", over an inbox that holds the work items the merged release adds to the scene. The other five were compared by their bytes alone. Phase 2 changes nothing the window draws, its *Verified by* cell names no screenshot, and the crafter writes no shot. Whether the pull request carries shots of the merged scene is the orchestrator's to decide.
+nothing
