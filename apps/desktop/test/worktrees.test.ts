@@ -204,6 +204,19 @@ describe("createWorktree", () => {
       expect(await defaultBase(made)).toBe("beta/dev");
     });
 
+    it("gives in a plan the default branch, the branch a remote's HEAD names without the remote's name, origin's first and the other remotes' in the order of their names, and none where no remote's HEAD stands (scenario 6)", async () => {
+      const made = onFeature();
+      const plan = () => planWorktree({ folder: made.repo, title: "Default", root: made.root });
+      remotes(made, ["beta", "origin", "alpha"], ["origin/main", "alpha/dev", "beta/release/v1"]);
+      expect((await plan()).defaultBranch).toBeNull();
+      git(made.repo, "symbolic-ref", "refs/remotes/beta/HEAD", "refs/remotes/beta/release/v1");
+      expect((await plan()).defaultBranch).toBe("release/v1");
+      git(made.repo, "symbolic-ref", "refs/remotes/alpha/HEAD", "refs/remotes/alpha/dev");
+      expect((await plan()).defaultBranch).toBe("dev");
+      git(made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+      expect((await plan()).defaultBranch).toBe("main");
+    });
+
     it("is, where no remote's HEAD names one, a remote's branch of the name init.defaultBranch gives, then `main`, then `master`: every name in origin before any in another remote, and all before a local branch", async () => {
       const made = onFeature();
       git(made.repo, "config", "init.defaultBranch", "trunk");

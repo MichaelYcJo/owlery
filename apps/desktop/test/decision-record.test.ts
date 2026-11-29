@@ -2,16 +2,19 @@
 // A work item's record of the decisions made for it without asking and of the
 // questions it was parked with: `decisions.md` of its directory. The cases
 // read a record, write each change of one, find a work item's directory by
-// its branch, and name a renamed branch in its `routing.md`, in temporary
-// repositories and never in Owlery's own.
+// its branch, name a renamed branch in its `routing.md`, and read a work
+// item's route from its `routing.md` as the pull request check reads it, in
+// temporary repositories and never in Owlery's own.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   RECORD_FILE,
+  type RouteRows,
   owedWords,
   readDecisionRecord,
+  routeRows,
   withAnswer,
   withApplied,
   withBranch,
@@ -580,5 +583,49 @@ describe("a work item's directory", () => {
     expect(() => withBranch(declares("feature"), "a|b")).toThrow("the routing's `Branch` row cannot name the branch a|b");
     expect(() => withBranch(declares("feature"), "second ")).toThrow("the routing's `Branch` row cannot name the branch second ");
     expect(() => withBranch(declares("feature"), "")).toThrow("the routing's `Branch` row cannot name the branch ");
+  });
+});
+
+describe("a work item's route", () => {
+  /** A `routing.md` of those rows, with the branch `feature` after them. */
+  const routing = (rows: [string, string][]): string => ["# Routing", "", "| Axis | Answer |", "|---|---|", ...[...rows, ["Branch", "feature"]].map(([axis, answer]) => `| ${axis} | ${answer} |`), ""].join("\n");
+  const CHAIN = "through the review chain";
+  const DIRECT = "straight to the PR";
+  const OPEN = "open the pull request";
+  const STOP = "stop before the pull request";
+  /** The route a reader gives, with the branch `feature`. */
+  const route = (review: string, destination: string, inspection = "the inspector", merge = "the person"): RouteRows => ({ review, destination, inspection, merge, branch: "feature" }) as RouteRows;
+
+  /** Each routing of `docs/iadd.md` *A work item's route*, and the readings of an answer outside a row's two, with the route both readers give, or null for no declaration. */
+  const ROUTES: { name: string; text: string; route: RouteRows | null }[] = [
+    { name: "the whole Owl Chain", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "the inspector"], ["Merge", "the person"]]), route: route(CHAIN, OPEN) },
+    { name: "the whole Owl Chain written before the two rows", text: routing([["Review", CHAIN], ["Destination", OPEN]]), route: route(CHAIN, OPEN) },
+    { name: "the whole Owl Chain that stops at the branch", text: routing([["Review", CHAIN], ["Destination", STOP], ["Inspection", "the inspector"]]), route: route(CHAIN, STOP) },
+    { name: "the inspection alone", text: routing([["Review", DIRECT], ["Destination", OPEN], ["Inspection", "the inspector"]]), route: route(DIRECT, OPEN) },
+    { name: "the review alone", text: routing([["Review", CHAIN], ["Inspection", "none"], ["Destination", STOP]]), route: route(CHAIN, STOP, "none") },
+    { name: "a merge into the work item's base", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Merge", "Owlery"]]), route: route(CHAIN, OPEN, "the inspector", "Owlery") },
+    { name: "a merge under a destination that stops before the pull request, which reads as the person's", text: routing([["Review", DIRECT], ["Destination", STOP], ["Merge", "Owlery"]]), route: route(DIRECT, STOP) },
+    { name: "answers outside the rows' two", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "None"], ["Merge", "owlery"]]), route: route(CHAIN, OPEN) },
+    { name: "answers in backticks", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "`none`"], ["Merge", "`Owlery`"]]), route: route(CHAIN, OPEN) },
+    { name: "each of the two rows written twice", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "none"], ["Inspection", "none"], ["Merge", "Owlery"], ["Merge", "Owlery"]]), route: route(CHAIN, OPEN) },
+    { name: "the two rows in an HTML comment", text: routing([["Review", CHAIN], ["Destination", OPEN]]).replace("| Branch |", "<!--\n| Inspection | none |\n| Merge | Owlery |\n-->\n| Branch |"), route: route(CHAIN, OPEN) },
+    { name: "a review the readers do not know", text: routing([["Review", "none"], ["Destination", OPEN], ["Inspection", "none"]]), route: null },
+    { name: "a destination the readers do not know", text: routing([["Review", CHAIN], ["Destination", "merge into the release branch"]]), route: null },
+  ];
+
+  it.each(ROUTES)("is read from the routing's rows: $name", ({ text, route: expected }) => {
+    expect(routeRows(text)).toEqual(expected);
+  });
+
+  it("is read alike by the pull request check, which gives no answer where an optional row holds none, and the daemon reads that as `the inspector` and `the person`", { timeout: 30_000 }, () => {
+    const script = ["import json, sys", "sys.path.insert(0, sys.argv[1])", "import routing", "json.dump([routing.parse(text) for text in json.load(sys.stdin)], sys.stdout)"].join("\n");
+    const run = spawnSync("python3", ["-B", "-c", script, PR_CHECK_LIB], { input: JSON.stringify(ROUTES.map(({ text }) => text)), encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
+    if (run.error) throw run.error;
+    expect(run.status, run.stderr).toBe(0);
+    const parsed = JSON.parse(run.stdout) as ({ review: string; destination: string; branch: string; inspection: string | null; merge: string | null } | null)[];
+    const read = parsed.map((got) => (got === null ? null : { review: got.review, destination: got.destination, inspection: got.inspection ?? "the inspector", merge: got.merge ?? "the person", branch: got.branch }));
+    expect(read).toEqual(ROUTES.map(({ route: expected }) => expected));
+    // The check gives no answer, and no default of its own, for a routing written before the two rows.
+    expect(parsed.map((got) => [got?.inspection, got?.merge])[1]).toEqual([null, null]);
   });
 });

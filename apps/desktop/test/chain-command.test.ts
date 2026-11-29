@@ -7,7 +7,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BASE_RECORDED, ROUNDS_CEILING, earlierRunSays, stoppedSays, twiceFailedWhy } from "../src/daemon/chain";
+import { BASE_RECORDED, ROUNDS_CEILING, earlierRunSays, routingText, stoppedSays, twiceFailedWhy } from "../src/daemon/chain";
 import { BASE_OPTION, NO_DEFAULT, USAGE, ceilingRefusesSays, noDaemonSays, waitingSays } from "../src/daemon/chain-command";
 import { BROAD_GATE_NAME, MachineTurns } from "../src/daemon/machine-turns";
 import { inside } from "../src/daemon/hooks";
@@ -17,7 +17,7 @@ import { rulesText } from "../src/daemon/adapters/claude-roles";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { BACK_OPEN, SECTION_OPEN } from "../src/daemon/github";
 import { workItemInspection } from "../src/daemon/inspection-state";
-import { type Cleanups, VERSION, clean, closeFinding, commitAll, commitFix, commitsAfterMain, givenFix, givenRound, givenInspection, head, proofs, roundRecord, runSection, status, until, write } from "./chain-run";
+import { type Cleanups, TODAY, VERSION, clean, closeFinding, commitAll, commitFix, commitsAfterMain, givenFix, givenRound, givenInspection, head, proofs, roundRecord, runSection, status, until, write } from "./chain-run";
 import { BRANCH, BUNDLE, type Owed, bundleCopy, commandOn, commandWorld, inspectThrough } from "./chain-command-run";
 import { world } from "./worlds";
 import { git, traced } from "./repositories";
@@ -592,6 +592,63 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(routingAnswer(read(join(no.repo, DIRECTORY, "routing.md")), "Automation")).toBe("no");
     expect(head(on.repo)).toBe(before);
     for (const { repo } of [on, plain, no]) expect(status(repo)).toEqual([]);
+  });
+
+  it("writes the route `OWLERY_ROUTE` names, with the person's answer and its day, and `owed` follows it: under the review alone it prints `reviewed` once the rounds hold and tells the daemon the stage ended, and `gate` is refused there", async () => {
+    const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: '{"route":"review","destination":"stop","answered":"2026-11-29"}' } });
+    const { told, count } = await stagesTold(on);
+    expect(await on.said(["start"])).toMatchObject({ step: "start", directory: DIRECTORY, declared: true });
+    const routing = read(join(on.repo, DIRECTORY, "routing.md"));
+    expect(routing).toBe(routingText("1795388700-greet", BRANCH, TODAY, null, { route: "review", destination: "stop", answered: "2026-11-29" }));
+    expect(routing).toContain("| Inspection | none |");
+    expect(routing).toContain('Answered 2026-11-29 by the person, in the "New work item" form of Owlery\'s window.');
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    // With no pane named, `owed` tells no stage it hands: the one line so far is the end `round` told.
+    const ended: StageLine = { is: "stage-ended", folder: on.repo };
+    expect(await count(1)).toEqual([ended]);
+    expect(await on.said(["owed"])).toEqual({ step: "reviewed", round: 1 });
+    expect(await count(2)).toEqual([ended, ended]);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(told).toEqual([ended, ended]);
+    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: "The records owe nothing more: the work item's route takes no inspection, and `gate` records the broad gate. Ask `owed` for the step.\n" });
+    expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record review round 1"]);
+    expect(status(on.repo)).toEqual([]);
+  });
+
+  it("follows the inspection alone that `OWLERY_ROUTE` names: `owed` prints the gate first, after round 0, and the inspection's prompt names no round record, and the head is then cleared after round 0", async () => {
+    const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: '{"route":"inspection","destination":"pull-request","answered":"2026-11-29"}' } });
+    await on.said(["start"]);
+    expect(read(join(on.repo, DIRECTORY, "routing.md"))).toContain("| Review | straight to the PR |\n| Destination | open the pull request |\n| Inspection | the inspector |\n| Merge | the person |\n");
+    const gate = await on.said(["owed"]);
+    expect(gate).toEqual({ step: "gate", round: 0, head: head(on.repo) });
+    expect(await on.said(["gate"])).toEqual({ recorded: "gate", round: 0, commit: gate.head });
+    const inspection = await on.said(["owed"]);
+    expect(inspection).toMatchObject({ step: "inspection", round: 0, run: 1, commit: gate.head });
+    expect(read(inspection.prompt)).toContain("\n- The round records: none, since the work item's route takes no review round\n");
+    await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    expect(await on.said(["owed"])).toEqual({ step: "cleared", round: 0, commit: gate.head });
+    expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
+  });
+
+  it("refuses a start under the direct route, under a value of `OWLERY_ROUTE` that does not read, naming it, and under `--automation no` where the person left the route to the orchestrator, each with nothing written, and writes today's routing where the environment names no route", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    const direct = '{"route":"direct","destination":null,"answered":"2026-11-29"}';
+    expect(await on.run(["start"], { OWLERY_ROUTE: direct })).toEqual({ code: 1, out: "", err: "This work item's route makes no IADD records, so no chain runs for it.\n" });
+    const unread = '{"route":"review","destination":"pull-request","answered":"2026-11-29"}';
+    expect(await on.run(["start"], { OWLERY_ROUTE: unread })).toEqual({ code: 1, out: "", err: `OWLERY_ROUTE holds ${unread}, which names no route of a work item, so \`start\` writes no routing. A pane Owlery opens for a work item names the route the person chose there.\n` });
+    const left = '{"route":"left","destination":"pull-request","answered":"2026-11-29"}';
+    expect(await on.run(["start", "--automation", "no"], { OWLERY_ROUTE: left })).toEqual({ code: 1, out: "", err: "The person left this work item's route to the orchestrator, whose run goes on without stopping for a question, so `start` takes no `--automation no`.\n" });
+    expect(existsSync(join(on.repo, "agentory/threads"))).toBe(false);
+    expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet"]);
+    // Where the environment holds the variable empty, the start is today's.
+    await on.said(["start"], { OWLERY_ROUTE: "" });
+    expect(read(join(on.repo, DIRECTORY, "routing.md"))).toBe(routingText("1795388700-greet", BRANCH, TODAY));
+    // A routing that stands is written by no start, whatever route the environment names.
+    const at = head(on.repo);
+    expect(await on.said(["start"], { OWLERY_ROUTE: '{"route":"review","destination":"stop","answered":"2026-11-29"}' })).toMatchObject({ declared: false });
+    expect(head(on.repo)).toBe(at);
+    expect(read(join(on.repo, DIRECTORY, "routing.md"))).toBe(routingText("1795388700-greet", BRANCH, TODAY));
   });
 
   it("refuses an `AskUserQuestion` call where the work item's routing answers `Automation` `yes`, with exit code 2 and the reason on its error output, lets a call through where one of its questions opens with `No default can be taken: ` and a reason, and decides nothing on an input it cannot read", async () => {

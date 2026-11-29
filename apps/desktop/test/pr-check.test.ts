@@ -693,6 +693,44 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(sent).toHaveLength(11);
   }, 60_000);
 
+  /** Commits the work item's `routing.md` with the row `Inspection` answered so, beside its other rows. */
+  const routedWith = (made: { repo: string }, item: string, answer: string): void => {
+    write(made.repo, `agentory/threads/${item}/routing.md`, routing(item, "feature").replace("| Automation | yes |", `| Automation | yes |\n| Inspection | ${answer} |`));
+    commitAll(made.repo, `docs: route ${item} with the inspection answered ${answer}`, item);
+  };
+
+  it("posts a ready pull request whose one work item's route takes no inspection, and whose rounds hold with no inspection, as a failure titled with the route", async () => {
+    const { url, sent } = await server();
+    const made = await reviewed();
+    routedWith(made, "1-x", "none");
+    const failed = await run(made, { body: null, args: ["--post"], env: posting(url) });
+    expect(failed.exit, failed.output).toBe(1);
+    expect(sent.at(-1)?.body).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: the work item's route takes no inspection" } });
+    expect(failed.output).toContain("agentory/threads/1-x/inspection.md:0  git carries no inspection file");
+  });
+
+  it("keeps the title of no inspection for the same branch where its routing answers `Inspection` with `the inspector`, or with an answer outside the row's two", async () => {
+    const { url, sent } = await server();
+    for (const answer of ["the inspector", "None"]) {
+      const made = await reviewed();
+      routedWith(made, "1-x", answer);
+      expect((await run(made, { body: null, args: ["--post"], env: posting(url) })).exit).toBe(1);
+      expect(sent.at(-1)?.body, answer).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: no inspection at the head commit" } });
+    }
+  });
+
+  it("keeps the title of no inspection where one of two judged work items with no inspection takes none by its route and the other takes one", async () => {
+    const { url, sent } = await server();
+    const made = await reviewed();
+    routedWith(made, "1-x", "none");
+    write(made.repo, "agentory/threads/2-y/routing.md", routing("2-y", "feature"));
+    commitAll(made.repo, "docs: route the second work item", "2-y");
+    const failed = await run(made, { body: null, args: ["--post"], env: posting(url) });
+    expect(failed.exit).toBe(1);
+    expect(failed.output).toContain("agentory/threads/2-y/inspection.md:0  git carries no inspection file");
+    expect(sent.at(-1)?.body).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: no inspection at the head commit" } });
+  });
+
   it("passes the records the AgenticSeal plugin's process leaves, each commit in them short, as a ready pull request whose body the plugin composed with no inspection section, and posts it as cleared at the verdict's commit: a routing that names a framer and a crafter, a design whose rule changes are none and that ends with the framer's mark, its plan, a round, the gate's run, and a verdict block of a target and a verdict alone", async () => {
     const { url, sent } = await server();
     const made = await rootedRepository();

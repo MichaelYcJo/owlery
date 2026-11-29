@@ -182,6 +182,17 @@ describe("the role bundle", () => {
       expect(flat, said).toContain(said);
   });
 
+  it("tells a pane's session what the step `reviewed` means: the rounds hold and the route takes no inspection, so the loop ends there, and a pull request opens only where the person asks for one in this run, which then fails the check under the route's title (issue #372)", () => {
+    const flat = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
+    for (const said of [
+      "3. Run `owed` again after each step, until it prints `cleared` or `reviewed`.",
+      "| `reviewed` | Round `round` left nothing open, and the work item's route takes no inspection, so the chain ends here.",
+      "Open no pull request unless the person asks for one in this run. Such a pull request fails the check `inspection`, titled `Not cleared: the work item's route takes no inspection`. |",
+      "| `cleared` | The branch is cleared at the commit `commit` names. Where the work goes to a pull request,",
+    ])
+      expect(flat, said).toContain(said);
+  });
+
   it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected", () => {
     // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
