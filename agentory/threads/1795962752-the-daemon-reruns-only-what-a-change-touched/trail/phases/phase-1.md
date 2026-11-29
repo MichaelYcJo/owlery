@@ -14,6 +14,8 @@
 
 **Q2 was answered (a), and a case pins it.** `Standing.inspected` is the gate's commit where the unfiltered diff from it to the head holds closing records alone. Otherwise it is the first commit `git log --first-parent -1 <gate>..<head>` prints with one excluding pathspec for each closing record (`worktrees.ts#newestCommitOutside`), and the head where that prints none. A probe on git 2.54.0 showed that a merge of the base on the first-parent line is read against its first parent, so the merge is the inspected commit. The case "names as the commit the inspection is owed on ... (Q2)" in `pr-check.test.ts` holds a change taken back, a decision followed by a closing record, and a merge of the base followed by a closing record.
 
+**The read of the range against HEAD corrected two statements in `731be052`.** The check's refusal for a changed `config.json` did not name `Check inputs`, which *Scope* item 6 asks, and now does. `Standing.gateInputUnread`'s docstring said the value is null where git was not asked, while `gateInputOf`'s sentence fills it whether or not a run stands. The docstring now says that git is asked of the pathspecs only where a run stands. `pr-check.test.ts` ran whole after the first correction, 34 cases passing.
+
 **A doubled key reads differently in the two readers.** `gaps.md` *Not done* records it.
 
 **The pull request check reads git's refusal of a pathspec through `git diff --quiet HEAD HEAD -- <pathspecs>`**, once a run, before its walk. Its `git()` gives no stderr, so the check's notice carries no words of git's, while the daemon's sentence carries git's first line.
