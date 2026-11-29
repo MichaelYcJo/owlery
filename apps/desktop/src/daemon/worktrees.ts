@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { generateName } from "../shared/names";
-import { BASE_FETCH_MS, type BaseFetch, type Changes, type CommitInfo, type FileChange, type WorkItemLoss } from "../shared/protocol";
+import { BASE_FETCH_MS, type BaseFetch, type Changes, type CommitInfo, type FileChange, type TakenWork, type WorkItemLoss } from "../shared/protocol";
 
 const SLUG_LENGTH = 40;
 /** How many of a branch's commits, and of the files it changed, the daemon lists. */
@@ -1563,6 +1563,62 @@ export async function pathsOfCommits(worktree: string, from: string, to: string,
 export async function trailerValues(worktree: string, outside: readonly string[], to: string, keys: readonly string[]): Promise<string[]> {
   const printed = await git(worktree, ["log", "--first-parent", "--reverse", `--format=%(trailers:${keys.map((key) => `key=${key},`).join("")}valueonly)`, to, ...outside.map((name) => `^${name}`)], BRANCH_OUTPUT_BYTES);
   return [...new Set(printed.split("\n").map((line) => line.trim()).filter((line) => line !== ""))];
+}
+
+/** The value of a routing trailer that names no work item, which the pull request check prints and does not refuse (`pr-check/skills/code-review/scripts/chain_check.py#NO_WORK_ITEM`). */
+export const NO_WORK_ITEM = "no work item";
+
+/**
+ * The work another work item's branch gave `to` before a name of `outside`
+ * held it: the oldest of the commits `to` holds and no name of `outside`
+ * holds, in the order `git log --date-order --reverse` lists them, that is
+ * no merge, whose author email and committer email are the same with case
+ * folded, and that carries a trailer of one of `keys` whose value is
+ * neither `own` nor `NO_WORK_ITEM`, with that value as `workItem`. These
+ * are the commits the pull request check refuses once no declaration of
+ * the pull request names that work item
+ * (`pr-check/skills/code-review/scripts/chain_check.py#routing_trailers`),
+ * read by git's own trailer parser as the check reads them. `at` is the
+ * oldest commit of `to`'s first-parent line, walked from `to` through each
+ * listed commit's first parent, that is the commit or holds it among its
+ * listed ancestors: the merge whose other side brought it, or the commit
+ * itself where it stands on that line, as after a fast-forward. With a work
+ * item's base commit and its base branch as `outside`, a commit of the base
+ * is none of them, whether a merge of the base or a rebase onto it put it
+ * on the branch, and a squash merge of the other work into the base leaves
+ * the commits the branch took listed. Null where no listed commit is one.
+ * One `git log` reads it all. It throws git's words where a name names no
+ * commit.
+ */
+export async function takenWork(worktree: string, outside: readonly string[], to: string, own: string | null, keys: readonly string[]): Promise<Omit<TakenWork, "says"> | null> {
+  const format = `--format=%H%x1f%P%x1f%ae%x1f%ce%x1f%(trailers:${keys.map((key) => `key=${key},`).join("")}valueonly,separator=%x1e)`;
+  const printed = await git(worktree, ["log", "-z", "--date-order", "--reverse", format, to, ...outside.map((name) => `^${name}`)], BRANCH_OUTPUT_BYTES);
+  const listed = printed
+    .split("\0")
+    .map((entry) => entry.replace(/^\n+/, "").split("\x1f"))
+    .filter((fields) => fields.length === 5)
+    .map(([commit = "", parents = "", author = "", committer = "", values = ""]) => ({ commit, parents: parents.split(" ").filter((parent) => parent !== ""), author, committer, values: values.split("\x1e").map((value) => value.trim()) }));
+  const byCommit = new Map(listed.map((entry) => [entry.commit, entry]));
+  // The first-parent line from `to`, the newest first, as far as its commits are listed. `to` is listed last: it is the one listed commit no listed commit has as a parent, and `--date-order --reverse` lists no commit before its parents.
+  const line: string[] = [];
+  for (let at = listed.at(-1)?.commit; at !== undefined && byCommit.has(at); at = byCommit.get(at)?.parents[0]) line.push(at);
+  // Each listed commit by the oldest commit of the line that holds it: the line is walked from its oldest, so a commit an older one holds is taken by that one first.
+  const takenAt = new Map<string, string>();
+  for (const at of line.reverse()) {
+    const reach = [at];
+    for (let next = reach.pop(); next !== undefined; next = reach.pop()) {
+      if (takenAt.has(next)) continue;
+      takenAt.set(next, at);
+      reach.push(...(byCommit.get(next)?.parents.filter((parent) => byCommit.has(parent)) ?? []));
+    }
+  }
+  for (const { commit, parents, author, committer, values } of listed) {
+    if (parents.length > 1 || author.trim().toLowerCase() !== committer.trim().toLowerCase()) continue;
+    const workItem = values.find((value) => value !== "" && value !== own && value !== NO_WORK_ITEM);
+    const at = takenAt.get(commit);
+    if (workItem !== undefined && at !== undefined) return { at, commit, workItem };
+  }
+  return null;
 }
 
 /**

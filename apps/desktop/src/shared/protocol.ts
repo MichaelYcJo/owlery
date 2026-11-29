@@ -449,6 +449,8 @@ export interface WorkItem {
   recorded?: Recorded;
   /** The inspection its branch's head commit holds, as the daemon read it from git and the committed records. Null where the daemon read the head commit and found no inspection there, which is also what it sends where git failed at that read. Absent where the daemon holds no reading of the branch: one it has not read since it started, one with no base commit recorded, and one that is gone. A daemon of an earlier build sends no such field, and one before the rename to IADD sends it under its earlier name, which a client reads as nothing. A client reads an absent `inspection` as no inspection where it draws the inspection's mark. The look keeps the field as the lists carried it, a null as null and an absent one absent. */
   inspection?: Inspection | null;
+  /** The other work item's commit its branch's head took before the base held it, as the daemon read it at that head (`worktrees.ts#takenWork`). Null where it took none, and where git failed at that read, which the log says. Absent where the daemon holds no reading of the branch, as for `inspection`, and from a daemon of an earlier build: a client reads its absence as null. The look keeps none. */
+  took?: TakenWork | null;
   /** The setup of its worktree, the last one run, or null where its repository named neither file. */
   setup: WorktreeSetup | null;
   /** Its chain: where the run the daemon started for it stands, with the stages of every start, or null where none ran for it. A daemon of an earlier build sends no such field, and a client reads its absence as no chain. */
@@ -700,6 +702,18 @@ export interface Recorded {
   gate: string | null;
   /** The last verdict block of the inspection: the verdict's word, the commit it names, and the reason or the question, 2,000 characters of it at most, or null. */
   verdict: { is: "cleared" | "withheld" | "undecided"; commit: string; says: string | null } | null;
+}
+
+/** Another work item's commit that a work item's branch took before its base held it, as the daemon read it at the branch's head (`worktrees.ts#takenWork`). */
+export interface TakenWork {
+  /** The commit of the branch's first-parent line that took it: the merge whose other side brought it, or the commit itself where it stands on that line. Whole. */
+  at: string;
+  /** The taken commit, the oldest of them: no merge, committed by its author, with a trailer that names another work item. Whole. */
+  commit: string;
+  /** The work item its `IADD-Routing:` or `Seal-Routing:` trailer names. */
+  workItem: string;
+  /** What the line says of it, as the window shows it (`chain.ts#takenWorkSays`). */
+  says: string;
 }
 
 /** The inspection the branch's head commit holds, as the daemon read it from git and the committed records. */

@@ -16,7 +16,7 @@ import { lines, REPLY_ESC, replay, SECOND_PROMPT, sessionLog, TOOL_ESC } from ".
 import { type PaneStage, type ServerMessage, type WorkItem } from "../src/shared/protocol";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { client as chainClient, commitAll, commitInspection, NOW, roundRecord, standing, TODAY, write } from "./chain-run";
-import { judgedRoutingText, routingText } from "../src/daemon/chain";
+import { judgedRoutingText, routingText, takenWorkSays } from "../src/daemon/chain";
 import { issueRecordText } from "../src/daemon/issue-record";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, daemonWithWorkItem, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, paneWorkWorld, noBranchWorld } from "./daemon-run";
@@ -825,12 +825,13 @@ describe("the inbox", () => {
     commit(workItem.worktree, "one.txt");
     await c.message("inbox", (m) => m.workItems[0]?.commits?.[0]?.subject === "add one.txt");
     await threeReads();
-    expect([watched.calls("log"), watched.calls("diff")]).toEqual([1, 1]);
+    // Two logs at a head: the branch's commits (`worktrees.ts#branchCommits`) and the work it took from another work item's branch (`worktrees.ts#takenWork`).
+    expect([watched.calls("log"), watched.calls("diff")]).toEqual([2, 1]);
     git(workItem.worktree, "commit", "--quiet", "--amend", "-m", "add one, said better");
     const amended = await c.message("inbox", (m) => m.workItems[0]?.commits?.[0]?.subject === "add one, said better");
     expect(amended.workItems[0]).toMatchObject({ newCommits: 1, commits: [{ subject: "add one, said better", added: 1, removed: 0 }] });
     await threeReads();
-    expect([watched.calls("log"), watched.calls("diff")]).toEqual([2, 2]);
+    expect([watched.calls("log"), watched.calls("diff")]).toEqual([4, 2]);
     // One for the creation, one for the rename, one for the commit and one for the amended one.
     expect(inboxes(c).map((m) => m.workItems[0]?.commits?.[0]?.subject)).toEqual([undefined, undefined, "add one.txt", "add one, said better"]);
   });
@@ -957,8 +958,8 @@ describe("the inbox", () => {
     git(repo, "worktree", "remove", "--force", workItem.worktree);
     git(repo, "branch", "--quiet", "-D", branchOf(workItem));
     const gone = await c.message("inbox", (m) => m.workItems[0]?.newCommits === null);
-    // Nor an inspection: what was read of the branch went with it, so the work item carries no `inspection`.
-    const { inspection: _inspection, ...read } = workItem;
+    // Nor an inspection, nor the work it took: what was read of the branch went with it, so the work item carries no `inspection` and no `took`.
+    const { inspection: _inspection, took: _took, ...read } = workItem;
     expect(gone.workItems).toEqual([{ ...read, aheadOfBase: null, behindBase: null, newCommits: null, commits: null, changes: null }]);
     expect("inspection" in gone.workItems[0]!).toBe(false);
   });
@@ -2047,6 +2048,31 @@ describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
   });
 });
 
+describe("the work a branch took from another work item's branch", { timeout: 60_000 }, () => {
+  it("sends `took` at the head that merged another work item's branch the base does not hold, with the merge, the commit it took, its work item and the sentence, and null once the branch is reset to the commit before the merge (scenario 5 of #457)", async () => {
+    const { made, c, workItems } = await standing(cleanups, ["Took work"], { commitPollMs: 50 });
+    const a = workItems[0]!;
+    const NAME = "1795396351-took-work";
+    write(a.worktree, `agentory/threads/${NAME}/routing.md`, routingText(NAME, branchOf(a), TODAY));
+    const own = commitAll(a.worktree, "chore: declare the work item's routing");
+    // Another work item's branch from `main`, whose commit carries its routing trailer.
+    git(made.repo, "checkout", "--quiet", "-b", "other", "main");
+    write(made.repo, "other.txt", "Other\n");
+    git(made.repo, "add", "other.txt");
+    git(made.repo, "commit", "--quiet", "-m", "feat: other", "-m", "IADD-Routing: 1795388800-other");
+    const taken = git(made.repo, "rev-parse", "HEAD").trim();
+    git(made.repo, "checkout", "--quiet", "main");
+    await c.until(() => (c.workItem(a.id)?.took === null ? true : undefined));
+    git(a.worktree, "merge", "--quiet", "--no-ff", "-m", "merge other", "other");
+    const merge = git(a.worktree, "rev-parse", "HEAD").trim();
+    const took = await c.until(() => c.workItem(a.id)?.took ?? undefined);
+    expect(took).toEqual({ at: merge, commit: taken, workItem: "1795388800-other", says: takenWorkSays({ at: merge, commit: taken, workItem: "1795388800-other" }) });
+    git(a.worktree, "reset", "--quiet", "--hard", own);
+    // The lists carried `took` at the merge, so a null is the reading of the head after the reset.
+    expect(await c.until(() => (c.workItem(a.id)?.took === null ? true : undefined))).toBe(true);
+  });
+});
+
 describe("the stage a pane's session runs", { timeout: 60_000 }, () => {
   /** A daemon whose clock the case moves, with work items of these titles and no pass of reads while the case runs, and a pane's command the case names before each start. */
   async function stagesOn(titles: string[], options: { linked?: boolean; apart?: boolean; endWaitMs?: number } = {}) {
@@ -2278,8 +2304,8 @@ describe("the last look", () => {
 
   /** The look a client that says hello now is given. */
   const lookNow = async (url: string) => (await (await client(url)).message("ready")).lastLook;
-  /** A work item as the look keeps it: without what its records say of the chain or of the issue it was picked from, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch and without the stage a pane's session runs, which the look does not keep, and with its inspection reading. */
-  const asLooked = ({ recorded: _recorded, issue: _issue, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, ...kept }: WorkItem): WorkItem => kept;
+  /** A work item as the look keeps it: without what its records say of the chain or of the issue it was picked from, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch, without the stage a pane's session runs and without the work its branch took from another work item's branch, which the look does not keep, and with its inspection reading. */
+  const asLooked = ({ recorded: _recorded, issue: _issue, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, took: _took, ...kept }: WorkItem): WorkItem => kept;
 
   it("gives a client no look where no client ever sent `looked`", async () => {
     const { url } = await daemon();

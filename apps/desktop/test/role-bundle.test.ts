@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { claudeArgs, versionNotice } from "../src/daemon/adapters/claude";
 import { PLUGIN_NAME, roleDocuments, rulesText, toolsOf } from "../src/daemon/adapters/claude-roles";
+import { TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain";
 import { NO_DEFAULT, SUBCOMMANDS } from "../src/daemon/chain-command";
 import { paneHead } from "../src/daemon/pane-chain";
 import { ROUTE_ANSWER_BLOCK, RULING_BLOCK } from "../src/daemon/record-blocks";
@@ -156,7 +157,7 @@ describe("the role bundle", () => {
     }
   });
 
-  it("reads true in both launches: it holds `skills/inspection/SKILL.md` for a pane's session, the three judging definitions name the four tools that read, search and run a command and the framer's those and the two that write a file, no document of a role says that the daemon alone writes a record, the contract's rule 2 sends a heavy command through `OWLERY_RUN`, each role works in the worktree its prompt names and not in the folder its session starts in, and every text names the chain the Owl Chain", () => {
+  it("reads true in both launches: it holds `skills/inspection/SKILL.md` for a pane's session, the three judging definitions name the four tools that read, search and run a command and the framer's those and the two that write a file, no document of a role says that the daemon alone writes a record, the contract's rule 2 sends a heavy command through `OWLERY_RUN`, each role works in the worktree its prompt names and not in the folder its session starts in, a pane's session merges no other work item's branch before its squash merge and is told that `owed` refuses a branch that did (scenario 8 of #457), and every text names the chain the Owl Chain", () => {
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     const skill = read("skills/inspection/SKILL.md");
     expect(frontmatterOf(skill)).toContain("name: inspection\n");
@@ -167,6 +168,8 @@ describe("the role bundle", () => {
     expect(flat("skills/inspection/SKILL.md")).toContain("Start a subagent of the type `agent` names, on the model `model` names where it names one, and with no model where it is null, so that it runs on the model your subagent tool gives it by default.");
     expect(flat("skills/inspection/SKILL.md")).toContain("the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`.");
     expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes and appends its close blocks to the round record, and does not commit that record.** `fix-pass` commits it, with the pass's session in the commit's trailer, and refuses a record whose close blocks a commit already holds.");
+    // The rule the daemon's prompts hold (`chain.ts#TAKES_NO_UNMERGED_WORK`), after the paragraph on the base, with the refusal `owed` makes.
+    expect(flat("skills/inspection/SKILL.md")).toContain(`follows the base that record names, whatever is passed. **Another work item's work is taken through the base, once it has squash-merged.** ${TAKES_NO_UNMERGED_WORK} Where the branch already took such a commit, \`owed\` refuses with a sentence that names the commit that took it, the commit it took and that commit's work item, and says to rebuild the branch without the commit that took it.`);
     // What a real pane's session showed of a subagent (the probe of 2026-11-24, Claude Code 2.1.331): it may run in the background, its answer comes back in a frame that indents each line, and the tool's result names its id as `agentId`.
     for (const said of [
       "The subagent may run in the background. Wait for its answer, and run nothing of the chain until it arrives.",
