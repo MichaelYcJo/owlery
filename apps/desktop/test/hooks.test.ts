@@ -273,6 +273,8 @@ describe("paneCommands", () => {
     const review = { route: "review" as const, destination: "stop" as const, answered: "2026-11-29" };
     expect(commandFor("claude", 1, { ...start, route: review }).env).toEqual({ ...env(1), OWLERY_CHAIN: "/x/owl-chain", OWLERY_BASE: "main", OWLERY_ROUTE: '{"route":"review","destination":"stop","answered":"2026-11-29"}' });
     expect(commandFor("claude", 2, { ...start, route: null }).env).toEqual({ ...env(2), OWLERY_CHAIN: "/x/owl-chain", OWLERY_BASE: "main" });
+    // A route the person answered in a pane says so in `in`.
+    expect(commandFor("claude", 5, { ...start, route: { ...review, in: "pane" } }).env).toEqual({ ...env(5), OWLERY_CHAIN: "/x/owl-chain", OWLERY_BASE: "main", OWLERY_ROUTE: '{"route":"review","destination":"stop","answered":"2026-11-29","in":"pane"}' });
     // A shell carries nothing of the chain, whatever the route.
     expect(commandFor("shell", 3, { ...start, route: review }).env).toEqual(env(3));
     const direct = commandFor("claude", 4, { ...start, route: { route: "direct", destination: null, answered: "2026-11-29" } });

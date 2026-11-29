@@ -716,7 +716,7 @@ export interface RouteQuestion {
 }
 
 /** The option of a pane's first route question that stands for the review alone and the direct route, which the second call, `apart`, chooses between. */
-const APART_LABEL = "Review only, or direct";
+export const APART_LABEL = "Review only, or direct";
 
 /**
  * The route question a Claude Code pane puts before its first edit, as the
@@ -817,6 +817,13 @@ export function routingText(workItem: string, branch: string, date: string, auto
 export function dayOf(now: number): string {
   const at = new Date(now);
   return `${String(at.getFullYear())}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+}
+
+/** The route and the destination the rows of a routing declare (`decision-record.ts#routeRows`): the inspection alone where the review goes straight to the pull request, the review alone where no inspection follows, and the whole Owl Chain otherwise, which a route left to the orchestrator also writes; the branch where the run stops before the pull request, the merge where Owlery merges, and the pull request otherwise. */
+export function routeChoiceOf(rows: RouteRows): { route: Exclude<RouteName, "left" | "direct">; destination: DestinationChoice } {
+  const route = rows.review === "straight to the PR" ? "inspection" : rows.inspection === "none" ? "review" : "whole";
+  const destination = rows.destination === "stop before the pull request" ? "stop" : rows.merge === "Owlery" ? "merge" : "pull-request";
+  return { route, destination };
 }
 
 /** The day an answer of `OWLERY_ROUTE` names, `YYYY-MM-DD`. */

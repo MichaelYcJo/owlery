@@ -58,13 +58,11 @@ export function paneHead(): string {
  * `inspection` does not judge its pull request.
  */
 export function directHead(): string {
-  return [
-    "# Owlery: this session makes a change with no records",
-    "",
-    "This session makes a change with no IADD records. End each commit's message with the trailer `IADD-Routing: no work item`. Its pull request is not judged by the check `inspection`.",
-    "",
-  ].join("\n");
+  return ["# Owlery: this session makes a change with no records", "", DIRECT_SAYS, ""].join("\n");
 }
+
+/** The direct head's sentence, which the chain command's `route` also prints to the session that answered the direct route. */
+export const DIRECT_SAYS = "This session makes a change with no IADD records. End each commit's message with the trailer `IADD-Routing: no work item`. Its pull request is not judged by the check `inspection`.";
 
 /**
  * The launcher's text: a script that replaces itself with the chain

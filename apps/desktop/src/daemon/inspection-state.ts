@@ -17,7 +17,7 @@
 // reads it again each time a branch's head moves and when it starts.
 import { join, relative } from "node:path";
 import type { Inspection, RouteChoice, WorkItem } from "../shared/protocol";
-import { ChainStop, type Step, closingRecord, roundBase, stageName, standingOf, stepOwed } from "./chain";
+import { ChainStop, type Step, closingRecord, roundBase, routeChoiceOf, stageName, standingOf, stepOwed } from "./chain";
 import { lastVerdict } from "./chain-records";
 import { ROUTING_FILE, routeRows, workItemDirectory } from "./decision-record";
 import { INSPECTION_FILE } from "./inspection-records";
@@ -115,8 +115,7 @@ export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "base
   const directory = workItemDirectory(item.worktree, item.branch);
   const rows = directory === null ? null : routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
   if (directory === null || rows === null) return { route: null, reviewed: null };
-  const route = rows.review === "straight to the PR" ? "inspection" : rows.inspection === "none" ? "review" : "whole";
-  const destination = rows.destination === "stop before the pull request" ? "stop" : rows.merge === "Owlery" ? "merge" : "pull-request";
+  const { route, destination } = routeChoiceOf(rows);
   if (rows.inspection !== "none") return { route: { route, destination }, reviewed: null };
   try {
     const step = stepOwed(await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head"));
