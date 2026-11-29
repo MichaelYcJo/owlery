@@ -1,15 +1,18 @@
 // layer: app
 // The screenshot command: `pnpm run screenshots` sets `OWLERY_SCREENSHOTS`
 // and this file then starts the built app in the background, on a temporary
-// repository with nine work items, one in each state a work item has, one
+// repository with eleven work items, one in each state a work item has, one
 // parked with questions, a finished one whose inspection holds, one whose inspection
 // a later commit lapsed, one whose line carries the count of its
-// decisions, its failed setup and its badge beside its agent's words, and
+// decisions, its failed setup and its badge beside its agent's words,
 // one made through the form on "Review only" whose rounds hold, so its line
-// says that its route took no inspection, and writes one PNG file for each view (the summary,
+// says that its route took no inspection, one made through the form on
+// "Inspection only", whose routing the run commits, and one made through
+// the form on "Direct, no records", which holds one commit and no records,
+// and writes one PNG file for each view (the summary,
 // the inbox, a work item's view, the find bar over that view's pane, the
 // view of the parked work item, the view of the finished work item, the
-// view of the lapsed one, the view of the one whose setup failed, a work item's menu, the view of the work item at
+// view of the lapsed one, the views of the three made on a route, the view of the one whose setup failed, a work item's menu, the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
 // the dialog that renames that tab, the "New work item" form with "Review only" chosen, the
 // "New work item" form listing a repository's issues, the
@@ -123,7 +126,7 @@
 // and its view's foot shows the lapsed inspection and the inspection's sentence. No shot
 // shows a stage at work: a chain stored as running is read as stopped at the
 // daemon's start (`chain.ts#chainRead`), and the stage of the chain the
-// daemon resumes waits for the machine. Once the nine
+// daemon resumes waits for the machine. Once the eleven
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held
@@ -207,7 +210,7 @@ const UPLOADS_SAYS = "A failed upload now retries with a growing wait between tr
  * The last one made names a setup, so the form the run opens afterwards
  * names the setup's command.
  */
-const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Record<string, unknown>[]; setup: "running" | "succeeded" | "failed" | null; route?: "review" }[] = [
+const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Record<string, unknown>[]; setup: "running" | "succeeded" | "failed" | null; route?: "review" | "inspection" | "direct" }[] = [
   { title: "Choose the base of the hotfix", kind: "shell", events: [], setup: null },
   { title: "Add an export of the history", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "Stop", last_assistant_message: "The history exports as a CSV file from the menu of the history screen, and four cases hold the columns." }], setup: null },
   { title: "Rename the settings file", kind: "shell", events: [], setup: null },
@@ -240,6 +243,8 @@ const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Record<stri
   { title: "Sort the history by date", kind: "shell", events: [], setup: null },
   { title: "Cache the user avatars", kind: "shell", events: [], setup: null },
   { title: "Trim the log's timestamps", kind: "shell", events: [], setup: null, route: "review" },
+  { title: "Check the columns of the export", kind: "shell", events: [], setup: null, route: "inspection" },
+  { title: "Fix a typo in the README", kind: "shell", events: [], setup: null, route: "direct" },
   { title: "Run the built-app files one at a time", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "PreToolUse", tool_name: "Bash" }], setup: "running" },
 ];
 /**
@@ -326,6 +331,11 @@ const AFTER_THE_INSPECTION = "avatars.ts";
 /** The work item the run makes through the form on "Review only": the run commits its routing and a round that left no finding in its worktree, in the folder of the records this name gives, so its line says that its route took no inspection. */
 const REVIEWED = "Trim the log's timestamps";
 const REVIEWED_RECORDS = "1795396355-trim-the-logs-timestamps";
+/** The work item the run makes through the form on "Inspection only": the run commits its routing in its worktree, in the folder of the records this name gives, so its approval line holds the crafter's and the inspector's places. Its view is the view "inspection-only". */
+const INSPECTED = "Check the columns of the export";
+const INSPECTED_RECORDS = "1795396356-check-the-columns-of-the-export";
+/** The work item the run makes through the form on "Direct, no records": the run commits one file in its worktree and no records, so its view draws no approval line. Its view is the view "direct". */
+const DIRECT = "Fix a typo in the README";
 /** A work item whose branch holds one commit and no record. The run gives it three more panes, whose tabs it marks with the tabs' colours, and names the blue one `MARKED_NAME`. Its view is the view "tabs". */
 const AT_REVIEW = "Sort the history by date";
 const MARKED_NAME = "build";
@@ -425,6 +435,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-parked.png",
       "night-watch-dark-finished.png",
       "night-watch-dark-lapsed.png",
+      "night-watch-dark-reviewed.png",
+      "night-watch-dark-inspection-only.png",
+      "night-watch-dark-direct.png",
       "night-watch-dark-setup-failed.png",
       "night-watch-dark-menu.png",
       "night-watch-dark-tabs.png",
@@ -447,6 +460,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-parked.png",
       "night-watch-light-finished.png",
       "night-watch-light-lapsed.png",
+      "night-watch-light-reviewed.png",
+      "night-watch-light-inspection-only.png",
+      "night-watch-light-direct.png",
       "night-watch-light-setup-failed.png",
       "night-watch-light-menu.png",
       "night-watch-light-tabs.png",
@@ -464,9 +480,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-check-move.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(132);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(132);
-    expect(all[131]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
+    expect(all).toHaveLength(150);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(150);
+    expect(all[149]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {
@@ -521,6 +537,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const FINISHED_ID = WORK_ITEMS.findIndex(({ title }) => title === FINISHED) + 1;
   const LAPSED_ID = WORK_ITEMS.findIndex(({ title }) => title === LAPSED) + 1;
   const REVIEWED_ID = WORK_ITEMS.findIndex(({ title }) => title === REVIEWED) + 1;
+  const INSPECTED_ID = WORK_ITEMS.findIndex(({ title }) => title === INSPECTED) + 1;
+  const DIRECT_ID = WORK_ITEMS.findIndex(({ title }) => title === DIRECT) + 1;
   const QUEUED_ID = WORK_ITEMS.findIndex(({ title }) => title === QUEUED) + 1;
   const UPLOADS_ID = WORK_ITEMS.findIndex(({ title }) => title === UPLOADS) + 1;
   /** The paths the copy of that work item's setup could not copy, joined with commas, once the run has made the copy. */
@@ -538,6 +556,10 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const ACCOUNT_NAMES = `[...document.querySelectorAll("#accounts-list li")].map((row) => row.querySelector(".account-name > span")?.textContent).join()`;
   /** A role's place of the approval line in the view's right column. */
   const place = (role: string): string => `#view-detail section.approval .place[data-role="${role}"]`;
+  /** The roles of the places the view's approval line holds, in its order, with commas between them. */
+  const ROLES_DRAWN = `[...document.querySelectorAll("#view-detail section.approval .place")].map((place) => place.dataset.role).join()`;
+  /** The route's words after the heading of the view's approval line. */
+  const ROUTE_WORDS = "#view-detail section.approval h3 .route";
   const MENU = `[role="menu"]`;
   const dialogOpen = (id: string): Promise<void> => app.until(`document.getElementById(${JSON.stringify(id)}).open`, `the dialog ${id}`);
   const dialogClosed = (id: string): Promise<void> => app.until(`!document.getElementById(${JSON.stringify(id)}).open`, `the dialog ${id} closed`);
@@ -645,11 +667,14 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     await app.until(`${later} && ${branch} !== ${JSON.stringify(generated)}`, `the branch of ${name}`);
   };
 
-  /** Chooses a route in the form's "Route" field, as a person picks it from the field's list, and waits until "When it is done" offers what that route takes. */
-  const chooseRoute = async (route: "review"): Promise<void> => {
+  /** What "When it is done" offers under each route the run chooses, the base being the default branch, and nothing under the direct route, where the field is hidden. */
+  const DESTINATIONS = { review: "stop", inspection: "pull-request,stop", direct: "" } as const;
+  /** Chooses a route in the form's "Route" field, as a person picks it from the field's list, and waits until "When it is done" offers what that route takes, or is hidden under the direct route. */
+  const chooseRoute = async (route: keyof typeof DESTINATIONS): Promise<void> => {
     await app.until(`!document.getElementById("work-item-route-fields").hidden`, "the route's fields of a repository on the owl chain");
     await app.evaluate(`(() => { const menu = document.getElementById("work-item-route"); menu.value = ${JSON.stringify(route)}; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-    await app.until(`[...document.getElementById("work-item-destination").options].map((option) => option.value).join() === "stop"`, "Stop at the branch alone under Review only");
+    const offered = `[...document.getElementById("work-item-destination").options].map((option) => option.value).join() === ${JSON.stringify(DESTINATIONS[route])}`;
+    await app.until(route === "direct" ? `document.getElementById("work-item-destination-field").hidden` : offered, `"When it is done" as the route ${route} takes it`);
   };
 
   /** Brings a view to the front, as a person does, and waits until it is drawn. */
@@ -700,6 +725,22 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(LAPSED)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(`Inspection lapsed, cleared at ${lapsedClearedAt.slice(0, 7)}`)} && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(`\`${AFTER_THE_INSPECTION}\` changed after the cleared commit \`${lapsedClearedAt.slice(0, 7)}\`.`)} && document.querySelectorAll("#view-inspection button").length === 0 && document.querySelector('${place("inspector")} .note')?.textContent === "Inspection lapsed" && document.querySelector("#tabs .tab.back.active") && document.querySelector("#back .lapsed-by")?.textContent.startsWith(${JSON.stringify(`Lapsed by ${lapsedBy.slice(0, 7)}`)}) && [...document.querySelectorAll("#back .sum")].some((sum) => sum.textContent.includes("ran outside Owlery's daemon"))`, "the lapsed work item's view with the inspection sheet in front, naming the commit that lapsed it and saying that its stages ran outside the daemon, and the lapsed inspection and its sentence at its foot, with nothing to press");
       // The approval line stands under what the work item says, so the column is scrolled until the line is the last thing in it, as in the view's shot.
       await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+    },
+    reviewed: async () => {
+      await app.click(`#repositories button[data-work-item="${REVIEWED_ID}"]`);
+      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(REVIEWED)} && ${ROLES_DRAWN} === "crafter,proofer" && document.querySelector('${place("crafter")} .note')?.textContent === "2 commits" && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === "Review only" && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(REVIEWED_LINE)}`, `the view of ${REVIEWED}, its approval line holding the crafter's and the proofer's places after the words "Review only", and its foot saying that its route took no inspection`);
+      // The approval line stands above the commits and the changes, and the column is scrolled to the line's end, which moves nothing while the column holds all of it.
+      await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+    },
+    "inspection-only": async () => {
+      await app.click(`#repositories button[data-work-item="${INSPECTED_ID}"]`);
+      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(INSPECTED)} && ${ROLES_DRAWN} === "crafter,inspector" && document.querySelector('${place("crafter")} .note')?.textContent === "1 commit" && document.querySelector('${place("inspector")} .mark') && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === "Inspection only"`, `the view of ${INSPECTED}, its approval line holding the crafter's and the inspector's places after the words "Inspection only"`);
+      await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+    },
+    direct: async () => {
+      await app.click(`#repositories button[data-work-item="${DIRECT_ID}"]`);
+      // The commits stand in the column the approval line would stand in, so the column is drawn for the work item when the section is looked for.
+      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(DIRECT)} && document.querySelectorAll("#view-detail section.commits .commit").length === 1 && !document.querySelector("#view-detail section.approval")`, `the view of ${DIRECT}, with its one commit and no approval line`);
     },
     "setup-failed": async () => {
       await app.click(`#repositories button[data-work-item="${UPLOADS_ID}"]`);
@@ -1133,6 +1174,22 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const reviewedAt = commitAll(reviewed.worktree, "chore: record review round 1");
     for (const deadline = Date.now() + 20_000; (await listed()).workItems.find((item) => item.id === reviewed.id)?.reviewed !== reviewedAt; await new Promise((resolve) => setTimeout(resolve, 100))) {
       if (Date.now() >= deadline) throw new Error(`${REVIEWED} was never read as reviewed at ${reviewedAt}`);
+    }
+
+    // The work item made on "Inspection only": its routing, which the form's route writes, in a commit as a chain's first start commits it.
+    const inspected = (await listed()).workItems.find((item) => item.title === INSPECTED);
+    if (!inspected) throw new Error(`the daemon lists no work item ${INSPECTED}`);
+    write(inspected.worktree, `agentory/threads/${INSPECTED_RECORDS}/routing.md`, routingText(INSPECTED_RECORDS, branchOf(inspected), TODAY, null, { route: "inspection", destination: "pull-request", answered: TODAY }));
+    commitAll(inspected.worktree, "chore: declare the work item's routing");
+    for (const deadline = Date.now() + 20_000; (await listed()).workItems.find((item) => item.id === inspected.id)?.route?.route !== "inspection"; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      if (Date.now() >= deadline) throw new Error(`${INSPECTED} was never read on the inspection alone`);
+    }
+    // The work item made on "Direct, no records": one commit and no records, as one agent's change in its pane leaves it.
+    const direct = (await listed()).workItems.find((item) => item.title === DIRECT);
+    if (!direct) throw new Error(`the daemon lists no work item ${DIRECT}`);
+    commitFile(direct.worktree, "README.md");
+    for (const deadline = Date.now() + 20_000; (await listed()).workItems.find((item) => item.id === direct.id)?.newCommits !== 1; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      if (Date.now() >= deadline) throw new Error(`${DIRECT} was never read with its one commit`);
     }
 
     // The cap on agents, set as a person sets it to the agents that run, and the answer to the queued work item's question, after which the daemon resumes its chain, whose first stage then waits for the machine.

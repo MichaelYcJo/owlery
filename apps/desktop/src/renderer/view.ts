@@ -508,6 +508,14 @@ export const APPROVAL_HEAD = "Approval line";
 const ROLES = ["framer", "crafter", "proofer", "inspector"] as const;
 export type Role = (typeof ROLES)[number];
 
+/** The roles whose stages each route runs, in the line's order (`docs/iadd.md` *A work item's route*). No route holds the framer: the role bundle holds none. The direct route makes no records and draws no line. A route added to `RouteName` without its row here does not compile. */
+const ROUTE_PLACES: Record<Exclude<RouteName, "direct">, readonly Role[]> = {
+  whole: ["crafter", "proofer", "inspector"],
+  left: ["crafter", "proofer", "inspector"],
+  inspection: ["crafter", "inspector"],
+  review: ["crafter", "proofer"],
+};
+
 /** Each role as a person reads its name: with one capital. */
 const ROLE_NAME: Record<Role, string> = { framer: "Framer", crafter: "Crafter", proofer: "Proofer", inspector: "Inspector" };
 
@@ -750,10 +758,20 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
 }
 
 /**
- * The four places of a work item's approval line, framer, crafter, proofer
- * and inspector in that order, or null for a work item that carries no
- * `recorded`: one a daemon of an earlier build sent, or one of the look. A
- * place's state is the first of these that holds. It waits where an open
+ * The places of a work item's approval line, in the order framer, crafter,
+ * proofer and inspector, or null for a work item that carries no
+ * `recorded`, one a daemon of an earlier build sent or one of the look, and
+ * for a work item on the direct route. A work item that carries no route,
+ * as one made before routes were offered or in a repository not on the Owl
+ * Chain, holds the places of the whole Owl Chain's roles, the crafter's, the
+ * proofer's and the inspector's, and the framer's only where something says
+ * of it, since no route of Owlery's runs a framer. A work
+ * item whose `route` names one holds the place of each role whose stages
+ * the route runs (`ROUTE_PLACES`), and the place of each other role where
+ * something says of it: every state below but the records' "Not started"
+ * (`NOT_STARTED`), so a frame, an inspection, a gate's run, a question or a
+ * stage of a role out of the route still stands. A place's state is the
+ * first of these that holds. It waits where an open
  * question of the work item names its role, exactly, as the asker, with
  * that question's text under the line. It works where the work item's chain
  * runs a stage of its role, and where the daemon's chain runs no stage and
@@ -770,15 +788,24 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
  */
 export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {
   const recorded = workItem.recorded;
-  if (recorded === undefined) return null;
+  const route = workItem.route?.route ?? null;
+  if (recorded === undefined || route === "direct") return null;
+  const inRoute: readonly Role[] = ROUTE_PLACES[route ?? "whole"];
   const open = parkedWith(workItem) ?? [];
-  return ROLES.map((role) => {
+  return ROLES.flatMap((role) => {
     const asked = open.find(({ by }) => by === role);
     const reached: Reached = asked ? { state: "waiting", note: "Needs you", label: "Needs you", since: asked.since, text: asked.asks } : (byChain(role, workItem, "working") ?? byPane(role, workItem) ?? byChain(role, workItem, "failed") ?? byRecords(role, workItem, recorded));
+    if (!inRoute.includes(role) && reached === NOT_STARTED) return [];
     const name = ROLE_NAME[role];
     const { text, ...shown } = reached;
-    return { role, name, ...shown, under: text === null ? null : `${name}: ${text}` };
+    return [{ role, name, ...shown, under: text === null ? null : `${name}: ${text}` }];
   });
+}
+
+/** The words of a work item's route on the head of its approval line, as the form's "Route" field names the route (`ROUTE_OPTIONS`), or null where the work item carries no route and for the direct route, which draws no line. */
+export function approvalRoute(workItem: WorkItem): string | null {
+  const route = workItem.route?.route;
+  return route === "direct" ? null : (ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? null);
 }
 
 /** What a place's mark says to a pointer and to a screen reader: the role's name, a colon, and its words, with the age where it has one, as in "Proofer: Needs you, 12 min". */
