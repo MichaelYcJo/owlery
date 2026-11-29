@@ -278,9 +278,11 @@ export interface BatchWait {
  * (`batch.ts#requestBatch`), the request ready and how many questions of
  * its own batch stand open, or the request not ready, while another of its
  * work items, or this one, holds no batch yet. Null for a work item of no
- * request, one that left its request, archived or stopped before its batch,
- * and one whose request is not ready and holds no work item being framed,
- * since every question of it is answered.
+ * request, one that is archived, and one whose request is not ready and
+ * holds no work item being framed, since every question of it is answered.
+ * A work item whose chain stopped before its batch names a request of its
+ * own from that stop on (`Daemon#chainSet`), so it is read in that request,
+ * which is not ready while it holds no batch.
  */
 export function batchWait(workItem: WorkItem, workItems: readonly WorkItem[]): BatchWait | null {
   const request = workItem.request ?? null;
