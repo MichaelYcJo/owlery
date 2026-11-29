@@ -1,12 +1,14 @@
 // layer: app
 // Role sessions of the person's own `claude`, launched by the daemon as a
-// role at its stage with the built bundle. The suite runs neither case:
-// `pnpm run role:run` sets `OWLERY_ROLE_RUN` and takes the first, and
-// `pnpm run role:refusal`, `pnpm run role:refusal:inspector`,
+// role at its stage with the built bundle. The suite runs none of the three
+// cases: `pnpm run role:run` sets `OWLERY_ROLE_RUN` to `1` and takes the
+// first; `pnpm run role:refusal`, `pnpm run role:refusal:inspector`,
 // `pnpm run role:refusal:crafter` and `pnpm run role:refusal:framer` set
 // `OWLERY_ROLE_REFUSAL` and take the second, as the proofer at a round, the
 // inspector at the inspection, the crafter at a fix pass and the framer at
-// the frame. Without either variable the file runs nothing. Where
+// the frame; and `pnpm run role:run:framer` sets `OWLERY_ROLE_RUN` to
+// `framer` and takes the third. Without either variable the file runs
+// nothing. Where
 // `OWLERY_ROLE_CLI` names a `claude` binary, such as one of
 // `~/.local/share/claude/versions/`, the daemon's runs take it in place of
 // the one the login shell finds, so a run shows what an older version does.
@@ -67,8 +69,20 @@
 // the stream for the session's tools and the requests, the case's config
 // folder for the session's conversation, what the stand-in was told each
 // call gave, and the files and the worktree's commits for what was written.
-import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+//
+// The third is a real framer session on the person's login, and costs the
+// person's usage. It runs through the daemon's chain, in a clone of
+// Owlery's repository at the run's commit, made with `git clone --no-local`:
+// the work item checks out a branch of that commit, and its directory holds
+// a routing that names a framer and the record of the issue
+// `OWLERY_ROLE_ISSUE` names, as the person's `gh` reads it, committed. The
+// chain frames the work and rests once the daemon has committed the frame.
+// The run copies the files of the `frame/` folder into the folder
+// `OWLERY_ROLE_KEEP` names, with `run.json` beside them: the command, the
+// date, the commit, the chain's state, the stage's time and what it cost,
+// from the ledger's entry.
+import { execFile, execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
@@ -80,7 +94,9 @@ import { Daemon } from "../src/daemon/daemon";
 import { writeDiscovery } from "../src/daemon/discovery";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { terminalEnv } from "../src/daemon/pty";
-import { routingText } from "../src/daemon/chain";
+import { framedSays, routingText } from "../src/daemon/chain";
+import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
+import { PICKED_FIELDS, pickedOf } from "../src/daemon/issues";
 import { type HeadlessInfo, MARKER, ROOT, type RoleStage, type ServerMessage } from "../src/shared/protocol";
 import { type StandInCall, startModelStandIn, toolResults } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
@@ -88,6 +104,10 @@ import { standIn } from "./stand-ins";
 
 /** The run, started by `pnpm run role:run`. */
 const RUN = process.env.OWLERY_ROLE_RUN === "1";
+/** The framer's real run through the daemon's chain, started by `pnpm run role:run:framer`, whose script sets `OWLERY_ROLE_RUN` to `framer`. It frames the issue of Owlery's own that `OWLERY_ROLE_ISSUE` names, and keeps the frame in the folder `OWLERY_ROLE_KEEP` names. */
+const FRAMER_RUN = process.env.OWLERY_ROLE_RUN === "framer";
+/** The longest the framer's run waits for its chain to rest: the headless limit of its one stage, and ten minutes more. */
+const FRAMER_RUN_MS = 70 * 60_000;
 /** The pair the run's session is launched as: the proofer at a round. */
 const PROOFER: RoleStage = { role: "proofer", stage: "round" };
 /** The pair of the run whose last write the system refuses: the proofer's for `pnpm run role:refusal`, whose script sets the variable to `1`, the inspector's for `pnpm run role:refusal:inspector`, whose script sets it to `inspector`, the crafter's for `pnpm run role:refusal:crafter`, whose script sets it to `crafter`, and the framer's for `pnpm run role:refusal:framer`, whose script sets it to `framer`. Undefined where none of the four started the file. */
@@ -214,7 +234,7 @@ function refused(file: string): RegExp {
   return new RegExp(`operation not permitted: ${name}|${name}: operation not permitted`, "i");
 }
 
-describe.skipIf(!RUN && !REFUSAL)("a role session of the person's own claude: a real one on their login, and one against a stand-in model that costs nothing", () => {
+describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN)("a role session of the person's own claude: a real one on their login, and one against a stand-in model that costs nothing", () => {
   let made: ReturnType<typeof temporaryRepository> | undefined;
   let daemon: Daemon | undefined;
   let socket: WebSocket | undefined;
@@ -330,6 +350,97 @@ describe.skipIf(!RUN && !REFUSAL)("a role session of the person's own claude: a 
     console.log(JSON.stringify({ kept, headless, usage: result?.usage, modelUsage: result?.modelUsage, permissionDenials: result?.permission_denials, numTurns: result?.num_turns }, null, 2));
     return { headless, lines, messages, worktree: workItem.worktree, config, kept, base: repository.base };
   }
+
+  it.skipIf(!FRAMER_RUN)(
+    "frames an issue of Owlery's own through the daemon's chain, in a clone of the repository at the run's commit: a framer session on the person's login writes the frame, the daemon commits it with the framer's mark at the design's foot, the chain rests, and the run keeps the three files, with the command, the date, the stage's time and its cost (scenario 6 of #52)",
+    async () => {
+      const issue = Number(process.env.OWLERY_ROLE_ISSUE ?? "");
+      const keep = process.env.OWLERY_ROLE_KEEP ?? "";
+      expect(Number.isSafeInteger(issue) && issue > 0, "OWLERY_ROLE_ISSUE names an issue of Owlery's").toBe(true);
+      expect(keep, "OWLERY_ROLE_KEEP names the folder the run keeps the frame in").not.toBe("");
+      // The issue as the person's own `gh` reads it, which is how a creation from an issue reads it (`issues.ts#readPickedIssue`).
+      const top = join(__dirname, "..", "..", "..");
+      const picked = pickedOf(execFileSync("gh", ["issue", "view", String(issue), "--json", PICKED_FIELDS], { cwd: top, encoding: "utf8" }), issue);
+      // A clone of the repository at the run's commit, on the branch `framer-run` from the base `framer-base`, both at that commit.
+      const base = realpathSync(mkdtempSync(join(tmpdir(), "owlery-framer-run-")));
+      const repo = join(base, "owlery");
+      // The clone goes once the run ends: what it keeps stands in `OWLERY_ROLE_KEEP`.
+      made = { base, repo, root: join(base, "worktrees"), remove: () => rmSync(base, { recursive: true, force: true }) };
+      git(base, "clone", "--quiet", "--no-local", top, repo);
+      const commit = git(top, "rev-parse", "HEAD").trim();
+      git(repo, "checkout", "--quiet", "-B", "framer-base", commit);
+      git(repo, "branch", "--quiet", "framer-run");
+      const run = join(base, "run");
+      mkdirSync(run, { mode: 0o700 });
+      const bundleDir = join(__dirname, "..", "dist", "bundle");
+      const token = TOKEN;
+      daemon = new Daemon({ token, runDir: run, paneKinds: PANE_KINDS, roleAdapter: claudeAdapter(process.env, { bundleDir, rulesDir: join(run, "roles") }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: join(base, "worktrees") });
+      const port = await daemon.listen(0);
+      writeDiscovery(run, { port, token, pid: process.pid });
+      const client = new WebSocket(`ws://127.0.0.1:${port}`);
+      socket = client;
+      const messages: ServerMessage[] = [];
+      client.on("message", (raw) => messages.push(JSON.parse(String(raw)) as ServerMessage));
+      await new Promise<void>((resolve, reject) => {
+        client.once("open", () => resolve());
+        client.once("error", reject);
+      });
+      const message = async <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean, ms: number): Promise<Extract<ServerMessage, { type: K }>> => {
+        const end = Date.now() + ms;
+        for (;;) {
+          const got = messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>));
+          if (got) return got;
+          if (Date.now() > end) throw new Error(`no ${type} within ${ms} ms`);
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+      };
+      client.send(JSON.stringify({ type: "hello", token }));
+      await message("ready", () => true, 10_000);
+      client.send(JSON.stringify({ type: "createWorkItem", requestId: 1, repo, title: `Frame issue #${String(issue)}`, kind: "shell", cols: 80, rows: 24, base: "framer-base", branch: "framer-run" }));
+      const { workItem } = await message("workItemCreated", () => true, 60_000);
+      // The records a handover to the daemon's chain leaves: a routing that names a framer, and the issue's record, committed.
+      const name = `${String(Math.floor(Date.now() / 1000))}-frame-issue-${String(issue)}`;
+      const directory = join(ROOT, "threads", name);
+      mkdirSync(join(workItem.worktree, directory), { recursive: true });
+      writeFileSync(join(workItem.worktree, directory, "routing.md"), routingText(name, "framer-run", new Date().toISOString().slice(0, 10), "yes", null, issue).replace("| Planning | the session |", "| Planning | framer |"));
+      writeFileSync(join(workItem.worktree, directory, ISSUE_FILE), issueRecordText(picked, Date.now()));
+      git(workItem.worktree, "add", "--all");
+      git(workItem.worktree, "commit", "--quiet", "-m", `chore: declare the routing of the work item made from issue #${String(issue)}, and record the issue`, "-m", `IADD-Routing: ${name}`);
+      const started = Date.now();
+      await daemon.startChain(workItem.id, true);
+      const rested = await message("inbox", (m) => m.workItems.some((item) => item.id === workItem.id && (item.chain?.state === "rested" || item.chain?.state === "stopped")), FRAMER_RUN_MS);
+      const chain = rested.workItems.find((item) => item.id === workItem.id)?.chain;
+      client.send(JSON.stringify({ type: "readLedger", requestId: 2, workItemId: workItem.id }));
+      const ledger = await message("ledger", (m) => m.requestId === 2, 10_000);
+      const entry = ledger.entries.find((each) => each.chain?.kind === "frame");
+      const frame = join(workItem.worktree, directory, "frame");
+      // What the run keeps: the files of the frame/ folder, and the run's record beside them.
+      mkdirSync(keep, { recursive: true });
+      const files = existsSync(frame) ? readdirSync(frame).sort() : [];
+      for (const file of files) writeFileSync(join(keep, file), readFileSync(join(frame, file)));
+      const said = {
+        command: `OWLERY_ROLE_ISSUE=${String(issue)} OWLERY_ROLE_KEEP=<folder> pnpm run role:run:framer`,
+        date: new Date(started).toISOString(),
+        commit,
+        issue,
+        chain: { state: chain?.state, says: chain?.says },
+        stage: entry === undefined ? null : { startedAt: new Date(entry.startedAt).toISOString(), endedAt: new Date(entry.endedAt).toISOString(), minutes: Math.round((entry.endedAt - entry.startedAt) / 6000) / 10, state: entry.state, stopped: entry.stopped },
+        usage: entry?.usage ?? null,
+        files,
+        committed: git(workItem.worktree, "log", "-1", "--format=%s").trim(),
+      };
+      writeFileSync(join(keep, "run.json"), `${JSON.stringify(said, null, 2)}\n`);
+      console.log(JSON.stringify(said, null, 2));
+
+      expect([chain?.state, chain?.says]).toEqual(["rested", framedSays()]);
+      expect(git(workItem.worktree, "log", "-1", "--format=%s%n%b").trim()).toBe(`chore: record the frame of the work item\nIADD-Routing: ${name}`);
+      for (const file of ["design.md", "plan.md", "questions.md"]) expect(files, file).toContain(file);
+      const foot = readFileSync(join(frame, "design.md"), "utf8").trimEnd().split("\n").at(-1) ?? "";
+      expect(foot).toMatch(/^Framed \d{4}-\d{2}-\d{2} by framer, before the build\.$/u);
+      expect(git(workItem.worktree, "status", "--porcelain")).toBe("");
+    },
+    FRAMER_RUN_MS + 5 * 60_000,
+  );
 
   it.skipIf(!RUN)("answers from its definition, from the appended rules and from a file of the bundle, and changes no settings file and no plugin list", async () => {
     const before = bytes();
