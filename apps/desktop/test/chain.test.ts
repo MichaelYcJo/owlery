@@ -1432,6 +1432,20 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(started[1]?.prompt).toContain(["An earlier frame stage left these files uncommitted. They are a draft no party read: read it, and rewrite it.", ...drafts.map((file) => `- \`${file}\``)].join("\n"));
     });
 
+    it("names in the frame stage's prompt the other work items of the repository with the work item's base branch: the branch, and the directory with whether its head holds a frame, where the branch's head holds that directory's routing (scenario 2, under Q1's default)", async () => {
+      const { adapter, started } = framer(FRAME);
+      const { c, workItems } = await standing(cleanups, ["Cleared work", "Other work"], { roleAdapter: adapter });
+      const [a, other] = [workItems[0]!, workItems[1]!];
+      unbuilt(a);
+      const otherDirectory = "agentory/threads/1795388800-other-work";
+      write(other.worktree, `${otherDirectory}/routing.md`, routingText("1795388800-other-work", branchOf(other), TODAY));
+      write(other.worktree, `${otherDirectory}/frame/design.md`, design());
+      commitAll(other.worktree, "chore: frame the other work item");
+      expect(await c.startChain(a.id)).toBe("done");
+      await c.chain(a.id, "rested");
+      expect(started[0]?.prompt).toContain(`The other work items of this repository whose base branch is this work item's, which you read on their branches with \`git show <branch>:<path>\`:\n- \`${branchOf(other)}\`: its directory \`${otherDirectory}\`, with \`frame/design.md\`\n`);
+    });
+
     it("refuses, with nothing committed, a frame whose mark names another party, one with no mark under its Reframed lines, one that lacks frame/plan.md, one beside a change outside the frame/ folder, and one whose head moved, each with the sentence that names which; and commits a frame whose mark stands above its Reframed lines, with the record of decisions beside it (scenario 5)", async () => {
       const made = temporaryRepository();
       cleanups.push(made.remove);
