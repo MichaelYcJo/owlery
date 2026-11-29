@@ -15,12 +15,12 @@ import { standIn } from "./stand-ins";
  * file does, the events are copied there too, and the variable is given back
  * the value it held.
  *
- * A process git started can outlive `work`: each `git commit` starts
- * `git maintenance run --auto --detach`, which forks a process of its own
- * that writes its last events after the commit has exited. So a file may
- * still grow while it is read, and only the lines that end are read, and the
- * folder is removed by `remove-folder.ts#removeFolder`, which tries again
- * where such a process writes a file into it during the removal.
+ * A git process can outlive `work`: the daemon reads a work item's branch
+ * once its chain has rested (`Daemon#readBranchNow`), with git processes no
+ * case waits for. So a file may still grow while it is read, and only the
+ * lines that end are read, and the folder is removed by
+ * `remove-folder.ts#removeFolder`, which tries again where such a process
+ * writes a file into it during the removal.
  */
 export async function traced(work: () => Promise<void>): Promise<string[][]> {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-trace-")));

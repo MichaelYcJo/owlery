@@ -1,9 +1,9 @@
 // The removal of a folder a process the case did not wait for may still be
-// writing into, such as the folder `GIT_TRACE2_EVENT` names: each
-// `git commit` starts `git maintenance run --auto --detach`, which forks a
-// process of its own that writes its last events after the commit has
-// exited (`repositories.ts#traced`). A plain recursive removal then meets a
-// file that came after it listed the folder, and throws `ENOTEMPTY`.
+// writing into, such as the folder `GIT_TRACE2_EVENT` names
+// (`repositories.ts#traced`): the daemon starts git processes of its own,
+// such as its read of a branch once a chain has rested, which the case does
+// not wait for. A plain recursive removal then meets a file that came after
+// it listed the folder, and throws `ENOTEMPTY`.
 // `rmSync`'s own `maxRetries` did not hold: under Node.js 22.14, with
 // `maxRetries: 10` and `retryDelay: 50`, it threw `ENOTEMPTY` in each of ten
 // probes against a writer of 300 ms (2026-11-29). So the removal is tried
