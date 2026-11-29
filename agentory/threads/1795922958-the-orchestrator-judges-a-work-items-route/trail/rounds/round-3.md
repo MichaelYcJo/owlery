@@ -107,6 +107,12 @@ a run of the chain would owe a round or the gate, which no person started, and w
 - One mutant survived: the rest after a judgment run for the route alone, with `routeOnly` removed. No case then checked out a picked branch that holds a build, which reaches that rest; round 3's finding 1 gives the case.
 ```
 
+```iadd
+verdict: fixed a388c536
+answer: Added the record's two cases after the refused start's case in `daemon-work-items.test.ts`, as given. Each was shown red by `agentic mutate` with its one guard removed, against `test/daemon-work-items.test.ts -t 'picked branch'`: `|| routeOnly` taken out of `runChain` failed the built branch's case on its `says` line ("expected 'The records owe no judgment of the ro…' to be 'The orchestrator judged the route: th…'"); the guard that rests a run for the route alone where the records owe another step taken out failed the declared branch's case on its `stages` line ("expected [ …(5) ] to deeply equal []"). The sentences were rewritten in place as the record gives them: the docstring of `chain.ts#ROUTE_NOT_OWED_SAYS`, the comment of that guard in `runChain` and `judgeRoute`'s docstring, in `a388c536`. `gaps.md`'s item that said only a race reaches the guard left *Not done* in `985a96b9`, since the cases stand. `trail/phases/phase-5.md` keeps its past and carries two dated corrections, under item 5 and under the mutant that survived, in `985a96b9`. The orchestrator folded `frame/design.md:50` in `67645f8d`. The case's line that states `ROUTE_NOT_OWED_SAYS` matches phase 4's search, so `985a96b9` adds it to `frame/keep-4.txt`; the orchestrator folds *Kept lines*' row "This work's own sentence" to name the case beside `chain.ts`. `git grep -n -F -e "holds no build yet" -e "block away" -e "holds no build, so" -- apps <records> docs` after the fix prints `chain.ts:185`, the corrected docstring, which names the picked branch beside the edit; `chain.ts:1296`, the words of `routeJudgedSays`, which are right; `frame/design.md:50`, which the orchestrator's fold `67645f8d` wrote; `phase-5.md:22` and `:33`, past lines each with its dated correction under it; and this record. `test/daemon-work-items.test.ts` alone passed at `985a96b9`, 131 cases.
+location: `apps/desktop/test/daemon-work-items.test.ts`, `apps/desktop/src/daemon/daemon.ts`, `apps/desktop/src/daemon/chain.ts`, `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/gaps.md`, `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/trail/phases/phase-5.md`
+```
+
 ### 2. `docs/architecture.md` does not say the daemon judges the route right after a creation from an issue, and still says nothing in the window starts a chain
 
 ```iadd
@@ -137,6 +143,12 @@ Nothing in the window starts its rounds: handing over an issue does, from milest
 
 The documents' leg reads each twin for as many `#` and `|` lines. The snippet adds no such line, and the leg passed at the target (*Probes*).
 
+```iadd
+verdict: fixed d5bd08b9
+answer: Applied the record's text in both editions: the sentence on `Daemon#judgeRoute` after the one that ends `(chain.ts#stepOwed).` in the paragraph on the route's judgment, `daemon-work-items.test.ts` on its `check:` line, and the sentence that now says nothing in the window starts the chain's rounds. `node scripts/documents-check.mjs` printed "The documents' leg passed: 8 documents, each with its Korean twin."
+location: `docs/architecture.md`, `docs/architecture.ko.md`
+```
+
 ### 3. Phase 4's search prints a line at the target, so *User scenarios* row 12 fails
 
 ```iadd
@@ -158,6 +170,12 @@ apps/desktop/src/daemon/chain.ts:export const ROUTE_NOT_OWED_SAYS = "The records
 
 <!-- frame/plan.md:51, the second sentence -->
 The lines of `frame/keep-4.txt` are the kinds `frame/design.md` *Kept lines* gives.
+```
+
+```iadd
+verdict: fixed 67645f8d
+answer: The orchestrator's fold `67645f8d` added the kept line of `ROUTE_NOT_OWED_SAYS` to `frame/keep-4.txt`, its row to *Kept lines*, and rewrote `frame/plan.md:51` with no count. After `985a96b9`, which keeps the case's line of the same sentence, phase 4's search from the repository's top printed nothing, `diff` exit 0. The read of the pass's range: `agentic range agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route --from fa998e5d --out <scratch>/fix-3/range.txt` printed `agentic range: fa998e5d514407538a728ddde580348431fd77ec..985a96b9680227267dc5a86a7124358d1a1d3235`, `wrote: <scratch>/fix-3/range.txt, 5947 lines` and `not printed: .../changelog.md, absent`. The pass read the lines its commits added and removed, not the 5947 lines whole.
+location: `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/frame/keep-4.txt`, `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/frame/design.md`, `agentory/threads/1795922958-the-orchestrator-judges-a-work-items-route/frame/plan.md`
 ```
 
 ## Confirmations
