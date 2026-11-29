@@ -4,7 +4,7 @@
 import { KEEP_AWAKE_CHOICES } from "../shared/keep-awake";
 import type { DaemonEnd, InstalledApp } from "../shared/ipc";
 import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, PANES_WITHOUT_CAP, panesSays, planWarning, readingSays, SCROLLBACK_WITHOUT_DAEMON, scrollbackSays, worktreesSays } from "../shared/machine";
-import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, JUDGED_LABEL, type KeepAwake, type KeepAwakeChoice, type LeftStep, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
+import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, JUDGED_LABEL, type KeepAwake, type KeepAwakeChoice, type LeftStep, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type TakenWork, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
 import { type Back, composeBack, costWords } from "../shared/inspection-sheet";
 
 /**
@@ -172,6 +172,19 @@ function mergedWorkItem(workItem: WorkItem): boolean {
 }
 
 /**
+ * The other work item's commit a work item's branch took before its base
+ * held it, as the daemon read it at the branch's head (`WorkItem.took`),
+ * while the work item's pull request has not merged. Null where the reading
+ * names none, where the daemon holds no reading, for a daemon of an earlier
+ * build, which sends none, and once the pull request merged, whose state the
+ * line then takes. The line waits for it, and the preview and the view say
+ * its sentence whole (`shared.ts#detail`).
+ */
+export function tookUnmerged(workItem: WorkItem): TakenWork | null {
+  return workItem.took && !mergedWorkItem(workItem) ? workItem.took : null;
+}
+
+/**
  * The state and the words a pull request gives a line: a merged one and a
  * closed one finish, as "Merged" and "Closed"; an open one works while its
  * checks run, "Checks running", waits where one failed, "Check failed:"
@@ -259,8 +272,10 @@ export function parkedWith(workItem: WorkItem): Question[] | null {
 /**
  * One line of the inbox: the work item, its state, and its new commits. A
  * work item parked with questions for the person waits, whatever its panes
- * say, and so does one whose chain stopped, so each stands with the work
- * items that wait for the person. Otherwise the state is that of its most
+ * say, and so does one whose chain stopped and one whose branch took
+ * another work item's unmerged commit while its pull request has not merged
+ * (`tookUnmerged`), so each stands with the work items that wait for the
+ * person. Otherwise the state is that of its most
  * recent live pane of a kind that reports state. An exited pane keeps its last
  * state and is passed over, because nothing will change that state again.
  * A work item whose chain is running is at work whatever that pane says,
@@ -278,7 +293,7 @@ export function inboxLine(workItem: WorkItem, sessions: readonly SessionInfo[], 
   return {
     title: workItem.title,
     branch: workItem.branch,
-    state: parkedWith(workItem) || chain === "stopped" ? "waiting" : chain === "running" && pane !== "waiting" ? "working" : (branchLine(workItem, pane)?.state ?? pane),
+    state: parkedWith(workItem) || chain === "stopped" || tookUnmerged(workItem) ? "waiting" : chain === "running" && pane !== "waiting" ? "working" : (branchLine(workItem, pane)?.state ?? pane),
     commits: count > 0 ? `${count} new ${count === 1 ? "commit" : "commits"}` : "",
   };
 }
@@ -292,7 +307,9 @@ export function inboxLine(workItem: WorkItem, sessions: readonly SessionInfo[], 
  * reads, `session`, does not wait for the person, the time that stage
  * started at. Otherwise the time of that pane's state. Null
  * where none gives one, for a work item whose chain is between two stages
- * and alone says that it works, and for one whose pull request or inspection
+ * and alone says that it works, for one whose branch took another work
+ * item's unmerged commit (`tookUnmerged`), since the daemon keeps no time of
+ * that reading, and for one whose pull request or inspection
  * gives the line its state (`branchLine`): its pane's time is that of
  * another state, the daemon reads no time at which the checks began to
  * run, failed or passed, and it stores no state of the inspection, so nothing it
@@ -302,7 +319,7 @@ export function lineSince(workItem: WorkItem, session: SessionInfo | undefined):
   const parked = parkedWith(workItem) ?? [];
   const chain = chainOf(workItem);
   if (parked.length === 0 && chain?.state !== "stopped") {
-    if (branchLine(workItem, session?.state ?? null)?.state) return null;
+    if (tookUnmerged(workItem) || branchLine(workItem, session?.state ?? null)?.state) return null;
     if (chain?.state === "running" && session?.state !== "waiting") {
       const stage = runningStage(workItem);
       if (stage) return stage.startedAt;
@@ -2081,7 +2098,10 @@ export function choiceNote(question: AskedQuestion): string {
  * item parked with questions the first question, followed by how many more
  * it waits on, as in " (and 2 more questions)"; otherwise, where the work
  * item's chain stopped, the chain's sentence, which says the stage and why, as the
- * daemon wrote it; otherwise, where `ahead` says a headless session or a
+ * daemon wrote it; otherwise, where the work item's branch took another
+ * work item's unmerged commit (`tookUnmerged`), the sentence the daemon sends
+ * of it (`TakenWork.says`), which names the commit that took it and says
+ * how to take that work; otherwise, where `ahead` says a headless session or a
  * heavy command of the work item waits for the machine (`machineAhead`),
  * "Waiting for the machine" and how many go before it, as in "Waiting for
  * the machine (2 ahead)";
@@ -2100,11 +2120,13 @@ export function choiceNote(question: AskedQuestion): string {
  * subject, otherwise the branch. While a search is typed it is the branch,
  * where the letters that match are marked.
  */
-export function lineText(workItem: WorkItem, session: SessionInfo | undefined, searching: boolean, ahead: number | null = null): { says: "question" | "chain" | "machine" | "stage" | "state" | "pull-request" | "inspection" | "commit" | "branch"; text: string } {
+export function lineText(workItem: WorkItem, session: SessionInfo | undefined, searching: boolean, ahead: number | null = null): { says: "question" | "chain" | "took" | "machine" | "stage" | "state" | "pull-request" | "inspection" | "commit" | "branch"; text: string } {
   const open = searching ? null : parkedWith(workItem);
   if (open) return { says: "question", text: `${open[0]?.asks ?? ""}${moreQuestions(open.length - 1)}` };
   const chain = searching ? null : chainOf(workItem);
   if (chain?.state === "stopped") return { says: "chain", text: chain.says };
+  const took = searching ? null : tookUnmerged(workItem);
+  if (took) return { says: "took", text: took.says };
   if (!searching && ahead !== null) return { says: "machine", text: machineWaits(ahead) };
   const stage = searching || session?.state === "waiting" ? null : runningStage(workItem);
   if (stage) return { says: "stage", text: STAGES[stage.kind].short(stage.round) };

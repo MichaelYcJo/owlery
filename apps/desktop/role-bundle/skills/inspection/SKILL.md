@@ -94,6 +94,16 @@ is to be read against another, pass `--base <branch or commit>` to `owed`,
 `start` and `round` until round 1's record stands. From then on the chain
 follows the base that record names, whatever is passed.
 
+**Another work item's work is taken through the base, once it has
+squash-merged.** Merge no other work item's branch before it has
+squash-merged into the base: its commits carry that work item's
+`IADD-Routing:` trailers, which the pull request check refuses, and they
+stay on the branch after its squash merge. Read that work with
+`git show <branch>:<path>`, and once it has squash-merged, merge the base.
+Where the branch already took such a commit, `owed` refuses with a sentence
+that names the commit that took it, the commit it took and that commit's
+work item, and says to rebuild the branch without the commit that took it.
+
 ## A role is a subagent of the bundle
 
 For `route`, `round`, `fix-pass` and `inspection`, `owed` prints four more values:

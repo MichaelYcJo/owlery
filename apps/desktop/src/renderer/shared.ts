@@ -5,7 +5,7 @@
 import type { InstalledApp } from "../shared/ipc";
 import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, SETUP_HEAD, setupSection, stateHeading, stepLines, STEPS_HEAD, stateSays, stateWithAge, unreadLines, wordOwedSays, workItemEntries, type Change, type ChangedSet, type Entry, type StateFilter } from "./view";
+import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, SETUP_HEAD, setupSection, stateHeading, stepLines, STEPS_HEAD, stateSays, stateWithAge, tookUnmerged, unreadLines, wordOwedSays, workItemEntries, type Change, type ChangedSet, type Entry, type StateFilter } from "./view";
 
 export const held = {
   /** True from the daemon's `ready` on. No screen is shown before it. */
@@ -384,6 +384,10 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * text, its approval line, the steps left for the person, the decisions
  * made for it in place of asking, its commits, its changed files and its
  * setup, each left out where the daemon sent none.
+ * After the approval line and before the steps stands the whole sentence of
+ * the commit the branch took from another work item's unmerged work, which
+ * says how to take that work, in the colour of a failure, while the line
+ * waits for it (`tookUnmerged`).
  * Above the decisions stands the sentence of a word of the person's that no
  * commit holds yet, while the work item owes one, in the colour of a
  * failure where its commit failed.
@@ -407,6 +411,9 @@ export function detail(entry: Entry, gained: number, { reverse, take, runSetup }
   if (says) parts.push(section(says.waiting ? "says waiting" : "says", heading(says.head), ...(says.questions.length > 0 ? says.questions.map(askedPart) : [part("said", says.text)])));
   const approval = approvalSection(entry);
   if (approval) parts.push(approval);
+  // The sentence of the commit the branch took from another work item's unmerged work, whole: the line cuts it at its width, and its second half says how to take that work. It is the daemon's words, plain text, never markup.
+  const took = tookUnmerged(entry.workItem);
+  if (took) parts.push(part("took", took.says));
   const steps = stepLines(entry.workItem);
   if (steps.length > 0) {
     const lines = steps.map((line) => {

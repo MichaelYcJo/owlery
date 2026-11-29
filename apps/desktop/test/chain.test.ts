@@ -8,6 +8,7 @@
 // and `chain-pull-request.test.ts`. Every session runs on the fake adapter,
 // on a temporary repository, the gate's command is a stand-in the case
 // names, and no case starts an agent.
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -60,6 +61,8 @@ import {
   routeQuestions,
   stepOwed,
   stoppedSays,
+  TAKES_NO_UNMERGED_WORK,
+  takenWorkSays,
   undecidedAsk,
   withheldSays,
   type WrittenChain,
@@ -495,7 +498,7 @@ describe("a stage's prompt", () => {
     expect(promptText(first)).toBe(first.shown);
   });
 
-  it("gives the frame stage the directory, the head and the base, the frame/ folder, the routing and the issue's record, each draft an earlier stage left, and each other work item with the work item's base branch, and no diff (scenario 2 of #52)", () => {
+  it("gives the frame stage the directory, the head and the base, the frame/ folder, the routing and the issue's record, each draft an earlier stage left, and each other work item with the work item's base branch, then the rule that no other work item's branch is merged before its squash merge, where it names none too, and no diff (scenario 2 of #52, scenario 7 of #457)", () => {
     const frame = `${DIRECTORY}/frame`;
     const prompt = framePrompt({ worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "main", frame, issue: `${DIRECTORY}/issue.md`, name: "Cleared work", drafts: [`${frame}/design.md`], others: [{ branch: "owlery/other", directory: "agentory/threads/1795388800-other", framed: true }, { branch: "owlery/plain", directory: "agentory/threads/1795388900-plain", framed: false }, { branch: "owlery/bare", directory: null, framed: false }] });
     expect(prompt.shown.split("\n")).toEqual([
@@ -512,15 +515,16 @@ describe("a stage's prompt", () => {
       "An earlier frame stage left these files uncommitted. They are a draft no party read: read it, and rewrite it.",
       `- \`${frame}/design.md\``,
       "",
-      "The other work items of this repository whose base branch is this work item's, which you read on their branches with `git show <branch>:<path>`:",
+      "The other work items of this repository whose base branch is this work item's:",
       "- `owlery/other`: its directory `agentory/threads/1795388800-other`, with `frame/design.md`",
       "- `owlery/plain`: its directory `agentory/threads/1795388900-plain`, with no `frame/design.md`",
       "- `owlery/bare`: its branch's head holds no directory of its own",
+      "Merge no other work item's branch before it has squash-merged into the base: its commits carry that work item's `IADD-Routing:` trailers, which the pull request check refuses, and they stay on the branch after its squash merge. Read that work with `git show <branch>:<path>`, and once it has squash-merged, merge the base.",
       "",
     ]);
     expect(promptText(prompt)).toBe(prompt.shown);
     const bare = framePrompt({ worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "main", frame, issue: null, name: "Cleared work", drafts: [], others: [] });
-    for (const said of ["- The issue: the work item names none, and was made from its name alone, `Cleared work`\n", "The folder holds no file an earlier frame stage left.\n", "No other work item of this repository has this work item's base branch.\n"]) expect(bare.shown, said).toContain(said);
+    for (const said of ["- The issue: the work item names none, and was made from its name alone, `Cleared work`\n", "The folder holds no file an earlier frame stage left.\n", `No other work item of this repository has this work item's base branch.\n${TAKES_NO_UNMERGED_WORK}\n`]) expect(bare.shown, said).toContain(said);
   });
 
   it("names the frame stage in a chain's sentences without its round, and says where a chain rests once the frame is committed", () => {
@@ -530,6 +534,12 @@ describe("a stage's prompt", () => {
     expect(framedSays()).toBe("The frame is committed, and no stage of the chain builds from a frame: build it in a Claude Code pane of the work item, and start the chain once the build is committed.");
   });
 
+  it("says of a branch that took another work item's commit the commit that took it, or that the branch holds it where it stands on the branch's line, its work item and how the branch is rebuilt, each commit cut to 7 characters (scenario 4 of #457)", () => {
+    const [merge, taken] = ["a".repeat(40), "b".repeat(40)];
+    expect(takenWorkSays({ at: merge, commit: taken, workItem: "1-a" })).toBe("Commit aaaaaaa took bbbbbbb, a commit of the work item 1-a that the base does not hold, and the pull request check refuses its trailer. Rebuild the branch without aaaaaaa: read that work with `git show <branch>:<path>`, and merge the base once that work has squash-merged.");
+    expect(takenWorkSays({ at: taken, commit: taken, workItem: "1-a" })).toBe("The branch holds bbbbbbb, a commit of the work item 1-a that the base does not hold, and the pull request check refuses its trailer. Rebuild the branch without bbbbbbb: read that work with `git show <branch>:<path>`, and merge the base once that work has squash-merged.");
+  });
+
   it("cuts a diff longer than the bound at the bound, and says how much of it the prompt holds", () => {
     const diff = "x".repeat(PROMPT_DIFF_CHARS + 5);
     const prompt = roundPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD} against main`, earlier: [], decisions: false, paths: ["a"], diff });
@@ -537,7 +547,7 @@ describe("a stage's prompt", () => {
     expect(roundPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD} against main`, earlier: [], decisions: false, paths: ["a"], diff: "x".repeat(PROMPT_DIFF_CHARS) }).diff).toBe(`Their diff:\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
   });
 
-  it("gives a fix pass the round record's path, the numbers of its open findings, each reversed decision with the person's message, and the path of the record of decisions", () => {
+  it("gives a fix pass the round record's path, the numbers of its open findings, each reversed decision with the person's message, the path of the record of decisions, and after the sentence on the commit the rule that no other work item's branch is merged before its squash merge (scenario 7 of #457)", () => {
     const prompt = fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 3, 4], reversals: [REVERSAL] });
     expect(prompt.shown.split("\n")).toEqual([
       `The fix pass of review round 2 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
@@ -548,7 +558,7 @@ describe("a stage's prompt", () => {
       '  - decision 3, "Start from main.": the person says "Start from the release branch."',
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
       "",
-      `Make each fix in that worktree, and commit it yourself there with \`git -C '${WORKTREE}'\`. Then append one close block under each finding you answer, and commit no change to the round record: Owlery commits the record after the pass.`,
+      `Make each fix in that worktree, and commit it yourself there with \`git -C '${WORKTREE}'\`. ${TAKES_NO_UNMERGED_WORK} Then append one close block under each finding you answer, and commit no change to the round record: Owlery commits the record after the pass.`,
       "",
     ]);
     expect(prompt.diff).toBe("");
@@ -556,7 +566,7 @@ describe("a stage's prompt", () => {
     expect(alone).toContain("- Its open findings: none\n- The decisions and the answers");
     // A path with a space and a quote stays one word of the command a shell reads.
     const spaced = fixPassPrompt({ round: 1, worktree: "/repos/my repo's wt", directory: DIRECTORY, open: [1], reversals: [] }).shown;
-    expect(spaced).toContain("commit it yourself there with `git -C '/repos/my repo'\\''s wt'`. Then append");
+    expect(spaced).toContain("commit it yourself there with `git -C '/repos/my repo'\\''s wt'`. Merge no other work item's branch");
   });
 });
 
@@ -1617,7 +1627,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       commitAll(other.worktree, "chore: frame the other work item");
       expect(await c.startChain(a.id)).toBe("done");
       await c.chain(a.id, "rested");
-      expect(started[0]?.prompt).toContain(`The other work items of this repository whose base branch is this work item's, which you read on their branches with \`git show <branch>:<path>\`:\n- \`${branchOf(other)}\`: its directory \`${otherDirectory}\`, with \`frame/design.md\`\n`);
+      expect(started[0]?.prompt).toContain(`The other work items of this repository whose base branch is this work item's:\n- \`${branchOf(other)}\`: its directory \`${otherDirectory}\`, with \`frame/design.md\`\n${TAKES_NO_UNMERGED_WORK}\n`);
     });
 
     it("refuses, with nothing committed, a frame whose mark names another party, one with no mark under its Reframed lines, one that lacks frame/plan.md, one beside a change outside the frame/ folder, and one whose head moved, each with the sentence that names which; and commits a frame whose mark stands above its Reframed lines, with the record of decisions beside it (scenario 5)", async () => {
@@ -2341,6 +2351,26 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       write(a.worktree, "feature.txt", "A greeting\n");
       commitAll(a.worktree, "feat: greet again");
       await refusedWith(stood, a.id, `The branch no longer holds ${a.baseCommit.slice(0, 7)}, the commit its chain reads it against, so a round has no base to read the branch against. ${BASE_NAMED_IN_A_PANE}`, stands(a.worktree));
+    });
+
+    it("refuses a work item whose branch merged another work item's branch that the base does not hold, with the sentence that names the merge, the commit it took and its work item, and writes nothing (scenario 6 of #457)", async () => {
+      const stood = await standing(cleanups, ["Took"]);
+      const a = stood.workItems[0]!;
+      // The work item's routing, committed with its own trailer, which names no other work item.
+      write(a.worktree, `agentory/threads/1795388700-took/routing.md`, routingText("1795388700-took", branchOf(a), TODAY));
+      git(a.worktree, "add", "agentory");
+      git(a.worktree, "commit", "--quiet", "-m", "chore: declare the routing by hand", "-m", "IADD-Routing: 1795388700-took");
+      // Another work item's branch from `main`, whose commit carries its routing trailer.
+      git(stood.made.repo, "checkout", "--quiet", "-b", "other", "main");
+      write(stood.made.repo, "other.txt", "Other\n");
+      git(stood.made.repo, "add", "other.txt");
+      // Committed a minute after the work item's own commit, so that commit is the oldest the reading lists, as it is where a branch is merged after it was made.
+      execFileSync("git", ["commit", "--quiet", "-m", "feat: other", "-m", "IADD-Routing: 1795388800-other"], { cwd: stood.made.repo, env: { ...process.env, GIT_COMMITTER_DATE: new Date(Date.now() + 60_000).toISOString() } });
+      const taken = head(stood.made.repo);
+      git(stood.made.repo, "checkout", "--quiet", "main");
+      git(a.worktree, "merge", "--quiet", "--no-ff", "-m", "merge other", "other");
+      const merge = head(a.worktree);
+      await refusedWith(stood, a.id, takenWorkSays({ at: merge, commit: taken, workItem: "1795388800-other" }), stands(a.worktree));
     });
 
     it("refuses where the adapter does not declare both features of a role, and where the work item's record holds an open question", async () => {
