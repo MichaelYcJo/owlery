@@ -622,8 +622,9 @@ export interface PullRequest {
 }
 
 /**
- * The kinds of stage a work item's chain runs. Six are one role session
- * each: the orchestrator's judgment of a route the person left to it, a
+ * The kinds of stage a work item's chain runs. Seven are one role session
+ * each: the orchestrator's judgment of a route the person left to it, the
+ * framer's frame of the work, a
  * review round, a fix pass, the orchestrator's judgment of whether the
  * rounds are converging, its ruling on the questions a stage asked, and the
  * inspection, an inspector's session that gives its verdict on the
@@ -632,7 +633,7 @@ export interface PullRequest {
  * stage, where the daemon pushes the cleared branch and opens or updates its pull
  * request through the person's `gh`.
  */
-export const CHAIN_STAGE_KINDS = ["route", "round", "fix-pass", "judgment", "ruling", "gate", "inspection", "pull-request"] as const;
+export const CHAIN_STAGE_KINDS = ["route", "frame", "round", "fix-pass", "judgment", "ruling", "gate", "inspection", "pull-request"] as const;
 
 /** One of `CHAIN_STAGE_KINDS`. */
 export type ChainStageKind = (typeof CHAIN_STAGE_KINDS)[number];
@@ -652,7 +653,7 @@ export interface GateRun {
 /** One stage a chain ran or is running. */
 export interface ChainStage {
   kind: ChainStageKind;
-  /** The round a round is, the round a fix pass answers, the round a judgment or a ruling follows, or the last round recorded before a broad gate, an inspection or a pull request stage. */
+  /** The round a round is, the round a fix pass answers, the round a judgment or a ruling follows, or the last round recorded before a broad gate, an inspection or a pull request stage. A frame stage's is 0: the frame is owed before any round. */
   round: number;
   /** `working` until the stage ends, then `finished` where the daemon took and committed what it left, and `failed` where its session failed or was stopped, or the daemon refused what it left. A broad gate is `finished` where its command exited with 0 on a tree that stood still and the run's record was committed, and `failed` at every other end. An inspection is `finished` where the daemon wrote and committed the inspector's verdict, whichever of the three it reads. A pull request stage is `finished` where the branch was pushed and its pull request opened or updated and read again, and `failed` at every other end. */
   state: "working" | "finished" | "failed";
@@ -774,6 +775,7 @@ export interface Look {
  * and one stage of the workflow's skeleton and of its files.
  */
 export const ROLE_STAGES = [
+  { role: "framer", stage: "frame" },
   { role: "proofer", stage: "round" },
   { role: "crafter", stage: "fix-pass" },
   { role: "inspector", stage: "inspection" },

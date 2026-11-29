@@ -279,6 +279,15 @@ async function standingHere(at: Here & { directory: string }, base: ChainBase): 
   return standingOf(at.worktree, at.directory, at.head, base.named, "worktree");
 }
 
+/** What the records owe at the two steps of the frame, as a refusal names it. */
+const FRAME_OWED = { frame: "the frame, which the daemon's chain draws", framed: "the build of the frame that stands" } as const;
+
+/** What `owed` prints at the two steps of the frame, which hand a pane no stage: the daemon's chain frames the work, and a pane hands no framer. */
+export const FRAME_IN_A_PANE = {
+  frame: "The routing names a framer, and the branch holds no frame and no build: the daemon's chain frames the work, and a pane hands no framer. Build in this pane and commit the build, or start the work item's chain in Owlery.",
+  framed: "The frame is committed and the branch holds no build: build it in this pane and commit the build, then run `owed` again.",
+} as const;
+
 /** The step a subcommand records, which the records must owe. It throws a `Refusal` that names the step they owe where it is another. */
 function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string): Extract<Step, { is: K }> {
   if (step.is === is) return step as Extract<Step, { is: K }>;
@@ -291,7 +300,9 @@ function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string): Extr
           ? "nothing more: the work item's route takes no inspection"
           : step.is === "route"
             ? "the orchestrator's judgment of the route"
-            : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
+            : step.is === "frame" || step.is === "framed"
+              ? FRAME_OWED[step.is]
+              : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
   throw new Refusal(`The records owe ${owed}, and \`${subcommand}\` records ${is === "fix-pass" ? "a fix pass" : is === "round" ? "a review round" : is === "gate" ? "the broad gate" : is === "route" ? "the orchestrator's judgment of the route" : "the inspection"}. Ask \`owed\` for the step.`);
 }
 
@@ -358,7 +369,10 @@ function tell(context: CommandContext, line: StageLine): Promise<void> {
  * the ceiling and the open findings, and writes and commits nothing; the
  * same call with `--persons-word` naming that round hands the pass. Where the
  * rounds hold and the route takes no inspection, it prints the step
- * `reviewed` with the last round, which hands no stage. Once the
+ * `reviewed` with the last round, which hands no stage. Where the routing
+ * names a framer and the branch holds no build, it prints the step `frame`
+ * or `framed` with a sentence (`FRAME_IN_A_PANE`), and hands no stage: the
+ * framer runs in the daemon's chain alone. Once the
  * prompt is written it tells the daemon the stage it hands, with the pane
  * `OWLERY_PANE_ID` names, or tells nothing where that names no pane; for a
  * step that hands no stage it tells the daemon that the worktree's stage
@@ -385,6 +399,8 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   const step = stepOwed(standing);
   const workItem = basename(at.directory);
   if (step.is === "parked") return none({ step: "parked" });
+  // The framer runs in the daemon's chain alone, so a pane is handed no stage of it.
+  if (step.is === "frame" || step.is === "framed") return none({ step: step.is, says: FRAME_IN_A_PANE[step.is] });
   // The orchestrator holds no place of the approval line, so the daemon is told of no stage while its subagent judges.
   if (step.is === "route") return none({ step: "route", built: step.built, ...handed(context, workItem, "route", "route", await routeStage(placeOf(at), standing, base, null)) });
   if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });

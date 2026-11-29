@@ -31,7 +31,7 @@ import { type PairKey, pairKey } from "./role-grants";
 /** The name of the Owl Chain as a workflow and as an inspector module, which a verdict block's `workflow:` and `inspector:` lines name. The pull request check titles a block of this workflow by it (`pr-check/skills/code-review/scripts/chain_check.py#OWL_CHAIN`). */
 export const OWL_CHAIN = "owl-chain";
 
-/** The one skeleton of this version: review rounds and their fix passes, judged between them, then the broad gate and the inspection, in the order `chain.ts#stepOwed` reads from the records. */
+/** The one skeleton of this version: the frame, where the routing names a framer and nothing is built, then review rounds and their fix passes, judged between them, then the broad gate and the inspection, in the order `chain.ts#stepOwed` reads from the records. */
 export const SKELETON = "rounds-then-inspection";
 
 /** The providers a stage may name, by their adapter's name: the one adapter that launches a role. */
@@ -39,6 +39,7 @@ const PROVIDERS = ["claude"] as const;
 
 /** The pairs of the skeleton whose content the workflow file's `stages` holds, each under its stage kind, in the order the file states them. */
 const WORKFLOW_PAIRS: readonly RoleStage[] = [
+  { role: "framer", stage: "frame" },
   { role: "proofer", stage: "round" },
   { role: "crafter", stage: "fix-pass" },
   { role: "orchestrator", stage: "judgment" },
