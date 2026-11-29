@@ -102,8 +102,8 @@ async function main(): Promise<void> {
   });
   // An error of the daemon's own code that nothing caught writes the stop's line before the process ends as it would have.
   recordErrors(process, record);
-  // Each command a session runs through the runner, and each gate a pane's chain runs, asks the daemon's keeper for its turn on this socket, and a pane's chain command tells the daemon there the stage its session runs and when that stage ended.
-  turns = await TurnServer.listen(join(runDir, TURN_SOCKET), daemon.turnGiver(), (line) => daemon.stageTold(line));
+  // Each command a session runs through the runner, and each gate a pane's chain runs, asks the daemon's keeper for its turn on this socket, and a pane's chain command tells the daemon there the stage its session runs and when that stage ended, and asks there the route its work item stores or has the daemon keep the route the person answered in the pane.
+  turns = await TurnServer.listen(join(runDir, TURN_SOCKET), daemon.turnGiver(), (line) => daemon.stageTold(line), { asked: (folder) => daemon.routeAsked(folder), kept: (line) => daemon.routeKept(line) });
   hooks.onEvent(({ paneId, name, payload }) => {
     // Event and field names only: a hook's values carry the person's prompts.
     if (process.env.OWLERY_DEBUG_HOOKS === "1") console.log(`hook pane=${paneId} ${name} ${Object.keys(payload).sort().join(",")}`);
@@ -114,10 +114,12 @@ async function main(): Promise<void> {
   // A `daemon.json` that still stands names a daemon that did not remove it: one that was killed, crashed or lost its Mac's power, where no daemon answers at its address with its token.
   const standing = readDiscovery(runDir);
   if (standing && standing.pid !== process.pid && (await readyOf(standing)) === undefined) console.log(endedLine(process.pid, new Date(), standing.pid));
-  writeDiscovery(runDir, { port, token, pid: process.pid, build });
-  console.log(`owlery daemon ${process.pid} listening on 127.0.0.1:${port}`);
+  // Every process that signals the daemon takes its id from `daemon.json`, so the handlers are set before the file names it. A signal
+  // that came between the write and the handlers met the system's default action, which ended the daemon with no stop line (issue #441).
   process.on("SIGTERM", () => void stop(0, "signal SIGTERM"));
   process.on("SIGINT", () => void stop(0, "signal SIGINT"));
+  writeDiscovery(runDir, { port, token, pid: process.pid, build });
+  console.log(`owlery daemon ${process.pid} listening on 127.0.0.1:${port}`);
 }
 
 main().catch((error: unknown) => {

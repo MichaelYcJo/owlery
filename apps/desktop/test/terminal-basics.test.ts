@@ -30,7 +30,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
 import { CARD_LEAVE_MS, CARD_SHOW_MS, deleteSays } from "../src/renderer/view";
-import { alive, atRestAfterFailure, BuiltApp, formPlanOf, untilGone } from "./built-app";
+import { alive, atRestAfterFailure, BuiltApp, formPlanOf, STOP_MS, untilGone } from "./built-app";
 import { openReceiverPane, Received } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -135,7 +135,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   afterAll(async () => {
     await app?.stop();
     repository?.remove();
-  }, 30_000);
+  }, STOP_MS);
 
   /** The process id of a shell pane's process, once the pane has started it. */
   async function pidOf(pane: number): Promise<number> {

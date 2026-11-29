@@ -9,7 +9,7 @@
 // written and not committed decide nothing. The same reading says what the
 // readers refuse of those records (`refusedAt`), which the plan that moves a
 // repository's check names, and what the routing at the head says of the
-// work item's route (`routeAt`), which the window shows.
+// work item's route (`routeAt`), which the daemon sends with the work item.
 //
 // Whether an inspection holds is the order's own answer (`chain.ts#stepOwed`):
 // it holds where the order owes nothing more at the head. This module holds no
@@ -17,7 +17,7 @@
 // reads it again each time a branch's head moves and when it starts.
 import { join, relative } from "node:path";
 import type { Inspection, WorkItem, WorkItemRoute } from "../shared/protocol";
-import { ChainStop, ROUTE_OWED_SAYS, type Step, closingRecord, roundBase, stageName, standingOf, stepOwed } from "./chain";
+import { ChainStop, ROUTE_OWED_SAYS, type Step, closingRecord, roundBase, routeChoiceOf, stageName, standingOf, stepOwed } from "./chain";
 import { lastVerdict } from "./chain-records";
 import { ROUTING_FILE, routeRows, workItemDirectory } from "./decision-record";
 import { INSPECTION_FILE } from "./inspection-records";
@@ -117,8 +117,7 @@ export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "base
   const directory = workItemDirectory(item.worktree, item.branch);
   const rows = directory === null ? null : routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
   if (directory === null || rows === null) return { route: null, reviewed: null };
-  const route = rows.review === "straight to the PR" ? "inspection" : rows.inspection === "none" ? "review" : "whole";
-  const destination = rows.destination === "stop before the pull request" ? "stop" : rows.merge === "Owlery" ? "merge" : "pull-request";
+  const { route, destination } = routeChoiceOf(rows);
   const shown: WorkItemRoute = rows.left === null ? { route, destination } : { route, destination, left: rows.left };
   if (rows.inspection !== "none") return { route: shown, reviewed: null };
   try {

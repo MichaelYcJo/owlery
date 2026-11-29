@@ -7,6 +7,7 @@ import { BaseFetches, type BranchAsk, type BranchRead, COMMIT_END_GRACE_MS, base
 import { generateName } from "../src/shared/names";
 import { branchedWorktree, commitFile, git, lingeringOrigin, runs, temporaryClone, temporaryRepository, traced, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
+import { leastSpan } from "./timer-bounds";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -1491,7 +1492,8 @@ describe("committing files of a worktree", () => {
     const hook = program(made, ".git/hooks/pre-commit", never(made));
     const commit = await timed(commitPaths(made.repo, "main", ["a.md"], "chore: record", [TRAILER], { limitMs: LIMIT_MS }));
     expect(commit.said).toBe("git commit did not end in 2 seconds and was ended");
-    expect(commit.took).toBeGreaterThanOrEqual(LIMIT_MS);
+    // The limit's one timer.
+    expect(commit.took).toBeGreaterThanOrEqual(leastSpan(LIMIT_MS));
     // SIGTERM ends this hook, so no SIGKILL is waited for.
     expect(commit.took).toBeLessThan(LIMIT_MS + COMMIT_END_GRACE_MS);
     expect(hook()).toHaveLength(1);
@@ -1521,7 +1523,8 @@ describe("committing files of a worktree", () => {
     const hook = program(made, ".git/hooks/pre-commit", `trap '' TERM\n${never(made)}`);
     const commit = await timed(commitPaths(made.repo, "main", ["a.md"], "chore: record", [TRAILER], { limitMs: LIMIT_MS }));
     expect(commit.said).toBe("git commit did not end in 2 seconds and was ended");
-    expect(commit.took).toBeGreaterThanOrEqual(LIMIT_MS + COMMIT_END_GRACE_MS);
+    // The limit's timer, and the grace's timer after the signal.
+    expect(commit.took).toBeGreaterThanOrEqual(leastSpan(LIMIT_MS, COMMIT_END_GRACE_MS));
     expect(commit.took).toBeLessThan(LIMIT_MS + COMMIT_END_GRACE_MS + 3000);
     await gone(hook);
     expect(commitsIn(made.repo)).toBe(1);
