@@ -57,6 +57,12 @@ design.md:100, replace "harness constants for the bounds (`APP_END_MS`, `STOP_MS
 constants for the bounds (`APP_END_MS` and `STOP_MS` in the harness, `CREATION_MS` in `work-item-form.test.ts`)
 ```
 
+```iadd
+verdict: fixed ded60c34
+location: `agentory/threads/1795938782-load-flaky-cases-find-their-causes/frame/design.md`
+answer: The orchestrator's fold `ded60c34` applied the fix to `frame/design.md` (the search row at :32, *Scope* items 2 and 3 at :48 and :49, *Data & interfaces* at :72, *Removes* at :94 and its last paragraph) and to `frame/plan.md`'s phase 2 *Verified by* cell. The fix pass read each sentence against HEAD and wrote no code for this finding. After the fix the evidence's searches, run again from the top level, print: the `git grep` of phase 2 prints `apps/desktop/test/daemon-client.test.ts:106` and `:238` alone, the two deadline loops the frame now says stay; `grep -rn -F "prints nothing"` over the work item prints only `trail/phases/phase-2.md:12`, which states the plan's cell as it stood when phase 2 closed and stays as that phase's record; `grep -rn -F "exported constant"` prints `trail/phases/phase-3.md:5`, a quotation of *Data & interfaces* as it stood when phase 3 closed, and `frame/design.md:49`, `:72` and `:94`, each now naming the constant `test/built-app.ts` exports.
+```
+
 ### 2. The miss message's reading claims to tell a creation that stalled from an answer that never reached the window, and three steps after the commit leave the same traces
 
 ```iadd
@@ -96,6 +102,11 @@ There is a second, smaller limit. `howFar` lists every `issue view` call the sta
 
 For `questions.md:15`, the *Options* cell, replace "a worktree, a branch and a commit standing mean that the answer did not reach the window; their absence names the step that stalled." with: "a worktree, a branch and the record's commit standing mean the creation went past its commit, and stalled in the setup, the read of the branch or the start of the pane, or its answer did not reach the window; their absence names an earlier step." For `design.md:50`, replace the last sentence with: "So the next miss on the runner tells a creation that stalled before its record's commit apart from one that went past it, which neither probe could show." For `gaps.md:11`, replace "the miss message now says which" with "the miss message now says whether the creation went past its record's commit".
 
+```iadd
+verdict: fixed f2530438
+answer: `f2530438` writes the paste-ready docstring into `work-item-form.test.ts` as the finding gives it, and the replacement it gives into `gaps.md:11`. The orchestrator's fold `ded60c34` applied the replacements of `frame/design.md:50` and `frame/questions.md:15`. The fix pass did not add the read of `repositories.json` the finding leaves to its judgment: it would split the steps after the record's commit by one more trace, but the frame's fold and Q3 speak of the record's commit alone, and a new trace would need the fold and the miss message shown again; it is left for the framer if the next runner miss names the record's commit. `node scripts/test-in-electron.mjs test/work-item-form.test.ts` from `apps/desktop`, alone, passed 16 of 16 after the commit. The evidence's searches, run again: `grep -rn -F "did not reach the window"` prints `gaps.md:11`, whose row asks the open question in those words; `frame/questions.md:15`, Q3's question and its folded *Options* cell, which names a lost answer as one of the cases past the commit; and `work-item-form.test.ts:104`, the new docstring, which says the message does not tell it apart. `grep -rn -F "never reached the window"` prints `frame/design.md:40`, the framer's reading of the cause at `62c13e34`, which names the two possibilities and claims nothing of the message.
+```
+
 ### 3. The three `beforeAll` hooks of `machine-dialog.test.ts` that start the built app keep Vitest's 10 s, where the start's own waits and its new cleanup bound are 30 s
 
 ```iadd
@@ -113,6 +124,11 @@ This condition stood before the diff. The diff's change to `#start`'s cleanup is
 ```typescript
 // apps/desktop/test/machine-dialog.test.ts, at each of :56, :264 and :368, the close of the `beforeAll` that starts the app:
   }, 120_000);
+```
+
+```iadd
+verdict: fixed 483d7370
+answer: `483d7370` closes each of the three `beforeAll` hooks that start the app at `:56`, `:264` and `:368` with `120_000`, the time every other built-app file gives its starting hook. An awk listing of each `beforeAll` closing line in the test files that call `BuiltApp.start` or `startWithPane`, run after the commit, prints no starting hook without `120_000` or `240_000`; it prints `layers.test.ts:137` alone, a `process` file whose hook starts no app and gives 60 s. `node scripts/test-in-electron.mjs test/machine-dialog.test.ts` from `apps/desktop`, alone, passed 11 of 11, with the load near 7. For the orchestrator to fold: *Scope* item 3 (`frame/design.md:49`) names only hooks and cases that await `stop`, and its sentence "an `afterAll` that sets none needs one: `machine-dialog.test.ts:58`, `:266` and `:370`" now also reaches a hook that awaits `start`, whose cleanup waits `APP_END_MS`: the three `beforeAll` hooks of `machine-dialog.test.ts` at `:56`, `:264` and `:368`.
 ```
 
 ## Confirmations
