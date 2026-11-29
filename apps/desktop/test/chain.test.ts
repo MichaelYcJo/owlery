@@ -982,6 +982,9 @@ describe("the routing a first start writes", () => {
     expect(routeRows(judged)).toEqual({ review: "straight to the PR", destination: "open the pull request", inspection: "the inspector", merge: "Owlery", branch: "owlery/cleared-work", left: { judged: { day: "2026-11-30", read: null, by: "orchestrator", grounds: "One heading's words change, and nothing a check reads." } } });
     const whole = judgedRoutingText(left.replace("| Inspection | the inspector |", "| Inspection | none |"), { route: "whole", grounds: "It changes the protocol." }, HEAD, "2026-11-30");
     expect(routeRows(whole)).toMatchObject({ review: "through the review chain", inspection: "the inspector", left: { judged: { read: HEAD, grounds: "It changes the protocol." } } });
+    // A row written twice holds no value, which reads as `the inspector`, so the judgment leaves both lines as they stand.
+    const twice = left.replace("| Inspection | the inspector |", "| Inspection | none |\n| Inspection | none |");
+    expect(judgedRoutingText(twice, grounds, null, "2026-11-30")).toContain("| Inspection | none |\n| Inspection | none |\n");
     // A judgment made again, on the built diff, takes the earlier one's place in the block.
     const again = judgedRoutingText(judged, { route: "whole", grounds: "The build reaches the protocol." }, HEAD, "2026-12-01");
     expect(again.split("\n")).toEqual([...before.slice(0, -3), "route: left to the orchestrator", "judged: 2026-12-01", `read: ${HEAD}`, "by: orchestrator", "grounds: The build reaches the protocol.", "```", ""]);
