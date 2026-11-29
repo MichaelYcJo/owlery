@@ -20,6 +20,7 @@
    - It waits in the daemon's queue of changes behind the creation, as a start does.
    - It is called where a creation from an issue chose "Leave it to the orchestrator". A creation that is not from an issue commits no record, so no judgment follows it.
 5. **A run for the judgment alone where the records owe another step rests with a new sentence, `chain.ts#ROUTE_NOT_OWED_SAYS`.** The sentence reads "The records owe no judgment of the route, so the chain ran no stage." *Data & interfaces* *The words* has no such row. This happens where a person's edit takes the routing's block away between the creation and the run. No case holds it, and `gaps.md` *Not done* names it.
+   - Corrected 2026-11-29, round 3's finding 1: a creation from an issue on a picked branch whose own routing holds no `route` block reaches this sentence as well, with no edit, and `a388c536` holds it with a case.
 
 **Seen red, executed in `apps/desktop` with `ELECTRON_OVERRIDE_DIST_PATH` set to the main checkout's Electron 45.3.3.**
 
@@ -30,6 +31,7 @@
   - The issue's sentence taken out of the prose of a routing left to the orchestrator: red at #50's case.
   - `issueRecordPath` given another name: red at the prompt's case of `chain.test.ts`.
 - One mutant survived: the rest after a judgment run for the route alone, with `routeOnly` removed. A creation from an issue holds no build, so the rest for nothing built holds there too.
+  - Corrected 2026-11-29, round 3's finding 1: the reason above is false. A creation from an issue on a picked branch can hold a build, and no case then checked out such a branch, so the mutant survived for want of a case. `a388c536` adds a case for that branch, and one for a picked branch whose own routing holds no block, which reaches item 5's sentence without an edit. Each was shown red with its guard removed.
 
 **The runs, executed at `86513510`.**
 
