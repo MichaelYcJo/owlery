@@ -64,7 +64,7 @@ import {
   type WrittenChain,
 } from "../src/daemon/chain";
 import type { MachineReader } from "../src/daemon/machine";
-import { declaredBranch, routeRows, routingAnswer, withBatchQuestion, withNoBatch, withQuestion } from "../src/daemon/decision-record";
+import { declaredBranch, routeRows, routingAnswer, withBatchQuestion, withDecision, withNoBatch, withQuestion } from "../src/daemon/decision-record";
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { Verdict } from "../src/daemon/inspection-records";
 import { type Chain, type ChainStage, DESTINATION_LABELS, type LedgerEntry, ROUTE_OPTIONS, type RouteName } from "../src/shared/protocol";
@@ -2376,7 +2376,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const left = (name: string, branch: string): string => routingText(name, branch, TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }, 7);
       const stood = await handedOver(roles({ orchestrator }), [
         { routing: plain, issue: true, record: NONE },
-        { routing: left, issue: true, record: null },
+        // A record that holds a decision and no batch is still no batch.
+        { routing: left, issue: true, record: withDecision("", { kind: "scope", decided: "The issue's words stand.", grounds: "The issue names them." }) },
       ]);
       const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
       await refusedWith(stood, a.id, "The work item waits for its request's other work items to be framed: Still framing.", stands(a.worktree));

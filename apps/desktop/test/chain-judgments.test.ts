@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ChainStop, roundRecordOf, routingText, standingOf, stepOwed, stoppedSays } from "../src/daemon/chain";
+import { ChainStop, judgedRoutingText, roundRecordOf, routingText, standingOf, stepOwed, stoppedSays } from "../src/daemon/chain";
 import { readDecisionRecord, routeRows } from "../src/daemon/decision-record";
 import { MARKER } from "../src/daemon/records-place";
 import { recordRouteJudgment, routeStage } from "../src/daemon/stage-records";
@@ -648,6 +648,14 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
         ["no issue", null],
         ["a framer", (at: string) => write(at, ROUTING, git(at, "show", `HEAD:${ROUTING}`).replace("| Planning | the session |", "| Planning | framer |"))],
         ["a batch", (at: string) => write(at, RECORD, "```iadd\nbatch: none\ngrounds: Written before.\n```\n")],
+        // A routing judged before any batch was written, as by a build before this one, on a branch built since.
+        [
+          "a judgment before",
+          (at: string) => {
+            write(at, ROUTING, judgedRoutingText(git(at, "show", `HEAD:${ROUTING}`), SMALL, null, TODAY));
+            write(at, "feature.txt", "A greeting\n");
+          },
+        ],
       ] as const) {
         const other = more === null ? routed() : issued(more);
         const before = existsSync(join(other.repo, RECORD)) ? readFileSync(join(other.repo, RECORD), "utf8") : null;
