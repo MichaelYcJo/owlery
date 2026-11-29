@@ -885,7 +885,7 @@ export class Daemon {
     return written;
   }
 
-  /** What the reader does not read of the `route` blocks of the routing in the work item's directory, each naming `routing.md` (`decision-record.ts#routeUnread`), and nothing where no directory or no routing stands or the routing cannot be read. */
+  /** What the reader does not read of the `route` blocks of the routing in the work item's directory, each with `file` naming `routing.md` (`decision-record.ts#routeUnread`), and nothing where no directory or no routing stands or the routing cannot be read. */
   private routeUnreadOf(directory: string | null): { line: number; why: string }[] {
     if (directory === null) return [];
     let text: string | null = null;
@@ -894,7 +894,7 @@ export class Daemon {
     } catch {
       text = null;
     }
-    return text === null ? [] : routeUnread(text).map(({ line, why }) => ({ line, why: `${ROUTING_FILE}: ${why}` }));
+    return text === null ? [] : routeUnread(text).map(({ line, why }) => ({ line, why, file: ROUTING_FILE }));
   }
 
   /**

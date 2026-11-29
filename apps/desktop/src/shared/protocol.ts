@@ -234,10 +234,12 @@ export interface Question {
   since: number | null;
 }
 
-/** One block or line of a work item's record that the reader did not read, at its 1-based line of `decisions.md`, with the reader's reason, or a `route` block of its `routing.md` that the reader did not read, at its line of that file, with a reason that opens `routing.md: `. Nothing is decided on it. */
+/** One block or line of a work item's record that the reader did not read, at its 1-based line of `decisions.md`, with the reader's reason, or a `route` block of its `routing.md` that the reader did not read, at its line of that file, with `file` naming that file. Nothing is decided on it. */
 export interface Unread {
   line: number;
   why: string;
+  /** The file of the work item's directory the line is of, `routing.md` for a `route` block, and absent for a line of `decisions.md`, as a daemon of an earlier build sends every line. */
+  file?: "routing.md";
 }
 
 /**

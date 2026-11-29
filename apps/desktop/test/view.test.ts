@@ -1322,6 +1322,14 @@ describe("the decisions made without asking", () => {
     expect(unreadLines(LOGIN)).toEqual([]);
   });
 
+  it("names a `route` block of the routing that was not read by its line of `routing.md`, after the record's lines, and a line that names no file as one of `decisions.md`", () => {
+    const why = "a block above opens with `route:` too: a routing holds one, so neither is read";
+    expect(unreadLines({ ...LOGIN, unread: [{ line: 4, why: "the block holds no id" }, { line: 24, why, file: "routing.md" }] })).toEqual([
+      "Line 4 of decisions.md was not read: the block holds no id",
+      `Line 24 of routing.md was not read: ${why}`,
+    ]);
+  });
+
   it("reads a work item of a daemon of an earlier build, which sends no decisions and no unread line, as one with none, in the lists and in the look, and throws at none", () => {
     const { decisions: _d, questions: _q, unread: _u, ...bare } = LOGIN;
     const BARE = bare as WorkItem;

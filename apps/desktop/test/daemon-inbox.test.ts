@@ -1378,7 +1378,7 @@ describe("the decisions made without asking", () => {
     expect(d.decided(a.id, DEFAULT)).toMatchObject({ id: 1 });
   });
 
-  it("sends a `route` block of the routing that the reader refuses as unread, naming `routing.md`, beside the record's refusals", async () => {
+  it("sends a `route` block of the routing that the reader refuses as unread, with `file` naming `routing.md`, beside the record's refusals", async () => {
     const { c, workItems } = await withWorkItems(["Routed by hand"], { now: () => 1, commitPollMs: 30 });
     const a = workItems[0]!;
     const directory = withDirectory(a);
@@ -1388,7 +1388,7 @@ describe("the decisions made without asking", () => {
     const inbox = await c.message("inbox", (m) => (itemOf(m, a.id)?.unread.length ?? 0) > 1);
     expect(itemOf(inbox, a.id)?.unread).toEqual([
       { line: 1, why: "an empty `iadd` block: its first line opens with `decision:` or `question:`" },
-      { line: 7, why: "routing.md: the route block holds `judged:` and not `read:`, `by:` or `grounds:`: a judgment writes the four lines together, and a route not judged yet holds none of them" },
+      { line: 7, why: "the route block holds `judged:` and not `read:`, `by:` or `grounds:`: a judgment writes the four lines together, and a route not judged yet holds none of them", file: "routing.md" },
     ]);
   });
 

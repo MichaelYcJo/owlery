@@ -469,14 +469,16 @@ export function decisionLines(workItem: WorkItem, now: number): DecisionLine[] {
 
 /**
  * What the preview and a work item's view say, under the list of the
- * decisions, of each block and line of the work item's record that the
- * daemon's reader did not read: its line in `decisions.md` and the reader's
- * reason, in the order the daemon sends them. Nothing was decided on such a
- * line, and no decision and no question was read from it. None for a daemon
- * of an earlier build, which sends no such field.
+ * decisions, of each block and line the daemon's reader did not read: its
+ * line in the file it stands in, `decisions.md` for the work item's record
+ * and `routing.md` for a `route` block of its routing (`Unread.file`), and
+ * the reader's reason, in the order the daemon sends them. Nothing was
+ * decided on such a line, and no decision, question or judgment of the
+ * route was read from it. None for a daemon of an earlier build, which
+ * sends no such field.
  */
 export function unreadLines(workItem: WorkItem): string[] {
-  return ((workItem.unread as Unread[] | undefined) ?? []).map(({ line, why }) => `Line ${line} of decisions.md was not read: ${why}`);
+  return ((workItem.unread as Unread[] | undefined) ?? []).map(({ line, why, file }) => `Line ${line} of ${file ?? "decisions.md"} was not read: ${why}`);
 }
 
 /**
