@@ -1,11 +1,12 @@
 // What turns a stage's answer into a committed record of a work item, and
-// what a stage is handed before it runs. Two callers share it: the daemon's
-// chain (`Daemon#runChain`), whose stages are headless sessions, and the
-// chain command (`chain-command.ts`), which a pane's session calls with each
-// role's answer. So a record is written under one set of checks whoever ran
+// what a stage is handed before it runs. The daemon's chain
+// (`Daemon#runChain`), whose stages are headless sessions, and the chain
+// command (`chain-command.ts`), which a pane's session calls with each role's
+// answer, share it. So a record is written under one set of checks whoever ran
 // the stage, and the daemon's reader of an inspection and the pull request check
 // read the same records from both (docs/architecture.md, "Records are
-// committed to the repository").
+// committed to the repository"). The daemon's creation of a work item from an
+// issue calls it too, for the issue's record and its routing (`recordIssue`).
 //
 // The module runs no session and no command, keeps no stage and no ledger,
 // and reads no stored work item: it is given a worktree, the work item's
@@ -21,33 +22,48 @@ import {
   ROUTING_TRAILER,
   type ChainBase,
   ChainStop,
+  DESIGN_FILE,
+  FRAME_FILES,
+  FRAME_FOLDER,
+  FRAME_SUBJECT,
   GATE_SUBJECT,
+  type OrchestratorRoute,
   REFUSALS_FILE,
   ROUNDS_FOLDER,
+  ROUTE_SUBJECT,
   type StagePrompt,
   type StageRefusals,
   type Standing,
+  type RouteAnswer,
   type Step,
   VERDICT_SUBJECT,
   asksOf,
+  dayOf,
   fixPassPrompt,
   fixPassRecord,
   fixedCommitsHeld,
+  framePrompt,
   inFolder,
+  issueRecordPath,
+  judgedRoutingText,
   refusalsText,
   roundFile,
   roundPrompt,
   roundRecordOf,
+  routePrompt,
   routingText,
   inspectionPrompt,
+  stepOwed,
 } from "./chain";
 import { RECORD_FILE, ROUTING_FILE, routingAnswer, withApplied, workItemDirectories, writeRecord } from "./decision-record";
+import { ISSUE_FILE, issueRecordText } from "./issue-record";
+import type { PickedIssue } from "./issues";
 import { THE_SESSION, isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { readRecordsPlace, rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, inspectionText, readInspection, sectionOf } from "./inspection-records";
-import { type CommitBounds, commitPaths, diffBetween, fileAt, holdsCommit, slugFor, trailerValues, uncommittedPaths, worktreeHead } from "./worktrees";
+import { type CommitBounds, changedOutside, commitPaths, diffBetween, fileAt, holdsCommit, slugFor, trailerValues, uncommittedPaths, worktreeHead } from "./worktrees";
 
 /** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktrees.ts#commitPaths`), the default limit and no signal where none are given. */
 export interface Place {
@@ -124,7 +140,8 @@ export async function looseOutside(worktree: string, directory: string): Promise
  * `<root>/threads/<seconds>-<slug>/`, from the clock given in whole seconds
  * and the slug of the branch's last part, writes its `routing.md`
  * (`chain.ts#routingText`), with the `Automation` row where an answer is
- * given, through the writer of a work item's records and commits that file
+ * given and the rows of the person's route where `route` gives one,
+ * through the writer of a work item's records and commits that file
  * alone, under the bounds given, so the first round's target holds it. It throws
  * a `ChainStop` where two directories name the branch, where the worktree
  * holds no records root, where the new directory's name is taken, and what
@@ -132,22 +149,237 @@ export async function looseOutside(worktree: string, directory: string): Promise
  * as naming the branch, as for a branch's name with a `|` in it, is found by
  * no later step, and the chain then stops on the taken name.
  */
-export async function declaredDirectory(worktree: string, branch: string, now: number, inTurn: InTurn = AT_ONCE, automation: "yes" | "no" | null = null, bounds: CommitBounds = {}): Promise<string> {
+export async function declaredDirectory(worktree: string, branch: string, now: number, inTurn: InTurn = AT_ONCE, automation: "yes" | "no" | null = null, bounds: CommitBounds = {}, route: RouteAnswer | null = null): Promise<string> {
   const directories = workItemDirectories(worktree, branch);
   const [found] = directories;
   if (directories.length > 1) throw new ChainStop(`two directories of the worktree's records name the branch ${branch}`);
   if (found !== undefined) return found;
   const root = rootOf(worktree);
   if (root === null) throw new ChainStop("the worktree holds no place for work records");
-  const name = `${String(Math.floor(now / 1000))}-${slugFor(branch.slice(branch.lastIndexOf("/") + 1)) || "work-item"}`;
-  const directory = join(worktree, root, "threads", name);
+  const { name, directory } = newDirectory(worktree, root, branch, now);
   const file = join(directory, ROUTING_FILE);
-  if (existsSync(directory)) throw new ChainStop(`${relative(worktree, directory)} stands already, and its routing names another branch`);
-  const at = new Date(now);
   // The day as the person's own clock has it, which is the day the chain first started.
-  const text = routingText(name, branch, `${String(at.getFullYear())}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`, automation);
+  const text = routingText(name, branch, dayOf(now), automation, route);
   await commitRecords({ worktree, branch, directory, bounds }, [file], "chore: declare the work item's routing", { write: () => writeRecordFile(worktree, file, text) }, inTurn);
   return directory;
+}
+
+/** A new directory of the root's `threads/` for the branch, `<seconds>-<slug>` from the clock given and the slug of the branch's last part. It throws a `ChainStop` where the name is taken. */
+function newDirectory(worktree: string, root: string, branch: string, now: number): { name: string; directory: string } {
+  const name = `${String(Math.floor(now / 1000))}-${slugFor(branch.slice(branch.lastIndexOf("/") + 1)) || "work-item"}`;
+  const directory = join(worktree, root, "threads", name);
+  if (existsSync(directory)) throw new ChainStop(`${relative(worktree, directory)} stands already, and its routing names another branch`);
+  return { name, directory };
+}
+
+/**
+ * Writes the record of the issue a work item is made from into the work
+ * item's directory in its worktree, and commits it, at the work item's
+ * creation (`Daemon`'s `createWorkItem`). Where no directory names the
+ * branch, it makes one, `<root>/threads/<seconds>-<slug>/` as
+ * `declaredDirectory` names one, with a `routing.md` (`chain.ts#routingText`)
+ * of the person's answer on the route where `route` gives one, and of the
+ * issue, beside the `issue.md` (`issue-record.ts#issueRecordText`). Where one
+ * names it, as for a branch the person picked, it writes `issue.md` there
+ * alone, and the routing that stands there holds the route.
+ * It commits the files it wrote together and nothing else, on the branch,
+ * with the trailer `IADD-Routing:` that names the directory, under the bounds
+ * given (`worktrees.ts#commitPaths`), and gives the directory. It throws,
+ * with a sentence, where the worktree holds no records root, where two
+ * directories name the branch, where the directory holds an `issue.md`
+ * already, where the new directory's name is taken, where a write is
+ * refused, and where the commit fails, with git's first words, a hook's
+ * among them: the files then stand written and not committed, and the
+ * caller removes the worktree.
+ */
+export async function recordIssue(worktree: string, branch: string, issue: PickedIssue, now: number, bounds: CommitBounds = {}, route: RouteAnswer | null = null): Promise<string> {
+  const root = rootOf(worktree);
+  if (root === null) throw new ChainStop("the worktree holds no place for work records");
+  const directories = workItemDirectories(worktree, branch);
+  if (directories.length > 1) throw new ChainStop(`two directories of the worktree's records name the branch ${branch}`);
+  const [found] = directories;
+  const made = found === undefined ? newDirectory(worktree, root, branch, now) : null;
+  const directory = found ?? made?.directory ?? "";
+  const record = join(directory, ISSUE_FILE);
+  if (existsSync(record)) throw new ChainStop(`${relative(worktree, record)} stands already, so the work item carries an issue, and it takes no second one`);
+  const files: [string, string][] = [...(made === null ? [] : [[join(directory, ROUTING_FILE), routingText(made.name, branch, dayOf(now), null, route, issue.number)] as [string, string]]), [record, issueRecordText(issue, now)]];
+  try {
+    for (const [file, text] of files) writeRecordFile(worktree, file, text);
+  } catch (error) {
+    throw new ChainStop(error instanceof Error ? error.message : String(error));
+  }
+  const [first, ...others] = files.map(([file]) => relative(worktree, file));
+  const subject = made === null ? `chore: record issue #${String(issue.number)}, which the work item is made from` : `chore: declare the routing of the work item made from issue #${String(issue.number)}, and record the issue`;
+  try {
+    await commitPaths(worktree, branch, [first ?? "", ...others], subject, [`${ROUTING_TRAILER}: ${basename(directory)}`], bounds);
+  } catch (error) {
+    const [said] = (error instanceof Error ? error.message : String(error)).split("\n");
+    throw new ChainStop(`the commit of the issue's record failed: ${said ?? ""}`);
+  }
+  return directory;
+}
+
+// ---------------------------------------------------------------------------
+// The orchestrator's judgment of a route left to it.
+
+/**
+ * The prompt of the orchestrator's judgment of a route left to it
+ * (`chain.ts#routePrompt`): the record of the issue where the directory
+ * holds one (`chain.ts#issueRecordPath`), and what the branch changed
+ * outside the work item's directory since it left its base, each path with
+ * its lines, and the diff, which is nothing where it holds no build.
+ * `history` is the costs of the repository's earlier work items
+ * (`chain.ts#routeHistory`), or null where the caller reads no ledger.
+ */
+export async function routeStage(place: Place, standing: Standing, base: ChainBase, history: readonly string[] | null): Promise<StagePrompt> {
+  const changed = await changedOutside(place.worktree, base.reads, standing.head, standing.directory);
+  return routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history });
+}
+
+/**
+ * Writes the orchestrator's judgment of a route the person left to it into
+ * the work item's `routing.md` and commits it (`chain.ts#ROUTE_SUBJECT`),
+ * for the daemon's chain and the chain command alike: the routing as the
+ * head holds it, with the route judged and the block's four lines
+ * (`chain.ts#judgedRoutingText`), its `read:` naming the head where the
+ * branch holds a build (`Standing.built`) and `nothing built` otherwise, and
+ * its day the day of `now` on the person's clock. It refuses, with nothing
+ * written, where the worktree's head is no longer the one the standing was
+ * read at, and where the standing owes another step than `route`, so a
+ * second judgment that raced the first writes nothing, and where the
+ * worktree's routing differs from the head's: the person steps in by an
+ * edit of the routing (`docs/iadd.md` *A work item's route*), and an edit
+ * not committed yet is the person's word on its way. It compares the two
+ * again in the worktree's turn, before it writes, so an edit saved while
+ * the commit waited is refused the same way. A change outside the
+ * work item's directory is no refusal: the judgment made after a creation
+ * runs while the person builds, and the commit holds the records alone.
+ */
+export async function recordRouteJudgment(place: Place, standing: Standing, judged: OrchestratorRoute, now: number, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<void> {
+  const { worktree, directory } = place;
+  const file = join(directory, ROUTING_FILE);
+  const head = await worktreeHead(worktree);
+  if (head !== standing.head) throw new ChainStop(`the worktree's head moved during the judgment of the route, from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)}, so the judgment read another tree than the one it would be written on`);
+  const owed = stepOwed(standing);
+  if (owed.is !== "route") throw new ChainStop("the records owe another step than the orchestrator's judgment of the route, so its answer is not written");
+  // The person steps in by an edit of the routing, so an edit no commit holds yet is neither written over nor committed with the judgment.
+  const stood = (await fileAt(worktree, head, relative(worktree, file))) ?? "";
+  if (repositoryFileText(file) !== stood) throw new ChainStop(`${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`);
+  let text: string;
+  try {
+    text = judgedRoutingText(stood, judged, owed.built ? head : null, dayOf(now));
+  } catch (error) {
+    throw new ChainStop(error instanceof Error ? error.message : String(error));
+  }
+  // Read again in the worktree's turn: an edit saved, or committed, while the commit waited for its turn is neither written over nor committed with the judgment.
+  const write = (): void => {
+    if (repositoryFileText(file) !== stood) throw new Error(`${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`);
+    writeRecordFile(worktree, file, text);
+  };
+  await commitRecords(place, [file], ROUTE_SUBJECT, { write, refused }, inTurn);
+}
+
+// ---------------------------------------------------------------------------
+// The frame.
+
+/** The `frame/` folder of the work item's directory, from the worktree's top. */
+function frameFolder(standing: Pick<Standing, "directory">): string {
+  return `${standing.directory}/${FRAME_FOLDER}`;
+}
+
+/**
+ * Why the frame's commit refuses the worktree, or null where it does not:
+ * `loose`, the worktree's uncommitted paths from its top
+ * (`worktrees.ts#uncommittedPaths`), holds a path outside `frame`, the
+ * `frame/` folder from the worktree's top, that is neither the place's
+ * record of decisions nor its record of refused calls, which the commit takes
+ * as every record's commit does (`commitRecords`). `frameStage` reads it
+ * before the session and `recordFrame` before its commit, so the two refuse
+ * the same paths with the same sentence.
+ */
+function outsideFrame(loose: readonly string[], place: Pick<Place, "worktree" | "directory">, frame: string): string | null {
+  const records = [RECORD_FILE, REFUSALS_FILE].map((file) => relative(place.worktree, join(place.directory, file)));
+  const outside = loose.filter((path) => !inFolder(path, frame) && !records.includes(path));
+  return outside.length === 0 ? null : `the worktree holds a change no commit holds outside the frame/ folder, at ${outside[0] ?? ""}${outside.length > 1 ? ` and ${String(outside.length - 1)} more` : ""}`;
+}
+
+/**
+ * The frame stage's prompt (`chain.ts#framePrompt`): the record of the
+ * issue where the head holds one, the files of the `frame/` folder the
+ * worktree holds and no commit does, which an earlier frame stage left, and
+ * `others`, the other work items of the repository with the work item's base
+ * branch. `name` is the work item's name, which the prompt gives where the
+ * head holds no issue's record. It throws a `ChainStop` before the prompt is
+ * built, so no session starts, where the frame's commit would refuse the
+ * worktree as it stands (`outsideFrame`).
+ */
+export async function frameStage(place: Place, standing: Standing, others: readonly { branch: string; directory: string | null; framed: boolean }[], name: string): Promise<StagePrompt> {
+  const frame = frameFolder(standing);
+  const loose = await uncommittedPaths(place.worktree);
+  const outside = outsideFrame(loose, place, frame);
+  if (outside !== null) throw new ChainStop(outside);
+  const issue = issueRecordPath(standing.directory);
+  const held = (await fileAt(place.worktree, standing.head, issue)) !== null;
+  const drafts = loose.filter((path) => inFolder(path, frame)).sort();
+  return framePrompt({ worktree: place.worktree, directory: standing.directory, head: standing.head, base: standing.base, frame, issue: held ? issue : null, name, drafts, others });
+}
+
+/**
+ * The framer's mark at the foot of a design, as the pull request check reads
+ * it (`chain_check.py#frame_foot`): the last line that is not empty and no
+ * `Reframed` line, read as `Framed <date> by <who>, before the build.`, with
+ * who made it, or null where that line is no mark.
+ */
+export function frameMarkOf(text: string): { when: string; who: string } | null {
+  for (const line of text.split(/\r\n|\r|\n/u).reverse()) {
+    const read = line.trim();
+    if (read === "" || /^Reframed\s+(.+?)\s+by\s+(.+?),\s+after round\s+(.+?)\.$/u.test(read)) continue;
+    const mark = /^Framed\s+(.+?)\s+by\s+(.+?),\s+before the build\.$/u.exec(read);
+    return mark === null ? null : { when: (mark[1] ?? "").trim(), who: (mark[2] ?? "").trim() };
+  }
+  return null;
+}
+
+/**
+ * Reads the frame a framer's session left in the `frame/` folder of the work
+ * item's directory and commits it (`chain.ts#FRAME_SUBJECT`), with each file
+ * that folder holds and no commit does, for the daemon's chain, where each of
+ * these holds: the worktree's head is still the commit the stage's prompt
+ * named; `frame/design.md`, `frame/plan.md` and `frame/questions.md` each
+ * stand as a plain file `repository-file.ts#repositoryFileText` reads; the
+ * design ends with the framer's mark (`frameMarkOf`); and the worktree holds
+ * no change no commit holds outside that folder, but the work item's record
+ * of decisions and of refused calls, which the commit takes as every record's
+ * does (`commitRecords`, `outsideFrame`). Where one does not hold, it throws
+ * a `ChainStop` whose sentence says which, and the files stay in the
+ * worktree as the next frame stage's draft.
+ */
+export async function recordFrame(place: Place, standing: Standing, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<void> {
+  const { worktree } = place;
+  const frame = frameFolder(standing);
+  const head = await worktreeHead(worktree);
+  if (head !== standing.head) throw new ChainStop(`the worktree's head moved during the frame stage, from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)}, so the frame stands on another tree than the one its prompt named`);
+  const texts: string[] = [];
+  for (const file of FRAME_FILES) {
+    const path = `${frame}/${file}`;
+    let text: string | null;
+    try {
+      text = repositoryFileText(join(worktree, path));
+    } catch (error) {
+      throw new ChainStop(`${path} cannot be read: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}`);
+    }
+    if (text === null) throw new ChainStop(`the frame stage left no ${path}`);
+    texts.push(text);
+  }
+  const mark = frameMarkOf(texts[0] ?? "");
+  if (mark === null) throw new ChainStop(`${frame}/${DESIGN_FILE} does not end with the framer's mark, \`Framed <date> by framer, before the build.\``);
+  if (mark.who !== "framer") throw new ChainStop(`${frame}/${DESIGN_FILE}'s mark names ${mark.who}, and the routing names the framer as the work item's planner`);
+  const loose = await uncommittedPaths(worktree);
+  const outside = outsideFrame(loose, place, frame);
+  if (outside !== null) throw new ChainStop(outside);
+  const files = loose.filter((path) => inFolder(path, frame)).sort().map((path) => join(worktree, path));
+  const [first = join(worktree, frame, DESIGN_FILE), ...more] = files;
+  await commitRecords(place, [first, ...more], FRAME_SUBJECT, { refused }, inTurn);
 }
 
 // ---------------------------------------------------------------------------
@@ -308,7 +540,7 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   const earlier = cleared !== null && (await holdsCommit(worktree, step.commit, cleared)) ? { run: step.run - 1, commit: cleared } : null;
   const { paths, text: diff } = earlier === null ? await diffBetween(worktree, base.reads, step.commit, true) : await diffBetween(worktree, earlier.commit, step.commit, false);
   const stands = (...path: string[]): boolean => existsSync(join(directory, ...path));
-  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), earlier, paths, diff });
+  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, paths, diff });
   return { prompt, target };
 }
 

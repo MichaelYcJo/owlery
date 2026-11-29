@@ -12,7 +12,8 @@ import type { AccountLogins } from "../src/daemon/adapters/adapter";
 import { claudeLogins } from "../src/daemon/adapters/claude-accounts";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
-import { paneCommands, writeHookSettings } from "../src/daemon/hooks";
+import { paneCommands, shellQuote, writeHookSettings } from "../src/daemon/hooks";
+import { ISSUE_FILE, issueRecordSays, issueRecordText } from "../src/daemon/issue-record";
 import { carriedIn, paneHead, writePaneChain } from "../src/daemon/pane-chain";
 import { RECORD_FILE, readDecisionRecord, withDecision } from "../src/daemon/decision-record";
 import { COMMIT_END_GRACE_MS } from "../src/daemon/worktrees";
@@ -24,6 +25,7 @@ import { VIEW_FIELDS } from "../src/daemon/github";
 import { NO_MARKS, cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, logged, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
+import { leastSpan } from "./timer-bounds";
 
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
@@ -603,7 +605,8 @@ describe("the commit of a person's word", () => {
     const from = Date.now();
     await d.close();
     const took = Date.now() - from;
-    expect(took).toBeGreaterThanOrEqual(WAIT_MS);
+    // The close's one timer of the wait.
+    expect(took).toBeGreaterThanOrEqual(leastSpan(WAIT_MS));
     expect(took).toBeLessThan(WAIT_MS + COMMIT_END_GRACE_MS);
     await gone(started);
     expect(recordIn(directory)?.decisions[0]?.state).toEqual({ is: "reversed", message: "Not 1." });
@@ -670,7 +673,7 @@ describe("the watch of an open pull request", () => {
     mkdirSync(runDir);
     const place = await branchedWorktree({ folder: made.repo, title: "Watched", root: made.root });
     const at = git(place.worktree, "rev-parse", "HEAD").trim();
-    const stored: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null };
+    const stored: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
     const plain = { id: 1, title: "Watched", branch: place.branch, worktree: place.worktree, createdAt: 1, baseCommit: place.baseCommit, baseBranch: place.baseBranch ?? null, pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: stored };
     const workItems: Record<string, unknown>[] = [{ ...plain, ...item }];
     if (other !== null) {
@@ -683,7 +686,7 @@ describe("the watch of an open pull request", () => {
     const seen = { held: 0 };
     const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, prPollMs: 100, prRestPollMs: 60_000, now: () => 7, holdAwake: () => (seen.held++, { release: () => undefined }), ...options });
     /** What gh pr view answers for this pull request, with its checks and anything else given, after `seconds` where given. */
-    const answer = (rollup: unknown[], more: Record<string, unknown> = {}, seconds?: number) => gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, mergedAt: null, statusCheckRollup: rollup, ...more }), seconds });
+    const answer = (rollup: unknown[], more: Record<string, unknown> = {}, seconds?: number) => gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: rollup, ...more }), seconds });
     return { d, url, gh, seen, at, stored, answer };
   }
 
@@ -769,7 +772,7 @@ describe("the watch of an open pull request", () => {
     // So is an answer whose checks are no list.
     w.answer([run("inspection", "IN_PROGRESS")]);
     await c.until(() => (pullRequestIn(c)?.failure === null ? true : undefined));
-    w.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: w.at, mergedAt: null, statusCheckRollup: null }) });
+    w.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: w.at, baseRefName: "main", mergedAt: null, statusCheckRollup: null }) });
     expect(await c.until(() => pullRequestIn(c)?.failure ?? undefined)).toBe("gh pr view printed no pull request Owlery reads");
   });
 
@@ -833,7 +836,8 @@ describe("the watch of an open pull request", () => {
     const sent = Date.now();
     c.send({ type: "readLists", requestId: 1 });
     await c.message("done", (m) => m.requestId === 1);
-    expect(Date.now() - sent).toBeGreaterThanOrEqual(300);
+    // The one timer of `listsWaitMs`.
+    expect(Date.now() - sent).toBeGreaterThanOrEqual(leastSpan(300));
     expect(w.gh.calls()).toHaveLength(2);
     expect(answered(c)).toEqual({ before: passed, last: { type: "done", requestId: 1 } });
   });
@@ -1164,6 +1168,34 @@ describe("a Claude Code pane and the owl chain", () => {
     c.send({ type: "changeAccount", requestId: 8, id: fresh.id, accountId: 2 });
     expect(await answer(8)).toEqual({ type: "done", requestId: 8 });
     expect((await launches(fresh.id, 3))[2]).toBe(`start exec env CLAUDE_CONFIG_DIR='${madeFolder}' claude --settings '${settings}' ${carried}`);
+  });
+
+  it("tells a Claude Code pane of a work item made from an issue where the issue's record stands again when a change of its account starts it on the pane's conversation (scenario 12, #399, round 2, finding 2)", async () => {
+    const made = repositoryWith(".github/workflows/owlery-inspection.yml");
+    const projects = join(made.base, "projects");
+    mkdirSync(projects);
+    const first = sharing(join(made.base, "First"), projects);
+    const second = sharing(join(made.base, "Second"), projects);
+    const { d, c, settings, carried, launches, answer } = await changing(made, { commitPollMs: 50 });
+    c.send({ type: "addAccount", requestId: 1, folder: first });
+    c.send({ type: "addAccount", requestId: 2, folder: second });
+    await c.message("accounts", (m) => m.accounts.length === 3);
+    git(made.repo, "branch", "feat/told-again");
+    c.send({ type: "createWorkItem", requestId: 3, repo: made.repo, title: "Told again", branch: "feat/told-again", kind: "shell", cols: 80, rows: 24 });
+    const { workItem } = await c.message("workItemCreated");
+    // The work item's directory names its branch and holds the issue's record as a creation from issue #7 commits it, and the daemon's read of the record names the issue.
+    const record = issueRecordText({ number: 7, title: "Start from an issue", url: "https://github.com/owner/project/issues/7", state: "open", labels: [], assignees: [], updatedAt: "", author: "owner", createdAt: "2026-11-20T09:00:00Z", body: "Do it.", comments: [] }, Date.UTC(2026, 10, 29));
+    writeFileSync(join(withDirectory(workItem), ISSUE_FILE), record);
+    await c.message("inbox", (m) => m.workItems.some((item) => item.id === workItem.id && item.issue?.number === 7));
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 4, workItemId: workItem.id, accountId: 1 });
+    const pane = (await c.message("started", (m) => m.requestId === 4)).session;
+    const told = `--append-system-prompt ${shellQuote(issueRecordSays(7, `agentory/threads/1-item/${ISSUE_FILE}`))}`;
+    expect(await launches(pane.id, 1)).toEqual([`start exec env CLAUDE_CONFIG_DIR='${first}' claude --settings '${settings}' ${carried} ${told}`]);
+    d.agentEvent(pane.id, "UserPromptSubmit", { session_id: CONVERSATION });
+    c.send({ type: "changeAccount", requestId: 5, id: pane.id, accountId: 2 });
+    expect(await answer(5)).toEqual({ type: "done", requestId: 5 });
+    // The relaunch builds a start of its own (`Daemon#changeAccount`), and the paragraph stands in it before the conversation it resumes.
+    expect((await launches(pane.id, 3))[2]).toBe(`start exec env CLAUDE_CONFIG_DIR='${second}' claude --settings '${settings}' ${carried} ${told} --resume '${CONVERSATION}'`);
   });
 
   it("drops the stage a changed pane's session told at the exit of the process the change ends, though the pane stays, and sends the drop in the lists the change sends (issue #223)", async () => {

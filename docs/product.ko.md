@@ -58,6 +58,9 @@ check: apps/desktop/test/view.test.ts apps/desktop/test/last-look.test.ts apps/d
 **새 작업은 worktree를 만들고, 그 브랜치는 사람이 고른 것이거나 Owlery가 나중에 작업의 이름으로 만드는 것입니다.** "New work item" 양식은 바탕 아래에 저장소의 브랜치들을 보이고, 맨 앞에 "No branch yet"을 둡니다. 사람이 고른 브랜치는 그대로 체크아웃되고, 다른 worktree가 체크아웃한 브랜치는 고를 수 없습니다. 브랜치를 고르지 않으면 worktree는 바탕에서 detached 상태로 서고, 저장소에는 브랜치가 하나도 생기지 않습니다. Owlery는 worktree의 첫 커밋 때나 사람이 작업의 이름을 바꿀 때 중 먼저 오는 때에 브랜치를 만들고, 이름은 `owlery/` 뒤에 작업의 이름을 붙입니다. 그 전에 worktree가 스스로 올라선 브랜치는, 에이전트의 `git switch -c`가 만드는 것처럼, 그대로 작업의 브랜치가 됩니다. 그래서 만들 때마다 생기던, 아무것도 가리키지 않는 이름의 브랜치가 저장소에 더는 생기지 않습니다.
 check: apps/desktop/test/worktrees.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/daemon-inbox.test.ts
 
+**"New work item" 양식은 작업의 경로와 실행이 끝나는 곳을 작업을 만들 때 한 번 받습니다.** Owl Chain을 쓰는 저장소에서 양식은 [작업의 경로](iadd.ko.md#작업의-경로)의 경로와 목적지를 보이고, Owl Chain 전체와 PR 열기가 먼저 골라져 있습니다. Owlery는 그 답을 시각과 함께 간직하고, 체인을 처음 시작할 때 그 행을 `routing.md`에 쓰며, 작업의 Claude Code 칸마다 그 답을 알립니다. 직접 경로의 칸은 역할 묶음을 싣지 않고, 그 세션은 커밋마다 선언된 작업이 없다는 트레일러로 끝내라는 말을 듣습니다. 경로를 간직하지 않은 작업은 그 Claude Code 칸이 처음 고치기 전에 칸에서 같은 목록으로 경로를 묻고, 그 목록에 머지는 없습니다. Owlery는 그 답을 양식의 답처럼 간직합니다. 나중에 바꾸는 것은 사람이 끼어드는 일이고, 사람이 `routing.md`를 고치면 다음에 할 단계가 그것을 따릅니다. 그 편집은 머지를 거둘 수는 있어도 주지는 못합니다. 브랜치의 어느 세션이든 `routing.md`를 쓸 수 있기 때문이고, Owlery가 머지하는 PR은 사람이 양식에서 "Merge into <base>"를 고른 작업의 것뿐입니다. 사람이 머지하는 브랜치, 곧 Owlery가 머지를 제공하지 않는 브랜치는 저장소의 설정이고, 기본 브랜치는 늘 그 안에 듭니다.
+check: apps/desktop/test/view.test.ts apps/desktop/test/work-item-form.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/hooks.test.ts apps/desktop/test/pane-chain.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-pull-request.test.ts
+
 ## 검수
 
 Owl Chain의 검수자는 리뷰 회차가 끝나고 전체 검사가 통과한 뒤에 일합니다. 모든 당사자의 주장을 이슈와 트리에 대조하고, 판정을 특정 커밋에 묶습니다. 검수의 기록은 그 결과를 아래 항목으로 보여 줍니다.

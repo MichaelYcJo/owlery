@@ -1,23 +1,30 @@
 // What the daemon gives a Claude Code pane that carries the owl chain, beside
-// the role bundle the build made: the head its system prompt ends with, and
-// the launcher of the chain command its environment names in `OWLERY_CHAIN`.
+// the role bundle the build made: the head appended to its system prompt, and
+// the launcher of the chain command its environment names in `OWLERY_CHAIN`;
+// and the head appended to the system prompt of a pane of a work item on the
+// direct route in their place. The paragraph of an issue's record, which a
+// pane of a work item made from an issue is told after the head, is no file
+// (`issue-record.ts#issueRecordSays`).
 // Beside them stands the runner's launcher, which the environment of a shell,
 // a Claude Code pane and a worktree setup pane names in `OWLERY_RUN`, and a
 // sign-in pane's does not. Each is a file of Owlery's run folder, and each
 // reaches a pane on `claude`'s command line or in the pane's environment
 // (`hooks.ts#paneCommands`), so no file of the person's Claude Code folder
 // is written here. Which pane
-// carries the chain is read at each launch, from the folder it opens in,
-// and no setting of the person's is read for it.
+// carries the chain is read at each launch, from the folder it opens in and
+// the route its work item stores, and no setting of the person's is read for it.
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PaneStart } from "./daemon";
-import { type PaneChain, shellQuote } from "./hooks";
+import { type PaneCarried, type PaneChain, shellQuote } from "./hooks";
 import { onOwlChain } from "./records-place";
 import { writeWholeFile } from "./whole-file";
 
 /** The head's file in the run folder. */
 export const HEAD_FILE = "pane-head.md";
+
+/** The direct head's file in the run folder. */
+export const DIRECT_HEAD_FILE = "pane-direct-head.md";
 
 /** The launcher's file in the run folder. It is not named `chain`: the chain command keeps what it hands a session under the folder `chain/` there (`chain-command.ts#stageFolder`). */
 export const LAUNCHER_FILE = "owl-chain";
@@ -26,12 +33,16 @@ export const LAUNCHER_FILE = "owl-chain";
 export const RUNNER_FILE = "owl-run";
 
 /**
- * The head a pane's system prompt ends with. It says three things and no
+ * The head appended to the system prompt of a pane that carries the Owl
+ * Chain, before the paragraph of an issue's record where the pane is told
+ * one (`hooks.ts#claudePaneCommand`). It says four things and no
  * rule: the session carries the Owl Chain, a branch is cleared by its
  * inspection before its pull request is opened or the work is called done,
- * and the bundle's document and the pane's environment say how. The steps
- * are the document's, `skills/inspection/SKILL.md` of the bundle, which the
- * session opens when a branch owes its inspection.
+ * the bundle's document and the pane's environment say how, and before its
+ * first edit the session runs the chain command's `choose-route` and asks nothing
+ * else at the start. The steps are the document's,
+ * `skills/inspection/SKILL.md` of the bundle, which the session opens
+ * before its first edit and when a branch owes its inspection.
  */
 export function paneHead(): string {
   return [
@@ -43,8 +54,23 @@ export function paneHead(): string {
     "",
     "The bundle's document `skills/inspection/SKILL.md`, listed as the skill `owlery:inspection`, says how. The chain command is the program this pane's environment names in `OWLERY_CHAIN`.",
     "",
+    'Before its first edit of the work a person hands it, this session runs `"$OWLERY_CHAIN" choose-route` and does what the section *The route, before the first edit* of that document says. It asks nothing else at the start: not whether the run stops for a question, which the route decides, not the branch, which is the worktree\'s, and not the base, which `OWLERY_BASE` names.',
+    "",
   ].join("\n");
 }
+
+/**
+ * The head appended to the system prompt of a pane of a work item on the
+ * direct route: the session makes a change with no IADD records, its commits
+ * end with the trailer that says no work item is declared, and the check
+ * `inspection` does not judge its pull request.
+ */
+export function directHead(): string {
+  return ["# Owlery: this session makes a change with no records", "", DIRECT_SAYS, ""].join("\n");
+}
+
+/** The direct head's sentence, which the chain command's `choose-route` also prints to the session that answered the direct route. */
+export const DIRECT_SAYS = "This session makes a change with no IADD records. End each commit's message with the trailer `IADD-Routing: no work item`. Its pull request is not judged by the check `inspection`.";
 
 /**
  * The launcher's text: a script that replaces itself with the chain
@@ -75,30 +101,37 @@ export function writeRunner(dir: string, built: { node: string; script: string }
 }
 
 /**
- * Writes the pane's head and the chain command's launcher into the run
- * folder, over what an earlier daemon left there, and gives what a pane that
- * carries the chain is launched with. `built` names the Node the launcher
- * runs the command with, the command's script and the role bundle's folder.
+ * Writes the pane's head, the direct head and the chain command's launcher
+ * into the run folder, over what an earlier daemon left there, and gives
+ * what a pane that carries the chain is launched with. `built` names the
+ * Node the launcher runs the command with, the command's script and the
+ * role bundle's folder.
  */
 export function writePaneChain(dir: string, built: { node: string; script: string; bundleDir: string }): PaneChain {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const headFile = join(dir, HEAD_FILE);
+  const directHeadFile = join(dir, DIRECT_HEAD_FILE);
   const launcher = join(dir, LAUNCHER_FILE);
   writeWholeFile(headFile, paneHead());
+  writeWholeFile(directHeadFile, directHead());
   writeFileSync(launcher, launcherText(built.node, built.script), { mode: 0o700 });
   // The mode of a write holds only for a file the write made.
   chmodSync(launcher, 0o700);
-  return { bundleDir: built.bundleDir, headFile, launcher };
+  return { bundleDir: built.bundleDir, headFile, launcher, directHeadFile };
 }
 
 /**
  * What a Claude Code pane of a start carries: the chain where the folder it
- * opens in is on the owl chain (`records-place.ts#onOwlChain`), and nothing
- * in every other folder, or where the daemon was given no chain to hand out.
+ * opens in is on the owl chain (`records-place.ts#onOwlChain`), the direct
+ * head alone there in its place where the start names the direct route, and
+ * nothing in every other folder, or where the daemon was given no chain to hand out.
  * The folder is read at each call, so a branch that gains or loses Owlery's
  * workflow is launched by what stands then. Nothing of the person's Claude
  * Code settings is read: a plugin they enable loads beside the bundle.
  */
-export function carriedIn(chain: PaneChain | undefined): (start: PaneStart) => PaneChain | null {
-  return ({ folder }) => (chain !== undefined && onOwlChain(folder) ? chain : null);
+export function carriedIn(chain: PaneChain | undefined): (start: PaneStart) => PaneCarried | null {
+  return ({ folder, route }) => {
+    if (chain === undefined || !onOwlChain(folder)) return null;
+    return route?.route === "direct" ? { headFile: chain.directHeadFile } : chain;
+  };
 }

@@ -1,0 +1,97 @@
+# How a design states the rules it changes
+
+The framer writes a design's `## Rule changes` in this form, the proofer
+reads it at review, and the pull request check reads it at the pull request.
+The settle after the release writes each operation into the policy root.
+
+## Rule changes
+
+A work item whose subject is the code states the rules it changes in its
+design's `## Rule changes` section, one item per operation; which work item
+edits the policy root directly instead is `skills/implement/SKILL.md`
+*Document layout — two roots, three lifetimes*'s. The operation's line
+comes first, then one field per line, indented two spaces:
+
+```
+- change
+  file: docs/forms/the-round-record.md
+  section: The round record
+  from: the sentence as it reads now.
+  to: the sentence as it will read.
+```
+
+| Operation | Fields | What it says |
+|---|---|---|
+| `add` | `file`, `to`; `section` optional | `to` belongs at the end of the section's own text, before its first sub-heading. A `to` that is one table row belongs as the last row of the last table in that text. With no `section`, `to` is a new document, `file` |
+| `change` | `file`, `section`, `from`, `to` | the text `from` quotes becomes `to` |
+| `remove` | `file`, `section`; `from` optional | the text `from` quotes goes, or with no `from` the whole section, up to the next heading of its level or higher |
+| `nothing` | `why` optional | changes no rule, and stands alone in the section |
+
+```
+- add
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  to: **The rule, as one bold sentence.** Its grounds, as prose, which
+    continue on the lines below indented four spaces.
+    check: apps/desktop/test/chain.test.ts
+- remove
+  file: docs/roadmap.md
+  section: Releases and the tracker
+  from: The sentence that goes.
+```
+
+```
+- nothing
+  why: the work changes what the code does and no rule of the policy root.
+```
+
+- `file` is a `.md` file of the policy root, `agentory/config.json`'s
+  `Policy root` key (`docs` when absent), or of one of its groups:
+  `<policy root>/<name>.md` or `<policy root>/<group>/<name>.md`, one group
+  directory deep and no deeper, joined with `/` and holding no `\` or `:`,
+  with no group named `.` or `..`. `section` is a heading's text at any
+  level.
+- **`from` is the text as the design's framer read it.** It locates the
+  change for the settle and for a reviewer, and it is not a precondition: a
+  `from` the section no longer holds is history. The settle compares it, and
+  `to`, with runs of whitespace collapsed; every other character, emoji
+  included, is matched as itself.
+- A value continues on the lines below it indented four spaces, and lands
+  with that indent removed. A code span closes on the line that opens it: a
+  line that begins inside a span an earlier line opened is refused at its
+  line.
+- A design that changes no rule writes the no-change block in place of the
+  items, `- nothing` with the reason in its one field `why:`, and the block
+  is read in that one spelling. The reason is the proofer's to read, and
+  nothing refuses a block that lacks it. A first line that opens like it and
+  is not it, such as `nothing — <why>` or `- none`, is no block: the section
+  is refused at that line as the items refuse any line outside them, and the
+  reader names the line as one it did not read. `## Not verified` reads the
+  block the same way.
+- A block that does not match whole is refused at its line, and its design
+  joins no group: the settle reads it whole.
+- The section's heading is `## Rule changes`, spelt exactly so, and no
+  other heading is read as it. A heading whose letters, case folded, are
+  those of `Rule changes`, that is not that heading and that stands outside
+  the section, is another section: the reader names it, the pull request
+  check prints it at its line as one it did not read and refuses nothing for
+  it, and the settle reads the design whole. Such a heading below level 2
+  inside the section is a line of the section, refused as any line outside
+  an item is. Whether a named heading meant the section is the judgment of
+  whoever reads the design, the proofer at review among them.
+
+The pull request check reads the section with one reader, for each work
+item whose `routing.md` it judges and, on a pull request that declares at
+least one work item, for every work item whose `frame/design.md` its own
+commits add or change.
+
+**An operation on a document that has a `.ko.md` edition carries one on that
+edition, in the same design.** The settle writes only the sections its
+groups name, so an edition that no operation names keeps its old text, and
+after the settle the two editions state different rules. The design's framer
+writes the edition's operation with the edition's own heading as its
+`section` and the edition's own text as its `from`, and with a `to` that
+says in Korean what the English `to` says; a check line stays English in
+both. Whether the two `to` values say the same is review's to read: the
+proofer's at the design's review, and the owner's at the settle's pull
+request.

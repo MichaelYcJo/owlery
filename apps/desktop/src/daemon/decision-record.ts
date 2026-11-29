@@ -5,7 +5,8 @@
 // outside every block is prose.
 //
 // This module finds the work item's directory by the branch its `routing.md`
-// names, rewrites that name for a renamed branch, reads a record, and holds
+// names, rewrites that name for a renamed branch, writes the orchestrator's
+// judgment of a route left to it into the routing, reads a record, and holds
 // one function for each write. A write takes the file's text and returns the new
 // text, changes one block, and leaves every other line as it is. It throws
 // for a change the states do not allow. `writeRecord` reads the file, applies
@@ -15,8 +16,9 @@
 // The record holds no clock and nothing of what the person has seen: both are
 // the daemon's state.
 import { readdirSync } from "node:fs";
+import type { RouteJudgment } from "../shared/protocol";
 import { basename, join } from "node:path";
-import { DECISION_BLOCK, QUESTION_BLOCK, assemble, field, gfmLines, read, stripped, walk, type Block, type Kind } from "./record-blocks";
+import { DECISION_BLOCK, QUESTION_BLOCK, ROUTE_BLOCK, assemble, field, gfmLines, read, stripped, walk, type Block, type Kind } from "./record-blocks";
 import { rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { writeRecordFile } from "./record-writer";
@@ -88,9 +90,29 @@ export interface NewQuestion {
 // ---------------------------------------------------------------------------
 // The work item's directory.
 
-/** The answers that make a `routing.md` a declaration, as `pr-check/lib/routing.py` spells them. */
-const REVIEW_ANSWERS = ["through the review chain", "straight to the PR"];
-const DESTINATION_ANSWERS = ["open the pull request", "stop before the pull request"];
+/** The answers of each row of a route, as `pr-check/lib/routing.py` spells them: `Review` and `Destination` make a `routing.md` a declaration, and `Inspection` and `Merge` are optional, their first answer being what an absent or unreadable row reads as. */
+const REVIEW_ANSWERS = ["through the review chain", "straight to the PR"] as const;
+const DESTINATION_ANSWERS = ["open the pull request", "stop before the pull request"] as const;
+const INSPECTION_ANSWERS = ["the inspector", "none"] as const;
+const MERGE_ANSWERS = ["the person", "Owlery"] as const;
+/** The answers of the `Planning` row, which has no default: who draws the frame, a framer or the session that builds. */
+const PLANNING_ANSWERS = ["framer", "the session"] as const;
+
+/** The orchestrator's judgment of a route the person left to it, as the protocol carries it to the window. */
+export type { RouteJudgment } from "../shared/protocol";
+
+/** A work item's route as its `routing.md` answers it (`docs/iadd.md` *A work item's route*), with the branch it declares. */
+export interface RouteRows {
+  review: (typeof REVIEW_ANSWERS)[number];
+  destination: (typeof DESTINATION_ANSWERS)[number];
+  inspection: (typeof INSPECTION_ANSWERS)[number];
+  merge: (typeof MERGE_ANSWERS)[number];
+  branch: string;
+  /** Who draws the frame, by the `Planning` row: `framer` or `the session`, and null where the row is absent, written twice or holds neither, as the pull request check reads it. */
+  planning: (typeof PLANNING_ANSWERS)[number] | null;
+  /** The route the person left to the orchestrator, from the routing's one `route` block, with the judgment, or null for none yet. Null where no such block stands, where two stand, and where the one that stands does not read. */
+  left: { judged: RouteJudgment | null } | null;
+}
 
 /** A file's text, or null where it is not read: where none stands, and where `repositoryFileText` refuses what stands, a link and a file over its bound among it. */
 function textOf(file: string): string | null {
@@ -125,7 +147,8 @@ function routingRows(text: string): Map<string, { value: string; index: number }
 /**
  * What a `routing.md` answers on one axis: the value of the row whose first
  * cell is the label, or null where no such row stands or the label is
- * written twice, as `declaredBranch` reads a row.
+ * written twice, as `routeRows` reads a row. A row of the route is read
+ * through `routeRows`, which holds each row's answers.
  */
 export function routingAnswer(text: string, label: string): string | null {
   const values = routingRows(text).get(label) ?? [];
@@ -133,20 +156,88 @@ export function routingAnswer(text: string, label: string): string | null {
 }
 
 /**
- * The branch a `routing.md` declares, or null where the text is no
+ * The route blocks of a `routing.md`: each block the reader returns, and
+ * each one that opens with `route:` and is refused. A refused block of
+ * another kind is no route block, and nothing is decided on it.
+ */
+function routeBlocks(text: string): { blocks: Block[]; refused: { line: number; why: string }[] } {
+  const got = read(text, [ROUTE_BLOCK]);
+  const lines = gfmLines(text);
+  const opener = ROUTE_BLOCK.opener;
+  const refused = got.refusals.filter(({ block }) => {
+    const head = block === null ? "" : (lines[block] ?? "");
+    return head === opener || head.startsWith(`${opener} `);
+  });
+  return { blocks: got.blocks, refused: refused.map(({ line, why }) => ({ line, why })) };
+}
+
+/**
+ * Why a routing's `route` blocks are not read, each at its 1-based line, in
+ * the file's order: each block that opens with `route:` and is refused, with
+ * the reader's reason, and each block after the first that reads, since a
+ * routing holds one. Nothing where the routing holds no such block or one
+ * that reads. A refused block of another kind is no route block, and is
+ * named by nothing here. The daemon names each beside the record's
+ * refusals, so `RouteRows.left` is null for no reason the window does not
+ * show.
+ */
+export function routeUnread(text: string): { line: number; why: string }[] {
+  const { blocks, refused } = routeBlocks(text);
+  const twice = blocks.slice(1).map((block) => ({ line: block.line, why: "a block above opens with `route:` too: a routing holds one, so neither is read" }));
+  return [...refused, ...twice].sort((a, b) => a.line - b.line);
+}
+
+/** The route a routing's one `route` block leaves to the orchestrator, as `RouteRows.left` gives it. */
+function leftOf(text: string): RouteRows["left"] {
+  const { blocks, refused } = routeBlocks(text);
+  const [block] = blocks;
+  if (block === undefined || blocks.length > 1 || refused.length > 0) return null;
+  const day = field(block, "judged:")?.value;
+  if (day === undefined) return { judged: null };
+  const commit = field(block, "read:")?.groups.commit ?? null;
+  return { judged: { day, read: commit, by: "orchestrator", grounds: field(block, "grounds:")?.value ?? "" } };
+}
+
+/**
+ * The route a `routing.md` declares, or null where the text is no
  * declaration, as `pr-check/lib/routing.py#parse` reads it: the rows of two
  * cells or more that a renderer shows, a label written twice holding no value,
  * and a declaration only where `Review` and `Destination` each hold an answer
- * the check knows and `Branch` holds a name.
+ * the check knows and `Branch` holds a name. `Inspection` and `Merge` are
+ * optional: a row that is absent, written twice or holds neither of its two
+ * answers reads as `the inspector` and `the person`, and so does `Merge` under
+ * `stop before the pull request`, where the check gives no answer. `Planning`
+ * reads as the check reads it, `framer` or `the session`, and as null where
+ * it holds neither. `left`
+ * is read from the file's `iadd` blocks (`record-blocks.ts#ROUTE_BLOCK`),
+ * which the check does not read. The daemon and the chain command read a
+ * route through it alone.
  */
-export function declaredBranch(text: string): string | null {
+export function routeRows(text: string): RouteRows | null {
   const rows = routingRows(text);
   const one = (label: string): string => {
     const values = rows.get(label) ?? [];
     return values.length === 1 ? (values[0]?.value ?? "") : "";
   };
-  if (!REVIEW_ANSWERS.includes(one("Review")) || !DESTINATION_ANSWERS.includes(one("Destination"))) return null;
-  return one("Branch") || null;
+  const answer = <T extends string>(answers: readonly T[], label: string): T | null => answers.find((known) => known === one(label)) ?? null;
+  const review = answer(REVIEW_ANSWERS, "Review");
+  const destination = answer(DESTINATION_ANSWERS, "Destination");
+  const branch = one("Branch");
+  if (review === null || destination === null || branch === "") return null;
+  return {
+    review,
+    destination,
+    inspection: answer(INSPECTION_ANSWERS, "Inspection") ?? "the inspector",
+    merge: (destination === "open the pull request" ? answer(MERGE_ANSWERS, "Merge") : null) ?? "the person",
+    branch,
+    planning: answer(PLANNING_ANSWERS, "Planning"),
+    left: leftOf(text),
+  };
+}
+
+/** The branch a `routing.md` declares, or null where the text is no declaration, as `routeRows` reads it. */
+export function declaredBranch(text: string): string | null {
+  return routeRows(text)?.branch ?? null;
 }
 
 /**
@@ -319,15 +410,55 @@ const ROUTING_ROW = /^([^|]*\|+[^|]*\|)([^|\r\n]*)(.*)$/su;
  * at an end.
  */
 export function withBranch(text: string, branch: string): string {
-  const row = declaredBranch(text) === null ? undefined : routingRows(text).get("Branch")?.[0];
-  if (row === undefined) throw new Error("the routing declares no branch");
+  if (declaredBranch(text) === null) throw new Error("the routing declares no branch");
+  const next = withRow(text, "Branch", branch);
+  if (declaredBranch(next) !== branch) throw new Error(`the routing's \`Branch\` row cannot name the branch ${branch}`);
+  return next;
+}
+
+/** The text of a `routing.md` with the value of the one row of that label replaced, the cell's own spaces, the rest of the line and every other line as they are, and the text as it is where no such row stands or the label is written twice. */
+function withRow(text: string, label: string, value: string): string {
+  const rows = routingRows(text).get(label) ?? [];
+  const [row] = rows;
+  if (row === undefined || rows.length > 1) return text;
   const lines = text.match(LINES_WITH_ENDS) ?? [];
   const [, head = "", cell = "", rest = ""] = ROUTING_ROW.exec(lines[row.index] ?? "") ?? [];
   const at = cell.indexOf(row.value);
-  lines[row.index] = `${head}${cell.slice(0, at)}${branch}${cell.slice(at + row.value.length)}${rest}`;
-  const next = lines.join("");
-  if (declaredBranch(next) !== branch) throw new Error(`the routing's \`Branch\` row cannot name the branch ${branch}`);
-  return next;
+  lines[row.index] = `${head}${cell.slice(0, at)}${value}${cell.slice(at + row.value.length)}${rest}`;
+  return lines.join("");
+}
+
+/**
+ * The text of a `routing.md` whose route was left to the orchestrator, with
+ * its judgment: the `Review` row holds the route judged, the `Inspection`
+ * row, where one stands, holds `the inspector`, and the one `route` block
+ * holds the lines `judged:`, `read:`, `by:` and `grounds:` after its first,
+ * `read:` naming the commit or `nothing built` where `read` is null, in
+ * place of the judgment it held where it held one. Whether a judgment is
+ * owed is the order's (`chain.ts#stepOwed`). Every other line stays as it
+ * is, and so do the block's opener and closer. It throws where the text
+ * declares no route, where it holds no `route` block that reads
+ * (`RouteRows.left` is null), and with the block reader's refusal for a
+ * value the block does not take, such as a commit of another length than 40
+ * hex digits.
+ */
+export function withRouteJudgment(text: string, review: RouteRows["review"], judgment: RouteJudgment): string {
+  if (!routeRows(text)?.left) throw new Error("the routing holds no `route` block that leaves the route to the orchestrator");
+  const rowed = withRow(withRow(text, "Review", review), "Inspection", "the inspector");
+  const [block] = routeBlocks(rowed).blocks;
+  if (block === undefined) throw new Error("the routing holds no `route` block that leaves the route to the orchestrator");
+  return rewritten(
+    rowed,
+    block,
+    [
+      ["route:", field(block, "route:")?.value ?? ""],
+      ["judged:", judgment.day],
+      ["read:", judgment.read ?? "nothing built"],
+      ["by:", judgment.by],
+      ["grounds:", oneLine(judgment.grounds)],
+    ],
+    [ROUTE_BLOCK],
+  );
 }
 
 /** A value as a block's line holds it: the white space at its two ends taken off, and each run of line breaks inside it written as one space. */
@@ -335,9 +466,9 @@ function oneLine(value: string): string {
   return value.trim().replace(/(?:\r\n|\r|\n)+/g, " ");
 }
 
-/** The lines `assemble` builds between the opener and the closer. */
-function body(pairs: [string, string][]): string[] {
-  return assemble(pairs, KINDS).split("\n").slice(1, -2);
+/** The lines `assemble` builds between the opener and the closer, for a block of those kinds. */
+function body(pairs: [string, string][], kinds: readonly Kind[] = KINDS): string[] {
+  return assemble(pairs, kinds).split("\n").slice(1, -2);
 }
 
 /** The id a new block takes: one above the highest id any block of the text holds, a block the reader refused among them where its first line names one. */
@@ -369,11 +500,11 @@ function appended(text: string, id: number, pairs: [string, string][]): string {
   return next;
 }
 
-/** The text with the lines between the block's opener and its closer replaced by those pairs. The opener, the closer and every line outside the block stay as they are. */
-function rewritten(text: string, block: Block, pairs: [string, string][]): string {
+/** The text with the lines between the block's opener and its closer replaced by those pairs, a block of those kinds. The opener, the closer and every line outside the block stay as they are. */
+function rewritten(text: string, block: Block, pairs: [string, string][], kinds: readonly Kind[] = KINDS): string {
   const lines = text.match(LINES_WITH_ENDS) ?? [];
   const end = LINE_END.exec(lines[block.line - 1] ?? "")?.[0] ?? "\n";
-  return [...lines.slice(0, block.line), ...body(pairs).map((line) => `${line}${end}`), ...lines.slice(block.end - 1)].join("");
+  return [...lines.slice(0, block.line), ...body(pairs, kinds).map((line) => `${line}${end}`), ...lines.slice(block.end - 1)].join("");
 }
 
 /** The block's lines as pairs, in the file's order, with the `state:` line replaced by the new state and the lines given placed directly after it. */

@@ -4,9 +4,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { StoredWorkItem } from "../src/daemon/repositories";
 import { branchName, createWorktree, makeBranch, type Worktree } from "../src/daemon/worktrees";
+import { removeFolder } from "./remove-folder";
 import { standIn } from "./stand-ins";
 
-/** The arguments after `git` of each git process `work` started, from the events `GIT_TRACE2_EVENT` has each process write in a folder of its own, which is removed after, and none of a process git started. Where the run already names a folder in `GIT_TRACE2_EVENT`, as a traced run of a whole file does, the events are copied there too, and the variable is given back the value it held. */
+/**
+ * The arguments after `git` of each git process `work` started, from the
+ * events `GIT_TRACE2_EVENT` has each process write in a folder of its own,
+ * which is removed after, and none of a process git started. Where the run
+ * already names a folder in `GIT_TRACE2_EVENT`, as a traced run of a whole
+ * file does, the events are copied there too, and the variable is given back
+ * the value it held.
+ *
+ * A git process can outlive `work`: the daemon reads a work item's branch
+ * once its chain has rested (`Daemon#readBranchNow`), with git processes no
+ * case waits for. So a file may still grow while it is read, and only the
+ * lines that end are read, and the folder is removed by
+ * `remove-folder.ts#removeFolder`, which tries again where such a process
+ * writes a file into it during the removal.
+ */
 export async function traced(work: () => Promise<void>): Promise<string[][]> {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-trace-")));
   const outer = process.env.GIT_TRACE2_EVENT;
@@ -17,7 +32,8 @@ export async function traced(work: () => Promise<void>): Promise<string[][]> {
     // Git writes one file for each process in a folder, named by the process's session id, so no copy meets another file's name. An outer value that names a file or a socket is left alone.
     if (outer !== undefined && existsSync(outer) && statSync(outer).isDirectory()) for (const file of files) copyFileSync(join(folder, file), join(outer, file));
     return files.flatMap((file) => {
-      const events = readFileSync(join(folder, file), "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as { event: string; sid?: string; argv?: string[] });
+      // A line git has not ended yet is not read: the part after the last line end is cut.
+      const events = readFileSync(join(folder, file), "utf8").split("\n").slice(0, -1).filter((line) => line !== "").map((line) => JSON.parse(line) as { event: string; sid?: string; argv?: string[] });
       const start = events.find(({ event }) => event === "start");
       // A process git started names its parent's id before a slash in its own.
       return start?.argv === undefined || (start.sid ?? "").includes("/") ? [] : [start.argv.slice(1)];
@@ -25,7 +41,7 @@ export async function traced(work: () => Promise<void>): Promise<string[][]> {
   } finally {
     if (outer === undefined) delete process.env.GIT_TRACE2_EVENT;
     else process.env.GIT_TRACE2_EVENT = outer;
-    rmSync(folder, { recursive: true, force: true });
+    await removeFolder(folder);
   }
 }
 
@@ -50,7 +66,7 @@ export type StoredPlace = Pick<StoredWorkItem, "id" | "title" | "createdAt" | "w
  * branch Owlery did not make, this way.
  */
 export function writeStore(runDir: string, repo: string, workItems: readonly StoredPlace[]): void {
-  const items = workItems.map((place): StoredWorkItem => ({ ...place, pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null }));
+  const items = workItems.map((place): StoredWorkItem => ({ ...place, pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null, route: null }));
   const repository = { id: 1, folder: repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: 1, groups: [], workItems: items, accountId: null };
   writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: Math.max(0, ...workItems.map(({ id }) => id)) + 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }), { mode: 0o600 });
 }

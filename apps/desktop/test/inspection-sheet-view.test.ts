@@ -24,7 +24,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MARKER } from "../src/daemon/records-place";
 import type { ServerMessage, WorkItem } from "../src/shared/protocol";
-import { BuiltApp } from "./built-app";
+import { BuiltApp, STOP_MS } from "./built-app";
 import { chainEntry, commitInspection, commitClearedAfterAFix } from "./chain-run";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -140,7 +140,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     socket?.close();
     await app?.stop();
     made?.remove();
-  }, 30_000);
+  }, STOP_MS);
 
   it("opens a cleared work item to its back, with the inspection's record, a finding at its file and line with the commit that fixed it and each stage's converted cost, draws the code of a finding's symptom and of the subject of a commit that lapsed an inspection in the fixed-width face, draws it again for no list that leaves its inspection, records and chain as they were, lets the back's answers go while a pane is in front and asks again when the back comes back, asks again when a commit lapses the inspection while the back is in front, names the commit that lapsed a lapsed inspection, and gives no back to a work item with no inspection, no round and no chain", async () => {
     // Each view is opened once its line shows the inspection the daemon read at the branch's head. The sidebar's lines draw no inspection, and the inbox's do.

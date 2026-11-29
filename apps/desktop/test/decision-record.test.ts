@@ -2,16 +2,20 @@
 // A work item's record of the decisions made for it without asking and of the
 // questions it was parked with: `decisions.md` of its directory. The cases
 // read a record, write each change of one, find a work item's directory by
-// its branch, and name a renamed branch in its `routing.md`, in temporary
-// repositories and never in Owlery's own.
+// its branch, name a renamed branch in its `routing.md`, and read a work
+// item's route from its `routing.md` as the pull request check reads it, in
+// temporary repositories and never in Owlery's own.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   RECORD_FILE,
+  type RouteRows,
   owedWords,
   readDecisionRecord,
+  routeRows,
+  routeUnread,
   withAnswer,
   withApplied,
   withBranch,
@@ -580,5 +584,99 @@ describe("a work item's directory", () => {
     expect(() => withBranch(declares("feature"), "a|b")).toThrow("the routing's `Branch` row cannot name the branch a|b");
     expect(() => withBranch(declares("feature"), "second ")).toThrow("the routing's `Branch` row cannot name the branch second ");
     expect(() => withBranch(declares("feature"), "")).toThrow("the routing's `Branch` row cannot name the branch ");
+  });
+});
+
+describe("a work item's route", () => {
+  /** A `routing.md` of those rows, with the branch `feature` after them. */
+  const routing = (rows: [string, string][]): string => ["# Routing", "", "| Axis | Answer |", "|---|---|", ...[...rows, ["Branch", "feature"]].map(([axis, answer]) => `| ${axis} | ${answer} |`), ""].join("\n");
+  const CHAIN = "through the review chain";
+  const DIRECT = "straight to the PR";
+  const OPEN = "open the pull request";
+  const STOP = "stop before the pull request";
+  /** The route a reader gives, with the branch `feature` and no route left to the orchestrator. */
+  const route = (review: string, destination: string, inspection = "the inspector", merge = "the person", planning: string | null = null): RouteRows => ({ review, destination, inspection, merge, branch: "feature", planning, left: null }) as RouteRows;
+
+  /** Each routing of `docs/iadd.md` *A work item's route*, and the readings of an answer outside a row's two, with the route both readers give, or null for no declaration. */
+  const ROUTES: { name: string; text: string; route: RouteRows | null }[] = [
+    { name: "the whole Owl Chain", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "the inspector"], ["Merge", "the person"]]), route: route(CHAIN, OPEN) },
+    { name: "the whole Owl Chain written before the two rows", text: routing([["Review", CHAIN], ["Destination", OPEN]]), route: route(CHAIN, OPEN) },
+    { name: "the whole Owl Chain that stops at the branch", text: routing([["Review", CHAIN], ["Destination", STOP], ["Inspection", "the inspector"]]), route: route(CHAIN, STOP) },
+    { name: "the inspection alone", text: routing([["Review", DIRECT], ["Destination", OPEN], ["Inspection", "the inspector"]]), route: route(DIRECT, OPEN) },
+    { name: "the review alone", text: routing([["Review", CHAIN], ["Inspection", "none"], ["Destination", STOP]]), route: route(CHAIN, STOP, "none") },
+    { name: "a merge into the work item's base", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Merge", "Owlery"]]), route: route(CHAIN, OPEN, "the inspector", "Owlery") },
+    { name: "a merge under a destination that stops before the pull request, which reads as the person's", text: routing([["Review", DIRECT], ["Destination", STOP], ["Merge", "Owlery"]]), route: route(DIRECT, STOP) },
+    { name: "answers outside the rows' two", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "None"], ["Merge", "owlery"]]), route: route(CHAIN, OPEN) },
+    { name: "answers in backticks", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "`none`"], ["Merge", "`Owlery`"]]), route: route(CHAIN, OPEN) },
+    { name: "each of the two rows written twice", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "none"], ["Inspection", "none"], ["Merge", "Owlery"], ["Merge", "Owlery"]]), route: route(CHAIN, OPEN) },
+    { name: "the two rows in an HTML comment", text: routing([["Review", CHAIN], ["Destination", OPEN]]).replace("| Branch |", "<!--\n| Inspection | none |\n| Merge | Owlery |\n-->\n| Branch |"), route: route(CHAIN, OPEN) },
+    { name: "a frame a framer draws", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "framer"], ["Implementation", "crafter"]]), route: route(CHAIN, OPEN, "the inspector", "the person", "framer") },
+    { name: "a frame the session draws", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "the session"]]), route: route(CHAIN, OPEN, "the inspector", "the person", "the session") },
+    { name: "a planner the readers do not know", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "Framer"]]), route: route(CHAIN, OPEN) },
+    { name: "a planner in backticks", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "`framer`"]]), route: route(CHAIN, OPEN) },
+    { name: "a planner written twice", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "framer"], ["Planning", "framer"]]), route: route(CHAIN, OPEN) },
+    { name: "a review the readers do not know", text: routing([["Review", "none"], ["Destination", OPEN], ["Inspection", "none"]]), route: null },
+    { name: "a destination the readers do not know", text: routing([["Review", CHAIN], ["Destination", "merge into the release branch"]]), route: null },
+  ];
+
+  it.each(ROUTES)("is read from the routing's rows: $name", ({ text, route: expected }) => {
+    expect(routeRows(text)).toEqual(expected);
+  });
+
+  /** The routing of the whole Owl Chain with a *Why this way* that ends with those blocks. */
+  const left = (...blocks: string[]): string => `${routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "the inspector"]])}\n## Why this way\n\nThe person left the route to the orchestrator.\n\n${blocks.join("")}`;
+  const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+  const UNJUDGED = block("route: left to the orchestrator");
+  const judged = (read = COMMIT, by = "orchestrator", judgedOn = "2026-11-29"): string => block("route: left to the orchestrator", `judged: ${judgedOn}`, `read: ${read}`, `by: ${by}`, "grounds: One heading's words change | and nothing else.");
+  /** Each routing that holds a `route` block, or a block like one, with what `left` reads. */
+  const LEFT: { name: string; text: string; left: RouteRows["left"] }[] = [
+    { name: "no block", text: left(), left: null },
+    { name: "a block with no judgment", text: left(UNJUDGED), left: { judged: null } },
+    { name: "a judged block that read a commit", text: left(judged()), left: { judged: { day: "2026-11-29", read: COMMIT, by: "orchestrator", grounds: "One heading's words change | and nothing else." } } },
+    { name: "a judged block that read nothing built", text: left(judged("nothing built")), left: { judged: { day: "2026-11-29", read: null, by: "orchestrator", grounds: "One heading's words change | and nothing else." } } },
+    { name: "two blocks", text: left(UNJUDGED, UNJUDGED), left: null },
+    { name: "a block and a refused one", text: left(UNJUDGED, block("route: left to the orchestrator", "state: open")), left: null },
+    { name: "a block of another key", text: left(block("route: left to the orchestrator", "state: open")), left: null },
+    { name: "a block of another route", text: left(block("route: whole")), left: null },
+    { name: "a read of a short commit", text: left(judged("0123abc")), left: null },
+    { name: "a read of no commit", text: left(judged("the diff")), left: null },
+    { name: "a judgment by another", text: left(judged(COMMIT, "proofer")), left: null },
+    { name: "a day written otherwise", text: left(judged(COMMIT, "orchestrator", "29 November")), left: null },
+    { name: "some of the four lines", text: left(block("route: left to the orchestrator", "judged: 2026-11-29", "by: orchestrator")), left: null },
+    { name: "a block of another kind beside it, which is no route block", text: left(UNJUDGED, block("decision: 1 route", "decided: Go on.", "grounds: The frame.", "state: decided")), left: { judged: null } },
+    { name: "a fence that looks like a block and is not one", text: left(`${F}iadd route\nroute: left to the orchestrator\n${F}\n\n`), left: null },
+  ];
+
+  it.each(LEFT)("reads the route left to the orchestrator from the routing's one `route` block, and its rows as the rows alone give them: $name", ({ text, left: expected }) => {
+    expect(routeRows(text)).toEqual({ ...route(CHAIN, OPEN), left: expected });
+  });
+
+  it("names each `route` block it does not read, at its line, with the reader's reason, and a second block that leaves the route to nobody, and names no block of another kind, no fence that only looks like one, and nothing where the one block reads", () => {
+    /** The 1-based lines of the text's block openers. */
+    const openers = (text: string): number[] => text.split("\n").flatMap((line, index) => (line === `${F}iadd` ? [index + 1] : []));
+    const refused = left(UNJUDGED, block("route: left to the orchestrator", "state: open"));
+    expect(routeUnread(refused)).toEqual([{ line: (openers(refused)[1] ?? 0) + 2, why: "`state: open` is no field of a route block, which takes `route:`, `judged:`, `read:`, `by:` and `grounds:`, each written `<key>: <value>`" }]);
+    const two = left(UNJUDGED, UNJUDGED);
+    expect(routeUnread(two)).toEqual([{ line: openers(two)[1] ?? 0, why: "a block above opens with `route:` too: a routing holds one, so neither is read" }]);
+    const whole = left(block("route: whole"));
+    expect(routeUnread(whole)).toEqual([{ line: (openers(whole)[0] ?? 0) + 1, why: "`route: whole` does not read whole as `route: <value>`: it reads `left to the orchestrator`" }]);
+    for (const read of [left(), left(UNJUDGED), left(judged()), left(UNJUDGED, block("decision: 1 route", "decided: Go on.", "grounds: The frame.", "state: decided")), left(`${F}iadd route\nroute: left to the orchestrator\n${F}\n\n`)]) expect(routeUnread(read)).toEqual([]);
+  });
+
+  it("is read alike by the pull request check, which gives no answer where an optional row holds none, and the daemon reads that as `the inspector` and `the person`, and the check reads a routing with a `route` block as the same declaration as without it", { timeout: 30_000 }, () => {
+    const script = ["import json, sys", "sys.path.insert(0, sys.argv[1])", "import routing", "json.dump([routing.parse(text) for text in json.load(sys.stdin)], sys.stdout)"].join("\n");
+    const texts = [...ROUTES.map(({ text }) => text), ...LEFT.map(({ text }) => text)];
+    const run = spawnSync("python3", ["-B", "-c", script, PR_CHECK_LIB], { input: JSON.stringify(texts), encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
+    if (run.error) throw run.error;
+    expect(run.status, run.stderr).toBe(0);
+    const parsed = JSON.parse(run.stdout) as ({ review: string; destination: string; branch: string; inspection: string | null; merge: string | null; planning: string | null } | null)[];
+    const read = parsed.map((got) => (got === null ? null : { review: got.review, destination: got.destination, inspection: got.inspection ?? "the inspector", merge: got.merge ?? "the person", branch: got.branch, planning: got.planning ?? null, left: null }));
+    expect(read.slice(0, ROUTES.length)).toEqual(ROUTES.map(({ route: expected }) => expected));
+    // The check gives no answer, and no default of its own, for a routing written before the two rows.
+    expect(parsed.map((got) => [got?.inspection, got?.merge])[1]).toEqual([null, null]);
+    // The first of LEFT holds no block, and every other is the declaration it is.
+    const [without, ...blocked] = parsed.slice(ROUTES.length);
+    expect(without).toMatchObject({ review: CHAIN, destination: OPEN, branch: "feature", inspection: "the inspector", merge: null });
+    expect(blocked).toEqual(LEFT.slice(1).map(() => without));
   });
 });
