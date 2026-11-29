@@ -1779,6 +1779,24 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(status(b.worktree)).toEqual(["design.md", "plan.md", "questions.md"].map((file) => `?? ${DIRECTORY}/frame/${file}`));
     });
 
+    it("refuses the frame of a work item whose judged routing holds a `recommends:` line a hand wrote that names no stage after the batch, with a sentence that names the routing and its line, and commits nothing (#129, round 1 finding 4)", async () => {
+      const { adapter } = framer(FRAME);
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+      const a = workItems[0]!;
+      unbuilt(a);
+      // The route was left to the orchestrator, which judged it and recommended a model for the rounds; a hand then moved the recommendation to the frame.
+      const left = routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }).replace("| Planning | the session |", "| Planning | framer |");
+      const judged = judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, TODAY, [{ stage: "round", model: "sonnet", grounds: "Small." }]).replace("recommends: round sonnet", "recommends: frame opus");
+      write(a.worktree, `${DIRECTORY}/routing.md`, judged);
+      commitAll(a.worktree, "chore: record the judgment of the route, edited by hand");
+      const at = head(a.worktree);
+      const line = judged.split("\n").findIndex((each) => each.startsWith("recommends:")) + 1;
+      expect(await c.startChain(a.id)).toBe("done");
+      const says = stoppedSays("frame", 0, `${DIRECTORY}/routing.md does not give the batch its questions of a model: line ${String(line)} of the routing recommends a model for \`frame\`, and the orchestrator recommends one for a stage of round, fix-pass, inspection or judgment`);
+      expect(await c.chain(a.id, "stopped")).toMatchObject({ state: "stopped", says, stages: [{ kind: "frame", round: 0, state: "failed" }] });
+      expect(head(a.worktree)).toBe(at);
+    });
+
     it("starts no framer where the worktree holds a change no commit holds in the work item's directory outside the frame/ folder that the frame's commit would refuse: the chain lists no stage, commits nothing, and stops with the commit's sentence (scenario 13)", async () => {
       const { adapter, started } = framer(FRAME);
       const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });

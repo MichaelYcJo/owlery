@@ -246,7 +246,8 @@ function personRows(questions: string): { question: string; options: string; fal
  * model for each recommendation the judged block holds
  * (`chain.ts#modelQuestions`), and where it appended none of them,
  * the block `batch: none` with `FRAMED_NO_BATCH`. It throws what
- * `personRows` throws, and what the writers throw.
+ * `personRows` throws, what `chain.ts#modelQuestions` throws for a
+ * `recommends:` line that does not read, and what the writers throw.
  */
 export function batchAtFrame(record: string, questions: string, routing: string): string | null {
   if (holdsBatch(readDecisionRecord(record))) return null;
@@ -576,7 +577,9 @@ export function frameMarkOf(text: string): { when: string; who: string } | null 
  * frame's `questions.md` and the routing the head holds, and leaves a
  * record that holds its batch already as it is. Where one check does not
  * hold, where the table of `questions.md` does not read (`batchAtFrame`),
- * and where the record cannot be read, it throws a `ChainStop` whose
+ * where a `recommends:` line of the routing does not read
+ * (`chain.ts#modelQuestions`), which names the routing, and where the
+ * record cannot be read, it throws a `ChainStop` whose
  * sentence says which, and the files stay in the worktree as the next
  * frame stage's draft.
  */
@@ -607,6 +610,12 @@ export async function recordFrame(place: Place, standing: Standing, refused?: St
   const [first = join(worktree, frame, DESIGN_FILE), ...more] = files;
   const handedOver = (await fileAt(worktree, head, issueRecordPath(standing.directory))) !== null;
   const routing = handedOver ? ((await fileAt(worktree, head, `${standing.directory}/${ROUTING_FILE}`)) ?? "") : "";
+  // A `recommends:` line of the routing that names no stage after the batch or no model is a hand's edit of the routing, which no frame stage mends, so it stops the stage before the frame's commit and names the routing.
+  try {
+    modelQuestions(routing);
+  } catch (error) {
+    throw new ChainStop(`${standing.directory}/${ROUTING_FILE} does not give the batch its questions of a model: ${error instanceof Error ? error.message : String(error)}`);
+  }
   const batch = (record: string): string => {
     try {
       return batchAtFrame(record, texts[2] ?? "", routing) ?? record;
