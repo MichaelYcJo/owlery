@@ -4,7 +4,7 @@
 import { KEEP_AWAKE_CHOICES } from "../shared/keep-awake";
 import type { DaemonEnd, InstalledApp } from "../shared/ipc";
 import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, PANES_WITHOUT_CAP, panesSays, planWarning, readingSays, SCROLLBACK_WITHOUT_DAEMON, scrollbackSays, worktreesSays } from "../shared/machine";
-import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, type KeepAwake, type KeepAwakeChoice, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type TakenWork, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
+import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, JUDGED_LABEL, type KeepAwake, type KeepAwakeChoice, type LeftStep, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type TakenWork, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
 import { type Back, composeBack, costWords } from "../shared/inspection-sheet";
 
 /**
@@ -229,7 +229,7 @@ function pullRequestLine(workItem: WorkItem, pane: AgentState | null): { state: 
  * nothing says more (`saysMoreThanTheBranch`): a lapsed inspection waits, "Inspection
  * lapsed", since the work item needs a new inspection, and an inspection that holds
  * finishes, "Cleared". A head whose route takes no inspection and whose rounds
- * hold (`WorkItem.reviewed`) says `REVIEWED_LINE`, and gives the line no state
+ * hold (`WorkItem.reviewed`) says `reviewedLine`'s words, and gives the line no state
  * of its own: it keeps the one the line takes with no inspection, until the
  * inbox's states say more (#56). Null for no inspection, an inspection the daemon has not read, and
  * a daemon of an earlier build, which sends none. It is read after the
@@ -238,7 +238,7 @@ function pullRequestLine(workItem: WorkItem, pane: AgentState | null): { state: 
 function inspectionLine(workItem: WorkItem, pane: AgentState | null): { state: AgentState | null; text: string } | null {
   const inspection = workItem.inspection;
   if (saysMoreThanTheBranch(workItem, pane)) return null;
-  if (!inspection) return workItem.reviewed ? { state: null, text: REVIEWED_LINE } : null;
+  if (!inspection) return workItem.reviewed ? { state: null, text: reviewedLine(workItem) } : null;
   return inspection.state === "lapsed" ? { state: "waiting", text: INSPECTION_LAPSED } : { state: "finished", text: CLEARED_LINE };
 }
 
@@ -417,21 +417,23 @@ function lookedAt(workItem: WorkItem, look: Look | null): WorkItem | undefined {
 }
 
 /**
- * The mark a work item's line carries for the decisions made for it in place
- * of asking: how many the person has not seen, and how many reversals wait
- * for a stage, with the words of `wordOwedMark` after them. `text` is what
- * the line shows, a count with one word after it as the window counts, "2
- * decided, 1 reversed", and `title` is what it says to a pointer, "2
+ * The mark a work item's line carries for the steps left for the person and
+ * the decisions made for it in place of asking: first how many steps of its
+ * record stand `left`, "1 step for you", then how many decisions the person
+ * has not seen, and how many reversals wait for a stage, with the words of
+ * `wordOwedMark` after them. `text` is what the line shows, each a count with
+ * words after it as the window counts, "1 step for you, 2 decided, 1
+ * reversed", and `title` is what it says to a pointer, "1 step for you, 2
  * decisions without asking, 1 reversed": on a crowded line the shown words
- * are cut from their end. A decision the person has not seen is one that
+ * are cut from their end. A step `taken` is in no count. A decision the person has not seen is one that
  * stands as made, its state `decided`, and that the look does not hold for
  * the work item, told by its id; where no look is recorded the person has
  * seen none. A reversal waits while its decision's state is `reversed`,
  * whatever the look holds. A decision that is `applied` or `carried` is in
- * neither count. No count where both are zero, and none for a work item
+ * neither count. No count where all are zero, and none for a work item
  * whose pull request merged, whose view still lists every decision; `text`
  * and `title` are empty where there is no count and no such words. No
- * decision changes the line's state or its group.
+ * step and no decision changes the line's state or its group.
  */
 export function decisionMark(workItem: WorkItem, look: Look | null): { text: string; title: string } {
   const owed = wordOwedMark(workItem);
@@ -442,10 +444,38 @@ export function decisionMark(workItem: WorkItem, look: Look | null): { text: str
   const unseen = decisionsOf(workItem).filter((decision) => decision.state === "decided" && !seen.has(decision.id)).length;
   const reversed = decisionsOf(workItem).filter((decision) => decision.state === "reversed").length;
   const waits = reversed === 0 ? "" : `${reversed} reversed`;
+  const left = stepsOf(workItem).filter((step) => step.state === "left").length;
+  const steps = left === 0 ? "" : `${left} ${left === 1 ? "step" : "steps"} for you`;
   return {
-    text: joined(unseen === 0 ? "" : `${unseen} decided`, waits),
-    title: joined(unseen === 0 ? "" : `${unseen} ${unseen === 1 ? "decision" : "decisions"} without asking`, waits),
+    text: joined(steps, unseen === 0 ? "" : `${unseen} decided`, waits),
+    title: joined(steps, unseen === 0 ? "" : `${unseen} ${unseen === 1 ? "decision" : "decisions"} without asking`, waits),
   };
+}
+
+/** The steps left for the person on a work item, as the daemon read them in its record, and none where a daemon of an earlier build sent no such field. */
+function stepsOf(workItem: WorkItem): readonly LeftStep[] {
+  return workItem.steps ?? [];
+}
+
+/** The head the preview and a work item's view list the steps left for the person under. */
+export const STEPS_HEAD = "Steps for you";
+
+export interface StepLine {
+  /** The step's id, which "Mark taken" sends. */
+  id: number;
+  /** What the step asks of the person. */
+  does: string;
+  /** How the person takes it. */
+  how: string;
+  /** Why it is left to the person, after "Grounds: ". */
+  grounds: string;
+  /** Whether the person marked it taken: a step taken reads "Taken", and one left offers "Mark taken". */
+  taken: boolean;
+}
+
+/** The lines of the steps left for the person on a work item, every one of them, taken or not, in the order of its record. */
+export function stepLines(workItem: WorkItem): StepLine[] {
+  return stepsOf(workItem).map(({ id, does, how, grounds, state }) => ({ id, does, how, grounds: `Grounds: ${grounds}`, taken: state === "taken" }));
 }
 
 /** The head the preview and a work item's view list the decisions under. */
@@ -499,7 +529,7 @@ export function unreadLines(workItem: WorkItem): string[] {
 
 /**
  * What the preview and a work item's view say, above the decisions, of a
- * word of the person's, a reversal or an answer, that the work item's
+ * word of the person's, a reversal, an answer or a step marked taken, that the work item's
  * record holds and no commit holds yet (`WorkItem.wordOwed`), and whether
  * it is a failure. While the word waits for a session: why, and that
  * Owlery commits it once that has ended. Where its commit failed: git's
@@ -526,13 +556,19 @@ export const APPROVAL_HEAD = "Approval line";
 const ROLES = ["framer", "crafter", "proofer", "inspector"] as const;
 export type Role = (typeof ROLES)[number];
 
-/** The roles whose stages each route runs, in the line's order (`docs/iadd.md` *A work item's route*). No route holds the framer: the role bundle holds none. The direct route makes no records and draws no line. A route added to `RouteName` without its row here does not compile. */
-const ROUTE_PLACES: Record<Exclude<RouteName, "direct">, readonly Role[]> = {
+/** The roles whose stages each route runs, in the line's order (`docs/iadd.md` *A work item's route*). No route holds the framer: the role bundle holds none. The direct route holds the crafter's place, which a routing's direct draws, the one the orchestrator judged and the one whose block the person removed alike, since its records stand; the direct route the person chooses makes no records and draws no line. The two are told apart by the destination: a route read from a routing carries the one its rows give (`daemon/chain.ts#routeChoiceOf`), and the direct route the person chose is the stored answer, which takes none (`shared/protocol.ts#isRouteChoice`). A route added to `RouteName` without its row here does not compile. */
+const ROUTE_PLACES: Record<RouteName, readonly Role[]> = {
   whole: ["crafter", "proofer", "inspector"],
   left: ["crafter", "proofer", "inspector"],
   inspection: ["crafter", "inspector"],
   review: ["crafter", "proofer"],
+  direct: ["crafter"],
 };
+
+/** Whether the orchestrator judged a work item's route: its `left` holds a judgment. */
+function judgedRoute(workItem: WorkItem): boolean {
+  return (workItem.route?.left?.judged ?? null) !== null;
+}
 
 /** Each role as a person reads its name: with one capital. */
 const ROLE_NAME: Record<Role, string> = { framer: "Framer", crafter: "Crafter", proofer: "Proofer", inspector: "Inspector" };
@@ -598,9 +634,17 @@ const CLEARED_LINE = "Cleared";
 /** What a line's second row and a view's foot say of a head whose route takes no inspection and whose rounds hold (`WorkItem.reviewed`). */
 export const REVIEWED_LINE = "Reviewed: the route takes no inspection";
 
-/** What a view's foot says under the inspection's place, which stays blank, for a work item whose route took no inspection at its head (`WorkItem.reviewed`), and nothing otherwise. */
+/** What they say in its place where a routing's rows read direct, as the orchestrator's judgment of direct writes them, which runs no round, so the person's look decides that the work is done. */
+export const DIRECT_LINE = "Direct: your look decides it is done";
+
+/** The words of a head that owes the step `reviewed`: `DIRECT_LINE` under a routing's direct, judged or with its block removed, which carries a destination (`ROUTE_PLACES`), and `REVIEWED_LINE` under every other route. */
+function reviewedLine(workItem: WorkItem): string {
+  return workItem.route?.route === "direct" && workItem.route.destination !== null ? DIRECT_LINE : REVIEWED_LINE;
+}
+
+/** What a view's foot says under the inspection's place, which stays blank, for a work item whose route took no inspection at its head (`WorkItem.reviewed`), `reviewedLine`'s words, and nothing otherwise. */
 export function reviewedSays(workItem: WorkItem): string {
-  return !workItem.inspection && workItem.reviewed ? REVIEWED_LINE : "";
+  return !workItem.inspection && workItem.reviewed ? reviewedLine(workItem) : "";
 }
 
 /**
@@ -781,7 +825,10 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
  * The places of a work item's approval line, in the order framer, crafter,
  * proofer and inspector, or null for a work item that carries no
  * `recorded`, one a daemon of an earlier build sent or one of the look, and
- * for a work item on the direct route. A work item that carries no route,
+ * for a work item on the direct route the person chose, which makes no
+ * records, which carries no destination. A routing's direct, the one the
+ * orchestrator judged and the one whose block the person removed alike,
+ * keeps its records and holds the crafter's place (`ROUTE_PLACES`). A work item that carries no route,
  * as one made before routes were offered or in a repository not on the Owl
  * Chain, holds the places of the whole Owl Chain's roles, the crafter's, the
  * proofer's and the inspector's, and the framer's only where something says
@@ -809,7 +856,7 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
 export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {
   const recorded = workItem.recorded;
   const route = workItem.route?.route ?? null;
-  if (recorded === undefined || route === "direct") return null;
+  if (recorded === undefined || (route === "direct" && workItem.route?.destination === null)) return null;
   const inRoute: readonly Role[] = ROUTE_PLACES[route ?? "whole"];
   const open = parkedWith(workItem) ?? [];
   return ROLES.flatMap((role) => {
@@ -822,10 +869,12 @@ export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {
   });
 }
 
-/** The words of a work item's route on the head of its approval line, as the form's "Route" field names the route (`ROUTE_OPTIONS`), or null where the work item carries no route and for the direct route, which draws no line. */
+/** The words of a work item's route on the head of its approval line: a route the orchestrator judged, and a routing's direct whose block the person removed, by its judged words (`JUDGED_LABEL`), and every other as the form's "Route" field names the route (`ROUTE_OPTIONS`), or null where the work item carries no route and for the direct route the person chose, which carries no destination and draws no line. */
 export function approvalRoute(workItem: WorkItem): string | null {
   const route = workItem.route?.route;
-  return route === "direct" ? null : (ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? null);
+  if (route === "direct") return workItem.route?.destination === null ? null : JUDGED_LABEL.direct;
+  if (route !== undefined && route !== "left" && judgedRoute(workItem)) return JUDGED_LABEL[route];
+  return ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? null;
 }
 
 /** What a place's mark says to a pointer and to a screen reader: the role's name, a colon, and its words, with the age where it has one, as in "Proofer: Needs you, 12 min". */
@@ -2185,16 +2234,19 @@ export function fileLines(workItem: WorkItem): { sum: string; lines: { path: str
 /**
  * What the fact "Route" of a work item's view says, or null where the work
  * item carries no route. A route the orchestrator judged names the route it
- * chose, the day and the grounds; a route left to it and not judged yet
- * says that the whole Owl Chain stands until it judges; a route the person
- * chose is its label in `ROUTE_OPTIONS`.
+ * chose by its judged words (`JUDGED_LABEL`), the day and the grounds; a
+ * route left to it and not judged yet says that the whole Owl Chain stands
+ * until it judges; a routing's direct whose block the person removed, which
+ * carries a destination and keeps its records, is `JUDGED_LABEL.direct`; a
+ * route the person chose is its label in `ROUTE_OPTIONS`.
  */
 export function routeFact(route: WorkItemRoute | null | undefined): string | null {
   if (!route) return null;
   const label = (name: RouteName): string => ROUTE_OPTIONS.find((option) => option.value === name)?.label ?? name;
   const judged = route.left?.judged ?? null;
-  if (judged !== null) return `${label(route.route)}, judged by the orchestrator on ${judged.day}: ${judged.grounds}`;
+  if (judged !== null) return `${route.route === "left" ? label(route.route) : JUDGED_LABEL[route.route]}, judged by the orchestrator on ${judged.day}: ${judged.grounds}`;
   if (route.left || route.route === "left") return "Left to the orchestrator, not judged yet. The whole Owl Chain stands until it judges.";
+  if (route.route === "direct" && route.destination !== null) return JUDGED_LABEL.direct;
   return label(route.route);
 }
 

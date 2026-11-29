@@ -7,15 +7,17 @@
 // decisions, its failed setup and its badge beside its agent's words,
 // one made through the form on "Review only" whose rounds hold, so its line
 // says that its route took no inspection, one made through the form on
-// "Inspection only", whose routing the run commits, and one made through
+// "Inspection only", whose routing the run commits, one made through
 // the form on "Direct, no records", which holds one commit and no records,
-// one whose routing names a framer and whose chain stopped where its frame
+// one whose route the orchestrator judged direct on its built branch,
+// whose routing and step for the person's look the run commits, one
+// whose routing names a framer and whose chain stopped where its frame
 // stage failed, one whose branch merged another work item's commit that the
 // base does not hold, so its line waits and says how to take that work,
 // and writes one PNG file for each view (the summary,
 // the inbox, a work item's view, the find bar over that view's pane, the
 // view of the parked work item, the view of the finished work item, the
-// view of the lapsed one, the views of the three made on a route, the view of the one whose frame stage failed, the view of the one whose setup failed, a work item's menu, the view of the work item at
+// view of the lapsed one, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose setup failed, a work item's menu, the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
 // the dialog that renames that tab, the "New work item" form with "Review only" chosen, the
 // "New work item" form listing a repository's issues, the form with a word
@@ -135,7 +137,7 @@
 // and its view's foot shows the lapsed inspection and the inspection's sentence. No shot
 // shows a stage at work: a chain stored as running is read as stopped at the
 // daemon's start (`chain.ts#chainRead`), and the stage of the chain the
-// daemon resumes waits for the machine. Once the twelve
+// daemon resumes waits for the machine. Once the thirteen
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held
@@ -179,19 +181,19 @@ import { createConnection, type Socket } from "node:net";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { RECORD_FILE, withDecision, withQuestion, withReversal } from "../src/daemon/decision-record";
-import { PARKED_SAYS, judgedRoutingText, pullRequestOpenSays, routingText, stoppedSays, takenWorkSays } from "../src/daemon/chain";
+import { RECORD_FILE, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record";
+import { PARKED_SAYS, judgedRoutingText, lookStep, pullRequestOpenSays, routingText, stoppedSays, takenWorkSays } from "../src/daemon/chain";
 import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { GATE_OUTPUT_FOLDER } from "../src/daemon/gate";
 import { MARKER, workflowText } from "../src/daemon/records-place";
 import { copyIncluded } from "../src/daemon/worktree-setup";
 import { WINDOW_SIZE } from "../src/main/window-size";
-import { type Chain, type ChainStage, type ClientMessage, type Machine, type PullRequest, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type WorkItem, type WorktreeSetup } from "../src/shared/protocol";
+import { type Chain, type ChainStage, type ClientMessage, JUDGED_LABEL, type Machine, type PullRequest, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type WorkItem, type WorktreeSetup } from "../src/shared/protocol";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { chainEntry, commitAll, commitInspection, commitClearedAfterAFix, parkedOnAQuestion, roundRecord, TODAY, write } from "./chain-run";
 import { createdPane, pngSize, runFolder, type Shot, shots, themesAsked, type View } from "./screenshots";
-import { REVIEWED_LINE } from "../src/renderer/view";
+import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view";
 import { standIn } from "./stand-ins";
 
 /** The run, started by `pnpm run screenshots`. Without it the file is the cases. */
@@ -260,6 +262,7 @@ const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Record<stri
   { title: "Trim the log's timestamps", kind: "shell", events: [], setup: null, route: "review" },
   { title: "Check the columns of the export", kind: "shell", events: [], setup: null, route: "inspection" },
   { title: "Fix a typo in the README", kind: "shell", events: [], setup: null, route: "direct" },
+  { title: "Reword the hero's two lines", kind: "shell", events: [], setup: null },
   { title: "Run the built-app files one at a time", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "PreToolUse", tool_name: "Bash" }], setup: "running" },
 ];
 /**
@@ -374,6 +377,11 @@ const INSPECTED = "Check the columns of the export";
 const INSPECTED_RECORDS = "1795396356-check-the-columns-of-the-export";
 /** The work item the run makes through the form on "Direct, no records": the run commits one file in its worktree and no records, so its view draws no approval line. Its view is the view "direct". */
 const DIRECT = "Fix a typo in the README";
+/** The work item whose route was left to the orchestrator, which judged it direct on its built branch: the run commits one file in its worktree, then its routing, judged direct with the grounds and the look below, and the step that look leaves in its record of decisions, in one commit as the judgment commits them, in the folder of the records this name gives. So its approval line holds the crafter's place, its foot says that the person's look decides it is done, and its view lists the step. Its view is the view "judged-direct". */
+const JUDGED_DIRECT = "Reword the hero's two lines";
+const JUDGED_DIRECT_RECORDS = "1795396358-reword-the-heros-two-lines";
+const JUDGED_DIRECT_GROUNDS = "The issue's done is how the hero's two lines read, which no test or script reads.";
+const JUDGED_DIRECT_LOOK = "Open `hero.html` in a browser and read the hero's heading and its two lines.";
 /** A work item whose branch holds one commit and no record. The run gives it three more panes, whose tabs it marks with the tabs' colours, and names the blue one `MARKED_NAME`. Its view is the view "tabs". */
 const AT_REVIEW = "Sort the history by date";
 const MARKED_NAME = "build";
@@ -481,6 +489,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-reviewed.png",
       "night-watch-dark-inspection-only.png",
       "night-watch-dark-direct.png",
+      "night-watch-dark-judged-direct.png",
       "night-watch-dark-frame.png",
       "night-watch-dark-setup-failed.png",
       "night-watch-dark-menu.png",
@@ -508,6 +517,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-reviewed.png",
       "night-watch-light-inspection-only.png",
       "night-watch-light-direct.png",
+      "night-watch-light-judged-direct.png",
       "night-watch-light-frame.png",
       "night-watch-light-setup-failed.png",
       "night-watch-light-menu.png",
@@ -527,9 +537,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-check-move.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(162);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(162);
-    expect(all[161]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
+    expect(all).toHaveLength(168);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(168);
+    expect(all[167]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {
@@ -586,6 +596,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const REVIEWED_ID = WORK_ITEMS.findIndex(({ title }) => title === REVIEWED) + 1;
   const INSPECTED_ID = WORK_ITEMS.findIndex(({ title }) => title === INSPECTED) + 1;
   const DIRECT_ID = WORK_ITEMS.findIndex(({ title }) => title === DIRECT) + 1;
+  const JUDGED_DIRECT_ID = WORK_ITEMS.findIndex(({ title }) => title === JUDGED_DIRECT) + 1;
   const QUEUED_ID = WORK_ITEMS.findIndex(({ title }) => title === QUEUED) + 1;
   const UPLOADS_ID = WORK_ITEMS.findIndex(({ title }) => title === UPLOADS) + 1;
   const FRAMING_ID = WORK_ITEMS.findIndex(({ title }) => title === FRAMING) + 1;
@@ -792,6 +803,12 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await app.click(`#repositories button[data-work-item="${DIRECT_ID}"]`);
       // The commits stand in the column the approval line would stand in, so the column is drawn for the work item when the section is looked for.
       await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(DIRECT)} && document.querySelectorAll("#view-detail section.commits .commit").length === 1 && !document.querySelector("#view-detail section.approval")`, `the view of ${DIRECT}, with its one commit and no approval line`);
+    },
+    "judged-direct": async () => {
+      await app.click(`#repositories button[data-work-item="${JUDGED_DIRECT_ID}"]`);
+      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(JUDGED_DIRECT)} && ${ROLES_DRAWN} === "crafter" && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === ${JSON.stringify(JUDGED_LABEL.direct)} && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(DIRECT_LINE)} && document.querySelector("#view-detail section.steps li.step .how")?.textContent === ${JSON.stringify(JUDGED_DIRECT_LOOK)} && document.querySelector("#view-detail section.steps li.step button")?.textContent === "Mark taken"`, `the view of ${JUDGED_DIRECT}, its approval line holding the crafter's place after the words "${JUDGED_LABEL.direct}", its foot saying that the person's look decides it is done, and its step left with "Mark taken"`);
+      // The steps stand under the approval line, so the column is scrolled until the steps stand in it whole; at the window's size they already do, so the column stays at its top with the commits and the changes under the steps.
+      await app.evaluate(`document.querySelector("#view-detail section.steps").scrollIntoView({ block: "end" })`);
     },
     frame: async () => {
       await app.click(`#repositories button[data-work-item="${FRAMING_ID}"]`);
@@ -1246,7 +1263,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     }
     // Its route was left to the orchestrator, which judged the whole Owl Chain, so the view's facts show the judgment and its grounds.
     const left = routingText(SHOWN_RECORDS, branchOf(shown), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
-    write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/routing.md`, judgedRoutingText(left, { route: "whole", grounds: SHOWN_GROUNDS }, null, TODAY));
+    write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/routing.md`, judgedRoutingText(left, { route: "whole", grounds: SHOWN_GROUNDS, look: null }, null, TODAY));
     // The issue the shown work item was picked from, committed with its routing, as a creation from an issue commits them.
     write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/${ISSUE_FILE}`, issueRecordText({ ...SHOWN_ISSUE, author: "dana", createdAt: "2026-11-20T09:00:00Z", body: "Sign in from /history?sort=date and the page that opens is /history.", comments: [] }, stored));
     const routed = commitAll(shown.worktree, "chore: declare the work item's routing");
@@ -1279,6 +1296,21 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     commitFile(direct.worktree, "README.md");
     for (const deadline = Date.now() + 20_000; (await listed()).workItems.find((item) => item.id === direct.id)?.newCommits !== 1; await new Promise((resolve) => setTimeout(resolve, 100))) {
       if (Date.now() >= deadline) throw new Error(`${DIRECT} was never read with its one commit`);
+    }
+
+    // The work item whose route the orchestrator judged direct: one commit of its build, then its routing judged direct with the commit it read and the step of the person's look, in one commit as `stage-records.ts#recordRouteJudgment` commits them.
+    const judgedDirect = (await listed()).workItems.find((item) => item.title === JUDGED_DIRECT);
+    if (!judgedDirect) throw new Error(`the daemon lists no work item ${JUDGED_DIRECT}`);
+    const built = commitFile(judgedDirect.worktree, "hero.html");
+    const leftDirect = routingText(JUDGED_DIRECT_RECORDS, branchOf(judgedDirect), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
+    const judgment = { route: "direct" as const, grounds: JUDGED_DIRECT_GROUNDS, look: JUDGED_DIRECT_LOOK };
+    write(judgedDirect.worktree, `agentory/threads/${JUDGED_DIRECT_RECORDS}/routing.md`, judgedRoutingText(leftDirect, judgment, built, TODAY));
+    write(judgedDirect.worktree, `agentory/threads/${JUDGED_DIRECT_RECORDS}/${RECORD_FILE}`, withStep("", lookStep(judgment)));
+    const judgedAt = commitAll(judgedDirect.worktree, "chore: record the orchestrator's judgment of the work item's route");
+    for (const deadline = Date.now() + 20_000; ; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      const read = (await listed()).workItems.find((item) => item.id === judgedDirect.id);
+      if (read?.reviewed === judgedAt && read.route?.route === "direct" && read.steps?.length === 1) break;
+      if (Date.now() >= deadline) throw new Error(`${JUDGED_DIRECT} was never read as judged direct and reviewed at ${judgedAt} with its step: ${JSON.stringify({ route: read?.route, reviewed: read?.reviewed, steps: read?.steps })}`);
     }
 
     // The cap on agents, set as a person sets it to the agents that run, and the answer to the queued work item's question, after which the daemon resumes its chain, whose first stage then waits for the machine.
