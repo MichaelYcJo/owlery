@@ -3583,7 +3583,8 @@ function typedSearch(typed: string, searches: ReadonlyMap<string, IssueSearch>):
  * word typed filters the listed issues by the number, the title, a label or
  * an assignee's login, whatever the case of its letters, and after them
  * stands each issue the search of `searches` for those words found that no
- * row before it holds by its address, in `gh`'s order. Each row names the
+ * row before it holds by its address and whose address names the repository
+ * the listed issues name, in `gh`'s order. Each row names the
  * work item of `carriers`, the work items the window holds, that carries the
  * issue's address, and the issue can still be picked.
  */
@@ -3600,9 +3601,11 @@ export function issueRows(list: IssueList, typed: string, reads: ReadonlyMap<num
   const words = typed.trim().toLowerCase().split(/\s+/u).filter((word) => word !== "");
   const rows = listed.filter(({ issue }) => words.every((word) => [`#${String(issue.number)}`, issue.title, ...issue.labels, ...issue.assignees].some((text) => text.toLowerCase().includes(word)))).map(({ issue, group }) => issueRow(issue, false, carriers, group));
   const search = typedSearch(typed, searches)?.search;
-  if (search?.state !== "found") return rows;
+  const repo = listedRepository(list);
+  if (search?.state !== "found" || repo === null) return rows;
   const shown = new Set(rows.map((row) => row.url));
-  return [...rows, ...search.issues.filter((issue) => !shown.has(issue.url)).map((issue) => issueRow(issue, false, carriers, "found"))];
+  // gh joins its own `repo:` to the words, and words such as `x ) OR ( y` reach past it, so a found issue stands only where its address names the repository the listed issues name, as a typed address must.
+  return [...rows, ...search.issues.filter((issue) => !shown.has(issue.url) && ofRepository(issue.url, repo)).map((issue) => issueRow(issue, false, carriers, "found"))];
 }
 
 /** The words that stand above the first row of each group of the list. */

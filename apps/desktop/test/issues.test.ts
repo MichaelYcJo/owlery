@@ -101,12 +101,21 @@ describe("the calls of gh issue", () => {
     expect((await listIssues(full.cli)).cut).toBe(true);
   });
 
-  it("searches the open issues for the words through gh's search, as many as a list asks for at most, in the repository's folder and in gh's order, and says the answer is cut where it holds that many", async () => {
-    const { cli, calls } = calling({ out: LISTED });
+  it("searches the open issues for the words through gh's search, as many as a list asks for at most, in the repository's folder and in gh's order, with each issue's state, and says the answer is cut where it holds that many", async () => {
+    const open = JSON.stringify((JSON.parse(LISTED) as Record<string, unknown>[]).map((entry) => ({ ...entry, state: "OPEN" })));
+    const { cli, calls } = calling({ out: open });
     expect(await searchIssues(cli, "start -label:bug")).toEqual({ issues: issuesOf(LISTED), cut: false });
-    expect(calls()).toEqual([`issue list --state open --search start -label:bug --limit ${String(ISSUES_LISTED)} --json ${LIST_FIELDS}`]);
-    const many = Array.from({ length: ISSUES_LISTED }, (_, index) => ({ number: index + 1, title: `Issue ${String(index + 1)}`, url: `https://github.com/owner/project/issues/${String(index + 1)}` }));
+    expect(calls()).toEqual([`issue list --state open --search start -label:bug --limit ${String(ISSUES_LISTED)} --json ${LIST_FIELDS},state`]);
+    const many = Array.from({ length: ISSUES_LISTED }, (_, index) => ({ number: index + 1, title: `Issue ${String(index + 1)}`, url: `https://github.com/owner/project/issues/${String(index + 1)}`, state: "OPEN" }));
     expect((await searchIssues(calling({ out: JSON.stringify(many) }).cli, "issue")).cut).toBe(true);
+  });
+
+  it("leaves out of a search's answer each issue that is not open, which words such as `x ) OR ( y` reach past gh's `state:open`, and still says the answer is cut where gh gave as many as it asks for (round 1, finding 1)", async () => {
+    const entry = (number: number, state: string) => ({ number, title: `Issue ${String(number)}`, url: `https://github.com/owner/project/issues/${String(number)}`, state });
+    const answer = [entry(9, "CLOSED"), entry(7, "OPEN"), { ...entry(5, "OPEN"), state: undefined }];
+    expect((await searchIssues(calling({ out: JSON.stringify(answer) }).cli, "x ) OR ( y")).issues.map((issue) => issue.number)).toEqual([7]);
+    const many = Array.from({ length: ISSUES_LISTED }, (_, index) => entry(index + 1, index === 0 ? "CLOSED" : "OPEN"));
+    expect(await searchIssues(calling({ out: JSON.stringify(many) }).cli, "issue")).toMatchObject({ cut: true });
   });
 
   it("says, for a search, that gh is not logged in where it exits with 4 and that the person types the words again, and passes gh's first line where gh refuses the words", async () => {

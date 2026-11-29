@@ -5485,6 +5485,12 @@ describe("the Issue field of the New work item form", () => {
       expect(numbers(issueRows(LISTED, "41", NO_READS, [], found("41", [SCROLL])))).toEqual([41]);
       const carrier = { ...LOGIN, title: "Keep the scroll", issue: { number: 38, title: SCROLL.title, url: URL(38) } };
       expect(issueRows(LISTED, "scroll", NO_READS, [carrier], found("scroll", [SCROLL]))[0]?.carriedBy).toBe("Keep the scroll");
+      // Words such as `x ) OR ( y` reach past the repository in gh's query, so an issue or a pull request of another repository the search gave stands nowhere (round 1, finding 1).
+      const foreign = { ...SCROLL, number: 87, url: "https://github.com/other/tool/issues/87" };
+      const pull = { ...SCROLL, number: 12, url: "https://github.com/owner/project/pull/12" };
+      expect(numbers(issueRows(LISTED, "scroll", NO_READS, [], found("scroll", [foreign, pull, SCROLL])))).toEqual([38]);
+      // A list that names no repository, as one with no open issue, shows no found row, since no address can be held to it.
+      expect(numbers(issueRows({ state: "listed", issues: [], assigned: [], cut: false }, "scroll", NO_READS, [], found("scroll", [SCROLL])))).toEqual([]);
     });
 
     it("says under the list that it searches GitHub for the words, and that the search found as many as it asks for, with nothing for an answer that holds fewer (scenario 8)", () => {

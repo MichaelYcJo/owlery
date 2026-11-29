@@ -17,7 +17,7 @@
 [ -z "$OWLERY_RUN_DIR" ] || printf '%s\n' "$*" >> "$OWLERY_RUN_DIR/sample-gh.calls"
 url='https://github.com/owner/project/pull/12'
 redirect='"number":41,"title":"The login redirect drops the query string","url":"https://github.com/owner/project/issues/41","labels":[{"name":"bug"}],"assignees":[{"login":"dana"}],"updatedAt":"2026-11-28T09:00:00Z"'
-scroll='"number":38,"title":"Keep the scroll position of a pane","url":"https://github.com/owner/project/issues/38","labels":[{"name":"enhancement"}],"assignees":[],"updatedAt":"2026-11-20T09:00:00Z"'
+scroll='"number":38,"title":"Keep the scroll position of a pane","url":"https://github.com/owner/project/issues/38","labels":[{"name":"enhancement"}],"assignees":[],"updatedAt":"2026-11-20T09:00:00Z","state":"OPEN"'
 history='"number":43,"title":"Export the history as CSV","url":"https://github.com/owner/project/issues/43","labels":[{"name":"enhancement"}],"assignees":[],"updatedAt":"2026-11-27T09:00:00Z"'
 case "$1 $2" in
   "pr view")

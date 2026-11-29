@@ -647,14 +647,14 @@ describe("a work item made from an issue", () => {
   it("searches the open issues for the words a client sends and answers with those words and the issues, says gh's failure, refuses words that are blank or no text before gh runs, and through a search, a read and a creation calls gh for issue list and issue view alone (#397)", async () => {
     const { repo, gh, c } = await picking();
     const scroll = { number: 38, title: "Keep the scroll position of a pane", url: "https://github.com/owner/project/issues/38", labels: [], assignees: [{ login: "sam" }], updatedAt: "2026-11-20T00:00:00Z" };
-    gh.answer("search", { out: JSON.stringify([scroll]) });
+    gh.answer("search", { out: JSON.stringify([{ ...scroll, state: "OPEN" }]) });
     c.send({ type: "searchIssues", requestId: 1, repo, words: "scroll" });
     expect(await c.message("foundIssues", (m) => m.requestId === 1)).toEqual({ type: "foundIssues", requestId: 1, words: "scroll", issues: [{ ...scroll, assignees: ["sam"] }], cut: false });
     for (const [requestId, words] of [[2, "  "], [3, ""], [4, 7]] as const) {
       c.send({ type: "searchIssues", requestId, repo, words });
       expect((await c.message("error", (m) => m.requestId === requestId)).message).toBe(`issues are searched by words, and ${JSON.stringify(words)} holds none`);
     }
-    expect(gh.calls()).toEqual(["issue list --state open --search scroll --limit 100 --json number,title,url,labels,assignees,updatedAt"]);
+    expect(gh.calls()).toEqual(["issue list --state open --search scroll --limit 100 --json number,title,url,labels,assignees,updatedAt,state"]);
     // The answer repeats the words as the request gave them.
     c.send({ type: "searchIssues", requestId: 8, repo, words: "Scroll  position " });
     expect((await c.message("foundIssues", (m) => m.requestId === 8)).words).toBe("Scroll  position ");

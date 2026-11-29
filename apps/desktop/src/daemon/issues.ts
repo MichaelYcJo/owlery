@@ -176,11 +176,21 @@ export async function listIssues(cli: GitHubCli): Promise<{ issues: ListedIssue[
  * `gh issue list --search` gives them, which takes GitHub's search syntax and
  * reads each issue's title, body and comments: `ISSUES_LISTED` at most, in
  * `gh`'s order, with whether the answer holds as many as it asked for. The
- * words reach `gh` as the value of `--search`, whole.
+ * words reach `gh` as the value of `--search`, whole. `gh` wraps them in
+ * parentheses before its own `repo:` and `state:open`, and words such as
+ * `x ) OR ( y` reach past both, so each issue whose state `gh` does not give
+ * as open is left out here, and the window holds each issue to the listed
+ * issues' repository (../renderer/view, `issueRows`).
  */
 export async function searchIssues(cli: GitHubCli, words: string): Promise<{ issues: ListedIssue[]; cut: boolean }> {
-  const issues = issuesOf(await issue(cli, "list", ["--state", "open", "--search", words, "--limit", String(ISSUES_LISTED), "--json", LIST_FIELDS], "search the issues", "type the words again"));
-  return { issues, cut: issues.length >= ISSUES_LISTED };
+  const text = await issue(cli, "list", ["--state", "open", "--search", words, "--limit", String(ISSUES_LISTED), "--json", `${LIST_FIELDS},state`], "search the issues", "type the words again");
+  const found = issuesOf(text);
+  const entries = json(text) as unknown[];
+  const issues = found.filter((_, at) => {
+    const entry = entries[at];
+    return isRecord(entry) && entry.state === "OPEN";
+  });
+  return { issues, cut: found.length >= ISSUES_LISTED };
 }
 
 /** One issue of that repository by its number, open or closed, for the form. */
