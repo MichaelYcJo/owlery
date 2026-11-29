@@ -26,6 +26,12 @@ Why it matters: the row `2368e8b9` adds reads "Scenario 12's *Verifiable how* an
 | 2026-11-29 | Scenario 12's *Verifiable how* keeps naming `test/daemon-work-items.test.ts` alone, and the `check:` lines of the two `docs/architecture*.md` `add`s to *What each session loads* keep naming `test/hooks.test.ts`, `test/issue-record.test.ts` and `test/daemon-work-items.test.ts`, without `test/daemon-word.test.ts`; the account change's restart is held by round 2's case in `test/daemon-word.test.ts`, which the broad gate runs. | The lines are not false, and `check:` names a target a settle runs, where the daemon-work-items file holds the launch the rule states. | `skills/settle/rule-changes.md` *the shape of a rule* |
 ```
 
+```iadd
+verdict: fixed 89760916
+location: `agentory/threads/1795925898-an-issue-made-work-item-is-easier-to-start-and-to-read/frame/plan.md`
+answer: the row is replaced by the finding's paste-ready text word for word; it now names the two `add`s to *What each session loads* and their three files, and keeps the judgment.
+```
+
 ## Confirmations
 
 ```iadd
