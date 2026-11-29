@@ -27,7 +27,9 @@ The `Status` cell of Q2 is not the crafter's to write.
 
 **The phase's set, executed.** The screenshot run of every theme, `OWLERY_SCREENSHOT_THEMES=all OWLERY_SCREENSHOT_DIR=<scratch>/shots-1 pnpm run screenshots`, alone on the machine, on the tree of `e1d7137c` before it was committed: "126 screenshots in …", 1 passed, 7 skipped, exit 0, 96.2 s. The same command in the first theme alone at `f5a4cfeb`: "42 screenshots in …", 1 passed, exit 0. `test/screenshots.test.ts` without `OWLERY_SCREENSHOTS`: 7 passed, 1 skipped. `test/themes.test.ts`, the one test file that reads `docs/design.md`: 17 passed. `node scripts/documents-check.mjs`: "The documents' leg passed: 8 documents, each with its Korean twin." `tsc` over `test/screenshots.ts` and `test/screenshots.test.ts` with their imports, through a configuration in the scratch directory that extends `apps/desktop/tsconfig.json`: exit 0. The phase changes no file the built app is built from, so it owes no run of `test:app`.
 
-**The committed shots come from the first run.** The twelve files under `screenshots/` were made on the tree `e1d7137c` holds. `f5a4cfeb` changed one wait of the run and nothing it draws.
+**The read of the range corrected two statements of the scene.** The guard after the failed setup's copy said "did not copy its paths but `certs/localhost-key.pem`" and checked only that some path failed. The comment of `SETUP_ENDS_WITH` named only a setup that succeeds. `564e0925` has the guard refuse any other path than the unreadable key, and the comment name both stored setups that record the code. The screenshot run in the first theme at `564e0925`: "42 screenshots in …", 1 passed, exit 0. `test/screenshots.test.ts` without `OWLERY_SCREENSHOTS` at the same commit: 7 passed, 1 skipped.
+
+**The committed shots come from the first run.** The twelve files under `screenshots/` were made on the tree `e1d7137c` holds. `f5a4cfeb` and `564e0925` changed a wait, a guard and a comment of the run, and nothing it draws.
 
 **What each committed shot shows of the line, opened and read one by one.**
 
