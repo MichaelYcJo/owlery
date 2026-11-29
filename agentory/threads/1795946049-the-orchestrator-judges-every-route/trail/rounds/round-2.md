@@ -32,6 +32,11 @@ The close of round 1's finding 1 named *Scope* item 7 as the one frame line that
 | "The direct route makes no records and draws no line.", and `ROUTE_PLACES` keyed with the direct route excluded | `apps/desktop/src/renderer/view.ts#ROUTE_PLACES`, its docstring and type | `direct: ["crafter"]`, drawn for the direct route the routing's rows give, and not for the direct route the person chose (*Scope* item 7) |
 ```
 
+```iadd
+verdict: fixed 75e25fa1
+answer: The finding holds, and the framer's fold `75e25fa1` fixes it in the frame, which the implementer does not write. The implementer read the fold against HEAD (read: `git show 75e25fa1`, `view.ts:626`, `view.ts:843`, `view.ts:859`, `view.ts:2228`, `chain-command.ts:479-481`). `frame/design.md:290`, the *Removes* row of `ROUTE_PLACES`, now reads the finding's words, and `view.ts:843` holds them: the place is drawn for every direct that carries a destination, and not for the person's stored direct, which carries none. `frame/design.md:291`, the row of the judged route's label, now names `JUDGED_LABEL` for a judged route and for the direct route the routing's rows give, as `view.ts:859`, `view.ts:2228` and `chain-command.ts:480` hold. `frame/design.md:56`, *Scope* item 7, now says that `standsSays` names the direct route the rows give by `JUDGED_LABEL`, that the two directs are told apart by the destination (`routeChoiceOf`, `isRouteChoice`, `standsOf`), and that `routeFact`, `approvalRoute` and `reviewedLine`'s `DIRECT_LINE` hold for the direct route the rows give. Those are the two sentences the finding left standing, and the fold widens them to what the code does. `frame/design.md:93`, *User scenarios* row 10, now gives the routing's direct with no block and the person's direct with no destination. Each of its claims is pinned by `test/view.test.ts` "draws the crafter's place and names direct by its judged words for a routing whose rows read direct and that holds no `route` block, …" and by the person's edit in `test/chain-command.test.ts` "prints the route that stands and asks nothing: …" (read). `git grep -n -F "drawn where a judgment stands"`, run again at `75e25fa1`, prints only this record's lines 19, 24, 27, 29 and 88, and no line of the frame. This block was written without a test run, as the spawn asked.
+```
+
 ## Confirmations
 
 ```iadd
