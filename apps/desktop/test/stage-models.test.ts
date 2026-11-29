@@ -38,8 +38,9 @@ describe("the person's default model of each stage", () => {
 
   it("reads a key for each stage that holds a choice, and reads a key that names no stage, and a value that is no choice, as no default for that stage (scenario 2)", () => {
     const runDir = runFolder();
-    writeFileSync(join(runDir, STAGE_MODELS_FILE), JSON.stringify({ round: "sonnet", frame: "opus", inspection: "gpt", judgment: 4 }));
+    writeFileSync(join(runDir, STAGE_MODELS_FILE), JSON.stringify({ round: "sonnet", review: "opus", inspection: "gpt", judgment: 4 }));
     expect(read(new StageModelsStore(runDir))).toEqual([
+      ["frame", null],
       ["round", "sonnet"],
       ["fix-pass", null],
       ["inspection", null],
@@ -69,6 +70,7 @@ describe("the person's default model of each stage", () => {
     store.set("round", null);
     expect(readFileSync(file, "utf8")).toBe('{"inspection":"fable"}');
     expect(read(new StageModelsStore(runDir))).toEqual([
+      ["frame", null],
       ["round", null],
       ["fix-pass", null],
       ["inspection", "fable"],
@@ -93,13 +95,14 @@ describe("the person's default model of each stage", () => {
     store.set("round", "sonnet");
     expect(stageModelsOf(store, loadWorkflow(BUNDLE))).toEqual({
       stages: [
+        { pair: { role: "framer", stage: "frame" }, personal: null, workflow: "opus" },
         { pair: { role: "proofer", stage: "round" }, personal: "sonnet", workflow: "opus" },
         { pair: { role: "crafter", stage: "fix-pass" }, personal: null, workflow: "opus" },
         { pair: { role: "inspector", stage: "inspection" }, personal: null, workflow: "opus" },
         { pair: { role: "orchestrator", stage: "judgment" }, personal: null, workflow: "opus" },
       ],
     });
-    expect(stageModelsOf(store, null).stages.map(({ workflow }) => workflow)).toEqual([null, null, null, null]);
+    expect(stageModelsOf(store, null).stages.map(({ workflow }) => workflow)).toEqual([null, null, null, null, null]);
   });
 });
 
@@ -181,8 +184,9 @@ describe("the Settings dialog's rows of the stages", () => {
   });
 
   it("names each stage, offers the four choices, stands on the person's default or the workflow's model, and has `Use the default` move it to the workflow's (the words of scenario 10)", () => {
-    const { rows, says } = settingsRows(models(["sonnet", null, null, null], ["opus", "opus", "opus", "opus"]));
+    const { rows, says } = settingsRows(models([null, "sonnet", null, null, null], ["opus", "opus", "opus", "opus", "opus"]));
     expect(rows.map(({ label, value, defaultValue, followsDefault }) => [label, value, defaultValue, followsDefault])).toEqual([
+      ["Frames", "opus", "opus", true],
       ["Review rounds", "sonnet", "opus", false],
       ["Fix passes", "opus", "opus", true],
       ["Inspection", "opus", "opus", true],
@@ -195,9 +199,10 @@ describe("the Settings dialog's rows of the stages", () => {
   });
 
   it("offers first, where the workflow's model is none of the choices, the model's name as the file states it, or Claude Code's default where the file names none, and then names no model in the sentence", () => {
-    const { rows, says } = settingsRows(models([null, "haiku", null, null], ["claude-opus-5-5", null, "opus", "opus"]));
-    expect(rows.map(({ options }) => options[0]?.label)).toEqual(["claude-opus-5-5", "Claude Code's default", "Fable", "Fable"]);
+    const { rows, says } = settingsRows(models([null, null, "haiku", null, null], ["opus", "claude-opus-5-5", null, "opus", "opus"]));
+    expect(rows.map(({ options }) => options[0]?.label)).toEqual(["Fable", "claude-opus-5-5", "Claude Code's default", "Fable", "Fable"]);
     expect(rows.map(({ value, defaultValue }) => [value, defaultValue])).toEqual([
+      ["opus", "opus"],
       ["", ""],
       ["haiku", ""],
       ["opus", "opus"],
@@ -205,7 +210,7 @@ describe("the Settings dialog's rows of the stages", () => {
     ]);
     expect(says).toBe("Each stage runs on the model set here, and on the Owl Chain's own where none is set. A work item's routing can choose another model for any of its stages.");
     // Two stages whose workflows name two choices name none either.
-    expect(settingsRows(models([], ["opus", "sonnet", "opus", "opus"])).says).toBe(says);
+    expect(settingsRows(models([], ["opus", "opus", "sonnet", "opus", "opus"])).says).toBe(says);
   });
 
   it("reads a menu's value as the choice it names, the option that follows the workflow as null, and any other value as it stands, for the daemon to refuse", () => {

@@ -19,7 +19,7 @@
 // decides is a function of ./view.
 import type { DaemonEnd, OwleryApi } from "../shared/ipc";
 import { generateName } from "../shared/names";
-import { type AgentState, type ClientMessage, type DestinationChoice, type HeadlessInfo, PERSON_MERGES_DEFAULT, type Repository, type RouteName, type ServerMessage, type SessionInfo, type WorkItem, type WorkItemLoss } from "../shared/protocol";
+import { type AgentState, type ClientMessage, type DestinationChoice, type HeadlessInfo, PERSON_MERGES_DEFAULT, type Repository, ROUTE_OPTIONS, type RouteName, type ServerMessage, type SessionInfo, type WorkItem, type WorkItemLoss } from "../shared/protocol";
 import { listScreen, type ListScreen } from "./list";
 import { initSettings, readEditorState, showStageModels, takeStageModelAnswer } from "./app-settings";
 import { initKeepAwake, showKeepAwake } from "./keep-awake";
@@ -31,6 +31,7 @@ import { refresher } from "./refresh";
 import { byId, connected, connectedBy, held, request, send, waits, whenUnanswered } from "./shared";
 import { focusSearch, initSidebar, showRefresh, showSidebar, showStatus, tell, untell, type Front } from "./sidebar";
 import { initSummary, pressMain, redrawSummary, showSummary } from "./summary";
+import { initQuestionScreen, redrawQuestionScreen, showQuestionScreen, takeBatchAnswers } from "./question-screen";
 import { askedSignIn, closeSignIn, showSignIn, SIGN_IN_SIZE, signInRefused, takeSignInStarted, writeSignIn } from "./sign-in-pane";
 import { initTheme } from "./theme";
 import {
@@ -39,7 +40,6 @@ import {
   asksFetch,
   mergesHint,
   mergesText,
-  ROUTE_OPTIONS,
   routeFields,
   routeOf,
   BASE_ANSWER_MS,
@@ -65,6 +65,7 @@ import {
   lossSections,
   menuKey,
   menuTarget,
+  batchNotifications,
   chainNotifications,
   notificationFor,
   parkNotifications,
@@ -73,6 +74,7 @@ import {
   notificationOpens,
   PLAN_AWAITED,
   planAnswer,
+  pickedForm,
   planLine,
   REGISTER_ONLY_SAYS,
   recordsDialog,
@@ -112,6 +114,7 @@ import {
   type SessionsNamed,
   type StateFilter,
 } from "./view";
+import { issueField } from "./issue-field";
 import { closeFront, detachUnshown, dropClosed, dropHeadless, enterView, findable, finding, initView, leaveView, onStage, openFind, requestRefused, showPaneButtons, showScrollback, showTerminalColours, showView, startSize, stepFind, takeAccountChange, takeAnswers, takeBackRefusal, takeGateOutput, takeHeadless, takeLedger, takePaneName, takeBackRecords, takeStarted, write } from "./work-item-view";
 
 declare global {
@@ -189,6 +192,7 @@ let renamePlanTimer: ReturnType<typeof setTimeout> | undefined;
 const screens: Record<Exclude<Front, null>, HTMLElement> = {
   summary: byId("summary-screen"),
   inbox: byId("inbox-screen"),
+  questions: byId("questions-screen"),
   history: byId("history-screen"),
   archived: byId("archived-screen"),
   view: byId("work-item-view"),
@@ -197,6 +201,8 @@ const workItemDialog = byId<HTMLDialogElement>("work-item-dialog");
 const workItemForm = byId<HTMLFormElement>("work-item-form");
 const repoField = byId<HTMLInputElement>("work-item-repo");
 const titleField = byId<HTMLInputElement>("work-item-title");
+const titleFieldPlace = byId("work-item-title-field");
+const kindFieldPlace = byId("work-item-kind-field");
 const planPlace = byId("work-item-plan");
 const branchPlace = byId("work-item-branch");
 const worktreePlace = byId("work-item-worktree");
@@ -222,6 +228,23 @@ const renamePlanPlace = byId("rename-plan");
 const renameError = byId("rename-error");
 const renameButton = byId<HTMLButtonElement>("rename-submit");
 const registerOnly = byId<HTMLInputElement>("work-item-register-only");
+// The form's "Issue" field (./issue-field): a pick of one issue fills the name, and the place under the name says that the creation makes the branch with the issue's record. Two issues or more hide the name, the branch and the kind of pane (./view, `pickedForm`).
+const issues = issueField({
+  repo: () => repoField.value,
+  recordsLacking: () => {
+    const repository = held.repositories.find((listed) => listed.folder === repoField.value.trim());
+    return repository !== undefined && recordsOf(repository)?.root === null;
+  },
+  carriers: () => [...held.workItems, ...held.archived],
+  picked: (rows) => {
+    const [row] = rows;
+    if (rows.length === 1 && row !== undefined) {
+      titleField.value = row.title;
+      askPlanSoon();
+    }
+    showFormMode();
+  },
+});
 const settingsDialog = byId<HTMLDialogElement>("settings-dialog");
 const settingsName = byId<HTMLInputElement>("settings-name");
 const settingsBase = byId<HTMLSelectElement>("settings-base");
@@ -372,10 +395,18 @@ function openSummary(): void {
   showSummary();
 }
 
-function openScreen(screen: "summary" | "inbox" | "history"): void {
+/** Puts the question screen in front, at the request given where it lists that request, with the keyboard on its first question. */
+function openQuestions(batch?: number): void {
+  leaveView();
+  bringToFront("questions");
+  showQuestionScreen(batch);
+}
+
+function openScreen(screen: "summary" | "inbox" | "questions" | "history"): void {
   // The sidebar is displayed before the daemon's `ready`, and no screen is.
   if (!held.ready) return;
   if (screen === "summary") openSummary();
+  else if (screen === "questions") openQuestions();
   else openList(screen);
 }
 
@@ -624,6 +655,10 @@ function pressMenu(action: MenuAction): void {
       return;
     case "copy":
       void window.owlery.copyText(action.text);
+      return;
+    case "link":
+      // The main process opens an `http` or `https` address alone, and none in an app started in the background.
+      void window.owlery.openLink(action.url);
       return;
     case "set":
       send({ type: "setWorkItem", requestId: request(), id: action.id, pinned: action.pinned, muted: action.muted, groupId: action.groupId });
@@ -1135,6 +1170,16 @@ function openReverse(workItemId: number, decisionId: number): void {
   reverseMessage.focus();
 }
 
+/**
+ * Sends the person's mark that a step left for them on a work item is taken,
+ * as a press of "Mark taken" on the step's line in its work item's view
+ * asks. The daemon's `done` is followed by the `inbox` that carries the step
+ * as taken, and its refusal is said in the status line.
+ */
+function markTaken(workItemId: number, stepId: number): void {
+  send({ type: "markStepTaken", requestId: request(), workItemId, stepId });
+}
+
 function openHidden(): void {
   if (dialogOpen()) return;
   showHidden();
@@ -1613,6 +1658,8 @@ function drawLists(): void {
   if (front === "view") showView();
   // The summary in front says each line as the lists now give it, and the keyboard stays where it was.
   if (front === "summary") redrawSummary();
+  // The question screen in front lists the ready requests as the lists now give them, and what the person chose and typed stays.
+  if (front === "questions") redrawQuestionScreen();
   // A dialog that names what the daemon lists says the lists as they are now.
   if (hiddenDialog.open) showHidden();
   if (removeDialog.open) showRemove();
@@ -1632,7 +1679,7 @@ function drawMachineDialog(): void {
   if (MACHINE.dialog.open) showMachine();
 }
 
-/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each chain that stopped, of each inspection that lapsed and of each pull request whose checks made its work item's line wait or finish, with a notification that answers a click, drops the closed panes, and draws the sidebar and the screen in front through the hold. */
+/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed and of each pull request whose checks made its work item's line wait or finish, with a notification that answers a click, drops the closed panes, and draws the sidebar and the screen in front through the hold. */
 function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repositories?: Repository[]; archived?: WorkItem[] }): void {
   const before = new Map<number, AgentState | null>(held.sessions.map((session) => [session.id, session.state]));
   const heldBefore = [...held.workItems, ...held.archived];
@@ -1656,6 +1703,13 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
       if (held.workItems.some((workItem) => workItem.id === told.workItemId)) openView(told.workItemId);
     };
   }
+  // A request that became ready raises one notification for all its work items, and a click on it opens the question screen at that request.
+  for (const told of batchNotifications(heldBefore, held.workItems)) {
+    notifier.raise(told.title, told.body).onclick = () => {
+      void window.owlery.comeForward();
+      openQuestions(told.request);
+    };
+  }
   dropClosed(new Set(held.sessions.map((session) => session.id)));
   draws.draw(drawLists);
   // The Machine dialog names a session that waits by its chain's stage, which an `inbox` after the `machine` that queued it carries. It is its own draw, not a part of `drawLists`, since a `machine` message draws both.
@@ -1674,7 +1728,11 @@ function showFormMode(): void {
   const only = registerOnly.checked;
   titleField.disabled = only;
   kindField.disabled = only;
-  createButton.textContent = only ? "Register" : "Create";
+  issues.disable(only);
+  const form = pickedForm(only ? 0 : issues.picked().length);
+  titleFieldPlace.hidden = form.several;
+  kindFieldPlace.hidden = form.several;
+  createButton.textContent = only ? "Register" : form.create;
   showPlan();
 }
 
@@ -1695,6 +1753,8 @@ function openWorkItemForm(folder?: string): void {
   createButton.disabled = false;
   forget(workItemDialog);
   registerOnly.checked = false;
+  // Each opening lists the issues again, once the field has the focus.
+  issues.reset();
   // Each opening starts from the whole Owl Chain and the pull request.
   routeChoice = "whole";
   destinationChoice = "pull-request";
@@ -1728,7 +1788,8 @@ function showPlan(): void {
     return;
   }
   const branches = branchMenu(formPlan, branchChoice, repoField.value);
-  const line = planLine(formPlan, repoField.value, branches.value);
+  const picked = issues.picked().length;
+  const line = planLine(formPlan, repoField.value, branches.value, picked);
   // A branch's name is set apart from the words around it.
   branchPlace.replaceChildren(
     ...line.branch.map(({ text, fact }) => {
@@ -1754,7 +1815,7 @@ function showPlan(): void {
       option.disabled = disabled;
       return option;
     });
-  branchFieldPlace.hidden = !branches.shown;
+  branchFieldPlace.hidden = !branches.shown || pickedForm(picked).several;
   branchField.replaceChildren(new Option("No branch yet", ""), ...optionGroup("Local", offered(branches.local)), ...optionGroup("Remote", offered(branches.remote)));
   branchField.disabled = branches.local.length === 0 && branches.remote.length === 0;
   branchField.value = branches.value;
@@ -1855,7 +1916,10 @@ function takePlan(requestId: number, answered: PlanAnswered): boolean {
 }
 
 function createWorkItem(): void {
-  const fields = workItemFields(repoField.value, titleField.value, formName, baseMenu(formPlan, baseChoice, repoField.value).value, branchMenu(formPlan, branchChoice, repoField.value).value || null);
+  const picked = issues.picked().map(({ number }) => number);
+  // Two issues or more take their names and branches from their issues, so no branch picked under the hidden menu goes with them.
+  const branch = pickedForm(picked.length).several ? null : branchMenu(formPlan, branchChoice, repoField.value).value || null;
+  const fields = workItemFields(repoField.value, titleField.value, formName, baseMenu(formPlan, baseChoice, repoField.value).value, branch, picked);
   if ("error" in fields) {
     formError.textContent = fields.error;
     return;
@@ -2022,6 +2086,11 @@ function onMessage(message: ServerMessage): void {
       if (!takeSettingsPlan(message.requestId, plan)) takePlan(message.requestId, plan);
       return;
     }
+    case "issues":
+    case "issue":
+    case "foundIssues":
+      issues.take(message);
+      return;
     case "baseFetched":
       takeBase(message.requestId, { base: message.base, commit: message.commit, fetch: message.fetch, failure: message.failure, since: message.since });
       return;
@@ -2039,6 +2108,13 @@ function onMessage(message: ServerMessage): void {
       tell("");
       // A refresh's `done` follows the `inbox` that answers it, which the window has drawn by now.
       if (refreshing.answered(message.requestId)) return;
+      // A creation of several issues is answered with `done`, after the lists that hold its work items, and opens no pane, so the form closes on the inbox.
+      if (message.requestId === formRequest) {
+        formRequest = undefined;
+        tell(createdSays);
+        if (workItemDialog.open) workItemDialog.close();
+        return;
+      }
       if (trashing?.requestId === message.requestId) {
         // The daemon no longer keeps the repository, so its folder goes to the Trash now, as the person chose. A failure is said in the status line.
         const { folder } = trashing;
@@ -2057,8 +2133,8 @@ function onMessage(message: ServerMessage): void {
       if (answered(message.requestId, null)) return;
       if (takeStageModelAnswer(message.requestId, null)) return;
       if (takeAccountsAnswer(message.requestId, null)) return;
-      // The answers a person sent to a parked work item's questions were taken.
-      if (takeAnswers(message.requestId, null) || takeAccountChange(message.requestId, null) || takePaneName(message.requestId, null)) return;
+      // The answers a person sent to a parked work item's questions, or to a request's batch, were taken.
+      if (takeAnswers(message.requestId, null) || takeBatchAnswers(message.requestId, null) || takeAccountChange(message.requestId, null) || takePaneName(message.requestId, null)) return;
       if (message.requestId === renameRequest) {
         renameRequest = undefined;
         if (renameDialog.open) renameDialog.close();
@@ -2087,6 +2163,8 @@ function onMessage(message: ServerMessage): void {
       // Nothing was created or started. Where the daemon does not know the request, each place below shows the window's sentence, which names "Restart Daemon…", in place of the daemon's (./view, `refusalSays`).
       const said = refusalSays(message);
       requestRefused(message.requestId);
+      // The refusal of a list, a search or a read of issues is the "Issue" field's to show, under it, with its own sentence for a daemon that lists or searches none.
+      if (issues.refused(message)) return;
       // A refresh's refusal is said in the status line, and the lists stand as they were.
       if (refreshing.refused(message.requestId, said)) return;
       // A plan's refusal is the form's to show, under the name, and an earlier plan's is shown nowhere.
@@ -2100,7 +2178,7 @@ function onMessage(message: ServerMessage): void {
       // A read of a loss that was refused is its dialog's to show.
       if (takeDeleteLoss(message.requestId, { error: said }) || takeRemoveLoss(message.requestId, { error: said })) return;
       // The refusal of the answers to a parked work item's questions is its view's section's to show, and the refusal of a pane's new name the rename dialog's.
-      if (takeAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said)) return;
+      if (takeAnswers(message.requestId, said) || takeBatchAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said)) return;
       // The refusal of a read of the records or of the ledger is the back's to show, in its place.
       if (takeBackRefusal(message.requestId, said)) return;
       // A refused plan of the records place is its dialog's to show.
@@ -2207,7 +2285,8 @@ initSidebar(
   MAC,
 );
 initSummary({ openInbox: () => openList("inbox"), openView });
-initView(() => openList("inbox"), MAC, openView, openReverse);
+initView(() => openList("inbox"), MAC, openView, openReverse, markTaken, (batch) => openQuestions(batch));
+initQuestionScreen({ openInbox: () => openList("inbox") }, MAC);
 initKeepAwake();
 const THEME_NOT_SAVED = "The theme could not be saved.";
 initTheme(window.owlery.appearance, {
@@ -2240,6 +2319,8 @@ byId("work-item-browse").addEventListener("click", () => {
   });
 });
 repoField.addEventListener("input", () => {
+  // The issues listed and picked are of the repository the field named before.
+  issues.reset();
   askPlanSoon();
   // The plan the form holds is of the text the field held before, so its branch and its bases leave the form now.
   showPlan();

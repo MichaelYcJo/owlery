@@ -216,7 +216,7 @@ export interface Decision {
   since: number | null;
 }
 
-/** One question a work item is or was parked with, as the daemon read it in the work item's record. The work item is parked while one of its questions has no answer. */
+/** One question of a work item's batch, or one it is or was parked with, as the daemon read it in the work item's record. The work item is parked while one of its questions has no answer. */
 export interface Question {
   /** The block's id, of the same count as a decision's. */
   id: number;
@@ -225,6 +225,10 @@ export interface Question {
   grounds: string;
   /** Who asks, where the block says it. */
   by: string | null;
+  /** `batch` for a question asked in the batch at the outset, which `answerBatch` answers with its request's. The daemon sends it on a question of the batch alone, and a client reads its absence as `park`: a question the work item is parked with, which `answerQuestions` answers, as every question a daemon of an earlier build sends. */
+  asked?: "batch" | "park";
+  /** What the answer of a question of the batch rewrites: `route` for the work item's route, whose answer is one of the options' labels, and null for nothing. The daemon sends it beside `asked: "batch"` alone, and a client reads its absence as null. */
+  sets?: "route" | null;
   /** The answers the asker names, each with what it implies. It may be empty. */
   options: { label: string; implies: string }[];
   /** The label of the option taken where the person gives none, or null. */
@@ -235,10 +239,23 @@ export interface Question {
   since: number | null;
 }
 
-/** One block or line of a work item's record that the reader did not read, at its 1-based line of `decisions.md`, with the reader's reason. Nothing is decided on it. */
+/** One step left for the person on a work item, as the daemon read it in the work item's record: what it does, how the person takes it, why it is theirs and who left it, and whether the person marked it taken. */
+export interface LeftStep {
+  /** The block's id, of the same count as a decision's. */
+  id: number;
+  does: string;
+  how: string;
+  grounds: string;
+  by: string | null;
+  state: "left" | "taken";
+}
+
+/** One block or line of a work item's record that the reader did not read, at its 1-based line of `decisions.md`, with the reader's reason, or a `route` block of its `routing.md` that the reader did not read, at its line of that file, with `file` naming that file. Nothing is decided on it. */
 export interface Unread {
   line: number;
   why: string;
+  /** The file of the work item's directory the line is of, `routing.md` for a `route` block, and absent for a line of `decisions.md`, as a daemon of an earlier build sends every line. */
+  file?: "routing.md";
 }
 
 /**
@@ -274,10 +291,38 @@ export type RouteName = "whole" | "left" | "inspection" | "review" | "direct";
 /** Where a work item's run ends, as the person names it: at the branch, at an open pull request, or at a merge into the work item's base. */
 export type DestinationChoice = "stop" | "pull-request" | "merge";
 
-/** The person's answer in the "New work item" form: the route, and where its run ends, which is null for the direct route alone. */
+/** The person's answer on a work item's route, in the "New work item" form or in a Claude Code pane of the work item: the route, and where its run ends, which is null for the direct route alone. */
 export interface RouteChoice {
   route: RouteName;
   destination: DestinationChoice | null;
+}
+
+/** The routes the form's "Route" field and a pane's route question (`daemon/chain.ts#routeQuestions`) offer, in order, each with its words and the hint under the field while it is chosen (`docs/iadd.md` *A work item's route*). The first is chosen when the form opens. */
+export const ROUTE_OPTIONS: readonly { value: RouteName; label: string; hint: string }[] = [
+  { value: "whole", label: "Whole Owl Chain", hint: "Review rounds, the broad gate, and an inspection by an agent that built none of the work." },
+  { value: "left", label: "Leave it to the orchestrator", hint: "The orchestrator chooses the whole chain, the inspection only, the review only or direct from the issue, the change and this repository's earlier work, and writes why. Direct leaves your look as a step." },
+  { value: "inspection", label: "Inspection only", hint: "The broad gate and an inspection, with no review round." },
+  { value: "review", label: "Review only", hint: "Review rounds and nothing after them. The pull request's check fails, since no inspection clears it." },
+  { value: "direct", label: "Direct, no records", hint: "One agent makes the change in this pane, with no records. Its pull request is not judged, and the pane's agent opens it." },
+];
+
+/** The words of each route the orchestrator can judge a route left to it to be, where the window and a pane's `choose-route` name a judged route (`daemon/chain.ts#routeChoiceOf`), and a routing's direct whose block the person removed, which keeps its records too. A judged direct keeps its records and leaves the person's look as a step, so its words are not those of the direct route the person chooses in `ROUTE_OPTIONS`, which makes none. */
+export const JUDGED_LABEL: Readonly<Record<Exclude<RouteName, "left">, string>> = { whole: "Whole Owl Chain", inspection: "Inspection only", review: "Review only", direct: "Direct, left to your look" };
+
+/** The words of the two destinations whose words take no base, as the form's "When it is done" and a pane's route question offer them. The merge's words name the base, so each place that offers it builds them. */
+export const DESTINATION_LABELS: Readonly<Record<"pull-request" | "stop", string>> = { "pull-request": "Open the pull request", stop: "Stop at the branch" };
+
+/** The orchestrator's judgment of a route the person left to it, as the routing's `route` block holds it: the day, `YYYY-MM-DD`, the commit whose diff it read, or null where nothing was built, who judged, and the grounds. */
+export interface RouteJudgment {
+  day: string;
+  read: string | null;
+  by: "orchestrator";
+  grounds: string;
+}
+
+/** The route the window shows for a work item: the person's answer, or the route the routing names, with `left` where the routing leaves the route to the orchestrator, holding its judgment or null for none yet. A routing with no `route` block, and a daemon of an earlier build, send no `left`, and a client reads its absence as null. */
+export interface WorkItemRoute extends RouteChoice {
+  left?: { judged: RouteJudgment | null } | null;
 }
 
 const ROUTE_NAMES: readonly RouteName[] = ["whole", "left", "inspection", "review", "direct"];
@@ -413,14 +458,24 @@ export interface WorkItem {
   archivedAt: number | null;
   /** The decisions made for it in place of asking the person, as the daemon read them in the work item's record, in the order of the file. A daemon of an earlier build sends no such field, and a client reads its absence as no decision. */
   decisions: Decision[];
-  /** The questions it is or was parked with, as the daemon read them in the work item's record, in the order of the file. It is parked while one of them has no answer. A daemon of an earlier build sends no such field, and a client reads its absence as no question. */
+  /** The questions of its batch and the questions it is or was parked with, as the daemon read them in the work item's record, in the order of the file. It is parked while one of them has no answer. A daemon of an earlier build sends no such field, and a client reads its absence as no question. */
   questions: Question[];
-  /** What the reader did not read of the work item's record. A daemon of an earlier build sends no such field, and a client reads its absence as nothing unread. */
+  /** The steps left for the person, as the daemon read them in the work item's record, in the order of the file. A daemon of an earlier build sends no such field, and a client reads its absence as no step. */
+  steps?: LeftStep[];
+  /** What the reader did not read of the work item's record, and then of the `route` blocks of its routing. A daemon of an earlier build sends no such field, and a client reads its absence as nothing unread. */
   unread: Unread[];
+  /** The issue it was picked from, as the daemon read it from the `issue.md` of its directory in its worktree, committed or not, or null where its directory holds none or one the reader does not read. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  issue?: WorkItemIssue | null;
+  /** The request its creation handed it over in, which the work items one creation hands over share (`shared/batch.ts#requestBatch`). The daemon sends it where the work item holds one, and a client reads its absence as null, as for a work item made without an issue and from a daemon of an earlier build. */
+  request?: number | null;
+  /** The grounds of the `batch: none` block of its record, which says its batch held no question for the person, as the daemon read the record. The daemon sends it where the block reads, and a client reads its absence as null. */
+  noBatch?: string | null;
   /** What the work item's records say of its chain, as the daemon last read them in its worktree. A daemon of an earlier build sends no such field, and a client reads its absence as a work item it draws no approval line for. The look keeps none, so a work item the look holds has none either. */
   recorded?: Recorded;
   /** The inspection its branch's head commit holds, as the daemon read it from git and the committed records. Null where the daemon read the head commit and found no inspection there, which is also what it sends where git failed at that read. Absent where the daemon holds no reading of the branch: one it has not read since it started, one with no base commit recorded, and one that is gone. A daemon of an earlier build sends no such field, and one before the rename to IADD sends it under its earlier name, which a client reads as nothing. A client reads an absent `inspection` as no inspection where it draws the inspection's mark. The look keeps the field as the lists carried it, a null as null and an absent one absent. */
   inspection?: Inspection | null;
+  /** The other work item's commit its branch's head took before the base held it, as the daemon read it at that head (`worktrees.ts#takenWork`). Null where it took none, and where git failed at that read, which the log says. Absent where the daemon holds no reading of the branch, as for `inspection`, and from a daemon of an earlier build: a client reads its absence as null. The look keeps none. */
+  took?: TakenWork | null;
   /** The setup of its worktree, the last one run, or null where its repository named neither file. */
   setup: WorktreeSetup | null;
   /** Its chain: where the run the daemon started for it stands, with the stages of every start, or null where none ran for it. A daemon of an earlier build sends no such field, and a client reads its absence as no chain. */
@@ -431,12 +486,12 @@ export interface WorkItem {
   accountId?: number | null;
   /** The heavy command of its worktree that waits for a turn on the machine, the one that began to wait first where several do, or null where none waits. The daemon stores no queue, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   machineWait?: MachineWait | null;
-  /** What the commit of a word of the person's waits for, where the work item's record in its worktree holds one, a reversal or an answer, that the record at the worktree's HEAD does not hold. Null where it holds none, and where the first try to commit it is due or under way. The daemon reads it from the tree and stores none, so a look keeps none, and it is no change of the work item since the look. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  /** What the commit of a word of the person's waits for, where the work item's record in its worktree holds one, a reversal, an answer or a step marked taken, that the record at the worktree's HEAD does not hold. Null where it holds none, and where the first try to commit it is due or under way. The daemon reads it from the tree and stores none, so a look keeps none, and it is no change of the work item since the look. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   wordOwed?: WordOwed | null;
   /** The stage a pane's session runs, or null where none runs. The daemon stores none, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   paneStage?: PaneStage | null;
-  /** The route the window shows for the work item: the one `routing.md` at its branch's head names, as the whole Owl Chain, the inspection alone or the review alone, where the daemon read a directory of the branch there, and otherwise the person's answer in the "New work item" form. Absent where neither stands, as for a work item made before routes were offered, and from a daemon of an earlier build: a client reads its absence as no route. */
-  route?: RouteChoice | null;
+  /** The route the window shows for the work item: the one `routing.md` at its branch's head names, as the whole Owl Chain, the inspection alone, the review alone or direct (`daemon/chain.ts#routeChoiceOf`), each with the destination its rows give, and with `left` where its `route` block leaves the route to the orchestrator, where the daemon read a directory of the branch there, and otherwise the route the work item stores: the person's answer in the "New work item" form, or in a Claude Code pane of the work item before routing stood, whose direct carries no destination (`isRouteChoice`). Absent where neither stands, as for a work item made before routes were offered, and from a daemon of an earlier build: a client reads its absence as no route. */
+  route?: WorkItemRoute | null;
   /** The branch's head commit, where the work item's route takes no inspection and the order owes the step `reviewed` there (`chain.ts#stepOwed`), read with the inspection at each read of the branch. Absent otherwise, and from a daemon of an earlier build: a client reads its absence as null. */
   reviewed?: string | null;
 }
@@ -549,6 +604,23 @@ export interface PullRequestCheck {
   link: string | null;
 }
 
+/** The issue a work item was picked from, as the daemon read it from the `issue.md` of the work item's directory: its number, its title and its address on GitHub. */
+export interface WorkItemIssue {
+  number: number;
+  title: string;
+  url: string;
+}
+
+/** An issue of a repository on GitHub, as the daemon read it through the person's `gh`: its number, its title, its address, the names of its labels, the logins of its assignees, and when GitHub last changed it. */
+export interface ListedIssue {
+  number: number;
+  title: string;
+  url: string;
+  labels: string[];
+  assignees: string[];
+  updatedAt: string;
+}
+
 /** A work item's pull request, as the daemon last read it from GitHub through the person's `gh`. */
 export interface PullRequest {
   number: number;
@@ -577,16 +649,19 @@ export interface PullRequest {
 }
 
 /**
- * The kinds of stage a work item's chain runs. Five are one role session
- * each: a review round, a fix pass, the orchestrator's judgment of whether
- * the rounds are converging, its ruling on the questions a stage asked, and
- * the inspection, an inspector's session that gives its verdict on the
- * commit the broad gate passed on. Two are no session: the broad gate, where
+ * The kinds of stage a work item's chain runs. Seven are one role session
+ * each: the orchestrator's judgment of a route the person left to it, the
+ * framer's frame of the work, a
+ * review round, a fix pass, the orchestrator's judgment of whether the
+ * rounds are converging, its ruling on the questions a stage asked, and the
+ * inspection, an inspector's session that gives its verdict on the
+ * newest commit that only the closing records follow, at whose input the
+ * broad gate's newest run holds. Two are no session: the broad gate, where
  * the daemon runs the repository's broad gate command, and the pull request
  * stage, where the daemon pushes the cleared branch and opens or updates its pull
  * request through the person's `gh`.
  */
-export const CHAIN_STAGE_KINDS = ["round", "fix-pass", "judgment", "ruling", "gate", "inspection", "pull-request"] as const;
+export const CHAIN_STAGE_KINDS = ["route", "frame", "round", "fix-pass", "judgment", "ruling", "gate", "inspection", "pull-request"] as const;
 
 /** One of `CHAIN_STAGE_KINDS`. */
 export type ChainStageKind = (typeof CHAIN_STAGE_KINDS)[number];
@@ -606,7 +681,7 @@ export interface GateRun {
 /** One stage a chain ran or is running. */
 export interface ChainStage {
   kind: ChainStageKind;
-  /** The round a round is, the round a fix pass answers, the round a judgment or a ruling follows, or the last round recorded before a broad gate, an inspection or a pull request stage. */
+  /** The round a round is, the round a fix pass answers, the round a judgment or a ruling follows, or the last round recorded before a broad gate, an inspection or a pull request stage. A frame stage's is 0: the frame is owed before any round. */
   round: number;
   /** `working` until the stage ends, then `finished` where the daemon took and committed what it left, and `failed` where its session failed or was stopped, or the daemon refused what it left. A broad gate is `finished` where its command exited with 0 on a tree that stood still and the run's record was committed, and `failed` at every other end. An inspection is `finished` where the daemon wrote and committed the inspector's verdict, whichever of the three it reads. A pull request stage is `finished` where the branch was pushed and its pull request opened or updated and read again, and `failed` at every other end. */
   state: "working" | "finished" | "failed";
@@ -633,7 +708,7 @@ export interface ChainStage {
  * window shows of the run.
  */
 export interface Chain {
-  /** `running` from the start until the chain rests. `parked` where the work item's record holds an open question. `stopped` where a stage failed, was stopped or left what the daemon refused, where the broad gate's command did not exit with 0 or the tree moved under it, where the orchestrator judged that the rounds are not converging, where a round at the ceiling of the rounds left a finding open, where an inspector's verdict reads `withheld`, with its reason as the sentence, where a parked chain could not start again after its answers, and where the daemon ended while a stage ran. `rested` where the run ended and owes no stage: the last round left nothing open, no commit after it is unread, the broad gate passed on a commit that differs from the branch's head in the closing records alone, `trail/gate.md`, `inspection.md` and `trail/refusals.md` of the work item's directory, and the newest verdict block of `inspection.md` reads `cleared` and names that commit; where the work item's `routing.md` sends the work to a pull request, the chain is `running` while the pull request stage runs on such a commit, `rested` once it ended well, and `stopped` where it failed. No state says whether an inspection holds, since a commit after the run can lapse it while the chain rests: `WorkItem.inspection` says that, read from the branch's head. */
+  /** `running` from the start until the chain rests. `parked` where the work item's record holds an open question. `stopped` where a stage failed, was stopped or left what the daemon refused, where the broad gate's command did not exit with 0 or the tree moved under it, where the orchestrator judged that the rounds are not converging, where a round at the ceiling of the rounds left a finding open, where an inspector's verdict reads `withheld`, with its reason as the sentence, where a parked chain could not start again after its answers, and where the daemon ended while a stage ran. `rested` where the orchestrator judged a route left to it with nothing built yet, which the next start goes on from once the work is built, where the judgment run right after a creation from an issue ended, and where that run found no judgment owed, and where the run ended and owes no stage: the last round left nothing open, no commit after it is unread, the broad gate passed on a commit that differs from the branch's head in the closing records alone, `trail/gate.md`, `inspection.md` and `trail/refusals.md` of the work item's directory, and the newest verdict block of `inspection.md` reads `cleared` and names that commit; where the work item's `routing.md` sends the work to a pull request, the chain is `running` while the pull request stage runs on such a commit, `rested` once it ended well, and `stopped` where it failed. No state says whether an inspection holds, since a commit after the run can lapse it while the chain rests: `WorkItem.inspection` says that, read from the branch's head. */
   state: "running" | "parked" | "stopped" | "rested";
   /** Where the chain stands, as a sentence the window shows as it is. */
   says: string;
@@ -653,6 +728,18 @@ export interface Recorded {
   gate: string | null;
   /** The last verdict block of the inspection: the verdict's word, the commit it names, and the reason or the question, 2,000 characters of it at most, or null. */
   verdict: { is: "cleared" | "withheld" | "undecided"; commit: string; says: string | null } | null;
+}
+
+/** Another work item's commit that a work item's branch took before its base held it, as the daemon read it at the branch's head (`worktrees.ts#takenWork`). */
+export interface TakenWork {
+  /** The commit of the branch's first-parent line that took it: the merge whose other side brought it, or the commit itself where it stands on that line. Whole. */
+  at: string;
+  /** The taken commit, the oldest of them: no merge, committed by its author, with a trailer that names another work item. Whole. */
+  commit: string;
+  /** The work item its `IADD-Routing:` or `Seal-Routing:` trailer names. */
+  workItem: string;
+  /** What the line says of it, as the window shows it (`chain.ts#takenWorkSays`). */
+  says: string;
 }
 
 /** The inspection the branch's head commit holds, as the daemon read it from git and the committed records. */
@@ -728,6 +815,7 @@ export interface Look {
  * and one stage of the workflow's skeleton and of its files.
  */
 export const ROLE_STAGES = [
+  { role: "framer", stage: "frame" },
   { role: "proofer", stage: "round" },
   { role: "crafter", stage: "fix-pass" },
   { role: "inspector", stage: "inspection" },
@@ -1010,8 +1098,14 @@ export type ClientMessage =
   | { type: "hello"; token: string }
   // A pane opens in a work item's worktree, and the daemon answers a start whose `workItemId` is no number with an `error`. `continueLatest` starts the pane on the latest conversation of that folder. The daemon answers it with an `error` for a kind that does not declare `continues`. `accountId` is the pane's own account, the id of one the daemon keeps, and an id it keeps none under is refused, starting nothing. Without it the pane takes the account `accountFor` gives from the work item, its repository and the default. A pane of a kind that declares `accounts` is launched with that account's config folder where the account has one.
   | { type: "start"; kind: PaneKind; cols: number; rows: number; requestId: number; workItemId: number; continueLatest?: true; accountId?: number }
-  // `title` may be empty. The work item's folder is named by the title, by `name` where the title leaves no letter or digit of a-z0-9, and by a name the daemon generates where neither does. `base` is the name of the branch the work item starts from, as `WorkItem.baseBranch` names one, and the repository's default base where it is absent. A remote's branch is fetched first, that one branch from that one remote, unless a fetch of it ended in the last minute, and where the fetch fails the work item starts at the commit the clone holds. A local branch is read where it stands, and no remote is asked. Where `branch` is absent, the worktree stands detached at the base, the repository gains no branch, and the work item has none: the daemon makes it at the first commit in the worktree or at a rename, named from the work item's title. `branch` names one of the repository's branches to check out, as `WorkItem.baseBranch` names one: a local branch is checked out as it stands, and the work item's `ownsBranch` is false; a remote's branch is fetched as a base is and checked out as a local branch of its name that tracks it, which is Owlery's, where no local branch bears that name, and the local branch of that name otherwise. A branch a worktree has checked out, the main checkout among them, is refused with a sentence that names that worktree's folder, and nothing is created. `repo` is a folder's absolute path, here and in a plan: the daemon refuses any other. Once the worktree is checked out, the daemon reads `.worktreeinclude` and `.worktreesetup` at the top of the repository's main checkout, copies the ignored paths the first names from the main checkout into the worktree, and starts a pane of the kind `shell` that runs the command the second holds, before the pane of `kind`. It runs that command only where it is `setupCommand`, whole, the command a `workItemPlan` named and the client showed the person: where the file holds another, or one where `setupCommand` is null or absent, or none where it is a command, no command runs and the setup fails with a sentence that says so. A repository that holds neither file gets its worktree as git checks it out. A setup that fails refuses nothing: the work item is created either way. `route` is the person's answer on the route and where its run ends (`isRouteChoice`), which the daemon stores with the time of the creation; a route that does not read, and a merge into a base that is one of the branches the person merges (`mergesInto`, as the plan's `personMerges` lists them), are refused with a sentence, and nothing is created. Without it the work item stores no route, and runs as one made before routes were offered.
-  | { type: "createWorkItem"; requestId: number; repo: string; title: string; name?: string; base?: string; branch?: string; kind: PaneKind; cols: number; rows: number; setupCommand?: string | null; route?: RouteChoice }
+  // `title` may be empty. The work item's folder is named by the title, by `name` where the title leaves no letter or digit of a-z0-9, and by a name the daemon generates where neither does. `base` is the name of the branch the work item starts from, as `WorkItem.baseBranch` names one, and the repository's default base where it is absent. A remote's branch is fetched first, that one branch from that one remote, unless a fetch of it ended in the last minute, and where the fetch fails the work item starts at the commit the clone holds. A local branch is read where it stands, and no remote is asked. Where `branch` is absent, the worktree stands detached at the base, the repository gains no branch, and the work item has none: the daemon makes it at the first commit in the worktree or at a rename, named from the work item's title. `branch` names one of the repository's branches to check out, as `WorkItem.baseBranch` names one: a local branch is checked out as it stands, and the work item's `ownsBranch` is false; a remote's branch is fetched as a base is and checked out as a local branch of its name that tracks it, which is Owlery's, where no local branch bears that name, and the local branch of that name otherwise. A branch a worktree has checked out, the main checkout among them, is refused with a sentence that names that worktree's folder, and nothing is created. `repo` is a folder's absolute path, here and in a plan: the daemon refuses any other. Once the worktree is checked out, the daemon reads `.worktreeinclude` and `.worktreesetup` at the top of the repository's main checkout, copies the ignored paths the first names from the main checkout into the worktree, and starts a pane of the kind `shell` that runs the command the second holds, before the pane of `kind`. It runs that command only where it is `setupCommand`, whole, the command a `workItemPlan` named and the client showed the person: where the file holds another, or one where `setupCommand` is null or absent, or none where it is a command, no command runs and the setup fails with a sentence that says so. A repository that holds neither file gets its worktree as git checks it out. A setup that fails refuses nothing: the work item is created either way. `route` is the person's answer on the route and where its run ends (`isRouteChoice`), which the daemon stores with the time of the creation; a route that does not read, and a merge into a base that is one of the branches the person merges (`mergesInto`, as the plan's `personMerges` lists them), are refused with a sentence, and nothing is created. Without it the work item stores no route, and runs as one made before routes were offered. `issues` names issues of the repository on GitHub by their numbers, in the order the person picked them, each a whole number from 1 and none twice, and any other value is refused before anything is created. One number makes one work item from that issue, in a request of its own (`WorkItem.request`). With it, the daemon reads the issue again through the person's `gh`, refusing a number that names a pull request, makes the worktree, makes the work item's branch at once where `branch` is absent, writes the work item's directory with its `routing.md`, which holds the rows of `route` where it is given, and its `issue.md`, or the `issue.md` into the directory that names a picked branch, writes beside them the block `batch: none` of `decisions.md` where that routing declares the route, names no framer and the record holds no batch, and commits them, all before the setup runs. With the direct route, which makes no records, it is refused before anything is created. Where the base holds no records place, where that directory holds an `issue.md` already, or where the commit fails, it removes the worktree and the branch the creation made and answers with an `error` that says why, and no work item is created. Two numbers or more hand the issues over in one request shared by every work item the creation makes, and the daemon reads neither `title`, `name`, `branch` nor `kind`: it reads every issue first, then makes each work item as it makes one from one issue, named by its issue's title, on a branch it makes from that title, every worktree and its records' commit before any setup runs. Where a step fails before the first setup, it removes every worktree and every branch the creation made, keeps no work item, and answers with an `error` that names the issue it failed at and says why. Each work item's setup then runs as one creation's does, no pane of `kind` starts, and the daemon answers with `done` after the lists that hold the work items.
+  | { type: "createWorkItem"; requestId: number; repo: string; title: string; name?: string; base?: string; branch?: string; kind: PaneKind; cols: number; rows: number; setupCommand?: string | null; route?: RouteChoice; issues?: number[] }
+  // Asks for the open issues of the repository `repo` is inside, as the person's `gh` lists them in its main checkout: the newest first, and the ones assigned to the person `gh` is logged in as, `ISSUES_LISTED` of `src/daemon/issues.ts` at most in each. The daemon answers with an `issues`, and with an `error` whose sentence says why where `gh` is missing, is not logged in, finds no remote, ran past its time limit or failed otherwise.
+  | { type: "listIssues"; requestId: number; repo: string }
+  // Asks for one issue of the repository `repo` is inside by its number, open or closed, as the person's `gh` reads it. The daemon answers with an `issue`, and with an `error` where the number names a pull request, names nothing, or `gh` failed as for `listIssues`.
+  | { type: "readIssue"; requestId: number; repo: string; number: number }
+  // Asks for the open issues of the repository `repo` is inside that GitHub's search finds for `words`, as the person's `gh issue list --search` gives them, which takes GitHub's search syntax: `ISSUES_LISTED` of `src/daemon/issues.ts` at most, in `gh`'s order, each issue `gh` gives as open. Words such as `x ) OR ( y` reach past the `repo:` `gh` joins to them, so the answer can hold issues of other repositories, and a client shows only those whose address names the repository it reads. The daemon answers with a `foundIssues`, and with an `error` where `words` is no text or holds only spaces, before `gh` runs, or where `gh` failed as for `listIssues`, `gh`'s first line among them for words its search refuses.
+  | { type: "searchIssues"; requestId: number; repo: string; words: string }
   // Asks what a creation in `repo` with this title and name would give, and the setup it would run. The daemon creates nothing, and answers with a `workItemPlan`.
   | { type: "planWorkItem"; requestId: number; repo: string; title: string; name?: string }
   // Asks for the fetch of one base of the repository `repo` is inside, named as `WorkItem.baseBranch` names one. For a remote's branch the daemon asks that remote for that branch, and joins a fetch of it that is under way. A local branch asks no remote. The daemon answers with a `baseFetched`, and with an `error` for a folder that is not absolute or inside no repository and for a base that is none of the repository's.
@@ -1046,10 +1140,14 @@ export type ClientMessage =
   | { type: "addGroup"; requestId: number; repoId: number; name: string }
   // Sets a work item's pin, its mute, its group, or several of them: a field that is absent is left as it is. `groupId` is the id of a group of the work item's repository, or null, which takes the work item out of its group. A group of another repository, or one no repository holds, is refused, and nothing of the message is then set. `accountId` is the id of an account the daemon keeps, `SYSTEM_DEFAULT_ID` among them, or null, which leaves the work item's sessions to its repository's account; an id the daemon keeps no account under is refused in the same way. The daemon answers with `done`.
   | { type: "setWorkItem"; requestId: number; id: number; pinned?: boolean; muted?: boolean; groupId?: number | null; accountId?: number | null }
-  // Reverses a decision made for a work item in place of asking, with the person's message, which is written into the decision's block of the work item's record without the white space at its ends. `decisionId` is the block's id. The decision stays listed, as `reversed`, with the message. An empty message is refused, and so are an id the record holds no decision of, a decision that does not stand `decided` and a work item whose worktree holds no directory of its own: no file is then changed. It is refused too, before anything is written, where the work item has no branch yet, where the worktree is not on the work item's branch or a rebase, a merge, a cherry-pick, a revert or a `git am` is under way in it, with an `error` that says which, since a word written in the middle of a rebase is lost where the rebase is aborted. The daemon answers with `done`, before the `inbox` that carries the change. It then commits the record, and that file alone, on the work item's branch in its worktree, where no pane of the work item says it is working, no headless session of it is working and its chain is not running. Otherwise the word waits, and the daemon commits it once that has ended, unless a commit made meanwhile carried it. Where the commit fails, as where the worktree left the work item's branch or one of those operations began in it after the write, the file stands written and the daemon tries again. Either way the work item's `wordOwed` says what the commit waits for. A commit that fails changes no answer.
+  // Reverses a decision made for a work item in place of asking, with the person's message, which is written into the decision's block of the work item's record without the white space at its ends. `decisionId` is the block's id. The decision stays listed, as `reversed`, with the message. An empty message is refused, and so are an id the record holds no decision of, a decision that does not stand `decided` and a work item whose worktree holds no directory of its own: no file is then changed. It is refused too, before anything is written, where the work item has no branch yet, where the worktree is not on the work item's branch or a rebase, a merge, a cherry-pick, a revert or a `git am` is under way in it, with an `error` that says which, since a word written in the middle of a rebase is lost where the rebase is aborted. The daemon answers with `done`, before the `inbox` that carries the change. It then commits the record on the work item's branch in its worktree, with no other file but the work item's `routing.md` where HEAD holds one and the worktree's differs from it, as after a route the person chose in the batch, where no pane of the work item says it is working, no headless session of it is working and its chain is not running. Otherwise the word waits, and the daemon commits it once that has ended, unless a commit made meanwhile carried it. Where the commit fails, as where the worktree left the work item's branch or one of those operations began in it after the write, the file stands written and the daemon tries again. Either way the work item's `wordOwed` says what the commit waits for. A commit that fails changes no answer.
   | { type: "reverseDecision"; requestId: number; workItemId: number; decisionId: number; message: string }
-  // Answers the questions a work item is parked with, which ends the park: one answer for each open question of the work item's record, named by the block's id, an option's label or the person's own words, written into the question's block without the white space at its ends. Refused, with no file changed, where the record holds no open question, where an open question has no answer in the message, where the message answers an id that is no open question of the record or one question twice, for an empty answer, for a work item whose worktree holds no directory of its own, and, as a `reverseDecision` is, where the work item has no branch yet, where the worktree is not on the work item's branch or a rebase, a merge, a cherry-pick, a revert or a `git am` is under way in it. The answered blocks stay in the record. The daemon answers with `done`, before the `inbox` that carries the change. It then commits the record as it commits a reversal's, and a word that waits or whose commit failed is committed later as a reversal's is. A commit that fails changes no answer.
+  // Answers the questions a work item is parked with, which ends the park: one answer for each open question of the work item's record that parks it, named by the block's id, an option's label or the person's own words, written into the question's block without the white space at its ends. Refused, with no file changed, where the record holds no open question that parks it, where such a question has no answer in the message, where the message answers an id that is no such question, a question of the batch among them, or one question twice, for an empty answer, for a work item whose worktree holds no directory of its own, and, as a `reverseDecision` is, where the work item has no branch yet, where the worktree is not on the work item's branch or a rebase, a merge, a cherry-pick, a revert or a `git am` is under way in it. The answered blocks stay in the record. The daemon answers with `done`, before the `inbox` that carries the change. It then commits the record as it commits a reversal's, and a word that waits or whose commit failed is committed later as a reversal's is. A commit that fails changes no answer.
   | { type: "answerQuestions"; requestId: number; workItemId: number; answers: { questionId: number; answer: string }[] }
+  // Answers the batch of a request at once (`shared/batch.ts#requestBatch`): one answer for each open question of the batch of every work item of the request, each named by its work item and its block's id, an option's label or the person's own words, written into the question's block without the white space at its ends, and for a question that sets the route, one of its options' labels. The daemon reads every work item's record and checks every answer before it writes any, and refuses with no file changed: a request that is not ready, an answer to a question that is no open question of the batch of a work item of the request, a question answered twice, an open question of the batch left without an answer, an empty answer, an answer to a question that sets the route that names none of its options, and, for any work item of the request, each refusal an `answerQuestions` makes for its worktree. It then writes each work item's answers, and where a question that sets the route was answered with a route, the route into the work item's `routing.md` (`chain.ts#rerouted`) unless the routing holds that route already and leaves it to nobody. The daemon answers with `done`, before the `inbox` that carries the change, and commits each work item's record, with its `routing.md` where the answer rewrote it, as it commits an answer to a park. The chains the batch held are not started.
+  | { type: "answerBatch"; requestId: number; request: number; answers: { workItemId: number; questionId: number; answer: string }[] }
+  // Marks a step left for the person on a work item as taken: `stepId` is the block's id, and its state becomes `taken` in the work item's record. Refused, with no file changed, where the record holds no step of that id, with "No step <id> stands in the work item's record.", where the step is taken already, with "Step <id> is taken already.", for a work item whose worktree holds no directory of its own, and, as a `reverseDecision` is, where the work item has no branch yet, where the worktree is not on the work item's branch or a rebase, a merge, a cherry-pick, a revert or a `git am` is under way in it. The daemon answers with `done`, before the `inbox` that carries the change. It then commits the record as it commits a reversal's, and a mark that waits or whose commit failed is committed later as a reversal's is.
+  | { type: "markStepTaken"; requestId: number; workItemId: number; stepId: number }
   // Asks what renaming the work item's branch after the name `title` would give, or for a work item with no branch yet, what branch the rename would make. The daemon renames nothing and makes nothing, and answers with a `renamePlan`.
   | { type: "planRename"; requestId: number; id: number; title: string }
   // Gives the work item the name `title`, without the white space at its ends, and where `branch` is true renames its branch to the one a `renamePlan` names, or, for a work item with no branch yet, makes that branch at the commit its worktree's `HEAD` stands at, committed or not, puts the worktree on it, and keeps it as a branch Owlery made. An empty name is refused, and so are a rename of the branch that a plan would answer with `blocked` and a rename of the branch while the work item's chain is running: nothing is then changed, the name neither. The worktree's folder keeps its name. Where the `routing.md` of one directory of the worktree's records names the branch, the daemon writes the new name into that file's `Branch` row and commits the file alone, as it commits a person's word, so the work item's records are still found by its branch. The daemon answers with `done`.
@@ -1113,6 +1211,12 @@ export type ServerMessage =
   | { type: "workItemPlan"; requestId: number; branch: string; worktree: string; held?: { branch: string; folder: string }[]; localBases: string[]; remoteBases: string[]; defaultBase: string | null; setupCommand: string | null; includes: boolean; disk?: PlanDisk; owl?: boolean; defaultBranch?: string | null; personMerges?: string[] }
   // Answers a `fetchBase` with what the fetch gave.
   | ({ type: "baseFetched"; requestId: number } & BaseFetch)
+  // Answers a `listIssues`: the open issues, the newest first, and apart from them the open issues assigned to the person the person's `gh` is logged in as, which the form lists first. `cut` says that the newest hold as many issues as the daemon asks for, so the repository may hold more. A daemon of an earlier build answers a `listIssues` with nothing, or with an `error` that carries `unknown`.
+  | { type: "issues"; requestId: number; issues: ListedIssue[]; assigned: ListedIssue[]; cut: boolean }
+  // Answers a `readIssue` with the issue and its state.
+  | { type: "issue"; requestId: number; issue: ListedIssue & { state: "open" | "closed" } }
+  // Answers a `searchIssues` with the words it answers, as the request gave them, and the issues the search found. `cut` says that they are as many as the daemon asks for, so the search may find more. A daemon of an earlier build answers a `searchIssues` with nothing, or with an `error` that carries `unknown`.
+  | { type: "foundIssues"; requestId: number; words: string; issues: ListedIssue[]; cut: boolean }
   // Answers a `planRename`. `branch` is the branch a rename would give the work item, `owlery/<slug of the name>` with -2, -3 and so on while another local branch bears the name, or null where the name leaves no slug. `blocked` is why the branch cannot be renamed, as a sentence the window shows as it is, or null where it can: it can where Owlery made the branch, the branch exists, has another name than `branch` and no upstream, and no remote of the clone holds a branch of its name. For a work item with no branch yet, `branch` is the one the rename would make, named after the worktree's folder where the name leaves no slug, and `blocked` says why none can be made now: a rebase, a merge, a cherry-pick, a revert or a `git am` is under way in the worktree, or the worktree's `HEAD` names a branch, which the work item takes up at the daemon's next read.
   | { type: "renamePlan"; requestId: number; branch: string | null; blocked: string | null }
   // Answers a `readLoss` with what a delete of the work item `id` would remove.

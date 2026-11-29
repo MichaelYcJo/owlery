@@ -45,6 +45,7 @@ describe("the Owl Chain's workflow", () => {
     expect([workflow.workflow, workflow.skeleton, workflow.inspector]).toEqual([OWL_CHAIN, SKELETON, OWL_CHAIN]);
     expect([OWL_CHAIN, SKELETON]).toEqual(["owl-chain", "rounds-then-inspection"]);
     expect(ROLE_STAGES.map((pair) => stageFor(workflow, pair))).toEqual([
+      { pair: { role: "framer", stage: "frame" }, agent: "agents/framer.md", agentName: "framer", documents: ["skills/implement/SKILL.md", "docs/forms/the-rule-changes.md"], provider: "claude", model: "opus" },
       { pair: { role: "proofer", stage: "round" }, agent: "agents/proofer.md", agentName: "proofer", documents: ["skills/code-review/SKILL.md"], provider: "claude", model: "opus" },
       { pair: { role: "crafter", stage: "fix-pass" }, agent: "agents/crafter.md", agentName: "crafter", documents: ["skills/implement/SKILL.md", "skills/implement/fix-pass.md"], provider: "claude", model: "opus" },
       { pair: { role: "inspector", stage: "inspection" }, agent: "agents/inspector.md", agentName: "inspector", documents: [], provider: "claude", model: "opus" },
@@ -58,7 +59,7 @@ describe("the Owl Chain's workflow", () => {
     const file = (bundle: string) => join(bundle, WORKFLOW);
     const cases: [(json: Record<string, unknown>) => unknown, (bundle: string) => string][] = [
       [(json) => ({ ...json, stages: { ...(json.stages as object), review: (json.stages as Record<string, unknown>).round } }), (b) => `The workflow file ${file(b)} is refused at \`stages.review\`: the skeleton ${SKELETON} holds no stage review.`],
-      [(json) => ({ ...json, stages: { round: (json.stages as Record<string, unknown>).round, "fix-pass": (json.stages as Record<string, unknown>)["fix-pass"] } }), (b) => `The workflow file ${file(b)} is refused at \`stages.judgment\`: it is missing, and the skeleton ${SKELETON} holds the stage judgment.`],
+      ...["frame", "judgment"].map((kind): [(json: Record<string, unknown>) => unknown, (bundle: string) => string] => [(json) => ({ ...json, stages: Object.fromEntries(Object.entries(json.stages as object).filter(([key]) => key !== kind)) }), (b) => `The workflow file ${file(b)} is refused at \`stages.${kind}\`: it is missing, and the skeleton ${SKELETON} holds the stage ${kind}.`]),
       [(json) => ({ ...json, skeleton: "rounds-alone" }), (b) => `The workflow file ${file(b)} is refused at \`skeleton\`: it names "rounds-alone", and the one skeleton of this version is ${SKELETON}.`],
       [(json) => ({ ...json, inspector: "another" }), (b) => `The workflow file ${file(b)} is refused at \`inspector\`: it names "another", and the one inspector module this version loads is ${OWL_CHAIN}, in ${MODULE}.`],
       [(json) => ({ ...json, workflow: "another" }), (b) => `The workflow file ${file(b)} is refused at \`workflow\`: it names "another", where the file is the workflow ${OWL_CHAIN}.`],
@@ -132,7 +133,7 @@ describe("the build's model of a stage in its agent's definition", () => {
   it("writes into the frontmatter of each stage's definition that names a model the line `model:` with that model, as the frontmatter's last line: every stage of the Owl Chain names opus, so every definition ends its frontmatter with it (scenario 1)", () => {
     const bundle = bundleCopy();
     const before = Object.fromEntries(ROLE_STAGES.map(({ role }) => [role, readFileSync(join(bundle, "agents", `${role}.md`), "utf8")]));
-    expect(writeDefinitionModels(bundle)).toEqual(["agents/proofer.md", "agents/crafter.md", "agents/orchestrator.md", "agents/inspector.md"]);
+    expect(writeDefinitionModels(bundle)).toEqual(["agents/framer.md", "agents/proofer.md", "agents/crafter.md", "agents/orchestrator.md", "agents/inspector.md"]);
     for (const { role } of ROLE_STAGES) {
       const text = before[role] ?? "";
       const end = text.indexOf("\n---\n", 4);
@@ -145,7 +146,7 @@ describe("the build's model of a stage in its agent's definition", () => {
     rewrite(bundle, WORKFLOW, (json) => stage(stage(stage(json, "round", { model: "sonnet" }), "fix-pass", { model: null }), "judgment", { model: null }));
     rewrite(bundle, MODULE, (json) => ({ ...json, stage: { ...(json.stage as object), model: null } }));
     const inspector = readFileSync(join(bundle, "agents", "inspector.md"), "utf8");
-    expect(writeDefinitionModels(bundle)).toEqual(["agents/proofer.md"]);
+    expect(writeDefinitionModels(bundle)).toEqual(["agents/framer.md", "agents/proofer.md"]);
     expect(readFileSync(join(bundle, "agents", "proofer.md"), "utf8")).toContain("\ntools: Read, Glob, Grep, Bash\nmodel: sonnet\n---\n");
     expect(readFileSync(join(bundle, "agents", "inspector.md"), "utf8")).toBe(inspector);
   });

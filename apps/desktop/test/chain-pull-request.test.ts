@@ -9,12 +9,13 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { routingText, stoppedSays } from "../src/daemon/chain";
+import { reviewedSays, routingText, stoppedSays } from "../src/daemon/chain";
+import { readDecisionRecord, routeRows } from "../src/daemon/decision-record";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { BACK_CLOSE, BACK_OPEN, backSection, createPullRequest, ghEnvironment, viewPullRequest } from "../src/daemon/github";
 import type { Chain, ChainStage, Usage } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
-import { type Cleanups, DIRECTORY, NAME, NOW, PULL_REQUEST_URL, TODAY, bareRemote, clean, client, commitAll, commitsAfterMain, ghStandIn, head, heldGit, roles, roundRecord, runSection, standing, status, write, stageWorld } from "./chain-run";
+import { type Cleanups, DIRECTORY, NAME, NOW, PULL_REQUEST_URL, TODAY, bareRemote, clean, client, commitAll, commitsAfterMain, ghStandIn, head, heldGit, judges, roles, roundRecord, runSection, standing, status, write, stageWorld } from "./chain-run";
 import { branchOf, git, writeStore } from "./repositories";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
@@ -392,15 +393,15 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   });
 
   /**
-   * A work item `Merged work` whose stored route is the whole Owl Chain with
-   * the merge into its base, or the destination given, and whose base is
+   * A work item `Merged work` whose stored route is the whole Owl Chain, or
+   * the route given, with the merge into its base, or the destination given, and whose base is
    * `release/x`, a branch the default patterns do not match: the daemon
    * `standing` started is closed, the store is given the route and the
    * base, and a daemon started again writes them into the routing at the
    * chain's first start, so round 1 targets `release/x` and `Merge` answers
    * `Owlery` where the destination is the merge.
    */
-  const delegated = async (options: Partial<DaemonOptions>, destination = "merge") => {
+  const delegated = async (options: Partial<DaemonOptions>, destination = "merge", route = "whole") => {
     const stood = await standing(cleanups, ["Merged work"], { roleAdapter: roles({ proofer: clean }), ...options });
     await stood.d.close();
     git(stood.made.repo, "branch", "release/x", "main");
@@ -409,7 +410,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     if (!existsSync(file)) writeStore(stood.runDir, stood.made.repo, stood.workItems);
     const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
     const [repository] = stored.repositories;
-    repository!.workItems[0] = { ...repository!.workItems[0], baseBranch: "release/x", route: { route: "whole", destination, answeredAt: NOW } };
+    repository!.workItems[0] = { ...repository!.workItems[0], baseBranch: "release/x", route: { route, destination, answeredAt: NOW } };
     writeFileSync(file, JSON.stringify(stored), { mode: 0o600 });
     return stood;
   };
@@ -537,6 +538,29 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     await c.until(() => (views() >= seen + 3 ? true : undefined));
     expect(merges(stood.gh)).toEqual([]);
     expect(c.workItem(a.id)?.pullRequest?.held).toBe('The routing answers Merge Owlery, and the person chose no merge for this work item in the "New work item" form, so Owlery does not merge it.');
+  });
+
+  it("holds the merge the person chose in the form of a pull request a pane's session opened from a branch the orchestrator judged direct: the judgment keeps Merge Owlery, no inspection is cleared at the pull request's head, and Owlery says so on the pull request and merges nothing", async () => {
+    const looks = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```iadd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Read the greeting.\n```\n" : judges(prompt));
+    const stood = await delegated({ roleAdapter: roles({ proofer: clean, orchestrator: looks }) }, "merge", "left");
+    const a = stood.workItems[0]!;
+    const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
+    const c = await client({ url, d }, cleanups);
+    await c.message("ready");
+    expect(await c.startChain(a.id)).toBe("done");
+    const chain = await c.chain(a.id, "rested");
+    expect(chain.says).toBe(reviewedSays(0));
+    expect(kinds(chain)).toEqual([["route", "finished"]]);
+    const at = head(a.worktree);
+    const directory = git(a.worktree, "ls-tree", "-r", "--name-only", "HEAD", "--", "agentory/threads").split("\n").find((path) => path.endsWith("/routing.md"))?.replace(/\/routing\.md$/u, "") ?? "";
+    expect(routeRows(git(a.worktree, "show", `HEAD:${directory}/routing.md`))).toMatchObject({ review: "straight to the PR", inspection: "none", destination: "open the pull request", merge: "Owlery", left: { judged: { grounds: "Done is the person's eye." } } });
+    expect(readDecisionRecord(git(a.worktree, "show", `HEAD:${directory}/decisions.md`)).steps.map(({ how, state }) => [how, state])).toEqual([["Read the greeting.", "left"]]);
+    // A pane's session opened the pull request, whose every check passed into release/x, the base the person chose.
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: at, body: "" }]) });
+    stood.gh.answer("view", viewAt(at));
+    stood.gh.answer("repo", { out: JSON.stringify({ defaultBranchRef: { name: "main" }, viewerDefaultMergeMethod: "SQUASH" }) });
+    expect(await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined)).toBe("No inspection is cleared at the pull request's head, so Owlery does not merge it.");
+    expect(merges(stood.gh)).toEqual([]);
   });
 
   it("finds gh on the PATH of the broad gate's environment where the daemon's options name none", async () => {

@@ -31,7 +31,8 @@ import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
 import { CARD_LEAVE_MS, CARD_SHOW_MS, deleteSays } from "../src/renderer/view";
-import { alive, atRestAfterFailure, BuiltApp, formPlanOf, untilGone } from "./built-app";
+import { ROLE_STAGES } from "../src/shared/protocol";
+import { alive, atRestAfterFailure, BuiltApp, formPlanOf, STOP_MS, untilGone } from "./built-app";
 import { openReceiverPane, Received } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -136,7 +137,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   afterAll(async () => {
     await app?.stop();
     repository?.remove();
-  }, 30_000);
+  }, STOP_MS);
 
   /** The process id of a shell pane's process, once the pane has started it. */
   async function pidOf(pane: number): Promise<number> {
@@ -1345,7 +1346,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   /** Opens the Settings dialog from the application menu, and waits until its rows are drawn. */
   async function openStageModels(): Promise<void> {
     await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
-    await app.until(`${SETTINGS_OPEN} && document.querySelectorAll("#app-settings-stages .stage").length === 4`, "the Settings dialog with a row for each stage");
+    await app.until(`${SETTINGS_OPEN} && document.querySelectorAll("#app-settings-stages .stage").length === ${ROLE_STAGES.length}`, "the Settings dialog with a row for each stage");
   }
   /** What `stage-models.json` of the daemon's run folder holds, or null where it stands nowhere. */
   const keptModels = (): unknown => {
@@ -1357,6 +1358,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     const choices = ["Fable", "Opus", "Sonnet", "Haiku"];
     await openStageModels();
     expect(await stageRows()).toEqual([
+      ["Frames", "Opus", choices, false],
       ["Review rounds", "Opus", choices, false],
       ["Fix passes", "Opus", choices, false],
       ["Inspection", "Opus", choices, false],
@@ -1365,7 +1367,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await app.evaluate<string>(`document.getElementById("app-settings-stages-says").textContent`)).toBe("Each stage runs on the model set here, and on the Owl Chain's own, Opus, where none is set. A work item's routing can choose another model for any of its stages.");
     // A choice enables "Use the default" beside it at once, and a Save keeps it in the daemon and closes the dialog.
     await chooseModel("round", "sonnet");
-    expect((await stageRows())[0]).toEqual(["Review rounds", "Sonnet", choices, true]);
+    expect((await stageRows())[1]).toEqual(["Review rounds", "Sonnet", choices, true]);
     await app.click("#app-settings-submit");
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Save");
     // The daemon writes the file before it answers, and the dialog closes at the answer.
@@ -1374,13 +1376,14 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // The dialog opens on the daemon's default; "Use the default" moves the menu to the workflow's model and disables itself, and a Save keeps both rows' changes.
     await openStageModels();
     expect((await stageRows()).map(([label, on, , use]) => [label, on, use])).toEqual([
+      ["Frames", "Opus", false],
       ["Review rounds", "Sonnet", true],
       ["Fix passes", "Opus", false],
       ["Inspection", "Opus", false],
       ["Judgments between rounds", "Opus", false],
     ]);
     await app.click('#app-settings-stages [data-stage="round"] button');
-    expect((await stageRows())[0]).toEqual(["Review rounds", "Opus", choices, false]);
+    expect((await stageRows())[1]).toEqual(["Review rounds", "Opus", choices, false]);
     await chooseModel("inspection", "fable");
     await app.click("#app-settings-submit");
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Save");

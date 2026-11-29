@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { MARKER, ROOT, SUBJECT, moveSubject, olderVersion, onOwlChain, pinnedVersion, planRecords, proposedBroadGate, readHeavyCommands, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
+import { MARKER, ROOT, SUBJECT, gateInputOf, moveSubject, olderVersion, onOwlChain, pinnedVersion, planRecords, proposedBroadGate, readHeavyCommands, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 import { heavyCommandsOf } from "../src/daemon/records-migration";
 import { ownFile } from "./own-repository";
@@ -236,6 +236,30 @@ describe("the records place", () => {
     expect(Object.keys(held.commands)).toContain("test");
   });
 
+  it("reads the broad gate's input from the `Broad gate` entry of `Check inputs` as written, every path outside the work item's directory where none is declared, and the same where the declaration does not read, naming the value it did not read (S6)", () => {
+    const directory = "agentory/threads/1-x";
+    const outside = [":(top,exclude,literal)agentory/threads/1-x"];
+    const config = (inputs: unknown): string => JSON.stringify({ "Broad gate": "pnpm test", ...(inputs === undefined ? {} : { "Check inputs": inputs }) });
+    expect(gateInputOf(config({ "Broad gate": ["src/", ":(exclude)src/generated/"], test: ["apps/"] }), directory)).toEqual({ pathspecs: ["src/", ":(exclude)src/generated/"], unread: null });
+    // A byte order mark an editor wrote reads.
+    expect(gateInputOf(`﻿${config({ "Broad gate": ["src/"] })}`, directory)).toEqual({ pathspecs: ["src/"], unread: null });
+    for (const none of [null, config(undefined), config({ test: ["apps/"] })]) expect(gateInputOf(none, directory), String(none)).toEqual({ pathspecs: outside, unread: null });
+    // A directory as a path may end with a slash.
+    expect(gateInputOf(null, `${directory}/`).pathspecs).toEqual(outside);
+    for (const text of ["{ not json", "[1]", "null"]) expect(gateInputOf(text, directory), text).toEqual({ pathspecs: outside, unread: "config.json does not read as one JSON object" });
+    for (const [inputs, type] of [[["src/"], "array"], ["src/", "string"], [null, "null"], [3, "number"]] as const) expect(gateInputOf(config(inputs), directory), type).toEqual({ pathspecs: outside, unread: `\`Check inputs\` holds a JSON ${type}, and its value is an object` });
+    for (const entry of ["src/", [], ["src/", ""], ["  "], ["src/", 3], [["src/"]], {}, null]) {
+      expect(gateInputOf(config({ "Broad gate": entry }), directory), JSON.stringify(entry)).toEqual({ pathspecs: outside, unread: "`Broad gate` of `Check inputs` holds no list of git pathspecs, each a text that is not white space alone" });
+    }
+  });
+
+  it("reads this repository's own declaration of the broad gate's input as written, so a change of it that does not read fails here and not as a gate run nobody asked for", () => {
+    // The read opens the root's config.json, which scripts/suite-reads.mjs names.
+    const own = readFileSync(ownFile("agentory/config.json"), "utf8");
+    const declared = (JSON.parse(own) as { "Check inputs"?: { "Broad gate"?: unknown } })["Check inputs"]?.["Broad gate"];
+    expect(gateInputOf(own, "agentory/threads/1-x")).toEqual({ pathspecs: declared, unread: null });
+  });
+
   it("reads no root from a `README.md` that holds more than the daemon reads of a file, or that links to what is no plain file, though each opens with the marker or leads to a folder", () => {
     const large = repository();
     write(large, "agentory/README.md", `${MARKER}\n${"a".repeat(REPOSITORY_FILE_BYTES)}`);
@@ -313,9 +337,9 @@ describe("the records place", () => {
   });
 
   it("blocks a plan where git ignores where a work item's records go, in a new root and in a kept one: the folder threads/ of the root, or a record by its name, and a setup of it writes nothing", async () => {
-    /** The refusal where git ignores `count` of the 13 paths asked below a root, `first` the first of them. */
+    /** The refusal where git ignores `count` of the 14 paths asked below a root, `first` the first of them. */
     const says = (root: string, count: number, first: string): string =>
-      `Git ignores ${count} of the 13 paths Owlery asked about where a work item's records go in this repository, ${first} among them, so it cannot keep work records in its tree. The paths asked are ${root}/threads/ and a sample of the names a work item's records bear, so a rule that ignores another record is not found here. A repository that cannot keep work records in its tree is out of scope for Owlery.`;
+      `Git ignores ${count} of the 14 paths Owlery asked about where a work item's records go in this repository, ${first} among them, so it cannot keep work records in its tree. The paths asked are ${root}/threads/ and a sample of the names a work item's records bear, so a rule that ignores another record is not found here. A repository that cannot keep work records in its tree is out of scope for Owlery.`;
     // A new root: none of the three files is ignored, and every record below the root would be.
     const repo = repository();
     write(repo, ".gitignore", "agentory/threads/\n");
@@ -327,8 +351,8 @@ describe("the records place", () => {
       ["agentory/config.json", false],
       [WORKFLOW, false],
     ]);
-    expect(plan.blocked).toBe(says("agentory", 13, "agentory/threads/"));
-    await expect(setUpRecords(repo, "pnpm test", VERSION, plan.stamp)).rejects.toThrow(says("agentory", 13, "agentory/threads/"));
+    expect(plan.blocked).toBe(says("agentory", 14, "agentory/threads/"));
+    await expect(setUpRecords(repo, "pnpm test", VERSION, plan.stamp)).rejects.toThrow(says("agentory", 14, "agentory/threads/"));
     expect([head(repo), tree(repo), status(repo)]).toEqual([...before, ""]);
 
     // A kept root with every part committed: nothing is left to write, and the plan is blocked all the same.
@@ -342,13 +366,19 @@ describe("the records place", () => {
     commitAll(kept, "chore: ignore the records");
     plan = await planRecords(kept, "pnpm test", VERSION);
     expect(plan.files.map((file) => file.text)).toEqual([null, null, null]);
-    expect(plan.blocked).toBe(says("agentory", 13, "agentory/threads/"));
+    expect(plan.blocked).toBe(says("agentory", 14, "agentory/threads/"));
 
     // A rule on one record's name, anywhere in the tree: the folder is not ignored, and that record is.
     const one = repository();
     write(one, ".gitignore", "inspection.md\n");
     commitAll(one, "chore: ignore a name");
     expect((await planRecords(one, "pnpm test", VERSION)).blocked).toBe(says("agentory", 1, "agentory/threads/0-work-item/inspection.md"));
+
+    // The record of the issue a work item was picked from is one of them.
+    const issue = repository();
+    write(issue, ".gitignore", "issue.md\n");
+    commitAll(issue, "chore: ignore the issue's record");
+    expect((await planRecords(issue, "pnpm test", VERSION)).blocked).toBe(says("agentory", 1, "agentory/threads/0-work-item/issue.md"));
   });
 
   it("blocks a plan where something other than a folder stands where a kept root's records go: a link, the link beside a rule that ignores a record, and a file, in the commit, in the index alone or in the checkout alone; and the plan fails with git's words where git cannot say whether it ignores a record", async () => {

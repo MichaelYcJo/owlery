@@ -19,7 +19,7 @@ export const MODEL_WORDS: Readonly<Record<ModelChoice, string>> = { fable: "Fabl
 export type StageName = RoleStage["stage"];
 
 /** The window's name of each stage, which the Settings dialog's rows read. */
-export const STAGE_WORDS: Readonly<Record<StageName, string>> = { round: "Review rounds", "fix-pass": "Fix passes", inspection: "Inspection", judgment: "Judgments between rounds" };
+export const STAGE_WORDS: Readonly<Record<StageName, string>> = { frame: "Frames", round: "Review rounds", "fix-pass": "Fix passes", inspection: "Inspection", judgment: "Judgments between rounds" };
 
 /**
  * The stages as the window and a client read them: each pair of

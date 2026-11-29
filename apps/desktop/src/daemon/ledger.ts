@@ -142,15 +142,21 @@ export class Ledger {
    * that cannot be read is logged, and gives no line.
    */
   read(workItemId: number, since: number): { entries: LedgerEntry[]; unread: number } {
-    return this.readWhere((entry) => entry.workItemId === workItemId && entry.startedAt >= since);
+    return this.kept((entry) => entry.workItemId === workItemId && entry.startedAt >= since);
   }
 
   /** The entries of the repository whose main checkout is the folder given, of every work item, in the order they were added, and how many lines of the file are no entry, as `read` reads them. */
   readRepository(repo: string): { entries: LedgerEntry[]; unread: number } {
-    return this.readWhere((entry) => entry.repo === repo);
+    return this.kept((entry) => entry.repo === repo);
   }
 
-  private readWhere(kept: (entry: LedgerEntry) => boolean): { entries: LedgerEntry[]; unread: number } {
+  /** The entries of every work item of the repository whose main checkout's top folder is `repo`, in the order they were added, read as `read` reads them. */
+  ofRepository(repo: string): LedgerEntry[] {
+    return this.kept((entry) => entry.repo === repo).entries;
+  }
+
+  /** The entries the filter keeps, in the order they were added, and how many lines of the file are no entry. */
+  private kept(keep: (entry: LedgerEntry) => boolean): { entries: LedgerEntry[]; unread: number } {
     let text = "";
     if (this.file !== undefined) {
       try {
@@ -172,8 +178,8 @@ export class Ledger {
         entry = undefined;
       }
       if (entry === undefined) unread++;
-      else if (kept(entry)) entries.push(entry);
+      else if (keep(entry)) entries.push(entry);
     }
-    return { entries: [...entries, ...this.held.filter(kept)], unread };
+    return { entries: [...entries, ...this.held.filter(keep)], unread };
   }
 }

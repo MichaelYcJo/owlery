@@ -11,14 +11,15 @@ import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon } from "../src/daemon/daemon";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { RECORD_FILE, withApplied, withCarried, withDecision, withReversal } from "../src/daemon/decision-record";
+import { RECORD_FILE, routeRows, withApplied, withBatchQuestion, withCarried, withDecision, withQuestion, withReversal } from "../src/daemon/decision-record";
 import { lines, REPLY_ESC, replay, SECOND_PROMPT, sessionLog, TOOL_ESC } from "./interrupted-turn";
 import { type PaneStage, type ServerMessage, type WorkItem } from "../src/shared/protocol";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { client as chainClient, commitAll, commitInspection, NOW, roundRecord, standing, TODAY, write } from "./chain-run";
-import { routingText } from "../src/daemon/chain";
+import { dayOf, judgedRoutingText, routeQuestion, routingText, takenWorkSays } from "../src/daemon/chain";
+import { issueRecordText } from "../src/daemon/issue-record";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
-import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, daemonWithWorkItem, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, paneWorkWorld, noBranchWorld } from "./daemon-run";
+import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, daemonWithWorkItem, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, paneWorkWorld, noBranchWorld, handedOver } from "./daemon-run";
 import { world } from "./worlds";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
@@ -824,12 +825,13 @@ describe("the inbox", () => {
     commit(workItem.worktree, "one.txt");
     await c.message("inbox", (m) => m.workItems[0]?.commits?.[0]?.subject === "add one.txt");
     await threeReads();
-    expect([watched.calls("log"), watched.calls("diff")]).toEqual([1, 1]);
+    // Two logs at a head: the branch's commits (`worktrees.ts#branchCommits`) and the work it took from another work item's branch (`worktrees.ts#takenWork`).
+    expect([watched.calls("log"), watched.calls("diff")]).toEqual([2, 1]);
     git(workItem.worktree, "commit", "--quiet", "--amend", "-m", "add one, said better");
     const amended = await c.message("inbox", (m) => m.workItems[0]?.commits?.[0]?.subject === "add one, said better");
     expect(amended.workItems[0]).toMatchObject({ newCommits: 1, commits: [{ subject: "add one, said better", added: 1, removed: 0 }] });
     await threeReads();
-    expect([watched.calls("log"), watched.calls("diff")]).toEqual([2, 2]);
+    expect([watched.calls("log"), watched.calls("diff")]).toEqual([4, 2]);
     // One for the creation, one for the rename, one for the commit and one for the amended one.
     expect(inboxes(c).map((m) => m.workItems[0]?.commits?.[0]?.subject)).toEqual([undefined, undefined, "add one.txt", "add one, said better"]);
   });
@@ -956,8 +958,8 @@ describe("the inbox", () => {
     git(repo, "worktree", "remove", "--force", workItem.worktree);
     git(repo, "branch", "--quiet", "-D", branchOf(workItem));
     const gone = await c.message("inbox", (m) => m.workItems[0]?.newCommits === null);
-    // Nor an inspection: what was read of the branch went with it, so the work item carries no `inspection`.
-    const { inspection: _inspection, ...read } = workItem;
+    // Nor an inspection, nor the work it took: what was read of the branch went with it, so the work item carries no `inspection` and no `took`.
+    const { inspection: _inspection, took: _took, ...read } = workItem;
     expect(gone.workItems).toEqual([{ ...read, aheadOfBase: null, behindBase: null, newCommits: null, commits: null, changes: null }]);
     expect("inspection" in gone.workItems[0]!).toBe(false);
   });
@@ -1314,7 +1316,7 @@ describe("the decisions made without asking", () => {
     expect(said).toEqual([]);
     expect(readdirSync(join(none.worktree)).includes("agentory")).toBe(false);
     expect(["decisions.json", "asked.json"].map((file) => existsSync(join(runDir, file)))).toEqual([false, false]);
-    expect((await (await client(url)).message("ready")).workItems.map(({ decisions, questions, unread }) => ({ decisions, questions, unread }))).toEqual([NO_RECORD, NO_RECORD, NO_RECORD]);
+    expect((await (await client(url)).message("ready")).workItems.map(({ decisions, questions, steps, unread, issue }) => ({ decisions, questions, steps, unread, issue }))).toEqual([NO_RECORD, NO_RECORD, NO_RECORD]);
     // The call as the refusals above would have it taken, so the method is the one under test.
     expect(loose(a.id, DEFAULT)).toMatchObject({ id: 1 });
   });
@@ -1375,6 +1377,20 @@ describe("the decisions made without asking", () => {
     expect(itemOf(inbox, a.id)?.decisions).toEqual([]);
     // Nothing is decided on either: the next decision is written, and both lines stay named.
     expect(d.decided(a.id, DEFAULT)).toMatchObject({ id: 1 });
+  });
+
+  it("sends a `route` block of the routing that the reader refuses as unread, with `file` naming `routing.md`, beside the record's refusals", async () => {
+    const { c, workItems } = await withWorkItems(["Routed by hand"], { now: () => 1, commitPollMs: 30 });
+    const a = workItems[0]!;
+    const directory = withDirectory(a);
+    const fence = "```";
+    appendFileSync(join(directory, "routing.md"), `\n${fence}iadd\nroute: left to the orchestrator\njudged: 2026-11-29\n${fence}\n`);
+    writeFileSync(join(directory, RECORD_FILE), `${fence}iadd\n${fence}\n`);
+    const inbox = await c.message("inbox", (m) => (itemOf(m, a.id)?.unread.length ?? 0) > 1);
+    expect(itemOf(inbox, a.id)?.unread).toEqual([
+      { line: 1, why: "an empty `iadd` block: its first line opens with `decision:`, `question:`, `batch:` or `step:`" },
+      { line: 7, why: "the route block holds `judged:` and not `read:`, `by:` or `grounds:`: a judgment writes the four lines together, and a route not judged yet holds none of them", file: "routing.md" },
+    ]);
   });
 
   it("reverses a decision at a `reverseDecision`: the block reads `reversed` with the message as typed, the answer comes before the inbox that carries it with a new time, and a second reversal, an id that is a question's, an id the record does not hold, a message of white space, a work item it does not keep and one with no directory are each refused with the file byte for byte as it stood and no inbox after", async () => {
@@ -1829,6 +1845,159 @@ describe("the questions a work item is parked with", () => {
   });
 });
 
+describe("the batch of a request", () => {
+  const WHOLE = { label: "Whole Owl Chain", implies: "review rounds with their fix passes, the broad gate and the inspection" };
+  const ALONE = { label: "Inspection only", implies: "the broad gate and the inspection, with no review round" };
+  const ROUTE_QUESTION = { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route" as const, options: [WHOLE, ALONE], default: WHOLE.label };
+  const DRAFT = { asks: "Does the screen keep a draft?", grounds: "The issue says nothing of a draft.", by: "framer" };
+  const BASE = { asks: "Which base does the work start from?", grounds: "No document names it.", by: "framer", options: [{ label: "main", implies: "" }, { label: "release", implies: "" }], default: "main" };
+  const PUSH = { asks: "May the session push?", grounds: "A push needs the person's approval.", by: "inspector" };
+  const TYPED = "초안은 남기지 않습니다";
+  const CLOCK = Date.UTC(2026, 10, 30, 12);
+  /** The record of the first work item: the route question and a question of the framer's, ids 1 and 2. */
+  const ROUTED = withBatchQuestion(withBatchQuestion("", ROUTE_QUESTION), DRAFT);
+  /** The record of the second: two questions of the batch, ids 1 and 2, and a question that parks it, id 3. */
+  const TWICE = withQuestion(withBatchQuestion(withBatchQuestion("", DRAFT), BASE), PUSH);
+  const SHAPE = "an answer of a batch names its request, and gives the work item, the question and an answer for each open question of its batch";
+
+  /** Two work items handed over in request 1 with the records given, and a third in request 2 whose record holds no batch yet, each with its directory. */
+  const handed = async (first: string, second: string) => {
+    const given = await withWorkItems(["Routed", "Asked twice", "Framing"], { now: () => CLOCK });
+    const [a, b, framing] = given.workItems as [WorkItem, WorkItem, WorkItem];
+    const directories = [withDirectory(a, "1-routed"), withDirectory(b, "2-asked"), withDirectory(framing, "3-framing")] as const;
+    writeFileSync(join(directories[0], RECORD_FILE), first);
+    writeFileSync(join(directories[1], RECORD_FILE), second);
+    const { d, c, url } = await handedOver(given, [[a.id, b.id], [framing.id]], { now: () => CLOCK });
+    /** The bytes of each record and each routing of the two worktrees of request 1. */
+    const bytes = (): (string | null)[] => directories.slice(0, 2).flatMap((directory) => [bytesIn(directory), readFileSync(join(directory, "routing.md"), "base64")]);
+    return { d, c, url, a, b, framing, directories, bytes };
+  };
+
+  it("writes the answers of every work item of a ready request at once, rewrites the routing whose route question was answered with another route, answers `done` before the inbox that carries them, and leaves a question that parks open", async () => {
+    const { c, url, a, b, framing, directories } = await handed(ROUTED, TWICE);
+    const ready = await (await client(url)).message("ready");
+    expect([itemOf(ready, a.id)?.request, itemOf(ready, b.id)?.request, itemOf(ready, framing.id)?.request]).toEqual([1, 1, 2]);
+    const untouched = readFileSync(join(directories[1], "routing.md"), "utf8");
+    c.send({
+      type: "answerBatch",
+      requestId: 1,
+      request: 1,
+      answers: [
+        { workItemId: b.id, questionId: 2, answer: "release" },
+        { workItemId: a.id, questionId: 1, answer: ALONE.label },
+        { workItemId: a.id, questionId: 2, answer: `  ${TYPED}\n` },
+        { workItemId: b.id, questionId: 1, answer: "No." },
+      ],
+    });
+    const inbox = await c.message("inbox");
+    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
+    expect(c.messages[0]).toEqual({ type: "done", requestId: 1 });
+    expect(recordIn(directories[0])?.questions.map(({ id, asked, state }) => [id, asked, state])).toEqual([
+      [1, "batch", { is: "answered", answer: ALONE.label }],
+      [2, "batch", { is: "answered", answer: TYPED }],
+    ]);
+    expect(recordIn(directories[1])?.questions.map(({ id, asked, state }) => [id, asked, state])).toEqual([
+      [1, "batch", { is: "answered", answer: "No." }],
+      [2, "batch", { is: "answered", answer: "release" }],
+      [3, "park", { is: "open" }],
+    ]);
+    const routing = readFileSync(join(directories[0], "routing.md"), "utf8");
+    expect(routeRows(routing)).toMatchObject({ review: "straight to the PR", inspection: "the inspector", destination: "open the pull request" });
+    expect(routing).toContain(`\n## Why this way\n\nChanged ${dayOf(CLOCK)} by the person, in the batch: Inspection only.\n`);
+    // The second work item's route question was none, so its routing is the one it was.
+    expect(readFileSync(join(directories[1], "routing.md"), "utf8")).toBe(untouched);
+    // A question of the batch says so in the lists, and a question that parks says nothing of it, as an earlier daemon's did.
+    expect(itemOf(inbox, a.id)?.questions.map(({ id, asked, sets, answer }) => [id, asked, sets, answer])).toEqual([
+      [1, "batch", "route", ALONE.label],
+      [2, "batch", null, TYPED],
+    ]);
+    expect(itemOf(inbox, b.id)?.questions.map((question) => "asked" in question)).toEqual([true, true, false]);
+  });
+
+  it("refuses an `answerBatch` that leaves an open question of the batch out, names a question that is none of the batch's of the request, answers one twice, gives an empty answer, answers a route question with no option of it or with a route its routing does not take, names a request that is not ready or that nothing bears, or is of another shape, and one where a worktree of the request cannot take the word, with each record and each routing of the request byte for byte as it stood", async () => {
+    const reviewed = withBatchQuestion(withBatchQuestion("", { ...ROUTE_QUESTION, options: [WHOLE, ALONE, { label: "Review only", implies: "review rounds and nothing after them" }] }), DRAFT);
+    const { c, a, b, framing, bytes } = await handed(reviewed, TWICE);
+    const before = bytes();
+    const all = [
+      { workItemId: a.id, questionId: 1, answer: ALONE.label },
+      { workItemId: a.id, questionId: 2, answer: TYPED },
+      { workItemId: b.id, questionId: 1, answer: "No." },
+      { workItemId: b.id, questionId: 2, answer: "main" },
+    ];
+    const [route, ...rest] = all as [(typeof all)[0], ...typeof all];
+    const refusals = [
+      [2, { request: 1, answers: rest }, `Question 1 of work item ${a.id} has no answer.`],
+      [3, { request: 1, answers: [] }, `Question 1 of work item ${a.id} has no answer.`],
+      [4, { request: 1, answers: [...all, { workItemId: b.id, questionId: 3, answer: "Yes." }] }, `Work item ${b.id} holds no open question 3 of the batch of request 1.`],
+      [5, { request: 1, answers: [...all, { workItemId: framing.id, questionId: 1, answer: "Yes." }] }, `Work item ${framing.id} holds no open question 1 of the batch of request 1.`],
+      [6, { request: 1, answers: [...all, route] }, `Question 1 of work item ${a.id} is answered twice.`],
+      [7, { request: 1, answers: [{ ...route, answer: " \n\t" }, ...rest] }, `Give an answer to question 1 of work item ${a.id}.`],
+      [8, { request: 1, answers: [{ ...route, answer: "inspection only" }, ...rest] }, `Question 1 of work item ${a.id} takes one of its options: Whole Owl Chain, Inspection only or Review only.`],
+      [9, { request: 1, answers: [{ ...route, answer: "Review only" }, ...rest] }, "the review alone stops at the branch, and the routing's destination is `open the pull request`"],
+      [10, { request: 2, answers: [] }, "The request's batch is not ready: Framing is still being framed."],
+      [11, { request: 9, answers: all }, "no request 9"],
+      [12, { request: "1", answers: all }, SHAPE],
+      [13, { request: 1, answers: { 1: ALONE.label } }, SHAPE],
+      [14, { request: 1, answers: [...rest, { ...route, questionId: "1" }] }, SHAPE],
+      [15, { request: 1, answers: [...rest, null] }, SHAPE],
+    ] as const;
+    for (const [requestId, fields, message] of refusals) {
+      c.send({ type: "answerBatch", requestId, ...(fields as object) } as never);
+      expect(await c.message("error", (m) => m.requestId === requestId)).toEqual({ type: "error", requestId, message });
+    }
+    await settled(c);
+    expect(c.messages.map((m) => m.type)).toEqual(refusals.map(() => "error").concat("error"));
+    expect(bytes()).toEqual(before);
+    // The second work item's worktree cannot take the word, so the first one's answers, which come first, are not written either.
+    git(b.worktree, "checkout", "--quiet", "--detach");
+    c.send({ type: "answerBatch", requestId: 20, request: 1, answers: all });
+    expect((await c.message("error", (m) => m.requestId === 20)).message).toMatch(/^Nothing was written: .+ Send it again once the worktree is on its branch and nothing is under way in it\.$/u);
+    expect(bytes()).toEqual(before);
+    git(b.worktree, "checkout", "--quiet", branchOf(b));
+    // The message as the refusals above would have it taken, so the case is the one under test.
+    c.send({ type: "answerBatch", requestId: 21, request: 1, answers: all });
+    expect(await c.message("done", (m) => m.requestId === 21)).toEqual({ type: "done", requestId: 21 });
+  });
+
+  it("leaves the routing of a judged direct under a destination that opens the pull request as it stands, its `route` block among it, where its route question is answered with its default, so its judgment made with nothing built stands to be made again on a build (scenario 6)", async () => {
+    const given = await withWorkItems(["Judged direct"], { now: () => CLOCK });
+    const [a] = given.workItems as [WorkItem];
+    const directory = withDirectory(a, "1-judged-direct");
+    const left = routingText("1-judged-direct", branchOf(a), dayOf(CLOCK), null, { route: "left", destination: "pull-request", answered: dayOf(CLOCK) });
+    const judged = judgedRoutingText(left, { route: "direct", grounds: "One line of the README changes.", look: null }, null, dayOf(CLOCK));
+    writeFileSync(join(directory, "routing.md"), judged);
+    const asked = routeQuestion(judged);
+    if (asked === null) throw new Error("the judged routing asks no route question");
+    writeFileSync(join(directory, RECORD_FILE), withBatchQuestion("", asked));
+    const { c } = await handedOver(given, [[a.id]], { now: () => CLOCK });
+    c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: asked.default ?? "" }] });
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    // The answer took the judged route, so no line of the routing changed, and its block still holds a judgment that read nothing built.
+    const routing = readFileSync(join(directory, "routing.md"), "utf8");
+    expect(routing).toBe(judged);
+    expect(routeRows(routing)).toMatchObject({ review: "straight to the PR", inspection: "none", destination: "open the pull request", left: { judged: { read: null, by: "orchestrator" } } });
+    expect(recordIn(directory)?.questions.map(({ state }) => state)).toEqual([{ is: "answered", answer: "Direct, left to your look" }]);
+  });
+
+  it("answers the question that parks a work item of a request at an `answerQuestions`, and refuses there a question of the batch, which its request's answer takes", async () => {
+    const { c, a, b, directories } = await handed(ROUTED, TWICE);
+    const said = `Question 1 is asked in the batch, and is answered with the rest of its request on the question screen.`;
+    c.send({ type: "answerQuestions", requestId: 1, workItemId: b.id, answers: [{ questionId: 1, answer: "No." }, { questionId: 3, answer: "Yes." }] });
+    expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: said });
+    // A work item whose open questions are all the batch's is no work item that waits for no answer.
+    c.send({ type: "answerQuestions", requestId: 2, workItemId: a.id, answers: [{ questionId: 1, answer: ALONE.label }] });
+    expect(await c.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: said });
+    expect(recordIn(directories[0])?.questions.map(({ state }) => state.is)).toEqual(["open", "open"]);
+    c.send({ type: "answerQuestions", requestId: 3, workItemId: b.id, answers: [{ questionId: 3, answer: "Yes." }] });
+    expect(await c.message("done", (m) => m.requestId === 3)).toEqual({ type: "done", requestId: 3 });
+    expect(recordIn(directories[1])?.questions.map(({ id, state }) => [id, state.is])).toEqual([
+      [1, "open"],
+      [2, "open"],
+      [3, "answered"],
+    ]);
+  });
+});
+
 describe("what a work item's records say of its chain", () => {
   const FENCE = "```";
   const A = "a".repeat(40);
@@ -1886,6 +2055,30 @@ describe("what a work item's records say of its chain", () => {
   });
 });
 
+describe("the issue a work item was picked from", () => {
+  const URL = "https://github.com/owner/project/issues/7";
+  const RECORD = issueRecordText({ number: 7, title: "Start from an issue", url: URL, state: "open", labels: [], assignees: [], updatedAt: "", author: "owner", createdAt: "2026-11-20T09:00:00Z", body: "Do it.", comments: [] }, Date.UTC(2026, 10, 29));
+
+  it("reads the issue from issue.md of a work item's directory at every pass, uncommitted and once committed alike, sends every client the lists where it reads otherwise, and sends none for a record the reader refuses, which the log names", async () => {
+    const { c, url, workItems } = await withWorkItems(["Picked", "Another"], { commitPollMs: 30 });
+    const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
+    expect([a.issue, b.issue]).toEqual([null, null]);
+    const directory = withDirectory(a);
+    const said = logged();
+    writeFileSync(join(directory, "issue.md"), RECORD);
+    const read = await c.message("inbox", (m) => itemOf(m, a.id)?.issue !== null && itemOf(m, a.id)?.issue !== undefined);
+    expect([itemOf(read, a.id)?.issue, itemOf(read, b.id)?.issue]).toEqual([{ number: 7, title: "Start from an issue", url: URL }, null]);
+    expect(itemOf(await (await client(url)).message("ready"), a.id)?.issue).toEqual({ number: 7, title: "Start from an issue", url: URL });
+    git(a.worktree, "add", "agentory");
+    git(a.worktree, "commit", "--quiet", "-m", "records");
+    expect(itemOf(await c.message("inbox", (m) => itemOf(m, a.id)?.newCommits === 1), a.id)?.issue).toEqual({ number: 7, title: "Start from an issue", url: URL });
+    // A record the reader refuses names no issue, and the log says why.
+    writeFileSync(join(directory, "issue.md"), RECORD.replace("state: open", "state: Open"));
+    await c.message("inbox", (m) => itemOf(m, a.id)?.issue === null);
+    expect(said).toContain(`the issue's record of work item ${String(a.id)} names no issue: its reader refuses it`);
+  });
+});
+
 describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
   const NAME = "1795396351-cleared-work";
   /** A daemon whose one work item's branch the case clears by committing the records, and the work item once the lists carry its inspection as `cleared`. */
@@ -1914,6 +2107,26 @@ describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
     const moved = commitAll(a.worktree, "fix: change the greeting");
     const owed = await c.until(() => (moved.startsWith(c.workItem(a.id)?.commits?.[0]?.hash ?? "-") ? c.workItem(a.id) : undefined));
     expect(["reviewed" in owed, owed.route]).toEqual([false, { route: "review", destination: "stop" }]);
+  });
+
+  it("sends the route left to the orchestrator with no judgment while the routing's block holds none, and with the judgment once a commit of the judged routing stands at the head, a judged direct as direct", async () => {
+    const { c, workItems } = await standing(cleanups, ["Left work"], { commitPollMs: 50 });
+    const a = workItems[0]!;
+    const routing = `agentory/threads/${NAME}/routing.md`;
+    const left = routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
+    write(a.worktree, routing, left);
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    const waiting = await c.until(() => (c.workItem(a.id)?.route?.left !== undefined ? c.workItem(a.id)?.route : undefined));
+    expect(waiting).toEqual({ route: "whole", destination: "pull-request", left: { judged: null } });
+    write(a.worktree, routing, judgedRoutingText(left, { route: "inspection", grounds: "One heading's words change.", look: null }, null, TODAY));
+    commitAll(a.worktree, "chore: record the orchestrator's judgment of the work item's route");
+    const judged = await c.until(() => (c.workItem(a.id)?.route?.left?.judged ? c.workItem(a.id)?.route : undefined));
+    expect(judged).toEqual({ route: "inspection", destination: "pull-request", left: { judged: { day: TODAY, read: null, by: "orchestrator", grounds: "One heading's words change." } } });
+    // A judged direct writes `straight to the PR` with `none`, and is sent as direct with the person's destination, not as the inspection alone.
+    write(a.worktree, routing, judgedRoutingText(left, { route: "direct", grounds: "The hero's two lines change.", look: "Read the hero's two lines." }, null, TODAY));
+    commitAll(a.worktree, "chore: record the orchestrator's judgment of the work item's route");
+    const direct = await c.until(() => (c.workItem(a.id)?.route?.left?.judged?.grounds === "The hero's two lines change." ? c.workItem(a.id)?.route : undefined));
+    expect(direct).toEqual({ route: "direct", destination: "pull-request", left: { judged: { day: TODAY, read: null, by: "orchestrator", grounds: "The hero's two lines change." } } });
   });
 
   it("lapses a cleared work item within the read interval after a commit made with git in its worktree, and no message of a client asks for it", async () => {
@@ -1990,6 +2203,68 @@ describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
     });
     expect(read.chain).toMatchObject({ state: "rested" });
     expect(read.inspection).toBeNull();
+  });
+});
+
+describe("the work a branch took from another work item's branch", { timeout: 60_000 }, () => {
+  it("sends `took` at the head that merged another work item's branch the base does not hold, with the merge, the commit it took, its work item and the sentence, and null once the branch is reset to the commit before the merge (scenario 5 of #457)", async () => {
+    const { made, c, workItems } = await standing(cleanups, ["Took work"], { commitPollMs: 50 });
+    const a = workItems[0]!;
+    const NAME = "1795396351-took-work";
+    write(a.worktree, `agentory/threads/${NAME}/routing.md`, routingText(NAME, branchOf(a), TODAY));
+    git(a.worktree, "add", "agentory");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: declare the work item's routing", "-m", `IADD-Routing: ${NAME}`);
+    const own = git(a.worktree, "rev-parse", "HEAD").trim();
+    // Another work item's branch from `main`, whose commit carries its routing trailer.
+    git(made.repo, "checkout", "--quiet", "-b", "other", "main");
+    write(made.repo, "other.txt", "Other\n");
+    git(made.repo, "add", "other.txt");
+    // Committed a minute after the work item's own commit, so that commit is the oldest the reading lists, as it is where a branch is merged after it was made.
+    expect(spawnSync("git", ["commit", "--quiet", "-m", "feat: other", "-m", "IADD-Routing: 1795388800-other"], { cwd: made.repo, env: { ...process.env, GIT_COMMITTER_DATE: new Date(Date.now() + 60_000).toISOString() } }).status).toBe(0);
+    const taken = git(made.repo, "rev-parse", "HEAD").trim();
+    git(made.repo, "checkout", "--quiet", "main");
+    await c.until(() => (c.workItem(a.id)?.took === null ? true : undefined));
+    git(a.worktree, "merge", "--quiet", "--no-ff", "-m", "merge other", "other");
+    const merge = git(a.worktree, "rev-parse", "HEAD").trim();
+    const took = await c.until(() => c.workItem(a.id)?.took ?? undefined);
+    expect(took).toEqual({ at: merge, commit: taken, workItem: "1795388800-other", says: takenWorkSays({ at: merge, commit: taken, workItem: "1795388800-other" }) });
+    git(a.worktree, "reset", "--quiet", "--hard", own);
+    // The lists carried `took` at the merge, so a null is the reading of the head after the reset.
+    expect(await c.until(() => (c.workItem(a.id)?.took === null ? true : undefined))).toBe(true);
+    // The base branch moves on with a commit of a work item that landed, and a merge of the base brings it: the base holds it, so nothing is named.
+    write(made.repo, "landed.txt", "Landed\n");
+    git(made.repo, "add", "landed.txt");
+    git(made.repo, "commit", "--quiet", "-m", "feat: landed", "-m", "IADD-Routing: 1795388900-landed");
+    git(a.worktree, "merge", "--quiet", "--no-ff", "-m", "merge main", "main");
+    const based = await c.until(() => (c.workItem(a.id)?.commits?.[0]?.subject === "merge main" ? c.workItem(a.id) : undefined));
+    expect(based.took).toBeNull();
+  });
+
+  it("still names the merge where the stored base branch names no commit any more, as after it was renamed, since the base commit alone bounds the reading, as it bounds the chain's (scenario 5 of #457)", async () => {
+    const { made, c, workItems } = await standing(cleanups, ["Took work"], { commitPollMs: 50 });
+    const a = workItems[0]!;
+    expect(a.baseBranch).toBe("main");
+    const NAME = "1795396351-took-work";
+    write(a.worktree, `agentory/threads/${NAME}/routing.md`, routingText(NAME, branchOf(a), TODAY));
+    git(a.worktree, "add", "agentory");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: declare the work item's routing", "-m", `IADD-Routing: ${NAME}`);
+    git(made.repo, "checkout", "--quiet", "-b", "other", "main");
+    write(made.repo, "other.txt", "Other\n");
+    git(made.repo, "add", "other.txt");
+    // Committed a minute after the work item's own commit, as in the case before.
+    expect(spawnSync("git", ["commit", "--quiet", "-m", "feat: other", "-m", "IADD-Routing: 1795388800-other"], { cwd: made.repo, env: { ...process.env, GIT_COMMITTER_DATE: new Date(Date.now() + 60_000).toISOString() } }).status).toBe(0);
+    const taken = git(made.repo, "rev-parse", "HEAD").trim();
+    git(made.repo, "checkout", "--quiet", "main");
+    git(a.worktree, "merge", "--quiet", "--no-ff", "-m", "merge other", "other");
+    const merge = git(a.worktree, "rev-parse", "HEAD").trim();
+    await c.until(() => (c.workItem(a.id)?.took?.at === merge ? true : undefined));
+    // The stored base branch now names no commit, and the head moves on.
+    git(made.repo, "branch", "-m", "main", "trunk");
+    write(a.worktree, "after.txt", "After\n");
+    git(a.worktree, "add", "after.txt");
+    git(a.worktree, "commit", "--quiet", "-m", "feat: after the merge");
+    const after = await c.until(() => (c.workItem(a.id)?.commits?.[0]?.subject === "feat: after the merge" ? c.workItem(a.id) : undefined));
+    expect(after.took).toEqual({ at: merge, commit: taken, workItem: "1795388800-other", says: takenWorkSays({ at: merge, commit: taken, workItem: "1795388800-other" }) });
   });
 });
 
@@ -2224,8 +2499,8 @@ describe("the last look", () => {
 
   /** The look a client that says hello now is given. */
   const lookNow = async (url: string) => (await (await client(url)).message("ready")).lastLook;
-  /** A work item as the look keeps it: without what its records say of the chain, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch and without the stage a pane's session runs, which the look does not keep, and with its inspection reading. */
-  const asLooked = ({ recorded: _recorded, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, ...kept }: WorkItem): WorkItem => kept;
+  /** A work item as the look keeps it: without what its records say of the chain, of the issue it was picked from or of the steps left for the person, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch, without the stage a pane's session runs and without the work its branch took from another work item's branch, which the look does not keep, and with its inspection reading. */
+  const asLooked = ({ recorded: _recorded, issue: _issue, steps: _steps, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, took: _took, ...kept }: WorkItem): WorkItem => kept;
 
   it("gives a client no look where no client ever sent `looked`", async () => {
     const { url } = await daemon();
@@ -2294,8 +2569,8 @@ describe("the last look", () => {
     expect(ready.workItems[0]?.newCommits).toBe(1);
     await c.message("error", (m) => m.requestId === 7);
     expect(c.messages.map((m) => m.type)).toEqual(["ready", "error"]);
-    // The look holds the work item as it is sent, the commit read at the hello among it, and the head read with no inspection.
-    expect(await lookNow(url)).toEqual({ at: 1234, sessions: [], workItems: [{ ...workItem, repoId: 1, repoName: "project", ...UNSET, ...NO_RECORD, aheadOfBase: 1, behindBase: 0, newCommits: 1, commits: [expect.objectContaining({ subject: "one" })], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null }] });
+    // The look holds the work item as it is sent, the commit read at the hello among it, and the head read with no inspection, and keeps nothing of the issue it was picked from.
+    expect(await lookNow(url)).toEqual({ at: 1234, sessions: [], workItems: [{ ...workItem, repoId: 1, repoName: "project", ...UNSET, decisions: [], questions: [], unread: [], aheadOfBase: 1, behindBase: 0, newCommits: 1, commits: [expect.objectContaining({ subject: "one" })], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null }] });
   });
 
   it("gives after a restart the look taken before it, from a file the user alone can read", async () => {
