@@ -1288,11 +1288,15 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     await menuGone();
     await dialogOpen("route-dialog");
     await app.until(`!document.getElementById("route-fields").hidden`, "the route dialog's fields, once the plan of the work item's repository answered");
-    expect(await value<string[]>(`["route-head", "route-route-hint", "route-destination-hint"].map((id) => document.getElementById(id).textContent)`)).toEqual([
+    expect(await value<string[]>(`["route-head", "route-route-hint", "route-destination-hint", "route-cancel", "route-submit"].map((id) => document.getElementById(id).textContent)`)).toEqual([
       `Route ${name}`,
       "Review rounds, the broad gate, and an inspection by an agent that built none of the work.",
       "Owlery opens the pull request once the inspection is cleared.",
+      "Cancel",
+      "Change",
     ]);
+    // The field Why, with what Owlery does of its words under it, and the keyboard in it.
+    expect(await value<[string, string, boolean]>(`(() => { const why = document.getElementById("route-why"); const label = why.closest("label"); return [label.firstChild.textContent.trim(), label.nextElementSibling.textContent, document.activeElement === why]; })()`)).toEqual(["Why", "Owlery writes this into routing.md with the change.", true]);
     expect(await value<string[]>(`[document.getElementById("route-route").value, document.getElementById("route-destination").value]`)).toEqual(["whole", "pull-request"]);
     expect(await options("route-route")).toEqual(["whole | Whole Owl Chain", "left | Leave it to the orchestrator", "inspection | Inspection only", "review | Review only", "direct | Direct, no records"]);
     // The base is the repository's main, its default branch, which the person merges, so no merge is offered.
