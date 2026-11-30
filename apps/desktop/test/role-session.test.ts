@@ -95,10 +95,13 @@
 // decisions whose batch holds no question, and no round record. The chain
 // builds both phases, a fresh session each, and rests at `reviewed` with no
 // proofer started. The run keeps the branch's log with each commit's
-// patch, the work item's directory, the ledger's entries, each session's
-// prompt and answer, and `run.json`: the command, the date, the commit,
-// the chain's state, and each stage's time, cost and model, from its
-// ledger entry, in the folder `OWLERY_ROLE_KEEP` names.
+// patch, which holds each file of the work item's directory as the run's
+// commits wrote it, the ledger's entries, each session's prompt and answer,
+// and `run.json`: the command, the date, the commit, the chain's state, and
+// each stage's time, cost and model, from its ledger entry, in the folder
+// `OWLERY_ROLE_KEEP` names. It keeps no copy of the directory, whose
+// `routing.md` the pull request check would read as a second work item's
+// where the folder is kept under a work item's own directory.
 import { execFile, execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
@@ -340,6 +343,8 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN)("a role session
       roleAdapter: claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(run, "roles") }),
       commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }),
       worktreesRoot: repository.root,
+      // The bundle the adapter launches from, which the daemon reads each stage's model from, as the app's daemon does (`daemon/main.ts`).
+      bundleDir,
     });
     const port = await daemon.listen(0);
     // What a client on the loopback reaches the daemon with, where the daemon's start writes it (`main.ts`).
@@ -406,7 +411,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN)("a role session
       mkdirSync(run, { mode: 0o700 });
       const bundleDir = join(__dirname, "..", "dist", "bundle");
       const token = TOKEN;
-      daemon = new Daemon({ token, runDir: run, paneKinds: PANE_KINDS, roleAdapter: claudeAdapter(process.env, { bundleDir, rulesDir: join(run, "roles") }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: join(base, "worktrees") });
+      daemon = new Daemon({ token, runDir: run, paneKinds: PANE_KINDS, roleAdapter: claudeAdapter(process.env, { bundleDir, rulesDir: join(run, "roles") }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: join(base, "worktrees"), bundleDir });
       const port = await daemon.listen(0);
       writeDiscovery(run, { port, token, pid: process.pid });
       const client = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -475,7 +480,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN)("a role session
   );
 
   it.skipIf(!CRAFTER_RUN)(
-    "builds the frame of two phases of test/fixtures/build-run/ through the daemon's chain, in a repository made from the fixture: each phase is a crafter session on the person's login, on the model in force for the stage `build`, that commits its code and tests, Owlery commits each phase's record with the session as its builder and the phase's Status cell, the chain rests at `reviewed` with no proofer started, and the run keeps the branch's log, the work item's directory, the ledger's entries, each session's prompt and answer, and run.json with the command, the date, each stage's time, its cost and its model (scenario 14 of #54)",
+    "builds the frame of two phases of test/fixtures/build-run/ through the daemon's chain, in a repository made from the fixture: each phase is a crafter session on the person's login, on the model in force for the stage `build`, that commits its code and tests, Owlery commits each phase's record with the session as its builder and the phase's Status cell, the chain rests at `reviewed` with no proofer started, and the run keeps the branch's log with each commit's patch, the ledger's entries, each session's prompt and answer, and run.json with the command, the date, each stage's time, its cost and its model, and no copy of the work item's directory (scenario 14 of #54)",
     async () => {
       const keep = process.env.OWLERY_ROLE_KEEP ?? "";
       expect(keep, "OWLERY_ROLE_KEEP names the folder the run keeps what it built in").not.toBe("");
@@ -496,7 +501,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN)("a role session
       mkdirSync(run, { mode: 0o700 });
       const bundleDir = join(__dirname, "..", "dist", "bundle");
       const token = TOKEN;
-      daemon = new Daemon({ token, runDir: run, paneKinds: PANE_KINDS, roleAdapter: claudeAdapter(process.env, { bundleDir, rulesDir: join(run, "roles") }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: repository.root });
+      daemon = new Daemon({ token, runDir: run, paneKinds: PANE_KINDS, roleAdapter: claudeAdapter(process.env, { bundleDir, rulesDir: join(run, "roles") }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: repository.root, bundleDir });
       const port = await daemon.listen(0);
       writeDiscovery(run, { port, token, pid: process.pid });
       const client = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -554,10 +559,9 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN)("a role session
         .trim()
         .split("\n")
         .map((line) => line.split("\t") as [string, string]);
-      // What the run keeps: the branch's log with each commit's patch, the work item's directory, the ledger's entries, each session, and the run's record.
+      // What the run keeps: the branch's log with each commit's patch, which holds each file of the work item's directory as the run's commits wrote it, the ledger's entries, each session, and the run's record.
       mkdirSync(keep, { recursive: true });
       writeFileSync(join(keep, "log.txt"), git(worktree, "log", "--reverse", "--patch", "--format=commit %H%n%s%n%n%b", "main..HEAD"));
-      cpSync(join(worktree, directory), join(keep, "directory"), { recursive: true });
       writeFileSync(join(keep, "ledger.json"), `${JSON.stringify(entries, null, 2)}\n`);
       writeFileSync(join(keep, "sessions.json"), `${JSON.stringify([...sessions.values()], null, 2)}\n`);
       const iso = (at: number): string => new Date(at).toISOString();
