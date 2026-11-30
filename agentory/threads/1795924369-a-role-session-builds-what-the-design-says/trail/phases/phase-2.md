@@ -53,6 +53,28 @@ This phase adds to the list `trail/phases/phase-1.md` *For the merge of the base
 - `decision-record.ts#RouteRows` gains `implementation` after `planning` here and `models` after `left` on #129's branch, and `routeRows` returns both. The merge keeps both fields, and every `RouteRows` literal of the cases, in `test/decision-record.test.ts` (the `route` helper and the check's comparison) and `test/chain.test.ts` (the rows `routingText` writes), holds both.
 - `chain-command.ts#stepHere` returns at the build's two steps right after the frame's two (`:434` on #129's branch), and `frame/plan.md` *Overlap with the release*, the row of #129, places #129's read of the routed model after the frame's arm and before the arms that hand a stage (not read here). The merge keeps the build's arms with the frame's, so a pane is told no model at either step.
 
+### The merge of the release after #129 landed
+
+`388c7d88` merges `origin/release/v0.3.0` at `60b54542` (#129, PR #494) into `f44e8377`. Git left conflicts in eleven paths. Each was resolved by hand so that both works stand:
+
+- `role-bundle/workflows/owl-chain.json`: #129's stages with `"model": "opus"`, and this work's `build` stage between `frame` and `round` with the fix pass's model, `"opus"` (*Scope* item 3).
+- `role-bundle/README.md`, three paragraphs: #129's sentence on the model a stage runs on, with the crafter at a build among the role sessions; this work's sentence that a pane hands no crafter at a build, with #129's last sentence on the models at routing; #129's sentence that each stage names `opus`, with `build` among the stages and the clause that a definition two stages share is written once, which `writeDefinitionModels` refuses where they name two models.
+- `src/daemon/decision-record.ts`, `routeRows`'s docstring: this work's clause on `Implementation` and #129's on the `Models` row. Git merged the two fields of `RouteRows` and of the returned rows itself.
+- `src/daemon/stage-records.ts`, the imports: #129's `ModelChoice`, `StageName` and `RouteModels` with this work's `withClosed`, and no `routingAnswer`, which `recordVerdict` no longer reads.
+- `src/shared/protocol.ts`: this work's `PairKey` and `pairKey`, and #129's `QuestionSets`, one after the other.
+- `test/chain.test.ts`: the three `RouteRows` literals hold `implementation` and `models`; #129's case of the `Models` row and this work's `describe` of the build stand one after the other, each closed.
+- `test/decision-record.test.ts`: the `route` helper takes `implementation` before #129's `choice`, so #129's one call with a choice gained a `null`, and the check's comparison reads `implementation` and leaves out `models`.
+- `test/claude-adapter.test.ts`, `test/role-bundle.test.ts` and `test/workflow.test.ts`: the lists of each stage's model hold the crafter's build on `"opus"` after the framer.
+- `test/screenshots.ts`: #129's docstring of the views with this work's view `build` added, and this work's `VIEWS`, which is #129's with `build` after `frame`.
+
+The commit after the merge writes what the merge owes and git did not conflict on: `STAGE_WORDS.build` ("Builds", *Scope* item 1), and the cases #129 wrote over five stages, each found by its failure in the runs after the merge or by `git grep` on the stage list's words:
+
+- `test/stage-models.test.ts`: the store's two lists, the client's list and the Settings rows hold the build after the frame, and each positional list of models gains the build's entry at its place.
+- `test/terminal-basics.test.ts`: the Settings dialog's rows hold "Builds", so "Review rounds" is the third row.
+- `test/chain-command.test.ts`: `models` prints the crafter's build on the workflow's `opus`.
+- `test/workflow.test.ts` and `test/role-bundle.test.ts`: the build writes the definitions in the order of `ROLE_STAGES`, the crafter's second; the case of a stage that names null sets the build to null with the fix pass, since the two share `agents/crafter.md`; and the case of a shared definition now finds every stage on `opus`.
+- The words of the `Models` row's refusal, of a question's stage and of the stage refusal, which list the stages, in `test/decision-record.test.ts`, `test/chain.test.ts`, `test/chain-command.test.ts` and `test/daemon.test.ts`, and of a recommendation's stage after the batch in `test/chain.test.ts`, where the build now stands first. `daemon/stage-models.ts` reads each stage through `ROLE_STAGES` and `isStageName`, so it takes `build` with no change (read). `chain-command.ts#stepHere` returns at the build's two steps before `routedHere` (read). `workflow.ts#writeDefinitionModels` writes `agents/crafter.md` once, on `opus`, since both its stages name `"opus"`.
+
 ### For phase 3
 
 - The real run's routing has `Review` `straight to the PR` and `Inspection` `none` (*Scope* item 14). Under `straight to the PR` a round record the head holds still stops the build arm, which reads `Standing.rounds` whatever the route says, so the fixture holds no round record.
