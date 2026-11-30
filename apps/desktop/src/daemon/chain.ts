@@ -419,6 +419,11 @@ export function notRestartedSays(why: string): string {
   return `The chain did not start again after the change of its route. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
 }
 
+/** The sentence of a chain the daemon's end cut that did not start again at the next daemon's start (`Daemon#resumeCut`): what refused the start, as a sentence of its own. */
+export function cutNotResumedSays(why: string): string {
+  return `The chain did not start again after the daemon's end. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
+}
+
 /** The sentence of a chain that stopped outside a stage. */
 export function chainStoppedSays(why: string): string {
   return `The chain stopped: ${why.replace(/\.+$/u, "")}.`;
@@ -2529,17 +2534,22 @@ export const DAEMON_ENDED = "the daemon ended while the stage ran";
 /** The months as `ps -o lstart=` names them under the C locale. */
 const PS_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/** How long after a stage's start its process may start: the session's adapter finds its agent and its sandbox's commands before it starts the agent's process. */
+export const CUT_START_WITHIN_MS = 60_000;
+
 /**
  * Whether the process a cut stage stored the id of is that stage's own, read
  * from what `ps -o lstart= -p <pid>` printed under the C locale: the start
  * of the process with that id, in local time to the second, such as
  * `Tue Dec  1 10:23:45 2026`, or null where ps exited naming no process. It
  * is where the start is no earlier than the second the stage started in, by
- * the daemon's clock in milliseconds (`ChainStage.startedAt`): a process that
- * started before the stage holds an id the system gave again, and is
- * another's. A start ps printed in another form, or no start at all, is read
- * as the stage's, so a process whose start cannot be read is ended rather
- * than left to run beside the stage started again.
+ * the daemon's clock in milliseconds (`ChainStage.startedAt`), and no later
+ * than `CUT_START_WITHIN_MS` after it: a process that started before the
+ * stage, or long after it, holds an id the system gave again, as it does
+ * to every process after a restart of the machine, and is another's. A
+ * start ps printed in another form, or no start at all, is read as the
+ * stage's, so a process whose start cannot be read is ended rather than
+ * left to run beside the stage started again.
  */
 export function cutStageRuns(printed: string | null, startedAt: number): boolean {
   if (printed === null) return false;
@@ -2548,7 +2558,7 @@ export function cutStageRuns(printed: string | null, startedAt: number): boolean
   if (match === null || month < 0) return true;
   const [day = 0, hours = 0, minutes = 0, seconds = 0, year = 0] = match.slice(2).map(Number);
   const started = new Date(year, month, day, hours, minutes, seconds).getTime();
-  return started >= Math.floor(startedAt / 1000) * 1000;
+  return started >= Math.floor(startedAt / 1000) * 1000 && started <= startedAt + CUT_START_WITHIN_MS;
 }
 
 /**

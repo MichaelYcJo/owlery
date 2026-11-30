@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -45,6 +46,9 @@ import {
   baseOf,
   ceilingSays,
   chainStoppedSays,
+  cutNotResumedSays,
+  cutStageRuns,
+  DAEMON_ENDED,
   convergenceDecided,
   convergenceOf,
   convergencePrompt,
@@ -328,6 +332,32 @@ const SILENT_START_MS = 10_000;
  */
 const END_WAIT_MS = 3000;
 
+/** How long the daemon waits, after `SIGTERM`, for the process group of a stage the daemon before it cut to end, and then again after `SIGKILL`, where the options name no time (`Daemon#resumeCut`). */
+const CUT_WAIT_MS = 10_000;
+
+/** How often the daemon asks whether a cut stage's process group has ended. */
+const CUT_POLL_MS = 50;
+
+/** A stage with no process id: one whose process has ended, or is another's. */
+function withoutPid(stage: ChainStage): ChainStage {
+  const { pid: _pid, ...rest } = stage;
+  return rest;
+}
+
+/** The pair of `ROLE_STAGES` each kind of a chain's stage runs, the broad gate's own, or undefined for the pull request stage, which no ledger entry names: what a cut stage's entry names (`Daemon#resumeCut`). */
+const LEDGER_STAGES: Record<ChainStageKind, LedgerEntry["stage"] | undefined> = {
+  route: { role: "orchestrator", stage: "judgment" },
+  frame: { role: "framer", stage: "frame" },
+  build: { role: "crafter", stage: "build" },
+  round: { role: "proofer", stage: "round" },
+  "fix-pass": { role: "crafter", stage: "fix-pass" },
+  judgment: { role: "orchestrator", stage: "judgment" },
+  ruling: { role: "orchestrator", stage: "judgment" },
+  gate: { role: null, stage: "gate" },
+  inspection: { role: "inspector", stage: "inspection" },
+  "pull-request": undefined,
+};
+
 /** How long a headless session may work, from its start, before the daemon stops it, where the options name no time. */
 export const HEADLESS_LIMIT_MS = 60 * 60_000;
 
@@ -576,6 +606,8 @@ export interface DaemonOptions {
   undecidedCeiling?: number;
   /** How long a broad gate's command may run, from its start, before the daemon ends it; `GATE_LIMIT_MS` of `gate.ts` when absent. */
   gateLimitMs?: number;
+  /** How long the daemon waits, after `SIGTERM`, for the process group of a stage the daemon before it cut to end before it sends `SIGKILL` (`resumeCut`); `CUT_WAIT_MS` when absent. */
+  cutWaitMs?: number;
   /** The environment a broad gate's command runs with. When absent, it is a pane's without the variables that say a terminal stands and without the variables of the pane the daemon was started from (`hooks.ts#PANE_VARIABLES`), with the `PATH` the person's interactive login shell prints, which the daemon asks that shell for once (`gate.ts#gateEnvironment`). */
   gateEnv?: Record<string, string>;
   /** How many of the last characters a broad gate's command printed the daemon keeps; `GATE_OUTPUT_CHARS` of `gate.ts` when absent. */
@@ -841,14 +873,16 @@ export class Daemon {
     // next one above is taken and an account added later under that id takes no setting it was never given.
     for (const repository of this.store.repositories()) if (repository.accountId !== null && !this.accounts.holds(repository.accountId)) this.store.setRepository(repository.id, { accountId: null });
     for (const { item } of this.store.workItems()) if (item.accountId !== null && !this.accounts.holds(item.accountId)) this.store.setWorkItem(item.id, { accountId: null });
-    // The leave at the daemon's start. The load reads a chain stored `running` as `stopped` (`chain.ts#chainRead`) and writes nothing
-    // through `chainSet`, so a work item whose daemon ended before its batch would still hold its request's other work items as
-    // framing. A work item that is not archived, whose chain reads `stopped`, whose request another work item of the store, archived
-    // or not, names, and that holds no batch, read as `chainSet` reads it, takes a request of its own here, before `listen`, so no
-    // client and no chain reads it in the request it left. A work item alone in its request keeps its id at every start.
+    // The leave at the daemon's start, for a chain stored `stopped` in a request that no write of `chainSet` left. A work item that is
+    // not archived, whose chain reads `stopped`, whose request another work item of the store, archived or not, names, and that holds
+    // no batch, read as `chainSet` reads it, takes a request of its own here, before `listen`, so no client and no chain reads it in
+    // the request it left. A work item alone in its request keeps its id at every start. A work item whose chain the load read
+    // `running`, which the load reads as `stopped` (`chain.ts#chainRead`), keeps its request: the daemon's end cut it, and
+    // `resumeCut` starts it again, and leaves the request through `chainSet` where that start is refused.
+    const cut = new Set(this.store.cutAtLoad());
     for (const held of this.store.workItems()) {
       const { item } = held;
-      if (item.archivedAt !== null || item.chain?.state !== "stopped" || item.request === null) continue;
+      if (item.archivedAt !== null || item.chain?.state !== "stopped" || item.request === null || cut.has(item.id)) continue;
       if (!this.store.workItems().some((other) => other.item.id !== item.id && other.item.request === item.request)) continue;
       if (!holdsBatch(this.batchItemOf(held))) this.store.setWorkItem(item.id, { request: this.store.newRequest() });
     }
@@ -877,6 +911,8 @@ export class Daemon {
     // No pass reads an archived work item, so its record is read here, at the daemon's start, and at its archive.
     for (const held of this.store.workItems()) if (held.item.archivedAt !== null) this.readRecord(held);
     this.flushTimes();
+    // Each chain the daemon's end cut goes on from its records, through the queue of changes, so nothing starts after a close.
+    for (const id of cut) void this.queueChange(() => this.resumeCut(id));
   }
 
   listen(port: number): Promise<number> {
@@ -4941,6 +4977,95 @@ export class Daemon {
     });
   }
 
+  /**
+   * Starts again a chain the daemon's end cut, one the store's load read
+   * `running` (`RepositoryStore#cutAtLoad`), whoever started it. Its run
+   * takes the queue of changes at the daemon's start, so nothing starts after
+   * the close. Where the chain's newest stage is the one the load read as
+   * failed with `chain.ts#DAEMON_ENDED`, its process, where the stage stored
+   * one and it is still the stage's own (`endCut`), is ended first; where the
+   * ledger holds no entry of that stage, as after a crash, one is written
+   * with `state` `failed`, `stopped` `daemon` and no usage, ending when the
+   * process was ended, or when the stage started where none was; and the
+   * stage keeps no process id. The chain then starts, and its run reads the
+   * step owed from the records. A chain that no longer reads `stopped`, and
+   * a work item nothing runs in (`whyNoRun`), such as an archived one, are
+   * left as they are. Where the start is refused as any start is
+   * (`whyNoChain`), the chain is `stopped` with
+   * `chain.ts#cutNotResumedSays`, and a later start runs it.
+   */
+  private async resumeCut(workItemId: number): Promise<void> {
+    const held = this.store.workItem(workItemId);
+    const chain = held?.item.chain;
+    if (!held || chain?.state !== "stopped") return;
+    const cut = chain.stages.at(-1);
+    if (cut !== undefined && cut.state === "failed" && cut.failure === DAEMON_ENDED && cut.endedAt === null) {
+      const ended = cut.pid === undefined ? false : await this.endCut(cut.pid, cut.startedAt);
+      const stage = LEDGER_STAGES[cut.kind];
+      const entered = this.ledger.read(workItemId, cut.startedAt).entries.some((entry) => entry.chain?.kind === cut.kind && entry.chain.round === cut.round && entry.startedAt === cut.startedAt);
+      if (stage !== undefined && !entered) this.ledger.add({ workItemId, repo: held.repository.folder, branch: held.item.branch, stage, chain: { kind: cut.kind, round: cut.round }, startedAt: cut.startedAt, endedAt: ended ? (this.options.now ?? Date.now)() : cut.startedAt, state: "failed", stopped: "daemon", usage: null, account: null, model: null });
+      const now = this.store.workItem(workItemId)?.item.chain;
+      // The stage's process is ended or is another's, so its id is kept no longer. The write is no stop of the chain, which keeps its request.
+      if (cut.pid !== undefined && now) this.store.setWorkItem(workItemId, { chain: { ...now, stages: now.stages.map((each) => (each === cut ? withoutPid(cut) : each)) } });
+    }
+    if (this.closed || this.whyNoRun(workItemId) !== null) return;
+    try {
+      await this.beginChain(workItemId, held.item.worktree, false);
+    } catch (error) {
+      const now = this.store.workItem(workItemId)?.item.chain;
+      if (now) this.chainSet(workItemId, { ...now, state: "stopped", says: cutNotResumedSays(error instanceof Error ? error.message : String(error)), since: (this.options.now ?? Date.now)() });
+    }
+    this.broadcastInbox();
+  }
+
+  /**
+   * Ends the process group a cut stage stored the id of, where it still
+   * runs and is the stage's own (`chain.ts#cutStageRuns`, read from
+   * `ps -o lstart=` under the C locale): `SIGTERM` to the group, a wait of
+   * `cutWaitMs` for the group's end, then `SIGKILL` and the same wait. It
+   * gives whether it signalled the group. A daemon that closes meanwhile
+   * waits no longer.
+   */
+  private async endCut(pid: number, startedAt: number): Promise<boolean> {
+    const printed = await new Promise<string | null>((resolve) => {
+      execFile("/bin/ps", ["-o", "lstart=", "-p", String(pid)], { env: { ...process.env, LC_ALL: "C" }, encoding: "utf8" }, (error, stdout) => {
+        // ps exits with 1 and prints nothing for a process that does not run; any other end is a start it could not read.
+        resolve(error !== null && error.code === 1 && stdout.trim() === "" ? null : stdout);
+      });
+    });
+    if (!cutStageRuns(printed, startedAt)) return false;
+    const signal = (name: NodeJS.Signals): void => {
+      try {
+        // The negative id names the group the stage's process leads.
+        process.kill(-pid, name);
+      } catch {
+        // The group is gone already.
+      }
+    };
+    const gone = (): boolean => {
+      try {
+        process.kill(-pid, 0);
+        return false;
+      } catch (error) {
+        return (error as NodeJS.ErrnoException).code === "ESRCH";
+      }
+    };
+    const waitMs = this.options.cutWaitMs ?? CUT_WAIT_MS;
+    const ends = async (): Promise<boolean> => {
+      for (const until = Date.now() + waitMs; !gone(); ) {
+        if (this.closed || Date.now() >= until) return false;
+        await new Promise((resolve) => setTimeout(resolve, CUT_POLL_MS));
+      }
+      return true;
+    };
+    signal("SIGTERM");
+    if (!(await ends())) {
+      signal("SIGKILL");
+      await ends();
+    }
+    return true;
+  }
+
   /** Settles once no session of the work item works (`works`) or the daemon closes: each change of a session's state ends in `broadcastInbox`, which asks every wait again. */
   private sessionsIdle(workItemId: number): Promise<void> {
     return new Promise<void>((resolve) => {
@@ -5420,14 +5545,24 @@ export class Daemon {
     this.chainStaged.add(workItemId);
     // The stage as the chain lists it. Where the session waited for the machine, its start replaces the stage with one whose `startedAt` is the start's.
     let working!: ChainStage;
+    // Once the session's process has started, the stage holds its id, which the next daemon reads where this one ends before the stage does (`resumeCut`).
+    const holdsPid = (run: { pid?: number } | undefined): void => {
+      const chain = this.store.workItem(workItemId)?.item.chain;
+      const was = working;
+      if (run?.pid === undefined || !chain?.stages.includes(was)) return;
+      working = { ...was, pid: run.pid };
+      this.chainSet(workItemId, { ...chain, stages: chain.stages.map((stage) => (stage === was ? working : stage)) });
+    };
     const session = this.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, writable, null, rank, routed, (info) => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       const was = working;
       working = { ...was, startedAt: info.startedAt };
       if (chain) this.chainSet(workItemId, { ...chain, stages: chain.stages.map((stage) => (stage === was ? working : stage)) });
+      void session.started.then(holdsPid);
     });
     working = { kind, round, state: "working", failure: null, startedAt: session.info.startedAt, endedAt: null, headlessId: session.info.id, refusals: 0, gate: null };
     this.chainSet(workItemId, { ...before, says: runningSays(kind, round), stages: [...before.stages, working].slice(-CHAIN_STAGES_KEPT) });
+    void session.started.then(holdsPid);
     await Promise.race([session.ended, this.closes]);
     // The stage's process is ended before the next stage starts, and before the daemon reads or commits what the stage left.
     await (await session.started)?.stop();
@@ -5444,7 +5579,7 @@ export class Daemon {
       }
     }
     const listed = working;
-    const ended: ChainStage = { ...listed, state: failure === null ? "finished" : "failed", failure, endedAt: (this.options.now ?? Date.now)(), refusals: session.refusals.length };
+    const ended: ChainStage = { ...withoutPid(listed), state: failure === null ? "finished" : "failed", failure, endedAt: (this.options.now ?? Date.now)(), refusals: session.refusals.length };
     const chain = this.store.workItem(workItemId)?.item.chain;
     if (chain) this.chainSet(workItemId, { ...chain, stages: chain.stages.map((stage) => (stage === listed ? ended : stage)) });
     if (left === undefined) throw new StageStopped(stoppedSays(kind, round, failure ?? "the session failed"));
@@ -5883,7 +6018,8 @@ export class Daemon {
       gate.process = started;
       gate.limit = setTimeout(() => void this.stopGate(item.id, "limit", "the command reached its time limit and was stopped"), this.options.gateLimitMs ?? GATE_LIMIT_MS);
       const run: GateRun = { command: cutText(command), exitCode: null, output: false };
-      const working: ChainStage = { kind: "gate", round, state: "working", failure: null, startedAt, endedAt: null, headlessId: null, refusals: 0, gate: run };
+      // The stage holds the id of the shell that leads the command's process group, which the next daemon reads where this one ends before the command does (`resumeCut`).
+      const working: ChainStage = { kind: "gate", round, state: "working", failure: null, startedAt, endedAt: null, headlessId: null, refusals: 0, gate: run, ...(started.pid === undefined ? {} : { pid: started.pid }) };
       // The stage that waited becomes the one that runs, and a gate whose turn came at once is listed as it starts.
       this.chainSet(item.id, { ...listing, says: withGateInput(runningSays("gate", round), standing.gateInputUnread), stages: listed === undefined ? [...listing.stages, working].slice(-CHAIN_STAGES_KEPT) : listing.stages.map((stage) => (stage === listed ? working : stage)) });
       // The command's process has exited before anything else of the chain happens in the worktree.
@@ -5915,7 +6051,7 @@ export class Daemon {
           failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
         }
       }
-      const done: ChainStage = { ...working, state: failure === null ? "finished" : "failed", failure, endedAt, gate: { ...run, exitCode: end.exitCode, output } };
+      const done: ChainStage = { ...withoutPid(working), state: failure === null ? "finished" : "failed", failure, endedAt, gate: { ...run, exitCode: end.exitCode, output } };
       enter(done.state === "finished" ? "finished" : "failed", gate.stopped?.by ?? null);
       const chain = this.store.workItem(item.id)?.item.chain;
       if (chain) this.chainSet(item.id, { ...chain, stages: chain.stages.map((stage) => (stage === working ? done : stage)) });

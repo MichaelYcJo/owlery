@@ -1787,10 +1787,14 @@ describe("a chain as the store reads it", () => {
     for (const pid of [0, -1, 2.5, "4321", null]) expect(chainRead(chain({ stages: [{ ...stage(), pid } as unknown as ChainStage] }), 9)?.stages[0], JSON.stringify(pid)).toEqual(stage({ headlessId: null }));
   });
 
-  it("reads a cut stage's process as its own where `ps -o lstart=` names a start no earlier than the second the stage started in, as none where ps exited naming no process, and as running where ps printed what it cannot read (#55, Scope item 8)", () => {
+  it("reads a cut stage's process as its own where `ps -o lstart=` names a start no earlier than the second the stage started in and within a minute of it, as none where ps exited naming no process, and as running where ps printed what it cannot read (#55, Scope item 8)", () => {
     const at = new Date(2026, 11, 1, 10, 23, 45, 600).getTime();
     expect(cutStageRuns("Tue Dec  1 10:23:45 2026", at)).toBe(true);
     expect(cutStageRuns("Tue Dec  1 10:23:46 2026\n", at)).toBe(true);
+    expect(cutStageRuns("Tue Dec  1 10:24:45 2026", at)).toBe(true);
+    // A process that started long after the stage took an id the system gave again, as after a restart of the machine.
+    expect(cutStageRuns("Tue Dec  1 10:24:46 2026", at)).toBe(false);
+    expect(cutStageRuns("Wed Dec  2 08:00:00 2026", at)).toBe(false);
     expect(cutStageRuns("Mon Nov 30 22:00:00 2026", at)).toBe(false);
     expect(cutStageRuns("Tue Dec  1 10:23:44 2026", at)).toBe(false);
     expect(cutStageRuns("Wed Dec 31 23:59:59 2025", at)).toBe(false);
@@ -3406,7 +3410,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(requestBatch(listed(), 1)).toMatchObject({ workItems: [{ id: a.id }], open: 0, ready: false });
     });
 
-    it("gives a work item whose chain was stored running and holds no batch a request of its own at the next daemon's start, before any client reads it, so the request it left holds no other work item for it, and a later start gives it no other; one that holds its batch and one archived keep theirs (scenario 14)", async () => {
+    it("gives a work item whose chain was stored stopped in its request and holds no batch a request of its own at the next daemon's start, before any client reads it, so the request it left holds no other work item for it, and a later start gives it no other; one that holds its batch and one archived keep theirs (scenario 14)", async () => {
       const stood = await standing(cleanups, ["Framed first", "Still framing", "Archived"], { roleAdapter: roles() });
       const [a, b, archived] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0], (typeof stood.workItems)[0]];
       const left = (name: string, branch: string): string => routingText(name, branch, TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }, 7);
@@ -3416,13 +3420,13 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
         commitAll(item.worktree, "chore: declare the routing by hand");
       }
       write(a.worktree, "agentory/threads/1795388700-framed-first/decisions.md", NONE);
-      // The store as a daemon that ended during the second's judgment left it: the three in one request, each chain stored running. The first holds its batch, and the third, which holds none, is archived.
+      // A store whose three work items stand in one request, each chain stored stopped. The first holds its batch, and the third, which holds none, is archived. A chain stored running keeps its request, since the daemon's end cut it and the next daemon starts it again (#55, Scope item 8): `chain-handover.test.ts` holds that.
       await stood.d.close();
       writeStore(stood.runDir, stood.made.repo, stood.workItems.map(({ id, title, createdAt, worktree, baseCommit, baseBranch, branch }) => ({ id, title, createdAt, worktree, baseCommit, baseBranch, branch, ownsBranch: true, request: 1 })));
       const file = join(stood.runDir, "repositories.json");
       const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; chain: unknown; archivedAt: number | null }[] }[] };
       for (const item of store.repositories[0]?.workItems ?? []) {
-        item.chain = { state: "running", says: "The orchestrator's judgment of the route is running.", since: NOW, stages: [] };
+        item.chain = { state: "stopped", says: "The chain stopped: the orchestrator's judgment of the route failed.", since: NOW, stages: [] };
         if (item.id === archived.id) item.archivedAt = NOW;
       }
       writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
@@ -3607,7 +3611,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     });
   });
 
-  it("reads a chain stored running as stopped at the daemon's start: its sentence says that the daemon ended while the stage ran, and no stage starts", async () => {
+  it("starts a chain stored running again at the daemon's start, from the records, where a closing daemon ended its stage: the stage the load read as failed while the daemon ended stays listed, and the ledger holds no second entry of it (#55, Scope item 8)", async () => {
     const { adapter, started } = noted(roles({}, { delayMs: 300 }));
     const stood = await standing(cleanups, ["Cut short"], { roleAdapter: adapter });
     const a = stood.workItems[0]!;
@@ -3617,14 +3621,13 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     await stood.d.close();
     expect((JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { chain: Chain }[] }[] }).repositories[0]?.workItems[0]?.chain).toMatchObject({ state: "running", says: "Review round 1 is running.", stages: [{ state: "working", headlessId: 1 }] });
     const count = started.length;
-    const c = await client(await stood.start(), cleanups);
-    const ready = await c.message("ready");
-    expect(ready.workItems[0]?.chain).toEqual({ state: "stopped", says: "The daemon ended while review round 1 ran.", since: NOW, stages: [{ kind: "round", round: 1, state: "failed", failure: "the daemon ended while the stage ran", startedAt: NOW, endedAt: null, headlessId: null, refusals: 0, gate: null }] });
-    // A wait that measures time on purpose: a stage the daemon started on its own would have started within it.
-    await new Promise((r) => setTimeout(r, 300));
-    expect(started.length).toBe(count);
-    expect(ready.headless).toEqual([]);
-    expect(commitsAfterMain(a.worktree).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing"]);
+    const c = await client(await stood.start({ roleAdapter: adapter }), cleanups);
+    await c.message("ready");
+    const rested = await c.chain(a.id, "rested");
+    expect(rested.stages.slice(0, 2).map(({ kind, round, state, failure }) => [kind, round, state, failure])).toEqual([["round", 1, "failed", "the daemon ended while the stage ran"], ["round", 1, "finished", null]]);
+    expect(started[count]?.role).toEqual({ role: "proofer", stage: "round" });
+    const entries = readFileSync(join(stood.runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { chain: { kind: string; round: number } | null; state: string; stopped: string | null });
+    expect(entries.filter(({ chain }) => chain?.kind === "round" && chain.round === 1).map(({ state, stopped }) => [state, stopped])).toEqual([["failed", "daemon"], ["finished", null]]);
   });
 
   it("parks a running chain where the record holds an open question at its next step: no stage starts, and the chain says that it waits for the answers", async () => {
