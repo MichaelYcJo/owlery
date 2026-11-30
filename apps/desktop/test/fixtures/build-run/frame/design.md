@@ -32,10 +32,8 @@ Out: any other module, any dependency, and any change to `greet`.
 
 ## Rule changes
 
-```
 - nothing
   why: the work adds two functions and changes no rule of the policy root.
-```
 
 ## Removes
 
