@@ -3090,9 +3090,14 @@ describe("the person's change of the route in the work item's view, as the work 
     writeFileSync(join(b.worktree, "notes.txt"), "kept\n");
     await changed(refused.c, 1, b.id, { route: "whole", destination: "pull-request" });
     const stopped = await refused.c.chain(b.id, "stopped");
-    expect([stopped.says, stagesOf(stopped)]).toEqual([notRestartedSays("The worktree holds a change no commit holds, at notes.txt. A round reads a committed tree: commit the change or remove it first."), [["round", 1, "finished"]]]);
+    expect([stopped.says, stagesOf(stopped)]).toEqual(["The chain did not start again after the change of its route. The worktree holds a change no commit holds, at notes.txt. A round reads a committed tree: commit the change or remove it first.", [["round", 1, "finished"]]]);
     expect(subjects(b.worktree).at(-1)).toBe(CHANGED);
     expect(status(b.worktree)).toEqual(["?? notes.txt"]);
+  });
+
+  it("says why the chain did not start again after the change, from a reason of either case and with or without its stop, ending on one stop (#393 scenario 12)", () => {
+    expect(notRestartedSays("the work item is being deleted")).toBe("The chain did not start again after the change of its route. The work item is being deleted.");
+    expect(notRestartedSays("The worktree holds a change no commit holds, at notes.txt.")).toBe("The chain did not start again after the change of its route. The worktree holds a change no commit holds, at notes.txt.");
   });
 
   const STOPPED: { name: string; adapter: () => RoleAdapter; ceiling?: number; state: Chain["state"] }[] = [

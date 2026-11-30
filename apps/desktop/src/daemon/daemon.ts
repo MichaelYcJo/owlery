@@ -4092,7 +4092,7 @@ export class Daemon {
     if (!committed && now !== undefined && JSON.stringify(this.routeOwedOf(now.item)) !== before) this.broadcastInbox();
     if (committed) {
       // The lists wait for the read of the branch: until it ends, the reading holds the old head's route, which they would show over the person's answer.
-      this.readBranchNow(id, true);
+      this.readBranchNow(id);
       if (!inChain && now?.item.chain?.state === "rested") this.changing = this.changing.then(() => this.resumeChain(id, "rested"));
     }
     return committed;
@@ -6513,17 +6513,14 @@ export class Daemon {
    * stopped has committed the records of its stages, and the inspection they hold
    * is read without a wait of one interval. A read that began before the
    * chain's last commit ends first, so it does not put an earlier head's
-   * reading back over this one. With `routed`, after the commit of the
-   * person's change of the route, it tells every client once the read has
-   * ended whether or not the branch moved, so the lists the commit owes
-   * carry the route the new head names.
+   * reading back over this one.
    */
-  private readBranchNow(workItemId: number, routed = false): void {
+  private readBranchNow(workItemId: number): void {
     const under = this.readingCommits ?? Promise.resolve();
     const read = under.then(async () => {
       const held = this.store.workItem(workItemId);
       if (this.closed || !held || held.item.archivedAt !== null) return;
-      if ((await this.readBranch(held)) || routed) this.broadcastInbox();
+      if (await this.readBranch(held)) this.broadcastInbox();
     });
     this.branchReads.add(read);
     // The set lets the read go once it has ended.
