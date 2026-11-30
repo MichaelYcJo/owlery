@@ -9,6 +9,7 @@
 | macOS shows no firewall dialog when a heavy run listens on 127.0.0.1 | the orchestrator, at the first heavy run after the build on a machine whose firewall is on |
 | The cases of `apps/desktop/test/suite-turn.test.ts` hold on GitHub's macOS runner, where each `unit` shard starts them beside the shard's other files | `check`, at the pull request |
 | In a run whose every connection to the port is refused, the line-wait timer of each new connection may stop the run before the close arm reads the time. So mutant t14, which removes that arm, survives, and no case tells the two stops apart | the proofer, by reading `takeTurn`'s close arm in `apps/desktop/scripts/suite-turn.mjs` |
+| The sentence of `CLAUDE.md` *Work items across sessions and machines* and the second sentence of rule 2 of the role bundle's contract cite `docs/testing.md` *The runs of a work item* for a launcher's turn that section does not state until the settle writes it from `frame/design.md` *Rule changes* | the settle, at the release |
 
 ## Not done
 
