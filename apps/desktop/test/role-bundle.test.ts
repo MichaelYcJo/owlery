@@ -248,6 +248,8 @@ describe("the role bundle", () => {
     }
     // Rule 2 of the contract every role reads sends a heavy command through the runner, where the environment names one.
     expect(flat("skills/agent-contract/SKILL.md")).toContain("Where the environment names `OWLERY_RUN`, run each command the repository's `agentory/config.json` names under `Heavy commands` through it, as `\"$OWLERY_RUN\" <name> -- <words>`, so the command waits its turn on the machine.");
+    // The same rule reads no list of the machine's processes, and names where a run waits its turn.
+    expect(flat("skills/agent-contract/SKILL.md")).toContain("Read no list of the machine's processes, such as `ps`, to decide whether a run may start: another run can start after the read. A run that must not share the machine waits its turn, through `OWLERY_RUN` or in the repository's own test runner where the repository's testing document says that runner waits.");
     // The form the hook lets through, in the words the command reads.
     expect(skill).toContain(`\`${NO_DEFAULT}\``);
     expect(flat("skills/inspection/SKILL.md")).toContain("Where the work item's `routing.md` answers `Automation` `yes`, the run does not stop for a question");

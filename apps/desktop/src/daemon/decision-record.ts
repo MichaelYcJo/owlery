@@ -624,39 +624,90 @@ export function withRouteJudgment(text: string, rows: Pick<RouteRows, "review" |
   );
 }
 
-/** A route as a person's answer in the batch rewrites a routing to it: the answers of its two rows, and its words in the window. */
+/**
+ * A route as a person's answer rewrites a routing to it: the answers of its
+ * two rows, and its words in the window. `view` is absent for the answer in
+ * the batch, and holds, for a change in the work item's view of Owlery's
+ * window, the destination's rows, `merge` null under `stop before the pull
+ * request`, which writes no `Merge` row, whether the route is left to the
+ * orchestrator, and the person's grounds.
+ */
 export interface RouteChange {
   review: RouteRows["review"];
   inspection: RouteRows["inspection"];
   words: string;
+  view?: {
+    destination: RouteRows["destination"];
+    merge: RouteRows["merge"] | null;
+    left: boolean;
+    grounds: string;
+  };
 }
 
 /**
- * The text of a `routing.md` with the route a person chose in the batch:
- * the `Review` row and the `Inspection` row hold the route's answers, an
- * `Inspection` row written after the `Destination` row where none stands;
- * each `route` block that reads is taken out, since a routing with no block
- * owes no judgment and the person's answer is the person stepping in
- * (`docs/iadd.md` *A work item's route*); and *Why this way* ends with the
- * line `Changed <day> by the person, in the batch: <the route's words>.`,
- * under a heading of that name written at the file's end where none stands.
- * Every other line stays as it is. It throws where the text declares no
- * route, and for the rows of a route with no inspection, the review alone
- * or direct, under a destination other than `stop before the pull
- * request`, the one such a route takes, unless the rows hold that route
- * already: an answer can keep a review or a direct the orchestrator judged
- * under the person's destination, and never moves another route to one.
+ * The text of a `routing.md` with the route a person chose, in the batch or
+ * in the work item's view: the `Review` row and the `Inspection` row hold
+ * the route's answers, an `Inspection` row written after the `Destination`
+ * row where none stands; each `route` block that reads is taken out, since
+ * a routing with no block owes no judgment and the person's answer is the
+ * person stepping in (`docs/iadd.md` *A work item's route*); and *Why this
+ * way* ends with a line that says the change, under a heading of that name
+ * written at the file's end where none stands. For the batch the line is
+ * `Changed <day> by the person, in the batch: <the route's words>.`.
+ *
+ * For the view (`RouteChange.view`) the `Destination` row holds the
+ * destination; under `open the pull request` the `Merge` row holds the
+ * merge, written after the `Inspection` row where none stands, and under
+ * `stop before the pull request` every `Merge` row is taken out. A route
+ * left to the orchestrator writes the `route` block with no judgment at
+ * the file's end, after a blank line, and the `Automation` row `yes`,
+ * rewritten where one stands and otherwise written on the line before the
+ * `Models` row, or before the `Branch` row where no `Models` row stands;
+ * every other route leaves `Automation` as it stands. The line is
+ * `Changed <day> by the person, in the work item's view: <the words>.`,
+ * then the person's grounds as `groundsSaid` writes them.
+ *
+ * Every other line stays as it is, `Planning`, `Implementation`, `Models`
+ * and `Branch` among them. It throws where the text declares no route, and
+ * for the rows of a route with no inspection, the review alone or direct,
+ * under a destination other than `stop before the pull request`, the one
+ * such a route takes, which is the routing's for the batch and the
+ * change's for the view, unless the rows hold that route already: an
+ * answer can keep a review or a direct the orchestrator judged under the
+ * person's destination, and never moves another route to one. It throws
+ * too where the text written does not read back as the answers it wrote:
+ * for the view, the route's two rows, the destination's two, and a block
+ * with no judgment beside `Automation` `yes` for a route left to the
+ * orchestrator, or no block for any other route.
  */
 export function withRoute(text: string, route: RouteChange, day: string): string {
   const rows = routeRows(text);
   if (rows === null) throw new Error("the routing declares no branch");
+  const { view } = route;
+  const destination = view?.destination ?? rows.destination;
   const held = rows.review === route.review && rows.inspection === route.inspection;
-  if (route.inspection === "none" && rows.destination !== "stop before the pull request" && !held) throw new Error(`${route.review === "straight to the PR" ? "direct" : "the review alone"} stops at the branch, and the routing's destination is \`${rows.destination}\``);
+  if (route.inspection === "none" && destination !== "stop before the pull request" && !held) throw new Error(`${route.review === "straight to the PR" ? "direct" : "the review alone"} stops at the branch, and the ${view === undefined ? "routing's" : "change's"} destination is \`${destination}\``);
   const reviewed = withRow(text, "Review", route.review);
   const inspected = routingRows(reviewed).has("Inspection") ? withRow(reviewed, "Inspection", route.inspection) : withRowAfter(reviewed, "Destination", "Inspection", route.inspection);
-  const next = withWhyLine(withoutRouteBlocks(inspected), `Changed ${day} by the person, in the batch: ${oneLine(route.words)}.`);
+  const unreadable = "the routing's rows cannot be rewritten to the route: a row is written twice, or stands where a renderer hides it";
+  if (view === undefined) {
+    const next = withWhyLine(withoutRouteBlocks(inspected), `Changed ${day} by the person, in the batch: ${oneLine(route.words)}.`);
+    const read = routeRows(next);
+    if (read?.review !== route.review || read.inspection !== route.inspection || read.left !== null) throw new Error(unreadable);
+    return next;
+  }
+  const destined = withRow(inspected, "Destination", view.destination);
+  const merged = view.merge === null ? withoutRows(destined, "Merge") : routingRows(destined).has("Merge") ? withRow(destined, "Merge", view.merge) : withRowAfter(destined, "Inspection", "Merge", view.merge);
+  const before = routingRows(merged).has(MODELS_LABEL) ? MODELS_LABEL : "Branch";
+  const automated = !view.left ? merged : routingRows(merged).has("Automation") ? withRow(merged, "Automation", "yes") : withRowBefore(merged, before, "Automation", "yes");
+  const said = withWhyLine(withoutRouteBlocks(automated), `Changed ${day} by the person, in the work item's view: ${oneLine(route.words)}. ${groundsSaid(view.grounds)}`);
+  const end = LINE_END.exec(said)?.[0] ?? "\n";
+  // The block stands at the file's end after a blank line, as `chain.ts#routingText` writes it.
+  const next = view.left ? `${said}${LINE_END.test(said.slice(-1)) ? "" : end}${end}${assemble([["route:", "left to the orchestrator"]], [ROUTE_BLOCK]).replace(/\n/gu, end)}` : said;
   const read = routeRows(next);
-  if (read?.review !== route.review || read.inspection !== route.inspection || read.left !== null) throw new Error("the routing's rows cannot be rewritten to the route: a row is written twice, or stands where a renderer hides it");
+  const mergeRead = view.merge === null ? !routingRows(next).has("Merge") : read?.merge === view.merge && routingAnswer(next, "Merge") === view.merge;
+  const leftRead = view.left ? read?.left?.judged === null && routingAnswer(next, "Automation") === "yes" : read?.left === null;
+  if (read?.review !== route.review || read.inspection !== route.inspection || read.destination !== view.destination || !mergeRead || !leftRead) throw new Error(unreadable);
   return next;
 }
 
@@ -702,6 +753,24 @@ function withRowAfter(text: string, after: string, label: string, value: string)
   return lines.join("");
 }
 
+/** The text with a row of that label and value written on the line before the one row of the label `before`, in the shape `| <label> | <value> |` with that line's end, and the text as it is where no such row stands or `before` is written twice. */
+function withRowBefore(text: string, before: string, label: string, value: string): string {
+  const rows = routingRows(text).get(before) ?? [];
+  const [row] = rows;
+  if (row === undefined || rows.length > 1) return text;
+  const lines = text.match(LINES_WITH_ENDS) ?? [];
+  const end = LINE_END.exec(lines[row.index] ?? "")?.[0] ?? LINE_END.exec(text)?.[0] ?? "\n";
+  lines.splice(row.index, 0, `| ${label} | ${value} |${end}`);
+  return lines.join("");
+}
+
+/** The text without every row of that label, each line a renderer shows as such a row, and every other line as it is. */
+function withoutRows(text: string, label: string): string {
+  const gone = new Set((routingRows(text).get(label) ?? []).map(({ index }) => index));
+  if (gone.size === 0) return text;
+  return (text.match(LINES_WITH_ENDS) ?? []).filter((_, index) => !gone.has(index)).join("");
+}
+
 /** The text without each `route` block that reads, and without the blank lines that follow each. */
 function withoutRouteBlocks(text: string): string {
   const { blocks } = routeBlocks(text);
@@ -735,6 +804,12 @@ function withWhyLine(text: string, said: string): string {
   const tail = kept[last] ?? "";
   if (!LINE_END.test(tail)) kept[last] = `${tail}${end}`;
   return [...kept, end, `${said}${end}`, ...(next === -1 ? [] : [end, ...lines.slice(stop)])].join("");
+}
+
+/** The sentence a routing says the person's grounds in, `Grounds: <grounds>`, the grounds on one line (`oneLine`), with a full stop after them where they end with none of `.`, `!` and `?`. */
+export function groundsSaid(grounds: string): string {
+  const said = oneLine(grounds);
+  return `Grounds: ${said}${/[.!?]$/u.test(said) ? "" : "."}`;
 }
 
 /** A value as a block's line holds it: the white space at its two ends taken off, and each run of line breaks inside it written as one space. */

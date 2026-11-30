@@ -22,6 +22,8 @@ import { issueRecordText } from "../src/daemon/issue-record";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, daemonWithWorkItem, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, paneWorkWorld, noBranchWorld, handedOver } from "./daemon-run";
 import { world } from "./worlds";
+import { standIn } from "./stand-ins";
+import { MARKER } from "../src/daemon/records-place";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
 const paneWork = world(paneWorkWorld);
@@ -2536,7 +2538,7 @@ describe("the last look", () => {
   /** The look a client that says hello now is given. */
   const lookNow = async (url: string) => (await (await client(url)).message("ready")).lastLook;
   /** A work item as the look keeps it: without what its records say of the chain, of the issue it was picked from or of the steps left for the person, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch, without the stage a pane's session runs and without the work its branch took from another work item's branch, which the look does not keep, and with its inspection reading. */
-  const asLooked = ({ recorded: _recorded, issue: _issue, steps: _steps, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, took: _took, ...kept }: WorkItem): WorkItem => kept;
+  const asLooked = ({ recorded: _recorded, issue: _issue, steps: _steps, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, routeOwed: _routeOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, took: _took, ...kept }: WorkItem): WorkItem => kept;
 
   it("gives a client no look where no client ever sent `looked`", async () => {
     const { url } = await daemon();
@@ -2645,5 +2647,40 @@ describe("the last look", () => {
     await looked(c);
     expect(await lookNow(url)).toEqual({ at: 1234, sessions: [], workItems: [] });
     expect(said.map((args) => String(args[0]))).toEqual([expect.stringMatching(/^the last look was not written: /)]);
+  });
+});
+
+describe("the person's change of the route that no commit holds", () => {
+  it("sends the stored answer as the work item's route while its commit waits, though the routing at the head names the route before it, with `routeOwed` saying what the commit waits for, and git's reason after a failed try; and the route the commit made once it is made (#393 scenario 5)", async () => {
+    const { d, c, made, workItems } = await withWorkItems(["Waiting"], { wordPassMs: 50, wordRetryMs: 200, commitPollMs: 30 });
+    const a = workItems[0]!;
+    mkdirSync(join(made.repo, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(made.repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");
+    const name = "1795925907-waiting";
+    mkdirSync(join(a.worktree, "agentory", "threads", name), { recursive: true });
+    writeFileSync(join(a.worktree, "agentory", "README.md"), `${MARKER}\n`);
+    writeFileSync(join(a.worktree, "agentory", "threads", name, "routing.md"), routingText(name, branchOf(a), TODAY, null, { route: "whole", destination: "pull-request", answered: TODAY }));
+    git(a.worktree, "add", "--all");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: declare the work item's routing");
+    const last = (): WorkItem | undefined => c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.filter(({ id }) => id === a.id) : [])).at(-1);
+    await c.until(() => (last()?.route?.route === "whole" ? true : undefined));
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 1, workItemId: a.id });
+    const { session } = await c.message("started", (m) => m.requestId === 1);
+    d.agentEvent(session.id, "UserPromptSubmit", {});
+    c.send({ type: "changeRoute", requestId: 2, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "One file of copy." });
+    await c.message("done", (m) => m.requestId === 2);
+    await c.until(() => (last()?.routeOwed?.waits === "session" ? true : undefined));
+    expect([last()?.route, last()?.routeOwed]).toEqual([{ route: "inspection", destination: "pull-request" }, { waits: "session", why: "a session of the work item is working" }]);
+    expect(git(a.worktree, "show", `HEAD:agentory/threads/${name}/routing.md`)).toContain("| Review | through the review chain |\n");
+
+    const refusing = join(made.repo, ".git", "hooks", "pre-commit");
+    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
+    d.agentEvent(session.id, "Stop", {});
+    await c.until(() => (last()?.routeOwed?.waits === "retry" ? true : undefined));
+    expect([last()?.route, last()?.routeOwed]).toEqual([{ route: "inspection", destination: "pull-request" }, { waits: "retry", why: "the hook says no" }]);
+    rmSync(refusing);
+    await c.until(() => (last()?.routeOwed === null ? true : undefined));
+    expect(last()?.route).toMatchObject({ route: "inspection", destination: "pull-request" });
+    expect(git(a.worktree, "show", `HEAD:agentory/threads/${name}/routing.md`)).toContain("| Review | straight to the PR |\n");
   });
 });

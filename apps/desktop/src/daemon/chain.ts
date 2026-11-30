@@ -53,7 +53,7 @@ import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Ins
 import { CHAIN_STAGE_KINDS, DESTINATION_LABELS, JUDGED_LABEL, matchesBranch, mergesInto, ROUTE_OPTIONS, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
 import { AFTER_BATCH, MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type ModelRecommendation, STAGE_WORDS, type StageName, isModelChoice } from "../shared/stage-models";
-import { type NewBatchQuestion, RECORD_FILE, ROUTING_FILE, type RouteRows, modelsValue, readDecisionRecord, routeRecommends, routeRows, withRoute, withRouteJudgment } from "./decision-record";
+import { type NewBatchQuestion, RECORD_FILE, ROUTING_FILE, type RouteRows, groundsSaid, modelsValue, readDecisionRecord, routeRecommends, routeRows, withRoute, withRouteJudgment } from "./decision-record";
 import { shellQuote } from "./hooks";
 import { ISSUE_FILE } from "./issue-record";
 import { ASK_BLOCK, CONVERGENCE_BLOCK, RECOMMEND_ANSWER_BLOCK, ROUND_BASE, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, type Block, type Kind, assemble, field, gfmLines, read, stripped } from "./record-blocks";
@@ -317,8 +317,10 @@ export const INSPECTION_CHECK = "inspection";
  * Whether the watch owes a pull request Owlery's merge (`docs/iadd.md` *What
  * holds for every workflow* 7), from values alone: the `Merge` and
  * `Destination` answers of the work item's `routing.md` at the branch's
- * head, `chosen`, whether the person chose the merge for the work item in
- * the "New work item" form (`StoredWorkItem.route`), `chosenBase`, the base
+ * head, `chosen`, whether the person's latest answer in Owlery's window, in
+ * the "New work item" form or in the work item's view, chose the merge for
+ * the work item (`StoredWorkItem.route`), which no file of the branch
+ * changes, `chosenBase`, the base
  * the person chose it into, which is the work item's stored base as GitHub
  * names it (`github.ts#pushTarget`), or null where the work item stores
  * none, the pull request as `gh pr view` just gave it, `inspected` among it,
@@ -356,9 +358,9 @@ export function mergeOwed(given: {
   const { pullRequest, facts } = given;
   if (given.merge !== "Owlery" || given.destination !== OPEN_PULL_REQUEST || pullRequest.state !== "open") return { owed: false, why: null };
   const held = (why: string): { owed: false; why: string } => ({ owed: false, why });
-  if (!given.chosen) return held('The routing answers Merge Owlery, and the person chose no merge for this work item in the "New work item" form, so Owlery does not merge it.');
+  if (!given.chosen) return held("The routing answers Merge Owlery, and the person did not choose the merge for this work item in Owlery's window, so Owlery does not merge it.");
   if (given.chosenBase === null) return held(`The pull request merges into ${pullRequest.base}, and the work item stores no base the person chose the merge into, so Owlery does not merge it.`);
-  if (pullRequest.base !== given.chosenBase) return held(`The pull request merges into ${pullRequest.base}, and the person chose the merge into ${given.chosenBase} in the "New work item" form, so Owlery does not merge it.`);
+  if (pullRequest.base !== given.chosenBase) return held(`The pull request merges into ${pullRequest.base}, and the person chose the merge into ${given.chosenBase} in Owlery's window, so Owlery does not merge it.`);
   if (facts === null) return held("Owlery merges no pull request while gh repo view does not give the repository's default branch and merge method.");
   if (!mergesInto(pullRequest.base, false, given.personMerges, facts.defaultBranch)) {
     if (pullRequest.base === facts.defaultBranch) return held(`Owlery never merges into ${pullRequest.base}, the repository's default branch.`);
@@ -398,6 +400,11 @@ export function ceilingSays(round: number, ceiling: number): string {
 /** The sentence of a parked chain that did not go on once its questions were answered: what refused the start, as a sentence of its own. */
 export function notResumedSays(why: string): string {
   return `The chain did not go on after the answers. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
+}
+
+/** The sentence of a chain that rested and did not start again once the person's change of its route in the work item's view was committed: what refused the start, as a sentence of its own. */
+export function notRestartedSays(why: string): string {
+  return `The chain did not start again after the change of its route. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
 }
 
 /** The sentence of a chain that stopped outside a stage. */
@@ -958,12 +965,12 @@ export async function standingOf(worktree: string, directory: string, head: stri
 // ---------------------------------------------------------------------------
 // The routing a first start writes.
 
-/** The person's answer on a work item's route that a routing is written from: the route, which is never the direct one, since that route makes no records, the destination, the day it was answered, `YYYY-MM-DD`, and `in` `pane` where the person answered in a Claude Code pane, which is absent where the person answered in the "New work item" form. */
+/** The person's answer on a work item's route that a routing is written from: the route, which is never the direct one, since that route makes no records, the destination, the day it was answered, `YYYY-MM-DD`, and where the person answered: `in` `pane` in a Claude Code pane, `in` `view` in the work item's view of Owlery's window (`Daemon#commitRouteChange`), and no `in` in the "New work item" form. No store holds `view`: the store keeps the view's answer with no `in`, and only the declaration of the directory a change in the view makes says where it was given. */
 export interface RouteAnswer {
   route: Exclude<RouteName, "direct">;
   destination: DestinationChoice;
   answered: string;
-  in?: "pane";
+  in?: "pane" | "view";
 }
 
 /** The words of each route, as the form and a pane's route question offer them (`shared/protocol.ts#ROUTE_OPTIONS`). */
@@ -1013,8 +1020,9 @@ export const APART_LABEL = "Review only, or direct";
  * route and where the run ends, and its route question offers the whole
  * Owl Chain, a route left to the orchestrator and the inspection alone,
  * with one option for the two routes outside IADD, which `apart` then
- * chooses between. Where the run ends offers no merge: only the form grants
- * one.
+ * chooses between. Where the run ends offers no merge: only the person's
+ * answer in Owlery's window grants one, in the form or in the work item's
+ * view.
  */
 export function routeQuestions(): { ask: { questions: RouteQuestion[] }; apart: { questions: RouteQuestion[] } } {
   const offered = (routes: readonly RouteName[]) => ROUTE_OPTIONS.filter(({ value }) => routes.includes(value)).map(({ label, hint }) => ({ label, description: hint }));
@@ -1028,7 +1036,7 @@ export function routeQuestions(): { ask: { questions: RouteQuestion[] }; apart: 
           multiSelect: false,
         },
         {
-          question: `Where does the run end? Owlery merges a pull request only where the "New work item" form chose it, so this pane offers no merge. The answer is not read under "${routeWords("review")}", which stops at the branch, or under "${routeWords("direct")}".`,
+          question: `Where does the run end? Owlery merges a pull request only where the person chose it in Owlery's window, so this pane offers no merge. The answer is not read under "${routeWords("review")}", which stops at the branch, or under "${routeWords("direct")}".`,
           header: "Done",
           options: [
             { label: DESTINATION_LABELS["pull-request"], description: "This session opens the pull request once the inspection is cleared." },
@@ -1053,8 +1061,12 @@ export function routeQuestions(): { ask: { questions: RouteQuestion[] }; apart: 
  * person's answer it holds the rows of the route and the destination
  * (`ROUTES`, `DESTINATIONS`), the day of the answer, and a *Why this way*
  * in the window's words, which says where the person answered: in the
- * "New work item" form, or in a Claude Code pane before its first edit,
- * where the answer's `in` is `pane`. A route left to the orchestrator holds
+ * "New work item" form, in a Claude Code pane before its first edit, where
+ * the answer's `in` is `pane`, or in the work item's view of Owlery's
+ * window, where it is `view`. Where `grounds` is given, as a change in the
+ * view gives the person's (`Daemon#commitRouteChange`), the sentence that
+ * says the answer is followed by `Grounds: <grounds>.`, on one line
+ * (`decision-record.ts#groundsSaid`). A route left to the orchestrator holds
  * `Automation` `yes`, and ends *Why this way* with `LEFT_SAYS` and the
  * `route` block that waits for the orchestrator's judgment
  * (`record-blocks.ts#ROUTE_BLOCK`). Otherwise
@@ -1071,7 +1083,7 @@ export function routeQuestions(): { ask: { questions: RouteQuestion[] }; apart: 
  * it holds the `Models` row before the `Branch` row, as
  * `decision-record.ts#modelsValue` writes its value.
  */
-export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null, answer: RouteAnswer | null = null, issue: number | null = null, models: ReadonlyMap<StageName, ModelChoice> = new Map()): string {
+export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null, answer: RouteAnswer | null = null, issue: number | null = null, models: ReadonlyMap<StageName, ModelChoice> = new Map(), grounds: string | null = null): string {
   const chosen = modelsValue(models);
   const left = answer?.route === "left";
   const automated = left ? "yes" : automation;
@@ -1080,7 +1092,10 @@ export function routingText(workItem: string, branch: string, date: string, auto
   // A route left to the orchestrator says why it holds `Automation` `yes` in its own sentence.
   const gave = automation === null ? "" : " The session that started the chain gave the answer on `Automation`.";
   const session = " The person's own session plans and builds the work.";
-  const pane = answer?.in === "pane" ? " in a Claude Code pane of Owlery" : "";
+  const pane = answer?.in === "pane" ? " in a Claude Code pane of Owlery" : answer?.in === "view" ? " in the work item's view of Owlery's window" : "";
+  // A pane's answer is given before the pane's first edit, and the view's whenever the person changes the route.
+  const when = answer?.in === "pane" ? ", before its first edit" : "";
+  const reasons = grounds === null ? "" : ` ${groundsSaid(grounds)}`;
   // The issue `issue.md` holds, which closes the Why this way of a work item made from one.
   const picked = issue === null ? "" : ` The work item was made from issue #${String(issue)}, which \`issue.md\` beside this file holds as it stood then.`;
   const why =
@@ -1089,8 +1104,8 @@ export function routingText(workItem: string, branch: string, date: string, auto
         ? `The branch was built in the person's own session, and its chain was started for an inspection of it.${gave}`
         : `${picked.trimStart()} The person's own session plans and builds the work, and the work goes through the review chain to a pull request.`
       : left
-        ? `The person left the route to the orchestrator${pane} and chose "${destination?.words ?? ""}". The run goes on without stopping for a question.${session} ${LEFT_SAYS}${picked}`
-        : `The person chose the route "${route?.words ?? ""}" and "${destination?.words ?? ""}"${pane === "" ? "" : `${pane}, before its first edit`}.${session}${gave}${picked}`;
+        ? `The person left the route to the orchestrator${pane} and chose "${destination?.words ?? ""}".${reasons} The run goes on without stopping for a question.${session} ${LEFT_SAYS}${picked}`
+        : `The person chose the route "${route?.words ?? ""}" and "${destination?.words ?? ""}"${pane}${when}.${reasons}${session}${gave}${picked}`;
   const answeredBy = answer === null ? "" : left ? `Answered ${answer.answered} by the person, who left the route to the orchestrator${pane}.` : pane === "" ? `Answered ${answer.answered} by the person, in the "New work item" form of Owlery's window.` : `Answered ${answer.answered} by the person,${pane}.`;
   const text = [
     `# Routing: ${workItem}`,
@@ -1151,6 +1166,34 @@ export type BatchRoute = Exclude<RouteName, "left">;
 export function rerouted(text: string, route: BatchRoute, day: string): string {
   if (!Object.hasOwn(JUDGED_ROWS, route)) throw new Error(`the batch rewrites a route to one the orchestrator judges among, and ${String(route)} is none of them`);
   return withRoute(text, { ...JUDGED_ROWS[route], words: JUDGED_LABEL[route] }, day);
+}
+
+/** The choice a person makes in the work item's view that a routing is rewritten to: a route that makes records, and where its run ends. */
+export interface ViewChoice {
+  route: Exclude<RouteName, "direct">;
+  destination: DestinationChoice;
+}
+
+/**
+ * The text of a routing with the route and the destination a person chose
+ * in the work item's view written in (`decision-record.ts#withRoute`, its
+ * arm for the view): the rows of the route as `ROUTES` holds them and of the
+ * destination as `DESTINATIONS` holds them, the block that waits for the
+ * orchestrator's judgment for a route left to it, and the line that says
+ * the change on the day given, in the route's words of
+ * `shared/protocol.ts#ROUTE_OPTIONS` and the destination's of
+ * `DESTINATIONS`, with the person's grounds. It throws what that writer
+ * throws.
+ */
+export function changedInView(text: string, choice: ViewChoice, grounds: string, day: string): string {
+  const route = ROUTES[choice.route];
+  const destination = DESTINATIONS[choice.destination];
+  return withRoute(text, { review: route.review, inspection: route.inspection, words: viewWords(choice), view: { destination: destination.destination, merge: destination.merge, left: choice.route === "left", grounds } }, day);
+}
+
+/** The words of a choice in the work item's view, as the line of a change says them: the route's of `shared/protocol.ts#ROUTE_OPTIONS` and the destination's of `DESTINATIONS`, each in double quotes, joined with "and". */
+export function viewWords(choice: ViewChoice): string {
+  return `"${ROUTES[choice.route].words}" and "${DESTINATIONS[choice.destination].words}"`;
 }
 
 /** What the route question of the batch asks. */
@@ -2257,7 +2300,8 @@ export function isChain(value: unknown): value is WrittenChain {
  * Only the fields of a chain, each stage a copy, with no run of a broad
  * gate where it was written with none. A chain written with no `since`
  * takes the end of its newest stage, the start of that stage where it did
- * not end, and 0 where it holds no stage. A chain an earlier build stored
+ * not end, and 0 where it holds no stage. `atEnd` is kept where it is true,
+ * and any other value of it is read as none. A chain an earlier build stored
  * `reviewed` or `sealed` is no chain of this build, and is read as none.
  * `reviewed` said that nothing was owed, and an inspection now is. `sealed`
  * said that the branch was sealed, and stayed so after a later commit lapsed
@@ -2273,6 +2317,7 @@ export function chainOf(chain: WrittenChain): Chain | null {
     says: chain.says,
     stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output } : null })),
     since: chain.since ?? newest?.endedAt ?? newest?.startedAt ?? 0,
+    ...(chain.atEnd === true ? { atEnd: true } : {}),
   };
 }
 
