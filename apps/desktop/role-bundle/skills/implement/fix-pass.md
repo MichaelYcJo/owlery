@@ -6,7 +6,10 @@ record, and nothing else opens it. The crafter opens it at step 9 of
 `skills/implement/SKILL.md` *5. Incorporate review — read the round records
 first*. The pass runs in the work item's worktree, and its prompt holds
 the worktree's absolute path, the round record's path, the numbers of its
-open findings and each decision the person reversed. Owlery commits the round record after the pass: the
+open findings and each decision the person reversed, and ends with the heavy
+runs the pass owes: each heavy command whose input changed since the newest
+building stage ended, with the test files that read the paths that changed
+outside the work item's directory. Owlery commits the round record after the pass: the
 daemon in a chain it runs, and the chain command in a pane.
 
 ## Read the round records first

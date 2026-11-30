@@ -142,6 +142,10 @@ describe("the role bundle", () => {
       "A build that meets such a question and has no default to build on writes no phase record",
       "**Commit before you break a unit, and undo the break with `Edit`.**",
       "**Break every unit that adds behaviour, one break at a time.**",
+      // The heavy runs each prompt ends with (S8 of #472).
+      "The prompt ends with the heavy runs: each heavy command whose input `Check inputs` of the `agentory/` root's `config.json` names, the paths of that input that changed since the newest building stage ended, the files the work item commits in its folder named as the command, and the test files the repository's listing names for the paths that changed outside the work item's directory.",
+      "Run each command whose input changed or whose input your own change touches, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, and run each test file named, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states, and list the paths your own change touches with the same listing.",
+      "The prompt ends with the heavy runs the pass owes, as a build's does (step 4).",
     ])
       expect(flat, said).toContain(said);
     // The steps name nothing the bundle does not ship: no mutation command, no document of AgenticSeal's run, and no stop where the order owes the frame.
@@ -154,6 +158,16 @@ describe("the role bundle", () => {
     const verify = read("skills/verify/SKILL.md").replace(/\s+/gu, " ");
     for (const said of ["#### A unit: a break by hand", "since the bundle ships no command that breaks one", "and run `git -C <worktree> diff --quiet -- <file>`, which exits 0 once the file is the committed one again.", "It owes no case written new and no break of a unit, because it adds no behaviour.", "with one command for each suite that owns a file of the set: the commands the phase's *Verified by* cell names", "**A suite is a command the repository runs test files with**"]) expect(verify, said).toContain(said);
     expect(verify).not.toMatch(/seal\s+mutate/u);
+    // A merge owes what reads a path its diff changed, and each row of a build's runs names the heavy commands the prompt names as owed (S8 of #472).
+    for (const said of [
+      "| A merge, or a dependency bump | What reads a path the merge changed: each test file that reads one, each heavy command whose input, as `Check inputs` of the `agentory/` root's `config.json` names it, holds one, and the broad gate after the rounds. A run whose input the merge did not touch still holds, and a crafter's prompt names those it touched since the newest building stage ended. |",
+      "A merge is the moment the tree stops being the one that was tested, at the paths its diff changed and nowhere else. A heavy command whose runs make files a work item commits in its directory, such as the screenshot run, runs again at a merge only in a work item that commits such a file and where the merge changed a path of its input, and opens and compares those files alone. A work item that commits none runs it at no merge.",
+      "the commands the phase's *Verified by* cell names; and each heavy command the prompt names as owed, whose input changed since the newest building stage ended or whose input the phase changes |",
+      "| Review rounds 1..n | the *Phase boundary* set, drawn over the paths the fix changed, and each heavy command the prompt names as owed |",
+    ])
+      expect(verify, said).toContain(said);
+    expect(verify).not.toMatch(/dependency bump \| The broad gate\./u);
+    expect(read("skills/implement/fix-pass.md").replace(/\s+/gu, " ")).toContain("and ends with the heavy runs the pass owes: each heavy command whose input changed since the newest building stage ended, with the test files that read the paths that changed outside the work item's directory.");
     expect(verify).not.toContain("in one command, the cases the phase's plan row names");
     // The notice names the phase record's template among the files taken from 0.41.0, and no count of the files that did not start from 0.38.4.
     const notice = read("README.md").replace(/\s+/gu, " ");

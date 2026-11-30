@@ -322,6 +322,22 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(text).toContain("ran outside Owlery's daemon");
   });
 
+  it("hands a pane's fix pass the prompt that names the heavy runs the records root declares, the paths of their input changed since the branch left its base, and the test files its listing prints for the paths changed outside the directory, run in the pane's worktree (S7 of #472)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    const config = JSON.parse(read(join(on.repo, "agentory/config.json"))) as Record<string, unknown>;
+    write(on.repo, "agentory/config.json", `${JSON.stringify({ ...config, "Heavy commands": { screenshots: "pnpm run screenshots" }, "Check inputs": { screenshots: ["feature.txt"] }, "Tests reading paths": "ls -d" }, null, 2)}\n`);
+    commitAll(on.repo, "chore: name the heavy runs");
+    await on.said(["start"]);
+    const first = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", proofs(givenRound(read(first.prompt))))]);
+    const pass = await on.said(["owed"]);
+    expect(pass).toMatchObject({ step: "fix-pass", round: 1 });
+    const prompt = read(pass.prompt);
+    const fork = git(on.repo, "merge-base", "HEAD", "main").trim();
+    expect(prompt).toContain(`\nHeavy runs since \`${fork.slice(0, 8)}\`, where the branch left its base:\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`feature.txt\`: its input changed in \`feature.txt\`. The work item commits no file of it in \`${DIRECTORY}/screenshots/\`.\n`);
+    expect(prompt).toContain("\nThe test files that read the paths changed outside the work item's directory since then, as `ls -d` lists them: `agentory/config.json`, `feature.txt`. List the paths your own change touches with the same command before you hand back.\n");
+  });
+
   it("records a fix pass's close blocks with the pass's session in the `IADD-Built-By` trailer, owes the verifying round, and names that session among the builders of the verdict, which a judging id that is a builder's or `the session` is refused for", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start"]);

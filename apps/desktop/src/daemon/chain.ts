@@ -62,7 +62,7 @@ import { repositoryFileText } from "./repository-file";
 import { REFUSAL_RULES, type RefusalRule } from "./role-grants";
 import { type Close, type Finding, type Reference, type RoundRecord, type Target, readRoundRecord } from "./round-record";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, readGate, readInspection, runHeading } from "./inspection-records";
-import { CHECK_INPUTS_KEY, GATE_INPUT_KEY, defaultGateInput, gateInputOf } from "./records-place";
+import { CHECK_INPUTS_KEY, GATE_INPUT_KEY, TESTS_READING_KEY, defaultGateInput, gateInputOf } from "./records-place";
 import { PhasesUnread, type Phase, readPhases } from "./plan-record";
 import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, newestCommitOutside, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "./worktrees";
 
@@ -108,6 +108,11 @@ export const PHASE_FOUND = "## What this phase found";
 /** The subject of the commit that records a phase a crafter built. */
 export function buildSubject(phase: number): string {
   return `chore: record phase ${String(phase)} of the build`;
+}
+
+/** The subject of the commit that records the fix pass of a round (`stage-records.ts#recordFixPass`). */
+export function fixPassSubject(round: number): string {
+  return `chore: record the fix pass of round ${String(round)}`;
 }
 
 /** The subject of the commit that records a frame a framer wrote. */
@@ -1409,9 +1414,10 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
  * decisions, and that each fix is made and committed in that worktree, with
  * `git -C` and its path quoted for a POSIX shell (`hooks.ts#shellQuote`), so
  * a path that holds a space or a quote stays one word of the command, with
- * `TAKES_NO_UNMERGED_WORK` after that sentence.
+ * `TAKES_NO_UNMERGED_WORK` after that sentence, and then the heavy runs the
+ * pass owes (`heavyRunsLines`).
  */
-export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; reversals: readonly Reversal[] }): StagePrompt {
+export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; reversals: readonly Reversal[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const shown = [
     openingLine(`The fix pass of review round ${String(given.round)} of the work item \`${workItem}\``, given.worktree),
@@ -1423,6 +1429,7 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     "",
     `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Then append one close block under each finding you answer, and commit no change to the round record: Owlery commits the record after the pass.`,
     "",
+    ...heavyRunsLines(given.runs),
   ].join("\n");
   return { shown, diff: "" };
 }
@@ -1708,6 +1715,86 @@ export function framePrompt(given: { worktree: string; directory: string; head: 
   return { shown, diff: "" };
 }
 
+/** How many changed paths of one heavy command's input, and how many test files of the listing, a crafter's prompt names before it counts the rest (`heavyRunsLines`). */
+export const HEAVY_RUNS_NAMED = 20;
+
+/**
+ * What a crafter's prompt says of the heavy runs its change owes
+ * (`heavyRunsLines`), as `stage-records.ts#heavyRunsOf` reads it at the
+ * head: the work item's directory, from the worktree's top; the commit the
+ * newest building stage ended at, with that stage, or the commit where the
+ * branch left its base, with none (`stage-records.ts#runsSince`); each heavy
+ * command whose input `Check inputs` names, with its command line, the
+ * pathspecs it was read with, the paths of that input that changed since
+ * that commit, why its own entry was not taken, in which case its input is
+ * every path outside the work item's directory, and the files the head
+ * holds in the folder of the work item's directory named as the command;
+ * the sentences of the entries no command takes; and the test files the
+ * command of `Tests reading paths` lists for the paths changed outside the
+ * work item's directory since that commit, null where no such key stands.
+ */
+export interface HeavyRuns {
+  directory: string;
+  since: { commit: string; stage: { phase: number } | { round: number } | null };
+  runs: readonly { name: string; command: string; input: readonly string[]; changed: readonly string[]; refused: string | null; files: readonly string[] }[];
+  unread: readonly string[];
+  tests: { command: string; asked: number; files: readonly string[] | null; failed: string | null } | { unread: string } | null;
+}
+
+/** Each item between backticks, joined by commas, the first `HEAVY_RUNS_NAMED` alone where there are more, with how many more. */
+function namedCut(items: readonly string[]): string {
+  const named = items.slice(0, HEAVY_RUNS_NAMED).map((item) => `\`${item}\``).join(", ");
+  return items.length > HEAVY_RUNS_NAMED ? `${named}, and ${String(items.length - HEAVY_RUNS_NAMED)} more` : named;
+}
+
+/**
+ * The block a crafter's prompt ends with (`buildPrompt`, `fixPassPrompt`):
+ * the commit the heavy runs are read since and the stage that ended there;
+ * a line for each heavy command whose input `Check inputs` names, with its
+ * command line, its input, the paths of that input that changed since that
+ * commit, and the files the work item commits in its folder named as the
+ * command, or that it commits none there; a line for each entry no command
+ * takes; and the sentence that has the crafter run what its input owes,
+ * which spares a command whose files the work item commits where a merge
+ * of the base alone changed its input and the work item commits none.
+ * Where `Check inputs` names no heavy command's input, one line says so in
+ * their place. Then a paragraph on the test files that read the paths
+ * changed outside the work item's directory since then, as the command of
+ * `Tests reading paths` listed them, or why none are listed: no such key, a
+ * value that does not read, no such path, or the command's failure; and
+ * that the crafter lists the paths its own change touches with that
+ * command. Each list is cut at `HEAVY_RUNS_NAMED`, with how many more there
+ * are.
+ */
+export function heavyRunsLines(given: HeavyRuns): string[] {
+  const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
+  const { stage } = given.since;
+  const where = stage === null ? "where the branch left its base" : "phase" in stage ? `where the build of phase ${String(stage.phase)} was recorded` : `where the fix pass of round ${String(stage.round)} was recorded`;
+  const runs = given.runs.map(({ name, command, input, changed, refused, files }) => {
+    const reads = refused === null ? namedCut(input) : `every path outside the work item's directory, since ${refused}`;
+    const moved = changed.length === 0 ? "no path of its input changed." : `its input changed in ${namedCut(changed)}.`;
+    const kept = files.length === 0 ? `The work item commits no file of it in \`${posix.join(given.directory, name)}/\`.` : `The work item commits ${namedCut(files)} of it.`;
+    return `- \`${name}\` (\`${command}\`), whose input is ${reads}: ${moved} ${kept}`;
+  });
+  const own = (command: string): string => `List the paths your own change touches with ${command} before you hand back.`;
+  const { tests } = given;
+  let listing: string;
+  if (tests === null) listing = `No command lists the test files that read given paths: \`${TESTS_READING_KEY}\` of \`${config}\` names none.`;
+  else if ("unread" in tests) listing = `In \`${config}\`, ${tests.unread}, so this prompt lists no test file.`;
+  else if (tests.asked === 0) listing = `No path outside the work item's directory changed since then, so no test file is listed. ${own(`\`${tests.command}\``)}`;
+  else if (tests.failed !== null || tests.files === null) listing = `The command \`${tests.command}\`, which lists the test files that read the paths changed outside the work item's directory since then, failed: ${tests.failed ?? "it named no file"}. This prompt names no test file. ${own("the same command")}`;
+  else listing = `The test files that read the paths changed outside the work item's directory since then, as \`${tests.command}\` lists them: ${tests.files.length === 0 ? "none" : namedCut(tests.files)}. ${own("the same command")}`;
+  return [
+    `Heavy runs since \`${given.since.commit.slice(0, 8)}\`, ${where}:`,
+    ...(runs.length === 0 ? [`- \`${CHECK_INPUTS_KEY}\` of \`${config}\` names the input of no heavy command.`] : runs),
+    ...given.unread.map((sentence) => `- ${sentence}.`),
+    ...(runs.length === 0 ? [] : ["Run each command whose input changed, and each one whose input your own change touches, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, as named above."]),
+    "",
+    listing,
+    "",
+  ];
+}
+
 /** The sentence of a chain that rests once the frame is committed and nothing is built, where the routing does not name a crafter. */
 export function framedSays(): string {
   return "The frame is committed, and the routing names your own session as the builder: build it in a Claude Code pane of the work item, and start the chain once the build is committed.";
@@ -1738,9 +1825,10 @@ export function unplannedSays(): string {
  * the phase's record stands. Every path but the worktree's is from the top
  * of the worktree the prompt names (`openingLine`). The stage is given no
  * diff, and no place for its commands: the daemon appends the scratch
- * folder it makes when the session starts (`daemon.ts#withScratch`).
+ * folder it makes when the session starts (`daemon.ts#withScratch`), after
+ * the heavy runs the prompt ends with (`heavyRunsLines`).
  */
-export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[] }): StagePrompt {
+export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const frame = `${given.directory}/${FRAME_FOLDER}`;
   const phases = `${given.directory}/trail/phases`;
@@ -1765,6 +1853,7 @@ export function buildPrompt(given: { worktree: string; directory: string; phase:
       ? ["The worktree holds no path an earlier stage of this phase left."]
       : ["An earlier stage of this phase left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``)]),
     "",
+    ...heavyRunsLines(given.runs),
   ].join("\n");
   return { shown, diff: "" };
 }
