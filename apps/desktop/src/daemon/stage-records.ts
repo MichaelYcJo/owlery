@@ -123,13 +123,14 @@ function stageRecorded(subject: string): { phase: number } | { round: number } |
  * with the stage it records, and that shared commit with no stage where no
  * such commit stands, as on a branch built in a pane. A merge on that line
  * is one commit, so a merge of the base is read as a commit after the stage
- * it follows. The base is `standing.base`, and the commit itself where git
- * names none the two share: a chain refuses such a base before any stage
- * (`chain.ts#whyNoBase`). It throws git's words where the head or that base
- * names no commit.
+ * it follows. The base is read as the chain reads the branch against it,
+ * by `base.reads`, and by `base.commit` where git names no commit the head
+ * shares with that name, as where the base's branch is gone; it throws a
+ * `ChainStop` where neither gives one, so the stage starts no session.
  */
-export async function runsSince(worktree: string, standing: Standing): Promise<HeavyRuns["since"]> {
-  const fork = (await sharedCommit(worktree, standing.head, standing.base)) ?? standing.base;
+export async function runsSince(worktree: string, standing: Standing, base: ChainBase): Promise<HeavyRuns["since"]> {
+  const fork = (await sharedCommit(worktree, standing.head, base.reads)) ?? (base.commit === null ? null : await sharedCommit(worktree, standing.head, base.commit));
+  if (fork === null) throw new ChainStop(`the branch and its base ${base.named} share no commit, so no commit stands to read the heavy runs since`);
   for (const { commit, subject } of await lineSubjects(worktree, fork, standing.head)) {
     const stage = stageRecorded(subject);
     if (stage !== null) return { commit, stage };
@@ -154,12 +155,12 @@ export async function runsSince(worktree: string, standing: Standing): Promise<H
  * other than 0, or is ended, names no file, and the block quotes the first
  * line it printed.
  */
-async function heavyRunsOf(worktree: string, standing: Standing, lists: Lists): Promise<HeavyRuns> {
+async function heavyRunsOf(worktree: string, standing: Standing, base: ChainBase, lists: Lists): Promise<HeavyRuns> {
   const directory = standing.directory.split("\\").join("/");
   const text = await fileAt(worktree, standing.head, posix.join(posix.dirname(posix.dirname(directory)), "config.json"));
   const heavy = heavyCommandsFrom(text);
   const { inputs, unread } = heavyInputsOf(text, heavy);
-  const since = await runsSince(worktree, standing);
+  const since = await runsSince(worktree, standing, base);
   const outside = defaultGateInput(directory);
   const runs: HeavyRuns["runs"][number][] = [];
   for (const { name, pathspecs, unread: why } of inputs) {
@@ -829,7 +830,7 @@ async function phaseCommits(worktree: string, standing: Standing, phase: number,
  * such a commit touches a record the build does not write, which
  * `recordBuild` would refuse.
  */
-export async function buildStage(place: Place, standing: Standing, step: Extract<Step, { is: "build" }>, lists: Lists): Promise<StagePrompt> {
+export async function buildStage(place: Place, standing: Standing, step: Extract<Step, { is: "build" }>, base: ChainBase, lists: Lists): Promise<StagePrompt> {
   const { worktree, directory } = place;
   const loose = (await uncommittedPaths(worktree)).sort();
   const touched = looseRecords(loose, standing.directory, step.phase);
@@ -838,7 +839,7 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
   const before = (standing.phases ?? []).filter((each) => each.phase < step.phase && each.commit !== null).at(-1);
   const earlier = (standing.phases ?? []).filter((each) => each.phase < step.phase).map((each) => each.phase).filter((each) => existsSync(join(directory, PHASES_FOLDER, phaseFile(each))));
   const issue = (await fileAt(worktree, standing.head, issueRecordPath(standing.directory))) !== null;
-  return buildPrompt({ worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? standing.base, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), earlier, commits: commits.map(({ commit, subject }) => ({ commit, subject })), drafts: loose, runs: await heavyRunsOf(worktree, standing, lists) });
+  return buildPrompt({ worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? standing.base, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), earlier, commits: commits.map(({ commit, subject }) => ({ commit, subject })), drafts: loose, runs: await heavyRunsOf(worktree, standing, base, lists) });
 }
 
 /**
@@ -949,10 +950,10 @@ export async function fixPassCommitted(place: Place, standing: Standing, step: E
   return (await fileAt(place.worktree, standing.head, relative(place.worktree, file))) ?? "";
 }
 
-/** A fix pass's prompt (`chain.ts#fixPassPrompt`), with the heavy runs it owes (`heavyRunsOf`), and the round record the pass's record is read against (`fixPassCommitted`). */
-export async function fixPassStage(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, lists: Lists): Promise<{ prompt: StagePrompt; committed: string }> {
+/** A fix pass's prompt (`chain.ts#fixPassPrompt`), with the heavy runs it owes read against the chain's base (`heavyRunsOf`), and the round record the pass's record is read against (`fixPassCommitted`). */
+export async function fixPassStage(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, base: ChainBase, lists: Lists): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await fixPassCommitted(place, standing, step);
-  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, reversals: step.reversals, runs: await heavyRunsOf(place.worktree, standing, lists) }), committed };
+  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, reversals: step.reversals, runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 
 /**

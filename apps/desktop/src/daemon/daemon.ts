@@ -5141,7 +5141,7 @@ export class Daemon {
         if (step.is === "unplanned") return rest("rested", unplannedSays());
         if (step.is === "frame") await this.runFrame(held, directory, standing);
         else if (step.is === "build") {
-          const asks = await this.runBuild(held, directory, standing, step);
+          const asks = await this.runBuild(held, directory, standing, step, base);
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "build", step.phase, "crafter", asks);
         }
         else if (step.is === "gate") await this.runGate(held, directory, standing, step.round, base);
@@ -5160,7 +5160,7 @@ export class Daemon {
             // The judgment's commit moved the branch's head, so the fix pass starts from the records as they now stand.
             judged = step.round;
           } else {
-            const asks = await this.runFixPass(held, directory, standing, step, passedBefore(stages, step.round));
+            const asks = await this.runFixPass(held, directory, standing, step, passedBefore(stages, step.round), base);
             if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "fix-pass", step.round, "crafter", asks);
           }
         }
@@ -5322,9 +5322,9 @@ export class Daemon {
    * questions the answer asks, which a stage that left no phase record
    * leaves the phase owed for.
    */
-  private async runBuild({ item }: Held, directory: string, standing: Standing, step: Extract<Step, { is: "build" }>): Promise<Ask[]> {
+  private async runBuild({ item }: Held, directory: string, standing: Standing, step: Extract<Step, { is: "build" }>, base: ChainBase): Promise<Ask[]> {
     const place = this.placeOf(item, directory);
-    const prompt = await buildStage(place, standing, step, this.listing());
+    const prompt = await buildStage(place, standing, step, base, this.listing());
     const { asks } = await this.runStage(item.id, "build", step.phase, { role: "crafter", stage: "build" }, item.worktree, prompt, (answer, refused, named) => recordBuild(place, standing, step, { answer, builtBy: named?.id ?? null, refused }, this.turnOf(item)));
     return asks;
   }
@@ -5390,10 +5390,10 @@ export class Daemon {
    * asks nothing fails after the record's commit, and so does a second pass
    * on one record (`second`) that leaves one open, whatever it asks.
    */
-  private async runFixPass(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, second: boolean): Promise<Ask[]> {
+  private async runFixPass(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, second: boolean, base: ChainBase): Promise<Ask[]> {
     const { item } = held;
     const place = this.placeOf(item, directory);
-    const { prompt, committed } = await fixPassStage(place, standing, step, this.listing());
+    const { prompt, committed } = await fixPassStage(place, standing, step, base, this.listing());
     return this.runStage(item.id, "fix-pass", step.round, { role: "crafter", stage: "fix-pass" }, item.worktree, prompt, async (answer, refused, named) => {
       // The reversals the pass took in are read into the daemon's own copy of the record once they are written.
       const applied = (): void => {
