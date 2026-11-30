@@ -1761,6 +1761,16 @@ describe("what a chain reads of a worktree", () => {
     expect(await traced(async () => expect(await commitsNamed(repo, [])).toEqual(new Map()))).toEqual([]);
   });
 
+  it("throws git's words where git refuses the folder before it reads the names, and more names than a pipe holds stop nothing", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-no-repository-"));
+    const names = Array.from({ length: 4000 }, (_, at) => at.toString(16).padStart(40, "0"));
+    try {
+      await expect(commitsNamed(folder, names)).rejects.toThrow("not a git repository");
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
   /** What the commands of today print of where a worktree stands, one command each: its head, the ref HEAD names in full and in short, and the base's commit, each null where its command fails or was not asked. */
   function standsToday(worktree: string, base?: string): { head: string | null; full: string | null; short: string | null; base: string | null } {
     const printed = (...args: string[]): string | null => {
