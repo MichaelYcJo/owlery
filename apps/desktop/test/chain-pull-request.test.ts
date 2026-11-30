@@ -15,7 +15,7 @@ import type { DaemonOptions } from "../src/daemon/daemon";
 import { BACK_CLOSE, BACK_OPEN, backSection, createPullRequest, ghEnvironment, viewPullRequest } from "../src/daemon/github";
 import type { Chain, ChainStage, Usage } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
-import { type Cleanups, DIRECTORY, NAME, NOW, PULL_REQUEST_URL, TODAY, bareRemote, clean, client, commitAll, commitsAfterMain, ghStandIn, head, heldGit, inspectionWith, judges, roles, roundRecord, runSection, standing, status, write, stageWorld } from "./chain-run";
+import { type Cleanups, DIRECTORY, NAME, NOW, PULL_REQUEST_URL, TODAY, bareRemote, clean, client, commitAll, commitsAfterMain, ghStandIn, head, heldGit, judges, roles, roundRecord, runSection, standing, status, write, stageWorld } from "./chain-run";
 import { branchOf, git, writeStore } from "./repositories";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
@@ -566,8 +566,18 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     expect(stood.gh.calls().filter(([group, call]) => group === "pr" && (call === "close" || call === "merge"))).toEqual([]);
   });
 
-  it("makes no merge where a commit on the branch, as a pane's session can make one, writes Merge Owlery into the routing of a work item whose person chose to open the pull request in the form, and says so on the pull request; the person's change in the work item's view to the merge, once its commit stands, has the watch merge it (scenario 9; #393 scenario 4)", async () => {
-    const stood = await delegated({}, "pull-request");
+  it("makes no merge where a commit on the branch, as a pane's session can make one, writes Merge Owlery into the routing of a work item whose person chose to open the pull request in the form, and says so on the pull request; the person's change in the work item's view to the merge is committed at once, the chain that rested starts again and runs the inspection again on the head the commit made, the watch merges nothing while it runs, and merges it once that inspection clears (scenario 9; #393 scenarios 4 and 12)", async () => {
+    // The inspector of the second run waits in its session until the case lets it answer, so the case reads the watch between the commit and the inspection.
+    let inspections = 0;
+    let release = (): void => undefined;
+    const inspecting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const inspector = (): Promise<void> | undefined => {
+      inspections += 1;
+      return inspections === 2 ? inspecting : undefined;
+    };
+    const stood = await delegated({ roleAdapter: roles({ proofer: clean }, { work: (_cwd, _prompt, role) => (role?.role === "inspector" ? inspector() : undefined) }) }, "pull-request");
     const a = stood.workItems[0]!;
     const name = "1795388700-merged-work";
     write(a.worktree, `agentory/threads/${name}/routing.md`, routingText(name, branchOf(a), TODAY, null, { route: "whole", destination: "merge", answered: TODAY }));
@@ -591,20 +601,26 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     git(stood.made.repo, "update-ref", "refs/remotes/origin/main", "main");
     git(stood.made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
     expect(await c.asked({ type: "changeRoute", requestId: 7, workItemId: a.id, route: { route: "whole", destination: "merge" }, grounds: "Merge it once it is green." })).toEqual({ type: "done", requestId: 7 });
-    const moved = await c.until(() => (head(a.worktree) !== at ? head(a.worktree) : undefined));
-    expect(git(a.worktree, "log", "-1", "--format=%s%n%n%b", moved).trim()).toBe(`chore: record the person's change of the work item's route\n\nIADD-Routing: ${name}`);
+    // The routing's commit after the cleared commit owes the inspection on it, so the chain starts again and its inspector waits. The watch reads no pull request of a running chain, and merges nothing meanwhile, though GitHub's view now names the head the change made.
+    await c.until(() => (inspections === 2 ? true : undefined));
+    const moved = head(a.worktree);
+    expect(git(a.worktree, "log", "--format=%s%n%n%b", `${at}..${moved}`).trim()).toBe(`chore: record the person's change of the work item's route\n\nIADD-Routing: ${name}`);
     expect(git(a.worktree, "show", "--name-only", "--format=", moved).trim()).toBe(`agentory/threads/${name}/routing.md`);
-    // The routing's commit after the cleared commit owes the inspection on it, so the watch holds the merge for that, and no longer for the person's choice.
-    const held = (): string | undefined => c.workItem(a.id)?.pullRequest?.held ?? undefined;
+    expect(c.workItem(a.id)?.chain?.state).toBe("running");
     stood.gh.answer("view", viewAt(moved));
-    expect(await c.until(() => (held()?.startsWith("No inspection is cleared at the pull request's head") ? held() : undefined))).toMatch(/^No inspection is cleared at the pull request's head/u);
+    // A wait that measures time on purpose: it holds several intervals of the watch, none of which merges.
+    await new Promise((r) => setTimeout(r, 500));
     expect(merges(stood.gh)).toEqual([]);
-    // An inspection that clears the head the change moved to, as the chain's next inspection writes it, lets the watch merge.
-    const file = join(a.worktree, `agentory/threads/${name}/inspection.md`);
-    const before = readFileSync(file, "utf8");
-    const against = /`?[0-9a-f]{40} (against \S+?)`?$/mu.exec(before.split("\n").filter((line) => / against /u.test(line)).at(-1) ?? "")?.[1] ?? "against main";
-    write(a.worktree, `agentory/threads/${name}/inspection.md`, inspectionWith(before, name, (before.match(/^## Run /gmu) ?? []).length + 1, `${moved} ${against}`));
-    const cleared = commitAll(a.worktree, "chore: record the inspector's verdict");
+    // The inspection the chain ran again clears the head the change moved to, and the watch merges.
+    release();
+    const rested = await c.until(() => {
+      const chain = c.workItem(a.id)?.chain;
+      return chain?.state === "rested" && chain.stages.filter(({ kind }) => kind === "inspection").length === 2 ? chain : undefined;
+    });
+    expect(rested.stages.slice(-2).map(({ kind, state }) => [kind, state])).toEqual([["inspection", "finished"], ["pull-request", "finished"]]);
+    const cleared = head(a.worktree);
+    expect(git(a.worktree, "log", "--format=%s", `${moved}..${cleared}`).trim()).toBe("chore: record the inspector's verdict");
+    expect(git(a.worktree, "show", `${cleared}:agentory/threads/${name}/inspection.md`)).toContain(`${moved} against`);
     stood.gh.answer("view", viewAt(cleared));
     await c.until(() => (merges(stood.gh).length === 1 ? true : undefined));
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", cleared]]);

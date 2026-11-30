@@ -593,6 +593,24 @@ export function wordOwedSays(workItem: WorkItem): { text: string; failed: boolea
     : { text: `The record holds a word of yours that no commit holds yet: ${owed.why}. Owlery commits it once that has ended.`, failed: false };
 }
 
+/**
+ * What the preview and a work item's view say, beside the sentence of a
+ * word of the person's (`wordOwedSays`), of the person's change of the
+ * work item's route in its view that no commit of its `routing.md` holds
+ * yet (`WorkItem.routeOwed`), and whether it is a failure. While the change
+ * waits: why, and that Owlery commits it once that has ended. Where its
+ * commit failed: the reason, and that Owlery tries again. Null where no
+ * change waits, and for a daemon of an earlier build, which sends no such
+ * field. The inbox's line carries no mark of it.
+ */
+export function routeOwedSays(workItem: WorkItem): { text: string; failed: boolean } | null {
+  const owed = workItem.routeOwed ?? null;
+  if (owed === null) return null;
+  return owed.waits === "retry"
+    ? { text: `Your change of the route was not committed: ${owed.why}. Owlery tries again.`, failed: true }
+    : { text: `Your change of the route is not in routing.md yet: ${owed.why}. Owlery commits it once that has ended.`, failed: false };
+}
+
 /** The words a work item's line carries after the count of its decisions where the commit of a word of the person's failed, and nothing otherwise: a word that waits for a working session is the usual case and marks no line. */
 export function wordOwedMark(workItem: WorkItem): string {
   return workItem.wordOwed?.waits === "retry" ? "word not committed" : "";

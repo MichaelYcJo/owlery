@@ -354,6 +354,11 @@ export function notResumedSays(why: string): string {
   return `The chain did not go on after the answers. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
 }
 
+/** The sentence of a chain that rested and did not start again once the person's change of its route in the work item's view was committed: what refused the start, as a sentence of its own. */
+export function notRestartedSays(why: string): string {
+  return `The chain did not start again after the change of its route. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
+}
+
 /** The sentence of a chain that stopped outside a stage. */
 export function chainStoppedSays(why: string): string {
   return `The chain stopped: ${why.replace(/\.+$/u, "")}.`;

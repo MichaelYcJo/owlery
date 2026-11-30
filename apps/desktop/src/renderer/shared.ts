@@ -6,7 +6,7 @@ import type { InstalledApp } from "../shared/ipc";
 import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
 import type { StageModels } from "../shared/stage-models";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, SETUP_HEAD, setupSection, stateHeading, stepLines, STEPS_HEAD, stateSays, stateWithAge, tookUnmerged, unreadLines, wordOwedSays, workItemEntries, type Change, type ChangedSet, type Entry, type StateFilter } from "./view";
+import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, routeOwedSays, SETUP_HEAD, setupSection, stateHeading, stepLines, STEPS_HEAD, stateSays, stateWithAge, tookUnmerged, unreadLines, wordOwedSays, workItemEntries, type Change, type ChangedSet, type Entry, type StateFilter } from "./view";
 
 export const held = {
   /** True from the daemon's `ready` on. No screen is shown before it. */
@@ -440,6 +440,9 @@ export function detail(entry: Entry, gained: number, { reverse, take, runSetup }
   // The sentence of a word of the person's that no commit holds stands above the decisions, and stands where the record gave no decision too, as for an answer alone. Git's reason in it is plain text, never markup.
   const owed = wordOwedSays(entry.workItem);
   if (owed) parts.push(part(owed.failed ? "word-owed failed" : "word-owed", owed.text));
+  // The person's change of the route that no commit holds stands beside it, in the same form. Its reason is plain text, never markup.
+  const rerouted = routeOwedSays(entry.workItem);
+  if (rerouted) parts.push(part(rerouted.failed ? "word-owed route-owed failed" : "word-owed route-owed", rerouted.text));
   const decisions = decisionLines(entry.workItem, Date.now());
   const unread = unreadLines(entry.workItem);
   if (decisions.length > 0 || unread.length > 0) {

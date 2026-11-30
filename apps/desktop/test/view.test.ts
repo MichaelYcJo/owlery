@@ -225,6 +225,7 @@ import {
   type InspectionSince,
   unanswered,
   unreadLines,
+  routeOwedSays,
   wordOwedMark,
   wordOwedSays,
   mergePatterns,
@@ -1419,6 +1420,25 @@ describe("a word of the person's that no commit holds", () => {
     expect("wordOwed" in LOGIN).toBe(false);
     expect(wordOwedSays(LOGIN)).toBeNull();
     expect(wordOwedMark(LOGIN)).toBe("");
+  });
+});
+
+describe("the person's change of the route that no commit holds", () => {
+  it("says what the commit of the change waits for, its why and that Owlery commits it once that has ended, not as a failure; for a failed commit, git's reason and that Owlery tries again, as a failure; and nothing where no change is owed or the daemon sends no such field (#393 scenario 5)", () => {
+    expect(routeOwedSays({ ...LOGIN, routeOwed: { waits: "session", why: "a session of the work item is working" } })).toEqual({
+      text: "Your change of the route is not in routing.md yet: a session of the work item is working. Owlery commits it once that has ended.",
+      failed: false,
+    });
+    expect(routeOwedSays({ ...LOGIN, routeOwed: { waits: "retry", why: "the hook says no" } })).toEqual({
+      text: "Your change of the route was not committed: the hook says no. Owlery tries again.",
+      failed: true,
+    });
+    expect(routeOwedSays({ ...LOGIN, routeOwed: null })).toBeNull();
+    expect("routeOwed" in LOGIN).toBe(false);
+    expect(routeOwedSays(LOGIN)).toBeNull();
+    // A word of the person's that waits says nothing of the route, and the change of the route says nothing of a word.
+    expect(routeOwedSays({ ...LOGIN, wordOwed: { waits: "retry", why: "the hook says no" } })).toBeNull();
+    expect(wordOwedSays({ ...LOGIN, routeOwed: { waits: "retry", why: "the hook says no" } })).toBeNull();
   });
 });
 
