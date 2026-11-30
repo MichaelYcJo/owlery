@@ -13,7 +13,9 @@
 // whose routing and step for the person's look the run commits,
 // one whose routing names a framer and whose chain stopped where its frame
 // stage failed, one whose routing names a crafter and whose chain stopped
-// where the build of its second phase failed, one whose branch merged another work item's commit that the
+// where the build of its second phase failed, whose record holds the step
+// its first phase's build left and, once the look is taken, a heavy
+// decision of a ruling during its second phase's build, one whose branch merged another work item's commit that the
 // base does not hold, so its line waits and says how to take that work, and
 // two handed over together from two invented issues as one request, whose
 // questions wait for the person's answers,
@@ -25,6 +27,7 @@
 // the dialog that renames that tab, the "New work item" form with "Review only" chosen, the
 // "New work item" form listing a repository's issues, the form with a word
 // typed and the issue GitHub's search found, the form with two issues picked, the
+// form with one issue picked and "Nothing: Owlery builds it" chosen in "Open", the
 // repository's settings, the Accounts dialog, the Accounts dialog while the
 // login of an account "Add an account" adds runs, the Accounts dialog with
 // the row that login named, the Machine dialog, the app's Settings dialog,
@@ -209,7 +212,7 @@ import { BuiltApp, STOP_MS } from "./built-app";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { chainEntry, commitAll, commitInspection, commitClearedAfterAFix, parkedOnAQuestion, roundRecord, TODAY, write } from "./chain-run";
 import { createdPane, pngSize, runFolder, type Shot, shots, themesAsked, type View } from "./screenshots";
-import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view";
+import { DIRECT_LINE, HAND_OVER_OPTION, REVIEWED_LINE } from "../src/renderer/view";
 import { standIn } from "./stand-ins";
 
 /** The run, started by `pnpm run screenshots`. Without it the file is the cases. */
@@ -377,6 +380,12 @@ const BUILDING = "Build the export of the history";
 const BUILDING_RECORDS = "1795396361-build-the-export-of-the-history";
 /** Why the build of its second phase failed, as the daemon words it. */
 const BUILD_FAILURE = `the build left no agentory/threads/${BUILDING_RECORDS}/trail/phases/phase-2.md`;
+/** The step the build of its first phase left for the person, an action that leaves the machine, which the run commits with that phase's record. */
+const BUILDING_STEP = { does: "Publish the export's schema to the team's registry.", how: "pnpm run schema:publish -- --registry https://registry.example.com", grounds: "A publication leaves the machine, so the build prepared it and left it for you.", by: "crafter" } as const;
+/** The heavy decision a ruling during the build of its second phase took, which the run commits once the look is taken, so the line counts it as one the person has not seen. */
+const BUILDING_HEAVY = { kind: "chosen", decided: "The export writes each record as one line of JSON, with its fields in the reader's order.", grounds: "No document names the export's format, and one line a record is the choice easiest to undo.", heavy: "A file format that other programs read once it ships.", by: "orchestrator" } as const;
+/** The words of that work item's line the inbox's view waits for: the heavy decision first, then the step. */
+const BUILDING_MARK = "1 heavy, 1 step for you";
 /**
  * The request of the scene: two work items handed over together from two
  * invented issues, which the stand-in for `gh` does not list and no other
@@ -584,6 +593,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-issues.png",
       "night-watch-dark-issues-found.png",
       "night-watch-dark-issues-picked.png",
+      "night-watch-dark-hand-over.png",
       "night-watch-dark-settings.png",
       "night-watch-dark-accounts.png",
       "night-watch-dark-accounts-adding.png",
@@ -618,6 +628,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-issues.png",
       "night-watch-light-issues-found.png",
       "night-watch-light-issues-picked.png",
+      "night-watch-light-hand-over.png",
       "night-watch-light-settings.png",
       "night-watch-light-accounts.png",
       "night-watch-light-accounts-adding.png",
@@ -629,9 +640,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-check-move.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(204);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(204);
-    expect(all[203]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
+    expect(all).toHaveLength(210);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(210);
+    expect(all[209]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {
@@ -847,7 +858,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await show.view();
       await app.click("#nav-inbox");
       // The request's two lines each wait for answers, and the sidebar's "Questions" counts the request.
-      await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelectorAll("#inbox-lines button[data-work-item]").length === ${WORK_ITEMS.length} && ${JSON.stringify(HANDED_IDS)}.every((id) => document.querySelector('#inbox-lines button[data-work-item="' + String(id) + '"] .second .says')?.textContent.startsWith("Waiting for answers (")) && document.getElementById("nav-questions-count")?.textContent === "1" && document.querySelector('#inbox-screen [data-part="preview-title"]').textContent === ${JSON.stringify(SHOWN)} && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .says')?.textContent === "Checks passed" && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .says')?.textContent === "Inspection lapsed" && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .mark[data-inspection="lapsed"]') && document.querySelector('#inbox-lines button[data-work-item="1"] .account')?.textContent === ${JSON.stringify(HANDED)} && document.querySelector('#inbox-lines button[data-work-item="1"] .second .decided')?.textContent === ${JSON.stringify(PARKED_MARK)} && document.querySelector('#inbox-lines button[data-work-item="${QUEUED_ID}"] .says')?.textContent === "Waiting for the machine" && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .says')?.textContent === ${JSON.stringify(stoppedSays("gate", 1, GATE_FAILURE))} && (() => { const line = document.querySelector('#inbox-lines button[data-work-item="${UPLOADS_ID}"] .second'); return line?.querySelector(".says")?.textContent === ${JSON.stringify(UPLOADS_SAYS)} && line.querySelector(".decided")?.textContent === ${JSON.stringify(UPLOADS_MARK)} && line.querySelector(".setup.failed")?.textContent === "Setup failed" && line.querySelector(".badge")?.textContent === ${JSON.stringify(UPLOADS_BADGE)}; })() && document.querySelector('#inbox-lines button[data-work-item="${REVIEWED_ID}"] .says')?.textContent === ${JSON.stringify(REVIEWED_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .state-icon.waiting') && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .says')?.textContent === ${JSON.stringify(tookSays)} && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .issue')?.textContent === "#${String(SHOWN_ISSUE.number)}"`, `the inbox with its lines, the issue's number on the line of ${SHOWN}, the pull request and the lit inspection on the line of ${FINISHED}, the lapsed inspection on the line of ${LAPSED}, the account and the word not committed on the line of ${PARKED}, the wait for the machine on the line of ${QUEUED}, the failed gate's sentence on the line of ${SHOWN}, the agent's words, the count of the decisions, the failed setup and the badge on the line of ${UPLOADS}, the line of ${REVIEWED} that says its route took no inspection, the line of ${TOOK} that waits and says the commit its branch took, and the preview of ${SHOWN}`);
+      await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelectorAll("#inbox-lines button[data-work-item]").length === ${WORK_ITEMS.length} && ${JSON.stringify(HANDED_IDS)}.every((id) => document.querySelector('#inbox-lines button[data-work-item="' + String(id) + '"] .second .says')?.textContent.startsWith("Waiting for answers (")) && document.getElementById("nav-questions-count")?.textContent === "1" && document.querySelector('#inbox-screen [data-part="preview-title"]').textContent === ${JSON.stringify(SHOWN)} && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .says')?.textContent === "Checks passed" && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .says')?.textContent === "Inspection lapsed" && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .mark[data-inspection="lapsed"]') && document.querySelector('#inbox-lines button[data-work-item="1"] .account')?.textContent === ${JSON.stringify(HANDED)} && document.querySelector('#inbox-lines button[data-work-item="1"] .second .decided')?.textContent === ${JSON.stringify(PARKED_MARK)} && document.querySelector('#inbox-lines button[data-work-item="${QUEUED_ID}"] .says')?.textContent === "Waiting for the machine" && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .says')?.textContent === ${JSON.stringify(stoppedSays("gate", 1, GATE_FAILURE))} && (() => { const line = document.querySelector('#inbox-lines button[data-work-item="${UPLOADS_ID}"] .second'); return line?.querySelector(".says")?.textContent === ${JSON.stringify(UPLOADS_SAYS)} && line.querySelector(".decided")?.textContent === ${JSON.stringify(UPLOADS_MARK)} && line.querySelector(".setup.failed")?.textContent === "Setup failed" && line.querySelector(".badge")?.textContent === ${JSON.stringify(UPLOADS_BADGE)}; })() && document.querySelector('#inbox-lines button[data-work-item="${REVIEWED_ID}"] .says')?.textContent === ${JSON.stringify(REVIEWED_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .state-icon.waiting') && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .says')?.textContent === ${JSON.stringify(tookSays)} && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .issue')?.textContent === "#${String(SHOWN_ISSUE.number)}" && document.querySelector('#inbox-lines button[data-work-item="${BUILDING_ID}"] .second .decided')?.textContent === ${JSON.stringify(BUILDING_MARK)}`, `the inbox with its lines, the issue's number on the line of ${SHOWN}, the pull request and the lit inspection on the line of ${FINISHED}, the lapsed inspection on the line of ${LAPSED}, the account and the word not committed on the line of ${PARKED}, the wait for the machine on the line of ${QUEUED}, the failed gate's sentence on the line of ${SHOWN}, the agent's words, the count of the decisions, the failed setup and the badge on the line of ${UPLOADS}, the line of ${REVIEWED} that says its route took no inspection, the line of ${TOOK} that waits and says the commit its branch took, the heavy decision and the step counted on the line of ${BUILDING}, and the preview of ${SHOWN}`);
     },
     questions: async () => {
       // The sidebar's "Questions" opens the screen at the request, with every question's default chosen. Each work item's head is its title, then its issue's number.
@@ -928,7 +939,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     },
     build: async () => {
       await app.click(`#repositories button[data-work-item="${BUILDING_ID}"]`);
-      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(BUILDING)} && ${ROLES_DRAWN} === "framer,crafter,proofer,inspector" && document.querySelector('${place("crafter")} .note')?.textContent === "Failed" && [...document.querySelectorAll("#view-detail section.approval .under")].some((line) => line.textContent === ${JSON.stringify(`Crafter: ${BUILD_FAILURE.charAt(0).toUpperCase()}${BUILD_FAILURE.slice(1)}.`)})`, `the view of ${BUILDING}, its approval line marking the crafter's place failed with the build's failure under it`);
+      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(BUILDING)} && ${ROLES_DRAWN} === "framer,crafter,proofer,inspector" && document.querySelector('${place("crafter")} .note')?.textContent === "Failed" && [...document.querySelectorAll("#view-detail section.approval .under")].some((line) => line.textContent === ${JSON.stringify(`Crafter: ${BUILD_FAILURE.charAt(0).toUpperCase()}${BUILD_FAILURE.slice(1)}.`)}) && document.querySelector("#view-detail section.steps li.step .how")?.textContent === ${JSON.stringify(BUILDING_STEP.how)} && document.querySelector("#view-detail section.decisions li.decision")?.matches(".heavy") && document.querySelector("#view-detail section.decisions li.decision .kind")?.textContent === "Chosen, easiest to undo" && document.querySelector("#view-detail section.decisions li.decision .heavy")?.textContent === ${JSON.stringify(`Heavy: ${BUILDING_HEAVY.heavy}`)}`, `the view of ${BUILDING}, its approval line marking the crafter's place failed with the build's failure under it, its step left with its command, and its heavy decision first under the decisions with "Heavy:" and its reason`);
       await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
     },
     took: async () => {
@@ -1013,6 +1024,21 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       }
       await app.click("#work-item-dialog h2.head");
       await app.until(`document.getElementById("work-item-issue-list").hidden && document.getElementById("work-item-create").textContent === "Create 2 work items" && ["work-item-title-field", "work-item-branch-field", "work-item-kind-field"].every((id) => document.getElementById(id).hidden)`, "the form with two issues picked, Name, Branch and Open hidden, and the button that creates two work items");
+    },
+    "hand-over": async () => {
+      await show.inbox();
+      await openForm("");
+      // ↓ twice highlights the second listed issue, which no work item carries, and Return picks it alone and closes the list, which chooses "Nothing: Owlery builds it" in "Open".
+      await app.click("#work-item-issue");
+      await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
+      for (const row of [0, 1]) {
+        await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+        await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+        await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]')[${String(row)}]?.getAttribute("aria-selected") === "true"`, `issue ${String(row + 1)} of the list highlighted`);
+      }
+      await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+      await app.until(`document.getElementById("work-item-issue-list").hidden && document.querySelectorAll("#work-item-issue-picks li").length === 1 && document.getElementById("work-item-kind").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.getElementById("work-item-kind-hint").textContent === ${JSON.stringify(HAND_OVER_OPTION.hint)} && !document.getElementById("work-item-kind-hint").hidden && ["work-item-title-field", "work-item-branch-field"].every((id) => document.getElementById(id).hidden) && !document.getElementById("work-item-kind-field").hidden && document.getElementById("work-item-create").textContent === "Create"`, 'the form with one issue picked, "Nothing: Owlery builds it" chosen in Open with its sentence under it, and Name and Branch hidden');
     },
     settings: async () => {
       await show.inbox();
@@ -1118,6 +1144,10 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     },
     "issues-picked": async () => {
       // A cancel creates nothing, and the form opens with no issue picked the next time.
+      await leave.dialog?.();
+    },
+    "hand-over": async () => {
+      // A cancel hands nothing over, and the form opens with no issue picked the next time.
       await leave.dialog?.();
     },
     settings: async () => {
@@ -1264,6 +1294,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const builtFirst = commitAll(buildingAt.worktree, "feat: read the history for its export");
     write(buildingAt.worktree, `${buildingDirectory}/frame/plan.md`, buildingPlan(`\`${builtFirst.slice(0, 8)}\``));
     write(buildingAt.worktree, `${buildingDirectory}/trail/phases/phase-1.md`, `# Phase 1: ${BUILDING_RECORDS}\n\n## What this phase found\n\nThe reader takes the history as it stands.\n`);
+    // The build's `leaves:` block, written as the stage's step in the stage's commit.
+    write(buildingAt.worktree, `${buildingDirectory}/${RECORD_FILE}`, withStep("", BUILDING_STEP));
     git(buildingAt.worktree, "add", "agentory");
     git(buildingAt.worktree, "commit", "--quiet", "-m", "chore: record phase 1 of the build", "-m", `IADD-Routing: ${BUILDING_RECORDS}\nIADD-Built-By: s-build-1`);
     const failedBuild: ChainStage = { ...ran("build", 2, 1), state: "failed", failure: BUILD_FAILURE };
@@ -1425,6 +1457,19 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const ofUploads = async (): Promise<WorkItem | undefined> => (await listed()).workItems.find((workItem) => workItem.id === uploads.id);
     for (let deadline = Date.now() + 20_000, now = await ofUploads(); now?.decisions.length !== DECIDED_FOR_UPLOADS.length || now.newCommits !== (uploads.newCommits ?? 0) + 1; now = await ofUploads()) {
       if (Date.now() >= deadline) throw new Error(`${UPLOADS} never read with its ${String(DECIDED_FOR_UPLOADS.length)} decisions and one more commit: ${JSON.stringify({ decisions: now?.decisions, newCommits: now?.newCommits })}`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    // The heavy decision of the work item whose build of phase 2 failed, committed after the look as the ruling during that build commits it, so its line counts it before its step.
+    const building = (await listed()).workItems.find((workItem) => workItem.title === BUILDING);
+    if (!building) throw new Error(`the daemon lists no work item ${BUILDING}`);
+    const buildingRecord = `agentory/threads/${BUILDING_RECORDS}/${RECORD_FILE}`;
+    write(building.worktree, buildingRecord, withDecision(readFileSync(join(building.worktree, buildingRecord), "utf8"), BUILDING_HEAVY));
+    git(building.worktree, "add", "agentory");
+    git(building.worktree, "commit", "--quiet", "-m", "chore: record the ruling during the build of phase 2", "-m", `IADD-Routing: ${BUILDING_RECORDS}`);
+    const ofBuilding = async (): Promise<WorkItem | undefined> => (await listed()).workItems.find((workItem) => workItem.id === building.id);
+    for (let deadline = Date.now() + 20_000, now = await ofBuilding(); now?.decisions.length !== 1; now = await ofBuilding()) {
+      if (Date.now() >= deadline) throw new Error(`${BUILDING} never read with its heavy decision: ${JSON.stringify(now?.decisions)}`);
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
