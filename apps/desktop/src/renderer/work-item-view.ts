@@ -1545,7 +1545,10 @@ function showBack(workItem: WorkItem): void {
   if (drawn !== backDrawn) {
     backDrawn = drawn;
     back.dataset.workItem = String(workItem.id);
+    // A drawing keeps the keyboard on a line's "Show the record" where it stood there, as when the record's text arrives.
+    const focused = document.activeElement instanceof HTMLElement && document.activeElement.matches("#back .stage .show") ? document.activeElement.closest<HTMLElement>(".stage")?.dataset.line : undefined;
     back.replaceChildren(...backParts(shown, workItem.inspection, untaken, { picked, noStage, shown: (line) => recordsShown.get(stageKey(line)), show: (line) => showRecord(workItem.id, line) }));
+    if (focused !== undefined) back.querySelector<HTMLElement>(`.stage[data-line="${focused}"] .show`)?.focus({ preventScroll: true });
   }
   if (scrollOwed && typeof shown !== "string") {
     scrollOwed = false;

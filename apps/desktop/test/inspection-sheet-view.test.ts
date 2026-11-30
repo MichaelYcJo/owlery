@@ -238,6 +238,8 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     await app.click(`#back .round .stage.marked .second .show`);
     await app.until(`${ROUND_LINE}.querySelector(".record-text")`, "round 1's record under its line");
     expect(await app.evaluate(`window.sentOfBack.filter((type) => type === "readRecordFile").length`)).toBe(1);
+    // The button now hides the record, and the keyboard stays on it though the sheet was drawn again.
+    expect(await app.evaluate(`[${ROUND_LINE}.querySelector(".second .show").textContent, document.activeElement === ${ROUND_LINE}.querySelector(".second .show")]`)).toEqual(["Hide the record", true]);
     const record = await app.evaluate<{ text: string; font: string; code: string; select: string }>(`(() => { const text = ${ROUND_LINE}.querySelector(".record-text"); return { text: text.textContent, font: getComputedStyle(text).fontFamily, code: getComputedStyle(document.querySelector("#back code")).fontFamily, select: getComputedStyle(text).userSelect }; })()`);
     expect(record.text).toContain(`# Review round 1: ${CLEARED.records}`);
     expect(record.text).toContain(SYMPTOM);
@@ -277,6 +279,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     await app.evaluate(`${ROUND_LINE}.querySelector(".second .show").scrollIntoView({ block: "center" })`);
     await app.click(`#back .round .stage.marked .second .show`);
     await app.until(`${ROUND_LINE}.querySelector(".record-text") === null`, "round 1's record hidden by a second press");
+    expect(await app.evaluate(`${ROUND_LINE}.querySelector(".second .show").textContent`)).toBe("Show the record");
     // The next case opens the cleared work item's view from another's.
     await openView(plain);
   });
