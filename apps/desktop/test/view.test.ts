@@ -3440,14 +3440,15 @@ describe("routeFields", () => {
 });
 
 describe("routeOpening", () => {
-  it("opens on the work item's route and destination where the field offers them, on Leave it to the orchestrator where the route was left to it, judged or not, and on the whole Owl Chain and the pull request for a routing's direct that keeps its records and for no route (scenario 6)", () => {
+  it("opens on the work item's route and destination where the field offers them, on Leave it to the orchestrator where the route was left to it, judged or not, and on the whole Owl Chain and the pull request for a routing's direct that keeps its records, the orchestrator's judged direct among them, and for no route (scenario 6)", () => {
     const judged = { day: "2026-11-30", read: "c".repeat(40), by: "orchestrator" as const, grounds: "One file of copy." };
     expect(routeOpening({ route: "inspection", destination: "merge" })).toEqual({ route: "inspection", destination: "merge" });
     expect(routeOpening({ route: "review", destination: "stop" })).toEqual({ route: "review", destination: "stop" });
     expect(routeOpening({ route: "direct", destination: null }).route).toBe("direct");
     expect(routeOpening({ route: "left", destination: "stop", left: { judged: null } })).toEqual({ route: "left", destination: "stop" });
     expect(routeOpening({ route: "inspection", destination: "pull-request", left: { judged } })).toEqual({ route: "left", destination: "pull-request" });
-    // A routing's direct with a destination, whose block the person removed, is no route the field offers.
+    // A routing's direct with a destination, which the orchestrator judged or whose block the person removed, is no route the field offers.
+    expect(routeOpening({ route: "direct", destination: "pull-request", left: { judged } })).toEqual({ route: "whole", destination: "pull-request" });
     expect(routeOpening({ route: "direct", destination: "pull-request" })).toEqual({ route: "whole", destination: "pull-request" });
     expect(routeOpening(null)).toEqual({ route: "whole", destination: "pull-request" });
     expect(routeOpening(undefined)).toEqual({ route: "whole", destination: "pull-request" });

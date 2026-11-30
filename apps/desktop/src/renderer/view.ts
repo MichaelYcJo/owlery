@@ -4221,13 +4221,14 @@ export const DIRECT_PANES_SAYS = "Panes opened before the change carry the Owl C
 
 /**
  * The route and the destination the route dialog of a work item opens on:
- * "Leave it to the orchestrator" where the route was left to the
- * orchestrator (`WorkItemRoute.left`), judged or not; the work item's route
- * and destination where the dialog's "Route" offers the route, which a
- * routing's direct that carries a destination, and so keeps its records,
- * is not; and "Whole Owl Chain" with "Open the pull request" otherwise, and
- * for a work item that carries no route. A destination "When it is done"
- * does not offer gives way to the first one it offers (`routeFields`).
+ * "Whole Owl Chain" with "Open the pull request" for a routing's direct
+ * that carries a destination, and so keeps its records, which the dialog's
+ * "Route" does not offer, whether the orchestrator judged it or the
+ * routing was written so, and for a work item that carries no route;
+ * otherwise "Leave it to the orchestrator" where the route was left to the
+ * orchestrator (`WorkItemRoute.left`), judged or not; and otherwise the
+ * work item's route and destination. A destination "When it is done" does
+ * not offer gives way to the first one it offers (`routeFields`).
  */
 export function routeOpening(route: WorkItemRoute | null | undefined): { route: RouteName; destination: DestinationChoice } {
   if (!route || (route.route === "direct" && route.destination !== null)) return { route: "whole", destination: "pull-request" };
