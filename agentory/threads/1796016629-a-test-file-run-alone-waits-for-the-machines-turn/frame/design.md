@@ -163,7 +163,7 @@ The sort may read more files than vitest runs, such as for `--shard`, and never 
 **The texts.**
 
 - `apps/desktop/role-bundle/skills/agent-contract/SKILL.md`, at the end of rule 2's paragraph: "Read no list of the machine's processes, such as `ps`, to decide whether a run may start: another run can start after the read. A run that must not share the machine waits its turn, through `OWLERY_RUN` or in the repository's own test runner where the repository's testing document says that runner waits."
-- `CLAUDE.md`, the sentence *Removes* names, becomes: "A command `Heavy commands` in `agentory/config.json` names takes its turn on the machine through the runner, and a run of the desktop suite that can hold a `pty` or built-app file takes its turn in the launcher ([docs/testing.md *The runs of a work item*](docs/testing.md#the-runs-of-a-work-item)), so no spawn prompt asks an agent to read the machine's processes before a run; framers, proofers, inspectors and crafters run beside each other."
+- `CLAUDE.md`, the sentence *Removes* names, becomes: "In a pane, a command `Heavy commands` in `agentory/config.json` names takes its turn on the machine through the runner; a session outside a pane has no runner, and keeps those commands one at a time itself. A run of the desktop suite that can hold a `pty` or built-app file takes its turn in the launcher wherever it starts ([docs/testing.md *The runs of a work item*](docs/testing.md#the-runs-of-a-work-item)), so no spawn prompt asks an agent to read the machine's processes before a run; framers, proofers, inspectors and crafters run beside each other."
 
 ## Rule changes
 
