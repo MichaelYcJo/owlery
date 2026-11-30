@@ -18,13 +18,18 @@ import { buildOf, readDiscovery, writeDiscovery } from "../src/daemon/discovery"
 import type { HoldAwake } from "../src/daemon/keep-awake";
 import { AgentMemoryStore, type MachineReader } from "../src/daemon/machine";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
-import { type HeadlessInfo, type KeepAwake, type Machine, type MachineReading, ROLE_STAGES, type RoleStage, type ServerMessage, type Usage } from "../src/shared/protocol";
+import { type HeadlessInfo, type KeepAwake, type Machine, type MachineReading, MARKER, ROLE_STAGES, ROOT, type RoleStage, type ServerMessage, type Usage } from "../src/shared/protocol";
+import { routingText } from "../src/daemon/chain";
+import { verdictOn } from "../src/daemon/role-grants";
 import { endedLine, recordErrors, stopLine, stopRecord } from "../src/daemon/stop-record";
 import { runsNothing } from "../src/main/daemon-client";
 import { branchedWorktree, git, temporaryRepository } from "./repositories";
 import { client as chainClient, clean, roles, standing } from "./chain-run";
 import { TOKEN, NO_STATE, NO_MARKS, cleanups, daemon, client, runFolderWithWorkItem, daemonWithWorkItem, NONE_RUNNING, PROOFER, proofersAnswer, withScratch, startedWith, paneWorkWorld } from "./daemon-run";
 import { world } from "./worlds";
+
+/** The role bundle of the tree, whose workflow a daemon given it reads each stage's model from. */
+const BUNDLE = join(__dirname, "..", "role-bundle");
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
 const paneWork = world(paneWorkWorld);
@@ -311,10 +316,11 @@ describe("headless sessions", () => {
   const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const told = (c: { messages: ServerMessage[] }): HeadlessInfo[] => c.messages.flatMap((m) => (m.type === "headless" ? [m.headless] : []));
 
-  /** A daemon that holds one work item, and the clients connected to it. */
-  async function withWorkItem(options: Partial<DaemonOptions> = {}, clients = 1) {
+  /** A daemon that holds one work item, and the clients connected to it. Where `branch` is given, the work item checks out a branch of that name the repository makes first. */
+  async function withWorkItem(options: Partial<DaemonOptions> = {}, clients = 1, branch?: string) {
     const made = temporaryRepository();
     cleanups.push(made.remove);
+    if (branch !== undefined) git(made.repo, "branch", "--quiet", branch);
     const { daemon: d, url } = await daemon({ worktreesRoot: made.root, now: () => 1234, ...options });
     const connected = [];
     for (let i = 0; i < clients; i++) {
@@ -323,9 +329,28 @@ describe("headless sessions", () => {
       connected.push(c);
     }
     const c = connected[0]!;
-    c.send({ type: "createWorkItem", requestId: 100, repo: made.repo, title: "Asked in", kind: "shell", cols: 80, rows: 24 });
+    c.send({ type: "createWorkItem", requestId: 100, repo: made.repo, title: "Asked in", kind: "shell", cols: 80, rows: 24, ...(branch === undefined ? {} : { branch }) });
     const { workItem } = await c.message("workItemCreated");
     return { daemon: d, url, clients: connected, c, workItem, repo: made.repo };
+  }
+
+  /** The branch a case's work item checks out where a framer's session starts in it, and the name of the directory its worktree holds for it. */
+  const FRAMED_BRANCH = "framed";
+  const FRAMED = "1795922966-framed-work";
+
+  /** Writes into a worktree a records root and the work item's directory, uncommitted, whose `routing.md` names `FRAMED_BRANCH`, so the daemon finds the `frame/` folder a framer's file tools write in, and gives the directory. */
+  function framerDirectory(worktree: string): string {
+    const directory = join(worktree, ROOT, "threads", FRAMED);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(worktree, ROOT, "README.md"), `${MARKER}\n`);
+    writeFileSync(join(directory, "routing.md"), routingText(FRAMED, FRAMED_BRANCH, "2026-11-29"));
+    return directory;
+  }
+
+  /** A daemon that holds one work item that checks out `FRAMED_BRANCH`, with its directory (`framerDirectory`), so a session of every pair, the framer's among them, starts in it. */
+  async function withFramedWorkItem(options: Partial<DaemonOptions> = {}, clients = 1) {
+    const held = await withWorkItem(options, clients, FRAMED_BRANCH);
+    return { ...held, directory: framerDirectory(held.workItem.worktree) };
   }
 
   /** A fake adapter that also records what each session was started with, and how many runs were stopped. */
@@ -375,6 +400,66 @@ describe("headless sessions", () => {
     }
   });
 
+  it("launches a stage on the person's default that `setStageModel` set, and on its workflow's model where none is set; `ready` and the `stageModels` sent to every client after each change carry the defaults, which `stage-models.json` keeps; a stage or a model the daemon does not take is refused with a sentence and changes nothing (scenario 4)", async () => {
+    const runDir = mkdtempSync(join(tmpdir(), "owlery-stage-models-"));
+    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    const adapter = fakeAdapter();
+    const { daemon: d, url, clients, c, workItem } = await withWorkItem({ roleAdapter: adapter, runDir, bundleDir: BUNDLE }, 2);
+    const shipped = { stages: ROLE_STAGES.map((pair) => ({ pair, personal: null, workflow: "opus" })) };
+    expect((await c.message("ready")).stageModels).toEqual(shipped);
+    const launched = async (count: number): Promise<unknown> => {
+      await c.until(() => (adapter.starts.length >= count ? true : undefined));
+      return adapter.starts[count - 1]?.model;
+    };
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    expect(await launched(1)).toBe("opus");
+
+    c.send({ type: "setStageModel", requestId: 1, stage: "round", model: "sonnet" });
+    await c.message("done", (m) => m.requestId === 1);
+    const set = { stages: shipped.stages.map((each) => (each.pair.stage === "round" ? { ...each, personal: "sonnet" } : each)) };
+    for (const each of clients) expect((await each.message("stageModels")).stageModels).toEqual(set);
+    expect(readFileSync(join(runDir, "stage-models.json"), "utf8")).toBe('{"round":"sonnet"}');
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    expect(await launched(2)).toBe("sonnet");
+    // The default is the round's alone: a fix pass runs on the workflow's model.
+    await d.startRoleSession(workItem.id, "Q", { role: "crafter", stage: "fix-pass" });
+    expect(await launched(3)).toBe("opus");
+    expect((await (await client(url)).message("ready")).stageModels).toEqual(set);
+
+    c.send({ type: "setStageModel", requestId: 2, stage: "gate", model: "opus" });
+    c.send({ type: "setStageModel", requestId: 3, stage: "round", model: "gpt" });
+    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe('There is no stage "gate": the stages are frame, round, fix-pass, inspection and judgment.');
+    expect((await c.message("error", (m) => m.requestId === 3)).message).toBe('A stage runs on fable, opus, sonnet or haiku, and "gpt" is none of them.');
+    c.send({ type: "setStageModel", requestId: 4, stage: "round", model: null });
+    await c.message("done", (m) => m.requestId === 4);
+    // One message for each change, and none for a refusal.
+    expect(c.messages.filter((m) => m.type === "stageModels").map((m) => (m.type === "stageModels" ? m.stageModels : null))).toEqual([set, shipped]);
+    expect(readFileSync(join(runDir, "stage-models.json"), "utf8")).toBe("{}");
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    expect(await launched(4)).toBe("opus");
+    // Each session's entry of the ledger names the model it was launched on, in the order the sessions ended.
+    const ledger = join(runDir, "ledger.jsonl");
+    const models = await c.until(() => {
+      const lines = existsSync(ledger) ? readFileSync(ledger, "utf8").trim().split("\n") : [];
+      return lines.length === 4 ? lines.map((line) => (JSON.parse(line) as { stage: { stage: string }; model: unknown })).map(({ stage, model }) => [stage.stage, model]) : undefined;
+    });
+    expect(models).toEqual([["round", "opus"], ["round", "sonnet"], ["fix-pass", "opus"], ["round", "opus"]]);
+  });
+
+  it("reads no workflow where it is given no bundle: `ready` names no stage's workflow model, and a stage with no default is launched with no model, so the adapter reads its stage's", async () => {
+    const adapter = fakeAdapter();
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+    expect((await c.message("ready")).stageModels).toEqual({ stages: ROLE_STAGES.map((pair) => ({ pair, personal: null, workflow: null })) });
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    await c.until(() => (adapter.starts.length === 1 ? true : undefined));
+    expect("model" in (adapter.starts[0] ?? {})).toBe(false);
+    c.send({ type: "setStageModel", requestId: 1, stage: "round", model: "haiku" });
+    await c.message("done", (m) => m.requestId === 1);
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    await c.until(() => (adapter.starts.length === 2 ? true : undefined));
+    expect(adapter.starts[1]?.model).toBe("haiku");
+  });
+
   /** Waits until `folder` is gone, five seconds at most, and says whether it is. */
   async function gone(folder: string): Promise<boolean> {
     const end = Date.now() + 5000;
@@ -390,7 +475,7 @@ describe("headless sessions", () => {
     expect(seen.started).toEqual([expect.objectContaining({ prompt: withScratch("Where am I?", seen.started[0]?.scratch ?? ""), cwd: workItem.worktree, role: PROOFER })]);
   });
 
-  it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree, the git folder less its hooks and config, and a new scratch folder of its own, a proofer and an inspector a new scratch folder of their own alone, each under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder (scenarios 1 to 4 of #127, scenario 4 of #310)", async () => {
+  it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree, the git folder less its hooks and config, and a new scratch folder of its own, a framer, a proofer and an inspector a new scratch folder of their own alone, each under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder (scenarios 1 to 4 of #127, scenario 4 of #310)", async () => {
     // The system's temporary folder is reached through a link on macOS, so the run folder's path is not its real one either.
     const runDir = mkdtempSync(join(tmpdir(), "owlery-scratch-run-"));
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
@@ -403,7 +488,7 @@ describe("headless sessions", () => {
     mkdirSync(join(roots, "roots"));
     symlinkSync(join(roots, "roots"), join(roots, "via"));
     const { adapter, seen } = watched(fakeAdapter({ delayMs: 60_000 }));
-    const { daemon: d, c, workItem, repo } = await withWorkItem({ roleAdapter: adapter, runDir, worktreesRoot: join(roots, "via") });
+    const { daemon: d, c, workItem, repo } = await withFramedWorkItem({ roleAdapter: adapter, runDir, worktreesRoot: join(roots, "via") });
     const worktree = realpathSync(workItem.worktree);
     expect(worktree).not.toBe(workItem.worktree);
     const common = realpathSync(join(repo, ".git"));
@@ -413,39 +498,42 @@ describe("headless sessions", () => {
     const byRole = new Map(seen.started.map((started) => [started.role?.role, started]));
     const scratches = join(realpathSync(runDir), "scratch");
     expect(scratches.startsWith(runDir)).toBe(false);
+    const framers = byRole.get("framer")?.scratch ?? "";
     const proofers = byRole.get("proofer")?.scratch ?? "";
     const crafters = byRole.get("crafter")?.scratch ?? "";
     const inspectors = byRole.get("inspector")?.scratch ?? "";
-    expect([dirname(proofers), dirname(crafters), dirname(inspectors)]).toEqual([scratches, scratches, scratches]);
-    expect(basename(proofers)).toMatch(/^1-[A-Za-z0-9]{6}$/u);
-    expect(basename(crafters)).toMatch(/^2-[A-Za-z0-9]{6}$/u);
-    expect(basename(inspectors)).toMatch(/^3-[A-Za-z0-9]{6}$/u);
+    expect([dirname(framers), dirname(proofers), dirname(crafters), dirname(inspectors)]).toEqual([scratches, scratches, scratches, scratches]);
+    expect(basename(framers)).toMatch(/^1-[A-Za-z0-9]{6}$/u);
+    expect(basename(proofers)).toMatch(/^2-[A-Za-z0-9]{6}$/u);
+    expect(basename(crafters)).toMatch(/^3-[A-Za-z0-9]{6}$/u);
+    expect(basename(inspectors)).toMatch(/^4-[A-Za-z0-9]{6}$/u);
+    expect(byRole.get("framer")).toEqual({ prompt: withScratch("Q", framers), cwd: workItem.worktree, role: { role: "framer", stage: "frame" }, commands: { write: [framers], refuse: [worktree, common], unread }, scratch: framers });
     expect(byRole.get("proofer")).toEqual({ prompt: withScratch("Q", proofers), cwd: workItem.worktree, role: PROOFER, commands: { write: [proofers], refuse: [worktree, common], unread }, scratch: proofers });
     expect(byRole.get("crafter")).toEqual({ prompt: withScratch("Q", crafters, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "fix-pass" }, commands: { write: [worktree, common, crafters], refuse: [join(common, "hooks"), join(common, "config")], unread }, scratch: crafters });
     expect(byRole.get("inspector")).toEqual({ prompt: withScratch("Q", inspectors), cwd: workItem.worktree, role: { role: "inspector", stage: "inspection" }, commands: { write: [inspectors], refuse: [worktree, common], unread }, scratch: inspectors });
     expect(byRole.get("orchestrator")).toEqual({ prompt: "Q", cwd: workItem.worktree, role: { role: "orchestrator", stage: "judgment" }, commands: { write: [], refuse: [worktree, common], unread } });
     // A scratch folder for each session that writes in one, and for none other, each empty; the earlier daemon's is left as it was.
-    expect(readdirSync(scratches).sort()).toEqual(["1-before", basename(proofers), basename(crafters), basename(inspectors)].sort());
+    expect(readdirSync(scratches).sort()).toEqual(["1-before", basename(framers), basename(proofers), basename(crafters), basename(inspectors)].sort());
     expect(readFileSync(join(scratches, "1-before", "clone.txt"), "utf8")).toBe("left");
-    for (const folder of [proofers, crafters, inspectors]) {
+    for (const folder of [framers, proofers, crafters, inspectors]) {
       expect(readdirSync(folder)).toEqual([]);
       expect(statSync(folder).mode & 0o777).toBe(0o700);
     }
   });
 
-  it("ends the prompt a proofer's, a crafter's and an inspector's session give the adapter with one paragraph that names the session's scratch folder, says by the grant's place what goes there, that the system refuses a proofer's and an inspector's write to the worktree, that a command binds a Unix socket in that folder alone and runs a test that binds one with `TMPDIR` quoted to it, and that the folder goes once the process has ended; the orchestrator's prompt holds none, and every session lists the prompt it was started with (scenario 7 of #127, scenarios 4 and 5 of #310)", async () => {
+  it("ends the prompt a framer's, a proofer's, a crafter's and an inspector's session give the adapter with one paragraph that names the session's scratch folder, says by the grant's place what goes there, that the system refuses a framer's, a proofer's and an inspector's write to the worktree, that a command binds a Unix socket in that folder alone and runs a test that binds one with `TMPDIR` quoted to it, and that the folder goes once the process has ended; the orchestrator's prompt holds none, and every session lists the prompt it was started with (scenario 7 of #127, scenarios 4 and 5 of #310)", async () => {
     const { adapter, seen } = watched(fakeAdapter({ delayMs: 60_000 }));
     // A run folder whose path holds a space, as the daemon's under `Application Support` does, so the `TMPDIR` form quotes the folder.
     const runDir = mkdtempSync(join(tmpdir(), "owlery scratch run-"));
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
-    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter, runDir });
+    const { daemon: d, c, workItem } = await withFramedWorkItem({ roleAdapter: adapter, runDir });
     const prompt = "Review it.\n\nThe paths:\n- `a.ts`\n";
     const listed: string[] = [];
     for (const pair of ROLE_STAGES) listed.push((await d.startRoleSession(workItem.id, prompt, pair)).prompt);
     await c.until(() => (seen.started.length === ROLE_STAGES.length ? true : undefined));
     expect(listed).toEqual(ROLE_STAGES.map(() => prompt));
     const given = new Map(seen.started.map((started) => [started.role?.role, started]));
-    for (const role of ["proofer", "inspector"] as const) {
+    for (const role of ["framer", "proofer", "inspector"] as const) {
       const scratch = given.get(role)?.scratch ?? "";
       expect(scratch, role).toContain(" ");
       expect(given.get(role)?.prompt, role).toBe(
@@ -486,7 +574,7 @@ describe("headless sessions", () => {
 
   it("starts no role's session where git names no repository's folder for its worktree, and says so: a crafter's commands then have no place to write, and another role's cannot be refused that folder (#127)", async () => {
     const adapter = fakeAdapter();
-    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+    const { daemon: d, c, workItem } = await withFramedWorkItem({ roleAdapter: adapter });
     rmSync(join(workItem.worktree, ".git"));
     for (const pair of ROLE_STAGES) {
       const started = await d.startRoleSession(workItem.id, "Q", pair);
@@ -513,8 +601,9 @@ describe("headless sessions", () => {
 
   it("launches each pair the protocol lists", async () => {
     const { adapter, seen } = watched();
-    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+    const { daemon: d, c, workItem } = await withFramedWorkItem({ roleAdapter: adapter });
     expect(ROLE_STAGES).toEqual([
+      { role: "framer", stage: "frame" },
       { role: "proofer", stage: "round" },
       { role: "crafter", stage: "fix-pass" },
       { role: "inspector", stage: "inspection" },
@@ -978,7 +1067,7 @@ describe("headless sessions", () => {
   describe("the ledger", () => {
     type Client = Awaited<ReturnType<typeof client>>;
     const USAGE: Usage = { costUsd: 0.25, converted: true, models: [{ model: "owl-1", inputTokens: 10, outputTokens: 20, cacheReadTokens: 30, cacheWriteTokens: 40, costUsd: 0.25 }] };
-    const ENTRY_FIELDS = ["account", "branch", "chain", "endedAt", "repo", "stage", "startedAt", "state", "stopped", "usage", "workItemId"];
+    const ENTRY_FIELDS = ["account", "branch", "chain", "endedAt", "model", "repo", "stage", "startedAt", "state", "stopped", "usage", "workItemId"];
     const INSPECTOR = { role: "inspector", stage: "inspection" } as const;
 
     /** A run folder the case's daemons share, removed after the case. */
@@ -1017,7 +1106,7 @@ describe("headless sessions", () => {
       clock = 3000;
       await ended(d, c, workItem.id, "And you?", INSPECTOR);
       const answer = await ledgerOf(c, workItem.id);
-      const kept = { workItemId: workItem.id, repo: workItem.repo, branch: workItem.branch, state: "finished", stopped: null, account: { id: 0, name: "System default" } };
+      const kept = { workItemId: workItem.id, repo: workItem.repo, branch: workItem.branch, state: "finished", stopped: null, account: { id: 0, name: "System default" }, model: null };
       expect(answer).toEqual({
         type: "ledger",
         requestId: answer.requestId,
@@ -1038,7 +1127,7 @@ describe("headless sessions", () => {
       const status = () => [git(workItem.worktree, "status", "--porcelain", "--ignored"), git(workItem.repo, "status", "--porcelain", "--ignored")];
       const before = status();
       await ended(first, c, workItem.id, "Which owl?");
-      const kept = { workItemId: 1, repo: workItem.repo, branch: workItem.branch, stage: PROOFER, chain: null, startedAt: 1234, endedAt: 1234, state: "finished", stopped: null, usage: USAGE, account: { id: 0, name: "System default" } };
+      const kept = { workItemId: 1, repo: workItem.repo, branch: workItem.branch, stage: PROOFER, chain: null, startedAt: 1234, endedAt: 1234, state: "finished", stopped: null, usage: USAGE, account: { id: 0, name: "System default" }, model: null };
       expect(await ledgerOf(c, workItem.id)).toMatchObject({ entries: [kept], unread: 0 });
       expect(status()).toEqual(before);
       await first.close();
@@ -1290,6 +1379,56 @@ describe("headless sessions", () => {
       ]);
     });
 
+    it("refuses a crafter's write inside the worktree whose path holds a part named .git or .gitattributes, whatever its case, under the rule outside-worktree, and allows git's other files with no read of the frame (scenarios 1 and 2 of #460)", async () => {
+      const GIT_IN_WORKTREE = (path: string) =>
+        `Owlery lets the crafter write no part named .git or .gitattributes in the work item's worktree, whatever its case: git reads a .git as a repository's own, whose config runs a command for every git run there, and a .gitattributes chooses which driver of the person's git config runs on a file, each outside the sandbox. ${path} holds one. Do not work around it: say in your report which step needed the write.`;
+      const { held, adapter } = asking();
+      const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+      const { worktree } = workItem;
+      const write = (path: string): FakeAsk => ({ tool: "Write", action: "write", path, text: path });
+      held.asks = [
+        // Refused as a `.git`: the worktree's own `.git` file, which names the repository's git folder to every git run in the worktree, a nested repository's config, in capitals, and with a code point HFS+ ignores.
+        write(join(worktree, ".git")),
+        write("sub/.git/config"),
+        write("sub/.GIT/config"),
+        write(".g\u200cit/config"),
+        // Refused as a `.gitattributes`, which chooses the driver git runs on a file: at the top, deeper in mixed case, with a code point HFS+ ignores, and with a long s (U+017F), which APFS reads as `s` and a lower case alone keeps.
+        write(".gitattributes"),
+        write("sub/.GitAttributes"),
+        write(".gitattr\u200cibutes"),
+        write(".gitattribute\u017f"),
+        // Allowed: git's files that choose no program the daemon's git runs, and names that hold git but are neither of the two.
+        write(".gitignore"),
+        write(".gitmodules"),
+        write(".github/workflows/check.yml"),
+        write("test/.git-keep"),
+        write("docs/gitattributes.md"),
+      ];
+      const answers = await answersOf(d, c, workItem.id, CRAFTER);
+      expect(answers.slice(0, 4)).toEqual([
+        `refused: Write: ${GIT_IN_WORKTREE(join(worktree, ".git"))}`,
+        `refused: Write: ${GIT_IN_WORKTREE("sub/.git/config")}`,
+        `refused: Write: ${GIT_IN_WORKTREE("sub/.GIT/config")}`,
+        `refused: Write: ${GIT_IN_WORKTREE(".g\u200cit/config")}`,
+      ]);
+      expect(answers.slice(4, 8)).toEqual([`refused: Write: ${GIT_IN_WORKTREE(".gitattributes")}`, `refused: Write: ${GIT_IN_WORKTREE("sub/.GitAttributes")}`, `refused: Write: ${GIT_IN_WORKTREE(".gitattr\u200cibutes")}`, `refused: Write: ${GIT_IN_WORKTREE(".gitattribute\u017f")}`]);
+      expect(answers.slice(8)).toEqual(["allowed: Write", "allowed: Write", "allowed: Write", "allowed: Write", "allowed: Write"]);
+      // The rule that refused is named `outside-worktree`, which a row of the work item's refusals carries.
+      expect(verdictOn(CRAFTER, { action: "write", path: join(worktree, ".git") }, worktree, worktree)).toEqual({ answer: "refuse", rule: "outside-worktree", reason: GIT_IN_WORKTREE(join(worktree, ".git")) });
+      // A link inside the worktree to a `.git` folder there is followed: the write lands in git's folder, whatever its text names.
+      mkdirSync(join(worktree, "nested", ".git", "hooks"), { recursive: true });
+      symlinkSync(join(worktree, "nested", ".git"), join(worktree, "notes"));
+      expect(verdictOn(CRAFTER, { action: "write", path: "notes/config" }, worktree, worktree)).toEqual({ answer: "refuse", rule: "outside-worktree", reason: GIT_IN_WORKTREE("notes/config") });
+      // A `.git` that is a link to another folder of the worktree is read by its text: git reads the folder it leads to as the repository's.
+      mkdirSync(join(worktree, "plain"));
+      mkdirSync(join(worktree, "deep"));
+      symlinkSync(join(worktree, "plain"), join(worktree, "deep", ".git"));
+      expect(verdictOn(CRAFTER, { action: "write", path: "deep/.git/config" }, worktree, worktree)).toEqual({ answer: "refuse", rule: "outside-worktree", reason: GIT_IN_WORKTREE("deep/.git/config") });
+      // A `..` after a link that leads into git's folder is taken from where the link points, as the system takes it.
+      symlinkSync(join(worktree, "nested", ".git", "hooks"), join(worktree, "hooks"));
+      expect(verdictOn(CRAFTER, { action: "write", path: "hooks/../x" }, worktree, worktree)).toEqual({ answer: "refuse", rule: "outside-worktree", reason: GIT_IN_WORKTREE("hooks/../x") });
+    });
+
     it.each([
       ["proofer", { role: "proofer", stage: "round" }],
       ["inspector", { role: "inspector", stage: "inspection" }],
@@ -1300,6 +1439,123 @@ describe("headless sessions", () => {
       const answers = await answersOf(d, c, workItem.id, role);
       expect(answers).toEqual([`refused: Edit: ${NO_WRITE(name)}`, "allowed: Bash", `refused: Read: ${NO_CALL(name)}`, `refused: WebFetch: ${NO_CALL(name)}`]);
       for (const answer of answers.filter((line) => line.startsWith("refused: "))) expect(answer).toMatch(/Do not work around it: say in your report which step needed /);
+    });
+
+    describe("of a framer, whose file tools write in the frame/ folder of the work item's directory alone (scenario 3 of #52)", () => {
+      const FRAMER = { role: "framer", stage: "frame" } as const;
+      const NAME = FRAMED;
+      /** A daemon whose one work item has its directory (`withFramedWorkItem`), and no `frame/` folder yet. */
+      async function framed(adapter: RoleAdapter) {
+        const held = await withFramedWorkItem({ roleAdapter: adapter });
+        return { ...held, worktree: held.workItem.worktree, frame: join(held.directory, "frame") };
+      }
+      const write = (path: string | null): FakeAsk => ({ tool: "Write", action: "write", path, text: path ?? "{}" });
+      const OUTSIDE_FRAME = (frame: string, path: string) => `Owlery lets the framer write only inside the frame/ folder of the work item's directory, ${frame}, and ${path} is outside it. Do not work around it: say in your report which step needed the write.`;
+      const GIT_IN_FRAME = (frame: string, path: string) => `Owlery lets the framer write no file of git's in the frame/ folder of the work item's directory, ${frame}: no part of the path there may be named .git or open with it, as .gitignore and .gitattributes do, and ${path} holds one. Do not work around it: say in your report which step needed the write.`;
+
+      it("allows a write inside the folder, which need not stand yet, and a command; refuses a write anywhere else, a source file of the worktree and the work item's own routing among them, under the rule outside-frame, and every other call", async () => {
+        const { held, adapter } = asking();
+        const { daemon: d, c, workItem, worktree, directory, frame } = await framed(adapter);
+        mkdirSync(join(worktree, "src"));
+        held.asks = [
+          // Inside: the design by its whole path, the plan by its path from the worktree, where the session works, and a file in a folder of the frame that is not there yet.
+          write(join(frame, "design.md")),
+          write(`${ROOT}/threads/${NAME}/frame/plan.md`),
+          write(join(frame, "notes", "keep-1.txt")),
+          // Outside: a `..` through the folder while it is not there, which no reading places, as for every grant;
+          write(`${frame}/../frame/questions.md`),
+          // a source file of the worktree, by its whole path and from the worktree, a name of the frame's read from the worktree, the routing, by its path and by a `..` out of the folder, a folder whose name opens with the folder's, the work item's directory itself, and a write that names no file.
+          write(join(worktree, "src", "a.ts")),
+          write("README.md"),
+          write("design.md"),
+          write(join(directory, "routing.md")),
+          write(`${frame}/../routing.md`),
+          write(`${frame}-2/design.md`),
+          write(directory),
+          write(null),
+          SHELL,
+          { tool: "Read", action: "read", path: "/etc/hosts", text: "/etc/hosts" },
+          { tool: "WebFetch", action: "other", path: null, text: "{}" },
+        ];
+        expect(await answersOf(d, c, workItem.id, FRAMER)).toEqual([
+          "allowed: Write",
+          "allowed: Write",
+          "allowed: Write",
+          `refused: Write: ${OUTSIDE_FRAME(frame, `${frame}/../frame/questions.md`)}`,
+          `refused: Write: ${OUTSIDE_FRAME(frame, join(worktree, "src", "a.ts"))}`,
+          `refused: Write: ${OUTSIDE_FRAME(frame, "README.md")}`,
+          `refused: Write: ${OUTSIDE_FRAME(frame, "design.md")}`,
+          `refused: Write: ${OUTSIDE_FRAME(frame, join(directory, "routing.md"))}`,
+          `refused: Write: ${OUTSIDE_FRAME(frame, `${frame}/../routing.md`)}`,
+          `refused: Write: ${OUTSIDE_FRAME(frame, `${frame}-2/design.md`)}`,
+          `refused: Write: ${OUTSIDE_FRAME(frame, directory)}`,
+          `refused: Write: ${NO_CALL("framer")}`,
+          "allowed: Bash",
+          `refused: Read: ${NO_CALL("framer")}`,
+          `refused: WebFetch: ${NO_CALL("framer")}`,
+        ]);
+        // The rule that refused a write outside the folder is named `outside-frame`, which a row of the work item's refusals carries.
+        expect(verdictOn(FRAMER, { action: "write", path: "README.md" }, worktree, frame)).toEqual({ answer: "refuse", rule: "outside-frame", reason: OUTSIDE_FRAME(frame, "README.md") });
+        // A crafter, whose grant writes the worktree, is allowed the same write, `README.md`.
+        expect(verdictOn({ role: "crafter", stage: "fix-pass" }, { action: "write", path: "README.md" }, worktree, worktree)).toEqual({ answer: "allow" });
+      });
+
+      it("refuses a write inside the folder whose path holds a part named .git or opening with it, under the rule outside-frame, and allows a name that holds git elsewhere (round 1#3 of #52)", async () => {
+        const { held, adapter } = asking();
+        const { daemon: d, c, workItem, worktree, frame } = await framed(adapter);
+        held.asks = [
+          // Refused: a nested repository's config, whose `core.fsmonitor` runs for every git run in the folder, git's rules for the folder, a `.git` deeper in the frame read from the worktree and in capitals, and one with a code point HFS+ ignores.
+          write(join(frame, ".git", "config")),
+          write(join(frame, ".gitignore")),
+          write(join(frame, ".gitattributes")),
+          write(`${ROOT}/threads/${NAME}/frame/notes/.GIT/config`),
+          write(join(frame, ".g\u200cit", "config")),
+          // Allowed: names that hold git but do not open with `.git`.
+          write(join(frame, "git-notes.md")),
+          write(join(frame, "figures", "a.git.png")),
+        ];
+        expect(await answersOf(d, c, workItem.id, FRAMER)).toEqual([
+          `refused: Write: ${GIT_IN_FRAME(frame, join(frame, ".git", "config"))}`,
+          `refused: Write: ${GIT_IN_FRAME(frame, join(frame, ".gitignore"))}`,
+          `refused: Write: ${GIT_IN_FRAME(frame, join(frame, ".gitattributes"))}`,
+          `refused: Write: ${GIT_IN_FRAME(frame, `${ROOT}/threads/${NAME}/frame/notes/.GIT/config`)}`,
+          `refused: Write: ${GIT_IN_FRAME(frame, join(frame, ".g\u200cit", "config"))}`,
+          "allowed: Write",
+          "allowed: Write",
+        ]);
+        expect(verdictOn(FRAMER, { action: "write", path: join(frame, ".git", "config") }, worktree, frame)).toEqual({ answer: "refuse", rule: "outside-frame", reason: GIT_IN_FRAME(frame, join(frame, ".git", "config")) });
+        // A link inside the folder that a person made to a `.git` folder there is followed: the write lands in git's folder, whatever its text names.
+        mkdirSync(join(frame, ".git"), { recursive: true });
+        symlinkSync(join(frame, ".git"), join(frame, "notes"));
+        expect(verdictOn(FRAMER, { action: "write", path: join(frame, "notes", "config") }, worktree, frame)).toEqual({ answer: "refuse", rule: "outside-frame", reason: GIT_IN_FRAME(frame, join(frame, "notes", "config")) });
+        // A `.git` that is a link to another folder of the frame is read by its text: git reads the folder it leads to as the repository's.
+        mkdirSync(join(frame, "sub"));
+        mkdirSync(join(frame, "deep"));
+        symlinkSync(join(frame, "sub"), join(frame, "deep", ".git"));
+        expect(verdictOn(FRAMER, { action: "write", path: join(frame, "deep", ".git", "config") }, worktree, frame)).toEqual({ answer: "refuse", rule: "outside-frame", reason: GIT_IN_FRAME(frame, join(frame, "deep", ".git", "config")) });
+        // A `..` after a link that leads into git's folder is taken from where the link points, as the system takes it.
+        mkdirSync(join(frame, ".git", "hooks"));
+        symlinkSync(join(frame, ".git", "hooks"), join(frame, "hooks"));
+        expect(verdictOn(FRAMER, { action: "write", path: `${join(frame, "hooks")}/../x` }, worktree, frame)).toEqual({ answer: "refuse", rule: "outside-frame", reason: GIT_IN_FRAME(frame, `${join(frame, "hooks")}/../x`) });
+      });
+
+      it("refuses every write where the folder is a link that leads elsewhere, into the worktree's sources among them", async () => {
+        const { held, adapter } = asking();
+        const { daemon: d, c, workItem, worktree, frame } = await framed(adapter);
+        mkdirSync(join(worktree, "src"));
+        symlinkSync(join(worktree, "src"), frame);
+        held.asks = [write(join(frame, "design.md")), write(join(worktree, "src", "design.md"))];
+        expect(await answersOf(d, c, workItem.id, FRAMER)).toEqual([`refused: Write: ${OUTSIDE_FRAME(frame, join(frame, "design.md"))}`, `refused: Write: ${OUTSIDE_FRAME(frame, join(worktree, "src", "design.md"))}`]);
+      });
+
+      it("starts no framer where the worktree holds no directory whose routing names the branch, says why, and launches nothing", async () => {
+        const { adapter, seen } = watched(fakeAdapter());
+        const { daemon: d, workItem, worktree, directory } = await framed(adapter);
+        writeFileSync(join(directory, "routing.md"), routingText(NAME, "another", "2026-11-29"));
+        await expect(d.startRoleSession(workItem.id, "Q", FRAMER)).rejects.toThrow("the framer writes only in the frame/ folder of the work item's directory, and the worktree holds no directory whose routing.md names the work item's branch");
+        expect(seen.started).toEqual([]);
+        expect(existsSync(join(worktree, ROOT, "threads", NAME, "frame"))).toBe(false);
+      });
     });
 
     it("refuses every request of the orchestrator, a write inside the worktree and a command among them, with a reason that names the role and says to name the step in the report (scenario 5 of #127)", async () => {
@@ -2156,7 +2412,7 @@ describe("keeping the Mac awake", () => {
     const runDir = runFolder();
     const { url } = await daemon({ runDir });
     const c = await client(url);
-    expect(Object.keys(await c.message("ready")).sort()).toEqual(["accounts", "agentNotice", "answersUnknown", "archived", "defaultAccountId", "headless", "lastLook", "paneKinds", "refreshesUsage", "repositories", "sessions", "type", "workItems"]);
+    expect(Object.keys(await c.message("ready")).sort()).toEqual(["accounts", "agentNotice", "answersUnknown", "archived", "defaultAccountId", "headless", "lastLook", "paneKinds", "refreshesUsage", "repositories", "sessions", "stageModels", "type", "workItems"]);
     c.send({ type: "setKeepAwake", choice: "always" });
     c.send({ ...START, kind: "shell", requestId: 1, workItemId: 999 });
     await c.message("error", (m) => m.requestId === 1);
