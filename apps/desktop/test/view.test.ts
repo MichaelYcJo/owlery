@@ -1153,6 +1153,15 @@ describe("runningSessions", () => {
     });
   });
 
+  it("names a session outside the chain's list by its pair, so the crafter at a build, the crafter at a fix pass and the framer at the frame each read apart (scenario 13 of #54)", () => {
+    const pairs = [
+      { role: "framer", stage: "frame" },
+      { role: "crafter", stage: "build" },
+      { role: "crafter", stage: "fix-pass" },
+    ] as const;
+    expect(runningSessions([], [], [], pairs.map((role, index) => headless(index + 1, { workItemId: 99, prompt: "Who asked?", role })), KINDS)).toEqual({ running: ["Framer, frame", "Crafter, build", "Crafter, fix pass"], queued: [] });
+  });
+
   it("names none where no session runs or waits", () => {
     expect(runningSessions([LOGIN], [SHELVED], [session(6, { alive: false })], [headless(2, { state: "finished" })], KINDS)).toEqual({ running: [], queued: [] });
     expect(runningSessions([], [], [], [], KINDS)).toEqual({ running: [], queued: [] });
@@ -1863,6 +1872,20 @@ describe("the approval line", () => {
     expect(under(failed)).toEqual(["Framer: The frame stage left no frame/plan.md."]);
   });
 
+  it("marks the crafter's place working while the chain's build stage runs, with the note \"Phase 2\" and the words \"Building phase 2\", and failed where that stage failed, with its failure under the line; over what the records say of it (scenario 13 of #54)", () => {
+    const building = chained("running", stage({ kind: "build", round: 2 }));
+    expect(read(building)?.[1]).toEqual(["crafter", "working", "Phase 2", "Crafter: Building phase 2, 4 min"]);
+    expect(read(building)?.filter((_, place) => place !== 1)).toEqual(read(RECORDED)?.filter((_, place) => place !== 1));
+    expect(under(building)).toEqual([]);
+    const failed = chained("stopped", stage({ kind: "build", round: 1, state: "failed", failure: "the build of phase 1 left no commit", endedAt: NOW - MINUTE }));
+    expect(read(failed)?.[1]).toEqual(["crafter", "failed", "Failed", "Crafter: Building phase 1 failed"]);
+    expect(under(failed)).toEqual(["Crafter: The build of phase 1 left no commit."]);
+    // Built through two phases, the crafter's place reads the branch's commits, as for a branch a person built.
+    const built = chained("rested", stage({ kind: "build", round: 1, state: "finished", endedAt: NOW - MINUTE }), stage({ kind: "build", round: 2, state: "finished", endedAt: NOW - MINUTE }));
+    expect(read(built)).toEqual(read(RECORDED));
+    expect(read(RECORDED)?.[1]?.[2]).toMatch(/^\d+ commits?$/u);
+  });
+
   it("marks the proofer's place failed where the chain's newest stage is a round that failed, and the crafter's where it is a fix pass, each over what the records say and with the stage's failure under the line, and marks no place for a judgment or a ruling that failed or for a failed stage that is not the newest", () => {
     const why = "the session reached its time limit and was stopped";
     const failed = (fields: Partial<ChainStage>): ChainStage => stage({ state: "failed", failure: why, endedAt: NOW - MINUTE, ...fields });
@@ -2061,6 +2084,8 @@ describe("a work item's chain", () => {
     for (const pane of [finished, working, undefined]) expect(lineText(runs({ round: 2 }), pane, false)).toEqual({ says: "stage", text: "Proofer, round 2" });
     expect(lineText(RUNNING, finished, false)).toEqual({ says: "stage", text: "Proofer, round 1" });
     expect(lineText(runs({ kind: "fix-pass" }), finished, false)).toEqual({ says: "stage", text: "Crafter, fix pass" });
+    // A build stage's round is the phase it builds (scenario 13 of #54).
+    expect(lineText(runs({ kind: "build", round: 2 }), finished, false)).toEqual({ says: "stage", text: "Crafter, phase 2" });
     expect(lineText(runs({ kind: "judgment", round: 2 }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, judgment" });
     expect(lineText(runs({ kind: "route", round: 0 }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, route" });
     expect(lineText(runs({ kind: "ruling" }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, ruling" });

@@ -330,7 +330,7 @@ describe("the batch of a work item's record", () => {
     expect(readDecisionRecord(sets).refusals).toEqual([{ line: lineOf(sets, "sets: models round"), why: "`sets: models round` does not read whole as `sets: <value>`: it reads `route`, for a question whose answer rewrites the work item's route, or `model <stage>`, for one whose answer sets the model a stage runs on" }]);
     // A stage the shape takes and `ROLE_STAGES` does not hold is refused at the line, and the question is not read.
     const gate = `${ROUTE}${block("question: 7", "asks: X?", "grounds: Y.", "asked: batch", "sets: model gate", "option: `Opus`", "state: open")}`;
-    expect(readDecisionRecord(gate)).toMatchObject({ questions: [], refusals: [{ line: lineOf(gate, "sets: model gate"), why: "`sets: model gate` names no stage: a question that sets a model names one of `frame`, `round`, `fix-pass`, `inspection` or `judgment`" }] });
+    expect(readDecisionRecord(gate)).toMatchObject({ questions: [], refusals: [{ line: lineOf(gate, "sets: model gate"), why: "`sets: model gate` names no stage: a question that sets a model names one of `frame`, `build`, `round`, `fix-pass`, `inspection` or `judgment`" }] });
     const some = `${ROUTE}${block("batch: some", "grounds: Y.")}`;
     expect(readDecisionRecord(some)).toMatchObject({ noBatch: null, refusals: [{ line: lineOf(some, "batch: some"), why: "`batch: some` does not read whole as `batch: <value>`: it reads `none`: the batch held no question for the person" }] });
   });
@@ -963,7 +963,7 @@ describe("a work item's route", () => {
   const OPEN = "open the pull request";
   const STOP = "stop before the pull request";
   /** The route a reader gives, with the branch `feature`, no route left to the orchestrator, and the choice of models given. */
-  const route = (review: string, destination: string, inspection = "the inspector", merge = "the person", planning: string | null = null, choice: [string, string][] = []): RouteRows => ({ review, destination, inspection, merge, branch: "feature", planning, left: null, models: { reads: true, choice: new Map(choice) } }) as RouteRows;
+  const route = (review: string, destination: string, inspection = "the inspector", merge = "the person", planning: string | null = null, implementation: string | null = null, choice: [string, string][] = []): RouteRows => ({ review, destination, inspection, merge, branch: "feature", planning, implementation, left: null, models: { reads: true, choice: new Map(choice) } }) as RouteRows;
 
   /** Each routing of `docs/iadd.md` *A work item's route*, and the readings of an answer outside a row's two, with the route both readers give, or null for no declaration. */
   const ROUTES: { name: string; text: string; route: RouteRows | null }[] = [
@@ -978,12 +978,15 @@ describe("a work item's route", () => {
     { name: "answers in backticks", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "`none`"], ["Merge", "`Owlery`"]]), route: route(CHAIN, OPEN) },
     { name: "each of the two rows written twice", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "none"], ["Inspection", "none"], ["Merge", "Owlery"], ["Merge", "Owlery"]]), route: route(CHAIN, OPEN) },
     { name: "the two rows in an HTML comment", text: routing([["Review", CHAIN], ["Destination", OPEN]]).replace("| Branch |", "<!--\n| Inspection | none |\n| Merge | Owlery |\n-->\n| Branch |"), route: route(CHAIN, OPEN) },
-    { name: "a frame a framer draws", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "framer"], ["Implementation", "crafter"]]), route: route(CHAIN, OPEN, "the inspector", "the person", "framer") },
+    { name: "a frame a framer draws", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "framer"], ["Implementation", "crafter"]]), route: route(CHAIN, OPEN, "the inspector", "the person", "framer", "crafter") },
+    { name: "a build the session makes", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "framer"], ["Implementation", "the session"]]), route: route(CHAIN, OPEN, "the inspector", "the person", "framer", "the session") },
+    { name: "a builder the readers do not know", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Implementation", "Crafter"]]), route: route(CHAIN, OPEN) },
+    { name: "a builder written twice", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Implementation", "crafter"], ["Implementation", "crafter"]]), route: route(CHAIN, OPEN) },
     { name: "a frame the session draws", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "the session"]]), route: route(CHAIN, OPEN, "the inspector", "the person", "the session") },
     { name: "a planner the readers do not know", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "Framer"]]), route: route(CHAIN, OPEN) },
     { name: "a planner in backticks", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "`framer`"]]), route: route(CHAIN, OPEN) },
     { name: "a planner written twice", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Planning", "framer"], ["Planning", "framer"]]), route: route(CHAIN, OPEN) },
-    { name: "a work item's choice of models, which the check reads no answer of", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Models", "round: sonnet, inspection: fable"]]), route: route(CHAIN, OPEN, "the inspector", "the person", null, [["round", "sonnet"], ["inspection", "fable"]]) },
+    { name: "a work item's choice of models, which the check reads no answer of", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Models", "round: sonnet, inspection: fable"]]), route: route(CHAIN, OPEN, "the inspector", "the person", null, null, [["round", "sonnet"], ["inspection", "fable"]]) },
     { name: "a review the readers do not know", text: routing([["Review", "none"], ["Destination", OPEN], ["Inspection", "none"]]), route: null },
     { name: "a destination the readers do not know", text: routing([["Review", CHAIN], ["Destination", "merge into the release branch"]]), route: null },
   ];
@@ -1038,8 +1041,8 @@ describe("a work item's route", () => {
     const run = spawnSync("python3", ["-B", "-c", script, PR_CHECK_LIB], { input: JSON.stringify(texts), encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
     if (run.error) throw run.error;
     expect(run.status, run.stderr).toBe(0);
-    const parsed = JSON.parse(run.stdout) as ({ review: string; destination: string; branch: string; inspection: string | null; merge: string | null; planning: string | null } | null)[];
-    const read = parsed.map((got) => (got === null ? null : { review: got.review, destination: got.destination, inspection: got.inspection ?? "the inspector", merge: got.merge ?? "the person", branch: got.branch, planning: got.planning ?? null, left: null }));
+    const parsed = JSON.parse(run.stdout) as ({ review: string; destination: string; branch: string; inspection: string | null; merge: string | null; planning: string | null; implementation: string | null } | null)[];
+    const read = parsed.map((got) => (got === null ? null : { review: got.review, destination: got.destination, inspection: got.inspection ?? "the inspector", merge: got.merge ?? "the person", branch: got.branch, planning: got.planning ?? null, implementation: got.implementation ?? null, left: null }));
     // The check reads no `Models` row, so the route is compared without the choice of models.
     expect(read.slice(0, ROUTES.length)).toEqual(ROUTES.map(({ route: expected }) => (expected === null ? null : (({ models: _models, ...rest }) => rest)(expected))));
     // The check gives no answer, and no default of its own, for a routing written before the two rows.
@@ -1123,7 +1126,7 @@ describe("a work item's route", () => {
         const automation = from.route === "left" ? "yes" : "no";
         const after = changedInView(written(from, automation, [BEFORE]), to, GROUNDS, "2026-11-30");
         expect(after).toBe(written(to, to.route === "left" ? "yes" : automation, [BEFORE, changed(to)]));
-        expect(routeRows(after)).toEqual({ ...route(REVIEW[to.route], DESTINATION[to.destination], INSPECTION[to.route], MERGE[to.destination] ?? "the person", "framer", [["round", "sonnet"]]), left: to.route === "left" ? { judged: null } : null });
+        expect(routeRows(after)).toEqual({ ...route(REVIEW[to.route], DESTINATION[to.destination], INSPECTION[to.route], MERGE[to.destination] ?? "the person", "framer", "crafter", [["round", "sonnet"]]), left: to.route === "left" ? { judged: null } : null });
       },
     );
 
@@ -1178,7 +1181,7 @@ describe("a work item's choice of models", () => {
   /** A `routing.md` whose route is the whole Owl Chain, with those rows before its `Branch` row. */
   const routing = (rows: [string, string][]): string =>
     ["# Routing", "", "| Axis | Answer |", "|---|---|", ...[["Review", "through the review chain"], ["Destination", "open the pull request"], ...rows, ["Branch", "feature"]].map(([axis, answer]) => `| ${axis} | ${answer} |`), "", "## Why this way", "", "The person chose.", ""].join("\n");
-  const FORM = "It names each stage as `<stage>: <model>`, joined by `, `, with a stage of frame, round, fix-pass, inspection or judgment and a model of fable, opus, sonnet or haiku.";
+  const FORM = "It names each stage as `<stage>: <model>`, joined by `, `, with a stage of frame, build, round, fix-pass, inspection or judgment and a model of fable, opus, sonnet or haiku.";
   const refused = (part: string) => ({ reads: false, says: `The routing's row \`Models\` does not read: ${part}. ${FORM}` });
 
   it("is read from the row `Models`, each stage with its model, in any order, and as no choice where no row stands (scenario 7)", () => {
