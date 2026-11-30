@@ -5,7 +5,7 @@ import { KEEP_AWAKE_CHOICES } from "../shared/keep-awake";
 import type { DaemonEnd, InstalledApp } from "../shared/ipc";
 import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, PANES_WITHOUT_CAP, panesSays, planWarning, readingSays, SCROLLBACK_WITHOUT_DAEMON, scrollbackSays, worktreesSays } from "../shared/machine";
 import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type CommitMark, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, JUDGED_LABEL, type KeepAwake, type KeepAwakeChoice, type LeftStep, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type PairKey, pairKey, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type TakenWork, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
-import { type Back, composeBack, costWords, joined } from "../shared/inspection-sheet";
+import { type Back, composeBack, costWords, joined, type StageLine } from "../shared/inspection-sheet";
 import { inBatch, openInBatch, type RequestBatch, requestBatch } from "../shared/batch";
 
 /**
@@ -761,11 +761,61 @@ export const BACK_READING = "Reading the records.";
 /**
  * Whether the strip of a work item's view holds the back's tab: where the
  * work item's inspection is an inspection, cleared or lapsed, where its records count a
- * round, or where the daemon sent its chain. A null inspection and one the daemon
- * sent none of, as before it read the branch, hold no inspection alike.
+ * round or hold a frame, a gate's run or a verdict, or where the daemon sent
+ * its chain, so every place of the approval line a press can reach has a
+ * sheet to open. A null inspection and one the daemon sent none of, as
+ * before it read the branch, hold no inspection alike.
  */
 export function hasBack(workItem: WorkItem): boolean {
-  return Boolean(workItem.inspection) || (workItem.recorded?.rounds ?? 0) > 0 || workItem.chain !== null;
+  const recorded = workItem.recorded;
+  return Boolean(workItem.inspection) || (recorded !== undefined && (recorded.rounds > 0 || recorded.framed || recorded.gate !== null || recorded.verdict !== null)) || workItem.chain !== null;
+}
+
+/** Whether a stage of this kind is a stage of the role, by the place the kind marks on the approval line (`STAGES`): none of the orchestrator's kinds and no stage of a role where no role is picked. */
+export function markedBy(kind: ChainStageKind, role: Role | null): boolean {
+  return role !== null && STAGES[kind].marks?.role === role;
+}
+
+/** The kind of the stage whose record names a commit by each mark of the view's commits: a round's `target:`, the gate's run, and the inspection's verdict and the lapse it reads. */
+const MARK_KINDS: Record<CommitMark["by"], ChainStageKind> = { round: "round", gate: "gate", verdict: "inspection", lapse: "inspection" };
+
+/** Whether a mark of the view's commits is lit while a role is picked: where the stage that named its commit is of the role (`markedBy`). */
+export function litBy(by: CommitMark["by"], role: Role | null): boolean {
+  return markedBy(MARK_KINDS[by], role);
+}
+
+/** What a stage that ran outside the daemon says in its line's second row. */
+export const OUTSIDE_STAGE_SAYS = "Ran outside Owlery's daemon, which read no session and no cost of it.";
+
+/** Paths as a sentence names them, each in backticks. */
+function pathsSaid(paths: readonly string[]): string {
+  return joined(paths.map((path) => `\`${path}\``));
+}
+
+/**
+ * The sentences of a stage line's second row, each left out where its value
+ * is null: the commit it read, left out on a round's own line, whose part's
+ * title names it; its session under its account and on its model; the
+ * agent's definition it was given and the documents after it; the records
+ * it left; and, for a stage the records alone name, that it ran outside the
+ * daemon. A commit, a session's id, a model and a path stand in backticks.
+ */
+export function stageFacts(line: StageLine): string[] {
+  const facts: string[] = [];
+  if (line.read !== null && line.kind !== "round") facts.push(`Read \`${shortCommit(line.read)}\`.`);
+  if (line.session !== null) facts.push(`Session \`${line.session.id}\`${line.session.account === null ? "" : ` under ${line.session.account}`}${line.session.model === null ? "" : `, on \`${line.session.model}\``}.`);
+  const given = line.given ?? null;
+  if (given !== null) facts.push(`Given ${pathsSaid([given.agent, ...given.documents])}.`);
+  if (line.record.length > 0) facts.push(`${line.record.length === 1 ? "Record" : "Records"} ${pathsSaid(line.record)}.`);
+  if (line.outside) facts.push(OUTSIDE_STAGE_SAYS);
+  return facts;
+}
+
+/** The sentence at the sheet's head where a picked role has no stage on it, with the head commit the records were read at in short and the role as its name with no capital, or null where one of its lines stands, or for the proofer a round's part. */
+export function noStageSays(back: Back, head: string, role: Role): string | null {
+  const lines = [...back.before, ...back.rounds.flatMap((round) => round.stages), ...back.after];
+  if (lines.some((line) => markedBy(line.kind, role)) || (role === "proofer" && back.rounds.length > 0)) return null;
+  return `The records at \`${shortCommit(head)}\` hold no stage of the ${role}'s.`;
 }
 
 /**
@@ -964,6 +1014,11 @@ export function approvalRoute(workItem: WorkItem): string | null {
   if (route === "direct") return workItem.route?.destination === null ? null : JUDGED_LABEL.direct;
   if (route !== undefined && route !== "left" && judgedRoute(workItem)) return JUDGED_LABEL[route];
   return ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? null;
+}
+
+/** Whether a place has started, which every state but the records' "Not started" says (`NOT_STARTED`): in a work item's view such a place is a button. */
+export function placeStarted(place: ApprovalPlace): boolean {
+  return place.note !== NOT_STARTED.note;
 }
 
 /** What a place's mark says to a pointer and to a screen reader: the role's name, a colon, and its words, with the age where it has one, as in "Proofer: Needs you, 12 min". */
