@@ -61,7 +61,7 @@ Two issues, one reader of the inspection's place in the window. Phase 1 builds i
 **The screenshots.**
 
 15. **`test/screenshots.test.ts`**: the views `reviewed` and `judged-direct` wait for their words at `view-inspection-head` in place of `view-inspection-why`; `direct` waits for its head "Direct: the route takes no inspection"; `inbox` waits for the direct work item's line to hold the place `untaken`; and the run gains the view `commits`, the lapsed work item's view with `#view-detail section.commits` scrolled into view, which waits for round 1's mark, the gate's mark, the cleared commit's mark with the parted place, and "Lapsed it" on the commit that changes `avatars.ts`. The listing of the shots and its count follow.
-16. **`docs/design.md` and `docs/design.ko.md`** *A pull request that changes the window carries its screenshots* name the view `commits` among the views and say what the lapsed work item's commits mark.
+16. **`docs/design.md` and `docs/design.ko.md`** *A pull request that changes the window carries its screenshots* name the view `commits` among the views, say what the lapsed work item's commits mark, and say that the direct view's shot shows its foot's head, which *Scope* item 15 waits for.
 17. **The shots.** The orchestrator runs `OWLERY_SCREENSHOT_THEMES=all pnpm run screenshots` in `apps/desktop`, alone on the machine and with the Mac's display on (#496), and commits the shots under this work item's directory (`frame/plan.md` phase 3).
 
 ### Out, and why
