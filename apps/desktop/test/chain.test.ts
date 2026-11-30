@@ -1876,8 +1876,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       write(worktree, phaseRecord(1), FOUND);
       expect(await refusal("The phase is built.", null)).toBe("ChainStop: its session named no id a verdict block can name, and the phase's record commit names the session that built it");
       expect(await refusal("The phase is built.", "two words")).toBe("ChainStop: its session named no id a verdict block can name, and the phase's record commit names the session that built it");
-      // The phase starts after the frame's commit, the newest that wrote the plan before any commit outside the directory.
-      expect(await refusal()).toBe(`ChainStop: the phase holds no commit of the build after ${at.slice(0, 7)}, where it starts`);
+      // The phase starts at the base: the frame's commit wrote the routing beside the plan, so it is no start, and its subject leaves it out of the phase's commits as Owlery's.
+      expect(await refusal()).toBe(`ChainStop: the phase holds no commit of the build after ${base.slice(0, 7)}, where it starts`);
       // A commit that carries a subject of Owlery's and changes a path outside the directory is the crafter's, and the next stage's prompt names it among the phase's commits.
       write(worktree, "src/own.ts", "export {};\n");
       git(worktree, "add", "--", "src/own.ts");
@@ -1891,6 +1891,18 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       git(worktree, "commit", "--quiet", "-m", "feat: plan a third part");
       code("src/planned.ts");
       expect(await refusal()).toBe(`ChainStop: a commit of the phase changed a record the build does not write, at ${DIRECTORY}/frame/plan.md`);
+      git(worktree, "reset", "--quiet", "--hard", at);
+      // A stage that commits one change to the plan and to the routing is refused for it, and so is every later stage of the phase, before its session and at its record: a commit of the plan beside another record is no start, so it stays among the phase's commits (round 2, finding 1).
+      write(worktree, `${DIRECTORY}/frame/plan.md`, planOf(["", "", ""]));
+      write(worktree, `${DIRECTORY}/routing.md`, crafterRouting("main").replace("| Review | through the review chain |", "| Review | straight to the PR |"));
+      git(worktree, "add", "--", `${DIRECTORY}/frame/plan.md`, `${DIRECTORY}/routing.md`);
+      git(worktree, "commit", "--quiet", "-m", "feat: plan a third part and skip the rounds");
+      const planAndRoute = `a commit of the phase changed a record the build does not write, at ${DIRECTORY}/frame/plan.md and 1 more`;
+      expect(await refusal()).toBe(`ChainStop: ${planAndRoute}`);
+      const next: Standing = { ...given, head: head(worktree) };
+      await expect(buildStage(place, next, step)).rejects.toThrow(new ChainStop(planAndRoute));
+      code("src/next.ts");
+      await expect(recordBuild(place, next, step, { answer: "The phase is built.", builtBy: "s-2" })).rejects.toThrow(new ChainStop(planAndRoute));
       git(worktree, "reset", "--quiet", "--hard", at);
       // A head on another line than the prompt's, from the commit before it.
       git(worktree, "checkout", "--quiet", "-b", "aside", `${at}~1`);
@@ -3159,8 +3171,10 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const stood = await standing(cleanups, ["Alone"], { roleAdapter: roles({ proofer: clean, crafter: builds }) });
       const a = stood.workItems[0]!;
       write(a.worktree, "agentory/threads/1795388700-alone/routing.md", plain("1795388700-alone", branchOf(a)).replace("| Implementation | the session |", "| Implementation | crafter |"));
+      commitAll(a.worktree, "chore: declare the routing by hand");
+      // The plan in a commit of its own, which changes nothing outside the frame's folder, so it is the phase's start.
       write(a.worktree, "agentory/threads/1795388700-alone/frame/plan.md", planOf([""]));
-      commitAll(a.worktree, "chore: declare the routing and the plan by hand");
+      commitAll(a.worktree, "chore: record the plan by hand");
       await stood.d.close();
       writeStore(stood.runDir, stood.made.repo, stood.workItems.map(({ id, title, createdAt, worktree, baseCommit, baseBranch, branch }) => ({ id, title, createdAt, worktree, baseCommit, baseBranch, branch, ownsBranch: true, request: 1 })));
       const c = await client(await stood.start(), cleanups);

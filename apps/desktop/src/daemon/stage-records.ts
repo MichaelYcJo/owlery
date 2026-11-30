@@ -657,11 +657,16 @@ function looseRecords(loose: readonly string[], directory: string, phase: number
  * before it that a commit closed: the commit after the one that phase's
  * Status cell names, which carries `chain.ts#buildSubject` of that phase.
  * Where no phase before it is so closed, the start is the newest commit on
- * that line after the base that changed `frame/plan.md`, the frame's commit
- * or a fold's, and the base where none did, whatever commit that changes a
- * path outside the work item's directory stands before it: a merge of the
- * base, or a person's commit of code, before the plan's last commit is no
- * build. The phase's commits are the commits after the start or after the
+ * that line after the base that changed `frame/plan.md` and no path outside
+ * the work item's `frame/` folder, a fold's or a person's commit of the
+ * plan, and the base where none did, whatever commit that changes a path
+ * outside the work item's directory stands before it: a merge of the base,
+ * or a person's commit of code, before the plan's last commit is no build.
+ * A commit that changed the plan beside code or another record, such as the
+ * frame's, which writes `routing.md` too, or a refused stage's, is no start
+ * and stays among the phase's commits, where Owlery's own are left out by
+ * their subjects; a crafter's commit of the frame's files alone can still
+ * become the start. The phase's commits are the commits after the start or after the
  * head the stage's prompt named (`standing.head`), whichever stands earlier
  * on the line, to `head`, so a stage's own commit that changes the plan is
  * one of them though it is then the plan's newest, less Owlery's own: each
@@ -686,7 +691,9 @@ async function phaseCommits(worktree: string, standing: Standing, phase: number,
     at = closed === -1 ? -1 : closed + 1;
     if (line[at]?.subject !== buildSubject(before.phase)) throw new ChainStop(`the Status cell of phase ${String(before.phase)} in ${plan} names \`${named}\`, and the branch's line holds no \`${buildSubject(before.phase)}\` right after it`);
   } else {
-    at = line.map(({ paths }) => paths.includes(plan)).lastIndexOf(true);
+    // The newest commit that wrote the plan and nothing outside the frame's folder: a fold's, or a person's commit of the plan.
+    const frame = [standing.directory, FRAME_FOLDER].join("/").split("\\").join("/");
+    at = line.map(({ paths }) => paths.includes(plan) && paths.every((path) => inFolder(path, frame))).lastIndexOf(true);
   }
   // The stage's own commits, which `head` holds and the head its prompt named does not: none where the two are one, as before a session.
   const own = head === standing.head ? new Set<string>() : new Set((await lineCommits(worktree, standing.head, head)).map(({ commit }) => commit));
