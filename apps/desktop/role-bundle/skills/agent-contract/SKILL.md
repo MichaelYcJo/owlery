@@ -37,7 +37,11 @@ with the suite labelled `unverified` and the orchestrator named as its answerer:
 suite that is not mentioned reads as a suite that passed. Where the environment
 names `OWLERY_RUN`, run each command the repository's `agentory/config.json` names
 under `Heavy commands` through it, as `"$OWLERY_RUN" <name> -- <words>`, so the
-command waits its turn on the machine.
+command waits its turn on the machine. Read no list of the machine's processes,
+such as `ps`, to decide whether a run may start: another run can start after the
+read. A run that must not share the machine waits its turn, through `OWLERY_RUN`
+or in the repository's own test runner where the repository's testing document
+says that runner waits.
 
 ## 3 A spawn prompt cannot widen the verification scope
 

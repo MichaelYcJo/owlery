@@ -479,7 +479,16 @@ function brokenOptions(block: Block): string | null {
   return null;
 }
 
-/** A question a work item is parked with. */
+/**
+ * A question of a work item's record: one asked in the batch at the outset,
+ * which holds `asked: batch`, or one the work item is parked with, which
+ * holds no `asked:` line. A question of the batch whose answer rewrites the
+ * work item's route holds `sets: route`, and offers each route as an
+ * `option:`; one whose answer sets the model a stage runs on holds
+ * `sets: model <stage>`, and offers each model as an `option:`. The stage is
+ * any lower-case name here, and the reader of a record
+ * (`decision-record.ts#readDecisionRecord`) refuses one that is no stage.
+ */
 export const QUESTION_BLOCK = kind(
   "question",
   [
@@ -487,6 +496,8 @@ export const QUESTION_BLOCK = kind(
     ["asks:", spec(TEXT, "one", TEXT_SAYS)],
     ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
     ["by:", spec(TEXT, "at most one", TEXT_SAYS)],
+    ["asked:", spec("batch", "at most one", "it reads `batch`, for a question asked in the batch at the outset")],
+    ["sets:", spec("route|model (?<stage>[a-z][a-z-]*)", "at most one", "it reads `route`, for a question whose answer rewrites the work item's route, or `model <stage>`, for one whose answer sets the model a stage runs on")],
     ["option:", OPTION_SPEC],
     ["default:", DEFAULT_SPEC],
     ["state:", spec("open|answered", "one", "a question's state is `open` or `answered`")],
@@ -497,7 +508,58 @@ export const QUESTION_BLOCK = kind(
     const answer = field(block, "answer:");
     if (state === "answered" && answer === undefined) return "the question block's state is `answered` and it holds no `answer:` line";
     if (state !== "answered" && answer !== undefined) return "the question block holds an `answer:` line and its state is `open`: an open question holds none";
+    if (block.fields.has("sets:") && !block.fields.has("asked:")) return "the question block holds a `sets:` line and no `asked: batch`: only a question of the batch rewrites the work item's route or a stage's model";
+    if (block.fields.has("sets:") && !block.fields.has("option:")) return "the question block holds a `sets:` line and no `option:` line: a question that rewrites the route or a stage's model offers each answer as an option";
     return brokenOptions(block);
+  },
+);
+
+/** The block of a record whose batch held no question for the person: `batch: none`, and why. No check reads it, so the pull request check spells none of it. */
+export const BATCH_BLOCK = kind("batch", [
+  ["batch:", spec("none", "one", "it reads `none`: the batch held no question for the person")],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+]);
+
+/** A step left for the person: what the step does, how the person takes it and why it is theirs, who left it, and whether the person took it. No check reads it, so the pull request check spells none of it. */
+export const STEP_BLOCK = kind("step", [
+  ["step:", spec(`(?<id>${ID})`, "one", `it is the id, ${ID_SAYS}`)],
+  ["does:", spec(TEXT, "one", TEXT_SAYS)],
+  ["how:", spec(TEXT, "one", TEXT_SAYS)],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+  ["by:", spec(TEXT, "at most one", TEXT_SAYS)],
+  ["state:", spec("left|taken", "one", "a step's state is `left` or `taken`")],
+]);
+
+/** The four lines a route block holds once the orchestrator judged the route, in their order. */
+const JUDGED_KEYS = ["judged:", "read:", "by:", "grounds:"] as const;
+
+/**
+ * A route the person left to the orchestrator, as `routing.md` of the work
+ * item's directory holds it: `route: left to the orchestrator` alone until
+ * the orchestrator judges, and with the day of the judgment, the commit
+ * whose diff it read or `nothing built`, who judged and the grounds after
+ * it, and after them, any number of them, the orchestrator's recommendations
+ * of a model for a stage, each `recommends: <stage> <model>: <grounds>`,
+ * which the batch asks the person (`chain.ts#modelQuestions`). The stage and
+ * the model are any lower-case names here, and that reader refuses one that
+ * is no stage after the batch or no choice. No check reads it, so the pull
+ * request check spells none of it.
+ */
+export const ROUTE_BLOCK = kind(
+  "route",
+  [
+    ["route:", spec("left to the orchestrator", "one", "it reads `left to the orchestrator`")],
+    ["judged:", spec("[0-9]{4}-[0-9]{2}-[0-9]{2}", "at most one", "it is the day of the judgment, written `YYYY-MM-DD`")],
+    ["read:", spec("(?<commit>[0-9a-f]{40})|nothing built", "at most one", "it is the commit whose diff the judgment read, whole, as 40 hex digits, or `nothing built`")],
+    ["by:", spec("orchestrator", "at most one", "it reads `orchestrator`")],
+    ["grounds:", spec(TEXT, "at most one", TEXT_SAYS)],
+    ["recommends:", spec(`(?<stage>[a-z][a-z-]*) (?<model>[a-z]+): (?<grounds>${TEXT})`, "any number", "it is `<stage> <model>: <grounds>`, the orchestrator's recommendation of a model for a stage")],
+  ],
+  (block) => {
+    const held = JUDGED_KEYS.filter((key) => block.fields.has(key));
+    if (held.length === 0 && block.fields.has("recommends:")) return "the route block holds a `recommends:` line and no judgment: the orchestrator recommends a model in its judgment of the route";
+    if (held.length === 0 || held.length === JUDGED_KEYS.length) return null;
+    return `the route block holds ${listed([...held])} and not ${listed(JUDGED_KEYS.filter((key) => !block.fields.has(key)), "or")}: a judgment writes the four lines together, and a route not judged yet holds none of them`;
   },
 );
 
@@ -522,6 +584,20 @@ export const CONVERGENCE_BLOCK = kind("judgment", [
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
+/** The orchestrator's judgment of a route the person left to it, with at most one `look:` line, what the person looks at under a judgment of direct. The route's name is any text here, and a `look:` line stands under any route, so the reader of the answer (`chain.ts#routeJudgmentOf`) names the value it refuses and the route a look stands under. */
+export const ROUTE_ANSWER_BLOCK = kind("route", [
+  ["route:", spec(TEXT, "one", TEXT_SAYS)],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+  ["look:", spec(TEXT, "at most one", TEXT_SAYS)],
+]);
+
+/** The orchestrator's recommendation of a model for one stage after the batch, beside its judgment of a route left to it. The stage and the model are any text here, so the reader of the answer (`chain.ts#routeJudgmentOf`) names the value it refuses. */
+export const RECOMMEND_ANSWER_BLOCK = kind("recommend", [
+  ["recommend:", spec(TEXT, "one", TEXT_SAYS)],
+  ["model:", spec(TEXT, "one", TEXT_SAYS)],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+]);
+
 /** The orchestrator's ruling on one question of a stage: a decision of one of three kinds, or a park. */
 export const RULING_BLOCK = kind(
   "ruling",
@@ -538,6 +614,20 @@ export const RULING_BLOCK = kind(
     return null;
   },
 );
+
+/**
+ * The issue a work item was picked from, as `issue.md` of its directory holds
+ * it (`issue-record.ts`): its number, its address, its title, its state and
+ * the time it was picked, written as GitHub writes a time. No check reads
+ * it, so the pull request check spells none of it.
+ */
+export const ISSUE_BLOCK = kind("issue", [
+  ["issue:", spec(`(?<number>${ID})`, "one", `it is the issue's number, ${ID_SAYS}`)],
+  ["url:", spec(`https://${NOT_SPACE}+`, "one", "it is the issue's address, `https://` and no white space after it")],
+  ["title:", spec(TEXT, "one", TEXT_SAYS)],
+  ["state:", spec("open|closed", "one", "it is `open` or `closed`")],
+  ["picked:", spec("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", "one", "it is the time the issue was picked, written as `2026-11-29T10:00:00Z`")],
+]);
 
 // ---------------------------------------------------------------------------
 // What each refusal and notice says. The sentences shared with the Python

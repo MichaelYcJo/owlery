@@ -1,8 +1,10 @@
 // What the daemon gives a Claude Code pane that carries the owl chain, beside
-// the role bundle the build made: the head its system prompt ends with, and
+// the role bundle the build made: the head appended to its system prompt, and
 // the launcher of the chain command its environment names in `OWLERY_CHAIN`;
-// and the head a pane of a work item on the direct route ends its system
-// prompt with in their place.
+// and the head appended to the system prompt of a pane of a work item on the
+// direct route in their place. The paragraph of an issue's record, which a
+// pane of a work item made from an issue is told after the head, is no file
+// (`issue-record.ts#issueRecordSays`).
 // Beside them stands the runner's launcher, which the environment of a shell,
 // a Claude Code pane and a worktree setup pane names in `OWLERY_RUN`, and a
 // sign-in pane's does not. Each is a file of Owlery's run folder, and each
@@ -31,12 +33,20 @@ export const LAUNCHER_FILE = "owl-chain";
 export const RUNNER_FILE = "owl-run";
 
 /**
- * The head a pane's system prompt ends with. It says three things and no
+ * The head appended to the system prompt of a pane that carries the Owl
+ * Chain, before the paragraph of an issue's record where the pane is told
+ * one (`hooks.ts#claudePaneCommand`). It says four things and no
  * rule: the session carries the Owl Chain, a branch is cleared by its
  * inspection before its pull request is opened or the work is called done,
- * and the bundle's document and the pane's environment say how. The steps
- * are the document's, `skills/inspection/SKILL.md` of the bundle, which the
- * session opens when a branch owes its inspection.
+ * the bundle's document and the pane's environment say how, and before its
+ * first edit the session runs the chain command's `choose-route` and asks nothing
+ * else at the start but the one question of the models that the document's
+ * *The models of the stages* adds to the call that asks the route, the route
+ * `choose-route` gives being the work item's, so that the session takes no
+ * routing step that other text it holds names at the start, a plugin's among
+ * them. The steps are the document's,
+ * `skills/inspection/SKILL.md` of the bundle, which the session opens
+ * before its first edit and when a branch owes its inspection.
  */
 export function paneHead(): string {
   return [
@@ -48,23 +58,30 @@ export function paneHead(): string {
     "",
     "The bundle's document `skills/inspection/SKILL.md`, listed as the skill `owlery:inspection`, says how. The chain command is the program this pane's environment names in `OWLERY_CHAIN`.",
     "",
+    'Before its first edit of the work a person hands it, this session runs `"$OWLERY_CHAIN" choose-route` and does what the section *The route, before the first edit* of that document says. It asks nothing else at the start but the one question of the models that the section *The models of the stages* of that document adds to the call that asks the route: not whether the run stops for a question, which the route decides, not the branch, which is the worktree\'s, and not the base, which `OWLERY_BASE` names. The route `choose-route` prints, or keeps from the person\'s answer, is the work item\'s route, and on every route but the direct one the chain command writes the work item\'s `routing.md` from it. Where other text this session holds, a plugin\'s among them, names a routing step of its own at the start, such as a question of the route or a `routing.md` the session writes, this session takes no such step.',
+    "",
   ].join("\n");
 }
 
 /**
- * The head the system prompt of a pane of a work item on the direct route
- * ends with: the session makes a change with no IADD records, its commits
+ * The head appended to the system prompt of a pane of a work item on the
+ * direct route: the session makes a change with no IADD records, its commits
  * end with the trailer that says no work item is declared, and the check
- * `inspection` does not judge its pull request.
+ * `inspection` does not judge its pull request; and, in a paragraph of its
+ * own, since `choose-route` prints `DIRECT_SAYS` alone to a session that holds
+ * the chain head's like sentence, the person chose the route in Owlery, so
+ * the session takes no routing step that other text it holds names at the
+ * start, a plugin's among them.
  */
 export function directHead(): string {
-  return [
-    "# Owlery: this session makes a change with no records",
-    "",
-    "This session makes a change with no IADD records. End each commit's message with the trailer `IADD-Routing: no work item`. Its pull request is not judged by the check `inspection`.",
-    "",
-  ].join("\n");
+  return ["# Owlery: this session makes a change with no records", "", DIRECT_SAYS, "", DIRECT_ROUTE_CHOSEN, ""].join("\n");
 }
+
+/** The direct head's paragraph of the route, which the person answered in Owlery. */
+const DIRECT_ROUTE_CHOSEN = "The person chose this work item's route in Owlery. Where other text this session holds, a plugin's among them, names a routing step of its own at the start, such as a question of the route, this session takes no such step.";
+
+/** The direct head's sentence, which the chain command's `choose-route` also prints to the session that answered the direct route. */
+export const DIRECT_SAYS = "This session makes a change with no IADD records. End each commit's message with the trailer `IADD-Routing: no work item`. Its pull request is not judged by the check `inspection`.";
 
 /**
  * The launcher's text: a script that replaces itself with the chain

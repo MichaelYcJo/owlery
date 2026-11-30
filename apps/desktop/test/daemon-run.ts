@@ -6,7 +6,7 @@
 // A work item that no case's options change at its build stands in a world
 // the file builds once (`paneWorkWorld`, `noBranchWorld`), and a case starts
 // its daemon on a copy of it (`worlds.ts#world`).
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach } from "vitest";
 import WebSocket from "ws";
@@ -19,6 +19,7 @@ import { type DecisionRecord, RECORD_FILE, readDecisionRecord } from "../src/dae
 import { MARKER } from "../src/daemon/records-place";
 import { createWorktree } from "../src/daemon/worktrees";
 import { type ServerMessage, type WorkItem } from "../src/shared/protocol";
+import { removeFolder } from "./remove-folder";
 import { branchedWorktree, branchOf, commitFile, git, temporaryClone, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -30,12 +31,12 @@ export const NO_MARKS = { name: null, colour: null };
 /** What a work item just made holds since its base. */
 export const NOTHING_NEW = { aheadOfBase: 0, behindBase: 0, newCommits: 0, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] } };
 export const SESSION_FIELDS = ["accountId", "alive", "colour", "id", "kind", "name", "signsIn", "state", "stateQuestions", "stateSince", "stateText", "stateTool", "workItemId"];
-export const WORK_ITEM_FIELDS = ["accountId", "aheadOfBase", "archivedAt", "baseBranch", "baseCommit", "behindBase", "branch", "chain", "changes", "commits", "createdAt", "decisions", "groupId", "id", "inspection", "machineWait", "muted", "newCommits", "ownsBranch", "paneStage", "pinned", "pullRequest", "questions", "recorded", "repo", "repoId", "repoName", "setup", "title", "unread", "wordOwed", "worktree"];
+export const WORK_ITEM_FIELDS = ["accountId", "aheadOfBase", "archivedAt", "baseBranch", "baseCommit", "behindBase", "branch", "chain", "changes", "commits", "createdAt", "decisions", "groupId", "id", "inspection", "issue", "machineWait", "muted", "newCommits", "ownsBranch", "paneStage", "pinned", "pullRequest", "questions", "recorded", "repo", "repoId", "repoName", "routeOwed", "setup", "steps", "title", "took", "unread", "wordOwed", "worktree"];
 export const SETUP_FIELDS = ["command", "copied", "copiedCount", "endedAt", "exitCode", "failedCopies", "failure", "paneId", "startedAt", "state"];
 /** What a work item holds of the fields set after its creation, by a person, by its setup, by its chain or by its pull request stage, before any is set. */
 export const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null };
-/** What a work item holds of its record of decisions and questions where its worktree holds none. */
-export const NO_RECORD = { decisions: [], questions: [], unread: [] };
+/** What a work item holds of its record of decisions, questions and steps, and of the issue it was picked from, where its worktree holds none of them. */
+export const NO_RECORD = { decisions: [], questions: [], steps: [], unread: [], issue: null };
 /** What a work item holds of its records of the chain where its worktree holds none of them. */
 export const NOTHING_RECORDED = { framed: false, rounds: 0, gate: null, verdict: null };
 /** What a repository holds of the fields a person sets, before any is set. */
@@ -228,7 +229,7 @@ export async function noBranchWorld(title = "No branch yet") {
  */
 export async function daemonWithoutBranch(from: World<Awaited<ReturnType<typeof noBranchWorld>>>, options: Partial<DaemonOptions> = {}) {
   const { base, repo, root, runDir, worktree, lone } = await from.copy(cleanups);
-  const made = { base, repo, root, remove: () => rmSync(base, { recursive: true, force: true }) };
+  const made = { base, repo, root, remove: () => removeFolder(base) };
   const { url } = await daemon({ runDir, worktreesRoot: root, ...options });
   const c = await client(url);
   await c.message("ready");
@@ -335,6 +336,28 @@ export async function withWorkItems(titles: readonly string[], options: Partial<
   }
   c.messages.length = 0;
   return { d, url, c, made, runDir, workItems: created.map((m) => m.workItem), sessions: created.map((m) => m.session) };
+}
+
+/**
+ * Closes the daemon `withWorkItems` started and starts another on its run
+ * folder, whose store holds the work items of each list given as handed over
+ * in one request, the first list's in request 1 and each next one's in the
+ * next, as a creation of several issues hands them over: the records each
+ * worktree holds then are read at the new daemon's start. Gives the new
+ * daemon and a client of it that was sent `ready`.
+ */
+export async function handedOver(given: Awaited<ReturnType<typeof withWorkItems>>, requests: readonly (readonly number[])[], options: Partial<DaemonOptions> = {}) {
+  await given.d.close();
+  const file = join(given.runDir, "repositories.json");
+  const stored = JSON.parse(readFileSync(file, "utf8")) as { nextRequestId?: number; repositories: { workItems: { id: number; request?: number | null }[] }[] };
+  for (const repository of stored.repositories) for (const item of repository.workItems) for (const [index, ids] of requests.entries()) if (ids.includes(item.id)) item.request = index + 1;
+  stored.nextRequestId = requests.length + 1;
+  writeFileSync(file, JSON.stringify(stored));
+  const { daemon: d, url } = await daemon({ runDir: given.runDir, worktreesRoot: given.made.root, commandFor: silent, ...options });
+  const c = await client(url);
+  await c.message("ready");
+  c.messages.length = 0;
+  return { d, c, url };
 }
 
 /** Sends a start the daemon refuses, and waits for the refusal: every message the daemon sent for what was asked before has then arrived. */

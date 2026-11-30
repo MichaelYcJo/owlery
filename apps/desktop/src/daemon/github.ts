@@ -8,13 +8,16 @@
 // This module reads no stored state and writes none: `Daemon#runPullRequest`
 // and `Daemon#readPullRequest` store what it gives, and the daemon arranges
 // when the watch reads. Owlery reads and stores no token, and calls `gh` for
-// nothing else: it writes no review, and it merges a pull request only where
-// `chain.ts#mergeOwed` owes the merge, naming the head it read so that GitHub
-// refuses a head that moved (docs/iadd.md, "What holds for every workflow" 7).
+// nothing else but the calls that list and read a repository's issues, which
+// are `issues.ts`'s: it writes no review, and it merges a pull request only
+// where `chain.ts#mergeOwed` owes the merge, naming the head it read so that
+// GitHub refuses a head that moved (docs/iadd.md, "What holds for every
+// workflow" 7).
 //
 // Every process starts with no shell and no terminal, as the leader of a
 // process group of its own, and is ended with that group where it passes its
-// time limit, as a broad gate's command is (`gate.ts#startGate`).
+// time limit or its caller's signal fires, as a broad gate's command is
+// (`gate.ts#startGate`).
 import { spawn } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";
@@ -92,10 +95,12 @@ export interface GitHubCli {
   /** The work item's worktree, where `gh` resolves the repository. */
   cwd: string;
   limitMs: number;
+  /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, and `issues.ts` for `gh issue`). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
+  ended?: AbortSignal;
 }
 
 /** How a process ended: its code, the signal that ended it, why it did not start, what it printed on each stream, and whether its time limit ended it. */
-interface Ended {
+export interface Ended {
   code: number | null;
   signal: string | null;
   error: string | null;
@@ -104,9 +109,20 @@ interface Ended {
   stopped: boolean;
 }
 
-/** Runs one command with its arguments, with no shell and no terminal, and ends its process group where it passes `limitMs`. It never rejects. */
-function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number }): Promise<Ended> {
+/**
+ * Runs one command with its arguments, with no shell and no terminal, and
+ * ends its process group where it passes `limitMs` or `ended` fires: SIGTERM
+ * first, and SIGKILL `GATE_KILL_AFTER_MS` later. A command whose turn comes
+ * after `ended` fired is not started, and its end says so in `error`. It
+ * never rejects. The calls of `gh issue` run through it too (`issues.ts`).
+ */
+export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal }): Promise<Ended> {
   return new Promise((resolve) => {
+    const { ended } = options;
+    if (ended?.aborted) {
+      resolve({ code: null, signal: null, error: "it was ended before it started", out: "", err: "", stopped: false });
+      return;
+    }
     const child = spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     const printed = { out: "", err: "" };
     for (const [stream, key] of [
@@ -132,14 +148,21 @@ function runProcess(command: string, args: readonly string[], options: { cwd: st
         // The group is gone already.
       }
     };
-    const limit = setTimeout(() => {
-      stopped = true;
+    // The limit and the signal end the group the same way, once.
+    const endGroup = (): void => {
+      if (kill !== undefined) return;
       signal("SIGTERM");
       kill = setTimeout(() => signal("SIGKILL"), GATE_KILL_AFTER_MS);
+    };
+    const limit = setTimeout(() => {
+      stopped = true;
+      endGroup();
     }, options.limitMs);
+    ended?.addEventListener("abort", endGroup, { once: true });
     const finish = (end: Pick<Ended, "code" | "signal" | "error">): void => {
       if (settled) return;
       settled = true;
+      ended?.removeEventListener("abort", endGroup);
       clearTimeout(limit);
       clearTimeout(kill);
       clearTimeout(grace);
@@ -165,7 +188,7 @@ function firstLine(text: string): string | null {
 }
 
 /** Why a process did not end well, as the second half of a sentence that names it as `name`, or null where it exited with 0. */
-function whyFailed(name: string, ended: Ended, limitMs: number): string | null {
+export function whyFailed(name: string, ended: Ended, limitMs: number): string | null {
   if (ended.stopped) return `${name} did not end within ${String(limitMs / 1000)} seconds and was stopped`;
   if (ended.error !== null) return `${name} did not start: ${ended.error}`;
   if (ended.signal !== null) return `the signal ${ended.signal} ended ${name}`;
@@ -279,7 +302,7 @@ export async function pushBranch(cli: GitHubCli, remote: string, branch: string,
 /** Runs `gh <group> <call>` with the arguments, and gives what it printed. It throws, with the second half of a sentence, where the call did not end well. */
 async function ghCall(cli: GitHubCli, group: "pr" | "repo", call: string, args: readonly string[]): Promise<string> {
   const [command, ...first] = cli.gh;
-  const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs });
+  const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended });
   const why = whyFailed(`gh ${group} ${call}`, ended, cli.limitMs);
   if (why !== null) throw new Error(why);
   return ended.out;

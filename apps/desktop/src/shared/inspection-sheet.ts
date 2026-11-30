@@ -63,6 +63,8 @@ export interface Back {
   /** The line of a lapsed inspection that names the commit that lapsed it, and the commit's subject. */
   lapsedBy: { says: string; subject: string } | null;
   head: string[];
+  /** The lines of the frame stage, of each phase's build and of a ruling during the build, in the ledger's order, which stand before the rounds: each is owed before any round. */
+  before: StageLine[];
   rounds: RoundPart[];
   /** The broad gate's and the inspector's lines, and a ruling on the inspector's question after the inspector's line, in the ledger's order. */
   after: StageLine[];
@@ -83,10 +85,13 @@ const NO_TURN: readonly ChainStageKind[] = ["gate", "pull-request"];
 
 /** Each kind's name in a stage's line, typed over every kind, so a kind with no name does not compile. */
 const STAGE_NAMES: Record<ChainStageKind, (round: number) => string> = {
+  route: () => "The orchestrator's judgment of the route",
+  frame: () => "Framer",
+  build: (phase) => `Build of phase ${String(phase)}`,
   round: (round) => `Round ${String(round)}`,
   "fix-pass": (round) => `Fix pass on round ${String(round)}`,
   judgment: (round) => `Judgment after round ${String(round)}`,
-  ruling: (round) => `Ruling after round ${String(round)}`,
+  ruling: (round) => (round === 0 ? "Ruling during the build" : `Ruling after round ${String(round)}`),
   gate: () => "Broad gate",
   inspection: () => "Inspector",
   "pull-request": () => "Pull request",
@@ -106,7 +111,7 @@ function counted(count: number, noun: string, plural = `${noun}s`): string {
 }
 
 /** A list joined as a sentence joins it: `a`, `a and b`, `a, b and c`. */
-function joined(parts: readonly string[]): string {
+export function joined(parts: readonly string[]): string {
   return parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
 }
 
@@ -255,12 +260,15 @@ function refusedOf(refusals: BackRecords["refusals"]): string[] {
 export function composeBack(records: BackRecords, entries: readonly LedgerEntry[], unreadLedger: number): Back {
   const chained = entries.filter((entry): entry is LedgerEntry & { chain: NonNullable<LedgerEntry["chain"]> } => entry.chain !== null);
   const byRound = new Map<number, StageLine[]>();
+  const before: StageLine[] = [];
   const after: StageLine[] = [];
   const cleared = new Set<number>();
   for (const entry of chained) {
     const { kind, round } = entry.chain;
     const line = stageLine(entry, kind, round);
-    if (ROUND_KINDS.includes(kind) && !(kind === "ruling" && cleared.has(round))) byRound.set(round, [...(byRound.get(round) ?? []), line]);
+    // The frame, the build of each phase and a ruling during the build stand before the rounds, since each ends before round 1 starts.
+    if (kind === "frame" || kind === "build" || (kind === "ruling" && round === 0)) before.push(line);
+    else if (ROUND_KINDS.includes(kind) && !(kind === "ruling" && cleared.has(round))) byRound.set(round, [...(byRound.get(round) ?? []), line]);
     else after.push(line);
     if (kind === "inspection") cleared.add(round);
   }
@@ -316,6 +324,7 @@ export function composeBack(records: BackRecords, entries: readonly LedgerEntry[
     record: rows,
     lapsedBy: records.lapsedBy === null ? null : { says: `Lapsed by \`${shown(records.lapsedBy.commit)}\``, subject: records.lapsedBy.subject },
     head: headOf(records.rounds, record !== null),
+    before,
     rounds,
     after,
     sums,

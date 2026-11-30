@@ -4,8 +4,9 @@
 // of ./view return.
 import type { InstalledApp } from "../shared/ipc";
 import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
+import type { StageModels } from "../shared/stage-models";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, SETUP_HEAD, setupSection, stateHeading, stateSays, stateWithAge, unreadLines, wordOwedSays, workItemEntries, type Change, type ChangedSet, type Entry, type StateFilter } from "./view";
+import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, routeOwedSays, SETUP_HEAD, setupSection, stateHeading, stepLines, STEPS_HEAD, stateSays, stateWithAge, tookUnmerged, unreadLines, untakenSays, wordOwedSays, workItemEntries, type Change, type ChangedSet, type CommitLine, type Entry, type StateFilter } from "./view";
 
 export const held = {
   /** True from the daemon's `ready` on. No screen is shown before it. */
@@ -36,6 +37,8 @@ export const held = {
   keepAwake: null as KeepAwake | null,
   /** What the daemon read of the machine and the caps it keeps there, as `ready` and each `machine` since said them, or null against a daemon that sends none: one of an earlier build, or one given no reader. The Machine button is then hidden (./view, `machineDialog`). */
   machine: null as Machine | null,
+  /** The stages with the person's default model of each and its workflow's model, as `ready` and each `stageModels` since said them, or null against a daemon of an earlier build, which sends none: the Settings dialog then draws no row of a stage (./app-settings). */
+  stageModels: null as StageModels | null,
   /** What each heavy command of each repository took, as the daemon last answered the Machine dialog's `readHeavyRuns`, or none before it answered (./view, `heavyRanRows`). */
   heavyRan: [] as HeavyRan[],
   /** The work items the summary lists, worked out at `ready` from that look and the lists of the load, and held until the next load: the ids of the ones that changed since the look, and the ones `ready` carried without an inspection reading, which join where their inspection was then given or lapsed since the look (./view, `changedSet` and `changedSetAfter`). What each says is worked out again from the lists the window holds (`changes`). */
@@ -164,24 +167,27 @@ export function titleClass(workItemId: number): string {
 
 /**
  * The inspection's place for a work item's inspection (./view, `inspectionShown`): on a line
- * the small mark, and in the preview and at the foot of a view's right
- * column the inspection's own drawing. `data-inspection` says which form the page's
+ * the small mark, which a commit's row also carries before the mark of the
+ * verdict the inspection names (`commitTail`), and in the preview and at the
+ * foot of a view's right column the inspection's own drawing. `data-inspection` says which form the page's
  * style draws: pressed blank into the ground before an inspection, the inspection lit
- * where it holds at the branch's head, and the inspection parted in two where a
- * later commit lapsed it. The place says its words to a pointer and to a
+ * where it holds at the branch's head, the inspection parted in two where a
+ * later commit lapsed it, and nothing where the work item holds no
+ * inspection and `untaken` gives the words of its route, which takes none
+ * (./view, `untakenSays`). The place says its words to a pointer and to a
  * screen reader.
  */
-export function markPlace(where: "line" | "preview" | "view", inspection: Inspection | null | undefined): HTMLElement {
+export function markPlace(where: "line" | "preview" | "view", inspection: Inspection | null | undefined, untaken: string | null): HTMLElement {
   const place = document.createElement("span");
   place.className = where === "line" ? "mark" : where === "preview" ? "mark drawn" : "mark drawn large";
   place.setAttribute("role", "img");
-  drawMark(place, inspection);
+  drawMark(place, inspection, untaken);
   return place;
 }
 
 /** Draws an inspection's place again for another inspection, as the preview and the view's foot do for each work item they show. */
-export function drawMark(place: HTMLElement, inspection: Inspection | null | undefined): void {
-  const shown = inspectionShown(inspection);
+export function drawMark(place: HTMLElement, inspection: Inspection | null | undefined, untaken: string | null): void {
+  const shown = inspectionShown(inspection, untaken);
   place.dataset.inspection = shown.state;
   place.setAttribute("aria-label", shown.words);
   place.title = shown.words;
@@ -297,6 +303,28 @@ function counts(text: string): HTMLElement {
   return element;
 }
 
+/**
+ * What stands after a commit's subject: the marks the records at the
+ * branch's head name of it, then its lines. Each mark is its words, and says
+ * its whole words to a pointer and to a screen reader; a verdict's mark that
+ * the work item's inspection names carries the inspection's place, lit or
+ * parted, before its words.
+ */
+function commitTail(line: CommitLine, workItem: WorkItem): HTMLElement {
+  const tail = part("tail", "");
+  for (const mark of line.marks) {
+    const element = part(`commit-mark ${mark.by}`, "");
+    if (mark.inspection) element.append(markPlace("line", workItem.inspection, null));
+    element.append(mark.words);
+    element.setAttribute("role", "img");
+    element.setAttribute("aria-label", mark.says);
+    element.title = mark.says;
+    tail.append(element);
+  }
+  tail.append(counts(line.counts));
+  return tail;
+}
+
 function section(className: string, heading: HTMLElement, ...parts: HTMLElement[]): HTMLElement {
   const element = document.createElement("section");
   element.className = className;
@@ -326,12 +354,14 @@ function item(className: string, ...parts: HTMLElement[]): HTMLElement {
 
 /**
  * The approval line's section, or null for a work item that carries no
- * record of its chain: the four places in order, each its mark, which says
- * the place's whole words, the role's name and a note under the name. A
- * rule after each name joins it to the next place, where the theme draws
- * one, and the inspector's place holds the inspection's place. Under the places
- * stands each place's line of text, plain text and never markup, in the
- * colour of a failure for a place that failed.
+ * record of its chain and for one on the direct route: the route's words
+ * after the heading where the work item carries a route, and the places in
+ * order (./view, `approvalPlaces`), each its mark, which says the place's
+ * whole words, the role's name and a note under the name. A rule after
+ * each name but the last place's joins it to the next place, where the
+ * theme draws one, and the inspector's place holds the inspection's place
+ * there. Under the places stands each place's line of text, plain text and
+ * never markup, in the colour of a failure for a place that failed.
  */
 function approvalSection(entry: Entry): HTMLElement | null {
   const places = approvalPlaces(entry.workItem);
@@ -340,15 +370,17 @@ function approvalSection(entry: Entry): HTMLElement | null {
   const line = document.createElement("ol");
   line.className = "places";
   line.append(
-    ...places.map((place) => {
-      const head = row(iconOf(place.state, placeWords(place, now)), part("name", place.name), place.role === "inspector" ? markPlace("line", entry.workItem.inspection) : part("join", ""));
+    ...places.map((place, index) => {
+      const after = place.role === "inspector" ? [markPlace("line", entry.workItem.inspection, untakenSays(entry.workItem))] : index < places.length - 1 ? [part("join", "")] : [];
+      const head = row(iconOf(place.state, placeWords(place, now)), part("name", place.name), ...after);
       const element = item(`place ${place.state}`, head, part("note", place.note));
       element.dataset.role = place.role;
       return element;
     }),
   );
   const under = places.flatMap((place) => (place.under === null ? [] : [part(place.state === "failed" ? "under failed" : "under", place.under)]));
-  return section("approval", heading(APPROVAL_HEAD), line, ...under);
+  const route = approvalRoute(entry.workItem);
+  return section("approval", heading(APPROVAL_HEAD, ...(route === null ? [] : [part("route", route)])), line, ...under);
 }
 
 /**
@@ -377,9 +409,13 @@ function askedPart(question: AskedQuestion): HTMLElement {
 /**
  * What the preview and a view's right column say of a work item alike: what
  * its agent says, the questions it asks with their choices in place of its
- * text, its approval line, the decisions made for it in place of asking,
- * its commits, its changed files and its setup, each left out where the
- * daemon sent none.
+ * text, its approval line, the steps left for the person, the decisions
+ * made for it in place of asking, its commits, its changed files and its
+ * setup, each left out where the daemon sent none.
+ * After the approval line and before the steps stands the whole sentence of
+ * the commit the branch took from another work item's unmerged work, which
+ * says how to take that work, in the colour of a failure, while the line
+ * waits for it (`tookUnmerged`).
  * Above the decisions stands the sentence of a word of the person's that no
  * commit holds yet, while the work item owes one, in the colour of a
  * failure where its commit failed.
@@ -389,21 +425,49 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * the dot of a commit the branch gained since the person last looked. A
  * view gives both of `acts`, and a preview neither. Where `reverse` is
  * given, each decision that stands offers "Reverse", whose press hands
- * `reverse` the decision's id. Where `runSetup` is given, the setup offers
+ * `reverse` the decision's id. Where `take` is given, each step left offers
+ * "Mark taken", whose press hands `take` the step's id, and a step taken
+ * reads "Taken" in either place. Where `runSetup` is given, the setup offers
  * "Run setup again" while it does not run, whose press calls `runSetup`
  * with the command the section names, whole, the one the daemon may then
  * run.
  */
-export function detail(entry: Entry, gained: number, { reverse, runSetup }: { reverse?: (decisionId: number) => void; runSetup?: (command: string | null) => void } = {}): HTMLElement[] {
+export function detail(entry: Entry, gained: number, { reverse, take, runSetup }: { reverse?: (decisionId: number) => void; take?: (stepId: number) => void; runSetup?: (command: string | null) => void } = {}): HTMLElement[] {
   const parts: HTMLElement[] = [];
   const says = stateSays(entry.session, held.paneKinds);
   // The agent's words are plain text, never markup. Where the agent waits for the person the card says so by its class, and the theme gives that card its edge.
   if (says) parts.push(section(says.waiting ? "says waiting" : "says", heading(says.head), ...(says.questions.length > 0 ? says.questions.map(askedPart) : [part("said", says.text)])));
   const approval = approvalSection(entry);
   if (approval) parts.push(approval);
+  // The sentence of the commit the branch took from another work item's unmerged work, whole: the line cuts it at its width, and its second half says how to take that work. It is the daemon's words, plain text, never markup.
+  const took = tookUnmerged(entry.workItem);
+  if (took) parts.push(part("took", took.says));
+  const steps = stepLines(entry.workItem);
+  if (steps.length > 0) {
+    const lines = steps.map((line) => {
+      const head = row(part("does", line.does));
+      if (line.taken) head.append(part("taken", "Taken"));
+      else if (take) {
+        const button = document.createElement("button");
+        button.className = "quiet";
+        button.textContent = "Mark taken";
+        button.title = "Mark this step as taken";
+        button.addEventListener("click", () => take(line.id));
+        head.append(button);
+      }
+      // What the step asks, how and why are the orchestrator's words, plain text, never markup.
+      const element = item(line.taken ? "step taken" : "step", head, part("how", line.how), part("grounds", line.grounds));
+      element.dataset.step = String(line.id);
+      return element;
+    });
+    parts.push(section("steps", heading(STEPS_HEAD), listOf(lines)));
+  }
   // The sentence of a word of the person's that no commit holds stands above the decisions, and stands where the record gave no decision too, as for an answer alone. Git's reason in it is plain text, never markup.
   const owed = wordOwedSays(entry.workItem);
   if (owed) parts.push(part(owed.failed ? "word-owed failed" : "word-owed", owed.text));
+  // The person's change of the route that no commit holds stands beside it, in the same form. Its reason is plain text, never markup.
+  const rerouted = routeOwedSays(entry.workItem);
+  if (rerouted) parts.push(part(rerouted.failed ? "word-owed route-owed failed" : "word-owed route-owed", rerouted.text));
   const decisions = decisionLines(entry.workItem, Date.now());
   const unread = unreadLines(entry.workItem);
   if (decisions.length > 0 || unread.length > 0) {
@@ -434,7 +498,7 @@ export function detail(entry: Entry, gained: number, { reverse, runSetup }: { re
         mark.setAttribute("aria-label", "New since you were last here");
         mark.title = "New since you were last here";
       }
-      return item("commit", mark, part("hash", line.hash), part("subject", line.subject), counts(line.counts), part("age", line.age));
+      return item("commit", mark, part("hash", line.hash), part("subject", line.subject), commitTail(line, entry.workItem), part("age", line.age));
     });
     parts.push(section("commits", heading("Commits"), ...(lines.length > 0 ? [listOf(lines)] : []), ...(commits.foot ? [part("hint foot", commits.foot)] : [])));
   }
@@ -518,7 +582,8 @@ function roundPart(round: RoundPart): HTMLElement {
 /**
  * The inspection sheet as the window draws it in the back's place
  * (../shared/inspection-sheet, `Back`), from its top: the large inspection, drawn from
- * the work item's `inspection` as the lists carry it, with the words of its state,
+ * the work item's `inspection` as the lists carry it, or the words of its route
+ * where `untaken` gives them (./view, `untakenSays`), with the words of its state,
  * a lapsed inspection's sentence and the commit that lapsed it; the inspection's record;
  * the head's sentences; each round's part; the stages after the rounds; the
  * sums; the line of the sessions outside the chain; the sentence on a
@@ -526,9 +591,9 @@ function roundPart(round: RoundPart): HTMLElement {
  * a sentence, as before the answers come and where one was refused, the
  * place holds that sentence alone. Every text is plain, never markup.
  */
-export function backParts(back: Back | string, inspection: Inspection | null | undefined): HTMLElement[] {
+export function backParts(back: Back | string, inspection: Inspection | null | undefined, untaken: string | null): HTMLElement[] {
   if (typeof back === "string") return [part("back-waits", back)];
-  const shown = inspectionShown(inspection);
+  const shown = inspectionShown(inspection, untaken);
   const words = part("words", "");
   words.append(withCode("head", shown.words, "h2"), ...(shown.why === "" ? [] : [withCode("why", shown.why, "p")]));
   if (back.lapsedBy !== null) {
@@ -538,7 +603,7 @@ export function backParts(back: Back | string, inspection: Inspection | null | u
   }
   const head = document.createElement("header");
   head.className = "back-head";
-  head.append(markPlace("view", inspection), words);
+  head.append(markPlace("view", inspection, untaken), words);
   const parts: HTMLElement[] = [head];
   if (back.record.length > 0) {
     const record = document.createElement("dl");
@@ -550,9 +615,15 @@ export function backParts(back: Back | string, inspection: Inspection | null | u
   says.className = "back-says";
   says.append(...back.head.map((sentence) => withCode("", sentence, "p")));
   parts.push(says);
-  if (back.rounds.length > 0 || back.after.length > 0) {
+  if (back.before.length > 0 || back.rounds.length > 0 || back.after.length > 0) {
     const chain = document.createElement("div");
     chain.className = "back-chain";
+    if (back.before.length > 0) {
+      const before = document.createElement("section");
+      before.className = "before";
+      before.append(...stageLines(back.before));
+      chain.append(before);
+    }
     chain.append(...back.rounds.map(roundPart));
     if (back.after.length > 0) {
       const after = document.createElement("section");

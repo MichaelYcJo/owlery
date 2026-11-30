@@ -5,7 +5,7 @@
 // inspection, and the inspection section and the back's section replaced in a body a
 // person may have edited. Each case runs on a temporary repository, and none
 // reaches a remote.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain";
@@ -15,6 +15,7 @@ import type { BackFinding, ChainStageKind, Inspection, LedgerEntry, PullRequest,
 import { composeBack } from "../src/shared/inspection-sheet";
 import { git, runs, temporaryClone, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
+import { leastSpan } from "./timer-bounds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -87,12 +88,12 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     for (const state of ["merged", "closed"] as const) expect(mergeOwed(given({}, { state })), state).toEqual({ owed: false, why: null });
   });
 
-  it("owes none where the person did not choose the merge in the form, though the routing at the head answers Merge Owlery, since any session on the branch can write that row: an edit of the routing never grants the merge", () => {
-    expect(mergeOwed(given({ chosen: false }))).toEqual({ owed: false, why: 'The routing answers Merge Owlery, and the person chose no merge for this work item in the "New work item" form, so Owlery does not merge it.' });
+  it("owes none where the person did not choose the merge in Owlery's window, in the form or in the view, though the routing at the head answers Merge Owlery, since any session on the branch can write that row: an edit of the routing never grants the merge (scenario 4)", () => {
+    expect(mergeOwed(given({ chosen: false }))).toEqual({ owed: false, why: "The routing answers Merge Owlery, and the person did not choose the merge for this work item in Owlery's window, so Owlery does not merge it." });
   });
 
   it("owes none into a base other than the one the person chose the merge into, as a round's record, a pane's gh pr create --base or a gh pr edit --base can name, nor where the work item stores no base, and says which", () => {
-    expect(mergeOwed(given({}, { base: "release/y" }))).toEqual({ owed: false, why: 'The pull request merges into release/y, and the person chose the merge into release/x in the "New work item" form, so Owlery does not merge it.' });
+    expect(mergeOwed(given({}, { base: "release/y" }))).toEqual({ owed: false, why: "The pull request merges into release/y, and the person chose the merge into release/x in Owlery's window, so Owlery does not merge it." });
     expect(mergeOwed(given({ chosenBase: null }))).toEqual({ owed: false, why: "The pull request merges into release/x, and the work item stores no base the person chose the merge into, so Owlery does not merge it." });
   });
 
@@ -211,8 +212,27 @@ describe("a call of gh past its time limit", () => {
     expect(runs(pid)).toBe(false);
     began = Date.now();
     expect(await refusal(calling(made, 'trap "" TERM; exec sleep 30'))).toBe("gh pr list did not end within 1.5 seconds and was stopped");
-    expect(Date.now() - began).toBeGreaterThanOrEqual(3500);
+    // The limit's timer, and the kill's timer 2 seconds after the signal.
+    expect(Date.now() - began).toBeGreaterThanOrEqual(leastSpan(1500, 2000));
     expect(Date.now() - began).toBeLessThan(10_000);
+  });
+
+  it("is ended by the signal its caller gives as by its limit, and a call whose turn comes after the signal fired starts no process", async () => {
+    const made = repository();
+    const started = join(made.base, "started");
+    const gh = join(made.base, "gh");
+    standIn(gh, `echo $$ >> '${started}'\nexec sleep 30`);
+    const ending = new AbortController();
+    const cli = { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 60_000, ended: ending.signal };
+    const call = refusal(openPullRequests(cli, "feature"));
+    const end = Date.now() + 5000;
+    while (!existsSync(started) && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    const [pid] = readFileSync(started, "utf8").trim().split("\n").map(Number);
+    ending.abort();
+    expect(await call).toBe("the signal SIGTERM ended gh pr list");
+    expect(runs(pid!)).toBe(false);
+    expect(await refusal(openPullRequests(cli, "feature"))).toBe("gh pr list did not start: it was ended before it started");
+    expect(readFileSync(started, "utf8").trim().split("\n")).toHaveLength(1);
   });
 });
 

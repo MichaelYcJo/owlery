@@ -19,9 +19,9 @@
 // decides is a function of ./view.
 import type { DaemonEnd, OwleryApi } from "../shared/ipc";
 import { generateName } from "../shared/names";
-import { type AgentState, type ClientMessage, type DestinationChoice, type HeadlessInfo, PERSON_MERGES_DEFAULT, type Repository, type RouteName, type ServerMessage, type SessionInfo, type WorkItem, type WorkItemLoss } from "../shared/protocol";
+import { type AgentState, type ClientMessage, type DestinationChoice, type HeadlessInfo, PERSON_MERGES_DEFAULT, type Repository, ROUTE_OPTIONS, type RouteName, type ServerMessage, type SessionInfo, type WorkItem, type WorkItemLoss } from "../shared/protocol";
 import { listScreen, type ListScreen } from "./list";
-import { initSettings, readEditorState } from "./app-settings";
+import { initSettings, readEditorState, showStageModels, takeStageModelAnswer } from "./app-settings";
 import { initKeepAwake, showKeepAwake } from "./keep-awake";
 import { initMachine, openMachine, showMachine, showMachineEntry } from "./machine";
 import { menuOpen, openMenu } from "./menu";
@@ -31,6 +31,7 @@ import { refresher } from "./refresh";
 import { byId, connected, connectedBy, held, request, send, waits, whenUnanswered } from "./shared";
 import { focusSearch, initSidebar, showRefresh, showSidebar, showStatus, tell, untell, type Front } from "./sidebar";
 import { initSummary, pressMain, redrawSummary, showSummary } from "./summary";
+import { initQuestionScreen, redrawQuestionScreen, showQuestionScreen, takeBatchAnswers } from "./question-screen";
 import { askedSignIn, closeSignIn, showSignIn, SIGN_IN_SIZE, signInRefused, takeSignInStarted, writeSignIn } from "./sign-in-pane";
 import { initTheme } from "./theme";
 import {
@@ -39,9 +40,10 @@ import {
   asksFetch,
   mergesHint,
   mergesText,
-  ROUTE_OPTIONS,
+  routeDialog,
   routeFields,
   routeOf,
+  routeOpening,
   BASE_ANSWER_MS,
   baseKey,
   baseMenu,
@@ -65,6 +67,7 @@ import {
   lossSections,
   menuKey,
   menuTarget,
+  batchNotifications,
   chainNotifications,
   notificationFor,
   parkNotifications,
@@ -73,6 +76,7 @@ import {
   notificationOpens,
   PLAN_AWAITED,
   planAnswer,
+  pickedForm,
   planLine,
   REGISTER_ONLY_SAYS,
   recordsDialog,
@@ -112,6 +116,7 @@ import {
   type SessionsNamed,
   type StateFilter,
 } from "./view";
+import { issueField } from "./issue-field";
 import { closeFront, detachUnshown, dropClosed, dropHeadless, enterView, findable, finding, initView, leaveView, onStage, openFind, requestRefused, showPaneButtons, showScrollback, showTerminalColours, showView, startSize, stepFind, takeAccountChange, takeAnswers, takeBackRefusal, takeGateOutput, takeHeadless, takeLedger, takePaneName, takeBackRecords, takeStarted, write } from "./work-item-view";
 
 declare global {
@@ -189,6 +194,7 @@ let renamePlanTimer: ReturnType<typeof setTimeout> | undefined;
 const screens: Record<Exclude<Front, null>, HTMLElement> = {
   summary: byId("summary-screen"),
   inbox: byId("inbox-screen"),
+  questions: byId("questions-screen"),
   history: byId("history-screen"),
   archived: byId("archived-screen"),
   view: byId("work-item-view"),
@@ -197,6 +203,8 @@ const workItemDialog = byId<HTMLDialogElement>("work-item-dialog");
 const workItemForm = byId<HTMLFormElement>("work-item-form");
 const repoField = byId<HTMLInputElement>("work-item-repo");
 const titleField = byId<HTMLInputElement>("work-item-title");
+const titleFieldPlace = byId("work-item-title-field");
+const kindFieldPlace = byId("work-item-kind-field");
 const planPlace = byId("work-item-plan");
 const branchPlace = byId("work-item-branch");
 const worktreePlace = byId("work-item-worktree");
@@ -222,6 +230,23 @@ const renamePlanPlace = byId("rename-plan");
 const renameError = byId("rename-error");
 const renameButton = byId<HTMLButtonElement>("rename-submit");
 const registerOnly = byId<HTMLInputElement>("work-item-register-only");
+// The form's "Issue" field (./issue-field): a pick of one issue fills the name, and the place under the name says that the creation makes the branch with the issue's record. Two issues or more hide the name, the branch and the kind of pane (./view, `pickedForm`).
+const issues = issueField({
+  repo: () => repoField.value,
+  recordsLacking: () => {
+    const repository = held.repositories.find((listed) => listed.folder === repoField.value.trim());
+    return repository !== undefined && recordsOf(repository)?.root === null;
+  },
+  carriers: () => [...held.workItems, ...held.archived],
+  picked: (rows) => {
+    const [row] = rows;
+    if (rows.length === 1 && row !== undefined) {
+      titleField.value = row.title;
+      askPlanSoon();
+    }
+    showFormMode();
+  },
+});
 const settingsDialog = byId<HTMLDialogElement>("settings-dialog");
 const settingsName = byId<HTMLInputElement>("settings-name");
 const settingsBase = byId<HTMLSelectElement>("settings-base");
@@ -231,6 +256,15 @@ const settingsAccountField = byId("settings-account-field");
 const settingsAccountMenu = byId<HTMLSelectElement>("settings-account");
 const accountDialog = byId<HTMLDialogElement>("account-dialog");
 const accountMenu = byId<HTMLSelectElement>("account-menu");
+const routeDialogElement = byId<HTMLDialogElement>("route-dialog");
+const routeDialogSays = byId("route-says");
+const routeDialogFields = byId("route-fields");
+const routeDialogRoute = byId<HTMLSelectElement>("route-route");
+const routeDialogRouteHint = byId("route-route-hint");
+const routeDialogDestinationPlace = byId("route-destination-field");
+const routeDialogDestination = byId<HTMLSelectElement>("route-destination");
+const routeDialogDestinationHint = byId("route-destination-hint");
+const routeDialogWhy = byId<HTMLInputElement>("route-why");
 const accountsDialog = byId<HTMLDialogElement>("accounts-dialog");
 const accountsError = byId("accounts-error");
 const accountsButton = byId<HTMLButtonElement>("accounts-button");
@@ -267,6 +301,7 @@ const REMOVE: Asking = { dialog: removeDialog, error: byId("remove-error"), butt
 const SESSIONS: Asking = { dialog: sessionsDialog, error: byId("sessions-error"), button: byId<HTMLButtonElement>("sessions-submit") };
 const DELETE: Asking = { dialog: deleteDialog, error: byId("delete-error"), button: byId<HTMLButtonElement>("delete-submit") };
 const ACCOUNT: Asking = { dialog: accountDialog, error: byId("account-error"), button: byId<HTMLButtonElement>("account-submit") };
+const ROUTE: Asking = { dialog: routeDialogElement, error: byId("route-error"), button: byId<HTMLButtonElement>("route-submit") };
 const RECORDS: Asking = { dialog: recordsPlaceDialog, error: byId("records-error"), button: byId<HTMLButtonElement>("records-submit") };
 const MACHINE: Asking = { dialog: byId<HTMLDialogElement>("machine-dialog"), error: byId("machine-error"), button: byId<HTMLButtonElement>("machine-submit") };
 // The dialog that asks before the daemon ends waits on the main process's answer, not on the daemon's: the main process is the one that stops the daemon.
@@ -372,10 +407,18 @@ function openSummary(): void {
   showSummary();
 }
 
-function openScreen(screen: "summary" | "inbox" | "history"): void {
+/** Puts the question screen in front, at the request given where it lists that request, with the keyboard on its first question. */
+function openQuestions(batch?: number): void {
+  leaveView();
+  bringToFront("questions");
+  showQuestionScreen(batch);
+}
+
+function openScreen(screen: "summary" | "inbox" | "questions" | "history"): void {
   // The sidebar is displayed before the daemon's `ready`, and no screen is.
   if (!held.ready) return;
   if (screen === "summary") openSummary();
+  else if (screen === "questions") openQuestions();
   else openList(screen);
 }
 
@@ -614,6 +657,9 @@ function pressMenu(action: MenuAction): void {
     case "rename":
       openRename(action.id);
       return;
+    case "route":
+      openRoute(action.id);
+      return;
     case "account":
       openAccount(action.id);
       return;
@@ -624,6 +670,10 @@ function pressMenu(action: MenuAction): void {
       return;
     case "copy":
       void window.owlery.copyText(action.text);
+      return;
+    case "link":
+      // The main process opens an `http` or `https` address alone, and none in an app started in the background.
+      void window.owlery.openLink(action.url);
       return;
     case "set":
       send({ type: "setWorkItem", requestId: request(), id: action.id, pinned: action.pinned, muted: action.muted, groupId: action.groupId });
@@ -870,6 +920,74 @@ function saveAccount(): void {
   const accountId = accountMenu.value === "" ? null : Number(accountMenu.value);
   if (accountId === (workItem.accountId ?? null)) accountDialog.close();
   else ask(ACCOUNT, (requestId) => ({ type: "setWorkItem", requestId, id: workItem.id, accountId }));
+}
+
+/** The work item the route dialog changes the route of, while it is open, with the folder of its repository and its stored base, which the dialog's plan and its merge are read for. */
+let routing: { id: number; repo: string; base: string | null } | undefined;
+/** The plan of the route dialog's repository, once the daemon answered it, and the request that asked for it, while it is unanswered. */
+let routePlan: FormPlan | null = null;
+let routePlanRequest: number | undefined;
+/** The route and the destination the route dialog's fields hold. */
+let routeDialogChoice: RouteName = "whole";
+let routeDialogDestinationChoice: DestinationChoice | null = "pull-request";
+
+/** The route dialog as it stands now (./view, `routeDialog`): from the plan it holds, the work item's repository and stored base, and the person's choices. */
+function routeDialogNow(): ReturnType<typeof routeDialog> {
+  return routeDialog(routePlan, routing?.repo ?? "", routeDialogChoice, routeDialogDestinationChoice, routing?.base ?? null);
+}
+
+/** Draws the route dialog's fields, with the hint under each for the option it holds, or the sentence that stands in their place. "Change" is off while no field stands and while the daemon has not answered it. */
+function showRouteDialog(): void {
+  const fields = routeDialogNow();
+  routeDialogFields.hidden = !fields.shown;
+  routeDialogSays.hidden = fields.says === "";
+  routeDialogSays.textContent = fields.says;
+  if (routeDialogRoute.options.length === 0) routeDialogRoute.replaceChildren(...ROUTE_OPTIONS.map(({ value, label }) => new Option(label, value)));
+  routeDialogRoute.value = fields.route;
+  routeDialogRouteHint.textContent = fields.routeHint;
+  routeDialogDestinationPlace.hidden = !fields.destinationShown;
+  routeDialogDestination.replaceChildren(...fields.destinations.map(({ value, label }) => new Option(label, value)));
+  if (fields.destination !== null) routeDialogDestination.value = fields.destination;
+  routeDialogDestinationHint.textContent = fields.destinationShown ? fields.destinationHint : "";
+  ROUTE.button.disabled = !fields.shown || waiting(ROUTE);
+}
+
+/** Opens the dialog that changes a work item's route, on the route the work item carries (./view, `routeOpening`), and asks the daemon for the plan of its repository, which says whether the repository is on the Owl Chain and which bases a merge is offered into. */
+function openRoute(workItemId: number): void {
+  const workItem = held.workItems.find((listed) => listed.id === workItemId);
+  const repository = workItem && repositoryOf(workItem.repoId);
+  if (!workItem || !repository || !opened(ROUTE)) return;
+  routing = { id: workItemId, repo: repository.folder, base: workItem.baseBranch };
+  byId("route-head").textContent = `Route ${workItem.title}`;
+  const opening = routeOpening(workItem.route);
+  routeDialogChoice = opening.route;
+  routeDialogDestinationChoice = opening.destination;
+  routeDialogWhy.value = "";
+  routePlan = null;
+  showRouteDialog();
+  // A plan creates nothing, and its title is not read for what the dialog shows.
+  routePlanRequest = request();
+  send({ type: "planWorkItem", requestId: routePlanRequest, repo: repository.folder, title: "" });
+}
+
+/** Takes the daemon's answer to the route dialog's plan, or its refusal, which the dialog shows. It answers whether the message was of that plan. */
+function takeRoutePlan(requestId: number, plan: PlanAnswered): boolean {
+  if (requestId !== routePlanRequest) return false;
+  routePlanRequest = undefined;
+  if (!routeDialogElement.open || routing === undefined) return true;
+  routePlan = { repo: routing.repo, ...plan };
+  if ("error" in plan) ROUTE.error.textContent = plan.error;
+  showRouteDialog();
+  if (!routeDialogFields.hidden) routeDialogWhy.focus();
+  return true;
+}
+
+/** Sends the change the route dialog holds, with the grounds typed. The daemon refuses empty grounds and a change that changes nothing, and its `done` closes the dialog. */
+function changeRouteOf(): void {
+  const route = routeOf(routeDialogNow());
+  const id = routing?.id;
+  if (route === undefined || id === undefined) return;
+  ask(ROUTE, (requestId) => ({ type: "changeRoute", requestId, workItemId: id, route, grounds: routeDialogWhy.value }));
 }
 
 // The requests the Accounts dialog sent, which its own place answers: the dialog stays open, and a refusal is said in it.
@@ -1133,6 +1251,16 @@ function openReverse(workItemId: number, decisionId: number): void {
   byId("reverse-decision").textContent = `${line.kind}: ${line.says}`;
   reverseMessage.value = "";
   reverseMessage.focus();
+}
+
+/**
+ * Sends the person's mark that a step left for them on a work item is taken,
+ * as a press of "Mark taken" on the step's line in its work item's view
+ * asks. The daemon's `done` is followed by the `inbox` that carries the step
+ * as taken, and its refusal is said in the status line.
+ */
+function markTaken(workItemId: number, stepId: number): void {
+  send({ type: "markStepTaken", requestId: request(), workItemId, stepId });
 }
 
 function openHidden(): void {
@@ -1613,6 +1741,8 @@ function drawLists(): void {
   if (front === "view") showView();
   // The summary in front says each line as the lists now give it, and the keyboard stays where it was.
   if (front === "summary") redrawSummary();
+  // The question screen in front lists the ready requests as the lists now give them, and what the person chose and typed stays.
+  if (front === "questions") redrawQuestionScreen();
   // A dialog that names what the daemon lists says the lists as they are now.
   if (hiddenDialog.open) showHidden();
   if (removeDialog.open) showRemove();
@@ -1620,6 +1750,10 @@ function drawLists(): void {
   if (deleteDialog.open) showDelete();
   if (daemonDialog.open) showDaemonEnding();
   if (recordsPlaceDialog.open) showRecords();
+  // The form's "Issue" field says whether the repository lacks the records place, and which work item carries an issue, as the lists now give them. Drawn only at
+  // the field's own events and at the answers to its own requests, a sentence the lists had made false stood until the press of Create blurred the field, and the
+  // form drawn without it moved Create away from the press before its release, so no click came (issue #440).
+  if (workItemDialog.open) issues.redraw();
 }
 
 /** Draws the Accounts dialog where it is open, at an `accounts` message, through the hold: its draw replaces each account's row with its buttons. One function, so the hold keeps it once per press. The answer to the person's own request draws it at once (`takeAccountsAnswer`). */
@@ -1632,7 +1766,7 @@ function drawMachineDialog(): void {
   if (MACHINE.dialog.open) showMachine();
 }
 
-/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each chain that stopped, of each inspection that lapsed and of each pull request whose checks made its work item's line wait or finish, with a notification that answers a click, drops the closed panes, and draws the sidebar and the screen in front through the hold. */
+/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed and of each pull request whose checks made its work item's line wait or finish, with a notification that answers a click, drops the closed panes, and draws the sidebar and the screen in front through the hold. */
 function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repositories?: Repository[]; archived?: WorkItem[] }): void {
   const before = new Map<number, AgentState | null>(held.sessions.map((session) => [session.id, session.state]));
   const heldBefore = [...held.workItems, ...held.archived];
@@ -1656,6 +1790,13 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
       if (held.workItems.some((workItem) => workItem.id === told.workItemId)) openView(told.workItemId);
     };
   }
+  // A request that became ready raises one notification for all its work items, and a click on it opens the question screen at that request.
+  for (const told of batchNotifications(heldBefore, held.workItems)) {
+    notifier.raise(told.title, told.body).onclick = () => {
+      void window.owlery.comeForward();
+      openQuestions(told.request);
+    };
+  }
   dropClosed(new Set(held.sessions.map((session) => session.id)));
   draws.draw(drawLists);
   // The Machine dialog names a session that waits by its chain's stage, which an `inbox` after the `machine` that queued it carries. It is its own draw, not a part of `drawLists`, since a `machine` message draws both.
@@ -1674,7 +1815,11 @@ function showFormMode(): void {
   const only = registerOnly.checked;
   titleField.disabled = only;
   kindField.disabled = only;
-  createButton.textContent = only ? "Register" : "Create";
+  issues.disable(only);
+  const form = pickedForm(only ? 0 : issues.picked().length);
+  titleFieldPlace.hidden = form.several;
+  kindFieldPlace.hidden = form.several;
+  createButton.textContent = only ? "Register" : form.create;
   showPlan();
 }
 
@@ -1695,6 +1840,8 @@ function openWorkItemForm(folder?: string): void {
   createButton.disabled = false;
   forget(workItemDialog);
   registerOnly.checked = false;
+  // Each opening lists the issues again, once the field has the focus.
+  issues.reset();
   // Each opening starts from the whole Owl Chain and the pull request.
   routeChoice = "whole";
   destinationChoice = "pull-request";
@@ -1728,7 +1875,8 @@ function showPlan(): void {
     return;
   }
   const branches = branchMenu(formPlan, branchChoice, repoField.value);
-  const line = planLine(formPlan, repoField.value, branches.value);
+  const picked = issues.picked().length;
+  const line = planLine(formPlan, repoField.value, branches.value, picked);
   // A branch's name is set apart from the words around it.
   branchPlace.replaceChildren(
     ...line.branch.map(({ text, fact }) => {
@@ -1754,7 +1902,7 @@ function showPlan(): void {
       option.disabled = disabled;
       return option;
     });
-  branchFieldPlace.hidden = !branches.shown;
+  branchFieldPlace.hidden = !branches.shown || pickedForm(picked).several;
   branchField.replaceChildren(new Option("No branch yet", ""), ...optionGroup("Local", offered(branches.local)), ...optionGroup("Remote", offered(branches.remote)));
   branchField.disabled = branches.local.length === 0 && branches.remote.length === 0;
   branchField.value = branches.value;
@@ -1855,7 +2003,10 @@ function takePlan(requestId: number, answered: PlanAnswered): boolean {
 }
 
 function createWorkItem(): void {
-  const fields = workItemFields(repoField.value, titleField.value, formName, baseMenu(formPlan, baseChoice, repoField.value).value, branchMenu(formPlan, branchChoice, repoField.value).value || null);
+  const picked = issues.picked().map(({ number }) => number);
+  // Two issues or more take their names and branches from their issues, so no branch picked under the hidden menu goes with them.
+  const branch = pickedForm(picked.length).several ? null : branchMenu(formPlan, branchChoice, repoField.value).value || null;
+  const fields = workItemFields(repoField.value, titleField.value, formName, baseMenu(formPlan, baseChoice, repoField.value).value, branch, picked);
   if ("error" in fields) {
     formError.textContent = fields.error;
     return;
@@ -1915,6 +2066,9 @@ function onMessage(message: ServerMessage): void {
       // A daemon of an earlier build, and one given no reader of the machine, send no machine, and the Machine button is then hidden.
       held.machine = message.machine ?? null;
       showMachineEntry();
+      // A daemon of an earlier build sends no models of the stages, and the Settings dialog then draws no row of a stage.
+      held.stageModels = message.stageModels ?? null;
+      showStageModels();
       // A window that connected again holds terminals made under what the daemon said before.
       showScrollback();
       // A daemon of an earlier build sends no notice of its agent.
@@ -1950,6 +2104,11 @@ function onMessage(message: ServerMessage): void {
       draws.draw(drawAccountsDialog);
       // The lists stand as they were: each screen draws the names again.
       draws.draw(drawLists);
+      return;
+    case "stageModels":
+      // A person's default of a stage changed, here or in another client.
+      held.stageModels = message.stageModels;
+      showStageModels();
       return;
     case "keepAwake":
       // The daemon's choice changed, here or in another client, or its hold began or ended.
@@ -2011,9 +2170,14 @@ function onMessage(message: ServerMessage): void {
     case "workItemPlan": {
       // A daemon of an earlier build names no setup, no disk and no held branches.
       const plan = { branch: message.branch, worktree: message.worktree, localBases: message.localBases, remoteBases: message.remoteBases, held: message.held ?? null, defaultBase: message.defaultBase, setupCommand: message.setupCommand ?? null, includes: message.includes ?? false, disk: message.disk ?? null, owl: message.owl ?? false, defaultBranch: message.defaultBranch ?? null, personMerges: message.personMerges ?? [...PERSON_MERGES_DEFAULT] };
-      if (!takeSettingsPlan(message.requestId, plan)) takePlan(message.requestId, plan);
+      if (!takeSettingsPlan(message.requestId, plan) && !takeRoutePlan(message.requestId, plan)) takePlan(message.requestId, plan);
       return;
     }
+    case "issues":
+    case "issue":
+    case "foundIssues":
+      issues.take(message);
+      return;
     case "baseFetched":
       takeBase(message.requestId, { base: message.base, commit: message.commit, fetch: message.fetch, failure: message.failure, since: message.since });
       return;
@@ -2031,6 +2195,13 @@ function onMessage(message: ServerMessage): void {
       tell("");
       // A refresh's `done` follows the `inbox` that answers it, which the window has drawn by now.
       if (refreshing.answered(message.requestId)) return;
+      // A creation of several issues is answered with `done`, after the lists that hold its work items, and opens no pane, so the form closes on the inbox.
+      if (message.requestId === formRequest) {
+        formRequest = undefined;
+        tell(createdSays);
+        if (workItemDialog.open) workItemDialog.close();
+        return;
+      }
       if (trashing?.requestId === message.requestId) {
         // The daemon no longer keeps the repository, so its folder goes to the Trash now, as the person chose. A failure is said in the status line.
         const { folder } = trashing;
@@ -2047,9 +2218,10 @@ function onMessage(message: ServerMessage): void {
         return;
       }
       if (answered(message.requestId, null)) return;
+      if (takeStageModelAnswer(message.requestId, null)) return;
       if (takeAccountsAnswer(message.requestId, null)) return;
-      // The answers a person sent to a parked work item's questions were taken.
-      if (takeAnswers(message.requestId, null) || takeAccountChange(message.requestId, null) || takePaneName(message.requestId, null)) return;
+      // The answers a person sent to a parked work item's questions, or to a request's batch, were taken.
+      if (takeAnswers(message.requestId, null) || takeBatchAnswers(message.requestId, null) || takeAccountChange(message.requestId, null) || takePaneName(message.requestId, null)) return;
       if (message.requestId === renameRequest) {
         renameRequest = undefined;
         if (renameDialog.open) renameDialog.close();
@@ -2078,6 +2250,8 @@ function onMessage(message: ServerMessage): void {
       // Nothing was created or started. Where the daemon does not know the request, each place below shows the window's sentence, which names "Restart Daemon…", in place of the daemon's (./view, `refusalSays`).
       const said = refusalSays(message);
       requestRefused(message.requestId);
+      // The refusal of a list, a search or a read of issues is the "Issue" field's to show, under it, with its own sentence for a daemon that lists or searches none.
+      if (issues.refused(message)) return;
       // A refresh's refusal is said in the status line, and the lists stand as they were.
       if (refreshing.refused(message.requestId, said)) return;
       // A plan's refusal is the form's to show, under the name, and an earlier plan's is shown nowhere.
@@ -2088,16 +2262,20 @@ function onMessage(message: ServerMessage): void {
       if (takeRenamePlan(message.requestId, { error: said })) return;
       // The refusal of the plan that lists a repository's bases is the settings dialog's, and so is a refusal of what a dialog sent that dialog's.
       if (takeSettingsPlan(message.requestId, { error: said })) return;
+      // So is the refusal of the route dialog's plan the route dialog's.
+      if (takeRoutePlan(message.requestId, { error: said })) return;
       // A read of a loss that was refused is its dialog's to show.
       if (takeDeleteLoss(message.requestId, { error: said }) || takeRemoveLoss(message.requestId, { error: said })) return;
       // The refusal of the answers to a parked work item's questions is its view's section's to show, and the refusal of a pane's new name the rename dialog's.
-      if (takeAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said)) return;
+      if (takeAnswers(message.requestId, said) || takeBatchAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said)) return;
       // The refusal of a read of the records or of the ledger is the back's to show, in its place.
       if (takeBackRefusal(message.requestId, said)) return;
       // A refused plan of the records place is its dialog's to show.
       if (takeRecordsPlan(message.requestId, { error: said })) return;
       // A refused request of the Accounts dialog is said in it.
       if (takeAccountsAnswer(message.requestId, said)) return;
+      // A refused default of a stage is the Settings dialog's to show.
+      if (takeStageModelAnswer(message.requestId, said)) return;
       if (registering?.requestId === message.requestId) registering = undefined;
       // A removal that was refused moves no folder to the Trash.
       if (trashing?.requestId === message.requestId) trashing = undefined;
@@ -2196,7 +2374,8 @@ initSidebar(
   MAC,
 );
 initSummary({ openInbox: () => openList("inbox"), openView });
-initView(() => openList("inbox"), MAC, openView, openReverse);
+initView(() => openList("inbox"), MAC, openView, openReverse, markTaken, (batch) => openQuestions(batch));
+initQuestionScreen({ openInbox: () => openList("inbox") }, MAC);
 initKeepAwake();
 const THEME_NOT_SAVED = "The theme could not be saved.";
 initTheme(window.owlery.appearance, {
@@ -2229,6 +2408,8 @@ byId("work-item-browse").addEventListener("click", () => {
   });
 });
 repoField.addEventListener("input", () => {
+  // The issues listed and picked are of the repository the field named before.
+  issues.reset();
   askPlanSoon();
   // The plan the form holds is of the text the field held before, so its branch and its bases leave the form now.
   showPlan();
@@ -2315,6 +2496,19 @@ byId<HTMLFormElement>("reverse-form").addEventListener("submit", (event) => {
 });
 byId("hidden-close").addEventListener("click", () => hiddenDialog.close());
 byId("account-cancel").addEventListener("click", () => accountDialog.close());
+byId("route-cancel").addEventListener("click", () => routeDialogElement.close());
+routeDialogRoute.addEventListener("change", () => {
+  routeDialogChoice = routeDialogRoute.value as RouteName;
+  showRouteDialog();
+});
+routeDialogDestination.addEventListener("change", () => {
+  routeDialogDestinationChoice = routeDialogDestination.value as DestinationChoice;
+  showRouteDialog();
+});
+byId<HTMLFormElement>("route-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  changeRouteOf();
+});
 byId<HTMLFormElement>("account-form").addEventListener("submit", (event) => {
   event.preventDefault();
   saveAccount();
