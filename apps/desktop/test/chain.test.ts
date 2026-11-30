@@ -842,7 +842,7 @@ describe("the orchestrator's answer", () => {
   });
 
   it("is refused where a recommendation names the frame or a stage that is none, a model that is none of the choices, a stage twice, or a block the reader refuses (scenario 15)", () => {
-    for (const stage of ["frame", "gate"]) expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock(stage, "sonnet")}`)), stage).toBe(`a \`recommend:\` block names \`${stage}\`, and the orchestrator recommends a model for a stage of round, fix-pass, inspection or judgment`);
+    for (const stage of ["frame", "gate"]) expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock(stage, "sonnet")}`)), stage).toBe(`a \`recommend:\` block names \`${stage}\`, and the orchestrator recommends a model for a stage of build, round, fix-pass, inspection or judgment`);
     expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock("round", "gpt")}`))).toBe("a `recommend:` block names the model `gpt`, and a model is one of fable, opus, sonnet or haiku");
     expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock("round", "sonnet")}${recommendBlock("round", "haiku")}`))).toBe("the answer recommends a model for `round` twice");
     expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}\`\`\`iadd\nrecommend: round\ngrounds: Small.\n\`\`\`\n`))).toBe("the reader refuses line 5 of its recommendation of a model: the recommend block holds no `model:` line, and it holds one");
@@ -889,7 +889,7 @@ describe("a question of a model in the batch (`modelQuestions`)", () => {
   it("throws, naming the line, for a hand's line that recommends the frame or no stage, and one that names no model", () => {
     const judged = judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30", [{ stage: "round", model: "sonnet", grounds: GROUNDS }]);
     const at = judged.split("\n").findIndex((line) => line.startsWith("recommends:")) + 1;
-    expect(() => modelQuestions(judged.replace("recommends: round sonnet", "recommends: frame sonnet"))).toThrow(`line ${String(at)} of the routing recommends a model for \`frame\`, and the orchestrator recommends one for a stage of round, fix-pass, inspection or judgment`);
+    expect(() => modelQuestions(judged.replace("recommends: round sonnet", "recommends: frame sonnet"))).toThrow(`line ${String(at)} of the routing recommends a model for \`frame\`, and the orchestrator recommends one for a stage of build, round, fix-pass, inspection or judgment`);
     expect(() => modelQuestions(judged.replace("recommends: round sonnet", "recommends: round gpt"))).toThrow(`line ${String(at)} of the routing recommends the model \`gpt\`, and a model is one of fable, opus, sonnet or haiku`);
   });
 });
@@ -1741,7 +1741,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     commitAll(a.worktree, "chore: declare the work item's routing");
 
     expect(await c.startChain(a.id)).toBe("done");
-    const says = "The routing's row `Models` does not read: `round: gpt`. It names each stage as `<stage>: <model>`, joined by `, `, with a stage of frame, round, fix-pass, inspection or judgment and a model of fable, opus, sonnet or haiku.";
+    const says = "The routing's row `Models` does not read: `round: gpt`. It names each stage as `<stage>: <model>`, joined by `, `, with a stage of frame, build, round, fix-pass, inspection or judgment and a model of fable, opus, sonnet or haiku.";
     expect(await c.chain(a.id, "stopped")).toEqual({ state: "stopped", says, since: NOW, stages: [] });
     expect(adapter.starts).toEqual([]);
     // A role session the view starts reads the same row, and is refused with the same sentence.
@@ -2048,7 +2048,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const at = head(a.worktree);
       const line = judged.split("\n").findIndex((each) => each.startsWith("recommends:")) + 1;
       expect(await c.startChain(a.id)).toBe("done");
-      const says = stoppedSays("frame", 0, `${DIRECTORY}/routing.md does not give the batch its questions of a model: line ${String(line)} of the routing recommends a model for \`frame\`, and the orchestrator recommends one for a stage of round, fix-pass, inspection or judgment`);
+      const says = stoppedSays("frame", 0, `${DIRECTORY}/routing.md does not give the batch its questions of a model: line ${String(line)} of the routing recommends a model for \`frame\`, and the orchestrator recommends one for a stage of build, round, fix-pass, inspection or judgment`);
       expect(await c.chain(a.id, "stopped")).toMatchObject({ state: "stopped", says, stages: [{ kind: "frame", round: 0, state: "failed" }] });
       expect(head(a.worktree)).toBe(at);
     });

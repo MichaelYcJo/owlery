@@ -193,7 +193,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
   });
 
   /** The sentence a `Models` row that does not read is refused with, naming the part. */
-  const modelsRefused = (part: string): string => `The routing's row \`Models\` does not read: ${part}. It names each stage as \`<stage>: <model>\`, joined by \`, \`, with a stage of frame, round, fix-pass, inspection or judgment and a model of fable, opus, sonnet or haiku.`;
+  const modelsRefused = (part: string): string => `The routing's row \`Models\` does not read: ${part}. It names each stage as \`<stage>: <model>\`, joined by \`, \`, with a stage of frame, build, round, fix-pass, inspection or judgment and a model of fable, opus, sonnet or haiku.`;
 
   it("writes the `Models` row `start --models` names before the `Branch` row, and hands each stage on the work item's choice over the person's default, with the rung each came from (scenarios 6 and 8)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
@@ -275,6 +275,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     ];
     const stages = (round: { model: string; from: string }) => [
       { role: "framer", stage: "frame", model: "opus", from: "workflow" },
+      { role: "crafter", stage: "build", model: "opus", from: "workflow" },
       { role: "proofer", stage: "round", ...round },
       { role: "crafter", stage: "fix-pass", model: "sonnet", from: "person" },
       { role: "inspector", stage: "inspection", model: "opus", from: "workflow" },

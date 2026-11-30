@@ -428,7 +428,7 @@ describe("headless sessions", () => {
 
     c.send({ type: "setStageModel", requestId: 2, stage: "gate", model: "opus" });
     c.send({ type: "setStageModel", requestId: 3, stage: "round", model: "gpt" });
-    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe('There is no stage "gate": the stages are frame, round, fix-pass, inspection and judgment.');
+    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe('There is no stage "gate": the stages are frame, build, round, fix-pass, inspection and judgment.');
     expect((await c.message("error", (m) => m.requestId === 3)).message).toBe('A stage runs on fable, opus, sonnet or haiku, and "gpt" is none of them.');
     c.send({ type: "setStageModel", requestId: 4, stage: "round", model: null });
     await c.message("done", (m) => m.requestId === 4);

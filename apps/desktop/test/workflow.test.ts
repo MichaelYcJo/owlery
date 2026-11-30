@@ -135,7 +135,7 @@ describe("the build's model of a stage in its agent's definition", () => {
   it("writes into the frontmatter of each stage's definition that names a model the line `model:` with that model, as the frontmatter's last line: every stage of the Owl Chain names opus, so every definition ends its frontmatter with it (scenario 1)", () => {
     const bundle = bundleCopy();
     const before = Object.fromEntries(ROLE_STAGES.map(({ role }) => [role, readFileSync(join(bundle, "agents", `${role}.md`), "utf8")]));
-    expect(writeDefinitionModels(bundle)).toEqual(["agents/framer.md", "agents/proofer.md", "agents/crafter.md", "agents/orchestrator.md", "agents/inspector.md"]);
+    expect(writeDefinitionModels(bundle)).toEqual(["agents/framer.md", "agents/crafter.md", "agents/proofer.md", "agents/orchestrator.md", "agents/inspector.md"]);
     for (const { role } of ROLE_STAGES) {
       const text = before[role] ?? "";
       const end = text.indexOf("\n---\n", 4);
@@ -145,7 +145,7 @@ describe("the build's model of a stage in its agent's definition", () => {
 
   it("writes the model a stage's file names, and nothing where it names null", () => {
     const bundle = bundleCopy();
-    rewrite(bundle, WORKFLOW, (json) => stage(stage(stage(json, "round", { model: "sonnet" }), "fix-pass", { model: null }), "judgment", { model: null }));
+    rewrite(bundle, WORKFLOW, (json) => stage(stage(stage(stage(json, "round", { model: "sonnet" }), "build", { model: null }), "fix-pass", { model: null }), "judgment", { model: null }));
     rewrite(bundle, MODULE, (json) => ({ ...json, stage: { ...(json.stage as object), model: null } }));
     const inspector = readFileSync(join(bundle, "agents", "inspector.md"), "utf8");
     expect(writeDefinitionModels(bundle)).toEqual(["agents/framer.md", "agents/proofer.md"]);
@@ -163,7 +163,7 @@ describe("the build's model of a stage in its agent's definition", () => {
     const bundle = bundleCopy();
     const crafter = readFileSync(join(bundle, "agents", "crafter.md"), "utf8");
     rewrite(bundle, WORKFLOW, (json) => stage(stage(json, "build", { model: "opus" }), "fix-pass", { model: "opus" }));
-    expect(writeDefinitionModels(bundle)).toEqual(["agents/crafter.md", "agents/inspector.md"]);
+    expect(writeDefinitionModels(bundle)).toEqual(["agents/framer.md", "agents/crafter.md", "agents/proofer.md", "agents/orchestrator.md", "agents/inspector.md"]);
     const end = crafter.indexOf("\n---\n", 4);
     expect(readFileSync(join(bundle, "agents", "crafter.md"), "utf8")).toBe(`${crafter.slice(0, end)}\nmodel: opus${crafter.slice(end)}`);
     for (const [build, fix, says] of [

@@ -670,8 +670,8 @@ describe("the built app's role bundle", () => {
     }));
     expect([...modelled]).toEqual([
       ["agents/framer.md", "opus"],
-      ["agents/proofer.md", "opus"],
       ["agents/crafter.md", "opus"],
+      ["agents/proofer.md", "opus"],
       ["agents/inspector.md", "opus"],
       ["agents/orchestrator.md", "opus"],
     ]);
