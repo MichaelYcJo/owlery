@@ -656,12 +656,16 @@ function looseRecords(loose: readonly string[], directory: string, phase: number
  * stage alone. The start is Owlery's record commit of the nearest phase
  * before it that a commit closed: the commit after the one that phase's
  * Status cell names, which carries `chain.ts#buildSubject` of that phase.
- * Where no phase before it is so closed, the start is the newest commit
- * after the base that changed `frame/plan.md` among the commits before the
- * first one that changes a path outside the work item's directory, the
- * frame's commit or a fold's, and the base where none did. The phase's
- * commits are the commits after the start, less Owlery's own: each that
- * carries a subject Owlery's record commits carry
+ * Where no phase before it is so closed, the start is the newest commit on
+ * that line after the base that changed `frame/plan.md`, the frame's commit
+ * or a fold's, and the base where none did, whatever commit that changes a
+ * path outside the work item's directory stands before it: a merge of the
+ * base, or a person's commit of code, before the plan's last commit is no
+ * build. The phase's commits are the commits after the start or after the
+ * head the stage's prompt named (`standing.head`), whichever stands earlier
+ * on the line, to `head`, so a stage's own commit that changes the plan is
+ * one of them though it is then the plan's newest, less Owlery's own: each
+ * that carries a subject Owlery's record commits carry
  * (`chain.ts#isRecordSubject`) and changes no path outside the directory,
  * a ruling's during the build and the commit of the person's answers among
  * them. `buildStage` and `recordBuild` both read it, so the two refuse the
@@ -682,13 +686,13 @@ async function phaseCommits(worktree: string, standing: Standing, phase: number,
     at = closed === -1 ? -1 : closed + 1;
     if (line[at]?.subject !== buildSubject(before.phase)) throw new ChainStop(`the Status cell of phase ${String(before.phase)} in ${plan} names \`${named}\`, and the branch's line holds no \`${buildSubject(before.phase)}\` right after it`);
   } else {
-    const outside = line.findIndex(({ paths }) => paths.some((path) => !inside(path)));
-    at = line
-      .slice(0, outside === -1 ? line.length : outside)
-      .map(({ paths }) => paths.includes(plan))
-      .lastIndexOf(true);
+    at = line.map(({ paths }) => paths.includes(plan)).lastIndexOf(true);
   }
-  const commits = line.slice(at + 1).filter(({ subject, paths }) => !(isRecordSubject(subject) && paths.every(inside)));
+  // The stage's own commits, which `head` holds and the head its prompt named does not: none where the two are one, as before a session.
+  const own = head === standing.head ? new Set<string>() : new Set((await lineCommits(worktree, standing.head, head)).map(({ commit }) => commit));
+  const first = line.findIndex(({ commit }) => own.has(commit));
+  const from = first === -1 ? at : Math.min(at, first - 1);
+  const commits = line.slice(from + 1).filter(({ subject, paths }) => !(isRecordSubject(subject) && paths.every(inside)));
   const touched = [...new Set(commits.flatMap(({ paths }) => paths))].filter((path) => notTheBuilds(path, standing.directory, phase));
   if (touched.length > 0) throw new ChainStop(`a commit of the phase changed a record the build does not write, at ${touched[0] ?? ""}${touched.length > 1 ? ` and ${String(touched.length - 1)} more` : ""}`);
   return { start: at === -1 ? standing.base : (line[at]?.commit ?? standing.base), commits };
@@ -723,7 +727,9 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
  * records (`chain.ts#buildSubject`), with `IADD-Routing:`, `IADD-Built-By:`
  * with `builtBy`, and the rows of the calls the stage's rule refused,
  * where each of these holds: neither a commit of the phase, from its start
- * (`phaseCommits`), nor a change no commit holds touches a record the build
+ * or from the head the prompt named, whichever stands earlier
+ * (`phaseCommits`), so the stage's own commits are read whatever the start,
+ * nor a change no commit holds touches a record the build
  * does not write: `routing.md`, `decisions.md`, `issue.md`, the three files
  * of the frame, a file of `trail/` other than that phase's record, and
  * `inspection.md`; `builtBy` is an id a verdict block can name

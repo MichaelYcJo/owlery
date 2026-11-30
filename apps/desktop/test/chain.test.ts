@@ -1885,6 +1885,13 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const own = head(worktree);
       expect((await buildStage(place, { ...given, head: own }, step)).shown).toContain(`\n- \`${own.slice(0, 8)}\` chore: record the person's answers\n`);
       git(worktree, "reset", "--quiet", "--hard", at);
+      // A stage that commits its code and a change to the plan is refused for that commit, though the plan's newest commit is then its own: the stage's own commits are the phase's whatever the start (round 1, finding 2, as the fold after its fix pass settles it).
+      write(worktree, `${DIRECTORY}/frame/plan.md`, planOf(["", "", ""]));
+      git(worktree, "add", "--", `${DIRECTORY}/frame/plan.md`);
+      git(worktree, "commit", "--quiet", "-m", "feat: plan a third part");
+      code("src/planned.ts");
+      expect(await refusal()).toBe(`ChainStop: a commit of the phase changed a record the build does not write, at ${DIRECTORY}/frame/plan.md`);
+      git(worktree, "reset", "--quiet", "--hard", at);
       // A head on another line than the prompt's, from the commit before it.
       git(worktree, "checkout", "--quiet", "-b", "aside", `${at}~1`);
       const aside = code("src/aside.ts");
@@ -3148,11 +3155,9 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(git(a.worktree, "show", "HEAD:agentory/threads/1795388700-alone/decisions.md")).toContain(BEFORE_BUILD);
     });
 
-    it("writes before a phase's build the batch of a work item that holds none and whose routing names a crafter, and builds the phase after it (Scope item 10 of #54)", async () => {
+    it("writes before a phase's build the batch of a work item that holds none and whose routing names a crafter, and builds the phase after it, on a branch whose plan a person committed after a commit outside the directory, which is the phase's start (Scope items 7 and 10 of #54)", async () => {
       const stood = await standing(cleanups, ["Alone"], { roleAdapter: roles({ proofer: clean, crafter: builds }) });
       const a = stood.workItems[0]!;
-      // The branch at its base again, so the plan's commit is the phase's start: a plan committed after a commit outside the directory leaves the start at the base, and the phase's commits would hold the plan's (Scope item 7 of #54).
-      git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "main");
       write(a.worktree, "agentory/threads/1795388700-alone/routing.md", plain("1795388700-alone", branchOf(a)).replace("| Implementation | the session |", "| Implementation | crafter |"));
       write(a.worktree, "agentory/threads/1795388700-alone/frame/plan.md", planOf([""]));
       commitAll(a.worktree, "chore: declare the routing and the plan by hand");
