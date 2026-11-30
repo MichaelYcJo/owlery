@@ -497,6 +497,11 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     await app.until(`document.querySelector("#back .round.marked")`, "the sheet with the proofer's round marked");
     expect(await picked()).toEqual({ front: true, marked: ["Round 1"], rounds: 1, none: null, lit: ["Round 1"], inView: true });
     expect((await buttons("#view-detail")).find(([role]) => role === "proofer")).toEqual(["proofer", true, true]);
+    // The picked place, the lit mark, the marked line and the marked round's title take the ground of the sheet's tab in front, the selected ground, with its edge.
+    const selected = await app.evaluate<string[]>(`(() => { const style = getComputedStyle(document.querySelector("#tabs .tab.back.active")); return [style.backgroundColor, style.boxShadow]; })()`);
+    expect(
+      await app.evaluate(`["#view-detail .place.picked > .press", "#view-detail .commit-mark.lit", "#back .stage.marked", "#back .round.marked > .caption"].map((selector) => { const style = getComputedStyle(document.querySelector(selector)); return [style.backgroundColor, style.boxShadow]; })`),
+    ).toEqual([selected, selected, selected, selected]);
     await app.click('#view-detail section.approval .place[data-role="inspector"] button.press');
     await app.until(`document.querySelector("#back .round.marked") === null && document.querySelector("#back .stage.marked")`, "the sheet with the inspector's stages marked");
     expect(await picked()).toEqual({ front: true, marked: ["Broad gate", "Inspector"], rounds: 0, none: null, lit: ["Lapsed it", "Gate passed", "Cleared"], inView: true });
@@ -511,6 +516,10 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 13, code: "Enter", key: "Enter" });
     await app.until(`document.querySelector("#back .round.marked")`, "the proofer's round marked by Return");
     expect(await app.evaluate(`(() => { const focused = document.activeElement; return [focused.closest(".place")?.dataset.role ?? null, focused.matches(":focus-visible"), getComputedStyle(focused).outlineStyle]; })()`)).toEqual(["proofer", true, "solid"]);
+    // A pane in front lets the picked role go: no place is picked and no mark lit.
+    await app.click("#tabs .tab:not(.back) .label");
+    await app.until(`document.getElementById("back").hidden`, "the pane in front again");
+    expect([...(await buttons("#view-detail")).map(([, , current]) => current), await app.evaluate(`document.querySelectorAll("#view-detail .commit-mark.lit").length`)]).toEqual([false, false, false, 0]);
     // The preview holds no button and lights no mark.
     await preview(gamma);
     await app.until(`document.querySelector("#inbox-preview-detail section.commits .commit-mark")`, "the preview's commits with their marks");

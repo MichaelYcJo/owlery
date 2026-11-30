@@ -260,6 +260,21 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
       }
     }
     expect(found).toEqual([]);
+    // With the record shown the sheet is taller than its place, and a press of the inspector's place scrolls it to the gate's line, the first it marks: to the sheet's top, or as far as the sheet scrolls.
+    await app.evaluate(`document.getElementById("back").scrollTop = 0`);
+    await app.click('#view-detail section.approval .place[data-role="inspector"] button.press');
+    await app.until(`document.querySelector("#back .after .stage.marked")`, "the inspector's stages marked");
+    expect(
+      await app.evaluate(`(() => {
+        const back = document.getElementById("back");
+        const first = back.querySelector(".marked");
+        const top = first.getBoundingClientRect().top - back.getBoundingClientRect().top;
+        return [first.querySelector(".name").textContent, back.scrollTop > 0, Math.abs(top) < 1 || (back.scrollTop >= back.scrollHeight - back.clientHeight - 1 && top >= 0 && top < back.clientHeight)];
+      })()`),
+    ).toEqual(["Broad gate", true, true]);
+    await app.click('#view-detail section.approval .place[data-role="proofer"] button.press');
+    await app.until(`${ROUND_LINE}?.querySelector(".record-text")`, "round 1's line marked again, its record still shown");
+    await app.evaluate(`${ROUND_LINE}.querySelector(".second .show").scrollIntoView({ block: "center" })`);
     await app.click(`#back .round .stage.marked .second .show`);
     await app.until(`${ROUND_LINE}.querySelector(".record-text") === null`, "round 1's record hidden by a second press");
     // The next case opens the cleared work item's view from another's.
