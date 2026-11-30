@@ -15,7 +15,7 @@ import { PARKED_SAYS, paneWorksSays, reviewedSays, type RouteAnswer } from "../s
 import { withAnswer } from "../src/daemon/decision-record";
 import type { MachineReader } from "../src/daemon/machine";
 import type { Chain, Usage, WorkItem } from "../src/shared/protocol";
-import { builds, type Cleanups, clean, client, closeFinding, givenFix, givenInspection, givenRound, judges, noted, phaseOf, planOf, proofs, runSection, standing, standingWorld, write } from "./chain-run";
+import { askBlock, builds, type Cleanups, clean, client, closeFinding, givenFix, givenInspection, givenQuestions, givenRound, judges, noted, phaseOf, planOf, proofs, rulingBlock, runSection, standing, standingWorld, write } from "./chain-run";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -95,7 +95,9 @@ interface Hands {
   /** The proofer's answer to a round; a round with no finding where absent. */
   proofer?: (given: { round: number; heading: string; target: string }) => string;
   /** The crafter's work in the worktree; `builds` where absent. */
-  crafter?: (cwd: string, prompt: string) => void;
+  crafter?: (cwd: string, prompt: string) => void | Promise<void>;
+  /** The crafter's answer; that the phase is built where absent. */
+  crafterSays?: (prompt: string) => string;
   /** What each session used; none where absent. */
   usage?: Usage;
 }
@@ -108,11 +110,11 @@ function handed(hands: Hands = {}): RoleAdapter {
       if (role?.role === "proofer") return [(hands.proofer ?? clean)(givenRound(prompt))];
       if (role?.role === "orchestrator") return [(hands.orchestrator ?? judges)(prompt)];
       if (role?.role === "inspector") return [runSection(givenInspection(prompt))];
-      return ["The phase is built."];
+      return [hands.crafterSays?.(prompt) ?? "The phase is built."];
     },
     work: async (cwd, prompt, role) => {
       if (role?.role === "framer") await frames(cwd, prompt, hands.frame?.(prompt) ?? {});
-      else if (role?.role === "crafter") (hands.crafter ?? builds)(cwd, prompt);
+      else if (role?.role === "crafter") await (hands.crafter ?? builds)(cwd, prompt);
     },
     ...(hands.usage === undefined ? {} : { usage: () => hands.usage ?? null }),
   });
@@ -320,6 +322,54 @@ describe("a request's work items wait for its batch, and its answer starts them 
     expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "inspector"]);
     const states = c.messages.slice(from).flatMap((m) => (m.type === "inbox" ? [m.workItems.find((item) => item.id === id)?.chain?.state] : []));
     expect(states.includes("stopped")).toBe(false);
+  });
+
+  it("starts the work item that rested on the hold once the last frame of its request asks nothing, while that last work item's own build still runs", async () => {
+    let frame = (): void => {};
+    let build = (): void => {};
+    const framing = new Promise<void>((resolve) => (frame = resolve));
+    const building = new Promise<void>((resolve) => (build = resolve));
+    const second = (prompt: string): boolean => directoryOf(prompt).endsWith("second-work");
+    const crafter = async (cwd: string, prompt: string): Promise<void> => {
+      if (second(prompt)) await building;
+      builds(cwd, prompt);
+    };
+    const { adapter } = noted(handed({ frame: (prompt) => (second(prompt) ? { held: framing } : {}), crafter }));
+    const { c, handMany } = await handing(adapter);
+    const [first = 0, last = 0] = await handMany("inspection", "stop", [ISSUE.number, SECOND.number]);
+    await c.until(() => (c.workItem(first)?.chain?.waits === "request" ? true : undefined));
+    frame();
+    // The second's build waits for the case, and the first runs to its end meanwhile.
+    expect(kinds(await atEnd(c, first))).toEqual(["frame", "build", "gate", "inspection"]);
+    const held = c.workItem(last)?.chain;
+    expect([held?.stages.map(({ kind }) => kind), held?.state]).toEqual([["frame", "build"], "running"]);
+    build();
+    expect(kinds(await atEnd(c, last))).toEqual(["frame", "build", "gate", "inspection"]);
+  });
+
+  it("leaves parked a chain whose record holds a question the orchestrator parked once its run ends, though nothing of its request's batch stands open", async () => {
+    const asks = askBlock({ asks: "Which greeting does the person want?", grounds: "The issue names none." });
+    const orchestrator = (prompt: string): string => (givenQuestions(prompt) > 0 ? rulingBlock(1, "park", null, "Only the person knows the greeting.") : judges(prompt));
+    const { adapter } = noted(handed({ orchestrator, crafterSays: () => `The phase is built.\n\n${asks}` }));
+    const { c, hand } = await handing(adapter);
+    const id = await hand("inspection");
+    const parked = await c.chain(id, "parked");
+    expect(kinds(parked)).toEqual(["frame", "build", "ruling"]);
+    // A wait that measures time on purpose: the end of the run asks the request to start, and a start of this chain would stop it within it.
+    await new Promise((r) => setTimeout(r, 500));
+    expect(c.workItem(id)?.chain).toEqual(parked);
+  });
+
+  it("stops a chain the batch's answer cannot start, with the reason after the answers", async () => {
+    const { adapter, started } = noted(handed({ frame: () => ({ asks: ASKS }) }));
+    const { c, hand } = await handing(adapter);
+    const id = await hand("inspection");
+    await c.chain(id, "parked");
+    write(c.workItem(id)?.worktree ?? "", "stray.txt", "A file no commit holds.\n");
+    expect(await c.asked({ type: "answerBatch", requestId: 1, request: c.workItem(id)?.request ?? 0, answers: [{ workItemId: id, questionId: 1, answer: "Default" }] })).toMatchObject({ type: "done" });
+    const stopped = await c.chain(id, "stopped");
+    expect([kinds(stopped), stopped.says.startsWith("The chain did not go on after the answers. The worktree holds a change no commit holds, at stray.txt.")]).toEqual([["frame"], true]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["framer"]);
   });
 });
 

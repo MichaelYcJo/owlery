@@ -4892,9 +4892,9 @@ export class Daemon {
    * writes again the sentence of each chain that rests on the hold, as
    * `batchHeld` now gives it. A chain in any other state is left as it is,
    * so a second call starts nothing a first one started. It runs after the
-   * answers of `answerBatch` are written, after a commit of a run that
-   * writes a work item's batch (the frame, and `stage-records.ts#recordNoBatch`),
-   * and at the end of each run of a chain of a work item of the request.
+   * answers of `answerBatch` are written, the first time a run of a chain of
+   * a work item of the request passes the request's hold (`runChain`), and
+   * at the end of each such run.
    * Nothing starts after the daemon's close (`queueChange`).
    */
   private startRequest(request: number): void {
@@ -5177,10 +5177,10 @@ export class Daemon {
    * item of its request holds an open question of its batch or no batch
    * yet, and otherwise goes on to the stage; each later start is refused
    * with that sentence (`whyNoChain`), and `startRequest` starts it once
-   * the hold lifts. After a frame's commit and after a batch it wrote, and
-   * at the end of each run, it asks `startRequest` for the request the work
-   * item was in when the run began, so the request's other work items start
-   * or say what they wait for now. Before each step, while a session of the
+   * the hold lifts. The first time in a run that the hold passes, and at
+   * the end of each run, it asks `startRequest` for the request the work
+   * item was in, so the request's other work items start or say what they
+   * wait for now. Before each step, while a session of the
    * work item works (`works`), the chain keeps `running` with
    * `chain.ts#paneWorksSays`, starts nothing, and reads the records again
    * once none works (`sessionsIdle`).
@@ -5214,6 +5214,8 @@ export class Daemon {
     let judged: number | null = null;
     // The request the work item was in when the run began: a stop before its batch gives it a request of its own (`chainSet`), and the request it left is the one whose other work items may then start.
     const request = this.store.workItem(workItemId)?.item.request ?? null;
+    // Whether this run passed its request's hold and asked `startRequest` for the others, which it asks once.
+    let released = false;
     try {
       for (;;) {
         if (this.closed) return;
@@ -5261,16 +5263,20 @@ export class Daemon {
           continue;
         }
         if (step.is === "build" || step.is === "round" || step.is === "fix-pass" || step.is === "gate" || step.is === "inspection" || step.is === "cleared") {
-          // A work item of a request whose records owed no step that writes its batch has it written now, so it holds no other work item of its request, and waits as one that holds its batch; the write may be the last of the request's batch.
+          // A work item of a request whose records owed no step that writes its batch has it written now, so it holds no other work item of its request, and waits as one that holds its batch.
           if (this.batchOwedBeforeBuild(held)) {
             await recordNoBatch(this.placeOf(held.item, directory), this.turnOf(held.item));
-            if (held.item.request !== null) this.startRequest(held.item.request);
             first = false;
             continue;
           }
           // Nothing of a request is built while another work item of it holds an open question of its batch or no batch yet: the chain rests on the hold, and the batch's answer starts it (`startRequest`).
           const waits = this.batchHeld(workItemId);
           if (waits !== null) return rest("rested", waits, { waits: "request" });
+          // The hold passed, so this work item's batch was the request's last and nothing of it stands open: the request's others that rested on the hold start now, not at the end of this run.
+          if (!released && held.item.request !== null) {
+            released = true;
+            this.startRequest(held.item.request);
+          }
         }
         // The step `cleared` owes the pull request stage where the routing sends the work to one and the stored pull request does not carry the head.
         if (step.is === "cleared") return rest("rested", (await this.runPullRequest(held, directory, standing, step, base)) ?? clearedSays(step.round, step.at), { atEnd: true });
@@ -5278,11 +5284,8 @@ export class Daemon {
         // The routing names the person's own session as the builder, so the chain rests once the frame is committed.
         if (step.is === "framed") return rest("rested", framedSays());
         if (step.is === "unplanned") return rest("rested", unplannedSays());
-        if (step.is === "frame") {
-          await this.runFrame(held, directory, standing);
-          // The frame's commit wrote the work item's batch, which may be the last of its request's.
-          if (held.item.request !== null) this.startRequest(held.item.request);
-        } else if (step.is === "build") {
+        if (step.is === "frame") await this.runFrame(held, directory, standing);
+        else if (step.is === "build") {
           const asks = await this.runBuild(held, directory, standing, step);
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "build", step.phase, "crafter", asks);
         }
