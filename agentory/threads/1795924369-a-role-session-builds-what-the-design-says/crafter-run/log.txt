@@ -1,0 +1,330 @@
+commit 3cb9550ac77949b349cfc58d303927b81c573905
+chore: record the frame of the work item
+
+IADD-Routing: 1796003276-farewell-and-greetings
+
+
+diff --git a/agentory/threads/1796003276-farewell-and-greetings/decisions.md b/agentory/threads/1796003276-farewell-and-greetings/decisions.md
+new file mode 100644
+index 0000000..01e1366
+--- /dev/null
++++ b/agentory/threads/1796003276-farewell-and-greetings/decisions.md
+@@ -0,0 +1,4 @@
++```iadd
++batch: none
++grounds: The framer left no question for the person.
++```
+diff --git a/agentory/threads/1796003276-farewell-and-greetings/frame/design.md b/agentory/threads/1796003276-farewell-and-greetings/frame/design.md
+new file mode 100644
+index 0000000..992ddab
+--- /dev/null
++++ b/agentory/threads/1796003276-farewell-and-greetings/frame/design.md
+@@ -0,0 +1,46 @@
++# Design: a farewell and a greeting of many names
++
++## Grounding
++
++The tree as read at the work item's base, the commit its branch was cut at.
++
++| Policy clause | What it fixes for this work |
++|---|---|
++| `README.md` (read) | The repository is one Node module, `src/greeting.mjs`, and its cases under `test/`, which `node --test` runs from the top with no dependency installed. |
++| `src/greeting.mjs#greet` (read) | `greet(name)` returns `Hello, <name>.`. Each new function stands beside it in the same module. |
++| `test/greeting.test.mjs` (read) | The module's one case file, of `node:test` and `node:assert/strict`. Each new case joins it. |
++
++## Scope
++
++In:
++
++1. **`farewell(name)`** in `src/greeting.mjs` returns `Goodbye, <name>.`.
++2. **`greetAll(names)`** in `src/greeting.mjs` returns the greeting of each name of the array, in its order, joined by one space, and an empty string for an empty array. It calls `greet` for each name.
++
++Out: any other module, any dependency, and any change to `greet`.
++
++## User scenarios & acceptance *(mandatory)*
++
++| Scenario | Given / When / Then | Verifiable how |
++|---|---|---|
++| 1. A farewell | Given the name `Ada`. When `farewell` is called with it. Then it returns `Goodbye, Ada.` | `test/greeting.test.mjs`, under `node --test` |
++| 2. A greeting of many names | Given the names `Ada` and `Grace`. When `greetAll` is called with them. Then it returns `Hello, Ada. Hello, Grace.`. Given no name, it returns an empty string | `test/greeting.test.mjs`, under `node --test` |
++
++## Data & interfaces
++
++- `src/greeting.mjs`: `farewell(name: string): string` and `greetAll(names: string[]): string`, each exported beside `greet`.
++
++## Rule changes
++
++```
++- nothing
++  why: the work adds two functions and changes no rule of the policy root.
++```
++
++## Removes
++
++| Removes | Coordinate | Where it lands, or why it can go |
++|---|---|---|
++| nothing | | the work adds and removes nothing |
++
++Framed 2026-11-30 by framer, before the build.
+diff --git a/agentory/threads/1796003276-farewell-and-greetings/frame/plan.md b/agentory/threads/1796003276-farewell-and-greetings/frame/plan.md
+new file mode 100644
+index 0000000..50fe64d
+--- /dev/null
++++ b/agentory/threads/1796003276-farewell-and-greetings/frame/plan.md
+@@ -0,0 +1,39 @@
++# Implementation Plan: a farewell and a greeting of many names
++
++## Technical context
++
++The tree as read at the work item's base, the commit its branch was cut at.
++
++`src/greeting.mjs` exports `greet(name)`, and `test/greeting.test.mjs` holds its one case. `node --test` from the repository's top runs every case file under `test/` with no dependency installed. The failure scenario of the chosen approach: a later function that changes `greet`'s words changes `greetAll`'s too, which its case then shows.
++
++## Alternatives considered
++
++| Approach | Failure scenario | Verdict |
++|---|---|---|
++| 1. Both functions in `src/greeting.mjs`, their cases in `test/greeting.test.mjs` | The module grows by two functions | **Chosen.** The module is the repository's one, and its case file is the one `node --test` runs |
++| 2. A module and a case file for each function | Three modules of one function each | Rejected |
++
++## Phases
++
++| Phase | Delivers | Verified by | Status |
++|---|---|---|---|
++| 1 | *Scope* item 1 of `frame/design.md`; scenario 1 | From the repository's top: `node --test` | |
++| 2 | *Scope* item 2 of `frame/design.md`; scenario 2 | From the repository's top: `node --test` | |
++
++## Overlap with the release
++
++No other work item stands in the repository, so none meets this work.
++
++| Work item | Where both change | Merges first | Grounds |
++|---|---|---|---|
++| none | | | |
++
++## Operational impact
++
++No migration, no new dependency and no variable a deployer sets. This work carries no version move.
++
++## Judgments of the run
++
++| Date | Judgment | Grounds | Judged against |
++|---|---|---|---|
++| | | | |
+diff --git a/agentory/threads/1796003276-farewell-and-greetings/frame/questions.md b/agentory/threads/1796003276-farewell-and-greetings/frame/questions.md
+new file mode 100644
+index 0000000..67763d0
+--- /dev/null
++++ b/agentory/threads/1796003276-farewell-and-greetings/frame/questions.md
+@@ -0,0 +1,6 @@
++# Questions for the planner: a farewell and a greeting of many names
++
++No question here is one only a person can answer: the request names both functions and their words, and the tree answers the rest.
++
++| # | Question | Who can answer | Options & what each implies | Default until answered | Status |
++|---|---|---|---|---|---|
+diff --git a/agentory/threads/1796003276-farewell-and-greetings/routing.md b/agentory/threads/1796003276-farewell-and-greetings/routing.md
+new file mode 100644
+index 0000000..cd11a83
+--- /dev/null
++++ b/agentory/threads/1796003276-farewell-and-greetings/routing.md
+@@ -0,0 +1,17 @@
++# Routing: 1796003276-farewell-and-greetings
++
++| Axis | Answer |
++|---|---|
++| Review | straight to the PR |
++| Destination | stop before the pull request |
++| Inspection | none |
++| Planning | framer |
++| Implementation | crafter |
++| Automation | yes |
++| Branch | build-run |
++
++Answered 2026-11-30 by the person, in the "New work item" form of Owlery's window.
++
++## Why this way
++
++The person chose the route "Review only" and "Stop at the branch". The person's own session plans and builds the work. The session that started the chain gave the answer on `Automation`.
+commit 2900e00794d93e1e5f526bb95856865b8ca36f2d
+feat: bid a name farewell
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+diff --git a/src/greeting.mjs b/src/greeting.mjs
+index f0a4245..dd8a143 100644
+--- a/src/greeting.mjs
++++ b/src/greeting.mjs
+@@ -2,3 +2,8 @@
+ export function greet(name) {
+   return `Hello, ${name}.`;
+ }
++
++/** The farewell of the name given. */
++export function farewell(name) {
++  return `Goodbye, ${name}.`;
++}
+diff --git a/test/greeting.test.mjs b/test/greeting.test.mjs
+index 5506acf..4788209 100644
+--- a/test/greeting.test.mjs
++++ b/test/greeting.test.mjs
+@@ -1,7 +1,11 @@
+ import assert from "node:assert/strict";
+ import { test } from "node:test";
+-import { greet } from "../src/greeting.mjs";
++import { farewell, greet } from "../src/greeting.mjs";
+ 
+ test("greets the name given", () => {
+   assert.equal(greet("Ada"), "Hello, Ada.");
+ });
++
++test("bids the name given farewell", () => {
++  assert.equal(farewell("Ada"), "Goodbye, Ada.");
++});
+commit 3a19bd129cc28c1ea5b19a9c5e3f024d7e9f78e1
+chore: record phase 1 of the build
+
+IADD-Routing: 1796003276-farewell-and-greetings
+IADD-Built-By: c60c0f83-b84d-4e06-a0a3-557efb031540
+
+
+diff --git a/agentory/threads/1796003276-farewell-and-greetings/frame/plan.md b/agentory/threads/1796003276-farewell-and-greetings/frame/plan.md
+index 50fe64d..9917e22 100644
+--- a/agentory/threads/1796003276-farewell-and-greetings/frame/plan.md
++++ b/agentory/threads/1796003276-farewell-and-greetings/frame/plan.md
+@@ -17,7 +17,7 @@ The tree as read at the work item's base, the commit its branch was cut at.
+ 
+ | Phase | Delivers | Verified by | Status |
+ |---|---|---|---|
+-| 1 | *Scope* item 1 of `frame/design.md`; scenario 1 | From the repository's top: `node --test` | |
++| 1 | *Scope* item 1 of `frame/design.md`; scenario 1 | From the repository's top: `node --test` | `2900e007` |
+ | 2 | *Scope* item 2 of `frame/design.md`; scenario 2 | From the repository's top: `node --test` | |
+ 
+ ## Overlap with the release
+diff --git a/agentory/threads/1796003276-farewell-and-greetings/gaps.md b/agentory/threads/1796003276-farewell-and-greetings/gaps.md
+new file mode 100644
+index 0000000..0d1821b
+--- /dev/null
++++ b/agentory/threads/1796003276-farewell-and-greetings/gaps.md
+@@ -0,0 +1,11 @@
++# Closing memo: 1796003276-farewell-and-greetings
++
++## Not verified
++
++| Item | Who must answer |
++|---|---|
++| The full suite, `node --test`, at the gate's input after the last phase | the broad gate |
++
++## Not done
++
++nothing
+diff --git a/agentory/threads/1796003276-farewell-and-greetings/trail/phases/phase-1.md b/agentory/threads/1796003276-farewell-and-greetings/trail/phases/phase-1.md
+new file mode 100644
+index 0000000..a937cbf
+--- /dev/null
++++ b/agentory/threads/1796003276-farewell-and-greetings/trail/phases/phase-1.md
+@@ -0,0 +1,11 @@
++# Phase 1: 1796003276-farewell-and-greetings
++
++## What this phase found
++
++- The frame holds against the tree at `main`. `src/greeting.mjs` exports `greet` alone. `test/greeting.test.mjs` is the only case file. The repository has no `package.json`, and `node --test` (Node v22.14.0) runs from the top with no dependency installed. Judged against `frame/design.md` *Grounding* and `frame/plan.md` *Technical context*.
++- `farewell` stands beside `greet` in `src/greeting.mjs`. Its case, `bids the name given farewell`, joins the existing group in `test/greeting.test.mjs`, as `frame/design.md` *Grounding* places it. No other case covers `farewell`, so the case adds coverage its group lacked.
++- Seen red: before `farewell` existed, `node --test` exited 1. The case file failed to load with `SyntaxError: The requested module '../src/greeting.mjs' does not provide an export named 'farewell'` (executed).
++- Break by hand, after commit `2900e00`: the committed file passed both cases first. Changing the returned text to `Goodbye, ${name}!` made `bids the name given farewell` fail with `expected: 'Goodbye, Ada.'` and `actual: 'Goodbye, Ada!'`, while `greets the name given` stayed green. The break was undone with one `Edit`, and `git -C <worktree> diff --quiet -- src/greeting.mjs` exited 0 (executed).
++- Phase boundary: the set is `test/greeting.test.mjs`. It is the only test file the phase changed, the only one that reads `src/greeting.mjs`, and the only one in the repository. The cell's command `node --test` and the narrow form `node --test test/greeting.test.mjs` both ran 2 tests, 2 passed, and exited 0 (executed). In this tree the cell's command is also the `Broad gate` of `agentory/config.json`, so it covers the same one file. That run is no broad gate pass, since the gate's run at its input is still to come.
++- The repository configures no lint, formatter or typechecker, so nothing ran before the commit on those axes.
++- No departure from the frame. No keep file applies, since the phase's *Verified by* cell names no content search.
+commit 39a803c0b7fc0fe63e94ddedc01e78a716d01135
+feat: greet many names
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+diff --git a/src/greeting.mjs b/src/greeting.mjs
+index dd8a143..97fa68a 100644
+--- a/src/greeting.mjs
++++ b/src/greeting.mjs
+@@ -7,3 +7,8 @@ export function greet(name) {
+ export function farewell(name) {
+   return `Goodbye, ${name}.`;
+ }
++
++/** The greeting of each name given, in order, joined by one space. */
++export function greetAll(names) {
++  return names.map(greet).join(" ");
++}
+diff --git a/test/greeting.test.mjs b/test/greeting.test.mjs
+index 4788209..e7368d7 100644
+--- a/test/greeting.test.mjs
++++ b/test/greeting.test.mjs
+@@ -1,6 +1,6 @@
+ import assert from "node:assert/strict";
+ import { test } from "node:test";
+-import { farewell, greet } from "../src/greeting.mjs";
++import { farewell, greet, greetAll } from "../src/greeting.mjs";
+ 
+ test("greets the name given", () => {
+   assert.equal(greet("Ada"), "Hello, Ada.");
+@@ -9,3 +9,11 @@ test("greets the name given", () => {
+ test("bids the name given farewell", () => {
+   assert.equal(farewell("Ada"), "Goodbye, Ada.");
+ });
++
++test("greets each name given, in order, joined by one space", () => {
++  assert.equal(greetAll(["Ada", "Grace"]), "Hello, Ada. Hello, Grace.");
++});
++
++test("greets no name with an empty string", () => {
++  assert.equal(greetAll([]), "");
++});
+commit 1990c77a089a2525b8c7ead1721218bdabd6c415
+chore: record phase 2 of the build
+
+IADD-Routing: 1796003276-farewell-and-greetings
+IADD-Built-By: 4a908255-e47e-4718-ae90-c1941caff524
+
+
+diff --git a/agentory/threads/1796003276-farewell-and-greetings/changelog.md b/agentory/threads/1796003276-farewell-and-greetings/changelog.md
+new file mode 100644
+index 0000000..5d87364
+--- /dev/null
++++ b/agentory/threads/1796003276-farewell-and-greetings/changelog.md
+@@ -0,0 +1,4 @@
++# Changelog: 1796003276-farewell-and-greetings
++
++- `farewell(name)` in `src/greeting.mjs` returns `Goodbye, <name>.`.
++- `greetAll(names)` in `src/greeting.mjs` returns the greeting of each name, in order, joined by one space. For an empty array it returns an empty string.
+diff --git a/agentory/threads/1796003276-farewell-and-greetings/frame/plan.md b/agentory/threads/1796003276-farewell-and-greetings/frame/plan.md
+index 9917e22..048239b 100644
+--- a/agentory/threads/1796003276-farewell-and-greetings/frame/plan.md
++++ b/agentory/threads/1796003276-farewell-and-greetings/frame/plan.md
+@@ -18,7 +18,7 @@ The tree as read at the work item's base, the commit its branch was cut at.
+ | Phase | Delivers | Verified by | Status |
+ |---|---|---|---|
+ | 1 | *Scope* item 1 of `frame/design.md`; scenario 1 | From the repository's top: `node --test` | `2900e007` |
+-| 2 | *Scope* item 2 of `frame/design.md`; scenario 2 | From the repository's top: `node --test` | |
++| 2 | *Scope* item 2 of `frame/design.md`; scenario 2 | From the repository's top: `node --test` | `39a803c0` |
+ 
+ ## Overlap with the release
+ 
+diff --git a/agentory/threads/1796003276-farewell-and-greetings/trail/phases/phase-2.md b/agentory/threads/1796003276-farewell-and-greetings/trail/phases/phase-2.md
+new file mode 100644
+index 0000000..8b132ec
+--- /dev/null
++++ b/agentory/threads/1796003276-farewell-and-greetings/trail/phases/phase-2.md
+@@ -0,0 +1,13 @@
++# Phase 2: 1796003276-farewell-and-greetings
++
++## What this phase found
++
++- The frame holds against the tree after `2900e007`. `src/greeting.mjs` exports `greet` and `farewell`. `test/greeting.test.mjs` is still the only case file, and `node --test` (Node v22.14.0) runs it from the top with no dependency installed. Judged against `frame/design.md` *Grounding* and *Scope* item 2, and `frame/plan.md` *Technical context*.
++- `greetAll` stands beside `greet` and `farewell` in `src/greeting.mjs`. It maps each name through `greet` and joins the results with one space. For an empty array, `map` and `join` give the empty string, so no branch is needed for that case. This is the approach `frame/plan.md` *Alternatives considered* chose, and it follows `frame/design.md` *Scope* item 2's "It calls `greet` for each name". That `greetAll` calls `greet` is `read`: no case pins it, because the frame changes nothing in `greet` that a case could detect through `greetAll`.
++- Scenario 2 has two cases, and both join the existing group in `test/greeting.test.mjs`. `greets each name given, in order, joined by one space` covers the `Ada` and `Grace` half. `greets no name with an empty string` covers the empty half. No earlier case covered `greetAll`.
++- Seen red: before `greetAll` existed, `node --test test/greeting.test.mjs` exited 1. The case file failed to load with `SyntaxError: The requested module '../src/greeting.mjs' does not provide an export named 'greetAll'` (executed).
++- First break by hand, after commit `39a803c`. All four cases passed on the committed file first. Changing the separator to `", "` made only `greets each name given, in order, joined by one space` fail, with `expected: 'Hello, Ada. Hello, Grace.'` and `actual: 'Hello, Ada., Hello, Grace.'`. One `Edit` undid the break, and `git -C <worktree> diff --quiet -- src/greeting.mjs` exited 0 (executed).
++- Second break by hand: mapping `[""]` in place of an empty array made only `greets no name with an empty string` fail, with `expected: ''` and `actual: 'Hello, .'`. One `Edit` undid the break, and the same `diff --quiet` exited 0 (executed).
++- Phase boundary: the set is `test/greeting.test.mjs`. It is the only test file the phase changed, the only one that reads `src/greeting.mjs`, and the only one in the repository (`git ls-files 'test/*' '*.test.*'`). The cell's command `node --test` ran 4 tests: 4 passed and it exited 0 (executed). In this tree that command is also the `Broad gate` of `agentory/config.json`, but this run is not a broad gate pass. The gate still has to run at its input.
++- The repository configures no lint, formatter or typechecker, so nothing ran on those axes before the commit.
++- No departure from the frame. No keep file applies, because the phase's *Verified by* cell names no content search. `frame/plan.md` *Operational impact* names no version move, so `changelog.md` carries none.

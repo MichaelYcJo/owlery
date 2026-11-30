@@ -1,0 +1,67 @@
+{
+  "command": "OWLERY_ROLE_KEEP=<folder> pnpm run role:run:crafter",
+  "date": "2026-11-30T01:47:56.581Z",
+  "commit": "ae0c32f2d13d441d8a02c474b9c8d8566459dc29",
+  "workItem": "1796003276-farewell-and-greetings",
+  "chain": {
+    "state": "rested",
+    "says": "The work item's route takes no review round and no inspection, so the chain ends here."
+  },
+  "stages": [
+    {
+      "kind": "build",
+      "round": 1,
+      "startedAt": "2026-11-30T01:47:56.729Z",
+      "endedAt": "2026-11-30T01:49:14.390Z",
+      "minutes": 1.3,
+      "state": "finished",
+      "stopped": null,
+      "model": null,
+      "usage": {
+        "costUsd": 0.6176292,
+        "converted": true,
+        "models": [
+          {
+            "model": "claude-opus-5-5",
+            "inputTokens": 20,
+            "outputTokens": 7041,
+            "cacheReadTokens": 396246,
+            "cacheWriteTokens": 49685,
+            "costUsd": 0.6176292
+          }
+        ]
+      }
+    },
+    {
+      "kind": "build",
+      "round": 2,
+      "startedAt": "2026-11-30T01:49:14.939Z",
+      "endedAt": "2026-11-30T01:51:12.645Z",
+      "minutes": 2,
+      "state": "finished",
+      "stopped": null,
+      "model": null,
+      "usage": {
+        "costUsd": 0.5919548000000001,
+        "converted": true,
+        "models": [
+          {
+            "model": "claude-opus-5-5",
+            "inputTokens": 42,
+            "outputTokens": 9785,
+            "cacheReadTokens": 991394,
+            "cacheWriteTokens": 24726,
+            "costUsd": 0.5919548000000001
+          }
+        ]
+      }
+    }
+  ],
+  "commits": [
+    "3cb9550a chore: record the frame of the work item",
+    "2900e007 feat: bid a name farewell",
+    "3a19bd12 chore: record phase 1 of the build",
+    "39a803c0 feat: greet many names",
+    "1990c77a chore: record phase 2 of the build"
+  ]
+}

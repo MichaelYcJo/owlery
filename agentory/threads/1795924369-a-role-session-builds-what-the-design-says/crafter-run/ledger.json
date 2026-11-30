@@ -1,0 +1,74 @@
+[
+  {
+    "workItemId": 1,
+    "repo": "/private/var/folders/xc/qk591x7x7zx2g6840j1wvxvw0000gn/T/owlery-work-items-e7IO3W/greeting",
+    "branch": "build-run",
+    "stage": {
+      "role": "crafter",
+      "stage": "build"
+    },
+    "chain": {
+      "kind": "build",
+      "round": 1
+    },
+    "startedAt": 1796003276729,
+    "endedAt": 1796003354390,
+    "state": "finished",
+    "stopped": null,
+    "usage": {
+      "costUsd": 0.6176292,
+      "converted": true,
+      "models": [
+        {
+          "model": "claude-opus-5-5",
+          "inputTokens": 20,
+          "outputTokens": 7041,
+          "cacheReadTokens": 396246,
+          "cacheWriteTokens": 49685,
+          "costUsd": 0.6176292
+        }
+      ]
+    },
+    "account": {
+      "id": 0,
+      "name": "System default"
+    },
+    "model": null
+  },
+  {
+    "workItemId": 1,
+    "repo": "/private/var/folders/xc/qk591x7x7zx2g6840j1wvxvw0000gn/T/owlery-work-items-e7IO3W/greeting",
+    "branch": "build-run",
+    "stage": {
+      "role": "crafter",
+      "stage": "build"
+    },
+    "chain": {
+      "kind": "build",
+      "round": 2
+    },
+    "startedAt": 1796003354939,
+    "endedAt": 1796003472645,
+    "state": "finished",
+    "stopped": null,
+    "usage": {
+      "costUsd": 0.5919548000000001,
+      "converted": true,
+      "models": [
+        {
+          "model": "claude-opus-5-5",
+          "inputTokens": 42,
+          "outputTokens": 9785,
+          "cacheReadTokens": 991394,
+          "cacheWriteTokens": 24726,
+          "costUsd": 0.5919548000000001
+        }
+      ]
+    },
+    "account": {
+      "id": 0,
+      "name": "System default"
+    },
+    "model": null
+  }
+]
