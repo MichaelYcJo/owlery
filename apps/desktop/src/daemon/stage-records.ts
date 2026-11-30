@@ -124,12 +124,13 @@ function stageRecorded(subject: string): { phase: number } | { round: number } |
  * such commit stands, as on a branch built in a pane. A merge on that line
  * is one commit, so a merge of the base is read as a commit after the stage
  * it follows. The base is read as the chain reads the branch against it,
- * by `base.reads`, and by `base.commit` where git names no commit the head
- * shares with that name, as where the base's branch is gone; it throws a
- * `ChainStop` where neither gives one, so the stage starts no session.
+ * by `base.reads`, and not by the name round 1's record gives
+ * (`Standing.base`), which names no commit once that branch is gone. It
+ * throws a `ChainStop` where git names no commit the head shares with it,
+ * so the stage starts no session.
  */
 export async function runsSince(worktree: string, standing: Standing, base: ChainBase): Promise<HeavyRuns["since"]> {
-  const fork = (await sharedCommit(worktree, standing.head, base.reads)) ?? (base.commit === null ? null : await sharedCommit(worktree, standing.head, base.commit));
+  const fork = await sharedCommit(worktree, standing.head, base.reads);
   if (fork === null) throw new ChainStop(`the branch and its base ${base.named} share no commit, so no commit stands to read the heavy runs since`);
   for (const { commit, subject } of await lineSubjects(worktree, fork, standing.head)) {
     const stage = stageRecorded(subject);

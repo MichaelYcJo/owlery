@@ -2249,9 +2249,11 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(await runsSince(worktree, at(commits.routing), MAIN)).toEqual({ commit: commits.base, stage: null });
       // A base whose branch is gone, as round 1's record may still name it, is read as the chain reads the branch: by the commit it was cut at.
       const gone: Standing = { ...at(commits.routing), base: "gone-branch" };
-      expect(await runsSince(worktree, gone, { named: "gone-branch", commit: commits.base, reads: commits.base, branch: null })).toEqual({ commit: commits.base, stage: null });
+      expect(await runsSince(worktree, gone, { named: "gone-branch", commit: null, reads: commits.base, branch: null })).toEqual({ commit: commits.base, stage: null });
       // Where the chain reads the branch against nothing it shares a commit with, the stage stops before its session and says why.
-      await expect(runsSince(worktree, gone, { named: "gone-branch", commit: null, reads: "gone-branch", branch: null })).rejects.toThrow(new ChainStop("the branch and its base gone-branch share no commit, so no commit stands to read the heavy runs since"));
+      const none = runsSince(worktree, gone, { named: "gone-branch", commit: null, reads: "gone-branch", branch: null });
+      await expect(none).rejects.toBeInstanceOf(ChainStop);
+      await expect(none).rejects.toThrow("the branch and its base gone-branch share no commit, so no commit stands to read the heavy runs since");
     });
 
     it("names in a fix pass's prompt each heavy command's input that a merge of the base changed since phase 2's record, what no path of it changed where no merge followed, and every path outside the directory as the input of a command whose pathspec git refuses, with git's words, and each entry no command takes (S1, S2 and S6)", async () => {
