@@ -574,6 +574,15 @@ describe("the inspection sheet in a pull request's body", () => {
     expect(rows).toEqual(["| Framer", "| Build of phase 1", "| Build of phase 2", "| Round 1", "| Inspector"]);
   });
 
+  it("writes the reframe after a round among that round's stages in the table of the stages, after the fold and before the fix pass, and not with the frame before the rounds (#55, Scope item 7, scenario 6)", () => {
+    const entries = [entry("frame", 0, 2, 0.1), entry("build", 1, 5, 0.2), entry("round", 1, 4, 0.28), entry("judgment", 1, 1, 0.05), entry("frame", 1, 2, 0.1), entry("fix-pass", 1, 3, 0.2), entry("inspection", 2, 3, 0.22)];
+    const rows = backSection(composeBack(RECORDS, entries, 0), DIRECTORY)
+      .split("\n")
+      .filter((line) => line.startsWith("| ") && !line.startsWith("| Stage "))
+      .map((line) => line.split(" | ")[0]);
+    expect(rows).toEqual(["| Framer", "| Build of phase 1", "| Round 1", "| Judgment after round 1", "| Reframe after round 1", "| Fix pass on round 1", "| Inspector"]);
+  });
+
   it("writes where the costs are, and no table of the stages, where the records hold rounds and a verdict and the ledger holds no stage of the chain", () => {
     const section = backSection(composeBack(RECORDS, [], 0), DIRECTORY);
     expect(section).toContain("\n\nThe stages of this chain ran outside Owlery's daemon, in a pane's session or in another tool, and Owlery read no cost of them.\n");

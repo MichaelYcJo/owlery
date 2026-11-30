@@ -63,7 +63,7 @@ export interface Back {
   /** The line of a lapsed inspection that names the commit that lapsed it, and the commit's subject. */
   lapsedBy: { says: string; subject: string } | null;
   head: string[];
-  /** The lines of the frame stage, of each phase's build and of a ruling during the build, in the ledger's order, which stand before the rounds: each is owed before any round. */
+  /** The lines of the frame stage of round 0, of each phase's build and of a ruling during the build, in the ledger's order, which stand before the rounds: each is owed before any round. A frame stage of a round above 0, the reframe after that round, stands among that round's stages. */
   before: StageLine[];
   rounds: RoundPart[];
   /** The broad gate's and the inspector's lines, and a ruling on the inspector's question after the inspector's line, in the ledger's order. */
@@ -77,8 +77,8 @@ export interface Back {
   unread: string[];
 }
 
-/** The kinds of stage that ran for a round: a ruling that follows the inspector's entry of its round is the inspector's question's, and runs after the rounds. */
-const ROUND_KINDS: readonly ChainStageKind[] = ["round", "fix-pass", "judgment", "ruling"];
+/** The kinds of stage that ran for a round: a ruling that follows the inspector's entry of its round is the inspector's question's, and runs after the rounds, and a frame stage of a round above 0 is the reframe the orchestrator's fold after that round asked for. */
+const ROUND_KINDS: readonly ChainStageKind[] = ["round", "fix-pass", "judgment", "ruling", "frame"];
 
 /** The kinds of stage that are no agent's turn, so that no cost is asked of them. */
 const NO_TURN: readonly ChainStageKind[] = ["gate", "pull-request"];
@@ -86,7 +86,7 @@ const NO_TURN: readonly ChainStageKind[] = ["gate", "pull-request"];
 /** Each kind's name in a stage's line, typed over every kind, so a kind with no name does not compile. */
 const STAGE_NAMES: Record<ChainStageKind, (round: number) => string> = {
   route: () => "The orchestrator's judgment of the route",
-  frame: () => "Framer",
+  frame: (round) => (round === 0 ? "Framer" : `Reframe after round ${String(round)}`),
   build: (phase) => `Build of phase ${String(phase)}`,
   round: (round) => `Round ${String(round)}`,
   "fix-pass": (round) => `Fix pass on round ${String(round)}`,
@@ -266,8 +266,8 @@ export function composeBack(records: BackRecords, entries: readonly LedgerEntry[
   for (const entry of chained) {
     const { kind, round } = entry.chain;
     const line = stageLine(entry, kind, round);
-    // The frame, the build of each phase and a ruling during the build stand before the rounds, since each ends before round 1 starts.
-    if (kind === "frame" || kind === "build" || (kind === "ruling" && round === 0)) before.push(line);
+    // The frame, the build of each phase and a ruling during the build stand before the rounds, since each ends before round 1 starts; a reframe after a round stands with that round.
+    if ((kind === "frame" && round === 0) || kind === "build" || (kind === "ruling" && round === 0)) before.push(line);
     else if (ROUND_KINDS.includes(kind) && !(kind === "ruling" && cleared.has(round))) byRound.set(round, [...(byRound.get(round) ?? []), line]);
     else after.push(line);
     if (kind === "inspection") cleared.add(round);
