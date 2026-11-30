@@ -11,7 +11,7 @@ The judgments the issue left open that the tree answered, each with its grounds 
 - Whether the batch and the view can each answer the route while the other's answer waits: neither can. `plan.md` *Alternatives considered* row 15.
 - Whether the grounds are required: yes. `plan.md` *Alternatives considered* row 10.
 - Where the control stands: "Route…" of the work item's menu, opening a dialog. `plan.md` *Alternatives considered* row 11.
-- Whether a resting chain starts again after the change: a `rested` one does, a stopped or parked one does not. `plan.md` *Alternatives considered* row 12.
+- Whether a resting chain starts again after the change: one that rests at the end of its route does; one that rests before the end, a stopped one and a parked one do not. `plan.md` *Alternatives considered* row 12.
 - How the grounds are written so that the routing still declares the work item: on one line, after fixed words. `frame/design.md` *Grounding*, the row of the probe of `routing.py#parse`.
 - Whether a route may be lowered: yes, as the person stepping in. `frame/design.md` *Scope*, *Out, and why*.
 
