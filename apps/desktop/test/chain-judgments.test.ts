@@ -402,6 +402,36 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(status(a.worktree)).toEqual([]);
     });
 
+    it("lets the start through after a ruling during the build that handed its question to the person: the build that asked left a file outside the directory, the person's answer starts the chain, and the same phase's prompt names the file as a draft, which the next session keeps (scenario 11 of #54, round 1 finding 4)", async () => {
+      const GREETING = { asks: "Which greeting does part 1 print?", grounds: "The frame names none." };
+      let said = 0;
+      const crafterSays = (): string => ((said += 1) === 1 ? `The build met one question.\n\n${askBlock(GREETING)}` : "The phase is built.");
+      let built = 0;
+      const crafter = (cwd: string, prompt: string): void => {
+        if ((built += 1) === 1) return write(cwd, "src/draft.ts", "export const draft = 1;\n");
+        git(cwd, "add", "--", "src/draft.ts");
+        git(cwd, "commit", "--quiet", "-m", "feat: keep the draft");
+        builds(cwd, prompt);
+      };
+      const orchestrator = (): string => rulingBlock(1, "park", null, "Only the person names the greeting.");
+      const { adapter, started } = noted(roles({ proofer: (given) => roundRecord(given.heading, given.target), crafter, crafterSays, orchestrator }));
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+      const a = workItems[0]!;
+      framedForBuild(a, planOf([""]));
+      expect(await c.startChain(a.id)).toBe("done");
+      const parked = await c.chain(a.id, "parked");
+      expect(stagesOf(parked)).toEqual([["build", 1, "finished"], ["ruling", 0, "finished"]]);
+      expect(status(a.worktree)).toEqual(["?? src/draft.ts"]);
+
+      c.send({ type: "answerQuestions", requestId: 2, workItemId: a.id, answers: [{ questionId: 1, answer: "Hello." }] });
+      const chain = await c.chain(a.id, "rested");
+      expect(stagesOf(chain).slice(2)).toEqual([["build", 1, "finished"], ["round", 1, "finished"]]);
+      expect(started[2]?.prompt).toContain(["An earlier stage of this phase left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", "- `src/draft.ts`"].join("\n"));
+      // The person's answer is Owlery's commit within the phase, so the build's check of the records does not read it as the crafter's.
+      expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(-6)).toEqual(["chore: record the orchestrator's judgment during the build of phase 1", "chore: record the person's answers", "feat: keep the draft", "feat: build part 1", "chore: record phase 1 of the build", "chore: record review round 1"]);
+      expect(status(a.worktree)).toEqual([]);
+    });
+
     it("has a proofer's question ruled on before the fix pass, from the blocks above its record alone, and asks for the judgment of convergence all the same where the round is round 2: a judgment on a question is none of convergence, and the ledger names the ruling's session apart from the judgment's, though both run as the orchestrator's one pair", async () => {
       const ASKS = askBlock({ asks: "Is the greeting's language in scope?", grounds: "The frame names no language." });
       const proofer = (given: { round: number; heading: string; target: string }): string => (given.round === 2 ? `${ASKS}\n${findsUntil(2)(given)}` : findsUntil(2)(given));

@@ -4470,8 +4470,11 @@ export class Daemon {
    * of its records name the branch; it holds a change no commit holds, or an
    * untracked file, outside the work item's directory, and anywhere where
    * the work item has no directory yet, unless the newest stage of its
-   * stored chain is a build stage that did not finish, whose leavings the
-   * next build of the phase is given as its draft; the branch left the base its chain
+   * stored chain is a build stage that did not finish or a ruling during the
+   * build, a stage of kind `ruling` and round 0, which follows a build that
+   * asked: the next build of the phase is given what either left as its
+   * draft, and a finished build stage is refused, so the round after the
+   * last phase starts on a clean tree; the branch left the base its chain
    * reads it against (`chain.ts#whyNoBase`), which is the base round 1's
    * record names where one stands and the work item's stored base
    * otherwise; the branch took another work item's commit that base does
@@ -4510,9 +4513,9 @@ export class Daemon {
     const [directory] = directories;
     const inside = directory === undefined ? null : relative(worktree, directory);
     const loose = (await uncommittedPaths(worktree)).filter((path) => inside === null || !inFolder(path, inside));
-    // A build stage that failed left its draft, which the next build of the phase is given: the start goes on from those files.
+    // A build stage that failed left its draft, and so did a build that asked, whose ruling during the build, round 0, is then the newest stage: the next build of the phase is given those files, and the start goes on from them.
     const newest = held.item.chain?.stages.at(-1);
-    const drafted = newest?.kind === "build" && newest.state !== "finished";
+    const drafted = newest !== undefined && ((newest.kind === "build" && newest.state !== "finished") || (newest.kind === "ruling" && newest.round === 0));
     if (loose.length > 0 && !drafted) return `The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`;
     const head = stands?.head ?? (await worktreeHead(worktree));
     const reads = baseReads(held.item, stands);
