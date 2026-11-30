@@ -1159,10 +1159,16 @@ describe("a work item's route", () => {
       );
     });
 
-    it("throws for a text that declares no route and for the review alone under a destination that opens the pull request, with the text as it was, and the batch's arm writes what it wrote before (scenario 1)", () => {
+    it("throws for a text that declares no route, for the review alone under a destination that opens the pull request, and for a row it cannot rewrite, with the text as it was, and the batch's arm writes what it wrote before (scenario 1)", () => {
       const whole = written({ route: "whole", destination: "pull-request" }, "no", [BEFORE]);
       expect(() => changedInView(whole.replace("| Branch | feature |\n", ""), { route: "inspection", destination: "stop" }, GROUNDS, "2026-11-30")).toThrow("the routing declares no branch");
       expect(() => changedInView(whole, { route: "review", destination: "pull-request" }, GROUNDS, "2026-11-30")).toThrow("the review alone stops at the branch, and the change's destination is `open the pull request`");
+      // A `route` block that does not read stays, so the block a route left to the orchestrator writes beside it would be one of two, which reads as none; an `Automation` row written twice reads as no answer.
+      const declared = routingText("2-b", "feature", "2026-11-30", "no", { route: "whole", destination: "pull-request", answered: "2026-11-30" });
+      const broken = `${declared}\n\`\`\`iadd\nroute: sideways\n\`\`\`\n`;
+      const twice = declared.replace(/(\| Automation \| no \|\n)/u, "$1$1");
+      expect([routeRows(broken)?.left, twice === declared]).toEqual([null, false]);
+      for (const text of [broken, twice]) expect(() => changedInView(text, { route: "left", destination: "pull-request" }, GROUNDS, "2026-11-30")).toThrow("the routing's rows cannot be rewritten to the route");
       expect(rerouted(whole, "inspection", "2026-11-30")).toBe(whole.replace(`| Review | ${CHAIN} |`, `| Review | ${DIRECT} |`).replace(`${BEFORE}\n`, `${BEFORE}\n\nChanged 2026-11-30 by the person, in the batch: Inspection only.\n`));
     });
   });

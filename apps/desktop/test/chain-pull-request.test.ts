@@ -608,6 +608,9 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     stood.gh.answer("view", viewAt(cleared));
     await c.until(() => (merges(stood.gh).length === 1 ? true : undefined));
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", cleared]]);
+    // GitHub then says it merged, and the watch keeps it so and reads it no more.
+    stood.gh.answer("view", viewAt(cleared, { state: "MERGED", mergedAt: "2026-11-30T10:00:00Z" }));
+    await c.until(() => (c.workItem(a.id)?.pullRequest?.state === "merged" ? true : undefined));
   });
 
   it("holds the merge the person chose in the form of a pull request a pane's session opened from a branch the orchestrator judged direct: the judgment keeps Merge Owlery, no inspection is cleared at the pull request's head, and Owlery says so on the pull request and merges nothing", async () => {
