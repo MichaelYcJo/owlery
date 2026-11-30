@@ -36,6 +36,12 @@ The fix keeps the record's commit first for a round's record. For a stage whose 
 
 In `frame/design.md:59`, *Scope* item 3's sentence becomes: "`read` is the commit a round's record names, and the entry's `head` for every other stage, and for the gate and the inspection the commit the record's newest run names only where the entry names no head."
 
+```iadd
+verdict: fixed c205728e
+answer: `stageLine` reads the entry's own head first for a stage of `left` whose round is null, the gate's and the inspection's (and the frame's, whose record names no commit), and the record's commit only where the entry names no head; a round keeps its record's commit first. `StageLine.read`'s docstring says so, and the case at `inspection-sheet.test.ts:231` expects `C` for the gate, whose entry names `C`, while the inspection, whose entry names no head, keeps `B`. A new assertion gives two gate entries with the heads `A` and `B` and reads `A` and `B`; the changed expectation was seen red at `8347c67f` (it received `B`), the two-run assertion alone was seen red there in a scratch worktree (its first line received `B` for `A`), and `agentic mutate` putting the record's commit first again failed the case. `outsideLine` keeps the record's commit, since a stage no entry names has no head of its own. The frame's sentence at `frame/design.md:59` and the line of `frame/questions.md:9` are the orchestrator's to fold.
+location: `apps/desktop/src/shared/inspection-sheet.ts`, `apps/desktop/test/inspection-sheet.test.ts`
+```
+
 ### 2. A place that has started is a button whose press does nothing where the work item has no sheet
 
 ```iadd
@@ -70,6 +76,12 @@ export function hasBack(workItem: WorkItem): boolean {
 
 In `frame/design.md:61`, *Scope* item 5's sentence on `hasBack` adds: "and where a place of the line has started".
 
+```iadd
+verdict: fixed f3dd7b64
+answer: `hasBack` also holds where `approvalPlaces(workItem)` holds a place that `placeStarted` reads as started, so the press brings the sheet in front, and the sheet says "The records at … hold no stage of the …'s." where the role has none. Its docstring now ends "so every place of the approval line a press can reach has a sheet to open, which says where the role has no stage", and the case at `view.test.ts:2421` drops the claim from its title. A new case beside it reads `hasBack` true for a work item whose records and chain hold nothing, once with one commit and once with a pane's round 1 at work; the pane's stage takes the kinds `round`, `fix-pass`, `inspection` and `gate` alone (`PaneStage`), so the case uses round 1, and the round's example of a framer at work in a pane cannot arise. Each assertion was seen red at `8347c67f` in a scratch worktree, and `agentic mutate` removing the new ground failed the case. The round's two searches, run again after the fix: "every place a press can reach" prints `frame/design.md:61`, which the orchestrator folds, the new case's title at `view.test.ts:2428`, which holds, and `round-1.md` itself; "that has started is a button" prints `index.html:179`, `docs/design.md:475`, `frame/design.md:64` and `:155`, `changelog.md:7` and `round-1.md`, and each still holds. The committed `view`, `finished` and `picked` shots already hold the sheet's tab, so none was taken again (`gaps.md` *Not verified*).
+location: `apps/desktop/src/renderer/view.ts`, `apps/desktop/test/view.test.ts`
+```
+
 ### 3. A list that arrives after a press of a place drops the keyboard from the place
 
 ```iadd
@@ -92,6 +104,12 @@ The same work keeps the keyboard on the sheet's "Show the record" across each dr
 ```
 
 The row "The approval line" of `docs/design.md:475` adds to its focus cell: "The keyboard stays on the place when the column is drawn again." `docs/design.ko.md:475` adds the same in Korean. A case in `approval-line.test.ts` sends a list while the place holds the keyboard, and reads that it still does. This follows contract rule 14.
+
+```iadd
+verdict: fixed 91b30192
+answer: `showView` reads the role of the place that holds the keyboard before it replaces the right column, and puts the keyboard back on that place's button after, as the paste-ready fix gives it. `pickPlace` no longer focuses the place itself: the press leaves the keyboard on the button, and `showView` keeps it there, so one rule holds the keyboard for the press and for every later drawing, and `pickPlace`'s docstring says so. `docs/design.md:475` and `docs/design.ko.md:475` say the keyboard stays on the place when the column is drawn again. The case in `approval-line.test.ts` renames another work item through the second client and back, waits until the sidebar shows each name, and reads that the proofer's place still holds the keyboard; seen red at `f3dd7b64` (it read `null` at `approval-line.test.ts:529`), and `agentic mutate` removing the refocus in `showView` failed the case at Return's own assertion, `:524`, since the press now leans on the same drawing.
+location: `apps/desktop/src/renderer/work-item-view.ts`, `apps/desktop/test/approval-line.test.ts`, `docs/design.md`, `docs/design.ko.md`
+```
 
 ### 4. A role session's start reads git, and can start the agent, after the daemon's close
 
@@ -128,6 +146,12 @@ Phase 1 claimed: "#513's rule that nothing starts after the daemon's close ... h
             if (this.closed) return;
 ```
 
+```iadd
+verdict: fixed d2f33fde
+answer: As the paste-ready fix gives it, with an `Error` in place of `ChainStop`, since no chain's stop is meant: `startHeadless` checks the close before it reads the head and again before it asks the adapter for a run, and the rejection handler changes the state of no session once the daemon has closed, which the close entered still working; `readRecordFile` checks the close between `recordsHead` and `blobAt`. The suite times each: `daemon.test.ts` runs the daemon's git through the stand-ins `watchedGit` and `heldGit` of `daemon-run.ts`, holds `gitFolderOf`'s `rev-parse` in one case and the head's `rev-parse` in another, closes the daemon, releases the git and reads that no `rev-parse --verify HEAD^{commit}` ran, that the adapter was never asked and that the session stays `working`; a third case holds `branchHead`'s `rev-parse` under a `readRecordFile` and reads that no `cat-file blob` ran. The case "stops a run that starts only after the daemon closed" now waits until the adapter was asked before it closes, so it keeps reading the started handler's stop. Each case was seen red at `91b30192` on its own guard's line, and each of the four `agentic mutate` runs, one for each guard, failed the cases; the state's guard was first a survivor, and `dc3aeba0` adds the assertion that kills it. `trail/phases/phase-1.md` *Decisions settled while building* states the rule as the code now holds it. A git already running at the close is not waited for, as before this work (`gaps.md` *Not verified*), and the same shape in `readBackRecords`, which stood before this work, is named in `gaps.md` *Not done*.
+location: `apps/desktop/src/daemon/daemon.ts`, `apps/desktop/test/daemon.test.ts`, `agentory/threads/1795925778-a-stage-on-the-approval-line-opens-its-record/trail/phases/phase-1.md`
+```
+
 ### 5. A refusal of a record the person has hidden is said in the status line
 
 ```iadd
@@ -154,6 +178,12 @@ const recordSent = new Set<number>();
 ```
 
 `dropRecords` keeps clearing `recordAsks` alone, and leaves `recordSent` as it is.
+
+```iadd
+verdict: fixed 1d4a3090
+answer: Fixed in other words than the paste-ready fix, which adds the module-level name `recordSent`, a unit no part of the frame holds (`skills/implement/fix-pass.md` *A fix that needs a unit the frame does not name waits for the fold*). `recordAsks` keeps a request its line let go as `null` until the daemon answers it: a press of "Hide the record" and `dropRecords` set the line's requests to `null` in place of deleting them, and `takeRecordFile` answers true for a `null` request and draws nothing, so the `error` arm returns before `tell`. The comments of the `recordFile` and `error` arms at `renderer.ts:2242` and `:2277` say so. The case in `inspection-sheet-view.test.ts` holds each read back from the daemon in the page, gives the refusal after a hide and after the view is left, and reads the status line; seen red at `91b30192` with the fix out (the hide's refusal stood in the status line), and each of the two `agentic mutate` runs, the hide's `set` back to `delete` and `dropRecords` back to `clear()`, failed on its own line. The refusal of a `readBackRecords` or `readLedger` the sheet let go reaches `tell` the same way through `takeBackRefusal`, which stood before this work; `gaps.md` *Not done* names it.
+location: `apps/desktop/src/renderer/work-item-view.ts`, `apps/desktop/src/renderer/renderer.ts`, `apps/desktop/test/inspection-sheet-view.test.ts`
+```
 
 ## Confirmations
 
