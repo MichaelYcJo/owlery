@@ -150,6 +150,9 @@
       .mark.drawn[data-inspection="lapsed"]::before, .mark.drawn[data-inspection="lapsed"]::after { background-image: url("./owl.svg"); }
       .mark[data-inspection="lapsed"]::before { clip-path: polygon(0 0, 55% 0, 43% 100%, 0 100%); }
       .mark[data-inspection="lapsed"]::after { clip-path: polygon(63% 0, 100% 0, 100% 100%, 51% 100%); }
+      /* Where the work item holds no inspection and its route takes none, the place draws no disc, no edge and no owl. On a line it keeps its room and its words, so the line still ends in the inspection's place; in the preview, at a view's foot and at the sheet's head the drawing's room goes, and the words beside it stand alone. */
+      .mark[data-inspection="untaken"] { background: none; box-shadow: none; }
+      .mark.drawn[data-inspection="untaken"] { display: none; }
       .mark-slot { flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); font-size: var(--size-caption); color: var(--ink-faint); }
 
       /* What the preview and a view's right column say of a work item alike: what its agent says, the steps left for the person, the decisions made for it without asking, its commits, its changed files and its setup. */

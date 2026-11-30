@@ -68,6 +68,7 @@ import {
   decisionMark,
   DECISIONS_HEAD,
   DIRECT_LINE,
+  DIRECT_ROUTE_LINE,
   droppedText,
   emptyList,
   emptySidebar,
@@ -224,13 +225,14 @@ import {
   type MenuRowItem,
   type InspectionSince,
   unanswered,
+  untakenSays,
   unreadLines,
   wordOwedMark,
   wordOwedSays,
   mergePatterns,
   mergesHint,
+  REVIEW_ROUTE_LINE,
   REVIEWED_LINE,
-  reviewedSays,
   routeFact,
   routeFields,
   routeOf,
@@ -1782,7 +1784,7 @@ describe("the approval line", () => {
     expect(approvalRoute(rowsDirect(UNFRAMED))).toBe(JUDGED_LABEL.direct);
     expect(routeFact({ route: "direct", destination: "stop" })).toBe(JUDGED_LABEL.direct);
     const reviewed = rowsDirect({ ...UNFRAMED, inspection: null, reviewed: "c".repeat(40) });
-    expect(reviewedSays(reviewed)).toBe(DIRECT_LINE);
+    expect(untakenSays(reviewed)).toBe(DIRECT_LINE);
     // The direct route the person chose is the stored answer, which takes no destination, and keeps no records.
     expect([approvalPlaces(routed(UNFRAMED, "direct")), approvalRoute(routed(UNFRAMED, "direct")), routeFact({ route: "direct", destination: null })]).toEqual([null, null, "Direct, no records"]);
   });
@@ -2221,6 +2223,41 @@ describe("the inspection a work item's head holds", () => {
     // The sentence under the head of the view's foot is a lapsed inspection's alone, and a lapsed inspection the daemon sent no sentence for says none.
     expect(inspectionShown({ ...HOLDS, why: "`src/app.ts` changed after the cleared commit `3f2a9c1`." }).why).toBe("");
     expect(inspectionShown({ ...LAPSED, why: null }).why).toBe("");
+  });
+
+  it("says, for a work item that holds no inspection and whose route takes none, the review alone or direct, that the route takes no inspection, the review's words or the look's once the head owes the step reviewed, and nothing for a route that takes one, for no route and where an inspection stands (#442)", () => {
+    const judged = { day: "2026-11-29", read: "c".repeat(40), by: "orchestrator" as const, grounds: "Done is the person's eye." };
+    const on = (route: WorkItem["route"], more: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, inspection: null, route, ...more });
+    expect(REVIEW_ROUTE_LINE).toBe("Review only: the route takes no inspection");
+    expect(DIRECT_ROUTE_LINE).toBe("Direct: the route takes no inspection");
+    // Every route the work item can carry, before the head owes the step reviewed.
+    expect([
+      untakenSays(on({ route: "whole", destination: "pull-request" })),
+      untakenSays(on({ route: "left", destination: "pull-request" })),
+      untakenSays(on({ route: "inspection", destination: "pull-request" })),
+      untakenSays(on({ route: "review", destination: "stop" })),
+      untakenSays(on({ route: "direct", destination: null })),
+      untakenSays(on({ route: "direct", destination: "pull-request", left: { judged } })),
+      untakenSays(on({ route: "direct", destination: "pull-request" })),
+      untakenSays(on({ route: "whole", destination: "pull-request", left: { judged: null } })),
+      untakenSays(on(null)),
+      untakenSays({ ...LOGIN, inspection: null }),
+    ]).toEqual([null, null, null, REVIEW_ROUTE_LINE, DIRECT_ROUTE_LINE, DIRECT_ROUTE_LINE, DIRECT_ROUTE_LINE, null, null, null]);
+    // Once the head owes the step reviewed, the words a line's second row says.
+    const reviewed = { reviewed: "c".repeat(40) };
+    expect([untakenSays(on({ route: "review", destination: "stop" }, reviewed)), untakenSays(on({ route: "direct", destination: "pull-request", left: { judged } }, reviewed))]).toEqual([REVIEWED_LINE, DIRECT_LINE]);
+    // An inspection that stands says itself, under a route edited to the review alone after it cleared, and an inspection the daemon has not read holds none.
+    expect([untakenSays(on({ route: "review", destination: "stop" }, { inspection: HOLDS })), untakenSays(on({ route: "direct", destination: "pull-request", left: { judged } }, { ...reviewed, inspection: LAPSED }))]).toEqual([null, null]);
+    const { inspection: _inspection, ...unread } = on({ route: "review", destination: "stop" });
+    expect(untakenSays(unread as WorkItem)).toBe(REVIEW_ROUTE_LINE);
+  });
+
+  it("gives the inspection's place the state untaken and the route's words where the work item holds no inspection and the words of a route that takes none are given, and the inspection's state and words otherwise (#442)", () => {
+    expect(inspectionShown(null, REVIEW_ROUTE_LINE)).toEqual({ state: "untaken", words: REVIEW_ROUTE_LINE, why: "" });
+    expect(inspectionShown(undefined, DIRECT_ROUTE_LINE)).toEqual({ state: "untaken", words: DIRECT_ROUTE_LINE, why: "" });
+    expect(inspectionShown(null, null)).toEqual({ state: "none", words: "No inspection yet", why: "" });
+    expect(inspectionShown(HOLDS, REVIEW_ROUTE_LINE)).toEqual(inspectionShown(HOLDS));
+    expect(inspectionShown(LAPSED, REVIEW_ROUTE_LINE)).toEqual(inspectionShown(LAPSED));
   });
 
   it("makes the line of a work item whose inspection is lapsed wait, saying Inspection lapsed in its second row with no age, where nothing says more, and leaves the line to a park, a running or stopped chain and a pane that works or waits", () => {
@@ -5284,14 +5321,16 @@ describe("lineText", () => {
   const two = { ...LOGIN, newCommits: 2, commits: [commit("b2b2b2b", "Check the token"), commit("a1a1a1a", "Add the form")] };
 
   it("says that the route took no inspection where the head owes the step reviewed, before a commit's subject, keeps the line's state from its pane, and says it at the view's foot (scenario 8)", () => {
-    const reviewed = { ...two, inspection: null, reviewed: "c".repeat(40) };
+    const reviewed = { ...two, inspection: null, reviewed: "c".repeat(40), route: { route: "review" as const, destination: "stop" as const } };
     expect(lineText(reviewed, undefined, false)).toEqual({ says: "inspection", text: "Reviewed: the route takes no inspection" });
     expect(REVIEWED_LINE).toBe("Reviewed: the route takes no inspection");
     expect(inboxLine(reviewed, [], KINDS).state).toBeNull();
     // The line's age is its pane's, since the words give it no state of its own.
     expect(lineSince(reviewed, session(3, { state: "finished", stateSince: 5 }))).toBe(5);
-    expect(reviewedSays(reviewed)).toBe(REVIEWED_LINE);
-    expect([lineText(two, undefined, false).says, reviewedSays(two), reviewedSays({ ...reviewed, inspection: { state: "cleared", commit: "c".repeat(40), why: null } })]).toEqual(["commit", "", ""]);
+    // The view's foot says the words at its head, through the inspection's place.
+    expect(untakenSays(reviewed)).toBe(REVIEWED_LINE);
+    expect(inspectionShown(reviewed.inspection, untakenSays(reviewed))).toEqual({ state: "untaken", words: REVIEWED_LINE, why: "" });
+    expect([lineText(two, undefined, false).says, untakenSays(two), untakenSays({ ...reviewed, inspection: { state: "cleared", commit: "c".repeat(40), why: null } })]).toEqual(["commit", null, null]);
   });
 
   it("says that the person's look decides it is done in place of the review's words where the head owes the step reviewed under a route the orchestrator judged direct, and the review's words under the review alone it judged", () => {
@@ -5299,9 +5338,9 @@ describe("lineText", () => {
     const direct = { ...two, inspection: null, reviewed: "c".repeat(40), route: { route: "direct" as const, destination: "pull-request" as const, left: { judged } } };
     expect(DIRECT_LINE).toBe("Direct: your look decides it is done");
     expect(lineText(direct, undefined, false)).toEqual({ says: "inspection", text: DIRECT_LINE });
-    expect(reviewedSays(direct)).toBe(DIRECT_LINE);
+    expect(untakenSays(direct)).toBe(DIRECT_LINE);
     const review = { ...direct, route: { ...direct.route, route: "review" as const } };
-    expect([lineText(review, undefined, false).text, reviewedSays(review)]).toEqual([REVIEWED_LINE, REVIEWED_LINE]);
+    expect([lineText(review, undefined, false).text, untakenSays(review)]).toEqual([REVIEWED_LINE, REVIEWED_LINE]);
   });
 
   it("says the question a waiting agent asks and the labels of its choices, with how many more questions it asks", () => {

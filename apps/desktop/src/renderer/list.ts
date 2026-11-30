@@ -33,6 +33,7 @@ import {
   inspectionShown,
   selectedLine,
   setupMark,
+  untakenSays,
   workItemEntries,
   type Entry,
   type StateFilter,
@@ -82,7 +83,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
   const previewDetail = piece("preview-detail");
   const previewMarkWords = piece("preview-mark-words");
   // The inspection's place is made once, and drawn again for each work item the preview shows.
-  const previewMark = markPlace("preview", null);
+  const previewMark = markPlace("preview", null, null);
   // The work items in the order their lines are displayed, and the one whose line is selected: the preview shows it, and J, K and Enter act on it.
   let displayed: number[] = [];
   let selected: number | undefined;
@@ -123,8 +124,9 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     previewBranch.classList.toggle("none", branch.none);
     previewAhead.textContent = ahead(entry.workItem).sentence;
     previewRepo.textContent = repoNameOf(entry.workItem);
-    drawMark(previewMark, entry.workItem.inspection);
-    previewMarkWords.textContent = inspectionShown(entry.workItem.inspection).words;
+    const untaken = untakenSays(entry.workItem);
+    drawMark(previewMark, entry.workItem.inspection, untaken);
+    previewMarkWords.textContent = inspectionShown(entry.workItem.inspection, untaken).words;
     // The commits the branch gained since the look carry a dot.
     previewDetail.replaceChildren(...detail(entry, gainedSince(entry.workItem, held.lastLook)));
   }
@@ -185,7 +187,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
       decided,
       part(workItem.setup?.state === "failed" ? "setup failed" : "setup", setupMark(workItem)),
       part("badge", lineBadge(workItem, held.lastLook)),
-      markPlace("line", workItem.inspection),
+      markPlace("line", workItem.inspection, untakenSays(workItem)),
     );
     button.append(first, second);
     // A line of the archived screen opens no view: its press selects it.

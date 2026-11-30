@@ -26,10 +26,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MARKER, workflowText } from "../src/daemon/records-place";
+import { DIRECT_ROUTE_LINE, REVIEW_ROUTE_LINE, REVIEWED_LINE } from "../src/renderer/view";
 import { APPEARANCES, THEMES } from "../src/shared/appearance";
 import type { ClientMessage, RouteChoice, ServerMessage, SessionInfo, WorkItem } from "../src/shared/protocol";
 import { BuiltApp, STOP_MS } from "./built-app";
-import { commitInspection } from "./chain-run";
+import { commitInspection, roundRecord } from "./chain-run";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -221,23 +222,33 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     return branched(second.item(title)!, requestId + 20);
   };
 
-  it('draws, for a work item whose committed routing takes no inspection, the crafter\'s and the proofer\'s places, the words "Review only" after the heading, no inspection\'s place and no rule after the last place, in the view and in the preview, and keeps the places within the column, sharing the line\'s width alike, in every theme and appearance', async () => {
+  it('draws, for a work item whose committed routing takes no inspection, the crafter\'s and the proofer\'s places, the words "Review only" after the heading, no inspection\'s place and no rule after the last place, in the view and in the preview, and keeps the places within the column, sharing the line\'s width alike, in every theme and appearance; its view\'s foot draws nothing in the inspection\'s place and says at its head that the route takes no inspection, before its round and once its round holds (#442)', async () => {
     const beta = await createBranched("Beta", 4);
     commitFile(beta.worktree, "search.ts");
     const directory = join(beta.worktree, "agentory", "threads", "2-beta");
     mkdirSync(join(directory, "trail", "rounds"), { recursive: true });
     writeFileSync(join(directory, "routing.md"), `| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | stop before the pull request |\n| Inspection | none |\n| Branch | ${beta.branch} |\n`);
-    writeFileSync(join(directory, "trail", "rounds", "round-1.md"), "# Round 1\n");
     git(beta.worktree, "add", "--all");
     git(beta.worktree, "commit", "--quiet", "-m", "chore: declare the routing of the work item");
+    const routed = git(beta.worktree, "rev-parse", "HEAD").trim();
     for (const deadline = Date.now() + 20_000; second.item("Beta")?.route?.route !== "review" && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 100));
     expect(second.item("Beta")?.route).toEqual({ route: "review", destination: "stop" });
+    // Before its round the foot says the route's words at its head, with nothing under it, and the place draws nothing.
+    const foot = `[document.querySelector("#view-inspection .mark").dataset.inspection, document.getElementById("view-inspection-head").textContent, document.getElementById("view-inspection-why").textContent]`;
+    await openView(beta);
+    await app.until(`document.getElementById("view-inspection-head").textContent === ${JSON.stringify(REVIEW_ROUTE_LINE)}`, "the view's foot of the work item on the review alone before its round", 20_000);
+    expect(await app.evaluate(foot)).toEqual(["untaken", REVIEW_ROUTE_LINE, ""]);
+    writeFileSync(join(directory, "trail", "rounds", "round-1.md"), roundRecord("# Review round 1: 2-beta", `${routed} against main`));
+    git(beta.worktree, "add", "--all");
+    git(beta.worktree, "commit", "--quiet", "-m", "chore: record review round 1");
+    // Once its round holds, the head says the review's words, as the line's second row does.
+    await app.until(`document.getElementById("view-inspection-head").textContent === ${JSON.stringify(REVIEWED_LINE)}`, "the view's foot of the work item on the review alone once its round holds", 20_000);
+    expect(await app.evaluate(foot)).toEqual(["untaken", REVIEWED_LINE, ""]);
     const places: Shown[] = [
-      { role: "crafter", mark: ["finished"], name: "Crafter", note: "2 commits", label: "Crafter: 2 commits", inspection: null, join: true },
+      { role: "crafter", mark: ["finished"], name: "Crafter", note: "3 commits", label: "Crafter: 3 commits", inspection: null, join: true },
       { role: "proofer", mark: ["finished"], name: "Proofer", note: "1 round", label: "Proofer: 1 round", inspection: null, join: false },
     ];
-    const drawn = (within: string): string => `document.querySelector('${within} section.approval .place[data-role="proofer"] .note')?.textContent === "1 round" && document.querySelector('${within} section.approval .place[data-role="crafter"] .note')?.textContent === "2 commits"`;
-    await openView(beta);
+    const drawn = (within: string): string => `document.querySelector('${within} section.approval .place[data-role="proofer"] .note')?.textContent === "1 round" && document.querySelector('${within} section.approval .place[data-role="crafter"] .note')?.textContent === "3 commits"`;
     await app.until(drawn("#view-detail"), "the view's line as the routing, the round and the commits give it", 20_000);
     expect(await sections("#view-detail")).toEqual([{ head: "Approval line", route: "Review only", places }]);
     // The route's words take the form of the sum after the heading "Changes": the faint ink at weight 500.
@@ -261,7 +272,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     expect(found).toEqual([]);
   });
 
-  it("draws no approval section in the view or in the preview of a work item created on the direct route, which the daemon sends with what its records say", async () => {
+  it("draws no approval section in the view or in the preview of a work item created on the direct route, which the daemon sends with what its records say, and draws nothing in its inspection's place: the line keeps the place's room and says that the route takes no inspection, and the preview and the view's foot say it with no drawing and nothing under the foot's head (#442)", async () => {
     const direct = await createBranched("Epsilon", 5, { route: "direct", destination: null });
     commitFile(direct.worktree, "direct.ts");
     for (const deadline = Date.now() + 20_000; second.item("Epsilon")?.newCommits !== 1 && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 100));
@@ -273,6 +284,19 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     await preview(direct);
     await app.until(`document.querySelector("#inbox-preview-detail section.commits")`, "the preview's commits of the work item on the direct route");
     expect(await app.evaluate<number>(`document.querySelectorAll("#inbox-preview-detail section.approval").length`)).toBe(0);
+    await app.until(`document.getElementById("inbox-preview-mark-words").textContent === ${JSON.stringify(DIRECT_ROUTE_LINE)}`, "the preview's words of the work item on the direct route");
+    await openView(direct);
+    await app.until(`document.getElementById("view-inspection-head").textContent === ${JSON.stringify(DIRECT_ROUTE_LINE)}`, "the view's foot of the work item on the direct route");
+    const untaken = ["untaken", DIRECT_ROUTE_LINE];
+    expect(await inspectionsOf(direct.id)).toEqual({ line: untaken, preview: untaken, previewWords: DIRECT_ROUTE_LINE, view: untaken, viewHead: DIRECT_ROUTE_LINE, says: "", buttons: 0, inspector: null });
+    expect(await app.evaluate(`document.getElementById("view-inspection-why").textContent`)).toBe("");
+    // The line's place keeps its room and draws no disc and no edge; the preview's and the foot's take no room.
+    const forms = `(() => {
+      const style = (selector) => getComputedStyle(document.querySelector(selector));
+      const line = style('#inbox-lines button[data-work-item="${String(direct.id)}"] .mark');
+      return [line.display, parseFloat(line.width) > 0, line.backgroundImage, line.backgroundColor, line.boxShadow, style("#inbox-screen .mark-slot .mark").display, style("#view-inspection .mark").display];
+    })()`;
+    expect(await app.evaluate(forms)).toEqual(["block", true, "none", "rgba(0, 0, 0, 0)", "none", "none", "none"]);
   });
 
   /** The inspection's place where the window shows the work item's inspection, each as its form and its words, or null where it is not drawn: the line of the inbox, the preview and the words beside it, the view's foot with the words at its head, the chain's sentence and how many buttons it holds, and the inspector's place of the view's approval line with its note. */

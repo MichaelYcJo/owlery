@@ -6,7 +6,7 @@ import type { InstalledApp } from "../shared/ipc";
 import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
 import type { StageModels } from "../shared/stage-models";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, SETUP_HEAD, setupSection, stateHeading, stepLines, STEPS_HEAD, stateSays, stateWithAge, tookUnmerged, unreadLines, wordOwedSays, workItemEntries, type Change, type ChangedSet, type Entry, type StateFilter } from "./view";
+import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, SETUP_HEAD, setupSection, stateHeading, stepLines, STEPS_HEAD, stateSays, stateWithAge, tookUnmerged, unreadLines, untakenSays, wordOwedSays, workItemEntries, type Change, type ChangedSet, type Entry, type StateFilter } from "./view";
 
 export const held = {
   /** True from the daemon's `ready` on. No screen is shown before it. */
@@ -170,21 +170,23 @@ export function titleClass(workItemId: number): string {
  * the small mark, and in the preview and at the foot of a view's right
  * column the inspection's own drawing. `data-inspection` says which form the page's
  * style draws: pressed blank into the ground before an inspection, the inspection lit
- * where it holds at the branch's head, and the inspection parted in two where a
- * later commit lapsed it. The place says its words to a pointer and to a
+ * where it holds at the branch's head, the inspection parted in two where a
+ * later commit lapsed it, and nothing where the work item holds no
+ * inspection and `untaken` gives the words of its route, which takes none
+ * (./view, `untakenSays`). The place says its words to a pointer and to a
  * screen reader.
  */
-export function markPlace(where: "line" | "preview" | "view", inspection: Inspection | null | undefined): HTMLElement {
+export function markPlace(where: "line" | "preview" | "view", inspection: Inspection | null | undefined, untaken: string | null): HTMLElement {
   const place = document.createElement("span");
   place.className = where === "line" ? "mark" : where === "preview" ? "mark drawn" : "mark drawn large";
   place.setAttribute("role", "img");
-  drawMark(place, inspection);
+  drawMark(place, inspection, untaken);
   return place;
 }
 
 /** Draws an inspection's place again for another inspection, as the preview and the view's foot do for each work item they show. */
-export function drawMark(place: HTMLElement, inspection: Inspection | null | undefined): void {
-  const shown = inspectionShown(inspection);
+export function drawMark(place: HTMLElement, inspection: Inspection | null | undefined, untaken: string | null): void {
+  const shown = inspectionShown(inspection, untaken);
   place.dataset.inspection = shown.state;
   place.setAttribute("aria-label", shown.words);
   place.title = shown.words;
@@ -346,7 +348,7 @@ function approvalSection(entry: Entry): HTMLElement | null {
   line.className = "places";
   line.append(
     ...places.map((place, index) => {
-      const after = place.role === "inspector" ? [markPlace("line", entry.workItem.inspection)] : index < places.length - 1 ? [part("join", "")] : [];
+      const after = place.role === "inspector" ? [markPlace("line", entry.workItem.inspection, untakenSays(entry.workItem))] : index < places.length - 1 ? [part("join", "")] : [];
       const head = row(iconOf(place.state, placeWords(place, now)), part("name", place.name), ...after);
       const element = item(`place ${place.state}`, head, part("note", place.note));
       element.dataset.role = place.role;
@@ -554,7 +556,8 @@ function roundPart(round: RoundPart): HTMLElement {
 /**
  * The inspection sheet as the window draws it in the back's place
  * (../shared/inspection-sheet, `Back`), from its top: the large inspection, drawn from
- * the work item's `inspection` as the lists carry it, with the words of its state,
+ * the work item's `inspection` as the lists carry it, or the words of its route
+ * where `untaken` gives them (./view, `untakenSays`), with the words of its state,
  * a lapsed inspection's sentence and the commit that lapsed it; the inspection's record;
  * the head's sentences; each round's part; the stages after the rounds; the
  * sums; the line of the sessions outside the chain; the sentence on a
@@ -562,9 +565,9 @@ function roundPart(round: RoundPart): HTMLElement {
  * a sentence, as before the answers come and where one was refused, the
  * place holds that sentence alone. Every text is plain, never markup.
  */
-export function backParts(back: Back | string, inspection: Inspection | null | undefined): HTMLElement[] {
+export function backParts(back: Back | string, inspection: Inspection | null | undefined, untaken: string | null): HTMLElement[] {
   if (typeof back === "string") return [part("back-waits", back)];
-  const shown = inspectionShown(inspection);
+  const shown = inspectionShown(inspection, untaken);
   const words = part("words", "");
   words.append(withCode("head", shown.words, "h2"), ...(shown.why === "" ? [] : [withCode("why", shown.why, "p")]));
   if (back.lapsedBy !== null) {
@@ -574,7 +577,7 @@ export function backParts(back: Back | string, inspection: Inspection | null | u
   }
   const head = document.createElement("header");
   head.className = "back-head";
-  head.append(markPlace("view", inspection), words);
+  head.append(markPlace("view", inspection, untaken), words);
   const parts: HTMLElement[] = [head];
   if (back.record.length > 0) {
     const record = document.createElement("dl");
