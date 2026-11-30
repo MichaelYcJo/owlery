@@ -4073,8 +4073,9 @@ export class Daemon {
    * (`readBranchNow`) and sends every client the lists once that read has
    * ended, and after one made outside the chain's run it starts again a
    * chain that rests `rested` at the end of its route (`Chain.atEnd`,
-   * `resumeChain`), so a route that adds stages runs them, and so does an
-   * inspection the commit owes again. A chain that rests before the build,
+   * `resumeChain`) and whose pull request has not merged, so a route that
+   * adds stages runs them, and so does an inspection the commit owes again.
+   * A chain that rests before the build,
    * after a frame or while another work item of its request holds it rests
    * on: the change is no sign that what it waits for has come. It
    * arms or stops the pass, and sends every client the lists where it made
@@ -4100,7 +4101,7 @@ export class Daemon {
     if (committed) {
       // The lists wait for the read of the branch: until it ends, the reading holds the old head's route, which they would show over the person's answer.
       this.readBranchNow(id);
-      // A chain in any other state than `rested` at the end of its route is left as it stands (`resumeChain`).
+      // A chain in any other state than `rested` at the end of its route, or one whose pull request merged, is left as it stands (`resumeChain`).
       if (!inChain) this.changing = this.changing.then(() => this.resumeChain(id, "rested"));
     }
     return committed;
@@ -4110,10 +4111,12 @@ export class Daemon {
    * The commit of `commitRouteChange`, in the worktree's turn. It does
    * nothing, and the change stays stored, where none is owed, where the
    * daemon's close began, and where nothing runs in the work item
-   * (`whyNoRun`). Where the work item's pull request merged, which a change
-   * stored before the merge meets, no step of the route is left to run, as
-   * `changeRoute` refuses at the message: it commits nothing, drops the
-   * change and starts no chain. It commits nothing, and the change waits for what runs,
+   * (`whyNoRun`). Where the work item's pull request merged before the try,
+   * which a change stored before the merge meets, no step of the route is
+   * left to run, as `changeRoute` refuses at the message: it commits nothing,
+   * drops the change and starts no chain. A merge the watch stores while the
+   * try's commit runs leaves that commit standing, and `resumeChain` starts
+   * no chain on it. It commits nothing, and the change waits for what runs,
    * where a session of the work item works (`works`), where a pane's stage
    * or a gate of the worktree stands (`paneStageOf`), and, where `inChain`
    * is false, where the work item's chain runs. It writes nothing, and the
@@ -4781,12 +4784,14 @@ export class Daemon {
    * item, or the start is refused as any start is (`whyNoChain`), the chain
    * is `stopped` with a sentence that says why (`chain.ts#notResumedSays`,
    * `#notRestartedSays`), and a later start runs it. A chain that no longer
-   * rests in that state, and a `rested` one that rests before the end of its
-   * route, are left as they are.
+   * rests in that state, a `rested` one that rests before the end of its
+   * route, and a `rested` one whose pull request merged, are left as they
+   * are.
    */
   private async resumeChain(workItemId: number, from: "parked" | "rested" = "parked"): Promise<void> {
     const resting = this.store.workItem(workItemId)?.item;
-    if (resting?.chain?.state !== from || (from === "rested" && resting.chain.atEnd !== true)) return;
+    // A pull request that merged leaves no step of the route to run, which a merge the watch stored while the change's commit ran meets (`routeCommitted`).
+    if (resting?.chain?.state !== from || (from === "rested" && (resting.chain.atEnd !== true || resting.pullRequest?.state === "merged"))) return;
     try {
       const gone = this.whyNoRun(workItemId);
       if (gone !== null) throw new Error(gone);

@@ -15,7 +15,7 @@ import type { DaemonOptions } from "../src/daemon/daemon";
 import { BACK_CLOSE, BACK_OPEN, backSection, createPullRequest, ghEnvironment, viewPullRequest } from "../src/daemon/github";
 import type { Chain, ChainStage, Usage } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
-import { type Cleanups, DIRECTORY, NAME, NOW, PULL_REQUEST_URL, TODAY, bareRemote, clean, client, commitAll, commitsAfterMain, ghStandIn, head, heldGit, judges, roles, roundRecord, runSection, standing, status, write, stageWorld } from "./chain-run";
+import { type Cleanups, DIRECTORY, NAME, NOW, PULL_REQUEST_URL, TODAY, bareRemote, clean, client, commitAll, commitsAfterMain, ghStandIn, head, heldGit, judges, noted, roles, roundRecord, runSection, standing, status, write, stageWorld } from "./chain-run";
 import { branchOf, git, writeStore } from "./repositories";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
@@ -593,6 +593,34 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     const stored = JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; routeChange?: unknown }[] }[] };
     const routeChange = stored.repositories.flatMap(({ workItems }) => workItems).find(({ id }) => id === a.id)?.routeChange;
     expect([head(a.worktree), status(a.worktree), c.workItem(a.id)?.chain, routeChange]).toEqual([at, [], rests, null]);
+  });
+
+  it("starts no chain again where the watch stores the merge while the change's commit runs: the commit stands, and the chain that rested at the end of its route rests on with no role started (#393 round 2, finding 1)", async () => {
+    const noting = noted(roles({ proofer: clean }));
+    const stood = await delegated({ roleAdapter: noting.adapter }, "pull-request");
+    const a = stood.workItems[0]!;
+    const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
+    const c = await client({ url, d }, cleanups);
+    await c.message("ready");
+    expect(await c.startChain(a.id)).toBe("done");
+    const rests = await c.chain(a.id, "rested");
+    expect([rests.says, rests.atEnd]).toEqual(["Pull request #1 is open.", true]);
+    const at = head(a.worktree);
+    // The hook holds the change's commit, past `routeCommitted`'s read of the pull request, until the case lets it go.
+    const [started, go] = [join(stood.made.base, "hook-started"), join(stood.made.base, "hook-go")];
+    standIn(join(stood.made.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ]; do sleep 0.05; done`);
+    onOwlChain(stood.made.repo);
+    const before = noting.started.length;
+    c.send({ type: "changeRoute", requestId: 7, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "One file of copy." });
+    await c.until(() => (existsSync(started) ? true : undefined));
+    // The person merges the pull request on GitHub while the commit runs.
+    stood.gh.answer("view", viewAt(at, { state: "MERGED", mergedAt: "2026-11-30T10:00:00Z" }));
+    await c.until(() => (c.workItem(a.id)?.pullRequest?.state === "merged" ? true : undefined));
+    writeFileSync(go, "");
+    await c.until(() => (head(a.worktree) !== at ? true : undefined));
+    // A wait that measures time on purpose: the chain the commit would start again would run within it.
+    await new Promise((r) => setTimeout(r, 1500));
+    expect([git(a.worktree, "log", "--format=%s", `${at}..HEAD`).trim(), c.workItem(a.id)?.chain, noting.started.slice(before).map(({ role }) => role?.role)]).toEqual(["chore: record the person's change of the work item's route", rests, []]);
   });
 
   it("makes no merge where a commit on the branch, as a pane's session can make one, writes Merge Owlery into the routing of a work item whose person chose to open the pull request in the form, and says so on the pull request; the person's change in the work item's view to the merge is committed at once, the chain that rested starts again and runs the inspection again on the head the commit made, the watch merges nothing while it runs, and merges it once that inspection clears (scenario 9; #393 scenarios 4 and 12)", async () => {

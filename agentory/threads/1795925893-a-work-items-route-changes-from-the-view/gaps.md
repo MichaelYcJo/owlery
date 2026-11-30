@@ -13,6 +13,7 @@
 | The broad gate over phase 3's head: the whole unit suite, the built-app suite and the typecheck of the repository | the orchestrator, at the broad gate |
 | closed `waiting(ROUTE)` in `renderer.ts#showRouteDialog`, which keeps "Change" off where a select changes while the daemon has not answered: its mutant survives, since no case of the built app changes a select between the send and the answer | round 1 judged that a held daemon's case is not worth its cost there (`trail/rounds/round-1.md` *Confirmations*, the paragraph on the rows of `gaps.md`) |
 | The broad gate over the head of round 1's fix pass: the whole unit suite, the built-app suite, whose app the fix's `daemon.ts` builds, and the typecheck of the repository, which no command of the pass ran over `protocol.ts`'s `Chain.atEnd` and its readers | the orchestrator, at the broad gate |
+| The broad gate over the head of round 2's fix pass: the whole unit suite, the built-app suite, whose app the fix's `daemon.ts` builds, and the typecheck of the repository | the orchestrator, at the broad gate |
 
 ## Not done
 
@@ -20,4 +21,6 @@ Phase 2 built the write-back of `routing.md` after a failed commit, the tries ag
 
 Phase 3 built the window's offer of the change, the menu's "Route…" and its dialog, its row in `docs/design.md` and its Korean edition, and its shots. Nothing within reach of the frame was left.
 
-Round 1's fix pass reads the merged pull request once, at the top of `Daemon#routeCommitted`. A try that read the pull request open and then waits on git can still commit the change after the watch stores the merge during that wait. The pass's first case of finding 3 met that window under a loaded run, with a hook held in place of a session, and the case now holds the change with a working pane's session, whose try returns before any wait. A second read of the pull request just before the commit would narrow the window and not close it, as for the pane's stage that round 1 lists under *Not judged*, so the pass left it.
+`Daemon#routeCommitted` reads the merged pull request once, at its top. A try that read the pull request open and then waits on git can still commit the change after the watch stores the merge during that wait. Round 2's fix pass closed the costly half of that window: `Daemon#resumeChain` reads the merge before it starts a chain again, so a commit made in the window starts no chain and no inspector runs on merged work. What the window still leaves is the commit of `routing.md` alone on the merged branch, which nothing pushes. A second read of the pull request just before the commit would narrow that and not close it, as for the pane's stage that round 1 lists under *Not judged*, so the pass left it.
+
+Round 2's fix pass read its range's hunks and the work item's records whole, and did not read the unchanged rest of the unit around its `daemon.ts` hunk, the `Daemon` class, which `agentic range` prints whole. The pass read the three methods it changed, `commitRouteChange`, `routeCommitted` and `resumeChain`, in full.
