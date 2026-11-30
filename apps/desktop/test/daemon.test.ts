@@ -27,7 +27,7 @@ import { runsNothing } from "../src/main/daemon-client";
 import { removeFolder } from "./remove-folder";
 import { branchedWorktree, git, temporaryRepository } from "./repositories";
 import { client as chainClient, clean, roles, standing } from "./chain-run";
-import { TOKEN, NO_STATE, NO_MARKS, cleanups, daemon, client, runFolderWithWorkItem, daemonWithWorkItem, NONE_RUNNING, PROOFER, proofersAnswer, withScratch, startedWith, paneWorkWorld } from "./daemon-run";
+import { TOKEN, NO_STATE, NO_MARKS, cleanups, daemon, client, runFolderWithWorkItem, daemonWithWorkItem, NONE_RUNNING, PROOFER, proofersAnswer, withScratch, startedWith, paneWorkWorld, watchedGit, heldGit } from "./daemon-run";
 import { world } from "./worlds";
 
 /** The role bundle of the tree, whose workflow a daemon given it reads each stage's model from. */
@@ -812,14 +812,16 @@ describe("headless sessions", () => {
     expect(ended).toBe(1);
   });
 
-  it("stops a run that starts only after the daemon closed", async () => {
+  it("stops a run whose adapter was asked to start before the daemon closed and starts only after it", async () => {
     const inner = fakeAdapter({ delayMs: 5000 });
+    let asked = 0;
     let stopped = 0;
     const roleAdapter: RoleAdapter = {
       name: "slow",
       features: ["role-tools", "permission-requests"],
       notice: () => Promise.resolve(null),
       start: async (options, listener) => {
+        asked++;
         // A wait that measures time on purpose: the stand-in's run starts a moment after it is asked for, once the daemon has closed.
         await pause(150);
         const run = await inner.start(options, listener);
@@ -834,10 +836,53 @@ describe("headless sessions", () => {
     };
     const { daemon: d, workItem } = await withWorkItem({ roleAdapter });
     await d.startRoleSession(workItem.id, "Q", PROOFER);
+    // The adapter is asked once git has named the repository's folder the proofer's commands are refused and the head the run starts on.
+    await vi.waitFor(() => expect(asked).toBe(1), { timeout: 5000, interval: 20 });
     await d.close();
     expect(stopped).toBe(0);
-    // The run starts once git has named the repository's folder the proofer's commands are refused and the adapter's own wait has passed.
+    // The run starts once the adapter's own wait has passed.
     await vi.waitFor(() => expect(stopped).toBe(1), { timeout: 5000, interval: 50 });
+  });
+
+  /**
+   * A daemon of a work item on its own branch, whose git runs through the
+   * suite's stand-ins: `noted` gives each git run's arguments, and the git
+   * that `when` names in the work item's worktree waits until `release`.
+   */
+  async function heldInWorktree(when: string, options: Partial<DaemonOptions> = {}) {
+    const started = await withWorkItem(options, 1, "held");
+    const base = mkdtempSync(join(tmpdir(), "owlery-held-"));
+    cleanups.push(() => rmSync(base, { recursive: true, force: true }));
+    const noted = watchedGit(base);
+    const held = heldGit(base, `[ "$(pwd -P)" = '${realpathSync.native(started.workItem.worktree)}' ] && ${when}`);
+    return { ...started, noted, held };
+  }
+
+  it("starts nothing more for a session whose commands git was still reading when the daemon closed: no git reads the head the run would start on, and the adapter is never asked (#513)", async () => {
+    const { adapter, seen } = watched();
+    const { daemon: d, workItem, noted, held } = await heldInWorktree('[ "$1" = rev-parse ] && [ "$3" = --git-common-dir ]', { roleAdapter: adapter });
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    await vi.waitFor(() => expect(held.waiting()).toBe(true), { timeout: 5000, interval: 20 });
+    const closing = d.close();
+    held.release();
+    await closing;
+    // A wait that measures time on purpose: a git or a start after the close would have come within it.
+    await pause(400);
+    expect(noted.noted().filter((line) => line.startsWith("rev-parse --verify HEAD^{commit}"))).toEqual([]);
+    expect(seen.started).toEqual([]);
+  });
+
+  it("asks the adapter for no run where the daemon closed while git read the head the run would start on (#513)", async () => {
+    const { adapter, seen } = watched();
+    const { daemon: d, workItem, held } = await heldInWorktree('[ "$1" = rev-parse ] && [ "$2" = --verify ] && [ "$3" = "HEAD^{commit}" ]', { roleAdapter: adapter });
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    await vi.waitFor(() => expect(held.waiting()).toBe(true), { timeout: 5000, interval: 20 });
+    const closing = d.close();
+    held.release();
+    await closing;
+    // A wait that measures time on purpose: a start after the close would have come within it.
+    await pause(400);
+    expect(seen.started).toEqual([]);
   });
 
   /** An adapter that answers the prompt "Quick?" at once and any other after a minute, and counts the runs it stopped. */
@@ -1332,6 +1377,22 @@ describe("headless sessions", () => {
       // A work item whose worktree holds no directory of its own.
       const bare = await withWorkItem();
       expect(await recordOf(bare.c, bare.workItem.id, "frame/design.md")).toBe(`The worktree of work item ${String(bare.workItem.id)} holds no directory of its own, so it holds no record.`);
+    });
+
+    it("reads no record's text for a `readRecordFile` whose head git was still reading when the daemon closed (#513)", async () => {
+      const { daemon: d, c, workItem } = await withFramedWorkItem();
+      const base = mkdtempSync(join(tmpdir(), "owlery-held-"));
+      cleanups.push(() => rmSync(base, { recursive: true, force: true }));
+      const noted = watchedGit(base);
+      const held = heldGit(base, `[ "$1" = rev-parse ] && [ "$4" = refs/heads/${FRAMED_BRANCH} ]`);
+      c.send({ type: "readRecordFile", requestId: nextRequest++, workItemId: workItem.id, path: "frame/design.md" });
+      await vi.waitFor(() => expect(held.waiting()).toBe(true), { timeout: 5000, interval: 20 });
+      const closing = d.close();
+      held.release();
+      await closing;
+      // A wait that measures time on purpose: a git the read started after the close would have run within it.
+      await pause(400);
+      expect(noted.noted().filter((line) => line.startsWith("cat-file blob"))).toEqual([]);
     });
   });
 

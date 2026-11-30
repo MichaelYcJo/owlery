@@ -2164,6 +2164,8 @@ export class Daemon {
             const directory = workItemDirectory(item.worktree, item.branch);
             if (directory === null) throw new Error(`The worktree of work item ${String(item.id)} holds no directory of its own, so it holds no record.`);
             const head = await recordsHead(held);
+            // A read whose head git named after the daemon's close reads no record's text, and the close ended the client it would answer.
+            if (this.closed) return;
             const text = await blobAt(item.worktree, head, join(relative(item.worktree, directory), path));
             if (text === null) throw new Error(`The head \`${head.slice(0, 7)}\` holds no file at \`${path}\` in the work item's directory.`);
             const chars = this.options.gateOutputChars ?? GATE_OUTPUT_CHARS;
@@ -3141,8 +3143,11 @@ export class Daemon {
       this.headlessChanged(session);
     };
     const given = this.commandsOf(session, cwd).then(async ({ commands, scratch }) => {
+      // A daemon that closed while git named the session's folders starts nothing more: no git reads the head and the adapter starts no run.
+      if (this.closed) throw new Error("the daemon closed");
       // The head the run starts on, read once the session's wait for the machine is over, which its entry of the ledger names.
       session.head = await worktreeHead(cwd).catch(() => null);
+      if (this.closed) throw new Error("the daemon closed");
       return this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }), ...(session.launchedOn.from === "cli" ? {} : { model: session.launchedOn.model }) }, onEvent);
     });
     session.started = given.then(
@@ -3160,8 +3165,8 @@ export class Daemon {
         void this.dropScratch(session);
         // A session that ended while its adapter was starting keeps what ended it, and is told to nobody again. One the
         // list no longer holds ended first: the bound drops only ended sessions, and a delete or a removal stops its
-        // working ones before it drops them.
-        if (info.state === "working") {
+        // working ones before it drops them. The daemon's close entered a session still working, and changes no session's state.
+        if (info.state === "working" && !this.closed) {
           // Nothing ran, so the session gets no entry in the ledger.
           session.entered = true;
           failed(error instanceof Error ? error.message : String(error));
