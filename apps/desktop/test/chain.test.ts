@@ -3045,22 +3045,23 @@ describe("the person's change of the route in the work item's view, as the work 
     expect(c.workItem(a.id)?.routeOwed).toBeNull();
   });
 
-  it("commits nothing in a turn past its read of the head where the change came while the round's question was judged: the turn's judgment is committed, and the next turn commits the change and reads it (#393 scenario 11)", async () => {
-    const orchestrator = holding("orchestrator");
-    const ASKS = askBlock({ asks: "Is the greeting's language in scope?", grounds: "The frame names no language." });
-    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: (given) => `${ASKS}\n${proofs(given)}` }, { work: orchestrator.work }) });
+  it("commits nothing in a turn past its read of the head, where the chain runs and no session of it works: that turn's step is the round it read, and the next turn commits the change and reads it, whose step under the inspection alone is the gate (#393 scenario 11)", async () => {
+    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles() });
     const a = workItems[0]!;
     onOwlChain(made.repo);
+    // The chain is held where it reads round 1's diff, after its read of the head: it is running, and no session of it works.
+    const held = heldGit(cleanups, made.base, '[ "$1" = diff ] && [ "$2" = --name-only ]');
     expect(await c.startChain(a.id)).toBe("done");
-    await c.until(() => (orchestrator.started() ? true : undefined));
-    const at = head(a.worktree);
+    await c.until(() => (held.waiting() ? true : undefined));
+    expect(c.messages.some((m) => m.type === "headless")).toBe(false);
     await changed(c, 1, a.id, { route: "inspection", destination: "pull-request" });
-    await c.until(() => (c.workItem(a.id)?.routeOwed?.waits === "session" ? true : undefined));
-    expect(head(a.worktree)).toBe(at);
-    orchestrator.release();
+    expect(await c.until(() => c.workItem(a.id)?.routeOwed ?? undefined)).toEqual({ waits: "session", why: "a stage of the work item's chain is running" });
+    // A wait that measures time on purpose: a commit of the change that did not wait for the chain would start within it.
+    await new Promise((r) => setTimeout(r, 300));
+    held.release();
     const chain = await c.chain(a.id, "rested");
-    expect(stagesOf(chain)).toEqual([["round", 1, "finished"], ["ruling", 1, "finished"], ["gate", 0, "finished"], ["inspection", 0, "finished"], ["pull-request", 0, "finished"]]);
-    expect(subjects(a.worktree)).toEqual(["feat: greet", ROUTING, ROUND_1, "chore: record the orchestrator's judgment after round 1", CHANGED, GATE, VERDICT]);
+    expect(stagesOf(chain)).toEqual([["round", 1, "finished"], ["gate", 0, "finished"], ["inspection", 0, "finished"], ["pull-request", 0, "finished"]]);
+    expect(subjects(a.worktree)).toEqual(["feat: greet", ROUTING, ROUND_1, CHANGED, GATE, VERDICT]);
   });
 
   it("commits the change at once where the chain rests at `reviewed` under the review alone, starts the chain again, and the chain runs the broad gate and the inspection the whole Owl Chain adds, and clears; where the start is refused, the chain stops with the refusal's sentence (#393 scenario 12)", async () => {

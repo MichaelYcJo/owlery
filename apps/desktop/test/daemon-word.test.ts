@@ -1802,8 +1802,8 @@ describe("the commit of the person's change of the route in the work item's view
     await routeRests(c, a.id, null);
   });
 
-  it("writes nothing at the commit's turn where a person broke the routing after the change was stored, or where a rebase is under way, says why in `routeOwed`, and a later pass commits the change once the routing reads or the rebase has ended (#393 scenarios 20 and 21)", async () => {
-    const { d, c, made, workItems } = await withWorkItems(["Broken", "Rebased"], QUICK);
+  it("writes nothing at the commit's turn where a person broke the routing after the change was stored, or where a rebase is under way, says why in `routeOwed`, and the next pass commits the change once the routing reads or the rebase has ended, before the wait after the failure is over, where the wait is a minute (#393 scenarios 20 and 21)", async () => {
+    const { d, c, made, workItems } = await withWorkItems(["Broken", "Rebased"], { wordPassMs: QUICK.wordPassMs, wordRetryMs: 60_000 });
     const [a, b] = workItems as [WorkItem, WorkItem];
     const broken = declared(made, a, "1795925903-broken");
     const rebased = declared(made, b, "1795925904-rebased");
@@ -1934,5 +1934,41 @@ describe("the commit of the person's change of the route in the work item's view
     c.send({ type: "deleteWorkItem", requestId: 8, id: b.id, stamp: loss.loss.stamp, force: true, running: { panes: [sessions[1]!.id, other], headless: [] } });
     await c.message("done", (m) => m.requestId === 8);
     expect(storedItems(runDir).map(({ id }) => id)).toEqual([a.id]);
+  });
+
+  it("takes back the routing and the directory a declaration wrote where its commit fails, so the worktree holds no routing no commit holds, and declares the directory again once the hook is gone (#393 scenarios 22 and 25)", async () => {
+    const { c, made, workItems } = await withWorkItems(["Undeclared"], QUICK);
+    const a = workItems[0]!;
+    onOwlChain(made, [a.worktree]);
+    const before = commitsIn(a.worktree);
+    const refusing = join(made.repo, ".git", "hooks", "pre-commit");
+    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
+    await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
+    // The declaration's reason names the directory it wrote, whose name its time gives.
+    const refused = await c.until(() => (lastOf(c, a.id)?.routeOwed?.waits === "retry" ? lastOf(c, a.id)?.routeOwed : undefined));
+    expect(refused?.why).toMatch(/^agentory\/threads\/\d+-undeclared\/routing\.md was written and not committed: the hook says no$/u);
+    // The declaration's own directory is gone; an empty `threads` folder above it, which git does not see, may stay.
+    const threads = join(a.worktree, "agentory", "threads");
+    expect([commitsIn(a.worktree), status(a.worktree), existsSync(threads) ? readdirSync(threads) : []]).toEqual([before, [], []]);
+    rmSync(refusing);
+    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
+    expect(newest(a.worktree).subject).toBe("chore: declare the work item's routing");
+    const [path] = newest(a.worktree).paths;
+    expect(git(a.worktree, "show", `HEAD:${path ?? ""}`)).toContain("| Review | straight to the PR |\n");
+    expect(status(a.worktree)).toEqual([]);
+  });
+
+  it("tries a change whose commit keeps failing again after a wait that doubles at each failure (#393 scenario 22)", async () => {
+    const RETRY_MS = 300;
+    const { c, made, workItems } = await withWorkItems(["Retried"], { wordPassMs: QUICK.wordPassMs, wordRetryMs: RETRY_MS });
+    const a = workItems[0]!;
+    declared(made, a);
+    const times = join(made.base, "hook-times");
+    standIn(join(made.repo, ".git", "hooks", "pre-commit"), `perl -MTime::HiRes=time -e 'printf "%d\\n", time * 1000' >> '${times}'\nexit 1`);
+    await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
+    const ran = (): number[] => (existsSync(times) ? readFileSync(times, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
+    await c.until(() => (ran().length >= 4 ? true : undefined), 15_000);
+    const [first, second, third, fourth] = ran() as [number, number, number, number];
+    expect([second - first >= RETRY_MS, third - second >= 2 * RETRY_MS, fourth - third >= 4 * RETRY_MS]).toEqual([true, true, true]);
   });
 });
