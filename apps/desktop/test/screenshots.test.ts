@@ -280,7 +280,7 @@ const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Record<stri
   },
   { title: "Retry the failed uploads", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "Stop", last_assistant_message: UPLOADS_SAYS }], setup: "failed" },
   { title: "Frame the import of the history", kind: "shell", events: [], setup: null },
-  { title: "Build the export of the history", kind: "shell", events: [], setup: null },
+  { title: "Build the export of the archive", kind: "shell", events: [], setup: null },
   { title: "Filter the history by tag", kind: "shell", events: [], setup: null },
   { title: "Show the dates in the person's time zone", kind: "shell", events: [], setup: null },
   { title: "Keep the inbox's filter between launches", kind: "shell", events: [], setup: null },
@@ -373,11 +373,13 @@ const FRAME_FAILURE = `the frame stage left no agentory/threads/${FRAMING_RECORD
  * stopped where the build of its second phase failed: the run commits its
  * routing, its frame and the first phase's build and record in its
  * worktree, in the folder of the records this name gives, and stores the
- * chain. Its view is the view "build", whose approval line marks the
- * crafter's place failed.
+ * chain. The first phase's record holds `BUILDING_STEP`, and once the look
+ * is taken the run commits `BUILDING_HEAVY`. Its view is the view "build",
+ * whose approval line marks the crafter's place failed. It holds a
+ * decision, so neither its title nor its branch holds `NARROWED_QUERY`.
  */
-const BUILDING = "Build the export of the history";
-const BUILDING_RECORDS = "1795396361-build-the-export-of-the-history";
+const BUILDING = "Build the export of the archive";
+const BUILDING_RECORDS = "1795396361-build-the-export-of-the-archive";
 /** Why the build of its second phase failed, as the daemon words it. */
 const BUILD_FAILURE = `the build left no agentory/threads/${BUILDING_RECORDS}/trail/phases/phase-2.md`;
 /** The step the build of its first phase left for the person, an action that leaves the machine, which the run commits with that phase's record. */
@@ -1285,15 +1287,15 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const buildingAt = await branchedWorktree({ folder: made.repo, title: BUILDING, root: made.root });
     const buildingDirectory = `agentory/threads/${BUILDING_RECORDS}`;
     write(buildingAt.worktree, `${buildingDirectory}/routing.md`, routingText(BUILDING_RECORDS, buildingAt.branch, TODAY).replace("| Planning | the session |", "| Planning | framer |").replace("| Implementation | the session |", "| Implementation | crafter |"));
-    write(buildingAt.worktree, `${buildingDirectory}/frame/design.md`, "# Design: build the export of the history\n\nFramed 2026-11-30 by framer, before the build.\n");
-    write(buildingAt.worktree, `${buildingDirectory}/frame/questions.md`, "# Questions for the planner: build the export of the history\n");
-    const buildingPlan = (first: string): string => `# Implementation Plan: build the export of the history\n\n## Phases\n\n| Phase | Delivers | Verified by | Status |\n|---|---|---|---|\n| 1 | The export's reader | its cases | ${first} |\n| 2 | The export's writer | its cases |  |\n`;
+    write(buildingAt.worktree, `${buildingDirectory}/frame/design.md`, "# Design: build the export of the archive\n\nFramed 2026-11-30 by framer, before the build.\n");
+    write(buildingAt.worktree, `${buildingDirectory}/frame/questions.md`, "# Questions for the planner: build the export of the archive\n");
+    const buildingPlan = (first: string): string => `# Implementation Plan: build the export of the archive\n\n## Phases\n\n| Phase | Delivers | Verified by | Status |\n|---|---|---|---|\n| 1 | The export's reader | its cases | ${first} |\n| 2 | The export's writer | its cases |  |\n`;
     write(buildingAt.worktree, `${buildingDirectory}/frame/plan.md`, buildingPlan(""));
     commitAll(buildingAt.worktree, "chore: record the frame of the work item");
-    write(buildingAt.worktree, "export.txt", "The history's reader\n");
-    const builtFirst = commitAll(buildingAt.worktree, "feat: read the history for its export");
+    write(buildingAt.worktree, "export.txt", "The archive's reader\n");
+    const builtFirst = commitAll(buildingAt.worktree, "feat: read the archive for its export");
     write(buildingAt.worktree, `${buildingDirectory}/frame/plan.md`, buildingPlan(`\`${builtFirst.slice(0, 8)}\``));
-    write(buildingAt.worktree, `${buildingDirectory}/trail/phases/phase-1.md`, `# Phase 1: ${BUILDING_RECORDS}\n\n## What this phase found\n\nThe reader takes the history as it stands.\n`);
+    write(buildingAt.worktree, `${buildingDirectory}/trail/phases/phase-1.md`, `# Phase 1: ${BUILDING_RECORDS}\n\n## What this phase found\n\nThe reader takes the archive as it stands.\n`);
     // The build's `leaves:` block, written as the stage's step in the stage's commit.
     write(buildingAt.worktree, `${buildingDirectory}/${RECORD_FILE}`, withStep("", BUILDING_STEP));
     git(buildingAt.worktree, "add", "agentory");
