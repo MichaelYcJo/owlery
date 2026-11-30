@@ -159,6 +159,18 @@ alternative that replaces it, with its failure scenario, as an equal of the
 one that keeps it. A verdict for keeping names the premise that keeps the
 structure, checked.
 
+**A rule that sorts its inputs names every kind it sorts.** Where the design
+introduces a rule that sorts things into kinds, such as commits, stages,
+records, files or citations, or changes one that stands, list every kind
+that can reach the rule and say what the rule does with each. Build the list
+from what produces the inputs, and not from the cases the issue names: each
+party that writes one, each command that makes one, each form the grammar
+allows. A kind the rule does not read is a kind too, and its row says that
+the rule decides nothing on it. Each kind is a row of *User scenarios &
+acceptance*, and the phase that builds the rule names the row's case in its
+*Verified by* cell. A kind the frame leaves out is found by a review round,
+one kind a round.
+
 **`frame/questions.md` is the residue, not a collection.** Every row owes a
 reason the tree could not answer it and no probe could either, names who can
 answer it, one of the three values of `skills/implement/SKILL.md` *3. The SDD

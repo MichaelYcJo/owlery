@@ -1670,9 +1670,12 @@ function modelsShown(models: RouteModels | null): string[] {
  * the commit the head stands at and the base, the `frame/` folder the
  * framer writes in, the routing, and the record of the issue the work item
  * was picked from where the head holds one (`issue`), or that the work item
- * was made from its name alone, with the name. It names each file of the
- * `frame/` folder an earlier frame stage left uncommitted (`drafts`) as a
- * draft no party read, and each other work item of the repository whose
+ * was made from its name alone, with the name. After the sentence that
+ * names the files to write, one sentence asks, where the design introduces
+ * or changes a rule that sorts its inputs into kinds, for every kind that
+ * can reach the rule, as the framer's definition states. It names each file
+ * of the `frame/` folder an earlier frame stage left uncommitted (`drafts`)
+ * as a draft no party read, and each other work item of the repository whose
  * base branch is the work item's (`others`), with its branch, the folder of
  * its directory where its branch's head holds one, and whether that head
  * holds `frame/design.md`, and ends that paragraph with
@@ -1692,6 +1695,8 @@ export function framePrompt(given: { worktree: string; directory: string; head: 
     given.issue !== null ? `- The issue: \`${given.issue}\`` : `- The issue: the work item names none, and was made from its name alone, \`${given.name}\``,
     "",
     `Write \`${FRAME_FILES.map((file) => `${given.frame}/${file}`).join("`, `")}\` and each keep file a phase's search needs, in that folder alone, by the rules of your definition. Owlery reads them once your session ends, and commits them where each of the three stands and the design ends with your mark. Your answer is a short report, and Owlery commits none of it.`,
+    "",
+    "Where the design introduces or changes a rule that sorts its inputs into kinds, list every kind that can reach the rule, with what the rule does with each and a scenario for each, as your definition states.",
     "",
     ...(given.drafts.length === 0
       ? [`The folder holds no file an earlier frame stage left.`]

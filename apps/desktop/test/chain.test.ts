@@ -572,7 +572,7 @@ describe("a stage's prompt", () => {
     expect(promptText(first)).toBe(first.shown);
   });
 
-  it("gives the frame stage the directory, the head and the base, the frame/ folder, the routing and the issue's record, each draft an earlier stage left, and each other work item with the work item's base branch, then the rule that no other work item's branch is merged before its squash merge, where it names none too, and no diff (scenario 2 of #52, scenario 7 of #457)", () => {
+  it("gives the frame stage the directory, the head and the base, the frame/ folder, the routing and the issue's record, the ask for every kind a sorting rule sorts, each draft an earlier stage left, and each other work item with the work item's base branch, then the rule that no other work item's branch is merged before its squash merge, where it names none too, and no diff (scenario 2 of #52, scenario 7 of #457, scenario S5 of #499)", () => {
     const frame = `${DIRECTORY}/frame`;
     const prompt = framePrompt({ worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "main", frame, issue: `${DIRECTORY}/issue.md`, name: "Cleared work", drafts: [`${frame}/design.md`], others: [{ branch: "owlery/other", directory: "agentory/threads/1795388800-other", framed: true }, { branch: "owlery/plain", directory: "agentory/threads/1795388900-plain", framed: false }, { branch: "owlery/bare", directory: null, framed: false }] });
     expect(prompt.shown.split("\n")).toEqual([
@@ -586,6 +586,8 @@ describe("a stage's prompt", () => {
       "",
       `Write \`${frame}/design.md\`, \`${frame}/plan.md\`, \`${frame}/questions.md\` and each keep file a phase's search needs, in that folder alone, by the rules of your definition. Owlery reads them once your session ends, and commits them where each of the three stands and the design ends with your mark. Your answer is a short report, and Owlery commits none of it.`,
       "",
+      "Where the design introduces or changes a rule that sorts its inputs into kinds, list every kind that can reach the rule, with what the rule does with each and a scenario for each, as your definition states.",
+      "",
       "An earlier frame stage left these files uncommitted. They are a draft no party read: read it, and rewrite it.",
       `- \`${frame}/design.md\``,
       "",
@@ -598,7 +600,7 @@ describe("a stage's prompt", () => {
     ]);
     expect(promptText(prompt)).toBe(prompt.shown);
     const bare = framePrompt({ worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "main", frame, issue: null, name: "Cleared work", drafts: [], others: [] });
-    for (const said of ["- The issue: the work item names none, and was made from its name alone, `Cleared work`\n", "The folder holds no file an earlier frame stage left.\n", `No other work item of this repository has this work item's base branch.\n${TAKES_NO_UNMERGED_WORK}\n`]) expect(bare.shown, said).toContain(said);
+    for (const said of ["- The issue: the work item names none, and was made from its name alone, `Cleared work`\n", "\n\nWhere the design introduces or changes a rule that sorts its inputs into kinds, list every kind that can reach the rule, with what the rule does with each and a scenario for each, as your definition states.\n\n", "The folder holds no file an earlier frame stage left.\n", `No other work item of this repository has this work item's base branch.\n${TAKES_NO_UNMERGED_WORK}\n`]) expect(bare.shown, said).toContain(said);
   });
 
   it("names the frame stage in a chain's sentences without its round, and says where a chain rests once the frame is committed", () => {

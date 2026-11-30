@@ -124,6 +124,25 @@ describe("the role bundle", () => {
     for (const gone of ["orchestration.md", "AskUserQuestion", "routing question", "spawn", "gh issue view", "gh release"]) expect(text, gone).not.toContain(gone);
   });
 
+  it("asks the framer, where a design introduces or changes a rule that sorts its inputs into kinds, for every kind that can reach the rule, built from what produces the inputs, with what the rule does with each, a kind the rule does not read among them, each a scenario whose case a phase's Verified by cell names; and asks nothing of a design with no such rule (scenarios S1 to S4 of #499)", () => {
+    const flat = read("agents/framer.md").replace(/\s+/gu, " ");
+    for (const said of [
+      // S3: the paragraph opens with its condition, so a design with no such rule owes nothing.
+      "**A rule that sorts its inputs names every kind it sorts.** Where the design introduces a rule that sorts things into kinds, such as commits, stages, records, files or citations,",
+      // S2: a rule that already stands and is changed owes the same list.
+      "or changes one that stands,",
+      // S1: every kind, what the rule does with each, built from what produces the inputs.
+      "list every kind that can reach the rule and say what the rule does with each.",
+      "Build the list from what produces the inputs, and not from the cases the issue names: each party that writes one, each command that makes one, each form the grammar allows.",
+      // S4: a kind the rule does not read is a row too.
+      "A kind the rule does not read is a kind too, and its row says that the rule decides nothing on it.",
+      // S1: each kind is a scenario, and its case is named where the phase is verified.
+      "Each kind is a row of *User scenarios & acceptance*, and the phase that builds the rule names the row's case in its *Verified by* cell.",
+      "A kind the frame leaves out is found by a review round, one kind a round.",
+    ])
+      expect(flat, said).toContain(said);
+  });
+
   it("tells the crafter how it builds a phase apart from a fix pass: it writes the phase's record from the bundle's template and the keep file's lines, and not the plan's Status cell, which Owlery writes; it reads what the prompt names, a draft an earlier stage of the phase left among it, commits its code and tests in the worktree and no record; it breaks a unit by hand and runs a file under the suite it belongs to; it asks a build's question as a fix pass's; and it names no AgenticSeal command and no document the bundle does not ship in place of its steps (scenario 1 of #54)", () => {
     const text = read("agents/crafter.md");
     const flat = text.replace(/\s+/gu, " ");
