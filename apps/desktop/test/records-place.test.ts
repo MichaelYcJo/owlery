@@ -299,10 +299,13 @@ describe("the records place", () => {
     // The read opens the root's config.json, which scripts/suite-reads.mjs names.
     const own = readFileSync(ownFile("agentory/config.json"), "utf8");
     const inputs = (JSON.parse(own) as { "Check inputs"?: Record<string, unknown> })["Check inputs"] ?? {};
-    const read = heavyInputsOf(own, heavyCommandsFrom(own));
+    const heavy = heavyCommandsFrom(own);
+    const read = heavyInputsOf(own, heavy);
     expect(read.unread).toEqual([]);
     expect(read.inputs).toEqual(Object.entries(inputs).flatMap(([name, pathspecs]) => (name === "Broad gate" ? [] : [{ name, pathspecs, unread: null }])));
-    expect(testsReadingOf(own) ?? {}).not.toHaveProperty("unread");
+    // Each heavy command but `test` names its input: the suite's narrow runs are by file, which the listing names, and its whole run is the broad gate's.
+    expect(read.inputs.map(({ name }) => name).sort()).toEqual(Object.keys(heavy).filter((name) => name !== "test").sort());
+    expect(testsReadingOf(own)).toEqual({ command: "node apps/desktop/scripts/tests-reading.mjs" });
   });
 
   it("reads no root from a `README.md` that holds more than the daemon reads of a file, or that links to what is no plain file, though each opens with the marker or leads to a folder", () => {
