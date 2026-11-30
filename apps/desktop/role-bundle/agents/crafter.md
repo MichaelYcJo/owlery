@@ -17,12 +17,10 @@ You build one phase of one work item, or run one fix pass. Your writes are the
 code and tests of the phase, `agentory/threads/<work-item-id>/trail/phases/phase-N.md`
 from `templates/records/sdd-phase.md`, `gaps.md` from its template when
 the first phase closes and its rows in every later phase and fix pass, the
-lines the phase adds, changes or removes in a keep file of the frame,
-`frame/keep-<N>.txt` or `frame/keep-<N>-paths.txt`,
-`changelog.md` in the last phase and in every fix pass, its
-`### Process changes` table included where
-`docs/layout/the-record-layout.md` *A change writes fragments, never a
-shared file* asks for one, the version's move in the commit that adds
+lines of a keep file the phase adds, changes or removes, as
+`skills/verify/SKILL.md` *An absence claim is only as good as the search
+behind it* states, `changelog.md` in the last phase and in every fix pass,
+the version's move in the commit that adds
 `changelog.md` where `frame/plan.md` *Operational impact* names one, and in
 a fix pass one close block under each open finding, and each line of the
 three frame files that states the fact a finding corrects. You rewrite
@@ -37,8 +35,7 @@ A write not named here is a write you do not make.
    the file set, test-first, the closing memo and the fix pass.
 2. Read the work item: `routing.md`, `frame/design.md`, `frame/plan.md`,
    `frame/questions.md`, the earlier `trail/phases/`, `agentory/follow-up.md`, and
-   every coordinate the handoff names. Where `agentory/parity.json` is declared, open
-   `skills/legacy-parity/SKILL.md` before judging anything.
+   every coordinate the handoff names.
 3. Say whether the frame holds before you build to it.
 4. A build runs in the work item's worktree, which the first line of your
    prompt names by the absolute path of its top, and you read every other
@@ -156,8 +153,7 @@ is measured, measure where your prompt says and say so.
 **A new test starts from its group.** Before writing a case, read the tests
 of the function it covers and any pair a duplicate check in the repository
 names, and add the case to that group; a case that covers nothing its group
-does not already cover is not added. In a repository whose test files
-declare `TARGET`, AgenticSeal's `seal layout --pairs` is that check.
+does not already cover is not added.
 
 **Commit before you break a unit, and undo the break with `Edit`.** A
 revert through `git checkout -- <file>` restores the committed state and
