@@ -1262,32 +1262,56 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect([existsSync(join(clone.root, "project", "first-item", "README.md")), existsSync(join(clone.root, "project", "second-item", "README.md"))]).toEqual([true, true]);
   });
 
-  it("changes a work item's route from Route… of its menu: the dialog opens on the route the work item holds with the form's fields, a refusal stands in it, and Change with grounds closes it; the view says the change was not committed while a hook of the repository refuses commits, and once a commit on the branch moves its head the daemon declares the work item's directory with the new route and the grounds, and the view's route is the change (scenario 6)", { timeout: 90_000 }, async () => {
-    // The repository holds the records place and Owlery's workflow, so it is on the Owl Chain and its work item's directory can be declared.
+  it("changes a work item's route from Route… of its menu: the dialog says a repository is not on the Owl Chain and shows a refused plan, each with no field and Change off; on the Owl Chain it opens with the form's fields, a refusal stands in it, and Change with grounds closes it; the view says the change was not committed while a hook of the repository refuses commits, and once a commit on the branch moves its head the daemon declares the work item's directory with the new route and the grounds, and the view's route is the change (scenario 6)", { timeout: 90_000 }, async () => {
+    // The base holds the records place, so the work item's directory can be declared in its worktree.
     mkdirSync(join(routed.repo, "agentory"));
     writeFileSync(join(routed.repo, "agentory", "README.md"), `${MARKER}\n`);
-    mkdirSync(join(routed.repo, ".github", "workflows"), { recursive: true });
-    writeFileSync(join(routed.repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");
-    git(routed.repo, "add", "agentory", ".github");
-    git(routed.repo, "commit", "--quiet", "-m", "chore: the records place and the check");
+    git(routed.repo, "add", "agentory");
+    git(routed.repo, "commit", "--quiet", "-m", "chore: the records place");
     const name = "Routed item";
     const id = await create(name, routed.repo);
-    type Stored = { title: string; worktree: string; route: unknown; routeChange: unknown };
+    type Stored = { title: string; worktree: string; route?: unknown; routeChange: unknown };
     const stored = (): Stored | undefined => (JSON.parse(readFileSync(join(app.userData, "run", "repositories.json"), "utf8")) as { repositories: { workItems: Stored[] }[] }).repositories.flatMap((each) => each.workItems).find((item) => item.title === name);
-    // The form's route fields stood on the whole Owl Chain and the pull request, which the creation stored.
-    expect(stored()?.route).toMatchObject({ route: "whole", destination: "pull-request" });
+    // The repository was on no Owl Chain at the creation, so the form offered no route and the work item stores none.
+    expect(stored()?.route ?? null).toBeNull();
     const worktree = stored()?.worktree ?? "";
-    /** What the view's fact "Route" says. */
+    /** What the view's fact "Route" says, and null where the view holds no such fact. */
     const routeFact = (): Promise<string | null> => value(`[...document.querySelectorAll("#view-fact-list dt")].find((term) => term.textContent === "Route")?.nextElementSibling?.textContent ?? null`);
-    expect(await routeFact()).toBe("Whole Owl Chain");
+    expect(await routeFact()).toBeNull();
     const options = (menu: string): Promise<string[]> => value(`[...document.getElementById(${JSON.stringify(menu)}).options].map((option) => option.value + " | " + option.label)`);
-    await rightPress(line(SIDEBAR, id));
-    await menuShown();
-    expect(await menuItems()).toEqual(items());
-    await pressItem("Route…");
-    await menuGone();
-    await dialogOpen("route-dialog");
+    /** Opens the route dialog from "Route…" of the work item's menu in the sidebar. */
+    const openRoute = async (): Promise<void> => {
+      await rightPress(line(SIDEBAR, id));
+      await menuShown();
+      expect(await menuItems()).toEqual(items());
+      await pressItem("Route…");
+      await menuGone();
+      await dialogOpen("route-dialog");
+    };
+    /** Whether the route dialog's fields stand, what it says in their place, and whether Change is off. */
+    const dialogParts = (): Promise<[boolean, string, boolean]> => value(`[!document.getElementById("route-fields").hidden, document.getElementById("route-says").hidden ? "" : document.getElementById("route-says").textContent, document.getElementById("route-submit").disabled]`);
+    await openRoute();
+    await app.until(`!document.getElementById("route-says").hidden`, "the route dialog's sentence, once the plan of the work item's repository answered");
+    expect(await dialogParts()).toEqual([false, "This repository is not on the Owl Chain, so its work items have no route.", true]);
+    await app.click("#route-cancel");
+    await dialogClosed("route-dialog");
+    // With the repository's folder moved away, the daemon refuses the plan, and the dialog shows the refusal.
+    renameSync(routed.repo, `${routed.repo}-moved-away`);
+    try {
+      await openRoute();
+      await app.until(`document.getElementById("route-error").textContent !== ""`, "the refusal of the plan in the route dialog");
+      expect(await dialogParts()).toEqual([false, "", true]);
+      await app.click("#route-cancel");
+      await dialogClosed("route-dialog");
+    } finally {
+      renameSync(`${routed.repo}-moved-away`, routed.repo);
+    }
+    // Owlery's workflow stands in the repository's main checkout, committed or not, so it is on the Owl Chain.
+    mkdirSync(join(routed.repo, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(routed.repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");
+    await openRoute();
     await app.until(`!document.getElementById("route-fields").hidden`, "the route dialog's fields, once the plan of the work item's repository answered");
+    expect(await dialogParts()).toEqual([true, "", false]);
     expect(await value<string[]>(`["route-head", "route-route-hint", "route-destination-hint", "route-cancel", "route-submit"].map((id) => document.getElementById(id).textContent)`)).toEqual([
       `Route ${name}`,
       "Review rounds, the broad gate, and an inspection by an agent that built none of the work.",
