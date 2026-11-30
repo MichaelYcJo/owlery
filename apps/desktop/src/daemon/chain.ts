@@ -1084,9 +1084,15 @@ export function routeQuestions(): { ask: { questions: RouteQuestion[] }; apart: 
  * item was made from the issue `issue.md` holds; with the person's answer,
  * its *Why this way* closes with that issue. Where `models` holds a stage,
  * it holds the `Models` row before the `Branch` row, as
- * `decision-record.ts#modelsValue` writes its value.
+ * `decision-record.ts#modelsValue` writes its value. Where `handedOver`
+ * says the person handed the work over in the "New work item" form, with
+ * no pane (`Daemon#handOver`), it holds `Planning` `framer` and
+ * `Implementation` `crafter`, whether or not an answer is given, and *Why
+ * this way* says the work was handed over on `date` in place of the
+ * sentence that names the person's own session; every other routing holds
+ * `the session` in both rows.
  */
-export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null, answer: RouteAnswer | null = null, issue: number | null = null, models: ReadonlyMap<StageName, ModelChoice> = new Map(), grounds: string | null = null): string {
+export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null, answer: RouteAnswer | null = null, issue: number | null = null, models: ReadonlyMap<StageName, ModelChoice> = new Map(), grounds: string | null = null, handedOver = false): string {
   const chosen = modelsValue(models);
   const left = answer?.route === "left";
   const automated = left ? "yes" : automation;
@@ -1094,7 +1100,9 @@ export function routingText(workItem: string, branch: string, date: string, auto
   const destination = answer === null ? null : DESTINATIONS[answer.destination];
   // A route left to the orchestrator says why it holds `Automation` `yes` in its own sentence.
   const gave = automation === null ? "" : " The session that started the chain gave the answer on `Automation`.";
-  const session = " The person's own session plans and builds the work.";
+  // A hand-over names the framer and the crafter, so no sentence of it names the person's own session.
+  const handed = ` Handed over ${date} by the person, in the "New work item" form of Owlery's window.`;
+  const session = handedOver ? handed : " The person's own session plans and builds the work.";
   const pane = answer?.in === "pane" ? " in a Claude Code pane of Owlery" : answer?.in === "view" ? " in the work item's view of Owlery's window" : "";
   // A pane's answer is given before the pane's first edit, and the view's whenever the person changes the route.
   const when = answer?.in === "pane" ? ", before its first edit" : "";
@@ -1105,7 +1113,9 @@ export function routingText(workItem: string, branch: string, date: string, auto
     answer === null
       ? issue === null
         ? `The branch was built in the person's own session, and its chain was started for an inspection of it.${gave}`
-        : `${picked.trimStart()} The person's own session plans and builds the work, and the work goes through the review chain to a pull request.`
+        : handedOver
+          ? `${picked.trimStart()}${handed} The work goes through the review chain to a pull request.`
+          : `${picked.trimStart()} The person's own session plans and builds the work, and the work goes through the review chain to a pull request.`
       : left
         ? `The person left the route to the orchestrator${pane} and chose "${destination?.words ?? ""}".${reasons} The run goes on without stopping for a question.${session} ${LEFT_SAYS}${picked}`
         : `The person chose the route "${route?.words ?? ""}" and "${destination?.words ?? ""}"${pane}${when}.${reasons}${session}${gave}${picked}`;
@@ -1119,8 +1129,8 @@ export function routingText(workItem: string, branch: string, date: string, auto
     `| Destination | ${destination?.destination ?? OPEN_PULL_REQUEST} |`,
     ...(route === null ? [] : [`| Inspection | ${route.inspection} |`]),
     ...(destination === null || destination.merge === null ? [] : [`| Merge | ${destination.merge} |`]),
-    "| Planning | the session |",
-    "| Implementation | the session |",
+    `| Planning | ${handedOver ? "framer" : "the session"} |`,
+    `| Implementation | ${handedOver ? "crafter" : "the session"} |`,
     ...(automated === null ? [] : [`| Automation | ${automated} |`]),
     ...(chosen === "" ? [] : [`| Models | ${chosen} |`]),
     `| Branch | ${branch} |`,

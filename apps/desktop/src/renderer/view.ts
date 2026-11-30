@@ -4081,9 +4081,24 @@ export function issuePick(picked: readonly IssueRow[], row: IssueRow, add: boole
   return picked.some(({ number }) => number === row.number) ? [...picked] : [...picked, row];
 }
 
-/** What the "New work item" form shows for `count` issues picked: with two or more, `several`, under which "Name", "Branch" and "Open" are hidden, since each work item takes its issue's title and a branch Owlery makes from it and the creation opens no pane, and the words of its main button. */
-export function pickedForm(count: number): { several: boolean; create: string } {
-  return count > 1 ? { several: true, create: `Create ${String(count)} work items` } : { several: false, create: "Create" };
+/** The option of the form's "Open" that hands one issue over with no pane, its value, which names no kind of pane, its words, and the hint under the field while it is chosen. */
+export const HAND_OVER_OPTION = { value: "nothing", label: "Nothing: Owlery builds it", hint: "Owlery designs, builds and reviews the work while you are away, and asks its questions once." } as const;
+
+/**
+ * What the "New work item" form shows for `count` issues picked, with `open`
+ * the value "Open" holds and `route` the route "Route" holds, null where the
+ * field does not stand: with two or more, `several`, under which "Open" is
+ * hidden; with exactly one, on any route but direct, which the daemon refuses
+ * an issue on, `offers`, under which "Open" offers `HAND_OVER_OPTION`; and
+ * `handsOver` with two or more, or with one where "Open" holds that option,
+ * under which "Name" and "Branch" are hidden, since each work item takes its
+ * issue's title and a branch Owlery makes from it and the creation opens no
+ * pane. It also gives the words of the form's main button.
+ */
+export function pickedForm(count: number, open: string | null = null, route: RouteName | null = null): { several: boolean; offers: boolean; handsOver: boolean; create: string } {
+  if (count > 1) return { several: true, offers: false, handsOver: true, create: `Create ${String(count)} work items` };
+  const offers = count === 1 && route !== "direct";
+  return { several: false, offers, handsOver: offers && open === HAND_OVER_OPTION.value, create: "Create" };
 }
 
 /** The row highlighted once the text typed changed: the first, where something is typed and a row matches, so Return picks it, and none for an empty field, where ↓ highlights the first. */

@@ -32,7 +32,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, 
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, type TestContext } from "vitest";
 import { MARKER } from "../src/daemon/records-place";
-import { ISSUE_NEEDS_RECORDS } from "../src/renderer/view";
+import { HAND_OVER_OPTION, ISSUE_NEEDS_RECORDS } from "../src/renderer/view";
 import { slugFor } from "../src/daemon/worktrees";
 import { FIRST_WORDS, SECOND_WORDS } from "../src/shared/names";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
@@ -396,6 +396,10 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(true);
     expect(await app.evaluate<string>(`document.getElementById("work-item-title").value`)).toBe(REDIRECT.title);
     await shows(`Makes ${branch} with the issue's record.`);
+    // The pick chose the hand-over in Open, and this creation opens a pane of Claude Code, which shows the name again (#55, Q1's default).
+    expect(await app.evaluate<string>(`document.getElementById("work-item-kind").value`)).toBe(HAND_OVER_OPTION.value);
+    await app.evaluate(`(() => { const menu = document.getElementById("work-item-kind"); menu.value = "claude"; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    expect(await app.evaluate<boolean>(`document.getElementById("work-item-title-field").hidden`)).toBe(false);
     await create(REDIRECT.title);
     const worktree = join(clone.root, "project", slugFor(REDIRECT.title));
     expect(git(worktree, "branch", "--show-current").trim()).toBe(branch);
@@ -486,10 +490,11 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#43 ${EXPORT.title}`, `#9 ${CLOSED.title}`]))} && document.getElementById("work-item-create").textContent === "Create 2 work items"`, "two issues picked, and the button that creates two work items");
     expect(await app.evaluate<boolean[]>(hidden)).toEqual([true, true, true]);
     expect(await app.evaluate<[string, string]>(`[document.getElementById("work-item-branch").textContent, document.getElementById("work-item-worktree").textContent]`)).toEqual(["", ""]);
-    // The button of the second takes it out, and the form is the one of one issue again.
+    // The button of the second takes it out, and the form is the one of one issue again, which Open hands over, so Open stands and Name and Branch stay hidden (#55).
     await app.click('#work-item-issue-picks button[aria-label="Remove #9"]');
     await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#43 ${EXPORT.title}`]))} && document.getElementById("work-item-create").textContent === "Create"`, "the second issue taken out");
-    expect(await app.evaluate<boolean[]>(hidden)).toEqual([false, false, false]);
+    expect(await app.evaluate<boolean[]>(hidden)).toEqual([true, true, false]);
+    expect(await app.evaluate<string>(`document.getElementById("work-item-kind").value`)).toBe(HAND_OVER_OPTION.value);
     // A press with ⌘ held adds the issue as ⌘Return does.
     await app.until(`!document.getElementById("work-item-issue-list").hidden && ${ROWS}.length === 1`, "the list open again on the words typed");
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = ${ROWS}[0].getBoundingClientRect(); return { x: box.x + 8, y: box.y + box.height / 2 }; })()`);
@@ -502,6 +507,40 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     // No pane was opened, so no view of either work item came to the front.
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-view").hidden || ![${JSON.stringify(EXPORT.title)}, ${JSON.stringify(CLOSED.title)}].includes(document.getElementById("view-title").textContent)`)).toBe(true);
     for (const title of [EXPORT.title, CLOSED.title]) expect(git(join(clone.root, "project", slugFor(title)), "branch", "--show-current").trim()).toBe(`owlery/${slugFor(title)}`);
+  });
+
+  it("chooses Nothing: Owlery builds it in Open once one issue is picked, says under Open what it does, and hides Name and Branch under it; a pane chosen shows them again; and under the direct route of a repository on the owl chain Open offers no such option (#55, Scope item 1, scenario 2)", async () => {
+    // The main checkout holds Owlery's workflow, so the repository is on the owl chain and the form shows its route, until the case ends.
+    mkdirSync(join(clone.repo, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(clone.repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");
+    try {
+      await openForm();
+      await app.until(`!document.getElementById("work-item-route-fields").hidden`, "the route's fields");
+      await app.click("#work-item-issue");
+      await app.until(`${ROWS}.length === 2`, "the two open issues");
+      await press("ArrowDown");
+      await press("Enter");
+      await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#41 ${REDIRECT.title}`]))}`, "one issue picked");
+      const choose = (id: string, value: string): Promise<unknown> => app.evaluate(`(() => { const menu = document.getElementById(${JSON.stringify(id)}); menu.value = ${JSON.stringify(value)}; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+      /** What Open holds and offers last, whether Name, Branch and Open are hidden, and the hint under Open where it shows. */
+      const open = (): Promise<[string, string, boolean[], string]> =>
+        app.evaluate(`(() => { const field = document.getElementById("work-item-kind"); const hint = document.getElementById("work-item-kind-hint"); return [field.value, [...field.options].at(-1).label, ["work-item-title-field", "work-item-branch-field", "work-item-kind-field"].map((id) => document.getElementById(id).hidden), hint.hidden ? "" : hint.textContent]; })()`);
+      expect(await open()).toEqual([HAND_OVER_OPTION.value, HAND_OVER_OPTION.label, [true, true, false], HAND_OVER_OPTION.hint]);
+      await choose("work-item-kind", "claude");
+      expect(await open()).toEqual(["claude", HAND_OVER_OPTION.label, [false, false, false], ""]);
+      await choose("work-item-kind", HAND_OVER_OPTION.value);
+      expect(await open()).toEqual([HAND_OVER_OPTION.value, HAND_OVER_OPTION.label, [true, true, false], HAND_OVER_OPTION.hint]);
+      // The direct route takes no issue, so Open gives the hand-over up for the pane the form prefers, and offers it again on another route without choosing it.
+      await choose("work-item-route", "direct");
+      const [kind, last, hidden, hint] = await open();
+      expect([kind === HAND_OVER_OPTION.value, last === HAND_OVER_OPTION.label, hidden, hint]).toEqual([false, false, [false, false, false], ""]);
+      await choose("work-item-route", "whole");
+      expect(await open()).toEqual([kind, HAND_OVER_OPTION.label, [false, false, false], ""]);
+      await app.click("#work-item-cancel");
+      await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
+    } finally {
+      rmSync(join(clone.repo, ".github"), { recursive: true, force: true });
+    }
   });
 
   it("searches GitHub for the words typed once the typing pauses, lists what the search found after the listed issues under Found on GitHub, and searches each words once at an opening; an opening, a focus and a typed number searched nothing (scenarios 2, 4 and 5, #397)", async () => {

@@ -13,7 +13,7 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
 import { dayOf, routingText } from "../src/daemon/chain";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { RECORD_FILE, withBatchQuestion } from "../src/daemon/decision-record";
+import { RECORD_FILE, routingAnswer, withBatchQuestion } from "../src/daemon/decision-record";
 import { MARKER, SUBJECT, workflowText } from "../src/daemon/records-place";
 import { DIRECT_NO_CHAIN, type PaneStart } from "../src/daemon/daemon";
 import { readSetup } from "../src/daemon/worktree-setup";
@@ -869,6 +869,13 @@ describe("a work item made from an issue", () => {
     expect((await c.message("error", (m) => m.requestId === 11)).message).toBe("issue #7 is named twice, so no work item was created");
     c.send(create(repo, 12, { issues: [7, 8], route: { route: "direct", destination: null } }));
     expect((await c.message("error", (m) => m.requestId === 12)).message).toBe("the direct route makes no records, and a work item made from an issue keeps the issue's record in them, so no work item was created. Choose another route, or clear the issues.");
+    // A hand-over hands over the issues it names, and says so with true alone (#55, Scope item 1).
+    c.send(create(repo, 13, { issues: [], handOver: true }));
+    expect((await c.message("error", (m) => m.requestId === 13)).message).toBe("a hand-over hands over the issues a creation names, and this one names none, so no work item was created");
+    c.send(create(repo, 14, { handOver: "yes" }));
+    expect((await c.message("error", (m) => m.requestId === 14)).message).toBe('a creation hands its issues over with true, and "yes" is not it, so no work item was created');
+    c.send(create(repo, 15, { handOver: true, route: { route: "direct", destination: null } }));
+    expect((await c.message("error", (m) => m.requestId === 15)).message).toBe("the direct route makes no records, and a work item made from an issue keeps the issue's record in them, so no work item was created. Choose another route, or clear the issue.");
     expect(gh.calls().filter((call) => call.startsWith("issue view"))).toEqual([]);
     gh.answer("view", { out: JSON.stringify({ ...VIEWED, number: 7, url: "https://github.com/owner/project/pull/7", state: "MERGED" }) });
     c.send(create(repo, 4));
@@ -933,7 +940,7 @@ describe("a work item made from an issue", () => {
 
   const SECOND = { ...VIEWED, number: 8, title: "Hand over a second issue", url: "https://github.com/owner/project/issues/8" };
 
-  it("hands over two issues in one creation: two work items under one request, each named by its issue's title, on a branch of its own whose one commit holds its routing.md, issue.md and batch, with no pane, and answers done after the lists that hold them, reading neither the title, the name nor the branch it was sent (scenario 11)", async () => {
+  it("hands over two issues in one creation: two work items under one request, each named by its issue's title, on a branch of its own whose one commit holds its issue.md and a routing that names the framer and the crafter, and no batch, which its frame writes, with no pane, and answers done after the lists that hold them, reading neither the title, the name nor the branch it was sent (scenario 11; #55, Scope item 2)", async () => {
     const { repo, root, gh, c, url } = await picking();
     gh.answer("view-8", { out: JSON.stringify(SECOND) });
     c.send(create(repo, 1, { title: "Not read", name: "not-read", branch: "not/read", issues: [7, 8], route: { route: "whole", destination: "pull-request" } }));
@@ -947,7 +954,9 @@ describe("a work item made from an issue", () => {
       { title: "Start from an issue", branch: "owlery/start-from-an-issue", ownsBranch: true, worktree: join(root, "project", "start-from-an-issue"), issue: 7 },
       { title: "Hand over a second issue", branch: "owlery/hand-over-a-second-issue", ownsBranch: true, worktree: join(root, "project", "hand-over-a-second-issue"), issue: 8 },
     ]);
-    const [first, second] = ready.workItems.map((item) => item.request);
+    // The request as the lists before `done` hold it: the chains the hand-over starts can stop before their batch since, which gives each a request of its own.
+    const listed = c.messages[lists];
+    const [first, second] = (listed?.type === "inbox" ? listed.workItems : []).map((item) => item.request);
     expect(first).toEqual(expect.any(Number));
     expect(second).toBe(first);
     // No pane of the creation's kind started, and no setup ran.
@@ -956,10 +965,37 @@ describe("a work item made from an issue", () => {
       const branch = `owlery/${slug}`;
       const name = `${String(Math.floor(NOW / 1000))}-${slug}`;
       expect(git(repo, "rev-list", "--count", `main..${branch}`).trim()).toBe("1");
-      expect(git(repo, "show", "--name-only", "--format=", branch).trim().split("\n")).toEqual([`agentory/threads/${name}/${RECORD_FILE}`, `agentory/threads/${name}/issue.md`, `agentory/threads/${name}/routing.md`]);
-      expect(git(repo, "show", `${branch}:agentory/threads/${name}/${RECORD_FILE}`)).toContain("batch: none");
+      expect(git(repo, "show", "--name-only", "--format=", `main..${branch}`).trim().split("\n")).toEqual([`agentory/threads/${name}/issue.md`, `agentory/threads/${name}/routing.md`]);
+      const routing = git(repo, "show", `${branch}:agentory/threads/${name}/routing.md`);
+      expect([routingAnswer(routing, "Planning"), routingAnswer(routing, "Implementation")], slug).toEqual(["framer", "crafter"]);
     }
     expect(git(repo, "branch", "--list", "not/read").trim()).toBe("");
+  });
+
+  it("hands over one issue where the creation says so: one work item in a request of its own, named by its issue's title, on a branch made from it, with no pane, whose one commit holds its issue.md and a routing that names the framer and the crafter and says the person handed it over, and no batch; it answers done after the lists that hold it, reads neither the title, the name nor the branch it was sent, and starts the work item's chain at its frame (#55, Scope items 1 to 3)", async () => {
+    // The broad gate's command stands, so nothing refuses the chain's start.
+    const { repo, root, c, url } = await picking(true, {}, { "Broad gate": "true" });
+    c.send(create(repo, 1, { title: "Not read", name: "not-read", branch: "not/read", handOver: true, route: { route: "whole", destination: "pull-request" } }));
+    await c.message("done", (m) => m.requestId === 1);
+    const lists = c.messages.findIndex((m) => m.type === "inbox" && m.workItems.length === 1);
+    expect(lists).toBeGreaterThan(-1);
+    expect(lists).toBeLessThan(c.messages.findIndex((m) => m.type === "done" && m.requestId === 1));
+    expect(c.messages.some((m) => m.type === "workItemCreated")).toBe(false);
+    const listed = c.messages[lists];
+    expect((listed?.type === "inbox" ? listed.workItems : []).map(({ title, branch, ownsBranch, worktree, issue, request }) => ({ title, branch, ownsBranch, worktree, issue: issue?.number, request }))).toEqual([{ title: "Start from an issue", branch: "owlery/start-from-an-issue", ownsBranch: true, worktree: join(root, "project", "start-from-an-issue"), issue: 7, request: expect.any(Number) }]);
+    const ready = await (await client(url)).message("ready");
+    expect(ready.sessions).toEqual([]);
+    const branch = "owlery/start-from-an-issue";
+    const name = `${String(Math.floor(NOW / 1000))}-start-from-an-issue`;
+    expect(git(repo, "show", "--name-only", "--format=", `main..${branch}`).trim().split("\n")).toEqual([`agentory/threads/${name}/issue.md`, `agentory/threads/${name}/routing.md`]);
+    const routing = git(repo, "show", `${branch}:agentory/threads/${name}/routing.md`);
+    expect([routingAnswer(routing, "Planning"), routingAnswer(routing, "Implementation")]).toEqual(["framer", "crafter"]);
+    expect(routing).toContain(`Handed over ${dayOf(NOW)} by the person, in the "New work item" form of Owlery's window.`);
+    expect(git(repo, "branch", "--list", "not/read").trim()).toBe("");
+    // The chain started with no person's word, and its first stage is the frame, which the fake adapter's framer leaves nothing of.
+    const [id] = ready.workItems.map((item) => item.id);
+    const started = await c.until(() => c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems : [])).find((item) => item.id === id && (item.chain?.stages.length ?? 0) > 0)?.chain ?? undefined, 20_000);
+    expect(started.stages[0]?.kind).toBe("frame");
   });
 
   it("undoes a hand-over of two issues whose second commit a hook refuses: it names the issue it failed at with the hook's words, and both worktrees, both branches and every work item are gone (scenario 11)", async () => {

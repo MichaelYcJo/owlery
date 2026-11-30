@@ -202,6 +202,7 @@ import {
   issueAddress,
   issueKey,
   issuePick,
+  HAND_OVER_OPTION,
   pickedForm,
   issueListFoot,
   issueListHead,
@@ -5775,9 +5776,20 @@ describe("the Issue field of the New work item form", () => {
     expect(added.map(({ number }) => number)).toEqual([41, 43]);
     expect(issuePick(added, login, true).map(({ number }) => number)).toEqual([41, 43]);
     expect(issuePick(added, history, false).map(({ number }) => number)).toEqual([43]);
-    expect(pickedForm(0)).toEqual({ several: false, create: "Create" });
-    expect(pickedForm(1)).toEqual({ several: false, create: "Create" });
-    expect(pickedForm(2)).toEqual({ several: true, create: "Create 2 work items" });
+    expect(pickedForm(0)).toEqual({ several: false, offers: false, handsOver: false, create: "Create" });
+    expect(pickedForm(1)).toEqual({ several: false, offers: true, handsOver: false, create: "Create" });
+    expect(pickedForm(2)).toEqual({ several: true, offers: false, handsOver: true, create: "Create 2 work items" });
+  });
+
+  it("offers in Open, with one issue picked, the hand-over that opens no pane, under which Name and Branch are hidden as for two issues; not with no issue, not with two, where Open is hidden, and not on the direct route, which the daemon refuses an issue on (#55, Scope item 1, scenario 2)", () => {
+    expect(HAND_OVER_OPTION).toEqual({ value: "nothing", label: "Nothing: Owlery builds it", hint: "Owlery designs, builds and reviews the work while you are away, and asks its questions once." });
+    const { value } = HAND_OVER_OPTION;
+    expect(pickedForm(1, value)).toEqual({ several: false, offers: true, handsOver: true, create: "Create" });
+    expect(pickedForm(1, value, "whole")).toEqual({ several: false, offers: true, handsOver: true, create: "Create" });
+    expect(pickedForm(1, "claude", "whole")).toEqual({ several: false, offers: true, handsOver: false, create: "Create" });
+    expect(pickedForm(1, value, "direct")).toEqual({ several: false, offers: false, handsOver: false, create: "Create" });
+    expect(pickedForm(0, value)).toEqual({ several: false, offers: false, handsOver: false, create: "Create" });
+    expect(pickedForm(2, "claude", "direct")).toEqual({ several: true, offers: false, handsOver: true, create: "Create 2 work items" });
   });
 
   it("heads the list with the repository its issues' addresses name, and says under a cut list with nothing typed how many it holds and that words search them all, or a number reaches another", () => {

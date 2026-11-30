@@ -312,7 +312,9 @@ function newDirectory(worktree: string, root: string, branch: string, now: numbe
  * branch, it makes one, `<root>/threads/<seconds>-<slug>/` as
  * `declaredDirectory` names one, with a `routing.md` (`chain.ts#routingText`)
  * of the person's answer on the route where `route` gives one, and of the
- * issue, beside the `issue.md` (`issue-record.ts#issueRecordText`). Where one
+ * issue, with the framer and the crafter in its rows where `handedOver`
+ * says a hand-over made the work item, beside the `issue.md`
+ * (`issue-record.ts#issueRecordText`). Where one
  * names it, as for a branch the person picked, it writes `issue.md` there,
  * and the routing that stands there holds the route. Where that routing, the
  * one written or the one that stands, holds no `route` block that leaves the
@@ -334,7 +336,7 @@ function newDirectory(worktree: string, root: string, branch: string, now: numbe
  * among them: the files then stand written and not committed, and the
  * caller removes the worktree.
  */
-export async function recordIssue(worktree: string, branch: string, issue: PickedIssue, now: number, bounds: CommitBounds = {}, route: RouteAnswer | null = null): Promise<string> {
+export async function recordIssue(worktree: string, branch: string, issue: PickedIssue, now: number, bounds: CommitBounds = {}, route: RouteAnswer | null = null, handedOver = false): Promise<string> {
   const root = rootOf(worktree);
   if (root === null) throw new ChainStop("the worktree holds no place for work records");
   const directories = workItemDirectories(worktree, branch);
@@ -344,7 +346,7 @@ export async function recordIssue(worktree: string, branch: string, issue: Picke
   const directory = found ?? made?.directory ?? "";
   const record = join(directory, ISSUE_FILE);
   if (existsSync(record)) throw new ChainStop(`${relative(worktree, record)} stands already, so the work item carries an issue, and it takes no second one`);
-  const files: [string, string][] = [...(made === null ? [] : [[join(directory, ROUTING_FILE), routingText(made.name, branch, dayOf(now), null, route, issue.number)] as [string, string]]), [record, issueRecordText(issue, now)]];
+  const files: [string, string][] = [...(made === null ? [] : [[join(directory, ROUTING_FILE), routingText(made.name, branch, dayOf(now), null, route, issue.number, new Map(), null, handedOver)] as [string, string]]), [record, issueRecordText(issue, now)]];
   const written = files.map(([file]) => file);
   try {
     for (const [file, text] of files) writeRecordFile(worktree, file, text);

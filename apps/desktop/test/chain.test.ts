@@ -19,6 +19,7 @@ import {
   BASE_NAMED_IN_A_PANE,
   CHAIN_STAGES_KEPT,
   ChainStop,
+  PARKED_SAYS,
   PROMPT_DIFF_CHARS,
   ROUNDS_CEILING,
   ROUTE_CHANGE_SUBJECT,
@@ -1491,6 +1492,21 @@ describe("the routing a first start writes", () => {
     }
   });
 
+  it("names the framer and the crafter in the routing of a hand-over, with no route given and under each route, and says in Why this way that the person handed the work over in the form, in place of the sentence that names the person's own session; every other routing names the session in both rows (#55, Scope item 2)", () => {
+    const HANDED = 'Handed over 2026-11-23 by the person, in the "New work item" form of Owlery\'s window.';
+    for (const given of [null, answer("whole", "pull-request"), answer("left", "stop"), answer("inspection", "stop"), answer("review", "stop")]) {
+      const kept = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, given, 7);
+      const handed = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, given, 7, new Map(), null, true);
+      const said = given?.route ?? "none";
+      expect([routingAnswer(kept, "Planning"), routingAnswer(kept, "Implementation")], said).toEqual(["the session", "the session"]);
+      expect([routeRows(handed)?.planning, routeRows(handed)?.implementation], said).toEqual(["framer", "crafter"]);
+      const rows = kept.replace("| Planning | the session |\n| Implementation | the session |", "| Planning | framer |\n| Implementation | crafter |");
+      const why = given === null ? rows.replace("The person's own session plans and builds the work, and the work goes", `${HANDED} The work goes`) : rows.replace("The person's own session plans and builds the work.", HANDED);
+      expect(handed, said).toBe(why);
+      expect(handed, said).not.toContain("own session");
+    }
+  });
+
   it("reads the route a pane's environment names in `OWLERY_ROUTE`: a route with its destination and the day, the direct route, and none for a value that does not read", () => {
     expect(routeAnswerOf('{"route":"review","destination":"stop","answered":"2026-11-29"}')).toEqual({ route: "review", destination: "stop", answered: "2026-11-29" });
     for (const route of ["whole", "left", "inspection"] as const) {
@@ -2148,6 +2164,21 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       write(a.worktree, `${DIRECTORY}/issue.md`, "# Issue #52: a role session frames the work\n");
       commitAll(a.worktree, "chore: declare the routing of the work item made from issue #52, and record the issue");
     }
+
+    it("goes on from the orchestrator's judgment of a route left to it, made with nothing built, to the frame where the routing names a framer, with no rest between them, and parks on the frame's batch, which asks the route judged (#55, Scope item 3)", async () => {
+      const judgment = "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n";
+      const { adapter, started } = noted(fakeAdapter({ pieces: (_prompt, role) => [role?.role === "orchestrator" ? judgment : "The frame is written."], work: (cwd, _prompt, role) => (role?.role === "framer" ? Object.entries(FRAME).forEach(([file, text]) => write(cwd, `${DIRECTORY}/frame/${file}`, text)) : undefined) }));
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+      const a = workItems[0]!;
+      unbuilt(a);
+      write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "stop", answered: TODAY }, 52).replace("| Planning | the session |", "| Planning | framer |"));
+      commitAll(a.worktree, "chore: leave the route to the orchestrator");
+      expect(await c.startChain(a.id)).toBe("done");
+      const chain = await c.chain(a.id, "parked");
+      expect([chain.says, chain.stages.map(({ kind, round, state }) => [kind, round, state])]).toEqual([PARKED_SAYS, [["route", 0, "finished"], ["frame", 0, "finished"]]]);
+      expect(started.map(({ role }) => role?.role)).toEqual(["orchestrator", "framer"]);
+      expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/decisions.md`)).toContain("\nasks: Which route does this work item take?\n");
+    });
 
     it("runs a framer session in the worktree, commits the frame it left in one commit with the trailer, enters the stage in the ledger as the framer at the frame, round 0, and rests where the frame is committed and nothing is built; a second start runs no stage (scenarios 2, 4, 7 and 9)", async () => {
       const { adapter, events, started } = framer(FRAME);

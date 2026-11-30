@@ -293,6 +293,20 @@ function issuesOf(message: { issues?: unknown }): number[] {
   return numbers;
 }
 
+/**
+ * Whether a creation of one issue hands it over, with no pane, as a creation
+ * of two issues or more does (`createWorkItem`'s `handOver`): true where it
+ * says so, false where it says nothing. It refuses, before anything is made,
+ * any other value, and a hand-over of `numbers` that names no issue.
+ */
+function handsOver(message: { handOver?: unknown }, numbers: readonly number[]): boolean {
+  const { handOver } = message;
+  if (handOver === undefined) return false;
+  if (handOver !== true) throw new Error(`a creation hands its issues over with true, and ${JSON.stringify(handOver)} is not it, so no work item was created`);
+  if (numbers.length === 0) throw new Error("a hand-over hands over the issues a creation names, and this one names none, so no work item was created");
+  return true;
+}
+
 /** How long a pane's silent start lasts where the options name no time. */
 const SILENT_START_MS = 10_000;
 
@@ -1343,22 +1357,23 @@ export class Daemon {
       case "createWorkItem": {
         const create = async (): Promise<void> => {
           try {
-            // The issues are read first: two or more hand them over in one request, whose work items take their names and branches from their issues, so its title, name, branch and kind of pane are not read.
+            // The issues are read first: two or more hand them over in one request, and so does one where the creation says so, whose work items take their names and branches from their issues, so its title, name, branch and kind of pane are not read.
             const numbers = issuesOf(message);
             const several = numbers.length > 1;
-            if (several) checkFolder(message.repo);
+            const handing = handsOver(message, numbers) || several;
+            if (handing) checkFolder(message.repo);
             else checkNaming(message);
             // A base that is no string never reaches git, and one that is reaches it only as a ref the repository holds.
             if (message.base !== undefined && typeof message.base !== "string") throw new Error(`a work item starts from a branch's name, and ${JSON.stringify(message.base)} is none`);
             // So does a branch to check out.
-            if (!several && message.branch !== undefined && typeof message.branch !== "string") throw new Error(`a work item checks out a branch by its name, and ${JSON.stringify(message.branch)} is none`);
+            if (!handing && message.branch !== undefined && typeof message.branch !== "string") throw new Error(`a work item checks out a branch by its name, and ${JSON.stringify(message.branch)} is none`);
             // A route is read before anything is made, and so is the base a merge would go into.
             const route = message.route === undefined ? null : message.route;
             if (route !== null && !isRouteChoice(route)) throw new Error(`${JSON.stringify(route)} names no route of a work item, so no work item was created.`);
             // The issue's record stands in the records, which the direct route does not write (docs/iadd.md, "A work item's route").
             if (numbers.length > 0 && route?.route === "direct") throw new Error(`the direct route makes no records, and a work item made from an issue keeps the issue's record in them, so no work item was created. Choose another route, or clear the ${several ? "issues" : "issue"}.`);
-            if (route?.destination === "merge") await this.mergeBase(message.repo, message.base, several ? { title: "" } : message);
-            if (several) {
+            if (route?.destination === "merge") await this.mergeBase(message.repo, message.base, handing ? { title: "" } : message);
+            if (handing) {
               await this.handOver(socket, message, numbers, route);
               return;
             }
@@ -2786,14 +2801,16 @@ export class Daemon {
    * base or the picked branch; and it writes and commits the issue's record
    * (`stage-records.ts#recordIssue`) under the daemon's bounds of a commit,
    * with the routing of the route the person chose in the form where
-   * `route` gives one, answered on the day of the creation.
+   * `route` gives one, answered on the day of the creation, and with the
+   * framer and the crafter in its rows where `handedOver` says a hand-over
+   * made it (`chain.ts#routingText`).
    * It gives the worktree as the work item is stored, with its branch. Where
    * a step fails, it removes the worktree, with every file the creation wrote
    * there, and the branch the creation made, a local branch made to track a
    * remote's among them, and throws what failed: no work item is kept. A
    * branch the person picked that was theirs stays.
    */
-  private async recordPicked(place: Worktree, title: string, issue: PickedIssue, route: RouteChoice | null): Promise<Worktree> {
+  private async recordPicked(place: Worktree, title: string, issue: PickedIssue, route: RouteChoice | null, handedOver = false): Promise<Worktree> {
     let made: string | null = null;
     try {
       let { branch } = place;
@@ -2810,7 +2827,7 @@ export class Daemon {
       const now = (this.options.now ?? Date.now)();
       // The direct route is refused before a creation from an issue reaches here, so a route stands with its destination.
       const answer: RouteAnswer | null = route === null || route.route === "direct" || route.destination === null ? null : { route: route.route, destination: route.destination, answered: dayOf(now) };
-      await recordIssue(place.worktree, branch, issue, now, this.commitBounds(), answer);
+      await recordIssue(place.worktree, branch, issue, now, this.commitBounds(), answer, handedOver);
       return { ...place, branch, ownsBranch: place.ownsBranch || made !== null };
     } catch (error) {
       await undoCreation(place, made ?? (place.ownsBranch ? place.branch : null), issue.number);
@@ -2819,19 +2836,21 @@ export class Daemon {
   }
 
   /**
-   * A creation that hands over several issues in one request
-   * (`createWorkItem`'s `issues`). It reads every issue first, then makes
+   * A creation that hands over its issues in one request: two or more
+   * (`createWorkItem`'s `issues`), or one where the creation says so
+   * (`createWorkItem`'s `handOver`). It reads every issue first, then makes
    * each work item as a creation from one issue does, named by its issue's
    * title, on a branch made from that title, from the base the creation
    * names: every worktree and its records' commit (`recordPicked`) before
    * any setup copies a path or runs a command. Where a step fails before the
    * first setup, it removes every worktree and every branch the creation
    * made, keeps no work item, and throws a sentence that names the issue it
-   * failed at. Each work item is then stored under one request, its setup
-   * runs as one creation's does, and no pane of the creation's kind starts:
-   * the work is handed over, and nobody drives it from a pane. It answers
-   * `done` after the lists that hold the work items, and judges the route of
-   * each where the person left it to the orchestrator.
+   * failed at. Each routing names the framer and the crafter. Each work
+   * item is then stored under one request, its setup runs as one creation's
+   * does, and no pane of the creation's kind starts: the work is handed
+   * over, and nobody drives it from a pane. It answers `done` after the
+   * lists that hold the work items, and then starts each work item's chain
+   * (`startHandedOver`).
    */
   private async handOver(socket: WebSocket, message: Extract<ClientMessage, { type: "createWorkItem" }>, numbers: readonly number[], route: RouteChoice | null): Promise<void> {
     const failedAt = async <T>(number: number, step: () => Promise<T>): Promise<T> => {
@@ -2848,7 +2867,7 @@ export class Daemon {
       for (const issue of picked) {
         const made = await failedAt(issue.number, () => createWorktree({ folder: message.repo, title: issue.title, base: message.base, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase, fetches: this.fetches }));
         const title = issue.title.trim() || basename(made.worktree);
-        places.push({ place: await failedAt(issue.number, () => this.recordPicked(made, title, issue, route)), title, number: issue.number });
+        places.push({ place: await failedAt(issue.number, () => this.recordPicked(made, title, issue, route, true)), title, number: issue.number });
       }
     } catch (error) {
       // The last made goes first, so each undo meets the repository as its creation left it.
@@ -2872,7 +2891,8 @@ export class Daemon {
     this.flushTimes();
     this.broadcastInbox();
     this.send(socket, { type: "done", requestId: message.requestId });
-    if (route?.route === "left") for (const held of stored) this.judgeRoute(held.item.id);
+    // Nobody drives the work from a pane, so the daemon starts each chain, a judgment of a route left to the orchestrator among its stages.
+    for (const held of stored) this.startHandedOver(held.item.id);
   }
 
   private async deleteOne(id: number, stamp: string, force: boolean, told: Running): Promise<void> {
@@ -4790,13 +4810,31 @@ export class Daemon {
    * sentence that says why. Nothing else of the work item is stopped.
    */
   private judgeRoute(workItemId: number): void {
+    this.startAfterCreation(workItemId, true);
+  }
+
+  /**
+   * Starts the chain of a work item a hand-over made (`handOver`), once the
+   * creation's records are committed, with no person's word: its whole run,
+   * from the step its records owe, the judgment of a route left to the
+   * orchestrator and then the frame among them. It waits behind the
+   * creations and for the machine's turn as any start does, and where the
+   * start is refused (`whyNoChain`) the chain is `stopped` with a sentence
+   * that says why, as `judgeRoute` stops it.
+   */
+  private startHandedOver(workItemId: number): void {
+    this.startAfterCreation(workItemId, false);
+  }
+
+  /** The start `judgeRoute` and `startHandedOver` make, through the queue of changes: `routeOnly` runs the judgment of the route alone (`runChain`). */
+  private startAfterCreation(workItemId: number, routeOnly: boolean): void {
     void this.queueChange(async () => {
       try {
         const gone = this.whyNoRun(workItemId);
         if (gone !== null) throw new Error(gone);
         const held = this.store.workItem(workItemId);
         if (!held) return;
-        await this.beginChain(workItemId, held.item.worktree, false, true);
+        await this.beginChain(workItemId, held.item.worktree, false, routeOnly);
       } catch (error) {
         const chain = this.store.workItem(workItemId)?.item.chain;
         this.chainSet(workItemId, { state: "stopped", says: chainStoppedSays(error instanceof Error ? error.message : String(error)), stages: chain?.stages ?? [], since: (this.options.now ?? Date.now)() });
@@ -5039,7 +5077,9 @@ export class Daemon {
    * rows owe. It rests `parked` with `chain.ts#routeJudgedSays` where the
    * judgment's commit wrote the route question of the batch, whether or not
    * the branch holds a build, and `rested` with it where the judgment was
-   * made with nothing built. A run for the judgment alone
+   * made with nothing built and the routing names no framer: where it names
+   * one, as a hand-over's does, the run goes on to the frame. A run for the
+   * judgment alone
    * (`judgeRoute`, `routeOnly`) runs that stage and rests after it, and
    * rests with `chain.ts#ROUTE_NOT_OWED_SAYS` where the records owe another
    * step. Where the records owe the step `frame`, it runs the frame stage
@@ -5119,8 +5159,8 @@ export class Daemon {
           const judged = await this.runRoute(held, directory, standing, base);
           // The route question the judgment's commit wrote parks the work item until the person answers it with its request.
           if (judged.asked) return rest("parked", routeJudgedSays(judged.route, step.built, true));
-          // With nothing built, a round or a gate would read records alone, so the chain waits for the build.
-          if (!step.built || routeOnly) return rest("rested", routeJudgedSays(judged.route, step.built, false));
+          // With nothing built, a round or a gate would read records alone, so the chain waits for the build, unless the routing names a framer, whose frame comes first and then the build.
+          if (routeOnly || (!step.built && standing.planning !== "framer")) return rest("rested", routeJudgedSays(judged.route, step.built, false));
           first = false;
           continue;
         }

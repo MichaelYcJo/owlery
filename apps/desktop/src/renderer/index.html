@@ -969,7 +969,7 @@
             <p id="work-item-issues-foot"></p>
           </div>
         </div>
-        <!-- "Name", "Branch" and "Open" are hidden with two issues or more picked (./view.ts, pickedForm). -->
+        <!-- "Name", "Branch" and "Open" are hidden with two issues or more picked, and "Name" and "Branch" with one issue picked and "Nothing: Owlery builds it" chosen in "Open" (./view.ts, pickedForm). -->
         <label id="work-item-title-field">
           Name
           <span class="row"><input id="work-item-title" autocomplete="off" /></span>
@@ -995,6 +995,8 @@
             <select id="work-item-kind"></select>
           </span>
         </label>
+        <!-- What the hand-over of one issue does, while "Nothing: Owlery builds it" is chosen (./view.ts, HAND_OVER_OPTION). -->
+        <p id="work-item-kind-hint" class="field-hint" aria-live="polite" hidden></p>
         <!-- The route and where its run ends (./view.ts, routeFields). Hidden where the form registers a repository alone, and where the daemon's plan says the repository is not on the owl chain. -->
         <div id="work-item-route-fields" hidden>
           <label>
