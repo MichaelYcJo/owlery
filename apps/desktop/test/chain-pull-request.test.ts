@@ -569,27 +569,30 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   it("commits nothing of a change stored before its pull request merged, drops it once the merge is read, and starts no chain (#393 round 1, finding 3)", async () => {
     const stood = await delegated({}, "pull-request");
     const a = stood.workItems[0]!;
-    const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200, wordPassMs: 50, wordRetryMs: 200 });
+    const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200, wordPassMs: 50 });
     const c = await client({ url, d }, cleanups);
     await c.message("ready");
     expect(await c.startChain(a.id)).toBe("done");
     const rests = await c.chain(a.id, "rested");
     expect(rests.says).toBe("Pull request #1 is open.");
     const at = head(a.worktree);
-    // A hook that refuses every commit keeps the change stored, as a session of the work item that works would.
-    const hook = join(stood.made.repo, ".git", "hooks", "pre-commit");
-    standIn(hook, "exit 1");
+    // A pane's session of the work item works, so the change waits for it.
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 6, workItemId: a.id });
+    const { session } = await c.message("started", (m) => m.requestId === 6);
+    d.agentEvent(session.id, "UserPromptSubmit", {});
     onOwlChain(stood.made.repo);
     expect(await c.asked({ type: "changeRoute", requestId: 7, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "One file of copy." })).toEqual({ type: "done", requestId: 7 });
-    await c.until(() => (c.workItem(a.id)?.routeOwed?.waits === "retry" ? true : undefined));
-    // The person merges the pull request on GitHub while the change waits.
+    await c.until(() => (c.workItem(a.id)?.routeOwed?.waits === "session" ? true : undefined));
+    // The person merges the pull request on GitHub while the change waits, and the pane's session stops after.
     stood.gh.answer("view", viewAt(at, { state: "MERGED", mergedAt: "2026-11-30T10:00:00Z" }));
     await c.until(() => (c.workItem(a.id)?.pullRequest?.state === "merged" ? true : undefined));
-    rmSync(hook);
+    d.agentEvent(session.id, "Stop", {});
     await c.until(() => (c.workItem(a.id)?.routeOwed === null ? true : undefined));
     // A wait that measures time on purpose: a commit of the change, or the chain it would start, would land within it.
     await new Promise((r) => setTimeout(r, 1000));
-    expect([head(a.worktree), status(a.worktree), c.workItem(a.id)?.chain]).toEqual([at, [], rests]);
+    const stored = JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; routeChange?: unknown }[] }[] };
+    const routeChange = stored.repositories.flatMap(({ workItems }) => workItems).find(({ id }) => id === a.id)?.routeChange;
+    expect([head(a.worktree), status(a.worktree), c.workItem(a.id)?.chain, routeChange]).toEqual([at, [], rests, null]);
   });
 
   it("makes no merge where a commit on the branch, as a pane's session can make one, writes Merge Owlery into the routing of a work item whose person chose to open the pull request in the form, and says so on the pull request; the person's change in the work item's view to the merge is committed at once, the chain that rested starts again and runs the inspection again on the head the commit made, the watch merges nothing while it runs, and merges it once that inspection clears (scenario 9; #393 scenarios 4 and 12)", async () => {
