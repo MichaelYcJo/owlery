@@ -861,7 +861,7 @@ describe("headless sessions", () => {
   it("starts nothing more for a session whose commands git was still reading when the daemon closed: no git reads the head the run would start on, and the adapter is never asked (#513)", async () => {
     const { adapter, seen } = watched();
     const { daemon: d, workItem, noted, held } = await heldInWorktree('[ "$1" = rev-parse ] && [ "$3" = --git-common-dir ]', { roleAdapter: adapter });
-    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    const headless = await d.startRoleSession(workItem.id, "Q", PROOFER);
     await vi.waitFor(() => expect(held.waiting()).toBe(true), { timeout: 5000, interval: 20 });
     const closing = d.close();
     held.release();
@@ -870,6 +870,8 @@ describe("headless sessions", () => {
     await pause(400);
     expect(noted.noted().filter((line) => line.startsWith("rev-parse --verify HEAD^{commit}"))).toEqual([]);
     expect(seen.started).toEqual([]);
+    // The close entered the session still working, and the start it ended changes no session's state after it.
+    expect((d as unknown as { headless: Map<number, { info: HeadlessInfo }> }).headless.get(headless.id)?.info.state).toBe("working");
   });
 
   it("asks the adapter for no run where the daemon closed while git read the head the run would start on (#513)", async () => {
