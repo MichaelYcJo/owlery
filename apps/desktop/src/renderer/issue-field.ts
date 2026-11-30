@@ -34,7 +34,7 @@ export interface IssueField {
   disable(off: boolean): void;
   /** The issues picked, in the order picked. */
   picked(): readonly IssueRow[];
-  /** Draws the field again from what the window holds, once the daemon's lists change what it says: whether the repository lacks the records place, and which work item carries an issue. */
+  /** Draws the field again from what the window holds, once the daemon's lists change what it says: whether the repository lacks the records place, and which work item carries an issue. The list stays where the person scrolled it. */
   redraw(): void;
   /** Takes the daemon's answer to a list, a search or a read the field asked, and answers whether the message was one. */
   take(message: ServerMessage): boolean;
@@ -169,7 +169,8 @@ export function issueField(world: IssueFieldWorld): IssueField {
     return item;
   }
 
-  function draw(): void {
+  /** Draws the field from what it holds. `scroll` brings the highlighted row into the list's view, which a draw the field's own event asks for does, and a draw the daemon's lists ask for does not (`redraw`). */
+  function draw(scroll = true): void {
     const shown = rows();
     if (active !== null && active >= shown.length) active = shown.length === 0 ? null : shown.length - 1;
     const listOpen = open && !field.disabled;
@@ -199,7 +200,7 @@ export function issueField(world: IssueFieldWorld): IssueField {
     if (activeRow === undefined) field.removeAttribute("aria-activedescendant");
     else {
       field.setAttribute("aria-activedescendant", `work-item-issue-${String(activeRow.number)}`);
-      document.getElementById(`work-item-issue-${String(activeRow.number)}`)?.scrollIntoView({ block: "nearest" });
+      if (scroll) document.getElementById(`work-item-issue-${String(activeRow.number)}`)?.scrollIntoView({ block: "nearest" });
     }
     const said = field.disabled ? { text: "", again: false } : issueSays(listed, typed, reads, shown, chosen, world.recordsLacking(), searches, searchUnknown);
     says.textContent = said.text;
@@ -288,7 +289,7 @@ export function issueField(world: IssueFieldWorld): IssueField {
       draw();
     },
     picked: () => chosen,
-    redraw: draw,
+    redraw: () => draw(false),
     take(message) {
       if (message.type === "issues") {
         if (message.requestId !== listRequest) return true;

@@ -372,7 +372,6 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     expect(await app.evaluate<boolean>(`Boolean(document.getElementById("work-item-issue").compareDocumentPosition(document.getElementById("work-item-title")) & Node.DOCUMENT_POSITION_FOLLOWING)`)).toBe(true);
     expect(ghCalls()).toEqual([]);
     await app.click("#work-item-issue");
-    const issueSays = `document.querySelector("#work-item-issue-says .says").textContent`;
     await app.until(`${ROWS}.length === 2 && document.getElementById("work-item-issues-head").textContent === "Open issues of owner/project" && ${issueSays} === ${JSON.stringify(ISSUE_NEEDS_RECORDS)}`, "the two open issues under the field, headed by their repository, and the field saying that the repository lacks the records place");
     // The base the creation starts from gains the records place, which the issue's record is written into. The daemon reads it at its next pass, and the field stops
     // saying that the repository lacks it with no key in the field. A sentence left under the field went at the press of Create, whose blur drew the field again, and
@@ -579,6 +578,32 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     await atRestAfterFailure(() => app)({ task: { result: { state: "fail" } } } as unknown as TestContext);
     expect(await app.evaluate<boolean[]>(`[document.getElementById("work-item-dialog").open, document.getElementById("work-item-issue-list").hidden]`)).toEqual([false, true]);
     await openForm();
+    await app.click("#work-item-cancel");
+    await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
+  });
+
+  it("keeps the Issue field's list where the person scrolled it when the daemon's lists draw the field again, away from the highlighted row (round 1, finding 4)", async () => {
+    // Twelve open issues, and the one assigned to the person above them, more rows than the list's five show, so the list scrolls. They are invented examples.
+    const many = Array.from({ length: 12 }, (_, at) => ({ number: 100 + at, title: `Invented issue ${String(at + 1)}`, url: ISSUE_URL(100 + at), labels: [], assignees: [], updatedAt: "2026-11-20T09:00:00Z" }));
+    writeFileSync(join(ghFolder, "list.json"), JSON.stringify(many));
+    try {
+      await openForm();
+      await app.click("#work-item-issue");
+      await app.until(`${ROWS}.length === 13`, "the issue assigned to the person and the twelve open issues under the field");
+      await press("ArrowDown");
+      await app.until(`${ROWS}[0].getAttribute("aria-selected") === "true"`, "the first issue highlighted");
+      // The person scrolls the list to its end, away from the highlighted row, and the rows drawn so far carry a mark.
+      const scrolled = await app.evaluate<number>(`(() => { const list = document.getElementById("work-item-issues"); list.scrollTop = list.scrollHeight; for (const row of ${ROWS}) row.dataset.drawnBefore = "yes"; return list.scrollTop; })()`);
+      expect(scrolled).toBeGreaterThan(0);
+      // A commit in a work item's worktree moves its branch, so the daemon sends its lists, and the window draws the field again.
+      commitFile(join(clone.root, "project", slugFor(REDIRECT.title)), "moved-later.txt");
+      await app.until(`${ROWS}.length === 13 && ${ROWS}.every((row) => row.dataset.drawnBefore === undefined)`, "the field drawn again at the daemon's lists");
+      expect(await app.evaluate<number>(`document.getElementById("work-item-issues").scrollTop`)).toBe(scrolled);
+      expect(await app.evaluate<boolean>(`${ROWS}[0].getAttribute("aria-selected") === "true" && document.activeElement === document.getElementById("work-item-issue")`)).toBe(true);
+    } finally {
+      writeFileSync(join(ghFolder, "list.json"), JSON.stringify([REDIRECT, EXPORT]));
+    }
+    await press("Escape");
     await app.click("#work-item-cancel");
     await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
   });
