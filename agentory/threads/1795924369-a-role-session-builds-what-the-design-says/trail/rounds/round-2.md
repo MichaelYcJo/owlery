@@ -40,6 +40,11 @@ The fix keeps row 38's aim, a plan a person commits after a merge or a commit of
 }
 ```
 
+```iadd
+verdict: fixed 21f83d0e
+answer: `phaseCommits` takes as the start before the first closed phase the newest commit that changed `frame/plan.md` and no path outside the work item's `frame/` folder, or the base, as the paste-ready block and *Scope* item 7 of the fold `b8a78278` have it, and its docstring says so and names the leaving that remains, a crafter's commit of the frame's files alone. The case of scenario 7 in `test/chain.test.ts` holds the probe's shape as a regression: a stage of phase 1 commits one change to the plan and the routing and is refused, and the next stage is refused for that commit before its session by `buildStage` and at its record by `recordBuild`, each with the sentence that names the two paths. The spawn asked that the next stage's prompt name the commit; `buildStage` refuses before any prompt is built where a commit of the phase touches such a record (*Scope* item 7), so the refusal's sentence names it in place of a prompt. The case failed against `185b8817`'s rule at `buildStage`'s line, which resolved, and `agentic mutate` with the new condition removed turned the case red. The frame's commit, which writes the routing too, is no start now, so the case's sentence of a phase with no commit names the base, and the case of *Scope* item 10 commits the routing and the plan by hand in two commits, so its plan's commit stays the start; scenario 10's case is unchanged and green. `changelog.md:6` says it (`9e1020e5`).
+```
+
 ## Confirmations
 
 ```iadd
