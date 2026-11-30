@@ -731,7 +731,7 @@ describe("a stage's prompt", () => {
       `- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`, \`docs/design.md\`: its input changed in \`src/renderer/view.ts\`. The work item commits \`${shots[0] ?? ""}\`, \`${shots[1] ?? ""}\` of it.`,
       `- \`test:app\` (\`pnpm run test:app\`), whose input is every path outside the work item's directory, since git refuses a pathspec of \`test:app\` of \`Check inputs\` (fatal: Invalid pathspec magic 'bogus' in ':(bogus)src/'): no path of its input changed. The work item commits no file of it in \`${DIRECTORY}/test:app/\`.`,
       "- `lint` of `Check inputs` names neither `Broad gate` nor a command of `Heavy commands`, so no command takes its paths.",
-      "Run each command whose input changed, and each one whose input your own change touches, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says.",
+      "Run each command whose input changed, and each one whose input your own change touches, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, as named above.",
       "",
       "The test files that read the paths changed outside the work item's directory since then, as `node list.mjs` lists them: `test/view.test.ts`. List the paths your own change touches with the same command before you hand back.",
       "",

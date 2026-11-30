@@ -277,10 +277,11 @@ command from:
 check: evals/behaviour/crafter/rule-crafter-rename/
 
 A merge is the moment the tree stops being the one that was tested, at the
-paths its diff changed and nowhere else. A heavy command whose files the work
-item commits in its directory, such as the shots of a screenshot run, runs
-again at a merge only where the work item commits such a file, and opens and
-compares those files alone.
+paths its diff changed and nowhere else. A heavy command whose runs make
+files a work item commits in its directory, such as the screenshot run, runs
+again at a merge only in a work item that commits such a file and where the
+merge changed a path of its input, and opens and compares those files alone.
+A work item that commits none runs it at no merge.
 
 ### The answerer has to exist
 

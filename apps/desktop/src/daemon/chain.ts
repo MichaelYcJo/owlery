@@ -1748,7 +1748,9 @@ function namedCut(items: readonly string[]): string {
  * command line, its input, the paths of that input that changed since that
  * commit, and the files the work item commits in its folder named as the
  * command, or that it commits none there; a line for each entry no command
- * takes; and the sentence that has the crafter run what its input owes.
+ * takes; and the sentence that has the crafter run what its input owes,
+ * which spares a command whose files the work item commits where a merge
+ * of the base alone changed its input and the work item commits none.
  * Where `Check inputs` names no heavy command's input, one line says so in
  * their place. Then a paragraph on the test files that read the paths
  * changed outside the work item's directory since then, as the command of
@@ -1780,7 +1782,7 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
     `Heavy runs since \`${given.since.commit.slice(0, 8)}\`, ${where}:`,
     ...(runs.length === 0 ? [`- \`${CHECK_INPUTS_KEY}\` of \`${config}\` names the input of no heavy command.`] : runs),
     ...given.unread.map((sentence) => `- ${sentence}.`),
-    ...(runs.length === 0 ? [] : ["Run each command whose input changed, and each one whose input your own change touches, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says."]),
+    ...(runs.length === 0 ? [] : ["Run each command whose input changed, and each one whose input your own change touches, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, as named above."]),
     "",
     listing,
     "",

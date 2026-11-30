@@ -144,7 +144,7 @@ describe("the role bundle", () => {
       "**Break every unit that adds behaviour, one break at a time.**",
       // The heavy runs each prompt ends with (S8 of #472).
       "The prompt ends with the heavy runs: each heavy command whose input `Check inputs` of the `agentory/` root's `config.json` names, the paths of that input that changed since the newest building stage ended, the files the work item commits in its folder named as the command, and the test files the repository's listing names for the paths that changed outside the work item's directory.",
-      "Run each command whose input changed or whose input your own change touches, and each test file named, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states, and list the paths your own change touches with the same listing.",
+      "Run each command whose input changed or whose input your own change touches, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, and run each test file named, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states, and list the paths your own change touches with the same listing.",
       "The prompt ends with the heavy runs the pass owes, as a build's does (step 4).",
     ])
       expect(flat, said).toContain(said);
@@ -161,7 +161,7 @@ describe("the role bundle", () => {
     // A merge owes what reads a path its diff changed, and each row of a build's runs names the heavy commands the prompt names as owed (S8 of #472).
     for (const said of [
       "| A merge, or a dependency bump | What reads a path the merge changed: each test file that reads one, each heavy command whose input, as `Check inputs` of the `agentory/` root's `config.json` names it, holds one, and the broad gate after the rounds. A run whose input the merge did not touch still holds, and a crafter's prompt names those it touched since the newest building stage ended. |",
-      "A merge is the moment the tree stops being the one that was tested, at the paths its diff changed and nowhere else. A heavy command whose files the work item commits in its directory, such as the shots of a screenshot run, runs again at a merge only where the work item commits such a file, and opens and compares those files alone.",
+      "A merge is the moment the tree stops being the one that was tested, at the paths its diff changed and nowhere else. A heavy command whose runs make files a work item commits in its directory, such as the screenshot run, runs again at a merge only in a work item that commits such a file and where the merge changed a path of its input, and opens and compares those files alone. A work item that commits none runs it at no merge.",
       "the commands the phase's *Verified by* cell names; and each heavy command the prompt names as owed, whose input changed since the newest building stage ended or whose input the phase changes |",
       "| Review rounds 1..n | the *Phase boundary* set, drawn over the paths the fix changed, and each heavy command the prompt names as owed |",
     ])
