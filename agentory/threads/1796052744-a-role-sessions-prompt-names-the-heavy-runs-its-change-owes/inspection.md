@@ -36,3 +36,25 @@ Also read: `routing.md` quotes the owner's delegation with dates. Its rows (fram
 target: 7e97ac84 against 0ff7b99b
 Verdict: withheld reason: (1) the changelog's claim at agentory/threads/1796052744-a-role-sessions-prompt-names-the-heavy-runs-its-change-owes/changelog.md:12, copied whole into the pull request body, that a case runs such a script through `ownScript` "so the two maps stay in step with the test files", is contradicted by apps/desktop/test/settle.test.ts:14 and :86 and apps/desktop/test/suite-turn.test.ts:22, which run apps/desktop/scripts/settle.mjs and apps/desktop/scripts/test-in-electron.mjs by their paths outside `ownScript` and which neither map in scripts/suite-reads.mjs names (round 2's `## Not judged` row 4, left standing); (2) the orchestrator's pr.md at agentory/threads/1796052744-a-role-sessions-prompt-names-the-heavy-runs-its-change-owes/pr.md:1 closes #472 alone, while issue #472's body says "Its pull request finishes #456", #456 is open, and agentory/threads/1795962752-the-daemon-reruns-only-what-a-change-touched/frame/plan.md:28 says the same, and no record says why #456 stays open
 ```
+
+## Re-run at `745aeaa4`
+
+The commits since the block of `7e97ac84` are `07c38f4e`, which adds `inspection.md` alone, and `745aeaa4`, which changes `changelog.md`, `frame/plan.md` and `pr.md` of the work item's directory alone (`git log --name-only 7e97ac84..HEAD`, executed). No path outside the work item's records changed, so the claims re-run above stand, and this run re-reads only the claims whose coordinates those commits touched. `trail/gate.md` still names `run: 25d72cf9 against 0ff7b99b`, and `git log --ignore-submodules=none --no-merges --name-only 25d72cf9..HEAD ^0ff7b99b` lists only paths under the work item's directory (executed). `agentic pr-body <item> --body <scratchpad>/472-body.md --base 0ff7b99b --check` exited 0 on the recomposed body (executed).
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The two maps stay in step with the test files that go through `ownFile` and `ownScript` | `changelog.md:12` | the reader-check break of `ownFile` above, run at `7e97ac84`, whose code `745aeaa4` does not change; the record of round 2 for `ownScript`'s check | holds: without the check the case fails at `repository-gate.test.ts:307` |
+| A test file that runs a script by its path outside `ownScript`, such as `settle.test.ts` and `suite-turn.test.ts`, is not listed (#528) | `changelog.md:12` | the listing over `apps/desktop/scripts/settle.mjs` and `apps/desktop/scripts/test-in-electron.mjs` above; `gh issue view 528 --json comments` | holds: neither test file is printed, and #528's comment names both |
+| The pull request closes #456 too | `pr.md:1`, `Closes #472, closes #456.` | read issue #472's body and #456's `frame/plan.md:28` | holds: both say this work's pull request finishes #456, and #483 carried `Part of #456` |
+| Both answers are records only, and the inspector reads them | `frame/plan.md` *Judgments of the run*, last row | `git diff 7e97ac84..745aeaa4 -- <item> ':!*/inspection.md'` | holds: the row states what the diff changed, and the diff touches no other path |
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the changelog | as above, with `:12` now limited to the test files that go through the helpers, naming the two that do not | the tree at `settle.test.ts:14`/`:86`, `suite-turn.test.ts:22` and `own-repository.ts`; #528 | none |
+| the orchestrator's part of the pull request body | `pr.md`: `Closes #472, closes #456.` and the same six quotes | issue #472's body; #456's records; the quotes stand (`--check`, exit 0) | none |
+| the design, the build, the last round | unchanged since the block of `7e97ac84` | as above | none |
+
+```iadd
+target: 745aeaa4 against 0ff7b99b
+Verdict: cleared
+```
