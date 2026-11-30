@@ -63,7 +63,7 @@ Each by the command the *Verified by* cell names, from `apps/desktop` (executed)
 
 | Command | At | Result |
 |---|---|---|
-| `node scripts/test-in-electron.mjs test/chain-handover.test.ts` | `a148473b` | 13 passed |
+| `node scripts/test-in-electron.mjs test/chain-handover.test.ts` | `a148473b`, and again at `46aa59ca`, which changed that file's comments alone | 13 passed each time |
 | `node scripts/test-in-electron.mjs test/chain.test.ts` | `a148473b` | 186 passed |
 | `node scripts/test-in-electron.mjs test/daemon-work-items.test.ts` | `a148473b` | 145 passed |
 | `node scripts/test-in-electron.mjs test/repositories.test.ts test/view.test.ts` | `a148473b` | 743 passed |
