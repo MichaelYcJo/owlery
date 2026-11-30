@@ -502,6 +502,8 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     expect(
       await app.evaluate(`["#view-detail .place.picked > .press", "#view-detail .commit-mark.lit", "#back .stage.marked", "#back .round.marked > .caption"].map((selector) => { const style = getComputedStyle(document.querySelector(selector)); return [style.backgroundColor, style.boxShadow]; })`),
     ).toEqual([selected, selected, selected, selected]);
+    // The place's button fills its place, so a place that is a button holds its mark, its name and its note where a place that is none holds them.
+    expect(await app.evaluate(`(() => { const place = document.querySelector('#view-detail .place[data-role="proofer"]'); const [outer, inner] = [place, place.querySelector(".press")].map((box) => box.getBoundingClientRect()); return [outer.left, outer.top, outer.width, outer.height].map((value, at) => Math.abs(value - [inner.left, inner.top, inner.width, inner.height][at]) < 0.5); })()`)).toEqual([true, true, true, true]);
     await app.click('#view-detail section.approval .place[data-role="inspector"] button.press');
     await app.until(`document.querySelector("#back .round.marked") === null && document.querySelector("#back .stage.marked")`, "the sheet with the inspector's stages marked");
     expect(await picked()).toEqual({ front: true, marked: ["Broad gate", "Inspector"], rounds: 0, none: null, lit: ["Lapsed it", "Gate passed", "Cleared"], inView: true });
