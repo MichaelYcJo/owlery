@@ -1,4 +1,4 @@
-Closes #472.
+Closes #472, closes #456.
 
 - "`Check inputs` names a heavy command's input, and the daemon reads each such entry." (`frame/design.md` *Scope* item 1)
 - "A repository names the command that lists the test files reading given paths, in `Tests reading paths` of its records root's `config.json`." (`frame/design.md` *Scope* item 2)
