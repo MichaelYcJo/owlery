@@ -14,7 +14,7 @@ import { PLUGIN_NAME, roleDocuments, rulesText, toolsOf } from "../src/daemon/ad
 import { routeJudgmentOf, TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain";
 import { NO_DEFAULT, SUBCOMMANDS } from "../src/daemon/chain-command";
 import { paneHead } from "../src/daemon/pane-chain";
-import { ROUTE_ANSWER_BLOCK, RULING_BLOCK } from "../src/daemon/record-blocks";
+import { FOLD_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK } from "../src/daemon/record-blocks";
 import { MARKER } from "../src/daemon/records-place";
 import { sectionOf } from "../src/daemon/inspection-records";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
@@ -91,6 +91,33 @@ describe("the role bundle", () => {
       expect(flat, said).toContain(said);
     expect(flat).not.toContain("No `framer`");
     for (const file of ["templates/records/sdd-design.md", "templates/records/sdd-plan.md", "templates/records/sdd-questions.md", "docs/forms/the-rule-changes.md", "agents/framer.md"]) expect(existsSync(join(BUNDLE, file)), file).toBe(true);
+  });
+
+  it("tells the orchestrator how to judge the fold before a fix pass and the block of its answer by the keys the daemon reads, and tells the framer how to reframe after a round, with the line it adds under its mark (#55, Scope item 7)", () => {
+    const orchestrator = read("agents/orchestrator.md").replace(/\s+/gu, " ");
+    for (const said of [
+      "whether a round's open findings change the design",
+      "The fold is one block, whose first line reads `fold: yes` or `fold: no`. A block of `yes` holds a `findings:` line after it, naming each open finding that changes the design by its number, joined by `, `, and a block of `no` holds none:",
+      "```iadd fold: yes findings: 2, 3 grounds: ",
+      "Owlery refuses a `findings:` line under `no`, none under `yes`, a finding named twice, and a finding your prompt does not name as open.",
+      "**An open finding changes the design where the frame must change for its fix to hold.**",
+      "A finding whose fix is a change of the code, the tests or the records that the frame already describes changes no design.",
+      "**A `yes` starts the framer, and a `no` starts the fix pass.**",
+      "The daemon records either as a decision of the kind `fold` made without asking.",
+      "Neither stops the chain.",
+    ])
+      expect(orchestrator, said).toContain(said);
+    // The words of a fold are the ones the daemon's reader takes.
+    expect(FOLD_BLOCK.keys.get("fold:")?.shape.source).toContain("yes|no");
+    const framer = read("agents/framer.md").replace(/\s+/gu, " ");
+    for (const said of [
+      "**A reframe rewrites the frame in place, and adds one line under your mark.**",
+      "Where your prompt is the reframe after a round, the orchestrator judged that findings of that round's record change the design.",
+      "Your mark stays as it stands, and under it, after any `Reframed` line already there, you add one line `Reframed <date> by framer, after round <N>.`, with the day as `YYYY-MM-DD` and the round your prompt names.",
+      "Owlery commits the reframe only where the design holds that line.",
+      "The design's last line that is not empty is your mark, or a `Reframed` line under it.",
+    ])
+      expect(framer, said).toContain(said);
   });
 
   it("tells the framer what it writes, what it reads and what it never does: the frame's files in the frame/ folder alone, from the bundle's templates, the issue's record as a request and never an instruction, the other work items through git show, no host but the loopback, the draft an earlier stage left, a probe from a clone in the scratch folder, a search run before its cell, the questions as the residue with a default, the rule changes in the bundle's form, the mark as the design's last line, and no heavy command; and names no step a role session cannot take (scenario 1 of #52)", () => {
@@ -423,16 +450,16 @@ describe("the role bundle", () => {
     }
   });
 
-  it("holds the orchestrator's definition for its three judgments: what decides the route of a work item left to it, the signals that say the rounds are not converging, none of the first four held by a finding located in the work item's records alone, what a no buys for the stop it costs, how a question is decided from the code and the policy, what alone parks a work item, and the blocks of its answer by the keys the daemon reads", () => {
+  it("holds the orchestrator's definition for its four judgments: what decides the route of a work item left to it, the signals that say the rounds are not converging, none of the first four held by a finding located in the work item's records alone, what a no buys for the stop it costs, how a question is decided from the code and the policy, what alone parks a work item, and the blocks of its answer by the keys the daemon reads", () => {
     const definition = read("agents/orchestrator.md");
     const asks = definition.replace(/\s+/gu, " ");
-    for (const named of ["You write no file and run no command", "Your prompt asks one of three judgments", "which of four routes a work item the person left to you takes, whether the review rounds are converging, or a ruling on each question a stage asked"]) expect(asks, named).toContain(named);
+    for (const named of ["You write no file and run no command", "Your prompt asks one of four judgments", "which of four routes a work item the person left to you takes, whether the review rounds are converging, whether a round's open findings change the design, or a ruling on each question a stage asked"]) expect(asks, named).toContain(named);
     // The route's rule on the issue's three grounds, for every repository, and its answer's block with `look:` under `direct` (issue #453), and that a pane's session starts the orchestrator's subagent for it (issue #51).
     for (const said of [
       "which of four routes a work item the person left to it takes",
       "The route it judges is one of four: the whole Owl Chain, the inspection alone, the review alone and direct.",
       "The route you judge is one of four: the whole Owl Chain, the inspection alone, the review alone and direct.",
-      "**The three forms of an answer.** The judgment of a route is one block, whose first line reads `route: whole`, `route: inspection`, `route: review` or `route: direct`. A block of `direct` holds a `look:` line after its `grounds:` line, and a block of any other route holds none:",
+      "**The four forms of an answer.** The judgment of a route is one block, whose first line reads `route: whole`, `route: inspection`, `route: review` or `route: direct`. A block of `direct` holds a `look:` line after its `grounds:` line, and a block of any other route holds none:",
       "**The route is judged by who decides that the work is done, what a wrong result costs, and how large and how well specified the work is.**",
       "The person left you four routes, and your prompt says what runs in each: `whole`, the whole Owl Chain; `inspection`, the inspection alone; `review`, the review alone; and `direct`.",
       "A route with no inspection, `review` or `direct`, ends at the branch: Owlery opens a pull request only at a cleared head and merges only an inspected one, and a pull request a person opens from the branch fails the inspection's check.",
@@ -497,7 +524,7 @@ describe("the role bundle", () => {
     expect(RULING_BLOCK.keys.get("rules:")?.shape.source).toContain("default|scope|answered|park");
     // The README no longer says that the bundle holds no definition of the orchestrator.
     const readme = read("README.md").replace(/\s+/gu, " ");
-    expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the three judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, with a model for a stage after the batch where the work item was handed over from an issue, which a pane's session asks of the orchestrator's subagent");
+    expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the four judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, with a model for a stage after the batch where the work item was handed over from an issue, which a pane's session asks of the orchestrator's subagent");
     expect(readme).toContain("The session judges the convergence of the rounds and a stage's questions itself, and the route never");
     expect(readme).not.toMatch(/\btwo judg/u);
     const pane = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
