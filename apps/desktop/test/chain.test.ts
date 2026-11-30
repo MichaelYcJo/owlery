@@ -2271,7 +2271,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       await expect(none).rejects.toThrow("the branch and its base gone-branch share no commit, so no commit stands to read the heavy runs since");
     });
 
-    it("names in a fix pass's prompt each heavy command's input that a merge of the base changed since phase 2's record, what no path of it changed where no merge followed, and every path outside the directory as the input of a command whose pathspec git refuses, with git's words, and each entry no command takes (S1, S2 and S6)", async () => {
+    it("names in a fix pass's prompt each heavy command's input that a merge of the base changed since phase 2's record, what no path of it changed where no merge followed, and every path outside the directory as the input of a command whose pathspec git refuses, with git's words, each entry no command takes, and the paths a merge of the base brought to a branch with no record of a building stage, read from where the branch left its base (S1, S2 and S6)", async () => {
       const { place, commits } = twoPhases({ "Heavy commands": { screenshots: "pnpm run screenshots", "test:app": "pnpm run test:app", install: "pnpm install" }, "Check inputs": { "Broad gate": ["src/"], screenshots: ["src/renderer/"], "test:app": [":(bogus)src/"], install: "src/", lint: ["src/"] } });
       const at = (commit: string): Standing => ({ ...NOTHING, head: commit, base: "main" });
       const merged = (await fixPassStage(place, at(commits.merge), FIX_PASS, MAIN, NO_LISTING)).prompt.shown;

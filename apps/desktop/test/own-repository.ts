@@ -12,7 +12,7 @@ import { SCRIPT_READERS, SUITE_READERS, SUITE_READS } from "../../../scripts/sui
 /** The repository's top. */
 const TOP = join(__dirname, "..", "..", "..");
 
-/** `reader`, a test file's absolute path, from the repository's top, as `scripts/suite-reads.mjs` writes it. */
+/** The path of `reader`, a test file given by its absolute path, from the repository's top, as `scripts/suite-reads.mjs` writes each reader. */
 function fromTop(reader: string): string {
   return relative(TOP, reader).split(sep).join("/");
 }
