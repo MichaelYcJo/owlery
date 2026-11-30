@@ -5852,15 +5852,19 @@ export class Daemon {
    * (`stage-records.ts#Lists`): the command in the worktree, with the
    * environment a broad gate's command runs with (`commandEnvironment`), and
    * no turn on the machine. Nothing starts once the daemon has closed: the
-   * stage then fails with the daemon's close, and the close's end of the
-   * commands it started ends a listing under way (`gate.ts#runListing`),
-   * which the close waits for through the chain's run.
+   * stage then fails with the daemon's close. A close during the listing
+   * ends it through the close's end of the commands it started
+   * (`gate.ts#runListing`), which the close waits for through the chain's
+   * run, and the stage then fails with the close too, so no session starts
+   * after it (`close`).
    */
   private listing(): Lists {
     return async (command, paths, worktree) => {
       const env = await this.commandEnvironment();
       if (this.closed) throw new ChainStop("the daemon closed");
-      return runListing({ command, paths, cwd: worktree, env, ended: this.ending.signal });
+      const listed = await runListing({ command, paths, cwd: worktree, env, ended: this.ending.signal });
+      if (this.closed) throw new ChainStop("the daemon closed");
+      return listed;
     };
   }
 

@@ -2330,6 +2330,23 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const failed = (await buildStage(place, at(drawn), step, baseAt(base), lists)).shown;
       expect(failed).toContain(`\nThe command \`${shellQuote(lister)}\`, which lists the test files that read the paths changed outside the work item's directory since then, failed: it exited with code 3: no graph here. This prompt names no test file.`);
     });
+
+    it("starts no crafter's session where the daemon closes while its chain runs the command of `Tests reading paths`: the close ends the command, and the build stage ends with the close before its session", async () => {
+      const { adapter, started } = noted(roles({ proofer: clean, crafter: builds, crafterSays: () => "The phase is built." }));
+      const { c, d, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, commitCloseWaitMs: 0 });
+      const a = workItems[0]!;
+      framedForBuild(a);
+      // The listing notes that it started, then waits until it is ended.
+      const lister = standIn(join(made.base, "lists"), 'touch "$0.started"\nexec sleep 30');
+      write(a.worktree, CONFIG, `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Tests reading paths": shellQuote(lister) }, null, 2)}\n`);
+      // A path outside the work item's directory changed since the branch left its base, so the build stage runs the listing.
+      commitAll(a.worktree, "chore: name the listing of the test files that read given paths");
+
+      expect(await c.startChain(a.id)).toBe("done");
+      await c.until(() => (existsSync(`${lister}.started`) ? true : undefined));
+      await d.close();
+      expect(started).toEqual([]);
+    });
   });
 
   describe("the frame stage (#52)", () => {
