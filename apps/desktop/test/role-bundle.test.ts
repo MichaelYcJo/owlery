@@ -231,14 +231,9 @@ describe("the role bundle", () => {
     expect(notice).not.toContain("four files of the framer's stage");
   });
 
-  it("sends a build to nothing the bundle lacks: each path of the plugin's folders that the crafter's definition cites stands in the bundle, the definition names no AgenticSeal command and no table of process changes, and the verify skill's section on an absence claim states the keep file that the definition's Job cites it for, without the builder's range file (scenario 15 of #54)", () => {
+  it("sends a build to nothing the bundle lacks: the crafter's definition names no table of process changes, and the verify skill's section on an absence claim states the keep file that the definition's Job cites it for, without the builder's range file (scenario 15 of #54); what the definition cites is the case on every text's citations", () => {
     const text = read("agents/crafter.md");
     const flat = text.replace(/\s+/gu, " ");
-    const cited = [...text.matchAll(/`((?:agents|skills|docs|templates)\/[^`*<\s]+)`/gu)].map(([, path]) => path!);
-    expect(cited).toContain("skills/verify/SKILL.md");
-    for (const path of cited) expect(existsSync(join(BUNDLE, path)), path).toBe(true);
-    // An AgenticSeal command is `seal` or `agentic` and a subcommand; a pattern, so the plan's census prints nothing for this file.
-    expect(flat).not.toMatch(/`(?:seal|agentic)\s+[a-z]/u);
     expect(flat).not.toContain("### Process changes");
     expect(flat).toContain("the lines of a keep file the phase adds, changes or removes, as `skills/verify/SKILL.md` *An absence claim is only as good as the search behind it* states");
     const verify = read("skills/verify/SKILL.md");
@@ -257,6 +252,91 @@ describe("the role bundle", () => {
     ])
       expect(section, said).toContain(said);
     expect(section).not.toContain("range file");
+  });
+
+  it("cites in every text only what the bundle holds: each path under its four folders names a file or a folder it holds, a placeholder or a `*` matches one, a cited section stands in its file as a heading or a paragraph's bold lead, and no text names a script, a command of AgenticSeal's CLI, a skill it lacks or a `check:` line; the notice names only the files it lists of those it does not hold; and a path of the repository a role works in, an example coordinate or a bare folder outside the four is not read (scenarios A to M of #489)", () => {
+    const files = filesOf(BUNDLE);
+    const folders = new Set(files.flatMap((file) => file.split("/").slice(0, -1).map((_, at, parts) => `${parts.slice(0, at + 1).join("/")}/`)));
+    // A heading of the file, or the bold sentence that opens one of its paragraphs or list items, with or without its full stop.
+    const sectionStands = (path: string, words: string): boolean => {
+      const text = read(path);
+      if (text.split("\n").some((line) => /^#{1,6} /u.test(line) && line.replace(/^#{1,6} /u, "").trim() === words)) return true;
+      return text.split(/\n\s*\n/u).some((paragraph) => {
+        const flat = paragraph.replace(/\s+/gu, " ").trim().replace(/^(?:[-*] |\d+\. )/u, "");
+        return flat.startsWith(`**${words}**`) || flat.startsWith(`**${words}.**`);
+      });
+    };
+    /** Each citation of a text the bundle does not hold, as `<kind>: <what>`. */
+    const refusedIn = (file: string): string[] => {
+      const refused: string[] = [];
+      const text = read(file);
+      let fenced = false;
+      for (const line of text.split("\n")) {
+        if (/^\s*```/u.test(line)) {
+          fenced = !fenced;
+          continue;
+        }
+        // I: a line that opens with `check:` names a test of a repository the app does not ship.
+        if (/^check:/u.test(line)) refused.push(`I: ${line}`);
+        if (fenced) {
+          // G and E in a fenced block: a line that runs a command of AgenticSeal's CLI, or names a script.
+          if (/^\s*(?:\$\s+)?(?:seal|agentic)\s+[a-z]/u.test(line)) refused.push(`G: ${line.trim()}`);
+          if (/\.py\b/u.test(line)) refused.push(`E: ${line.trim()}`);
+          continue;
+        }
+        for (const [, span] of line.matchAll(/`([^`]+)`/gu)) {
+          // G: a command of AgenticSeal's CLI.
+          if (/^(?:seal|agentic)\s+[a-z]/u.test(span!)) {
+            refused.push(`G: ${span}`);
+            continue;
+          }
+          // M: a span with white space in it is no path, and the case reads nothing of it.
+          if (/\s/u.test(span!)) continue;
+          // E: a script's bare name, with no unit and no line after it. `a.py:41` is an example coordinate, kind J.
+          if (/^[\w.-]+\.py$/u.test(span!)) {
+            refused.push(`E: ${span}`);
+            continue;
+          }
+          // D: a unit or a line after a path; its file part is held as kind A or kind E holds it.
+          const path = span!.replace(/(?:#[\w.-]+|:\d[\d-]*)$/u, "");
+          // E: a file under a folder of AgenticSeal's that the bundle holds no part of. A bare folder of those is kind J.
+          if (/^(?:lib|bin|scripts|tests|evals)\/./u.test(path)) {
+            refused.push(`E: ${span}`);
+            continue;
+          }
+          // J: a path of the repository a role works in, an example path, or a bare folder outside the four, is not read.
+          if (!/^(?:agents|skills|docs|templates)\//u.test(path)) continue;
+          if (/[<*]/u.test(path)) {
+            // B: a placeholder or a `*` matches at least one file or folder of the bundle.
+            const pattern = new RegExp(`^${path.replace(/[.+?^${}()|[\]\\]/gu, "\\$&").replace(/<[^>]*>|\*/gu, ".+")}$`, "u");
+            if (![...files, ...folders].some((held) => pattern.test(held))) refused.push(`B: ${span}`);
+          } else if (path.endsWith("/")) {
+            // C: a folder the bundle holds.
+            if (!folders.has(path)) refused.push(`C: ${span}`);
+          } else if (!files.includes(path)) refused.push(`A: ${span}`);
+        }
+      }
+      // F: a section of a shipped file, the words in italics after a kind A span, across a line break.
+      for (const [, path, words] of text.replace(/\s+/gu, " ").matchAll(/`((?:agents|skills|docs|templates)\/[^`\s<*]+?)(?:#[\w.-]+)?`(?:'s)? \*(?!\*)([^*]+)\*(?!\*)/gu)) {
+        if (files.includes(path!) && !sectionStands(path!, words!)) refused.push(`F: ${path} *${words}*`);
+      }
+      // H: a skill of AgenticSeal 0.43.0 that the bundle lacks, by a name that is no common word.
+      for (const skill of ["legacy-parity", "commit-pr-convention", "parity-setup"]) if (text.includes(skill)) refused.push(`H: ${skill}`);
+      return refused;
+    };
+    const markdown = files.filter((file) => file.endsWith(".md"));
+    expect(markdown).toContain("skills/verify/SKILL.md");
+    // Every refusal of every text at once, by its file, so a failure names each file and each citation.
+    expect(Object.fromEntries(markdown.filter((name) => name !== "README.md").map((file) => [file, refusedIn(file)] as const).filter(([, refused]) => refused.length > 0))).toEqual({});
+    // K: the notice names the source of a taken form and Owlery's own document of the method, which the bundle does not hold, and nothing else it lacks.
+    expect(refusedIn("README.md")).toEqual(["A: docs/iadd.md", "A: skills/settle/rule-changes.md"]);
+    // The notice says what holds now, and no more that the taken documents name AgenticSeal's commands and scripts.
+    const notice = read("README.md").replace(/\s+/gu, " ");
+    expect(notice).toContain("Outside this notice, no text of the bundle cites a file, a section, a script or a command the bundle does not hold. The taken documents still name the orchestrator's acts and AgenticSeal's local mode in sentences that cite nothing, and the issue that builds each stage rewrites those.");
+    for (const gone of ["still name AgenticSeal's commands, scripts", "The issue that builds each stage rewrites its role's text."]) expect(notice, gone).not.toContain(gone);
+    // E: the marker is stated as its line, which the records place writes, and the other texts cite that paragraph.
+    expect(read("skills/core/SKILL.md").replace(/\s+/gu, " ")).toContain(`The root has one name, and the same marker tells it: the first line of its \`README.md\` reads \`${MARKER}\`.`);
+    for (const file of ["skills/agent-contract/SKILL.md", "skills/implement/SKILL.md"]) expect(read(file).replace(/\s+/gu, " "), file).toContain("the marker the opening paragraph of `skills/core/SKILL.md` states");
   });
 
   it("holds the frame's templates as the framer and the check read them: the design's ends with the framer's mark and holds no section of what the daemon could do beyond the issue, and the questions' holds the column of the default (scenario 1 of #52)", () => {

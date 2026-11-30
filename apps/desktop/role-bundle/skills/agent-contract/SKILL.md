@@ -6,17 +6,15 @@ description: |
   Use when: writing or reviewing an agent definition, or settling which rule
   a spawn prompt may narrow and which it may not.
   NOT for: a rule that is one agent's own — those live in `agents/<name>.md`;
-  the review procedure (`code-review`), the implementation procedure
-  (`implement`), or the migration procedure (`legacy-parity`).
+  the review procedure (`code-review`), or the implementation procedure
+  (`implement`).
 user-invocable: false
 ---
 
 # agent-contract — what every agent this plugin spawns is bound by
 
-This file's rules bind every agent, and nothing here is one agent's own. A
-person changing a rule finds the reasons no agent weighs in
-`docs/running/the-agent-set.md` *One contract every agent receives, and one
-definition each*. Your spawn prompt carries what is specific to the round
+This file's rules bind every agent, and nothing here is one agent's own.
+Your spawn prompt carries what is specific to the round
 and never has to carry these; it cites one as `contract rule <N>`, and this
 file and the agent definitions cite it as `rule <N>`. A rule number is
 never reused and never re-ordered. A rule that retires leaves this file,
@@ -141,8 +139,8 @@ definition is the bundle's, at the root the head of these rules names; the repos
 hold other files at those paths.
 
 Every `agentory/…` path here and in the skills means `<repo>/agentory/` where that
-directory exists and its `README.md` opens with the marker
-`lib/optin.py#MARKER` holds, and
+directory exists and its `README.md` opens with the marker the opening
+paragraph of `skills/core/SKILL.md` states, and
 `$(git rev-parse --git-common-dir)/agentory/` otherwise —
 local mode, where the root sits under the common git directory and nothing
 under it is committed. A repository with both is shared, and no config key
