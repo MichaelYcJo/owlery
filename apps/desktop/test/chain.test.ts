@@ -916,6 +916,8 @@ describe("the orchestrator's answer", () => {
         decision("route", foldDecided(2, [1])),
         decision("fold", foldDecided(3, [2, 3])),
         decision("fold", "The orchestrator folds round 4."),
+        // A sentence the daemon's own form does not spell so, though its words are near, is none.
+        decision("fold", "Finding 2 and 3 of round 5 change the design, so the framer reframes it."),
         decision("fold", foldDecided(2, [1, 4, 5])),
       ]),
     ).toEqual([
