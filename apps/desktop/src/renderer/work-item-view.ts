@@ -150,9 +150,9 @@ let mac = false;
 let picked: Role | null = null;
 // Whether the sheet scrolls to the first part it marks once both readings have answered: a press of a place sets it and that scroll clears it, so a later list keeps the person's scroll.
 let scrollOwed = false;
-// The records the person asked to see under the sheet's lines, by each line's key (./shared, `stageKey`), each path with the daemon's answer, and the requests that wait, each with its line's key and its path. They go with the sheet, and when the sheet is asked for again, since the head they were read at may say otherwise now.
+// The records the person asked to see under the sheet's lines, by each line's key (./shared, `stageKey`), each path with the daemon's answer, and the requests that wait, each with its line's key and its path. They go with the sheet, and when the sheet is asked for again, since the head they were read at may say otherwise now. A request whose line let it go waits as null until the daemon answers it, so its answer or its refusal is let go and said nowhere else.
 const recordsShown = new Map<string, RecordShown[]>();
-const recordAsks = new Map<number, { key: string; path: string }>();
+const recordAsks = new Map<number, { key: string; path: string } | null>();
 // What puts a work item's view in front, for a click on a link that is another work item's worktree.
 let openWorkItem: (workItemId: number) => void = () => {};
 // What a press of "Reverse" on a decision of the view's work item does: it opens the dialog that takes the message.
@@ -1559,7 +1559,7 @@ function showBack(workItem: WorkItem): void {
 /** Lets go of the records shown under the sheet's lines and of the answers that wait for them. */
 function dropRecords(): void {
   recordsShown.clear();
-  recordAsks.clear();
+  for (const requestId of recordAsks.keys()) recordAsks.set(requestId, null);
 }
 
 /**
@@ -1572,7 +1572,7 @@ function showRecord(workItemId: number, line: StageLine): void {
   const key = stageKey(line);
   if (recordsShown.has(key)) {
     recordsShown.delete(key);
-    for (const [requestId, asked] of recordAsks) if (asked.key === key) recordAsks.delete(requestId);
+    for (const [requestId, asked] of recordAsks) if (asked?.key === key) recordAsks.set(requestId, null);
   } else {
     recordsShown.set(key, line.record.map((path) => ({ path, text: null, cut: false, refusal: null })));
     for (const path of line.record) {
@@ -1587,11 +1587,12 @@ function showRecord(workItemId: number, line: StageLine): void {
   back.querySelector<HTMLElement>(`.stage[data-line="${key}"] .show`)?.focus({ preventScroll: true });
 }
 
-/** Takes the daemon's `recordFile`, or its refusal of a `readRecordFile`, for a record the sheet asked for, and answers whether the request was one of the sheet's. The answer stands under its line where the record is still shown. */
+/** Takes the daemon's `recordFile`, or its refusal of a `readRecordFile`, for a record the sheet asked for, and answers whether the request was one of the sheet's. The answer stands under its line where the record is still shown, and the answer to a request its line let go is let go. */
 export function takeRecordFile(requestId: number, answer: { text: string; cut: boolean } | { refusal: string }): boolean {
+  if (!recordAsks.has(requestId)) return false;
   const asked = recordAsks.get(requestId);
-  if (asked === undefined) return false;
   recordAsks.delete(requestId);
+  if (asked === undefined || asked === null) return true;
   const records = recordsShown.get(asked.key);
   if (records !== undefined) recordsShown.set(asked.key, records.map((record) => (record.path !== asked.path ? record : "refusal" in answer ? { ...record, refusal: answer.refusal } : { ...record, text: answer.text, cut: answer.cut })));
   const workItem = viewed();

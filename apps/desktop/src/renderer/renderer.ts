@@ -2239,7 +2239,7 @@ function onMessage(message: ServerMessage): void {
       takeBackRecords(message.requestId, message.records);
       return;
     case "recordFile":
-      // The text of a record a stage left, which a press of "Show the record" on the sheet asked for. An answer to a line whose record was hidden since is let go.
+      // The text of a record a stage left, which a press of "Show the record" on the sheet asked for. An answer to a line whose record was hidden since, or whose sheet was let go, is let go, and so is the refusal of one in the `error` arm below.
       takeRecordFile(message.requestId, { text: message.text, cut: message.cut });
       return;
     case "ledger":
@@ -2274,7 +2274,7 @@ function onMessage(message: ServerMessage): void {
       if (takeAnswers(message.requestId, said) || takeBatchAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said)) return;
       // The refusal of a read of the records or of the ledger is the back's to show, in its place.
       if (takeBackRefusal(message.requestId, said)) return;
-      // So is the refusal of a record's text, under the line that asked for it.
+      // So is the refusal of a record's text, under the line that asked for it, and the refusal of one whose line let it go is said nowhere.
       if (takeRecordFile(message.requestId, { refusal: said })) return;
       // A refused plan of the records place is its dialog's to show.
       if (takeRecordsPlan(message.requestId, { error: said })) return;
