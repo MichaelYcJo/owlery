@@ -246,7 +246,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     const routed = git(beta.worktree, "rev-parse", "HEAD").trim();
     for (const deadline = Date.now() + 20_000; second.item("Beta")?.route?.route !== "review" && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 100));
     expect(second.item("Beta")?.route).toEqual({ route: "review", destination: "stop" });
-    // Before its round the foot says the route's words at its head, with nothing under it, and the place draws nothing.
+    // Before its round the foot says the route's words at its head, with no sentence of the inspection under it, and the place draws nothing.
     const foot = `[document.querySelector("#view-inspection .mark").dataset.inspection, document.getElementById("view-inspection-head").textContent, document.getElementById("view-inspection-why").textContent]`;
     await openView(beta);
     await app.until(`document.getElementById("view-inspection-head").textContent === ${JSON.stringify(REVIEW_ROUTE_LINE)}`, "the view's foot of the work item on the review alone before its round", 20_000);
