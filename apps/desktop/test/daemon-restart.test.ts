@@ -455,8 +455,8 @@ describe("the person's change of the route across a close of the daemon", { time
     await stood.c.until(() => (stood.c.workItem(a.id)?.routeOwed?.waits === "session" ? true : undefined));
     const at = head(a.worktree);
     await stood.d.close();
-    const stored = JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { routeChange: unknown }[] }[] };
-    expect(stored.repositories[0]?.workItems[0]?.routeChange).toMatchObject({ grounds: "One file of copy." });
+    const owed = (): unknown => (JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { routeChange: unknown }[] }[] }).repositories[0]?.workItems[0]?.routeChange;
+    expect(owed()).toMatchObject({ grounds: "One file of copy." });
     expect(head(a.worktree)).toBe(at);
     const second = await stood.start({ roleAdapter: fakeAdapter() });
     const c = await client(second, cleanups);
@@ -464,7 +464,8 @@ describe("the person's change of the route across a close of the daemon", { time
     await c.until(() => (head(a.worktree) !== at ? true : undefined));
     expect(subject(a.worktree)).toBe(CHANGED);
     expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/routing.md`)).toContain("| Review | straight to the PR |\n");
-    await c.until(() => (c.workItem(a.id)?.routeOwed === null ? true : undefined));
+    // The store clears the change once its commit has ended, after git made it; a change sent before that would carry the same time on the cases' clock, and the clearing would take it too.
+    await c.until(() => (owed() === null ? true : undefined));
 
     // The next change's commit waits in a hook that does not end until the case says so, and the daemon closes meanwhile.
     const arrived = join(stood.made.base, "arrived");

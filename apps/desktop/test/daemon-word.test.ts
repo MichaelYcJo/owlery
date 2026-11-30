@@ -1673,6 +1673,8 @@ describe("the commit of the person's change of the route in the work item's view
     expect(newest(a.worktree)).toEqual({ subject: CHANGED, body: "IADD-Routing: 1795925900-routed", paths: [`${place}/routing.md`] });
     expect(git(a.worktree, "show", `HEAD:${place}/routing.md`)).toContain("| Review | straight to the PR |\n");
     await routeRests(c, a.id, null);
+    // The store clears the change once its commit has ended; the next change carries the same time on the case's clock, so it waits for that.
+    await c.until(() => (storedItems(runDir)[0]?.routeChange === null ? true : undefined));
 
     // A headless session of the work item works, outside any chain.
     await d.startRoleSession(a.id, "Quick?", PROOFER);
