@@ -38,7 +38,6 @@ const TOP = join(DESKTOP, "..", "..");
  * @returns {Promise<string[]>}
  */
 export async function testsReading(paths, { desktop, top, readers }) {
-  if (paths.length === 0) return [];
   const cacheDir = mkdtempSync(join(tmpdir(), "owlery-tests-reading-"));
   try {
     // Vitest prints what it sets up to its standard output, so this listing's lines are the only ones there. The loader

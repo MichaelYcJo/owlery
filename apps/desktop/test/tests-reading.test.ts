@@ -6,7 +6,7 @@
 // over this repository, and one runs its listing over a folder of fixture
 // files whose test files each write a file if they are ever loaded.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -38,11 +38,13 @@ describe("the test files that read given paths", () => {
     for (const line of lines) expect(existsSync(join(TOP, line)), line).toBe(true);
   }, 60_000);
 
-  it("loads no test module while it lists, prints a test file among the given paths, and lists nothing for no path (S9 of #472)", () => {
+  it("loads no test module while it lists, writes nothing but in a temporary folder it removes, prints a test file among the given paths and a test file once, and lists nothing for no path (S9 of #472)", () => {
     const top = realpathSync(mkdtempSync(join(tmpdir(), "owlery-tests-reading-")));
     cleanups.push(() => rmSync(top, { recursive: true, force: true }));
     const marks = join(top, "marks");
+    const temporary = join(top, "tmp");
     mkdirSync(marks);
+    mkdirSync(temporary);
     const loaded = (name: string): string => `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(join(marks, name))}, "loaded");\n`;
     const files: Record<string, string> = {
       "pkg/vitest.config.mjs": 'export default { test: { include: ["test/**/*.test.ts"] } };\n',
@@ -57,9 +59,10 @@ describe("the test files that read given paths", () => {
       writeFileSync(join(top, path), text);
     }
     const listing = (paths: string[]): ReturnType<typeof spawnSync> => {
-      const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: { "docs/x.md": ["pkg/test/b.test.ts"] } });
+      // A document's readers name a.test.ts, which its imports already list, after b.test.ts.
+      const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: { "docs/x.md": ["pkg/test/b.test.ts", "pkg/test/a.test.ts"] } });
       const script = `import { testsReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write((await testsReading(${JSON.stringify(paths)}, ${given})).join("\\n"));\n`;
-      return spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: top, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+      return spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: top, env: { ...ownEnvironment(), TMPDIR: temporary }, encoding: "utf8", timeout: 60_000 });
     };
     const ran = listing(["pkg/src/a.ts", "docs/x.md", "pkg/test/c.test.ts"]);
     expect(ran.status, String(ran.stderr)).toBe(0);
@@ -68,5 +71,7 @@ describe("the test files that read given paths", () => {
     expect(none.status, String(none.stderr)).toBe(0);
     expect(none.stdout).toBe("");
     for (const name of ["a", "b", "c"]) expect(existsSync(join(marks, name)), name).toBe(false);
+    expect(readdirSync(join(top, "pkg"), { recursive: true }).sort()).toEqual(["src", "src/a.ts", "src/b.ts", "test", "test/a.test.ts", "test/b.test.ts", "test/c.test.ts", "vitest.config.mjs"]);
+    expect(readdirSync(temporary)).toEqual([]);
   }, 60_000);
 });
