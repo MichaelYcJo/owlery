@@ -52,7 +52,7 @@ export interface StageLine {
   kind: ChainStageKind;
   /** The entry's round, or the round of the records' stage, 0 where one file holds every run of its kind. */
   round: number;
-  /** The commit the stage's record says it read, where its form names one, and otherwise the commit the entry says the stage started on, or null where neither names one. */
+  /** The commit the stage read: for a round, the commit its record's `target:` names, or else the entry's head; for a stage whose one record holds every run of its kind, the gate and the inspection, the entry's head, or else the commit the record's newest run names; for every other stage the entry's head; and null where neither names one. */
   read: string | null;
   /** The session's own id, the name of the account it ran under and the model it was launched on, as its entry names them, or null where the entry names no session. */
   session: { id: string; account: string | null; model: string | null } | null;
@@ -209,7 +209,8 @@ function stageLine(entry: LedgerEntry, kind: ChainStageKind, round: number, left
     cost: noTurn ? null : usage === null || usage.costUsd === null ? "none" : { amount: costWords(usage.costUsd), converted: usage.converted },
     kind,
     round,
-    read: left?.read ?? entry.head ?? null,
+    // A round's record is that round's own and names the commit it read. A record that holds every run of its kind, the gate's and the inspection's, names the newest run's commit, so the entry's own head comes first there.
+    read: (left !== undefined && left.round === null ? (entry.head ?? left.read) : (left?.read ?? entry.head)) ?? null,
     session: entry.session === undefined || entry.session === null ? null : { id: entry.session, account: entry.account?.name ?? null, model: entry.model ?? null },
     given: entry.given ?? null,
     record: left === undefined ? [] : [...left.paths],

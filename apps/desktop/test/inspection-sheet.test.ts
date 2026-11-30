@@ -220,7 +220,7 @@ describe("the inspection sheet, composed", () => {
     ];
     const ran = (kind: ChainStageKind, number: number, more: Partial<LedgerEntry> = {}) => entry({ kind, round: number }, { account: { id: 1, name: "Work" }, model: "opus", head: C, session: `s-${kind}-${String(number)}`, given: GIVEN, ...more });
 
-    it("names on a stage the ledger and the records both name the commit its record says it read, the entry's session under its account on its model, what it was given and the records it left, and the entry's head as what it read where its record's form names no commit", () => {
+    it("names on a stage the ledger and the records both name the commit its round's record says it read, or else the entry's head, the entry's session under its account on its model, what it was given and the records it left, and for the gate and the inspection the entry's head before the commit the record's newest run names", () => {
       const back = composeBack(records([round(1, [finding(1)])], { left: LEFT }), [ran("frame", 0), ran("build", 1), ran("round", 1), ran("fix-pass", 1, { model: null }), ran("gate", 1, { session: null, given: null, account: null, model: null }), ran("inspection", 1, { head: null })], 0);
       const facts = ({ kind, round: number, read, session, given, record, outside }: StageLine) => ({ kind, round: number, read, session, given, record, outside });
       expect([...back.before, ...(back.rounds[0]?.stages ?? []), ...back.after].map(facts)).toEqual([
@@ -228,9 +228,12 @@ describe("the inspection sheet, composed", () => {
         { kind: "build", round: 1, read: C, session: { id: "s-build-1", account: "Work", model: "opus" }, given: GIVEN, record: ["trail/phases/phase-1.md"], outside: false },
         { kind: "round", round: 1, read: A, session: { id: "s-round-1", account: "Work", model: "opus" }, given: GIVEN, record: ["trail/rounds/round-1.md"], outside: false },
         { kind: "fix-pass", round: 1, read: C, session: { id: "s-fix-pass-1", account: "Work", model: null }, given: GIVEN, record: ["trail/rounds/round-1.md"], outside: false },
-        { kind: "gate", round: 1, read: B, session: null, given: null, record: ["trail/gate.md"], outside: false },
+        { kind: "gate", round: 1, read: C, session: null, given: null, record: ["trail/gate.md"], outside: false },
         { kind: "inspection", round: 1, read: B, session: { id: "s-inspection-1", account: "Work", model: "opus" }, given: GIVEN, record: ["inspection.md"], outside: false },
       ]);
+      // The gate's one record holds every run and names the newest run's commit, so a gate that ran at A and again at B says A on its first line and B on its second.
+      const twice = composeBack(records([round(1)], { left: LEFT }), [ran("gate", 1, { head: A, session: null, given: null }), ran("gate", 1, { head: B, session: null, given: null })], 0);
+      expect(twice.after.filter(({ kind }) => kind === "gate").map(({ read }) => read)).toEqual([A, B]);
       // A session under no account names none, and a line written before entries named a session, a head or what was given names none of them.
       const bare = composeBack(records([round(1)]), [ran("round", 1, { account: null }), entry({ kind: "round", round: 1 })], 0);
       expect(bare.rounds[0]?.stages.map(facts)).toEqual([
