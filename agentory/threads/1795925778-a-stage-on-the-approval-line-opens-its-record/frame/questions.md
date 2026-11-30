@@ -8,7 +8,7 @@ The ticket left these open, and the tree answered each. Their grounds stand wher
 - Which session a stage names: the agent's own id from the ledger, and not the headless session's id. `frame/design.md` *Grounding*, the rows of `HeadlessSession` and of #54's `IADD-Built-By` trailer, and `frame/plan.md` *Alternatives considered* row 8.
 - Where the commit a stage read comes from: the record's own commit where its form names one, read through the readers #518's commit marks read through, and the ledger's `head` otherwise. `frame/plan.md` *Alternatives considered* rows 6, 7 and 9.
 - Whether #518's commit marks already show what a stage read: from the commit's side only, so the sheet still owes the stage's side. `frame/design.md` *What the merged works built, and what this work still owes*.
-- Where the documents a stage was given are kept: in the ledger, as the launch carried them. `frame/plan.md` *Alternatives considered* row 10.
+- Where the documents a stage was given are kept: in the ledger, as the workflow gave them to the stage when it ran. `frame/plan.md` *Alternatives considered* row 10.
 - Which commit the broad gate's ledger entry names: the commit its run's record names. `frame/design.md` *Scope* item 1.
 - Whether a stage that ran in a pane stands on the sheet: yes, by its record alone, and the pull request's body keeps its table. `frame/design.md` *Grounding*, the rows of `composeBack` and `pullRequestBody`, and *Scope* item 3.
 - What a press of a role with no stage on the sheet shows: one sentence at the sheet's head. `frame/design.md` *Scope* item 6.
