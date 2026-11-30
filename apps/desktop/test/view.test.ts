@@ -90,6 +90,7 @@ import {
   markedBy,
   noStageSays,
   placeStarted,
+  recordCutSays,
   stageFacts,
   headlessLines,
   hiddenRepositories,
@@ -2455,6 +2456,11 @@ describe("the inspection sheet in a work item's view", () => {
     expect(stageFacts(line({ kind: "gate", read: null }))).toEqual([]);
     // A stage the records alone name says it ran outside the daemon, after the commit it read and its records.
     expect(stageFacts(line({ kind: "inspection", round: 0, time: null, cost: null, record: ["inspection.md"], outside: true }))).toEqual(["Read `3f2a9c1`.", "Record `inspection.md`.", "Ran outside Owlery's daemon, which read no session and no cost of it."]);
+  });
+
+  it("says after a record's text that the daemon cut how many characters of it the window shows (#425)", () => {
+    expect(recordCutSays("x".repeat(262_144))).toBe("Owlery shows the first 262,144 characters of this record.");
+    expect(recordCutSays("abc")).toBe("Owlery shows the first 3 characters of this record.");
   });
 
   it("says at the sheet's head, where a picked role has no stage on it, that the records at the head commit hold none, and nothing where one of its lines or, for the proofer, a round's part stands (#425)", () => {

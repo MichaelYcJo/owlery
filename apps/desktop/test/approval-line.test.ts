@@ -459,6 +459,65 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     expect(found).toEqual([]);
   });
 
+  /** The view's approval line as a press reaches it: each place's role, whether it is a button, and whether that button is the picked one. */
+  const buttons = (within: string): Promise<[string, boolean, boolean][]> =>
+    app.evaluate(`[...document.querySelectorAll(${JSON.stringify(`${within} section.approval .place`)})].map((place) => { const button = place.querySelector("button.press"); return [place.dataset.role, button !== null, button?.getAttribute("aria-current") === "true"]; })`);
+  /** The sheet as a press of a place leaves it: whether it is in front with its tab, the names of its marked lines, how many round parts are marked, the sentence of a role with no stage, the words of the lit marks of the view's commits, and whether the first marked part, or that sentence, stands in the sheet's view. */
+  const picked = (): Promise<{ front: boolean; marked: string[]; rounds: number; none: string | null; lit: string[]; inView: boolean }> =>
+    app.evaluate(`(() => {
+      const back = document.getElementById("back");
+      const first = back.querySelector(".marked, .no-stage");
+      const box = back.getBoundingClientRect();
+      const at = first?.getBoundingClientRect();
+      return {
+        front: !back.hidden && document.querySelector("#tabs .tab.back")?.classList.contains("active") === true,
+        marked: [...back.querySelectorAll(".stage.marked > .name")].map((name) => name.textContent),
+        rounds: back.querySelectorAll(".round.marked").length,
+        none: back.querySelector(".no-stage")?.textContent ?? null,
+        lit: [...document.querySelectorAll("#view-detail section.commits .commit-mark.lit")].map((mark) => mark.textContent),
+        inView: at === undefined ? false : at.top >= box.top - 0.5 && at.top < box.bottom,
+      };
+    })()`);
+
+  it("makes each place of the view that has started a button and no place not started, and none in the preview; a press of one puts the inspection sheet in front with the role's stages marked, the first in view, the place picked and the view's commit marks of those stages lit, a press of another moves the marks, a role with no stage says so at the sheet's head, the place takes the ring and Return presses it, and the preview lights no mark (#425)", async () => {
+    // The first work item's inspector has not started: its place is no button.
+    await openView(workItem);
+    await app.until(`document.querySelector('#view-detail section.approval .place[data-role="proofer"] button.press')`, "the view's places as buttons");
+    expect(await buttons("#view-detail")).toEqual([
+      ["crafter", true, false],
+      ["proofer", true, false],
+      ["inspector", false, false],
+    ]);
+    // The lapsed work item's view, with its pane in front.
+    await openView(gamma);
+    await app.until(`document.querySelector("#tabs .tab:not(.back) .label")`, "the lapsed work item's pane tab");
+    await app.click("#tabs .tab:not(.back) .label");
+    await app.until(`document.getElementById("back").hidden`, "the pane in front");
+    await app.click('#view-detail section.approval .place[data-role="proofer"] button.press');
+    await app.until(`document.querySelector("#back .round.marked")`, "the sheet with the proofer's round marked");
+    expect(await picked()).toEqual({ front: true, marked: ["Round 1"], rounds: 1, none: null, lit: ["Round 1"], inView: true });
+    expect((await buttons("#view-detail")).find(([role]) => role === "proofer")).toEqual(["proofer", true, true]);
+    await app.click('#view-detail section.approval .place[data-role="inspector"] button.press');
+    await app.until(`document.querySelector("#back .round.marked") === null && document.querySelector("#back .stage.marked")`, "the sheet with the inspector's stages marked");
+    expect(await picked()).toEqual({ front: true, marked: ["Broad gate", "Inspector"], rounds: 0, none: null, lit: ["Lapsed it", "Gate passed", "Cleared"], inView: true });
+    // The crafter's place says the branch's commits, and no record of its stages stands at the head.
+    const head = git(gamma.worktree, "rev-parse", "--short=7", "HEAD").trim();
+    await app.click('#view-detail section.approval .place[data-role="crafter"] button.press');
+    await app.until(`document.querySelector("#back .no-stage")`, "the sentence of the crafter with no stage");
+    expect(await picked()).toEqual({ front: true, marked: [], rounds: 0, none: `The records at ${head} hold no stage of the crafter's.`, lit: [], inView: true });
+    // The keyboard: the proofer's place takes the ring, and Return presses it.
+    await app.evaluate(`document.querySelector('#view-detail section.approval .place[data-role="proofer"] button.press').focus()`);
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: 13, code: "Enter", key: "Enter", text: "\r" });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 13, code: "Enter", key: "Enter" });
+    await app.until(`document.querySelector("#back .round.marked")`, "the proofer's round marked by Return");
+    expect(await app.evaluate(`(() => { const focused = document.activeElement; return [focused.closest(".place")?.dataset.role ?? null, focused.matches(":focus-visible"), getComputedStyle(focused).outlineStyle]; })()`)).toEqual(["proofer", true, "solid"]);
+    // The preview holds no button and lights no mark.
+    await preview(gamma);
+    await app.until(`document.querySelector("#inbox-preview-detail section.commits .commit-mark")`, "the preview's commits with their marks");
+    expect((await buttons("#inbox-preview-detail")).map(([, button]) => button)).toEqual([false, false, false]);
+    expect(await app.evaluate(`document.querySelectorAll("#inbox-preview-detail .commit-mark.lit, #inbox-preview-detail .place.picked").length`)).toBe(0);
+  });
+
   it("says at the view's foot the sentence of the chain the daemon holds for the work item, under the inspection's words, and holds nothing to press there", async () => {
     const stored = second.item("Stored");
     expect(stored?.chain).toMatchObject({ state: "stopped", says: STORED_SAYS });

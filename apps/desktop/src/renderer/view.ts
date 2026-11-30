@@ -773,7 +773,7 @@ export function hasBack(workItem: WorkItem): boolean {
 
 /** Whether a stage of this kind is a stage of the role, by the place the kind marks on the approval line (`STAGES`): none of the orchestrator's kinds and no stage of a role where no role is picked. */
 export function markedBy(kind: ChainStageKind, role: Role | null): boolean {
-  return role !== null && STAGES[kind].marks?.role === role;
+  return STAGES[kind].marks?.role === role;
 }
 
 /** The kind of the stage whose record names a commit by each mark of the view's commits: a round's `target:`, the gate's run, and the inspection's verdict and the lapse it reads. */
@@ -782,6 +782,18 @@ const MARK_KINDS: Record<CommitMark["by"], ChainStageKind> = { round: "round", g
 /** Whether a mark of the view's commits is lit while a role is picked: where the stage that named its commit is of the role (`markedBy`). */
 export function litBy(by: CommitMark["by"], role: Role | null): boolean {
   return markedBy(MARK_KINDS[by], role);
+}
+
+/** The button of a stage line that names a record, while its record is hidden and while it is shown. */
+export const RECORD_SHOWS = "Show the record";
+export const RECORD_HIDES = "Hide the record";
+
+/** What stands under a stage line where its record was asked for and the daemon has not answered yet. */
+export const RECORD_READING = "Reading the record.";
+
+/** The sentence after a record's text that the daemon cut, with the count of the characters it sent. */
+export function recordCutSays(text: string): string {
+  return `Owlery shows the first ${text.length.toLocaleString("en-US")} characters of this record.`;
 }
 
 /** What a stage that ran outside the daemon says in its line's second row. */

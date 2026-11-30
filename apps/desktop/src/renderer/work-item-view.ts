@@ -16,7 +16,8 @@ import { type ILink, Terminal } from "@xterm/xterm";
 import { type HeadlessInfo, type LedgerEntry, PANE_NAME_CHARS, type PaneKind, type BackRecords, type SessionInfo, SYSTEM_DEFAULT_ID, type WorkItem } from "../shared/protocol";
 import { editorOpener, openSettings } from "./app-settings";
 import { openMenu as openItemMenu } from "./menu";
-import { backParts, byId, detail, drawMark, entries, headlessIcon, held, part, request, row, markPlace, send, showState, stateClass } from "./shared";
+import type { StageLine } from "../shared/inspection-sheet";
+import { backParts, byId, detail, drawMark, entries, headlessIcon, held, part, type RecordShown, request, row, markPlace, send, showState, stageKey, stateClass } from "./shared";
 import { tell } from "./sidebar";
 import {
   answersFor,
@@ -49,7 +50,9 @@ import {
   linkClick,
   type LinkTarget,
   lineSince,
+  noStageSays,
   opensToBack,
+  type Role,
   paneCap,
   paneScrollback,
   PANE_KEY_BYTES,
@@ -143,6 +146,13 @@ let leave: () => void = () => {};
 let asking: number[] = [];
 // Whether the keyboard is a Mac's, which has the Command key.
 let mac = false;
+// The role whose place of the approval line the person pressed last in the view on screen: the sheet marks its stages and the right column lights its commits' marks. It is kept until another place is pressed, a pane comes in front or the view is left.
+let picked: Role | null = null;
+// Whether the sheet scrolls to the first part it marks once both readings have answered: a press of a place sets it and that scroll clears it, so a later list keeps the person's scroll.
+let scrollOwed = false;
+// The records the person asked to see under the sheet's lines, by each line's key (./shared, `stageKey`), each path with the daemon's answer, and the requests that wait, each with its line's key and its path. They go with the sheet, and when the sheet is asked for again, since the head they were read at may say otherwise now.
+const recordsShown = new Map<string, RecordShown[]>();
+const recordAsks = new Map<number, { key: string; path: string }>();
 // What puts a work item's view in front, for a click on a link that is another work item's worktree.
 let openWorkItem: (workItemId: number) => void = () => {};
 // What a press of "Reverse" on a decision of the view's work item does: it opens the dialog that takes the message.
@@ -1514,29 +1524,94 @@ function backTab(active: boolean): HTMLElement {
  * records and its ledger, both at once, where nothing was asked for this
  * work item yet or a later list gives another key. While a second ask waits,
  * the back drawn from the first answers stays, and a list that changes
- * nothing the back draws draws nothing again.
+ * nothing the back draws draws nothing again. The sheet marks the picked
+ * role's stages, or says at its head that it holds none, and once both
+ * readings have answered after a press of a place it scrolls to the first
+ * part it marks, once.
  */
 function showBack(workItem: WorkItem): void {
   const key = backKey(workItem);
   if (backAsked?.workItemId !== workItem.id || backAsked.key !== key) {
     backAsked = { workItemId: workItem.id, key, recordsRequest: request(), ledgerRequest: request(), records: null, ledger: null, refusal: null };
+    dropRecords();
     send({ type: "readBackRecords", requestId: backAsked.recordsRequest, workItemId: workItem.id });
     send({ type: "readLedger", requestId: backAsked.ledgerRequest, workItemId: workItem.id });
   }
   const shown = backShown(backAsked);
   if (shown === BACK_READING && back.dataset.workItem === String(workItem.id) && back.childElementCount > 0) return;
   const untaken = untakenSays(workItem);
-  const drawn = JSON.stringify([workItem.id, shown, workItem.inspection ?? null, untaken]);
-  if (drawn === backDrawn) return;
-  backDrawn = drawn;
-  back.dataset.workItem = String(workItem.id);
-  back.replaceChildren(...backParts(shown, workItem.inspection, untaken));
+  const noStage = picked === null || typeof shown === "string" || backAsked.records === null ? null : noStageSays(shown, backAsked.records.head, picked);
+  const drawn = JSON.stringify([workItem.id, shown, workItem.inspection ?? null, untaken, picked, noStage, [...recordsShown]]);
+  if (drawn !== backDrawn) {
+    backDrawn = drawn;
+    back.dataset.workItem = String(workItem.id);
+    back.replaceChildren(...backParts(shown, workItem.inspection, untaken, { picked, noStage, shown: (line) => recordsShown.get(stageKey(line)), show: (line) => showRecord(workItem.id, line) }));
+  }
+  if (scrollOwed && typeof shown !== "string") {
+    scrollOwed = false;
+    back.querySelector(".marked, .no-stage")?.scrollIntoView({ block: "start" });
+  }
+}
+
+/** Lets go of the records shown under the sheet's lines and of the answers that wait for them. */
+function dropRecords(): void {
+  recordsShown.clear();
+  recordAsks.clear();
+}
+
+/**
+ * A press of a line's "Show the record": where the line's record is shown it
+ * is hidden, and otherwise the daemon is asked for the text of each record
+ * the line names, which stands under the line as each answer comes. The
+ * keyboard stays on the button pressed.
+ */
+function showRecord(workItemId: number, line: StageLine): void {
+  const key = stageKey(line);
+  if (recordsShown.has(key)) {
+    recordsShown.delete(key);
+    for (const [requestId, asked] of recordAsks) if (asked.key === key) recordAsks.delete(requestId);
+  } else {
+    recordsShown.set(key, line.record.map((path) => ({ path, text: null, cut: false, refusal: null })));
+    for (const path of line.record) {
+      const requestId = request();
+      recordAsks.set(requestId, { key, path });
+      send({ type: "readRecordFile", requestId, workItemId, path });
+    }
+  }
+  const workItem = viewed();
+  if (!backFront || workItem?.id !== workItemId) return;
+  showBack(workItem);
+  back.querySelector<HTMLElement>(`.stage[data-line="${key}"] .show`)?.focus({ preventScroll: true });
+}
+
+/** Takes the daemon's `recordFile`, or its refusal of a `readRecordFile`, for a record the sheet asked for, and answers whether the request was one of the sheet's. The answer stands under its line where the record is still shown. */
+export function takeRecordFile(requestId: number, answer: { text: string; cut: boolean } | { refusal: string }): boolean {
+  const asked = recordAsks.get(requestId);
+  if (asked === undefined) return false;
+  recordAsks.delete(requestId);
+  const records = recordsShown.get(asked.key);
+  if (records !== undefined) recordsShown.set(asked.key, records.map((record) => (record.path !== asked.path ? record : "refusal" in answer ? { ...record, refusal: answer.refusal } : { ...record, text: answer.text, cut: answer.cut })));
+  const workItem = viewed();
+  if (backFront && workItem !== undefined) showBack(workItem);
+  return true;
+}
+
+/** A press of a place of the view's approval line: the sheet comes in front, as the sheet's tab puts it there, with the place's role picked, and scrolls to the role's first stage once it is drawn. The keyboard stays on the place pressed. */
+function pickPlace(role: Role): void {
+  if (held.viewing === undefined) return;
+  picked = role;
+  backFront = true;
+  scrollOwed = true;
+  showView();
+  viewDetail.querySelector<HTMLElement>(`section.approval .place[data-role="${role}"] button.press`)?.focus({ preventScroll: true });
 }
 
 /** Lets the back's answers go and empties its place, as when a pane comes in front or the view is left. */
 function dropBack(): void {
   backAsked = undefined;
   backDrawn = undefined;
+  scrollOwed = false;
+  dropRecords();
   delete back.dataset.workItem;
   back.replaceChildren();
 }
@@ -1620,13 +1695,15 @@ export function showView(): void {
   showBatch(workItem);
   showInspection(workItem);
   showPullRequest(workItem);
-  viewDetail.replaceChildren(...detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), take: (stepId) => markStepTaken(workItem.id, stepId), runSetup: (command) => runSetup(workItem.id, command) }));
+  const backed = hasBack(workItem);
+  if (!backed) backFront = false;
+  // A pane in front lets the picked role go, so the right column lights no mark of it.
+  if (!backFront) picked = null;
+  viewDetail.replaceChildren(...detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), take: (stepId) => markStepTaken(workItem.id, stepId), runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked }));
   stripWorktree.textContent = workItem.worktree;
   stripState.textContent = state;
   stripState.className = `state ${stateClass(line.state)}`;
   const listed = paneTabs(workItem, held.sessions);
-  const backed = hasBack(workItem);
-  if (!backed) backFront = false;
   // With the back in front no pane is on the stage, and the stage gives way to the back's place.
   const cap = paneCap(held.machine);
   sideBySideButton.title = sideBySideTitle(cap);
@@ -1654,6 +1731,7 @@ export function showView(): void {
 export function enterView(workItemId: number, pane?: number): void {
   held.viewing = workItemId;
   front = undefined;
+  picked = null;
   // A view entered with no pane opens to the back where the work item holds an inspection (./view, `opensToBack`).
   backFront = opensToBack(held.workItems.find((item) => item.id === workItemId), pane);
   if (backAsked?.workItemId !== workItemId) dropBack();
@@ -1666,6 +1744,7 @@ export function leaveView(): number | undefined {
   held.viewing = undefined;
   front = undefined;
   backFront = false;
+  picked = null;
   dropBack();
   stageShows([]);
   return left;
