@@ -837,7 +837,7 @@ describe("a description on hover", () => {
       }
       expect(new Set(menu.map(({ description }) => description)).size).toBe(menu.length);
     }
-    expect(menus.map((menu) => menu.length)).toEqual([8, 8, 9, 5, 10, 10, 3, 5]);
+    expect(menus.map((menu) => menu.length)).toEqual([9, 9, 9, 5, 11, 11, 3, 5]);
     expect(submenus.map((submenu) => submenu.length)).toEqual([3, 3, 3, 3, 3, 3, 4]);
   });
 });
