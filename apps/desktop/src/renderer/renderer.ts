@@ -1668,8 +1668,8 @@ function drawLists(): void {
   if (daemonDialog.open) showDaemonEnding();
   if (recordsPlaceDialog.open) showRecords();
   // The form's "Issue" field says whether the repository lacks the records place, and which work item carries an issue, as the lists now give them. Drawn only at
-  // the field's own events, a sentence the lists had made false stood until the press of Create blurred the field, and the form drawn without it moved Create
-  // away from the press before its release, so no click came (issue #440).
+  // the field's own events and at the answers to its own requests, a sentence the lists had made false stood until the press of Create blurred the field, and the
+  // form drawn without it moved Create away from the press before its release, so no click came (issue #440).
   if (workItemDialog.open) issues.redraw();
 }
 

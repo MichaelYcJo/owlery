@@ -349,7 +349,7 @@ export class BuiltApp {
    * where it is not within `ms`. Where the last `click` did not click the
    * element it aimed at, the message says so too, and where the press and the
    * release of it landed; a message that names no click is one whose last
-   * click reached its element.
+   * click reached its element, or one whose page could not be read.
    */
   async until(expression: string, what: string, ms = 15_000): Promise<void> {
     const deadline = Date.now() + ms;
