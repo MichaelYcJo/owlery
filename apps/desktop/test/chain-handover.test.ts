@@ -45,7 +45,7 @@ const ISSUE = {
  * A stand-in for the person's `gh` in a folder under `base`, which notes
  * each call's arguments, answers `issue view` with `ISSUE`, `pr list` with
  * no pull request and `repo view` with `main` as the default branch, and
- * exits 97 for every other call, which `calls` then names.
+ * exits 97 for every other call, which `others` then names.
  */
 function issueGh(base: string): { gh: [string]; others: () => string[] } {
   const folder = join(base, "gh-handover");
