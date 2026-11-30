@@ -1599,14 +1599,13 @@ export function takeRecordFile(requestId: number, answer: { text: string; cut: b
   return true;
 }
 
-/** A press of a place of the view's approval line: the sheet comes in front, as the sheet's tab puts it there, with the place's role picked, and scrolls to the role's first stage once it is drawn. The keyboard stays on the place pressed. */
+/** A press of a place of the view's approval line: the sheet comes in front, as the sheet's tab puts it there, with the place's role picked, and scrolls to the role's first stage once it is drawn. The keyboard stays on the place pressed, as `showView` keeps it on a place across each drawing. */
 function pickPlace(role: Role): void {
   if (held.viewing === undefined) return;
   picked = role;
   backFront = true;
   scrollOwed = true;
   showView();
-  viewDetail.querySelector<HTMLElement>(`section.approval .place[data-role="${role}"] button.press`)?.focus({ preventScroll: true });
 }
 
 /** Lets the back's answers go and empties its place, as when a pane comes in front or the view is left. */
@@ -1702,7 +1701,10 @@ export function showView(): void {
   if (!backed) backFront = false;
   // A pane in front lets the picked role go, so the right column lights no mark of it.
   if (!backFront) picked = null;
+  // A drawing keeps the keyboard on the place of the approval line it stood on, as a press of the place and a list that arrives after it draw the column again, and as the sheet keeps it on a line's "Show the record".
+  const focused = document.activeElement instanceof HTMLElement && viewDetail.contains(document.activeElement) ? document.activeElement.closest<HTMLElement>("section.approval .place")?.dataset.role : undefined;
   viewDetail.replaceChildren(...detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), take: (stepId) => markStepTaken(workItem.id, stepId), runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked }));
+  if (focused !== undefined) viewDetail.querySelector<HTMLElement>(`section.approval .place[data-role="${focused}"] button.press`)?.focus({ preventScroll: true });
   stripWorktree.textContent = workItem.worktree;
   stripState.textContent = state;
   stripState.className = `state ${stateClass(line.state)}`;

@@ -479,7 +479,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
       };
     })()`);
 
-  it("makes each place of the view that has started a button and no place not started, and none in the preview; a press of one puts the inspection sheet in front with the role's stages marked, the first in view, the place picked and the view's commit marks of those stages lit, a press of another moves the marks, a role with no stage says so at the sheet's head, the place takes the ring and Return presses it, and the preview lights no mark (#425)", async () => {
+  it("makes each place of the view that has started a button and no place not started, and none in the preview; a press of one puts the inspection sheet in front with the role's stages marked, the first in view, the place picked and the view's commit marks of those stages lit, a press of another moves the marks, a role with no stage says so at the sheet's head, the place takes the ring and Return presses it, the place keeps the keyboard when a list draws the column again, and the preview lights no mark (#425)", async () => {
     // The first work item's inspector has not started: its place is no button.
     await openView(workItem);
     await app.until(`document.querySelector('#view-detail section.approval .place[data-role="proofer"] button.press')`, "the view's places as buttons");
@@ -522,6 +522,12 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 13, code: "Enter", key: "Enter" });
     await app.until(`document.querySelector("#back .round.marked")`, "the proofer's round marked by Return");
     expect(await app.evaluate(`(() => { const focused = document.activeElement; return [focused.closest(".place")?.dataset.role ?? null, focused.matches(":focus-visible"), getComputedStyle(focused).outlineStyle]; })()`)).toEqual(["proofer", true, "solid"]);
+    // A list that arrives while the place holds the keyboard draws the right column again, and the keyboard stays on the place: another work item renamed by the second client, and named back.
+    for (const [requestId, title] of [[31, `${workItem.title} again`], [32, workItem.title]] as const) {
+      second.send({ type: "renameWorkItem", requestId, id: workItem.id, title, branch: false });
+      await app.until(`document.querySelector('#repositories [data-work-item="${String(workItem.id)}"] .title')?.textContent === ${JSON.stringify(title)}`, `the sidebar with ${title}`);
+      expect(await app.evaluate(`document.activeElement?.closest("#view-detail section.approval .place")?.dataset.role ?? null`)).toBe("proofer");
+    }
     // A pane in front lets the picked role go: no place is picked and no mark lit.
     await app.click("#tabs .tab:not(.back) .label");
     await app.until(`document.getElementById("back").hidden`, "the pane in front again");
