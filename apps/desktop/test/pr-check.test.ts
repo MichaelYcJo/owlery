@@ -19,12 +19,13 @@ import { gateHolds, standingOf, stepOwed } from "../src/daemon/chain";
 import { gateText } from "../src/daemon/inspection-records";
 import { type Cleanups, commitInspection, inspectionWith, proofs, roles, roundRecord, standing } from "./chain-run";
 import { commandOn, inspectThrough } from "./chain-command-run";
+import { ownScript } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
 const PR_CHECK = join(__dirname, "..", "..", "..", "pr-check");
-const CHAIN_CHECK = join(PR_CHECK, "skills", "code-review", "scripts", "chain_check.py");
+const CHAIN_CHECK = ownScript("pr-check/skills/code-review/scripts/chain_check.py", __filename);
 
 /**
  * The folder Python writes the bytecode of the check's runs in, outside

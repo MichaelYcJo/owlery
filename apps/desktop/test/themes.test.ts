@@ -464,7 +464,7 @@ describe("docs/design.md", () => {
     const labels = THEMES.map((theme) => THEME_CHOICES.find(({ value }) => value === theme)?.label);
     const found: string[] = [];
     for (const edition of EDITIONS) {
-      const [layout, ...tables] = tokenTables(readFileSync(ownFile(edition), "utf8"));
+      const [layout, ...tables] = tokenTables(readFileSync(ownFile(edition, __filename), "utf8"));
       // The first table is the layout's measures, and then each theme has one under its own name, in the themes' order.
       expect(tables.map(({ heading }) => heading)).toEqual(labels);
       // A row of the measures holds one value, and a row of a theme one for each appearance, in the appearances' order.

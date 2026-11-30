@@ -1458,6 +1458,39 @@ export async function commitNamed(worktree: string, name: string): Promise<strin
   }
 }
 
+/**
+ * Each name as git resolves it to a commit, whole, or null where git prints
+ * it `missing` or `ambiguous`, which a name of no object, a name of an object
+ * that is no commit and a short name of more than one object print: one
+ * `git cat-file --batch-check` reads a line `<name>^{commit}` for each name
+ * on its input, and prints one line for each. A name that holds a line's end
+ * would be two lines of that input, so it is given null and not asked. Each
+ * name is asked once, in the order given, and no name asks git nothing. It
+ * throws git's words where git fails, and where git prints another count of
+ * lines than it was asked.
+ */
+export async function commitsNamed(worktree: string, names: readonly string[]): Promise<Map<string, string | null>> {
+  const named = new Map<string, string | null>(names.map((name) => [name, null]));
+  const asked = [...named.keys()].filter((name) => name !== "" && !/[\r\n]/u.test(name));
+  if (asked.length === 0) return named;
+  const printed = await new Promise<string>((resolve, reject) => {
+    const child = execFile("git", ["cat-file", "--batch-check=%(objectname) %(objecttype)"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+      if (error) reject(new Error(stderr.trim() || error.message));
+      else resolve(stdout);
+    });
+    // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`worktree-setup.ts#gitWith`).
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(asked.map((name) => `${name}^{commit}\n`).join(""));
+  });
+  const lines = printed.split("\n").slice(0, -1);
+  if (lines.length !== asked.length) throw new Error(`git printed ${String(lines.length)} lines for ${String(asked.length)} names asked of it`);
+  asked.forEach((name, at) => {
+    const [object = "", type = ""] = (lines[at] ?? "").split(" ");
+    named.set(name, type === "commit" ? object : null);
+  });
+  return named;
+}
+
 /** Whether the commit `holder` holds the commit `held`: `held` is `holder` or one of its ancestors. It throws git's words where either names no commit. */
 export async function holdsCommit(worktree: string, holder: string, held: string): Promise<boolean> {
   const asked = await gitIn(worktree, ["merge-base", "--is-ancestor", held, holder]);
@@ -1707,6 +1740,25 @@ export async function lineCommits(worktree: string, from: string, to: string): P
     listed.push({ commit, subject, paths: await pathsBetween(worktree, `${commit}^`, commit) });
   }
   return listed;
+}
+
+/**
+ * The commits on `to`'s own line after `from`, the newest first, each with
+ * its subject: what `git log --first-parent` walks for `from..to`, so a
+ * merge on that line is one commit and its parent's own commits are not
+ * walked. A crafter's stage reads the newest building stage's end from it
+ * (`stage-records.ts#runsSince`). It throws git's words where either names
+ * no commit.
+ */
+export async function lineSubjects(worktree: string, from: string, to: string): Promise<{ commit: string; subject: string }[]> {
+  const printed = await git(worktree, ["log", "--first-parent", "--format=%H%x00%s", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES);
+  return printed
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [commit = "", subject = ""] = line.split("\0");
+      return { commit, subject };
+    });
 }
 
 /**

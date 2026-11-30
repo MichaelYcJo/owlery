@@ -9,7 +9,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { TerminalSession } from "./pty";
 import { isKeepAwakeChoice } from "../shared/keep-awake";
 import { MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
-import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, type LeftStep, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type TakenWork, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup, DESTINATION_LABELS, JUDGED_LABEL, ROLE_STAGES, ROUTE_OPTIONS } from "../shared/protocol";
+import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type CommitMark, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, type LeftStep, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type TakenWork, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup, DESTINATION_LABELS, JUDGED_LABEL, ROLE_STAGES, ROUTE_OPTIONS } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import type { AccountLogins, LoginStatus, RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
@@ -117,7 +117,7 @@ import {
 } from "./chain";
 import { type BatchItem, type RequestBatch, holdsBatch, openInBatch, requestBatch } from "../shared/batch";
 import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, type RouteRows, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, routeUnread, withAnswer, withBranch, withDecision, withReversal, withStep, withStepTaken, workItemDirectories, workItemDirectory, writeRecord, ModelsRowRefusal, chosenModels, withModels } from "./decision-record";
-import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, gateEnvironment, loginPath, outputCut, startGate } from "./gate";
+import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, gateEnvironment, loginPath, outputCut, runListing, startGate } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
 import { setupPaneCommand, shellQuote, withoutPaneVariables } from "./hooks";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
@@ -140,11 +140,11 @@ import { earlierRecordsSays, earlierRootOf, migrateRecords, planMigration } from
 import { type Held, RepositoryStore, setAsideNotice, type StoredRepository, type StoredWorkItem } from "./repositories";
 import { writeRecordFile } from "./record-writer";
 import { SessionLogWatch } from "./session-log";
-import { type InTurn, type Place, type RecordChange, buildStage, commitRecords, declaredDirectory, fixPassStage, frameStage, gateOwed, recordBuild, recordFixPass, recordFrame, recordGate, recordIssue, recordNoBatch, recordRound, recordRouteJudgment, recordVerdict, reframeStage, roundStage, routeStage, inspectionStage } from "./stage-records";
+import { type InTurn, type Lists, type Place, type RecordChange, buildStage, commitRecords, declaredDirectory, fixPassStage, frameStage, gateOwed, recordBuild, recordFixPass, recordFrame, recordGate, recordIssue, recordNoBatch, recordRound, recordRouteJudgment, recordVerdict, reframeStage, roundStage, routeStage, inspectionStage } from "./stage-records";
 import { repositoryFileText } from "./repository-file";
 import { grantOf, verdictOn } from "./role-grants";
 import type { Verdict } from "./inspection-records";
-import { noBackRecords, backRecords } from "./inspection-sheet-records";
+import { noBackRecords, backRecords, commitMarks } from "./inspection-sheet-records";
 import { refusedAt, routeAt, workItemInspection } from "./inspection-state";
 import type { StopCounts } from "./stop-record";
 import { writeWholeFile } from "./whole-file";
@@ -822,8 +822,8 @@ export class Daemon {
   private readonly routeRunning = new Set<number>();
   // The pass over the owed words, which runs while a work item that is not archived owes one.
   private wordTimer: NodeJS.Timeout | undefined;
-  // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the route read there (`inspection-state.ts#routeAt`) and the work the head took from another work item's branch (`tookOf`).
-  private readonly branches = new Map<number, { head: string; commits: CommitInfo[] | null; changes: Changes | null; inspection: Inspection | null; route: WorkItemRoute | null; reviewed: string | null; took: TakenWork | null }>();
+  // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`marksOf`), the route read there (`inspection-state.ts#routeAt`) and the work the head took from another work item's branch (`tookOf`).
+  private readonly branches = new Map<number, { head: string; commits: CommitInfo[] | null; changes: Changes | null; inspection: Inspection | null; marks: CommitMark[]; route: WorkItemRoute | null; reviewed: string | null; took: TakenWork | null }>();
   /** What each repository's main checkout held of the records place when it was last read, by the repository's id. */
   private readonly records = new Map<number, RecordsPlace>();
   /** Which chain each repository's Claude Code panes would run, as `readRecords` last read it, by the repository's id. */
@@ -1441,7 +1441,7 @@ export class Daemon {
               // The worktree was checked out at its base commit a moment ago, so it holds nothing new and git is not asked.
               this.commitCounts.set(stored.item.id, 0);
               if (place.baseBranch !== null) this.aheadCounts.set(stored.item.id, { ahead: 0, behind: 0 });
-              this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, route: null, reviewed: null, took: null });
+              this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, marks: [], route: null, reviewed: null, took: null });
             } else {
               // A branch the person picked holds whatever commits it holds, so git is asked, for its inspection too.
               await this.readBranch(stored);
@@ -3828,7 +3828,7 @@ export class Daemon {
     return this.store.workItems().find(({ item }) => realPathOf(item.worktree) === real)?.item.worktree ?? folder;
   }
 
-  /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; and with what the commits of the person's owed words and of the person's change of its route wait for. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection` and no `took`, so a null says that the head holds none. */
+  /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; and with what the commits of the person's owed words and of the person's change of its route wait for. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection` and no `took`, so a null says that the head holds none. */
   private workItemOf({ repository, item }: Held): WorkItem {
     const read = this.branches.get(item.id);
     // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The change of the route no commit holds yet is the daemon's to commit, and `routeOwed` says what its commit waits for.
@@ -3847,6 +3847,7 @@ export class Daemon {
       commits: read?.commits ?? null,
       changes: read?.changes ?? null,
       ...(read === undefined ? {} : { inspection: read.inspection, took: read.took }),
+      ...(read === undefined || read.marks.length === 0 ? {} : { commitMarks: read.marks }),
       ...(route === null ? {} : { route }),
       ...(request === null ? {} : { request }),
       ...(read?.reviewed ? { reviewed: read.reviewed } : {}),
@@ -5417,7 +5418,7 @@ export class Daemon {
         if (step.is === "unplanned") return rest("rested", unplannedSays());
         if (step.is === "frame") await this.runFrame(held, directory, standing);
         else if (step.is === "build") {
-          const asks = await this.runBuild(held, directory, standing, step);
+          const asks = await this.runBuild(held, directory, standing, step, base);
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "build", step.phase, "crafter", asks);
         }
         else if (step.is === "gate") await this.runGate(held, directory, standing, step.round, base);
@@ -5442,7 +5443,7 @@ export class Daemon {
             if (fold === undefined) throw new ChainStop(`the record of decisions holds no fold of round ${String(step.round)} to reframe for`);
             await this.runReframe(held, directory, standing, fold);
           } else {
-            const asks = await this.runFixPass(held, directory, standing, step, passedBefore(stages, step.round));
+            const asks = await this.runFixPass(held, directory, standing, step, passedBefore(stages, step.round), base);
             if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "fix-pass", step.round, "crafter", asks);
           }
         }
@@ -5628,8 +5629,10 @@ export class Daemon {
   /**
    * Runs the build of one phase: a fresh crafter session, its round the
    * phase, whose prompt names the phase, the frame, the decisions, the
-   * earlier phase records and the draft an earlier stage of the phase left
-   * (`stage-records.ts#buildStage`). The crafter commits the phase's code
+   * earlier phase records, the draft an earlier stage of the phase left and
+   * the heavy runs its change owes, read against the chain's base with the
+   * daemon's runner of the repository's listing (`listing`,
+   * `stage-records.ts#buildStage`). The crafter commits the phase's code
    * and tests and writes its record, and once the session has ended the
    * daemon fills the phase's Status cell and commits the records with the
    * trailer `IADD-Built-By:` and the id the session named
@@ -5639,9 +5642,9 @@ export class Daemon {
    * questions the answer asks, which a stage that left no phase record
    * leaves the phase owed for.
    */
-  private async runBuild({ item }: Held, directory: string, standing: Standing, step: Extract<Step, { is: "build" }>): Promise<Ask[]> {
+  private async runBuild({ item }: Held, directory: string, standing: Standing, step: Extract<Step, { is: "build" }>, base: ChainBase): Promise<Ask[]> {
     const place = this.placeOf(item, directory);
-    const prompt = await buildStage(place, standing, step);
+    const prompt = await buildStage(place, standing, step, base, this.listing());
     const { asks } = await this.runStage(item.id, "build", step.phase, { role: "crafter", stage: "build" }, item.worktree, prompt, (answer, refused, named, left) => recordBuild({ ...place, left }, standing, step, { answer, builtBy: named?.id ?? null, refused }, this.turnOf(item)));
     return asks;
   }
@@ -5689,8 +5692,9 @@ export class Daemon {
 
   /**
    * Runs a fix pass: a crafter session whose prompt names the round record,
-   * its open findings and the decisions the person reversed
-   * (`chain.ts#fixPassPrompt`). The crafter commits its fixes and appends
+   * its open findings, the decisions the person reversed and the heavy runs
+   * the pass owes, read as a build's are (`chain.ts#fixPassPrompt`,
+   * `stage-records.ts#fixPassStage`). The crafter commits its fixes and appends
    * the close blocks, and the daemon then reads the record in the worktree
    * and commits it, where it differs from the one committed before the pass
    * by close blocks alone, the reader refuses no line, each `fixed <commit>`
@@ -5707,10 +5711,10 @@ export class Daemon {
    * asks nothing fails after the record's commit, and so does a second pass
    * on one record (`second`) that leaves one open, whatever it asks.
    */
-  private async runFixPass(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, second: boolean): Promise<Ask[]> {
+  private async runFixPass(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, second: boolean, base: ChainBase): Promise<Ask[]> {
     const { item } = held;
     const place = this.placeOf(item, directory);
-    const { prompt, committed } = await fixPassStage(place, standing, step);
+    const { prompt, committed } = await fixPassStage(place, standing, step, base, this.listing());
     return this.runStage(item.id, "fix-pass", step.round, { role: "crafter", stage: "fix-pass" }, item.worktree, prompt, async (answer, refused, named, left) => {
       // The reversals the pass took in are read into the daemon's own copy of the record once they are written.
       const applied = (): void => {
@@ -6204,6 +6208,27 @@ export class Daemon {
     if (chain) this.chainSet(item.id, { ...chain, stages: chain.stages.map((stage) => (stage === working ? ended : stage)) });
     if (failure !== null) throw new StageStopped(stoppedSays("pull-request", step.round, failure));
     return says;
+  }
+
+  /**
+   * What a crafter's stage runs the command of `Tests reading paths` with
+   * (`stage-records.ts#Lists`): the command in the worktree, with the
+   * environment a broad gate's command runs with (`commandEnvironment`), and
+   * no turn on the machine. Nothing starts once the daemon has closed: the
+   * stage then fails with the daemon's close. A close during the listing
+   * ends it through the close's end of the commands it started
+   * (`gate.ts#runListing`), which the close waits for through the chain's
+   * run, and the stage then fails with the close too, so no session starts
+   * after it (`close`).
+   */
+  private listing(): Lists {
+    return async (command, paths, worktree) => {
+      const env = await this.commandEnvironment();
+      if (this.closed) throw new ChainStop("the daemon closed");
+      const listed = await runListing({ command, paths, cwd: worktree, env, ended: this.ending.signal });
+      if (this.closed) throw new ChainStop("the daemon closed");
+      return listed;
+    };
   }
 
   /** The environment a broad gate's command, the person's `gh` and the push run with: the `gateEnv` option, or a pane's with the `PATH` of the person's interactive login shell, which is asked once in the daemon's life (`gate.ts#gateEnvironment`). */
@@ -6858,7 +6883,7 @@ export class Daemon {
    * base branch and behind it is counted at every read, since the base moves
    * by itself, and a base that moved while the head stayed is a change. The
    * commits, the changed files, the inspection the head holds
-   * (`inspection-state.ts#workItemInspection`), the route its routing names (`inspection-state.ts#routeAt`) and the work it took from another work item's branch before its base held it (`tookOf`) are read only where the head is another
+   * (`inspection-state.ts#workItemInspection`), the commits its records name, read after the inspection since the commit that lapsed it is among them (`marksOf`), the route its routing names (`inspection-state.ts#routeAt`) and the work it took from another work item's branch before its base held it (`tookOf`) are read only where the head is another
    * commit than the one they were last read at, and so once for each branch
    * after the daemon starts. The inspection is kept in memory alone, and the copy a
    * look keeps of the lists is never read for it: a daemon that starts reads
@@ -6906,8 +6931,9 @@ export class Daemon {
       return true;
     }
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
-    const [commits, changes, inspection, { route, reviewed }, took] = await Promise.all([branchCommits(repo, baseCommit, head), branchChanges(repo, baseCommit, head), this.inspectionOf(item, head), this.routeOf(item, head), this.tookOf(item, baseCommit, head, item.baseBranch !== null && distance !== null)]);
-    this.branches.set(item.id, { head, commits, changes, inspection, route, reviewed, took });
+    const inspected = this.inspectionOf(item, head);
+    const [commits, changes, inspection, marks, { route, reviewed }, took] = await Promise.all([branchCommits(repo, baseCommit, head), branchChanges(repo, baseCommit, head), inspected, inspected.then((read) => this.marksOf(item, head, read)), this.routeOf(item, head), this.tookOf(item, baseCommit, head, item.baseBranch !== null && distance !== null)]);
+    this.branches.set(item.id, { head, commits, changes, inspection, marks, route, reviewed, took });
     return true;
   }
 
@@ -6954,6 +6980,17 @@ export class Daemon {
     } catch (error) {
       console.error(`the inspection of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       return null;
+    }
+  }
+
+  /** The commits the records at a head of the work item's branch name, read with the inspection the daemon read at that head (`inspection-sheet-records.ts#commitMarks`), in the work item's own directory, the one `decision-record.ts#workItemDirectory` finds for the branch in its worktree. None where the worktree holds no such directory, and where git could not say, which the log then says. */
+  private async marksOf(item: Held["item"], head: string, inspection: Inspection | null): Promise<CommitMark[]> {
+    try {
+      const directory = workItemDirectory(item.worktree, item.branch);
+      return directory === null ? [] : await commitMarks(item.worktree, directory, head, inspection);
+    } catch (error) {
+      console.error(`the commits the records of work item ${String(item.id)} name were not read: ${error instanceof Error ? error.message : String(error)}`);
+      return [];
     }
   }
 

@@ -217,14 +217,9 @@ export function readRecordsPlace(folder: string, version?: string): RecordsPlace
   return { root, check, broadGate: typeof value === "string" ? value : null, olderCheck: pinned !== null && version !== undefined && olderVersion(pinned, version) ? pinned : null };
 }
 
-/** The keys of the root's `config.json` in a working tree, or null where it holds no JSON object. A config.json that is no JSON holds no key. */
+/** The keys of the root's `config.json` in a working tree, or null where it holds no JSON object (`configFrom`). A config.json that is no JSON holds no key. */
 function configOf(folder: string, root: string): Record<string, unknown> | null {
-  try {
-    const config = JSON.parse(textOf(join(folder, root, "config.json")) ?? "null") as unknown;
-    return typeof config === "object" && config !== null && !Array.isArray(config) ? (config as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
+  return configFrom(textOf(join(folder, root, "config.json")));
 }
 
 /**
@@ -242,7 +237,23 @@ export function readHeavyCommands(folder: string): Record<string, string> {
 
 /** The heavy commands `config.json` of the root at `root` in a working tree names, read as `readHeavyCommands` reads its root's: `records-migration.ts` reads a root in the earlier form's with it. */
 export function heavyCommandsIn(folder: string, root: string): Record<string, string> {
-  const value = configOf(folder, root)?.["Heavy commands"];
+  return heavyCommandsFrom(textOf(join(folder, root, "config.json")));
+}
+
+/** The JSON object a text of a records root's `config.json` holds, read past a byte order mark an editor wrote, or null where the text is null or holds no JSON object. */
+function configFrom(configText: string | null): Record<string, unknown> | null {
+  if (configText === null) return null;
+  try {
+    const config = JSON.parse(configText.replace(/^\uFEFF/u, "")) as unknown;
+    return typeof config === "object" && config !== null && !Array.isArray(config) ? (config as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The heavy commands the text of a records root's `config.json` names under `Heavy commands`, each by its name with its command line, as `readHeavyCommands` reads them: none where the text holds no JSON object or the value is no object, and nothing for an entry that holds no text or an empty one. */
+export function heavyCommandsFrom(configText: string | null): Record<string, string> {
+  const value = configFrom(configText)?.["Heavy commands"];
   if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
   return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].trim() !== ""));
 }
@@ -286,20 +297,75 @@ function jsonType(value: unknown): string {
 export function gateInputOf(configText: string | null, directory: string): GateInput {
   const fallback = (unread: string | null): GateInput => ({ pathspecs: defaultGateInput(directory), unread });
   if (configText === null) return fallback(null);
-  let config: unknown;
-  try {
-    config = JSON.parse(configText.replace(/^\uFEFF/u, "")) as unknown;
-  } catch {
-    return fallback("config.json does not read as one JSON object");
-  }
-  if (typeof config !== "object" || config === null || Array.isArray(config)) return fallback("config.json does not read as one JSON object");
+  const config = configFrom(configText);
+  if (config === null) return fallback("config.json does not read as one JSON object");
   if (!(CHECK_INPUTS_KEY in config)) return fallback(null);
-  const inputs = (config as Record<string, unknown>)[CHECK_INPUTS_KEY];
+  const inputs = config[CHECK_INPUTS_KEY];
   if (typeof inputs !== "object" || inputs === null || Array.isArray(inputs)) return fallback(`\`${CHECK_INPUTS_KEY}\` holds a JSON ${jsonType(inputs)}, and its value is an object`);
   if (!(GATE_INPUT_KEY in inputs)) return fallback(null);
   const listed = (inputs as Record<string, unknown>)[GATE_INPUT_KEY];
-  if (!Array.isArray(listed) || listed.length === 0 || !listed.every((spec): spec is string => typeof spec === "string" && spec.trim() !== "")) return fallback(`\`${GATE_INPUT_KEY}\` of \`${CHECK_INPUTS_KEY}\` holds no list of git pathspecs, each a text that is not white space alone`);
+  if (!pathspecList(listed)) return fallback(`\`${GATE_INPUT_KEY}\` of \`${CHECK_INPUTS_KEY}\` holds no list of git pathspecs, each a text that is not white space alone`);
   return { pathspecs: [...listed], unread: null };
+}
+
+/** Whether an entry of `Check inputs` holds a list of git pathspecs, each a text that is not white space alone, as `gateInputOf` reads the broad gate's. */
+function pathspecList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length > 0 && value.every((spec): spec is string => typeof spec === "string" && spec.trim() !== "");
+}
+
+/** One heavy command's input as `heavyInputsOf` reads it: the command's name, the git pathspecs its entry of `Check inputs` holds, as written, and null with why the entry was not read where it holds no list of them. */
+export interface HeavyInput {
+  name: string;
+  pathspecs: string[] | null;
+  unread: string | null;
+}
+
+/**
+ * The input of each heavy command that the text of a records root's
+ * `config.json` names in `Check inputs`, in the entries' order: each entry
+ * whose key `heavy`, the commands of `Heavy commands`, names, with its git
+ * pathspecs as written, and with null and the sentence that says so where
+ * it holds no list of pathspecs each a text that is not white space alone,
+ * so its caller takes every path outside the work item's directory in its
+ * place. `unread` holds a sentence for each entry whose key is neither
+ * `Broad gate` nor a heavy command's name, which no command takes, and for
+ * a text that holds no JSON object or a `Check inputs` that holds no
+ * object, which then names no input. A null text, and a text with no
+ * `Check inputs`, name none and leave nothing unread. It matches no path
+ * itself: the caller hands the pathspecs to git.
+ */
+export function heavyInputsOf(configText: string | null, heavy: Readonly<Record<string, string>>): { inputs: HeavyInput[]; unread: string[] } {
+  if (configText === null) return { inputs: [], unread: [] };
+  const config = configFrom(configText);
+  if (config === null) return { inputs: [], unread: ["config.json does not read as one JSON object"] };
+  if (!(CHECK_INPUTS_KEY in config)) return { inputs: [], unread: [] };
+  const entries = config[CHECK_INPUTS_KEY];
+  if (typeof entries !== "object" || entries === null || Array.isArray(entries)) return { inputs: [], unread: [`\`${CHECK_INPUTS_KEY}\` holds a JSON ${jsonType(entries)}, and its value is an object`] };
+  const inputs: HeavyInput[] = [];
+  const unread: string[] = [];
+  for (const [name, value] of Object.entries(entries as Record<string, unknown>)) {
+    if (name === GATE_INPUT_KEY) continue;
+    if (!Object.hasOwn(heavy, name)) unread.push(`\`${name}\` of \`${CHECK_INPUTS_KEY}\` names neither \`${GATE_INPUT_KEY}\` nor a command of \`Heavy commands\`, so no command takes its paths`);
+    else if (pathspecList(value)) inputs.push({ name, pathspecs: [...value], unread: null });
+    else inputs.push({ name, pathspecs: null, unread: `\`${name}\` of \`${CHECK_INPUTS_KEY}\` holds no list of git pathspecs, each a text that is not white space alone` });
+  }
+  return { inputs, unread };
+}
+
+/** The key of a records root's `config.json` that names the command which lists the test files reading given paths (`stage-records.ts#heavyRunsOf`). */
+export const TESTS_READING_KEY = "Tests reading paths";
+
+/**
+ * The command line `Tests reading paths` of the text of a records root's
+ * `config.json` names, or the sentence that says its value is no text that
+ * is not white space alone. Null where the text is null, holds no JSON
+ * object, or holds no such key: the repository names no such command.
+ */
+export function testsReadingOf(configText: string | null): { command: string } | { unread: string } | null {
+  const config = configFrom(configText);
+  if (config === null || !(TESTS_READING_KEY in config)) return null;
+  const command = config[TESTS_READING_KEY];
+  return typeof command === "string" && command.trim() !== "" ? { command } : { unread: `\`${TESTS_READING_KEY}\` holds no command line, a text that is not white space alone` };
 }
 
 /**

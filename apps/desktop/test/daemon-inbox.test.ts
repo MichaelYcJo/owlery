@@ -2064,6 +2064,28 @@ describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
     expect(await lapsed(c, a.id)).toEqual({ state: "lapsed", commit: gate, why: `\`feature.txt\` changed after the cleared commit \`${gate.slice(0, 7)}\`.` });
   });
 
+  it("sends the commits the records at the head name once the head moves past a round record, a gate's run and a verdict, and the commit that lapsed the inspection once one does; and none for a work item whose worktree holds no directory of its own (#426)", async () => {
+    const { c, workItems } = await standing(cleanups, ["Cleared work", "Plain work"], { commitPollMs: 50 });
+    const [a, b] = workItems as [(typeof workItems)[number], (typeof workItems)[number]];
+    write(b.worktree, "plain.txt", "A plain file\n");
+    const plain = commitAll(b.worktree, "feat: add a plain file");
+    const gate = commitInspection(a.worktree, { workItem: NAME, branch: branchOf(a), base: a.baseCommit });
+    // Round 1 read the routing's commit, the one under the commit of its record.
+    const routed = git(a.worktree, "rev-parse", `${gate}~1`).trim();
+    const read = await c.until(() => (c.workItem(a.id)?.inspection?.state === "cleared" ? c.workItem(a.id)?.commitMarks : undefined));
+    expect(read).toEqual([
+      { commit: routed, by: "round", round: 1 },
+      { commit: gate, by: "gate" },
+      { commit: gate, by: "verdict", is: "cleared" },
+    ]);
+    write(a.worktree, "feature.txt", "A greeting, changed after the inspection\n");
+    const changed = commitAll(a.worktree, "fix: change the greeting");
+    const lapsedRead = await c.until(() => (c.workItem(a.id)?.inspection?.state === "lapsed" ? c.workItem(a.id)?.commitMarks : undefined));
+    expect(lapsedRead?.at(-1)).toEqual({ commit: changed, by: "lapse" });
+    const plainRead = await c.until(() => (plain.startsWith(c.workItem(b.id)?.commits?.[0]?.hash ?? "-") ? c.workItem(b.id) : undefined));
+    expect("commitMarks" in plainRead).toBe(false);
+  });
+
   it("sends a lapsed inspection's sentence cut at 2000 characters, where it quotes a long line of a record the reader refuses", async () => {
     const { c, a, gate } = await cleared();
     const record = `agentory/threads/${NAME}/trail/rounds/round-2.md`;

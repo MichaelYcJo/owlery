@@ -47,6 +47,13 @@ export interface CommitInfo {
   removed: number | null;
 }
 
+/** A commit of the branch that a record at the branch's head names: the commit, whole, and which record names it: a round record's `target:`, the newest run block of the broad gate's record, the newest verdict block of the inspection with its word, or the commit that lapsed the inspection (`daemon/inspection-sheet-records.ts#commitMarks`). */
+export type CommitMark =
+  | { commit: string; by: "round"; round: number }
+  | { commit: string; by: "gate" }
+  | { commit: string; by: "verdict"; is: "cleared" | "withheld" | "undecided" }
+  | { commit: string; by: "lapse" };
+
 /** One file a work item's branch changed. A file that was moved is two: one removed, one added. */
 export interface FileChange {
   /** The file's path from the top of the repository. */
@@ -478,6 +485,8 @@ export interface WorkItem {
   inspection?: Inspection | null;
   /** The other work item's commit its branch's head took before the base held it, as the daemon read it at that head (`worktrees.ts#takenWork`). Null where it took none, and where git failed at that read, which the log says. Absent where the daemon holds no reading of the branch, as for `inspection`, and from a daemon of an earlier build: a client reads its absence as null. The look keeps none. */
   took?: TakenWork | null;
+  /** The commits the records at its branch's head name, as `daemon/inspection-sheet-records.ts#commitMarks` reads them with the inspection at that head, which the work item's commits mark. Absent where the daemon holds no reading of the branch, where the reading holds no mark, as for a work item whose worktree holds no directory of its own, and from a daemon of an earlier build: a client reads its absence as no mark. The look keeps none. */
+  commitMarks?: CommitMark[];
   /** The setup of its worktree, the last one run, or null where its repository named neither file. */
   setup: WorktreeSetup | null;
   /** Its chain: where the run the daemon started for it stands, with the stages of every start, or null where none ran for it. A daemon of an earlier build sends no such field, and a client reads its absence as no chain. */

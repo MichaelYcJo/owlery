@@ -8,16 +8,16 @@
 // `origin` for both. The suite's command is a stand-in `pnpm` first on PATH,
 // which notes its arguments and exits with the code a case gives it.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { SUITE_READS } from "../../../scripts/suite-reads.mjs";
-import { ownFile } from "./own-repository";
+import { SCRIPT_READERS, SUITE_READERS, SUITE_READS } from "../../../scripts/suite-reads.mjs";
+import { ownFile, ownScript } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
-const GATE = join(__dirname, "..", "..", "..", "scripts", "gate.mjs");
+const GATE = ownScript("scripts/gate.mjs", __filename);
 const RELEASE = "origin/release/v0.2.2";
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -296,10 +296,24 @@ describe("the gate's refusals", () => {
   });
 });
 
-describe("the documents the suite reads", () => {
-  it("gives each by its path under the repository's top, and throws for a path the list does not name", () => {
-    const top = join(__dirname, "..", "..", "..");
-    expect(SUITE_READS.map(ownFile)).toEqual(SUITE_READS.map((read) => join(top, read)));
-    expect(() => ownFile("docs/product.md")).toThrow("The suite reads docs/product.md of this repository, which scripts/suite-reads.mjs does not name. Add it there, so a change of it alone runs the suite.");
+describe("the documents the suite reads and the scripts it runs by their paths", () => {
+  const top = join(__dirname, "..", "..", "..");
+  /** A map of `scripts/suite-reads.mjs` as its entries, each path with its readers. */
+  const entries = (map: object): [string, readonly string[]][] => Object.entries(map as Record<string, readonly string[]>);
+
+  it("gives each document by its path under the repository's top to a test file the list names among its readers, and throws for a path the list does not name and for a reader it does not name", () => {
+    expect(entries(SUITE_READERS).map(([read, readers]) => ownFile(read, join(top, readers[0] ?? "")))).toEqual(SUITE_READS.map((read) => join(top, read)));
+    expect(() => ownFile("docs/product.md", __filename)).toThrow("The suite reads docs/product.md of this repository, which scripts/suite-reads.mjs does not name. Add it there, so a change of it alone runs the suite.");
+    expect(() => ownFile("docs/design.md", __filename)).toThrow("apps/desktop/test/repository-gate.test.ts opens docs/design.md, and SUITE_READERS of scripts/suite-reads.mjs does not name it among the readers of docs/design.md. Add it there, so the listing of the test files that read given paths names it.");
+  });
+
+  it("gives each script by its path under the repository's top to a test file the map names among its readers, and throws for a script the map does not name and for a reader it does not name", () => {
+    expect(entries(SCRIPT_READERS).map(([script, readers]) => ownScript(script, join(top, readers[0] ?? "")))).toEqual(Object.keys(SCRIPT_READERS).map((script) => join(top, script)));
+    expect(() => ownScript("scripts/new.mjs", __filename)).toThrow("A case runs scripts/new.mjs of this repository by its path, which SCRIPT_READERS of scripts/suite-reads.mjs does not name. Add it there with the test files that run it, so the listing of the test files that read given paths names them.");
+    expect(() => ownScript("scripts/documents-check.mjs", __filename)).toThrow("apps/desktop/test/repository-gate.test.ts runs scripts/documents-check.mjs, and SCRIPT_READERS of scripts/suite-reads.mjs does not name it among the readers of scripts/documents-check.mjs. Add it there, so the listing of the test files that read given paths names it.");
+  });
+
+  it("names in both maps only files the tree holds, so a path moved or removed fails here and not as a listing that names nothing", () => {
+    for (const [path, readers] of [...entries(SUITE_READERS), ...entries(SCRIPT_READERS)]) for (const file of [path, ...readers]) expect(existsSync(join(top, file)), file).toBe(true);
   });
 });
