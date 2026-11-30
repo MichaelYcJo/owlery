@@ -5,7 +5,9 @@
 // starts a daemon on a copy of a world that holds the records root and one
 // other work item, and hands over an issue a stand-in for `gh` reads; every
 // stage runs on the fake adapter, whose framer writes a frame and whose
-// crafter builds each phase, so no case starts an agent or reaches GitHub.
+// crafter builds each phase, but the build a case of a cut chain runs on a
+// stand-in shell for the agent's CLI (`cutBuild`), so no case starts an
+// agent or reaches GitHub.
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
