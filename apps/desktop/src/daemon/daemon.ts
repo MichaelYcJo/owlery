@@ -1235,7 +1235,7 @@ export class Daemon {
     await Promise.race([words, new Promise<void>((resolve) => (waitTimer = setTimeout(resolve, this.options.commitCloseWaitMs ?? COMMIT_CLOSE_WAIT_MS)))]);
     clearTimeout(waitTimer);
     this.ending.abort();
-    // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped.
+    // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`resumeCut`).
     // A read of git under way, of the commits or of one branch, and the watch's turn, whose calls of gh the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
     const reads = [this.readingCommits, ...this.branchReads, this.watching].map((read) => read?.catch(() => undefined));
     await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched]);
@@ -5328,7 +5328,8 @@ export class Daemon {
    * two stages throw, leaves the chain `stopped` with a sentence that says
    * why, and nothing of another work item is stopped or refused. A
    * daemon that closes ends the run at its next step and stores nothing, so
-   * the chain stays stored `running`, which the next daemon reads as stopped.
+   * the chain stays stored `running`, which the next daemon reads as stopped
+   * and starts again (`resumeCut`).
    * A chain that rests or stops asks for the read of its branch
    * (`readBranchNow`), so the inspection its stages committed reaches the window
    * without a wait of one interval.
