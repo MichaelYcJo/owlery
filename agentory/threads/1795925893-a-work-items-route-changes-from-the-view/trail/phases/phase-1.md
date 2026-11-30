@@ -31,6 +31,14 @@
 
 **The case of scenario 30 in `chain.test.ts` reads `stepOwed` over the rows `changedInView` writes.** It runs no chain. The commit of the block that waits for the judgment is held end to end by the case of scenarios 25 and 26 in `daemon-word.test.ts`.
 
+**The merged pull request's refusal of row 32 stands in `chain-pull-request.test.ts`.** `frame/design.md` *User scenarios* row 32 names `daemon-work-items.test.ts` beside it. The refusal needs a stored pull request that merged, which the pull request stage's world makes and the work items' world does not, so the case ends the first case of that file, after its merge.
+
+**Row 19's case holds one of the three edits the row names.** The worktree's `routing.md` differs from HEAD's by a person's edit of its *Why this way*, and the commit holds that edit under the change. The batch's answer whose word is owed and a rename's `Branch` row leave the same kind of state, a file the worktree holds and no commit holds, which `Daemon#commitRouteChange` reads through `repositoryFileText` whoever wrote it; no case of this phase writes them. `gaps.md` names it.
+
+**A change to the direct route that changes nothing is refused with the route alone.** *The window's words* gives "The work item's route is already <route> and <destination>." The direct route carries no destination, so its sentence is `The work item's route is already "Direct, no records".`
+
+**The built-app suite passed at `c17b18fb`'s source**: 18 files passed and 2 skipped, 276 cases passed and 8 skipped, under `OWLERY_BACKGROUND=1 pnpm run test:app`. The skips are the suite's own: `role-session.test.ts` and `pane-session.test.ts` whole, and cases of `screenshots.test.ts`, `korean-input.test.ts` and `launch.test.ts`.
+
 **Row 14's second half waits for #54.** `git grep isRecordSubject` finds nothing at HEAD, so neither that case nor this work's subject in `chain.ts#isRecordSubject` is built.
 
 **The case of scenario 4 waits for the merged state before it ends.** One mutation baseline failed at the case's cleanup with `ENOTEMPTY` on the run folder, as the watch still wrote there after the merge. The case now has GitHub's view say the pull request merged and waits until the work item holds it as merged; three runs of the case alone passed after that.
