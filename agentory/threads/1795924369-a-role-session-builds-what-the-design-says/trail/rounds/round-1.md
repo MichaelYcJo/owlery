@@ -35,6 +35,11 @@ daemon = new Daemon({ token, runDir: run, paneKinds: PANE_KINDS, roleAdapter: cl
 
 The kept run at `ae0c32f2` stays as it was measured. Only a new `pnpm run role:run:crafter`, which is the orchestrator's heavy command, shows the case green. Finding 6 says how Q1's Status cell states this.
 
+```iadd
+verdict: fixed 6595842b
+answer: The three daemons of `test/role-session.test.ts`, the launch case's, the framer's run's and the crafter's run's, take `bundleDir` as `daemon/main.ts` gives it to the app's daemon, so the crafter's run's daemon reads the workflow's model for the stage `build` and its ledger entries name it, and the case's assertion stands as written. The pass ran no `pnpm run role:run:crafter`, which the spawn leaves to the orchestrator, and no built-app run of the file with no variable set, since the display is off (#496); `gaps.md` *Not verified* names both.
+```
+
 ### 2. `recordBuild` measures one stage and not the phase: a failed or asking stage moves its base, so its commits escape the record check, and a phase whose code a failed stage committed cannot close
 
 ```iadd
@@ -66,6 +71,11 @@ if (given.builtBy === null || !isSessionId(given.builtBy)) throw new ChainStop("
 if (!(await crafterCommitsSince(worktree, start, head))) throw new ChainStop(`the phase holds no commit after ${start.slice(0, 7)}`); // NAME NOT IN TREE
 ```
 
+```iadd
+verdict: fixed d09cc5d0
+answer: The fix follows *Scope* item 7 as the fold `04b3003c` settled it, in place of the paste-ready block. The reader of the phase's start and commits that *Data & interfaces* has the fix pass name is `stage-records.ts#phaseCommits`, which reads `head`'s first-parent line through `worktrees.ts#lineCommits` and leaves Owlery's own commits out through `chain.ts#isRecordSubject`, the one function beside the subjects, into which `BEFORE_BUILD_SUBJECT` moved from `stage-records.ts`. `buildStage` and `recordBuild` both read it; the check of the records runs before an asking stage's questions are given back; "the phase holds no commit of the build after <start>, where it starts" replaces "it left no commit after"; and `buildPrompt` names the commits an earlier stage of the phase made. In `test/chain.test.ts` the case of scenario 7, renamed, holds an asking stage and a later stage of the phase refused for a routing commit, a Status cell that no record commit follows, and a commit with Owlery's subject that changes code; scenario 8's case names the failed stage's commit in the next prompt; a new case closes a phase whose code a failed stage committed with a stage that writes the record alone; and a case pins each subject `isRecordSubject` reads and some it refuses (`b5221ebc`, `b562e4cf`). The case of *Scope* item 10 resets its branch to the base before it commits the routing and the plan, since a plan committed after a commit outside the directory leaves the phase's start at the base and its commit among the phase's, as *Scope* item 7 states. `recordBuild`'s docstring and `changelog.md` (`0a53f905`) state the checks. `test/worktrees.test.ts`, which reads `worktrees.ts` and which no *Verified by* cell names, ran in the cell's `node scripts/test-in-electron.mjs` command of the `logic` and `process` files.
+```
+
 ### 3. Under `Implementation` `crafter` every standing reads the plan, so a plan whose Status cell another builder wrote stops the chain and lapses a cleared inspection after the build and its rounds
 
 ```iadd
@@ -90,6 +100,11 @@ const plan = implementation === "crafter" && rounds.length === 0 ? await fileAt(
 /** The plan's phases as `plan-record.ts#readPhases` reads the work item's `frame/plan.md` at the branch's head, the lowest first. Null where `implementation` is not `crafter`, where the head holds a round record, and where the head holds no such plan. */
 ```
 
+```iadd
+verdict: fixed d09cc5d0
+answer: `standingOf` reads the plan only where `implementation` is `crafter` and the head holds no round record, as the first paste-ready block has it, and `Standing.phases`', `standingOf`'s and `inspection-state.ts#refusedAt`'s docstrings say so. Scenario 10's case in `test/chain.test.ts`, renamed, commits after round 1 a plan whose Status cell reads `456b0af7` with no backticks, and the chain rests at `reviewed` after round 1 again with no stage started.
+```
+
 ### 4. A build that asks leaves its draft, and once its ruling parks the question, the next start is refused for that draft
 
 ```iadd
@@ -105,6 +120,11 @@ The fix lets the start through where the newest stage is a ruling during the bui
 ```ts
 // daemon.ts:4515
 const drafted = newest !== undefined && ((newest.kind === "build" && newest.state !== "finished") || (newest.kind === "ruling" && newest.round === 0));
+```
+
+```iadd
+verdict: fixed 28b8022c
+answer: `whyNoChain` lets the start through where the newest stage is a build that did not finish or a ruling of round 0, as the paste-ready line has it, and its docstring says so and that a finished build is still refused. A case in `test/chain-judgments.test.ts` beside scenario 11's has a build write `src/draft.ts` and ask, a ruling park the question, and the person's answer start the chain, whose build of the same phase names the draft and commits it. `changelog.md` says the start after a ruling during the build is let through, and `gaps.md` *Not done*'s second row, rewritten, names the half no case pins: a finished build that asked after which the daemon ended before the ruling started (`0a53f905`).
 ```
 
 ### 5. A build may rewrite the issue's record, and Owlery commits the change under the build's trailer
@@ -124,6 +144,11 @@ return [at(ROUTING_FILE), at(RECORD_FILE), at(ISSUE_FILE), ...FRAME_FILES.map((f
 
 The same list is stated at Scope item 7 (`frame/design.md:131`), in `changelog.md:6`, in `recordBuild`'s docstring and in scenario 7 (`frame/design.md:171`). The fix pass adds `issue.md` to each, and adds it to the files the case at `test/chain.test.ts:1804` writes.
 
+```iadd
+verdict: fixed d09cc5d0
+answer: `notTheBuilds` holds `issue.md`, as the paste-ready line has it, and `recordBuild`'s docstring names it among the records a build does not write. The case of scenario 7 commits an `issue.md` with the frame, and a change to it that no commit holds is refused with the other records'. `changelog.md` names it (`0a53f905`). Scope item 7 and scenario 7 of `frame/design.md` name it since the fold `04b3003c`.
+```
+
 ### 6. Q1's Status cell answers the question without its second half, though the phase-2 session reported a form it could not open
 
 ```iadd
@@ -140,6 +165,11 @@ The search for the question's words prints `frame/questions.md:20`, `frame/plan.
 answered 2026-11-30 by the orchestrator's run of `OWLERY_ROLE_KEEP=<folder> pnpm run role:run:crafter` at `ae0c32f2`, kept in `crafter-run/`: both phases built in their own sessions on a real login, 1.3 and 2.0 minutes, $0.62 and $0.59, each on `claude-opus-5-5`, and the chain rested after them. The session of phase 2 met one step the bundle does not hold: the changelog's form, which `skills/implement/SKILL.md` cites in `docs/layout/the-record-layout.md` (a line of `frame/keep-3.txt`, left to #489), and it wrote the changelog as the proofer reads it. The case failed on one assertion, the ledger's `model` of each build `null` where it expects `opus`: its daemon was given no bundle, so the daemon launched with no model and the adapter launched the workflow's `opus` (round-1 finding 1)
 ```
 
+```iadd
+verdict: fixed 04b3003c
+answer: The orchestrator's cell, rewritten in the framer's fold `04b3003c`, the commit that holds it: it says both sessions built from the bundle's rules but for one step, phase 2's session's `changelog.md` with no form to read, and names #489. The fix pass changed nothing for this finding. The spawn named `46f37f56`, which holds the round record alone and no line of `frame/questions.md`, so this block names the commit that changed the finding's location.
+```
+
 ### 7. `gaps.md` says the real run's case was never run, while the run is kept in `crafter-run/`
 
 ```iadd
@@ -152,6 +182,11 @@ Why it matters: a row of `## Not verified` is read by the inspector and by whoev
 
 ```markdown
 | Phase 3: `OWLERY_ROLE_KEEP=<folder> pnpm run role:run:crafter`, scenario 14 and `frame/questions.md` Q1. The orchestrator ran the fourth case of `test/role-session.test.ts` at `ae0c32f2`, kept in `crafter-run/`: both build stages finished and the chain rested at `reviewed`, and the case failed on the ledger's `model` of each build, whose daemon was given no bundle (round-1 finding 1). A run after that fix shows the case green. It spends the person's usage on two crafter sessions on the model in force for `build` | the orchestrator's run, alone on the machine, with its kept files copied under `crafter-run/` and read by the round |
+```
+
+```iadd
+verdict: fixed 0a53f905
+answer: The row is reworded in place and stays open, as the paste-ready row has it, and names `6595842b`, the fix of finding 1, after which a run shows the case green or not. A row beside it names the built-app files this pass leaves to the orchestrator's run (`647176bf`).
 ```
 
 ### 8. The kept copy of the run's work item directory holds a `routing.md` under `agentory/threads/`, so the pull request check judges it as a second work item of this pull request
@@ -176,6 +211,11 @@ The fix keeps the copy without its `routing.md`. Its text stands in `crafter-run
 whose kept files it copies under `agentory/threads/1795924369-a-role-session-builds-what-the-design-says/crafter-run/`, the work item's directory less its `routing.md`, whose text `log.txt` holds and which the pull request check would read as a second work item's declaration,
 ```
 
+```iadd
+verdict: fixed 0a53f905
+answer: `crafter-run/directory/` is removed whole, its `routing.md` among it, as the fold `04b3003c` chose in `frame/plan.md` *Alternatives considered* row 36 over the paste-ready copy less its routing (row 37, rejected), and the case writes no copy (`6595842b`): its header and its name say the kept log's patches hold each file of the directory. The plan's cell of phase 3 and *Scope* item 14 state it since the fold. No sentence of `gaps.md`, `changelog.md` or `pr.md` named the copy: `grep -n 'crafter-run\|copy'` over the three printed one line after the fix, `gaps.md:17`, the row of finding 7, which says that the case keeps no copy.
+```
+
 ### 9. Two designs this pull request carries hold a `## Rule changes` that does not parse, so the settle reads each whole
 
 ```iadd
@@ -197,6 +237,11 @@ In this work's design, the paragraph at `:269` is prose inside the section, afte
 
 - nothing
   why: the work adds two functions and changes no rule of the policy root.
+```
+
+```iadd
+verdict: fixed 79d49a3b
+answer: The fixture's `## Rule changes` holds the no-change block unfenced, as the paste-ready block has it, so the next run's frame states it in the form the readers take. The work item's own design moved its paragraph out of the section into *Grounding* in the fold `04b3003c`, and the run's copy under `crafter-run/directory/` went with finding 8's fix (`0a53f905`).
 ```
 
 ## Confirmations
