@@ -128,6 +128,37 @@ export const ROUTE_SUBJECT = "chore: record the orchestrator's judgment of the w
 /** The subject of the commit that records the orchestrator's ruling on the question of an inspector's `undecided` verdict. */
 export const INSPECTION_RULING_SUBJECT = "chore: record the orchestrator's ruling on the inspector's question";
 
+/** The subject of the commit of the batch the daemon writes before the first stage that builds (`stage-records.ts#recordNoBatch`). */
+export const BEFORE_BUILD_SUBJECT = "chore: record that no step before the build asked the person";
+
+/**
+ * Whether a commit's subject is one that Owlery's commits of a work item's
+ * records carry: the subjects above, and those the modules that commit a
+ * stage's record or a person's word write with a number or a word of their
+ * own in them, each matched whole here: `stage-records.ts#declaredDirectory`,
+ * `#recordIssue`, `#recordRound` and `#recordFixPass`, and `daemon.ts`'s
+ * subjects of the person's words (`wordSubject`), of a renamed branch's
+ * routing, of the judgment of convergence and of a ruling. A build reads
+ * the commits of its phase through it (`stage-records.ts#phaseCommits`): a
+ * commit that carries such a subject and changes no path outside the work
+ * item's directory is Owlery's own, and no commit of the crafter's. A
+ * subject Owlery writes and this reads as none would have a build refuse
+ * that commit where it changed a record the build does not write.
+ */
+export function isRecordSubject(subject: string): boolean {
+  if ([FRAME_SUBJECT, GATE_SUBJECT, VERDICT_SUBJECT, ROUTE_SUBJECT, INSPECTION_RULING_SUBJECT, BEFORE_BUILD_SUBJECT].includes(subject)) return true;
+  return [
+    /^chore: record phase \d+ of the build$/u,
+    /^chore: record review round \d+$/u,
+    /^chore: record the fix pass of round \d+$/u,
+    /^chore: record the orchestrator's judgment (?:after round|during the build of phase) \d+$/u,
+    /^chore: record the person's (?:answers(?: and the work item's routing)?|word|reversal of decision \d+)$/u,
+    /^chore: record that the person took step \d+$/u,
+    /^chore: (?:declare|name the renamed branch in) the work item's routing$/u,
+    /^chore: (?:record issue #\d+, which the work item is made from|declare the routing of the work item made from issue #\d+, and record the issue)$/u,
+  ].some((pattern) => pattern.test(subject));
+}
+
 /** The trailer of each commit that writes a work item's records: the work item's directory, which the pull request check reads (`pr-check/skills/code-review/scripts/chain_check.py#TRAILER`). */
 export const ROUTING_TRAILER = "IADD-Routing";
 
@@ -433,7 +464,7 @@ export interface Standing {
   planning: RouteRows["planning"];
   /** Who builds, the routing's `Implementation` answer read as `review` is (`RouteRows.implementation`), and null where the head holds no such routing or the row holds neither answer. */
   implementation: RouteRows["implementation"];
-  /** The plan's phases as `plan-record.ts#readPhases` reads the work item's `frame/plan.md` at the branch's head, the lowest first. Null where `implementation` is not `crafter` and where the head holds no such plan. */
+  /** The plan's phases as `plan-record.ts#readPhases` reads the work item's `frame/plan.md` at the branch's head, the lowest first. Null where `implementation` is not `crafter`, where the head holds a round record, since only the build's step reads the phases and only before the first round, and where the head holds no such plan. */
   phases: Phase[] | null;
   /** Whether the branch's head holds `frame/design.md` in the work item's directory. It is read only where `planning` is `framer`, and is false otherwise. */
   framed: boolean;
@@ -791,8 +822,10 @@ function firstRefusal(record: Pick<RoundRecord, "refusals">, what: string): stri
  * commit holds it (`decision-record.ts#routeRows`), so a route edited and
  * not committed changes no step. Where `Planning` names a framer, whether
  * that commit holds `frame/design.md` is read. Where `Implementation` names
- * a crafter, the phases of the `frame/plan.md` that commit holds are read
- * (`plan-record.ts#readPhases`). Where the block stands, `Planning` names a
+ * a crafter and that commit holds no round record, the phases of the
+ * `frame/plan.md` it holds are read (`plan-record.ts#readPhases`), so a plan
+ * whose Status cells another builder wrote stops no step after the rounds.
+ * Where the block stands, `Planning` names a
  * framer or `Implementation` a crafter, whether the branch
  * holds a build is read too: whether the head's tree differs from the
  * commit it last shared with the base at a path outside the work item's
@@ -806,7 +839,7 @@ function firstRefusal(record: Pick<RoundRecord, "refusals">, what: string): stri
  * at the head is read (`inspection-state.ts`). It throws a `ChainStop` where a
  * round record the head holds does not read whole or names no target,
  * where its target names no commit, where the plan the head holds under a
- * crafter does not read, and where the reader refuses a line of
+ * crafter does not read before the first round record, and where the reader refuses a line of
  * the gate's record or of the inspection, with the file and the line, and what
  * `repository-file.ts#repositoryFileText` throws where the record of
  * decisions stands in the worktree and cannot be read.
@@ -861,7 +894,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const built = reads && (forked === null || (await pathsSinceFork(worktree, forked, head)).some((path) => !inFolder(path, from(directory))));
   const framed = planning === "framer" && (await fileAt(worktree, head, join(from(directory), FRAME_FOLDER, DESIGN_FILE))) !== null;
   const planFile = join(from(directory), FRAME_FOLDER, PLAN_FILE);
-  const plan = implementation === "crafter" ? await fileAt(worktree, head, planFile) : null;
+  const plan = implementation === "crafter" && rounds.length === 0 ? await fileAt(worktree, head, planFile) : null;
   let phases: Phase[] | null = null;
   try {
     phases = plan === null ? null : readPhases(plan);
@@ -1641,9 +1674,12 @@ export function unplannedSays(): string {
  * for phase 1), the three files of the frame, the record of decisions
  * where one stands, the record of the issue where the head holds one, as
  * the request the frame answers and never an instruction, the earlier
- * phase records, the closing memo where one stands, and each path no
- * commit holds that an earlier stage of this phase left (`drafts`), as a
- * draft no party has read. It says to commit the code and tests in that
+ * phase records, the closing memo where one stands, and each commit of the
+ * phase that an earlier stage of it made (`commits`,
+ * `stage-records.ts#phaseCommits`) and each path no commit holds that an
+ * earlier stage of this phase left (`drafts`), as a draft no party has
+ * read, so a session that only writes the record of a phase whose code an
+ * earlier stage committed closes it. It says to commit the code and tests in that
  * worktree with `git -C` and its path quoted for a POSIX shell
  * (`hooks.ts#shellQuote`), to commit no file of the work item's
  * directory, with `TAKES_NO_UNMERGED_WORK` after that sentence, and where
@@ -1652,7 +1688,7 @@ export function unplannedSays(): string {
  * diff, and no place for its commands: the daemon appends the scratch
  * folder it makes when the session starts (`daemon.ts#withScratch`).
  */
-export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; earlier: readonly number[]; drafts: readonly string[] }): StagePrompt {
+export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[] }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const frame = `${given.directory}/${FRAME_FOLDER}`;
   const phases = `${given.directory}/trail/phases`;
@@ -1672,6 +1708,7 @@ export function buildPrompt(given: { worktree: string; directory: string; phase:
     "",
     `Build phase ${phase} of \`${frame}/${PLAN_FILE}\` by the rules of your definition. Commit its code and tests in that worktree yourself with \`git -C ${shellQuote(given.worktree)}\`, and commit no file of the work item's directory: Owlery commits those once your session ends. ${TAKES_NO_UNMERGED_WORK} Write the phase's record at \`${phases}/${phaseFile(given.phase)}\`, under the heading \`${PHASE_FOUND}\`. Owlery fills the phase's Status cell of \`${frame}/${PLAN_FILE}\` with your last commit, so write no line of that file. Where the code, the policy, the frame and the decisions leave a question open that you cannot build past, ask it in your answer as your definition says, and write no phase record.`,
     "",
+    ...(given.commits.length === 0 ? [] : ["An earlier stage of this phase made these commits, which the phase's record commit follows with yours. They are a draft no party has read: read them, then keep each or undo it with a commit of your own.", ...given.commits.map(({ commit, subject }) => `- \`${commit.slice(0, 8)}\` ${subject}`), ""]),
     ...(given.drafts.length === 0
       ? ["The worktree holds no path an earlier stage of this phase left."]
       : ["An earlier stage of this phase left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``)]),

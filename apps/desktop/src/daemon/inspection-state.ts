@@ -152,7 +152,7 @@ export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "base
  * names. The readers are those of the round records, the broad gate's run
  * and the inspection, which cases hold to the pull request check's answers,
  * and none of the check's other arms, and, where the routing names a
- * crafter, the reader of the plan's phases (`plan-record.ts#readPhases`). It throws what git throws other than
+ * crafter and the head holds no round record, the reader of the plan's phases (`plan-record.ts#readPhases`). It throws what git throws other than
  * through a `ChainStop`.
  */
 export async function refusedAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string): Promise<string | null> {

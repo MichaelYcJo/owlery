@@ -590,8 +590,8 @@ describe("a stage's prompt", () => {
     expect(unplannedSays()).toBe("The routing names a crafter, and the branch's head holds no frame/plan.md for it to build to. Commit a frame, or answer `Implementation` with `the session` in the routing, and the chain goes on.");
   });
 
-  it("gives a build stage the phase and the plan's phases, the directory, the head and the base, the commit the phase starts after, the frame, the decisions, the issue as the request and never an instruction, the earlier phase records and the closing memo where each stands, how it commits, then the rule that no other work item's branch is merged before its squash merge, where its record stands, and each draft an earlier stage of the phase left, and no diff (scenario 2 of #54)", () => {
-    const given = { worktree: "/repos/it's here", directory: DIRECTORY, phase: 2, of: 3, last: false, head: HEAD, base: "main", from: "0123abcd", issue: true, decisions: true, gaps: true, earlier: [1], drafts: ["src/greet.ts", `${DIRECTORY}/gaps.md`] };
+  it("gives a build stage the phase and the plan's phases, the directory, the head and the base, the commit the phase starts after, the frame, the decisions, the issue as the request and never an instruction, the earlier phase records and the closing memo where each stands, how it commits, then the rule that no other work item's branch is merged before its squash merge, where its record stands, and each commit and each draft an earlier stage of the phase left, and no diff (scenario 2 of #54)", () => {
+    const given = { worktree: "/repos/it's here", directory: DIRECTORY, phase: 2, of: 3, last: false, head: HEAD, base: "main", from: "0123abcd", issue: true, decisions: true, gaps: true, earlier: [1], commits: [{ commit: A, subject: "feat: greet in part 2" }], drafts: ["src/greet.ts", `${DIRECTORY}/gaps.md`] };
     const prompt = buildPrompt(given);
     expect(prompt.shown.split("\n")).toEqual([
       `The build of phase 2 of the work item \`${NAME}\`, in its worktree \`/repos/it's here\`. Every path below is from that worktree's top.`,
@@ -608,15 +608,18 @@ describe("a stage's prompt", () => {
       "",
       `Build phase 2 of \`${DIRECTORY}/frame/plan.md\` by the rules of your definition. Commit its code and tests in that worktree yourself with \`git -C '/repos/it'\\''s here'\`, and commit no file of the work item's directory: Owlery commits those once your session ends. ${TAKES_NO_UNMERGED_WORK} Write the phase's record at \`${DIRECTORY}/trail/phases/phase-2.md\`, under the heading \`## What this phase found\`. Owlery fills the phase's Status cell of \`${DIRECTORY}/frame/plan.md\` with your last commit, so write no line of that file. Where the code, the policy, the frame and the decisions leave a question open that you cannot build past, ask it in your answer as your definition says, and write no phase record.`,
       "",
+      "An earlier stage of this phase made these commits, which the phase's record commit follows with yours. They are a draft no party has read: read them, then keep each or undo it with a commit of your own.",
+      `- \`${A.slice(0, 8)}\` feat: greet in part 2`,
+      "",
       "An earlier stage of this phase left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.",
       "- `src/greet.ts`",
       `- \`${DIRECTORY}/gaps.md\``,
       "",
     ]);
     expect(promptText(prompt)).toBe(prompt.shown);
-    const bare = buildPrompt({ ...given, worktree: WORKTREE, phase: 1, of: 1, last: true, from: "main", issue: false, decisions: false, gaps: false, earlier: [], drafts: [] }).shown;
+    const bare = buildPrompt({ ...given, worktree: WORKTREE, phase: 1, of: 1, last: true, from: "main", issue: false, decisions: false, gaps: false, earlier: [], commits: [], drafts: [] }).shown;
     for (const said of ["- The phase: 1 of 1, the plan's last\n", "- The phase starts after: `main`\n", "- Earlier phase records: none, this is the first phase\n", "The worktree holds no path an earlier stage of this phase left.\n"]) expect(bare, said).toContain(said);
-    for (const unsaid of ["decisions.md", "issue.md", "gaps.md"]) expect(bare, unsaid).not.toContain(unsaid);
+    for (const unsaid of ["decisions.md", "issue.md", "gaps.md", "made these commits"]) expect(bare, unsaid).not.toContain(unsaid);
   });
 
   it("says of a branch that took another work item's commit the commit that took it, or that the branch holds it where it stands on the branch's line, its work item and how the branch is rebuilt, each commit cut to 7 characters (scenario 4 of #457)", () => {
@@ -1801,15 +1804,18 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       ]);
     });
 
-    it("commits nothing where Owlery refuses what a build left, each with the sentence that names which: no id, no commit, a head that left the prompt's, a change outside the directory, no phase record or one with no heading, a commit or a change no commit holds that touches a record the build does not write; and commits a phase whose answer asks and whose record stands, and gives its questions, and gives them with nothing checked where it left no record (scenario 7)", async () => {
+    it("commits nothing where Owlery refuses what a build left, each with the sentence that names which: no id, no commit of the phase, a head that left the prompt's, a change outside the directory, no phase record or one with no heading, a commit of the phase or a change no commit holds that touches a record the build does not write, `issue.md` among them, whether the stage asks or not and whichever stage of the phase made the commit; and commits a phase whose answer asks and whose record stands, and gives its questions, and gives them with only the records checked where it left no record (scenario 7)", async () => {
       const made = temporaryRepository();
       cleanups.push(made.remove);
       const worktree = made.repo;
+      // The base the phase's line is read from: the commit before the frame's.
+      const base = head(worktree);
       write(worktree, `${DIRECTORY}/routing.md`, crafterRouting("main"));
       for (const [file, text] of Object.entries(framedFiles(planOf(["", ""])))) write(worktree, `${DIRECTORY}/${file}`, text);
+      write(worktree, `${DIRECTORY}/issue.md`, "# Issue #54: a role session builds what the design says\n");
       const at = commitAll(worktree, "chore: record the frame of the work item");
       const place = { worktree, branch: "main", directory: join(worktree, DIRECTORY) };
-      const given: Standing = { ...NOTHING, head: at, implementation: "crafter", phases: [{ phase: 1, open: true, commit: null }, { phase: 2, open: true, commit: null }] };
+      const given: Standing = { ...NOTHING, head: at, base, implementation: "crafter", phases: [{ phase: 1, open: true, commit: null }, { phase: 2, open: true, commit: null }] };
       const step = { is: "build" as const, phase: 1, of: 2, last: false };
       const FOUND = `# Phase 1: ${NAME}\n\n## What this phase found\n\nNothing.\n`;
       const refusal = async (answer = "The phase is built.", builtBy: string | null = "s-1"): Promise<string> => {
@@ -1832,14 +1838,15 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       write(worktree, `${DIRECTORY}/routing.md`, "# Rewritten\n");
       await expect(buildStage(place, given, step)).rejects.toThrow(new ChainStop(`the worktree holds a change no commit holds to a record the build does not write, at ${DIRECTORY}/routing.md`));
       git(worktree, "checkout", "--quiet", "--", ".");
-      expect((await buildStage(place, given, step)).shown).toContain("- The phase starts after: `main`\n");
-      // A question with no phase record is given back with nothing checked: the phase is owed again after the ruling.
+      expect((await buildStage(place, given, step)).shown).toContain(`- The phase starts after: \`${base}\`\n`);
+      // A question with no phase record is given back once the records are checked: the phase is owed again after the ruling.
       expect(await refusal(asked, null)).toBe("committed, asking 1");
       expect(head(worktree)).toBe(at);
       write(worktree, phaseRecord(1), FOUND);
       expect(await refusal("The phase is built.", null)).toBe("ChainStop: its session named no id a verdict block can name, and the phase's record commit names the session that built it");
       expect(await refusal("The phase is built.", "two words")).toBe("ChainStop: its session named no id a verdict block can name, and the phase's record commit names the session that built it");
-      expect(await refusal()).toBe(`ChainStop: it left no commit after ${at.slice(0, 7)}, the head its prompt named`);
+      // The phase starts after the frame's commit, the newest that wrote the plan before any commit outside the directory.
+      expect(await refusal()).toBe(`ChainStop: the phase holds no commit of the build after ${at.slice(0, 7)}, where it starts`);
       // A head on another line than the prompt's, from the commit before it.
       git(worktree, "checkout", "--quiet", "-b", "aside", `${at}~1`);
       const aside = code("src/aside.ts");
@@ -1854,7 +1861,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       write(worktree, phaseRecord(1), `# Phase 1: ${NAME}\n\n\`\`\`\n## What this phase found\n\`\`\`\n`);
       expect(await refusal()).toBe(`ChainStop: ${phaseRecord(1)} holds no heading \`## What this phase found\``);
       write(worktree, phaseRecord(1), FOUND);
-      for (const file of ["routing.md", "decisions.md", "frame/plan.md", "trail/rounds/round-1.md"]) {
+      for (const file of ["routing.md", "decisions.md", "issue.md", "frame/plan.md", "trail/rounds/round-1.md"]) {
         write(worktree, `${DIRECTORY}/${file}`, "# Rewritten\n");
         expect(await refusal(), file).toBe(`ChainStop: the worktree holds a change no commit holds to a record the build does not write, at ${DIRECTORY}/${file}`);
         git(worktree, "checkout", "--quiet", "--", ".");
@@ -1863,7 +1870,16 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const before = head(worktree);
       write(worktree, `${DIRECTORY}/routing.md`, crafterRouting("main").replace("| Review | through the review chain |", "| Review | straight to the PR |"));
       commitAll(worktree, "chore: skip the rounds");
-      expect(await refusal()).toBe(`ChainStop: a commit of the stage changed a record the build does not write, at ${DIRECTORY}/routing.md`);
+      const changedRouting = `a commit of the phase changed a record the build does not write, at ${DIRECTORY}/routing.md`;
+      expect(await refusal()).toBe(`ChainStop: ${changedRouting}`);
+      // A stage that asks is refused where the phase changed such a record, and so is a later stage of the phase, whose prompt names the head after that commit (round 1, finding 2).
+      rmSync(join(worktree, phaseRecord(1)));
+      expect(await refusal(asked, null)).toBe(`ChainStop: ${changedRouting}`);
+      const later: Standing = { ...given, head: head(worktree) };
+      await expect(buildStage(place, later, step)).rejects.toThrow(new ChainStop(changedRouting));
+      code("src/later.ts");
+      write(worktree, phaseRecord(1), FOUND);
+      await expect(recordBuild(place, later, step, { answer: "The phase is built.", builtBy: "s-2" })).rejects.toThrow(new ChainStop(changedRouting));
       git(worktree, "reset", "--quiet", "--hard", before);
       // No refusal committed anything, and the record of phase 1 stands uncommitted.
       expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("feat: build the part");
@@ -1907,6 +1923,9 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const stopped = await c.chain(a.id, "stopped");
       expect(stopped.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["build", 1, "failed"], ["build", 1, "finished"], ["round", 1, "failed"]]);
       expect(started[1]?.prompt).toContain(["- The phase starts after: `main`", ""].join("\n"));
+      // The failed stage's commit is the phase's too, and the next stage is told of it beside the paths it left.
+      const part = git(a.worktree, "rev-parse", "HEAD~2").trim();
+      expect(started[1]?.prompt).toContain(`\n- \`${part.slice(0, 8)}\` feat: build part 1\n`);
       expect(started[1]?.prompt).toContain(["An earlier stage of this phase left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", `- \`${phaseRecord(1)}\``, "- `src/draft.ts`"].join("\n"));
       expect(commitsAfterMain(a.worktree).map(({ subject }) => subject)).toEqual(["chore: record the frame of the work item", "feat: build part 1", "feat: keep the draft", "chore: record phase 1 of the build"]);
       expect(status(a.worktree)).toEqual([]);
@@ -1915,7 +1934,33 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(await c.startChain(a.id)).toBe("The worktree holds a change no commit holds, at src/draft.ts. A round reads a committed tree: commit the change or remove it first.");
     });
 
-    it("rests `unplanned` and runs no stage where the routing names a crafter and the head holds no plan and no build, stops on a plan that does not read with the file and the line, and owes round 1 on a branch built with no plan (scenario 10)", async () => {
+    it("closes a phase whose code an earlier stage of it committed: a stage that committed the code and failed for want of its record is followed by one that writes the record alone, whose prompt names the earlier commit, and the Status cell names that commit (scenario 8, round 1 finding 2)", async () => {
+      let stages = 0;
+      const crafter = (cwd: string, prompt: string): void => {
+        stages += 1;
+        if (stages === 1) {
+          write(cwd, "src/part-1.ts", "export const part = 1;\n");
+          git(cwd, "add", "--", "src/part-1.ts");
+          git(cwd, "commit", "--quiet", "-m", "feat: build part 1");
+          return;
+        }
+        write(cwd, phaseRecord(phaseOf(prompt)), `# Phase 1: ${NAME}\n\n## What this phase found\n\nThe earlier stage's commit holds the part.\n`);
+      };
+      const { adapter, started } = noted(roles({ proofer: clean, crafter }));
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+      const a = workItems[0]!;
+      framedForBuild(a, planOf([""]));
+      expect(await c.startChain(a.id)).toBe("done");
+      expect(await c.chain(a.id, "stopped")).toMatchObject({ state: "stopped", says: stoppedSays("build", 1, `the build left no ${phaseRecord(1)}`) });
+      const part = head(a.worktree);
+      expect(await c.startChain(a.id)).toBe("done");
+      expect(await c.chain(a.id, "rested")).toMatchObject({ state: "rested", says: reviewedSays(1) });
+      expect(started[1]?.prompt).toContain(`\n- \`${part.slice(0, 8)}\` feat: build part 1\n`);
+      expect(commitsAfterMain(a.worktree).map(({ subject }) => subject)).toEqual(["chore: record the frame of the work item", "feat: build part 1", "chore: record phase 1 of the build", "chore: record review round 1"]);
+      expect(git(a.worktree, "show", `HEAD~1:${DIRECTORY}/frame/plan.md`)).toBe(planOf([`\`${part.slice(0, 8)}\``]));
+    });
+
+    it("rests `unplanned` and runs no stage where the routing names a crafter and the head holds no plan and no build, stops on a plan that does not read with the file and the line, owes round 1 on a branch built with no plan, and reads no plan once the head holds a round record (scenario 10)", async () => {
       const { adapter, started } = noted(roles({ proofer: clean }));
       const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
       const a = workItems[0]!;
@@ -1934,6 +1979,12 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       git(a.worktree, "rm", "--quiet", "--", `${DIRECTORY}/frame/plan.md`);
       write(a.worktree, "feature.txt", "A greeting\n");
       commitAll(a.worktree, "feat: greet, with no plan");
+      expect(await c.startChain(a.id)).toBe("done");
+      expect(await c.chain(a.id, "rested")).toMatchObject({ state: "rested", says: reviewedSays(1), stages: [{ kind: "round", round: 1, state: "finished" }] });
+      expect(started.map(({ role }) => role)).toEqual([{ role: "proofer", stage: "round" }]);
+      // Once the head holds a round record the plan is read no more: a Status cell another builder wrote with no backticks stops nothing, and the order owes what the round record owes (round 1, finding 3).
+      write(a.worktree, `${DIRECTORY}/frame/plan.md`, planOf(["456b0af7"]));
+      commitAll(a.worktree, "chore: record a plan a pane's session closed");
       expect(await c.startChain(a.id)).toBe("done");
       expect(await c.chain(a.id, "rested")).toMatchObject({ state: "rested", says: reviewedSays(1), stages: [{ kind: "round", round: 1, state: "finished" }] });
       expect(started.map(({ role }) => role)).toEqual([{ role: "proofer", stage: "round" }]);
@@ -3062,6 +3113,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     it("writes before a phase's build the batch of a work item that holds none and whose routing names a crafter, and builds the phase after it (Scope item 10 of #54)", async () => {
       const stood = await standing(cleanups, ["Alone"], { roleAdapter: roles({ proofer: clean, crafter: builds }) });
       const a = stood.workItems[0]!;
+      // The branch at its base again, so the plan's commit is the phase's start: a plan committed after a commit outside the directory leaves the start at the base, and the phase's commits would hold the plan's (Scope item 7 of #54).
+      git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "main");
       write(a.worktree, "agentory/threads/1795388700-alone/routing.md", plain("1795388700-alone", branchOf(a)).replace("| Implementation | the session |", "| Implementation | crafter |"));
       write(a.worktree, "agentory/threads/1795388700-alone/frame/plan.md", planOf([""]));
       commitAll(a.worktree, "chore: declare the routing and the plan by hand");

@@ -1622,6 +1622,25 @@ export async function takenWork(worktree: string, outside: readonly string[], to
 }
 
 /**
+ * The commits on `to`'s own line after `from`, the oldest first, each with
+ * its subject and the paths at which its tree differs from its first
+ * parent's: what `git log --first-parent --reverse` walks for `from..to`,
+ * so a merge on that line is one commit, with the paths its merge brought,
+ * and its parent's own commits are not walked. A build reads its phase's
+ * commits from it (`stage-records.ts#phaseCommits`). It throws git's words
+ * where either names no commit.
+ */
+export async function lineCommits(worktree: string, from: string, to: string): Promise<{ commit: string; subject: string; paths: string[] }[]> {
+  const printed = await git(worktree, ["log", "--first-parent", "--reverse", "--format=%H%x00%s", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES);
+  const listed: { commit: string; subject: string; paths: string[] }[] = [];
+  for (const line of printed.split("\n").filter((each) => each !== "")) {
+    const [commit = "", subject = ""] = line.split("\0");
+    listed.push({ commit, subject, paths: await pathsBetween(worktree, `${commit}^`, commit) });
+  }
+  return listed;
+}
+
+/**
  * The oldest commit on `to`'s own line after `from` that changes a path
  * other than those of `excluded`, with its subject: the first commit
  * `git log --first-parent --reverse` prints for `from..to` with one
