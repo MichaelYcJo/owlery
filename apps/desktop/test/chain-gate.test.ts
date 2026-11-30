@@ -174,7 +174,8 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     const a = workItems[0]!;
     expect((await c.asked({ type: "stopGate", requestId: 9, workItemId: a.id })) as unknown).toEqual({ type: "error", requestId: 9, message: "No broad gate of work item 1 is running." });
     expect(await c.startChain(a.id)).toBe("done");
-    expect(await gateRuns(c, a.id)).toEqual(gateStage({ state: "working", endedAt: null, gate: { command: SLEEPS, exitCode: null, output: false } }));
+    // A working gate holds the id of the shell that leads its command's process group (#55, Scope item 8).
+    expect(await gateRuns(c, a.id)).toEqual(gateStage({ state: "working", endedAt: null, gate: { command: SLEEPS, exitCode: null, output: false }, pid: expect.any(Number) as number }));
     expect(c.workItem(a.id)?.chain).toMatchObject({ state: "running", says: "The broad gate is running." });
     const pids = await pidsIn(out);
     expect(await output(c, a.id, 2)).toBe("Owlery keeps no output of a broad gate of work item 1.");
@@ -242,7 +243,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
       await c.until(() => (held.waiting() ? true : undefined));
       held.release();
       await c.until(() => (c.workItem(b.id)?.machineWait === null ? true : undefined));
-      expect(c.workItem(b.id)?.chain?.stages.at(-1)).toEqual(gateStage({ state: "working", endedAt: null, gate: { command: WAITS_ON_A_FILE, exitCode: null, output: false } }));
+      expect(c.workItem(b.id)?.chain?.stages.at(-1)).toEqual(gateStage({ state: "working", endedAt: null, gate: { command: WAITS_ON_A_FILE, exitCode: null, output: false }, pid: expect.any(Number) as number }));
       writeFileSync(mark(out, b.worktree, "go"), "");
       for (const item of [a, b]) {
         expect(kinds(await c.chain(item.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
