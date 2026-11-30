@@ -4136,7 +4136,7 @@ export class Daemon {
       // The lists wait for the read of the branch: until it ends, the reading holds the old head's route, which they would show over the person's answer.
       this.readBranchNow(id);
       // A chain in any other state than `rested` at the end of its route, or one whose pull request merged, is left as it stands (`resumeChain`).
-      if (!inChain) this.changing = this.changing.then(() => this.resumeChain(id, "rested"));
+      if (!inChain) void this.queueChange(() => this.resumeChain(id, "rested"));
     }
     return committed;
   }
