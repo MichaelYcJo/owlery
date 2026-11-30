@@ -5,7 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | The broad gate over phase 1's head: the whole unit suite, the built-app suite and the typecheck of the repository | the orchestrator, at the broad gate |
-| *User scenarios* row 14's second half, the build stage of #54 reading the route's commit as Owlery's, and this work's subject in `chain.ts#isRecordSubject` | the crafter of the phase that follows #54's merge into the release branch |
+| *User scenarios* row 14's second half, the build stage of #54 reading the route's commit as Owlery's, and this work's subject in `chain.ts#isRecordSubject` | #54's work item, which merges after this one: it adds `chore: record the person's change of the work item's route` to `isRecordSubject` and the case beside its case of two stages of one phase |
 | closed `Daemon#commitRouteChange`'s waits on a working session, a pane's stage or gate, a running chain and `whyNoCommit`, which no case of phase 1 meets | phase 2's cases of rows 10, 15, 16, 17 and 21 read them, and a mutant of each wait is red (`trail/phases/phase-2.md`) |
 | The broad gate over phase 2's head: the whole unit suite, the built-app suite and the typecheck of the repository | the orchestrator, at the broad gate |
 | closed The route's sentence in the preview and the work item's view, which `renderer/shared.ts` renders from `routeOwedSays` | phase 3's built-app case of row 6 reads the view's failed sentence, and both mutants of the render are red (`trail/phases/phase-3.md`) |
