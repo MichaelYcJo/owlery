@@ -509,7 +509,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     for (const title of [EXPORT.title, CLOSED.title]) expect(git(join(clone.root, "project", slugFor(title)), "branch", "--show-current").trim()).toBe(`owlery/${slugFor(title)}`);
   });
 
-  it("chooses Nothing: Owlery builds it in Open once one issue is picked, says under Open what it does, and hides Name and Branch under it; a pane chosen shows them again; and under the direct route of a repository on the owl chain Open offers no such option (#55, Scope item 1, scenario 2)", async () => {
+  it("chooses Nothing: Owlery builds it in Open once one issue is picked, says under Open what it does, and hides Name and Branch under it; a pane chosen shows them again; under the direct route of a repository on the owl chain Open offers no such option; and Create with it hands the issue over, opening no view, on a branch whose routing names the framer and the crafter (#55, Scope items 1 and 2, scenario 2)", async () => {
     // The main checkout holds Owlery's workflow, so the repository is on the owl chain and the form shows its route, until the case ends.
     mkdirSync(join(clone.repo, ".github", "workflows"), { recursive: true });
     writeFileSync(join(clone.repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");
@@ -536,8 +536,18 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
       expect([kind === HAND_OVER_OPTION.value, last === HAND_OVER_OPTION.label, hidden, hint]).toEqual([false, false, [false, false, false], ""]);
       await choose("work-item-route", "whole");
       expect(await open()).toEqual([kind, HAND_OVER_OPTION.label, [false, false, false], ""]);
-      await app.click("#work-item-cancel");
-      await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
+      // The hand-over is created from the base that holds the records place: the form closes on the inbox with no view in front, and the new branch's routing names the framer and the crafter.
+      await choose("work-item-kind", HAND_OVER_OPTION.value);
+      await choose("work-item-base", "feature");
+      const slug = `owlery/${slugFor(REDIRECT.title)}`;
+      const madeBranches = (): string[] => git(clone.repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/owlery/").split("\n").filter((name) => name.startsWith(slug));
+      const before = madeBranches();
+      await app.click("#work-item-create");
+      await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed", CREATION_MS);
+      const made = madeBranches().filter((name) => !before.includes(name));
+      expect(made).toHaveLength(1);
+      expect(git(clone.repo, "show", made[0] ?? "")).toContain("\n+| Planning | framer |\n+| Implementation | crafter |\n");
+      expect(await app.evaluate<boolean>(`document.getElementById("work-item-view").hidden || document.getElementById("view-title").textContent !== ${JSON.stringify(REDIRECT.title)}`)).toBe(true);
     } finally {
       rmSync(join(clone.repo, ".github"), { recursive: true, force: true });
     }
