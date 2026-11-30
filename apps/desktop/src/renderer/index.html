@@ -197,7 +197,8 @@
       .detail .word-owed.failed { color: var(--state-failed); }
       /* After the approval line, the whole sentence of the commit the branch took from another work item's unmerged work, which the line cuts at its width: in the colour of a failure, wrapped to its end, and plain text the person can select. */
       .detail .took { font-size: var(--size-second); color: var(--state-failed); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      .decision .what, .decision .grounds, .decision .message { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      /* A heavy decision's "Heavy:" and why it is costly to undo stands under what was decided, in the ink of what was decided. */
+      .decision .what, .decision .heavy, .decision .grounds, .decision .message { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .decision .grounds, .decision .reversal { color: var(--ink-muted); }
       .decision .reversal { margin-top: var(--space-2); font-size: var(--size-caption); }
       .decision.reversed .what { text-decoration: line-through; color: var(--ink-muted); }
