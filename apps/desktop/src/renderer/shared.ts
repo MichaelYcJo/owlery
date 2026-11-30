@@ -572,6 +572,11 @@ export interface SheetActs {
   show: (line: StageLine) => void;
 }
 
+/** A stage line's key in the sheet: its kind and its round, which name the records it left. */
+export function stageKey(line: StageLine): string {
+  return `${line.kind} ${String(line.round)}`;
+}
+
 /**
  * One stage's line of the back: its name, how it ended, its time, its
  * tokens, its cache and its cost, each in a cell under `STAGE_COLUMNS`, and
@@ -581,11 +586,6 @@ export interface SheetActs {
  * names more than one, whole and plain, never markup. A line of the picked
  * role's kinds is marked.
  */
-/** A stage line's key in the sheet: its kind and its round, which name the records it left. */
-export function stageKey(line: StageLine): string {
-  return `${line.kind} ${String(line.round)}`;
-}
-
 function stageLine(line: StageLine, acts: SheetActs | undefined): HTMLElement {
   const cost = part("cost", "");
   if (line.cost === "none") cost.append("No cost reported");

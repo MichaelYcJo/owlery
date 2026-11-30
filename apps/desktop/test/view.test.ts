@@ -2445,7 +2445,7 @@ describe("the inspection sheet in a work item's view", () => {
     const session = { id: "s-7f3", account: "Work", model: "claude-opus-4-1" };
     const given = { agent: "agents/proofer.md", documents: ["skills/code-review/SKILL.md"] };
     expect(stageFacts(line({ session, given, record: ["trail/rounds/round-1.md"] }))).toEqual(["Session `s-7f3` under Work, on `claude-opus-4-1`.", "Given `agents/proofer.md` and `skills/code-review/SKILL.md`.", "Record `trail/rounds/round-1.md`."]);
-    // A frame stage names the commit its session started on, and the frame's files as a sentence joins them; an entry with no model ends the session's sentence after the account, and one with no account says no account.
+    // A frame stage names the commit its session started on, and the frame's files as a sentence joins them; an entry with no model ends the session's sentence after the account, and one with no account leaves " under …" out.
     expect(stageFacts(line({ name: "Framer", kind: "frame", round: 0, session: { ...session, model: null }, given: { agent: "agents/framer.md", documents: [] }, record: ["frame/design.md", "frame/plan.md", "frame/questions.md"] }))).toEqual([
       "Read `3f2a9c1`.",
       "Session `s-7f3` under Work.",
