@@ -24,6 +24,11 @@ Why it matters: `3b7d16db` made the view `commits` the inbox's preview of the la
 // view of the lapsed one, that work item's commits in the inbox's preview, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the view of the work item at
 ```
 
+```iadd
+verdict: fixed 0dc3910d
+answer: Line 23 of the head comment of `test/screenshots.test.ts` now says "that work item's commits in the inbox's preview", the words `3b7d16db` gave the same list in both editions of `docs/design.md`. The finding's search, `git grep -n -F "that view's commits" HEAD -- . ':!*/trail/rounds/*'`, run again at `6da32afe`, prints nothing (exit 1).
+```
+
 ### 2. The closing memo gives a closed lid as the reason the screenshot file's listing cases did not run, though phase 3 ran them with the lid closed
 
 ```iadd
@@ -38,6 +43,11 @@ Why it matters: the row `b84d3ed2` added names two runs. The first is `OWLERY_BA
 ```text
 gaps.md:21
   to: | Round 1's fix pass: `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/screenshots.test.ts` alone, in `apps/desktop`, which phase 3's *Verified by* cell owes for the changed view `commits`, and which the pass did not run; the lid does not stop it, since without `OWLERY_SCREENSHOTS` it starts no app (`trail/phases/phase-3.md:38`). The screenshot run, whose wait that view now holds: the inbox's preview of the lapsed work item, with its commits' marks. The Mac's lid was closed (`ioreg` read `AppleClamshellState` `Yes`, #496), so the screenshot run did not run | the orchestrator; the screenshot run alone on the machine with the display on |
+```
+
+```iadd
+verdict: fixed 6da32afe
+answer: The row is split in two, in the pass's own words. The pass ran `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/screenshots.test.ts` alone in `apps/desktop` at `0dc3910d`, with the lid closed, under the machine's lock and `caffeinate -s -i`: 7 passed, 1 skipped, exit 0. So the row of that run is closed with that result, beside the reason a closed lid does not stop it (`trail/phases/phase-3.md:38`). The screenshot run stays open on a row of its own, for the orchestrator with the display on. `agentic unverified` reads the memo with 16 open rows and 1 closed and nothing unreadable.
 ```
 
 ## Confirmations
