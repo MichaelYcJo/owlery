@@ -47,6 +47,11 @@ gaps.md:23: the paragraph says the restart reads the merge, so a commit made in 
 
 A case in `chain-pull-request.test.ts`, beside finding 3's case, holds the commit with a `pre-commit` hook that waits on a file, as `daemon-word.test.ts:288` does. It stores the merge, lets the hook go, and reads that the chain equals the rest it had and that no inspector started.
 
+```iadd
+verdict: fixed 79f3d114
+answer: Taken as the record proposes. `resumeChain` leaves a `rested` chain resting where the work item's pull request merged. The docstrings of `commitRouteChange`, `routeCommitted` and `resumeChain`, the `changeRoute` comment and `changelog.md:8` and `:10` now say that a merge read before the try drops the change, and that one read while its commit runs leaves the commit standing and starts no chain. The `gaps.md` paragraph names what is left: the commit of `routing.md` on the merged branch. The new case of `chain-pull-request.test.ts`, "(#393 round 2, finding 1)", is built on probe W. It was red against the unfixed code: the branch gained "chore: record the inspector's verdict", the chain said "The inspector cleared 3bd7f2a, with no review round." and an inspector started. It passes at the fix, and `agentic mutate` turned it red again once the merged arm was removed. The frame's sentences at `frame/design.md:58` and `:63` are the orchestrator's to fold, and this pass left them. Run again at HEAD, the evidence search prints `changelog.md:8` and `:10`, `gaps.md:24` and `protocol.ts:1162`, each of which now says when the merge was read. It prints `frame/design.md:58` and `:63`, which wait for the fold. It also prints `frame/design.md:5`, `:49`, `:57`, `:88`, `:99`, `:127` and `:189` and `protocol.ts:401`, `:442`, `:444`, `:446` and `:636`, which state other facts: merged works, the flow of an open pull request, the refusal at the message, a merge read before the try, and the pull request's states.
+```
+
 ### 2. The fold left statements of the restart and of the two-directory refusal that HEAD contradicts
 
 ```iadd
@@ -65,6 +70,11 @@ frame/questions.md:14: - Whether a resting chain starts again after the change: 
 frame/design.md:189, after the sentence of the direct route: · "Two directories of the worktree's records name the branch <branch>: <a> and <b>. Owlery cannot tell which is the work item's, so it does not change its route."
 frame/design.md:115, row 20, gains: Given a second directory that names the branch, committed after the change was stored, then at the commit's turn nothing is written, `routeOwed` reads `retry` with "two directories of the worktree's records name the branch <branch>", and every file stands as it stood.
 frame/design.md:127, row 32, gains: Given a change stored while a session works and a pull request that merges before the session stops, then nothing is committed, the change is dropped and no chain starts.
+```
+
+```iadd
+verdict: fixed 82d25417
+answer: The orchestrator's fold made the record's five edits: `frame/plan.md:30` and `frame/questions.md:14` now limit the restart to a chain at the end of its route, `frame/design.md:189` holds the sentence for two directories, and rows 20 and 32 hold the failed try and the drop. Run again at HEAD, the search on `rested` prints `frame/design.md:49`, `:63`, `:64`, `:107` and `:252` and `frame/plan.md:30`, `:35`, `:42` and `:53`. `plan.md:30` is the folded verdict. Each other line says "at the end of its route" or names another rest, as the finding read them. `questions.md:14` no longer holds the word. The search on `Two directories` prints `frame/design.md:189`, the refusal's sentence.
 ```
 
 ## Confirmations
