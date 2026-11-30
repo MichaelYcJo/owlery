@@ -98,7 +98,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(gateRecord(NAME, [[read, base]]));
     expect(readFileSync(join(a.worktree, GATE_PATH), "utf8")).toBe(gateRecord(NAME, [[read, base]]));
     expect(status(a.worktree)).toEqual([]);
-    expect(chain).toEqual({ state: "rested", says: "Pull request #1 is open.", since: NOW, stages: [gateStage(), inspectionStage(1), { ...gateStage(), kind: "pull-request", gate: null }] });
+    expect(chain).toEqual({ state: "rested", says: "Pull request #1 is open.", since: NOW, stages: [gateStage(), inspectionStage(1), { ...gateStage(), kind: "pull-request", gate: null }], atEnd: true });
     // The ledger holds one entry for each stage: the gate, and the inspector's session, which no call of the inspection's own made.
     const ledger = await c.asked({ type: "readLedger", requestId: 20, workItemId: a.id });
     expect(ledger.type === "ledger" ? ledger.entries.map(({ stage, state }) => [stage, state]) : ledger).toEqual([[{ role: null, stage: "gate" }, "finished"], [{ role: "inspector", stage: "inspection" }, "finished"]]);

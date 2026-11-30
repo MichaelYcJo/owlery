@@ -88,12 +88,12 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     for (const state of ["merged", "closed"] as const) expect(mergeOwed(given({}, { state })), state).toEqual({ owed: false, why: null });
   });
 
-  it("owes none where the person did not choose the merge in the form, though the routing at the head answers Merge Owlery, since any session on the branch can write that row: an edit of the routing never grants the merge", () => {
-    expect(mergeOwed(given({ chosen: false }))).toEqual({ owed: false, why: 'The routing answers Merge Owlery, and the person chose no merge for this work item in the "New work item" form, so Owlery does not merge it.' });
+  it("owes none where the person did not choose the merge in Owlery's window, in the form or in the view, though the routing at the head answers Merge Owlery, since any session on the branch can write that row: an edit of the routing never grants the merge (scenario 4)", () => {
+    expect(mergeOwed(given({ chosen: false }))).toEqual({ owed: false, why: "The routing answers Merge Owlery, and the person did not choose the merge for this work item in Owlery's window, so Owlery does not merge it." });
   });
 
   it("owes none into a base other than the one the person chose the merge into, as a round's record, a pane's gh pr create --base or a gh pr edit --base can name, nor where the work item stores no base, and says which", () => {
-    expect(mergeOwed(given({}, { base: "release/y" }))).toEqual({ owed: false, why: 'The pull request merges into release/y, and the person chose the merge into release/x in the "New work item" form, so Owlery does not merge it.' });
+    expect(mergeOwed(given({}, { base: "release/y" }))).toEqual({ owed: false, why: "The pull request merges into release/y, and the person chose the merge into release/x in Owlery's window, so Owlery does not merge it." });
     expect(mergeOwed(given({ chosenBase: null }))).toEqual({ owed: false, why: "The pull request merges into release/x, and the work item stores no base the person chose the merge into, so Owlery does not merge it." });
   });
 

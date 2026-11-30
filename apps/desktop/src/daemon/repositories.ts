@@ -39,14 +39,22 @@ export interface StoredWorkItem {
   accountId: number | null;
   /** Its worktree's size, as `du -sk` measured it once after its setup, in kilobytes of 1,024 bytes, with the time of the measure; null until it is measured. */
   worktreeSize: WorktreeSize | null;
-  /** The person's answer on its route, in the "New work item" form with the daemon's clock at the creation, or in a Claude Code pane of the work item with the daemon's clock at the answer (`RepositoryStore#answerRoute`), or null where neither carried one. A pane's answer sets it once where the creation carried none, and nothing changes it after that. */
+  /** The person's latest answer on its route, with the daemon's clock at the answer: in the "New work item" form at the creation, in a Claude Code pane of the work item where the creation carried none (`RepositoryStore#answerRoute`), or in the work item's view of Owlery's window (`RepositoryStore#setRoute`), whose answer replaces the one that stood; null where none of them carried one. Only the person's answer in Owlery's window, in the form or in the view, carries the merge, and no file of the branch changes it: the merge reads it as the person's choice (`chain.ts#mergeOwed`). */
   route: StoredRoute | null;
+  /** The person's change of the route in the work item's view that no commit of its `routing.md` holds yet, with the grounds the person gave and the daemon's clock at the change, which `RepositoryStore#routeWritten` clears once a commit holds it; null where none waits, and in every store an earlier build wrote. */
+  routeChange: RouteChange | null;
   /** The request its creation handed it over in, by the id `RepositoryStore#newRequest` gave, which the work items one creation hands over share, or null where its creation handed over none. The creation sets it. It changes once more where the work item's chain stops before its batch, which gives it a request of its own: at the write of the stopped chain (`Daemon#chainSet`), or at the next daemon's start where its daemon ended during the stage (the `Daemon` constructor). It changes at no other write. */
   request: number | null;
 }
 
-/** A route as the store keeps it: the person's answer, when it was given, and `in` `pane` where the person gave it in a Claude Code pane, which is absent where the form took it and in every store an earlier build wrote. */
+/** A route as the store keeps it: the person's answer, when it was given, and `in` `pane` where the person gave it in a Claude Code pane, which is absent where the form or the work item's view took it and in every store an earlier build wrote. */
 export type StoredRoute = RouteChoice & { answeredAt: number; in?: "pane" };
+
+/** A change of the route the person made in the work item's view, as the store keeps it until a commit holds it: the person's grounds, and the daemon's clock at the change. */
+export interface RouteChange {
+  grounds: string;
+  at: number;
+}
 
 /** The size of a worktree, measured. */
 export interface WorktreeSize {
@@ -91,8 +99,8 @@ function isGroup(value: unknown): value is Group {
   return isRecord(value) && typeof value.id === "number" && typeof value.name === "string";
 }
 
-/** A stored work item as a file holds one: one written before the setup was recorded has none, one written before a chain was kept has none of that, one written before a pull request was kept has none of that, one written before accounts were kept has no account, one written before worktrees were measured has no size, one written before routes were offered has no route, one written before requests were kept has no request, and one written before Owlery kept whether it made the branch says nothing of that, since Owlery then made every work item's branch. */
-type WrittenWorkItem = Omit<StoredWorkItem, "ownsBranch" | "setup" | "chain" | "pullRequest" | "accountId" | "worktreeSize" | "route" | "request"> & { ownsBranch?: boolean; setup?: WorktreeSetup | null; chain?: WrittenChain | null; pullRequest?: PullRequest | null; accountId?: number | null; worktreeSize?: WorktreeSize | null; route?: StoredRoute | null; request?: number | null };
+/** A stored work item as a file holds one: one written before the setup was recorded has none, one written before a chain was kept has none of that, one written before a pull request was kept has none of that, one written before accounts were kept has no account, one written before worktrees were measured has no size, one written before routes were offered has no route, one written before requests were kept has no request, one written before the view changed a route has no change, and one written before Owlery kept whether it made the branch says nothing of that, since Owlery then made every work item's branch. */
+type WrittenWorkItem = Omit<StoredWorkItem, "ownsBranch" | "setup" | "chain" | "pullRequest" | "accountId" | "worktreeSize" | "route" | "request" | "routeChange"> & { ownsBranch?: boolean; setup?: WorktreeSetup | null; chain?: WrittenChain | null; pullRequest?: PullRequest | null; accountId?: number | null; worktreeSize?: WorktreeSize | null; route?: StoredRoute | null; request?: number | null; routeChange?: RouteChange | null };
 
 /** Whether a value is a request's id as the store gives one: a whole number from 1. */
 function isRequestId(value: unknown): value is number {
@@ -102,6 +110,10 @@ function isRequestId(value: unknown): value is number {
 function isStoredRoute(value: unknown): value is StoredRoute {
   const { answeredAt, in: by } = value as { answeredAt?: unknown; in?: unknown };
   return isRouteChoice(value) && typeof answeredAt === "number" && (by === undefined || by === "pane");
+}
+
+function isRouteChange(value: unknown): value is RouteChange {
+  return isRecord(value) && typeof value.grounds === "string" && typeof value.at === "number";
 }
 
 function isWorktreeSize(value: unknown): value is WorktreeSize {
@@ -129,7 +141,8 @@ function isStoredWorkItem(value: unknown): value is WrittenWorkItem {
     (value.accountId === undefined || isNumberOrNull(value.accountId)) &&
     (value.worktreeSize === undefined || value.worktreeSize === null || isWorktreeSize(value.worktreeSize)) &&
     (value.route === undefined || value.route === null || isStoredRoute(value.route)) &&
-    (value.request === undefined || value.request === null || isRequestId(value.request))
+    (value.request === undefined || value.request === null || isRequestId(value.request)) &&
+    (value.routeChange === undefined || value.routeChange === null || isRouteChange(value.routeChange))
   );
 }
 
@@ -187,7 +200,7 @@ function isOldWorkItem(value: unknown): value is OldWorkItem {
 }
 
 /** What a work item holds of the fields set after its creation, by a person, by its setup, by its chain, by its pull request stage or by the measure of its worktree, before any is set. */
-const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null };
+const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null, routeChange: null };
 
 /** The next id of each kind the store gives. Each only rises, so no id is given twice though the one that bore it was removed. A request's id is borne by the work items its creation made, so one given to a creation that then failed may be given again. */
 interface Counts {
@@ -362,7 +375,7 @@ export class RepositoryStore {
         hidden,
         addedAt,
         groups: groups.map((group) => ({ id: group.id, name: group.name })),
-        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route, request }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt, ...(route.in === "pane" ? { in: route.in } : {}) } : null, request: request ?? null })),
+        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route, request, routeChange }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt, ...(route.in === "pane" ? { in: route.in } : {}) } : null, request: request ?? null, routeChange: routeChange ? { grounds: routeChange.grounds, at: routeChange.at } : null })),
         accountId: accountId ?? null,
         personMerges: personMerges ? [...personMerges] : null,
       });
@@ -452,8 +465,9 @@ export class RepositoryStore {
    * route, with the store's clock and `in` `pane`, and answers whether it
    * stored it: not where no work item has the id, where the work item
    * stores a route, where the choice is no route (`isRouteChoice`), and
-   * where its destination is the merge, which only the "New work item" form
-   * grants. The store is written only where the route is stored.
+   * where its destination is the merge, which only the person's answer in
+   * Owlery's window grants, in the form or in the view (`setRoute`). The
+   * store is written only where the route is stored.
    */
   answerRoute(id: number, choice: RouteChoice, at: "pane"): boolean {
     const item = this.workItem(id)?.item;
@@ -461,6 +475,32 @@ export class RepositoryStore {
     item.route = { route: choice.route, destination: choice.destination, answeredAt: this.now(), in: at };
     this.write();
     return true;
+  }
+
+  /**
+   * Stores the person's change in the work item's view as its route, with
+   * the store's clock and no `in`, in place of the answer that stood, and
+   * beside it the change no commit holds yet, with the grounds and the same
+   * time, in place of any that waited, writes the store and answers with the
+   * work item. Undefined where no work item has the id. Whether the choice
+   * is one the view takes is the caller's (`Daemon`'s `changeRoute`).
+   */
+  setRoute(id: number, choice: RouteChoice, grounds: string): Held | undefined {
+    const held = this.workItem(id);
+    if (held === undefined) return undefined;
+    const at = this.now();
+    held.item.route = { route: choice.route, destination: choice.destination, answeredAt: at };
+    held.item.routeChange = { grounds, at };
+    this.write();
+    return held;
+  }
+
+  /** Clears the work item's change of the route made at `at` once a commit holds it, and writes the store; a change made later, which no commit holds yet, stays, and so does a work item of no change or of no such id. */
+  routeWritten(id: number, at: number): void {
+    const item = this.workItem(id)?.item;
+    if (item?.routeChange?.at !== at) return;
+    item.routeChange = null;
+    this.write();
   }
 
   /**

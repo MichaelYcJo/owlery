@@ -593,6 +593,24 @@ export function wordOwedSays(workItem: WorkItem): { text: string; failed: boolea
     : { text: `The record holds a word of yours that no commit holds yet: ${owed.why}. Owlery commits it once that has ended.`, failed: false };
 }
 
+/**
+ * What the preview and a work item's view say, beside the sentence of a
+ * word of the person's (`wordOwedSays`), of the person's change of the
+ * work item's route in its view that no commit of its `routing.md` holds
+ * yet (`WorkItem.routeOwed`), and whether it is a failure. While the change
+ * waits: why, and that Owlery commits it once that has ended. Where its
+ * commit failed: the reason, and that Owlery tries again. Null where no
+ * change waits, and for a daemon of an earlier build, which sends no such
+ * field. The inbox's line carries no mark of it.
+ */
+export function routeOwedSays(workItem: WorkItem): { text: string; failed: boolean } | null {
+  const owed = workItem.routeOwed ?? null;
+  if (owed === null) return null;
+  return owed.waits === "retry"
+    ? { text: `Your change of the route was not committed: ${owed.why}. Owlery tries again.`, failed: true }
+    : { text: `Your change of the route is not in routing.md yet: ${owed.why}. Owlery commits it once that has ended.`, failed: false };
+}
+
 /** The words a work item's line carries after the count of its decisions where the commit of a word of the person's failed, and nothing otherwise: a word that waits for a working session is the usual case and marks no line. */
 export function wordOwedMark(workItem: WorkItem): string {
   return workItem.wordOwed?.waits === "retry" ? "word not committed" : "";
@@ -2971,7 +2989,7 @@ export function menuTarget(on: { workItem?: number; repository?: number }, selec
  * of any of them is working.
  */
 export type MenuAction =
-  | { do: "rename" | "account" | "archive" | "restore" | "delete"; id: number }
+  | { do: "rename" | "route" | "account" | "archive" | "restore" | "delete"; id: number }
   | { do: "open"; folder: string; app: string | null }
   | { do: "link"; url: string }
   | { do: "copy"; text: string }
@@ -3050,10 +3068,11 @@ function openEntries(folder: string, whose: string, apps: readonly InstalledApp[
 }
 
 /**
- * A work item's menu, in its order: Rename; "Open in", whose submenu lists
+ * A work item's menu, in its order: Rename; "Route…", which opens the
+ * dialog that changes the work item's route and where its run ends; "Open in", whose submenu lists
  * Finder and each installed editor and terminal; "Open issue #<number> on
  * GitHub", where the work item was picked from an issue; Copy path, and Copy
- * branch name where the work item has a branch; "Account…", after Rename, where `accounts` says the window offers a
+ * branch name where the work item has a branch; "Account…", after "Route…", where `accounts` says the window offers a
  * choice of account (`offersAccounts`); Pin or Unpin, and Mute notifications or Unmute notifications; "Move
  * to" for each of `groups`, the groups of its repository, but the one it
  * stands in, and "Move out of" that one; Archive and Delete. The menu of an
@@ -3082,6 +3101,7 @@ export function workItemMenu(workItem: WorkItem, apps: readonly InstalledApp[], 
   if (workItem.archivedAt !== null) return [{ label: "Restore", description: "Put the work item back among the repository's work items, with the panes it had.", action: { do: "restore", id }, divides: false }, ...open, ...copies, remove(true)];
   return [
     { label: "Rename", description: renames, action: { do: "rename", id }, divides: false },
+    { label: "Route…", description: "Change the stages that run for this work item and where its run ends, with why.", action: { do: "route", id }, divides: false },
     ...(accounts ? [{ label: "Account…", description: "Choose the account the work item's new sessions run under.", action: { do: "account" as const, id }, divides: false }] : []),
     ...open,
     ...copies,
@@ -4191,6 +4211,52 @@ export function routeFields(plan: FormPlan | null, repo: string, only: boolean, 
 /** What a creation sends of the two fields: the route and the destination where they stand, and nothing where they do not, so the work item stores no route. */
 export function routeOf(fields: RouteFields): RouteChoice | undefined {
   return fields.shown ? { route: fields.route, destination: fields.route === "direct" ? null : fields.destination } : undefined;
+}
+
+/** What the route dialog of a work item says in place of its fields where the plan of the work item's repository says the repository is not on the Owl Chain. */
+export const ROUTE_NOT_ON_CHAIN = "This repository is not on the Owl Chain, so its work items have no route.";
+
+/** What the route dialog adds to the hint of "Direct, no records": a pane opened before the change names the old route to its session, which its start reads before the daemon's store. */
+export const DIRECT_PANES_SAYS = "Panes opened before the change carry the Owl Chain until you close them.";
+
+/**
+ * The route and the destination the route dialog of a work item opens on:
+ * "Whole Owl Chain" with "Open the pull request" for a routing's direct
+ * that carries a destination, and so keeps its records, which the dialog's
+ * "Route" does not offer, whether the orchestrator judged it or the
+ * routing was written so, and for a work item that carries no route;
+ * otherwise "Leave it to the orchestrator" where the route was left to the
+ * orchestrator (`WorkItemRoute.left`), judged or not; and otherwise the
+ * work item's route and destination. A destination "When it is done" does
+ * not offer gives way to the first one it offers (`routeFields`).
+ */
+export function routeOpening(route: WorkItemRoute | null | undefined): { route: RouteName; destination: DestinationChoice } {
+  if (!route || (route.route === "direct" && route.destination !== null)) return { route: "whole", destination: "pull-request" };
+  const destination = route.destination ?? "pull-request";
+  return { route: route.left != null ? "left" : route.route, destination };
+}
+
+/** What the route dialog of a work item shows (`routeDialog`): the form's two fields, and the sentence that stands in their place. */
+export interface RouteDialog extends RouteFields {
+  /** `ROUTE_NOT_ON_CHAIN` where the plan says the repository is not on the Owl Chain, and nothing otherwise. */
+  says: string;
+}
+
+/**
+ * The route dialog of a work item: the form's "Route" and "When it is done"
+ * (`routeFields`) for the work item's repository, `repo`, from the plan the
+ * dialog asked for it, and for the work item's stored base, with the
+ * dialog's choices of the route and the destination. Under "Direct, no
+ * records" the route's hint ends with `DIRECT_PANES_SAYS`. Where the plan
+ * says the repository is not on the Owl Chain the dialog holds no field and
+ * says so, and before the plan answers, and where it was refused, it holds
+ * no field and says nothing.
+ */
+export function routeDialog(plan: FormPlan | null, repo: string, route: RouteName, destination: DestinationChoice | null, base: string | null): RouteDialog {
+  const fields = routeFields(plan, repo, false, route, destination, base);
+  const shown = planOf(plan, repo);
+  const offChain = shown !== null && !("error" in shown) && !shown.owl;
+  return { ...fields, routeHint: route === "direct" ? `${fields.routeHint} ${DIRECT_PANES_SAYS}` : fields.routeHint, says: offChain ? ROUTE_NOT_ON_CHAIN : "" };
 }
 
 /**

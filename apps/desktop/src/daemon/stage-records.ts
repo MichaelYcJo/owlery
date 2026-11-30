@@ -264,7 +264,9 @@ export function batchAtFrame(record: string, questions: string, routing: string)
  * `<root>/threads/<seconds>-<slug>/`, from the clock given in whole seconds
  * and the slug of the branch's last part, writes its `routing.md`
  * (`chain.ts#routingText`), with the `Automation` row where an answer is
- * given, the rows of the person's route where `route` gives one, and the
+ * given, the rows of the person's route where `route` gives one, with the
+ * person's grounds in *Why this way* where `grounds` gives them, as a change
+ * in the work item's view does (`Daemon#commitRouteChange`), and the
  * `Models` row where `models` holds a stage, through the writer of a work
  * item's records and commits that file alone, under the bounds given, so
  * the first round's target holds it. It throws a `ChainStop` where two
@@ -274,7 +276,7 @@ export function batchAtFrame(record: string, questions: string, routing: string)
  * as naming the branch, as for a branch's name with a `|` in it, is found by
  * no later step, and the chain then stops on the taken name.
  */
-export async function declaredDirectory(worktree: string, branch: string, now: number, inTurn: InTurn = AT_ONCE, automation: "yes" | "no" | null = null, bounds: CommitBounds = {}, route: RouteAnswer | null = null, models: ReadonlyMap<StageName, ModelChoice> = new Map()): Promise<string> {
+export async function declaredDirectory(worktree: string, branch: string, now: number, inTurn: InTurn = AT_ONCE, automation: "yes" | "no" | null = null, bounds: CommitBounds = {}, route: RouteAnswer | null = null, models: ReadonlyMap<StageName, ModelChoice> = new Map(), grounds: string | null = null): Promise<string> {
   const directories = workItemDirectories(worktree, branch);
   const [found] = directories;
   if (directories.length > 1) throw new ChainStop(`two directories of the worktree's records name the branch ${branch}`);
@@ -284,7 +286,7 @@ export async function declaredDirectory(worktree: string, branch: string, now: n
   const { name, directory } = newDirectory(worktree, root, branch, now);
   const file = join(directory, ROUTING_FILE);
   // The day as the person's own clock has it, which is the day the chain first started.
-  const text = routingText(name, branch, dayOf(now), automation, route, null, models);
+  const text = routingText(name, branch, dayOf(now), automation, route, null, models, grounds);
   await commitRecords({ worktree, branch, directory, bounds }, [file], "chore: declare the work item's routing", { write: () => writeRecordFile(worktree, file, text) }, inTurn);
   return directory;
 }
