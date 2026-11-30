@@ -125,11 +125,12 @@ const kinds = (chain: Chain): string[] => chain.stages.map(({ kind }) => kind);
 
 /**
  * A daemon on a copy of `otherWork`, or of the world given, that runs
- * `adapter`, with the stand-in for `gh` that reads `ISSUE` and `SECOND`, and
- * `hand`, which hands the issues given over in one creation on the route
- * given, `ISSUE` alone where none is given, as the form sends it with
- * "Nothing: Owlery builds it", and gives the ids of the work items it made,
- * in the issues' order, once the daemon answers `done`. The stand-in stands
+ * `adapter`, with the stand-in for `gh` that reads `ISSUE` and `SECOND`;
+ * `handMany`, which hands the issues given over in one creation on the
+ * route given, as the form sends it with "Nothing: Owlery builds it", and
+ * gives the ids of the work items it made, in the issues' order, once the
+ * daemon answers `done`; and `hand`, which hands `ISSUE` alone over so and
+ * gives its work item's id. The stand-in stands
  * in the world's copy, so the daemon `standing` started is closed and
  * another starts on the same run folder with it. `gh` is the stand-in
  * `standing` made, which answers every call but `issue view`.
@@ -249,7 +250,7 @@ describe("a hand-over runs from its creation to its pull request (#55, scenario 
     });
     expect([kinds(chain), chain.says]).toEqual([["frame", "build", "build", "round", "fix-pass", "round", "gate", "inspection", "pull-request"], "Pull request #1 is open."]);
     expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "crafter", "proofer", "crafter", "proofer", "inspector"]);
-    // Each stage read what the one before it committed: each build its phase's start, the fix pass round 1's record, round 2 the fix.
+    // The branch holds each phase's build and the fix pass's commit, which the stages after them read.
     expect(git(worktree, "log", "--format=%s", "main..HEAD").trim().split("\n").reverse()).toEqual(expect.arrayContaining(["feat: build part 1", "feat: build part 2", "fix: end the greeting"]));
     const body = gh.bodies()[gh.calls().findIndex((call) => call[1] === "create")] ?? "";
     const stages = body.split("\n").filter((line) => line.startsWith("| ") && !line.startsWith("| Stage "));
