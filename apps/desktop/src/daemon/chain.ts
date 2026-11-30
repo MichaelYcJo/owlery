@@ -52,10 +52,12 @@ import { join, posix, relative } from "node:path";
 import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, LedgerEntry, LeftStep, PullRequest, RoleStage, RouteName, TakenWork } from "../shared/protocol";
 import { CHAIN_STAGE_KINDS, DESTINATION_LABELS, JUDGED_LABEL, matchesBranch, mergesInto, ROUTE_OPTIONS, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
-import { type NewBatchQuestion, RECORD_FILE, ROUTING_FILE, type RouteRows, readDecisionRecord, routeRows, withRoute, withRouteJudgment } from "./decision-record";
+import { AFTER_BATCH, MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type ModelRecommendation, STAGE_WORDS, type StageName, isModelChoice } from "../shared/stage-models";
+import { type NewBatchQuestion, RECORD_FILE, ROUTING_FILE, type RouteRows, modelsValue, readDecisionRecord, routeRecommends, routeRows, withRoute, withRouteJudgment } from "./decision-record";
 import { shellQuote } from "./hooks";
 import { ISSUE_FILE } from "./issue-record";
-import { ASK_BLOCK, CONVERGENCE_BLOCK, ROUND_BASE, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, type Block, type Kind, assemble, field, gfmLines, read, stripped } from "./record-blocks";
+import { ASK_BLOCK, CONVERGENCE_BLOCK, RECOMMEND_ANSWER_BLOCK, ROUND_BASE, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, type Block, type Kind, assemble, field, gfmLines, read, stripped } from "./record-blocks";
+import { type RouteModels, type Rung, listed as namesListed, recordSays } from "./stage-models";
 import { repositoryFileText } from "./repository-file";
 import { REFUSAL_RULES, type RefusalRule } from "./role-grants";
 import { type Close, type Finding, type Reference, type RoundRecord, type Target, readRoundRecord } from "./round-record";
@@ -973,9 +975,12 @@ export function routeQuestions(): { ask: { questions: RouteQuestion[] }; apart: 
  * (`stage-records.ts#recordIssue`): with no answer given, it says that Owlery
  * answered it at that creation, in place of the first start, and the work
  * item was made from the issue `issue.md` holds; with the person's answer,
- * its *Why this way* closes with that issue.
+ * its *Why this way* closes with that issue. Where `models` holds a stage,
+ * it holds the `Models` row before the `Branch` row, as
+ * `decision-record.ts#modelsValue` writes its value.
  */
-export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null, answer: RouteAnswer | null = null, issue: number | null = null): string {
+export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null, answer: RouteAnswer | null = null, issue: number | null = null, models: ReadonlyMap<StageName, ModelChoice> = new Map()): string {
+  const chosen = modelsValue(models);
   const left = answer?.route === "left";
   const automated = left ? "yes" : automation;
   const route = answer === null ? null : ROUTES[answer.route];
@@ -1007,6 +1012,7 @@ export function routingText(workItem: string, branch: string, date: string, auto
     "| Planning | the session |",
     "| Implementation | the session |",
     ...(automated === null ? [] : [`| Automation | ${automated} |`]),
+    ...(chosen === "" ? [] : [`| Models | ${chosen} |`]),
     `| Branch | ${branch} |`,
     "",
     answer === null ? `Answered ${date} by Owlery, at ${issue === null ? "the first start of the work item's chain" : `the work item's creation from issue #${String(issue)}`}.` : answeredBy,
@@ -1027,12 +1033,15 @@ const LEFT_SAYS = "The orchestrator judges the route, and the block below holds 
  * orchestrator's judgment written in (`decision-record.ts#withRouteJudgment`):
  * the `Review` and `Inspection` rows of the route judged, as `JUDGED_ROWS`
  * holds them, and the block's four lines, the day, the commit `read` or
- * `nothing built` where it is null, `orchestrator` and the grounds. Every
- * other row stays as it stood, `Destination` and `Merge` among them. It
- * throws what that writer throws.
+ * `nothing built` where it is null, `orchestrator` and the grounds, and a
+ * line `recommends: <stage> <model>: <grounds>` for each recommendation of
+ * `recommends`, which its caller gives where the judgment's prompt listed
+ * the models (`stage-records.ts#recordRouteJudgment`). Every other row stays
+ * as it stood, `Destination` and `Merge` among them. It throws what that
+ * writer throws.
  */
-export function judgedRoutingText(text: string, judged: OrchestratorRoute, read: string | null, day: string): string {
-  return withRouteJudgment(text, JUDGED_ROWS[judged.route], { day, read, by: "orchestrator", grounds: judged.grounds });
+export function judgedRoutingText(text: string, judged: Omit<OrchestratorRoute, "models">, read: string | null, day: string, recommends: readonly ModelRecommendation[] = []): string {
+  return withRouteJudgment(text, JUDGED_ROWS[judged.route], { day, read, by: "orchestrator", grounds: judged.grounds }, recommends);
 }
 
 /** The routes a person's answer in the batch rewrites a routing to: the four the orchestrator judges among, the whole Owl Chain, the inspection alone, the review alone and direct. */
@@ -1093,6 +1102,43 @@ export function routeQuestion(routing: string): NewBatchQuestion | null {
     options: offered.map((route) => ({ label: JUDGED_LABEL[route], implies: implies(route) })),
     default: JUDGED_LABEL[taken],
   };
+}
+
+/** What a question of a model implies on the option the orchestrator recommended. */
+export const MODEL_RECOMMENDED = "The orchestrator's recommendation for this work item.";
+
+/** The names of the stages after the batch, in the order of `ROLE_STAGES`. */
+const afterBatch = (): StageName[] => AFTER_BATCH.map(({ stage }) => stage);
+
+/**
+ * The questions of the batch that ask the person each model the
+ * orchestrator recommended in its judgment of the route, one for each
+ * `recommends:` line of the routing's judged `route` block, in its order
+ * (`decision-record.ts#routeRecommends`), and none where the block holds no
+ * such line. Each asks which model the stage runs on by its word of
+ * `STAGE_WORDS`, with the line's grounds, by `orchestrator`, sets
+ * `model <stage>`, offers the words of `MODEL_WORDS` in the order of
+ * `MODEL_CHOICES`, the recommended one implying `MODEL_RECOMMENDED`, and
+ * takes the recommendation as its default. The answer is an option's label,
+ * which `Daemon#answerBatch` writes into the routing's `Models` row. It
+ * throws, naming the line, for a stage none of `AFTER_BATCH` and a model
+ * none of `MODEL_CHOICES`, which only a hand's edit writes.
+ */
+export function modelQuestions(routing: string): NewBatchQuestion[] {
+  const after = afterBatch();
+  return routeRecommends(routing).map(({ stage, model, grounds, line }) => {
+    const named = after.find((known) => known === stage);
+    if (named === undefined) throw new Error(`line ${String(line)} of the routing recommends a model for \`${stage}\`, and the orchestrator recommends one for a stage of ${namesListed(after, "or")}`);
+    if (!isModelChoice(model)) throw new Error(`line ${String(line)} of the routing recommends the model \`${model}\`, and a model is one of ${namesListed(MODEL_CHOICES, "or")}`);
+    return {
+      asks: `Which model does "${STAGE_WORDS[named]}" run on?`,
+      grounds,
+      by: "orchestrator",
+      sets: `model ${named}`,
+      options: MODEL_CHOICES.map((choice) => ({ label: MODEL_WORDS[choice], implies: choice === model ? MODEL_RECOMMENDED : "" })),
+      default: MODEL_WORDS[model],
+    };
+  });
 }
 
 /** The day of a time as the person's own clock has it, `YYYY-MM-DD`, as a routing names the day of an answer. */
@@ -1388,18 +1434,25 @@ export function issueRecordPath(directory: string): string {
  * destination, the form of the answer, whose `look:` line stands under
  * `direct` alone, the costs of
  * those work items as `history` gives them, one line each, or that Owlery
- * read none where it is null, as for the chain command, which reads no
- * ledger, and what the branch changed outside the work item's directory
+ * read none where it is null, as for the chain command, which gives no
+ * work item's costs, and what the branch changed outside the work item's directory
  * against `base`: each path with the lines it added and removed, and the
  * diff, cut at `PROMPT_DIFF_CHARS` characters with a line that says so.
  * `built` is the order's reading (`Standing.built`), which the judgment's
  * `read:` line records: where it is false the prompt says nothing is built
  * and holds no diff, and where it is true and `paths` is empty the prompt
  * says the branch holds a build whose paths Owlery did not read, so it
- * never calls a branch unbuilt that the judgment records as built. Every path but the worktree's is from the top of the
+ * never calls a branch unbuilt that the judgment records as built. Where
+ * `models` is given, which its caller gives where the work item was handed
+ * over from an issue and its record holds no batch yet
+ * (`stage-records.ts#modelsAsked`), it also lists each stage after the
+ * batch, every pair of `ROLE_STAGES` but the frame's, with the model in
+ * force and where it came from, the lines of the record of the models the
+ * stages ran on, and the `recommend:` block of a recommendation; where it is
+ * null it lists none, and asks for no recommendation. Every path but the worktree's is from the top of the
  * worktree the prompt names (`openingLine`).
  */
-export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; built: boolean; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null; destination: RouteRows["destination"]; merge: RouteRows["merge"] }): StagePrompt {
+export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; built: boolean; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null; destination: RouteRows["destination"]; merge: RouteRows["merge"]; models: RouteModels | null }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const threads = given.directory.slice(0, given.directory.lastIndexOf("/"));
   const { built } = given;
@@ -1427,6 +1480,7 @@ export function routePrompt(given: { worktree: string; directory: string; issue:
     "",
     "Owlery writes the route you chose into the routing's rows and your grounds into its `route` block, and commits it. Write no file and run no command: read the files of that worktree.",
     "",
+    ...modelsShown(given.models),
     given.history === null ? "Owlery read no cost of this repository's earlier work items: the chain runs in a pane." : given.history.length === 0 ? "Owlery holds no cost of this repository's earlier work items." : "What the repository's earlier work items cost, the most recent first:",
     ...(given.history ?? []).map((line) => `- ${line}`),
     "",
@@ -1435,6 +1489,34 @@ export function routePrompt(given: { worktree: string; directory: string; issue:
     "",
   ].join("\n");
   return { shown, diff: built ? diffGiven(given.diff) : "" };
+}
+
+/** How the judgment's prompt names the rung a stage's model came from. */
+const FROM_SAYS: Readonly<Record<Rung, string>> = { routing: "the work item's `Models` row", person: "the person's default", workflow: "the workflow's", cli: "Claude Code's own default" };
+
+/** What the judgment of a route is told of the stages' models where it is given them (`routePrompt`), ending with a blank line, and nothing where it is given none. */
+function modelsShown(models: RouteModels | null): string[] {
+  if (models === null) return [];
+  const after = models.stages.filter(({ stage }) => afterBatch().includes(stage));
+  return [
+    "The work item's batch asks the person each model you recommend. The stages that run after the batch, each with the model it runs on now and where that model comes from:",
+    ...after.map(({ role, stage, model, from }) => `- \`${stage}\`, the ${role}'s: ${model === null ? FROM_SAYS.cli : `\`${model}\`, ${FROM_SAYS[from]}`}`),
+    "",
+    models.record.length === 0 ? "Owlery's ledger names the model of no stage this repository ran." : "The models this repository's stages ran on, from Owlery's ledger:",
+    ...models.record.map((line) => `- ${recordSays(line)}`),
+    ...(models.unnamed === 0 ? [] : [`${String(models.unnamed)} ${models.unnamed === 1 ? "entry" : "entries"} of the ledger named no model, and no line above counts ${models.unnamed === 1 ? "it" : "them"}.`]),
+    "",
+    "Where a stage after the batch is worth another model, a more capable one for work at the core of a design or a less costly one for a small change, recommend it by the rule of your definition, in one more `iadd` block for each such stage, written so:",
+    "",
+    "```iadd",
+    "recommend: <the stage>",
+    `model: <${namesListed(MODEL_CHOICES, "or")}>`,
+    "grounds: <why, and what the record above says the model costs, on one line>",
+    "```",
+    "",
+    "Write no such block where every stage's model fits the work.",
+    "",
+  ];
 }
 
 /**
@@ -1584,11 +1666,12 @@ export function rulingsOf(answer: string, questions: number): Ruling[] {
 /** The routes the orchestrator may judge a route the person left to it to be, in the order its prompt names them. */
 const JUDGED_ROUTES = ["whole", "inspection", "review", "direct"] as const;
 
-/** The orchestrator's judgment of a route the person left to it: the whole Owl Chain, the inspection alone, the review alone or direct, its grounds, and, under direct alone, what the person looks at and how, which is null under every other route. */
+/** The orchestrator's judgment of a route the person left to it: the whole Owl Chain, the inspection alone, the review alone or direct, its grounds, under direct alone what the person looks at and how, which is null under every other route, and its recommendations of a model for a stage after the batch, in the answer's order. */
 export interface OrchestratorRoute {
   route: (typeof JUDGED_ROUTES)[number];
   grounds: string;
   look: string | null;
+  models: readonly ModelRecommendation[];
 }
 
 /**
@@ -1597,7 +1680,10 @@ export interface OrchestratorRoute {
  * block, where the answer holds none or more than one, where the block
  * names a route other than `whole`, `inspection`, `review` and `direct`,
  * where a judgment of `direct` holds no `look:` line, and where a `look:`
- * line stands under any other route.
+ * line stands under any other route; and, for its `recommend:` blocks,
+ * where the reader refuses one, where one names a stage none of
+ * `AFTER_BATCH` or a model none of `MODEL_CHOICES`, and where two name one
+ * stage.
  */
 export function routeJudgmentOf(answer: string): OrchestratorRoute {
   const blocks = blocksOf(answer, ROUTE_ANSWER_BLOCK, "its judgment of the route");
@@ -1610,7 +1696,23 @@ export function routeJudgmentOf(answer: string): OrchestratorRoute {
   const look = field(block, "look:")?.value ?? null;
   if (route === "direct" && look === null) throw new ChainStop("a judgment of direct names what the person looks at on a `look:` line, and the answer holds none");
   if (route !== "direct" && look !== null) throw new ChainStop(`a \`look:\` line stands under a judgment of direct alone, and the answer named \`${route}\``);
-  return { route, grounds: field(block, "grounds:")?.value ?? "", look };
+  return { route, grounds: field(block, "grounds:")?.value ?? "", look, models: recommendationsOf(answer) };
+}
+
+/** The orchestrator's recommendations of a model, from its answer's `recommend:` blocks, in its order. It throws as `routeJudgmentOf` says. */
+function recommendationsOf(answer: string): ModelRecommendation[] {
+  const after = afterBatch();
+  const models: ModelRecommendation[] = [];
+  for (const block of blocksOf(answer, RECOMMEND_ANSWER_BLOCK, "its recommendation of a model")) {
+    const stage = field(block, "recommend:")?.value ?? "";
+    const model = field(block, "model:")?.value ?? "";
+    const named = after.find((known) => known === stage);
+    if (named === undefined) throw new ChainStop(`a \`recommend:\` block names \`${stage}\`, and the orchestrator recommends a model for a stage of ${namesListed(after, "or")}`);
+    if (!isModelChoice(model)) throw new ChainStop(`a \`recommend:\` block names the model \`${model}\`, and a model is one of ${namesListed(MODEL_CHOICES, "or")}`);
+    if (models.some((each) => each.stage === named)) throw new ChainStop(`the answer recommends a model for \`${named}\` twice`);
+    models.push({ stage: named, model, grounds: field(block, "grounds:")?.value ?? "" });
+  }
+  return models;
 }
 
 /** How many earlier work items of a repository the judgment of a route is given the costs of, the most recent first. */

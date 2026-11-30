@@ -350,6 +350,8 @@
       /* The Machine dialog: what the daemon read, as a fact, and for each cap its name, its field with "Use the default" beside it, and the default's sentence under them. Under the agent row's sentence, where a session waits, the label "Waiting for the machine" and under it each session that waits: its work item's name, and on the line under it, in the secondary colour, what it waits to run. Under the row of heavy commands, in the same form, the label "Running and waiting" with each heavy command that runs or waits, and the label "What ran" with each command of each repository that ran. */
       #machine-dialog { width: min(560px, 92vw); }
       #machine-reading { font-family: var(--font-fact); }
+      #app-settings-stages .stage { margin-bottom: var(--space-5); }
+      #app-settings-stages label { margin-bottom: 0; }
       #machine-caps .cap { margin-bottom: var(--space-5); }
       #machine-caps label { margin-bottom: 0; }
       #machine-caps input { flex: none; width: 8ch; }
@@ -1145,6 +1147,9 @@
           </span>
         </label>
         <p class="says">A ⌘ click on a file a pane printed opens it here, at the line the pane named. ⇧ ⌘ click shows it in Finder.</p>
+        <!-- A row for each stage, drawn from the daemon's `stageModels`, and the sentence under them. A daemon that sends none draws neither. -->
+        <div id="app-settings-stages" hidden></div>
+        <p id="app-settings-stages-says" class="says" hidden></p>
         <p id="app-settings-error" class="refusal" role="alert"></p>
         <div class="row end">
           <button type="button" id="app-settings-cancel" class="quiet">Cancel</button>

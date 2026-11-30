@@ -850,13 +850,13 @@ describe("the Claude adapter's role launch", () => {
   /** The places a case's role launch is given for its commands, where they are not what it tests: the folder alone, and nothing refused or unread. */
   const placesIn = (cwd: string) => ({ write: [cwd], refuse: [], unread: [] });
 
-  /** Starts one run, of a role or a refresh, and gives its events once it has exited, and how long that took. A role's run is given `commands`, or the places of `placesIn`, and `scratch` and `accountDir` where it is given them. */
-  async function run(adapter: ReturnType<typeof claudeAdapter>, cwd: string, launch: RoleStage | "refresh", bound: { commands?: { write: string[]; refuse: string[]; unread: string[] }; scratch?: string; accountDir?: string } = {}): Promise<{ events: RoleEvent[]; ms: number }> {
+  /** Starts one run, of a role or a refresh, and gives its events once it has exited, and how long that took. A role's run is given `commands`, or the places of `placesIn`, and `scratch`, `accountDir` and `model` where it is given them. */
+  async function run(adapter: ReturnType<typeof claudeAdapter>, cwd: string, launch: RoleStage | "refresh", bound: { commands?: { write: string[]; refuse: string[]; unread: string[] }; scratch?: string; accountDir?: string; model?: string | null } = {}): Promise<{ events: RoleEvent[]; ms: number }> {
     const events: RoleEvent[] = [];
     const at = Date.now();
     await new Promise<void>((resolve, reject) => {
       adapter
-        .start({ prompt: "Q", cwd, ...(launch === "refresh" ? { refresh: true } : { role: launch, commands: bound.commands ?? placesIn(cwd), ...(bound.scratch === undefined ? {} : { scratch: bound.scratch }), ...(bound.accountDir === undefined ? {} : { accountDir: bound.accountDir }) }) }, (event) => {
+        .start({ prompt: "Q", cwd, ...(launch === "refresh" ? { refresh: true } : { role: launch, commands: bound.commands ?? placesIn(cwd), ...(bound.scratch === undefined ? {} : { scratch: bound.scratch }), ...(bound.accountDir === undefined ? {} : { accountDir: bound.accountDir }), ...(bound.model === undefined ? {} : { model: bound.model }) }) }, (event) => {
           events.push(event);
           if (event.type === "exit") resolve();
         })
@@ -874,7 +874,7 @@ describe("the Claude adapter's role launch", () => {
       { type: "exit", exitCode: 0, errorOutput: "" },
     ]);
     const rulesFile = join(rulesDir, "proofer-round.md");
-    expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:proofer", model: null, rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
+    expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
     expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageOf(PROOFER)));
     expect(statSync(rulesFile).mode & 0o777).toBe(0o600);
     expect(statSync(rulesDir).mode & 0o777).toBe(0o700);
@@ -972,7 +972,7 @@ describe("the Claude adapter's role launch", () => {
     expect(readFileSync(join(rulesDir, "proofer-round.md"), "utf8")).toContain("===== skills/core/SKILL.md =====\n\n# The core, changed\n");
   });
 
-  it("launches each role on the model its stage names in the bundle's workflow file or inspector module, and with the documents it names, read at each launch: the inspector with `--model opus`, a stage whose model is null with no `--model`", async () => {
+  it("launches each role on the model its stage names in the bundle's workflow file or inspector module, and with the documents it names, read at each launch: every stage with `--model opus`, the shipped default, and a stage whose model is null with no `--model`", async () => {
     const models: [string, string | null][] = [];
     for (const pair of ROLE_STAGES) {
       const init = JSON.stringify({ type: "system", subtype: "init", claude_code_version: "2.1.330", agents: [agentOf(stageOf(pair))] });
@@ -982,11 +982,11 @@ describe("the Claude adapter's role launch", () => {
       models.push([pair.role, args.includes("--model") ? (args[args.indexOf("--model") + 1] ?? "") : null]);
     }
     expect(models).toEqual([
-      ["framer", null],
-      ["proofer", null],
-      ["crafter", null],
+      ["framer", "opus"],
+      ["proofer", "opus"],
+      ["crafter", "opus"],
       ["inspector", "opus"],
-      ["orchestrator", null],
+      ["orchestrator", "opus"],
     ]);
     // A model and a document the workflow file names after the adapter was made reach the next launch, as a changed document does.
     const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
@@ -1003,6 +1003,19 @@ describe("the Claude adapter's role launch", () => {
     expect(rules).toContain("- `skills/implement/fix-pass.md`\n");
     expect(rules).toContain("===== skills/implement/fix-pass.md =====");
     expect(rules).not.toContain("skills/code-review/SKILL.md");
+  });
+
+  it("launches a role on the model its start gives, over the stage's, with no `--model` where the start gives null, and on the stage's where the start gives none (scenario 5)", async () => {
+    const modelOf = async (model?: string | null): Promise<string | null> => {
+      const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
+      await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, model === undefined ? {} : { model });
+      const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
+      expect(args.filter((arg) => arg === "--model").length, String(model)).toBeLessThanOrEqual(1);
+      return args.includes("--model") ? (args[args.indexOf("--model") + 1] ?? "") : null;
+    };
+    expect(await modelOf("haiku")).toBe("haiku");
+    expect(await modelOf(null)).toBeNull();
+    expect(await modelOf()).toBe("opus");
   });
 
   it("starts no role session where the bundle's workflow is refused, says which file and which key, and launches nothing", async () => {

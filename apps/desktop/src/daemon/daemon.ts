@@ -7,7 +7,8 @@ import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { TerminalSession } from "./pty";
 import { isKeepAwakeChoice } from "../shared/keep-awake";
-import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, type LeftStep, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type TakenWork, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup, DESTINATION_LABELS, JUDGED_LABEL, ROUTE_OPTIONS } from "../shared/protocol";
+import { MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
+import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, type LeftStep, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type TakenWork, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup, DESTINATION_LABELS, JUDGED_LABEL, ROLE_STAGES, ROUTE_OPTIONS } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import type { AccountLogins, LoginStatus, RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
@@ -95,13 +96,15 @@ import {
   routeChoiceOf,
 } from "./chain";
 import { type BatchItem, type RequestBatch, holdsBatch, openInBatch, requestBatch } from "../shared/batch";
-import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, routeUnread, withAnswer, withBranch, withDecision, withQuestion, withReversal, withStepTaken, workItemDirectories, workItemDirectory, writeRecord } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, routeUnread, withAnswer, withBranch, withDecision, withQuestion, withReversal, withStepTaken, workItemDirectories, workItemDirectory, writeRecord, ModelsRowRefusal, chosenModels, withModels } from "./decision-record";
 import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, gateEnvironment, loginPath, outputCut, startGate } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
 import { setupPaneCommand, shellQuote, withoutPaneVariables } from "./hooks";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
 import { type PickedIssue, listIssues, readIssue, readPickedIssue, searchIssues } from "./issues";
 import { type HoldAwake, KeepAwakeStore, type WakeDisplay, wantsAwake } from "./keep-awake";
+import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, noChoiceSays, noStageSays, routedModels, stageModelsOf, stagesInForce } from "./stage-models";
+import { type Workflow, loadWorkflow, stageFor } from "./workflow";
 import { LastLook } from "./last-look";
 import { addHeavyRun, heavyRan, readHeavyRuns, watchMemory } from "./heavy-runs";
 import { BROAD_GATE_NAME, LOAD_EVERY_MS, MachineTurns, NO_READING_LIMIT } from "./machine-turns";
@@ -465,7 +468,7 @@ export interface DaemonOptions {
   setupCommandFor?: (command: string, id: number) => PaneCommand;
   /** The adapter every headless session is started through. */
   roleAdapter: RoleAdapter;
-  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the cost ledger, in `ledger.jsonl`, what each work item's newest broad gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, and the scratch folder of each headless session whose commands write in one, in `scratch/`; without it the first eight are in memory alone, no heavy command's run is kept, and each scratch folder is made under the system's temporary folder. */
+  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the cost ledger, in `ledger.jsonl`, what each work item's newest broad gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, and the scratch folder of each headless session whose commands write in one, in `scratch/`; without it the first nine are in memory alone, no heavy command's run is kept, and each scratch folder is made under the system's temporary folder. */
   runDir?: string;
   /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no broad gate's run as over the machine's load by its load. */
   load?: () => number | null;
@@ -477,6 +480,8 @@ export interface DaemonOptions {
   loadEveryMs?: number;
   /** How the daemon holds the Mac awake. A daemon given none holds nothing, sends no `keepAwake` and takes no choice. */
   holdAwake?: HoldAwake;
+  /** The role bundle whose workflow names each stage's model, read at each launch and at each `ready`. A daemon given none reads no workflow: it launches a stage with no default with no model, so the adapter reads its stage's, and names no stage's workflow model to a client. */
+  bundleDir?: string;
   /** How the daemon turns the display on at a heavy command's start, under every choice but `never`. A daemon given none wakes nothing. */
   wakeDisplay?: WakeDisplay;
   /** How the daemon reads the machine it runs on. A daemon given none keeps no cap, sends no `machine` and takes no `setCaps`. */
@@ -605,6 +610,8 @@ interface HeadlessSession {
   entered: boolean;
   /** The scratch folder the daemon made for the session's commands to write in, from its start until its process has ended and the folder is being removed, and null otherwise and for a session whose grant names none. */
   scratch: string | null;
+  /** The model the session is launched on and the rung of the order of precedence it came from (`stage-models.ts#modelFor`), as they stood when the session began. A model from the CLI's own default is given to the adapter as none, so it reads its stage's. */
+  launchedOn: { model: string | null; from: Rung };
   /** The folder a write of the session's file tools may land in, which its role's rule reads (`role-grants.ts#verdictOn`), resolved as the session began (`writableOf`). */
   writable: string;
 }
@@ -666,6 +673,7 @@ export class Daemon {
   private readonly adds = new Map<number, WebSocket>();
   private readonly lastLook: LastLook;
   private readonly keepAwake: KeepAwakeStore;
+  private readonly stageModels: StageModelsStore;
   // The caps a person set on the machine, what the daemon last read of the machine, where it was given a reader, and the count of the agents that run as every client was last told it.
   private readonly limits: LimitsStore;
   private reading: MachineReading | undefined;
@@ -795,6 +803,7 @@ export class Daemon {
     this.lastLook = new LastLook(options.runDir);
     this.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now });
     this.keepAwake = new KeepAwakeStore(options.runDir);
+    this.stageModels = new StageModelsStore(options.runDir);
     this.limits = new LimitsStore(options.runDir);
     this.memory = options.machine ? new AgentMemoryStore(options.runDir) : undefined;
     // The timer reads nothing while no agent lives (`measureAgents`), and holds no process open by itself.
@@ -1236,7 +1245,7 @@ export class Daemon {
     // A client that connects reads the load and the free disk as they are now.
     this.readMachineNow();
     const machine = this.machineNow();
-    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.accountsMessage(), ...(machine ? { machine } : {}), answersUnknown: true });
+    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.stageModelsNow(), answersUnknown: true });
     for (const message of early) this.handle(socket, message);
   }
 
@@ -2101,6 +2110,26 @@ export class Daemon {
         }
         // Where the choice moved the hold, the message that says so carries the choice too.
         if (!this.settleHold()) this.broadcastKeepAwake();
+        return;
+      }
+      case "setStageModel": {
+        // Both values are read before either is taken, so a refusal changes nothing.
+        if (!isStageName(message.stage)) {
+          this.send(socket, { type: "error", requestId: message.requestId, message: noStageSays(message.stage) });
+          return;
+        }
+        if (message.model !== null && !isModelChoice(message.model)) {
+          this.send(socket, { type: "error", requestId: message.requestId, message: noChoiceSays(message.model) });
+          return;
+        }
+        try {
+          this.stageModels.set(message.stage, message.model);
+        } catch (error) {
+          // The default is held in memory whether or not it was written, so the request is carried out.
+          console.error(`the default model of a stage was not written: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        this.send(socket, { type: "done", requestId: message.requestId });
+        this.broadcast({ type: "stageModels", stageModels: this.stageModelsNow() });
         return;
       }
       case "setCaps": {
@@ -3026,7 +3055,7 @@ export class Daemon {
       this.headlessChanged(session);
     };
     const given = this.commandsOf(session, cwd).then(({ commands, scratch }) =>
-      this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }) }, onEvent),
+      this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }), ...(session.launchedOn.from === "cli" ? {} : { model: session.launchedOn.model }) }, onEvent),
     );
     session.started = given.then(
       (adapted) => {
@@ -3076,9 +3105,12 @@ export class Daemon {
    * that account's folder where it has one. Through an adapter that does not
    * declare `accounts` it runs under none: it is given no folder, carries no
    * account and names none in its entry, and its limit values are kept as
-   * System default's.
+   * System default's. It is launched on the model the order of precedence
+   * gives its stage now (`stage-models.ts#modelFor`): the work item's choice
+   * `routed` (`routedModel`), the person's default of the stage, then the
+   * stage's model in the bundle's workflow, and its entry names that model.
    */
-  private beginHeadless({ item, repository }: Held, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, writable: string, own: number | null, rank: QueueRank, started?: (info: HeadlessInfo) => void): HeadlessSession {
+  private beginHeadless({ item, repository }: Held, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, writable: string, own: number | null, rank: QueueRank, routed: ModelChoice | null, started?: (info: HeadlessInfo) => void): HeadlessSession {
     let end = (): void => {};
     const ended = new Promise<void>((resolve) => {
       end = resolve;
@@ -3089,6 +3121,9 @@ export class Daemon {
     const account = accountId === null ? undefined : this.accounts.account(accountId);
     const accountDir = account?.folder;
     this.furnish(accountId);
+    // The stage's model in the bundle's workflow as it stands now, under the person's default of the stage and the work item's choice.
+    const workflow = this.workflowNow();
+    const launchedOn = modelFor(workflow === null ? { model: null } : stageFor(workflow, role), routed, this.stageModels.get(role.stage));
     const session: HeadlessSession = {
       info: { id: this.nextHeadlessId++, workItemId: item.id, prompt: prompt.shown, state: "working", answer: "", error: null, usage: null, startedAt: (this.options.now ?? Date.now)(), errorOutput: "", stopped: null, role, accountId },
       role,
@@ -3106,6 +3141,7 @@ export class Daemon {
       account: accountId === null ? null : { id: accountId, name: account?.name ?? SYSTEM_DEFAULT_NAME },
       entered: false,
       scratch: null,
+      launchedOn,
       writable,
     };
     const start = (): void => {
@@ -3172,14 +3208,15 @@ export class Daemon {
 
   /**
    * Adds a session's entry to the ledger, once: how it ended, what stopped it,
-   * the daemon's clock now, and the usage its result reported, which is null
-   * for a session that ended with no result.
+   * the daemon's clock now, the usage its result reported, which is null
+   * for a session that ended with no result, and the model it was launched
+   * on, which is null for the CLI's own default.
    */
   private enter(session: HeadlessSession, state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): void {
     if (session.entered) return;
     session.entered = true;
     const { info } = session;
-    this.ledger.add({ workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: info.usage, account: session.account });
+    this.ledger.add({ workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: info.usage, account: session.account, model: session.launchedOn.model });
   }
 
   /**
@@ -3861,12 +3898,16 @@ export class Daemon {
    * through `personWrote` in the order of the request's work items, with its
    * routing where a question that sets the route was answered with a route
    * the routing does not hold, or with one it holds while a `route` block
-   * still leaves the route to the orchestrator. It throws, with no file
+   * still leaves the route to the orchestrator, and where an answer to a
+   * question that sets a stage's model moves the routing's `Models` row
+   * (`modelsAnsweredOf`). It throws, with no file
    * written, for a message of another shape, a request no work item bears,
    * a request whose batch is not ready, an answer that names no open
    * question of the batch of a work item of the request, a question answered
-   * twice, an empty answer, an answer to a question that sets the route that
-   * names none of its options or no route the batch rewrites a routing to, an
+   * twice, an empty answer, an answer to a question that sets the route or
+   * a stage's model that names none of its options, one to the route's that
+   * names no route the batch rewrites a routing to, a routing whose `Models`
+   * row does not read where a model is answered, an
    * open question of the batch left without an answer, and each refusal of
    * `personWrote` before it writes. Its checks and its writes do not hold
    * the worktrees between them, so a word another client writes into one of
@@ -3891,7 +3932,7 @@ export class Daemon {
       if (own.has(questionId)) throw new Error(`Question ${String(questionId)} of work item ${String(workItemId)} is answered twice.`);
       const typed = cutText(answer.trim());
       if (typed === "") throw new Error(`Give an answer to question ${String(questionId)} of work item ${String(workItemId)}.`);
-      if (question.sets === "route" && !question.options.some(({ label }) => label === typed)) throw new Error(`Question ${String(questionId)} of work item ${String(workItemId)} takes one of its options: ${joinedWithAnd(question.options.map(({ label }) => label), "or")}.`);
+      if (question.sets !== null && !question.options.some(({ label }) => label === typed)) throw new Error(`Question ${String(questionId)} of work item ${String(workItemId)} takes one of its options: ${joinedWithAnd(question.options.map(({ label }) => label), "or")}.`);
       own.set(questionId, typed);
       said.set(workItemId, own);
     }
@@ -3911,7 +3952,9 @@ export class Daemon {
       const directory = workItemDirectory(worktree, branch);
       if (directory === null) throw new Error(`Work item ${String(id)} has no record of decisions.`);
       const routed = (record?.questions ?? []).find((question) => question.sets === "route" && own.has(question.id));
-      const routing = routed === undefined ? undefined : this.reroutingOf(directory, own.get(routed.id) ?? "", day);
+      const rerouting = routed === undefined ? undefined : this.reroutingOf(directory, own.get(routed.id) ?? "", day);
+      const modelled = (record?.questions ?? []).flatMap((question) => (question.sets !== null && question.sets !== "route" && own.has(question.id) ? [{ stage: question.sets.slice("model ".length) as StageName, label: own.get(question.id) ?? "" }] : []));
+      const routing = modelled.length === 0 ? rerouting : this.modelsAnsweredOf(directory, rerouting, modelled);
       const change = (text: string): string => {
         // The answers are held against the record as it stands at the write, as an answer to a park's are.
         const open = readDecisionRecord(text).questions.filter((question) => question.asked === "batch" && question.state.is === "open");
@@ -3923,6 +3966,50 @@ export class Daemon {
       writes.push({ workItemId: id, change, ...(routing === undefined ? {} : { routing }) });
     }
     for (const { workItemId, change, routing } of writes) await this.personWrote(workItemId, change, routing);
+  }
+
+  /**
+   * The rewrite of a work item's routing the person's answers to the
+   * questions of a model owe (`chain.ts#modelQuestions`), after the rewrite
+   * `before` the route's answer owes where it owes one. Each answer is an
+   * option's label, read back to its model through `MODEL_WORDS`. The
+   * routing's choice, as the route's answer leaves it, takes each answered
+   * stage on the answer's model where that differs from the model the stage
+   * runs on without a row, the person's default or the workflow's
+   * (`stage-models.ts#modelFor`), and leaves the stage out where it is that
+   * model, so the row holds only what the person moved
+   * (`decision-record.ts#withModels`). It reads the routing of the
+   * directory as its worktree holds it and rewrites it once here, so a
+   * routing whose `Models` row does not read throws its sentence before
+   * anything is written, and so does one that declares no route.
+   */
+  private modelsAnsweredOf(directory: string, before: ((text: string) => string) | undefined, answered: readonly { stage: StageName; label: string }[]): (text: string) => string {
+    const workflow = this.workflowNow();
+    const chosen = answered.map(({ stage, label }) => {
+      const model = MODEL_CHOICES.find((choice) => MODEL_WORDS[choice] === label);
+      const pair = ROLE_STAGES.find((each) => each.stage === stage);
+      if (model === undefined || pair === undefined) throw new Error(`The answer ${label} names no model a stage runs on: ${MODEL_CHOICES.map((choice) => MODEL_WORDS[choice]).join(", ")}.`);
+      const fallback = modelFor(workflow === null ? { model: null } : stageFor(workflow, pair), null, this.stageModels.get(stage)).model;
+      return { stage, model, kept: model === fallback };
+    });
+    const apply = (text: string): string => {
+      const rows = routeRows(text);
+      if (rows === null) throw new Error("The routing declares no route, so no model of a stage is written into it.");
+      const choice = new Map(chosenModels(rows.models));
+      for (const { stage, model, kept } of chosen) {
+        if (kept) choice.delete(stage);
+        else choice.set(stage, model);
+      }
+      return withModels(text, choice);
+    };
+    const text = repositoryFileText(join(directory, ROUTING_FILE)) ?? "";
+    apply(before === undefined ? text : before(text));
+    return (now) => apply(before === undefined ? now : before(now));
+  }
+
+  /** The stages' models in force without a work item's `Models` row, from the person's defaults and the bundle's workflow, and the record of the models the stages of the repository whose main checkout is `repo` ran on, from the ledger, as the judgment of a route is given them (`stage-records.ts#routeStage`). */
+  private routeModelsOf(repo: string): RouteModels {
+    return { stages: stagesInForce(this.workflowNow(), new Map(), (stage) => this.stageModels.get(stage)), ...modelRecord(this.ledger.ofRepository(repo)) };
   }
 
   /**
@@ -4259,8 +4346,10 @@ export class Daemon {
    * hold the daemon and call this, as they call `startChain`. It rejects with a sentence,
    * and starts nothing, for a work item nothing runs in (`whyNoRun`), an
    * empty prompt, an account the daemon keeps none under, an adapter
-   * that cannot launch a role, and a role that writes the frame where the
-   * worktree holds no directory for the branch (`NO_FRAME_FOLDER`). `accountId` is the session's own account, as
+   * that cannot launch a role, a role that writes the frame where the
+   * worktree holds no directory for the branch (`NO_FRAME_FOLDER`), and a
+   * work item whose `Models` row does not read, with the row's sentence
+   * (`routedModel`). `accountId` is the session's own account, as
    * `accountSetting` reads it; without it the session takes the account
    * `accountFor` gives. Where the cap on agents is reached the session waits
    * at the queue's last rank, behind every stage of a chain that runs.
@@ -4276,11 +4365,21 @@ export class Daemon {
     // A headless session runs in a work item's worktree and nowhere else: in the daemon's own folder it would read whatever instructions that folder holds.
     const gone = this.whyNoRun(workItemId);
     if (gone !== null) throw new Error(gone);
+    const found = this.store.workItem(workItemId);
+    if (!found) throw new Error(`no work item ${String(workItemId)}`);
+    // A work item with no directory chooses no model, and its session starts in this turn of the event loop.
+    const directory = workItemDirectory(found.item.worktree, found.item.branch);
+    // A worktree whose repository's folder git cannot find has no head to read the routing at, so the session chooses no model, and `beginHeadless` fails it with the sentence that says so (#127). A `Models` row that does not read still refuses the session.
+    const head = directory === null ? null : await worktreeHead(found.item.worktree).catch(() => null);
+    const routed = directory === null || head === null ? null : ((await routedModels(found.item.worktree, directory, head)).get(role.stage) ?? null);
+    // The read of the routing waited on git, and the work item can have gone meanwhile.
+    const again = this.whyNoRun(workItemId);
+    if (again !== null) throw new Error(again);
     const held = this.store.workItem(workItemId);
     if (!held) throw new Error(`no work item ${String(workItemId)}`);
     const writable = this.writableOf(role, held.item.worktree, held.item.branch);
     if (writable === null) throw new Error(NO_FRAME_FOLDER);
-    return { ...this.beginHeadless(held, { shown: prompt, given: prompt }, role, null, held.item.worktree, writable, own, "first-stage").info };
+    return { ...this.beginHeadless(held, { shown: prompt, given: prompt }, role, null, held.item.worktree, writable, own, "first-stage", routed).info };
   }
 
   /**
@@ -4758,9 +4857,20 @@ export class Daemon {
    * no record. A daemon that closed meanwhile throws too, and stores
    * nothing. A role that writes the frame, where the worktree holds no
    * directory for the branch, starts no session: it throws a `ChainStop`
-   * with `NO_FRAME_FOLDER`, and the chain lists no stage.
+   * with `NO_FRAME_FOLDER`, and the chain lists no stage. Where the work
+   * item's `Models` row does not read, it starts no session and throws a
+   * `StageStopped` with the row's sentence (`routedModel`), so the chain
+   * stops on it.
    */
   private async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"]) => Promise<T>): Promise<T> {
+    const directory = workItemDirectory(worktree, this.store.workItem(workItemId)?.item.branch ?? null);
+    let routed: ModelChoice | null = null;
+    try {
+      routed = directory === null ? null : await this.routedModel(worktree, directory, role.stage);
+    } catch (error) {
+      if (error instanceof ModelsRowRefusal) throw new StageStopped(error.message);
+      throw error;
+    }
     const held = this.store.workItem(workItemId);
     const before = held?.item.chain;
     if (!held || !before) throw new ChainStop("the daemon no longer keeps the work item");
@@ -4771,7 +4881,7 @@ export class Daemon {
     this.chainStaged.add(workItemId);
     // The stage as the chain lists it. Where the session waited for the machine, its start replaces the stage with one whose `startedAt` is the start's.
     let working!: ChainStage;
-    const session = this.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, writable, null, rank, (info) => {
+    const session = this.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, writable, null, rank, routed, (info) => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       const was = working;
       working = { ...was, startedAt: info.startedAt };
@@ -4901,7 +5011,8 @@ export class Daemon {
    * Asks the orchestrator to judge a route the person left to it
    * (`stage-records.ts#routeStage`), as a stage of the kind `route` after
    * round 0, with the costs of the repository's earlier work items from the
-   * ledger (`chain.ts#routeHistory`). Its answer's one `route:` block is the
+   * ledger (`chain.ts#routeHistory`), and the stages' models in force with
+   * the record of the models they ran on (`routeModelsOf`). Its answer's one `route:` block is the
    * judgment (`chain.ts#routeJudgmentOf`), which the daemon writes into the
    * routing, with the step of the person's look in the record for a
    * judgment of direct on a built branch, and commits in the worktree's turn
@@ -4913,7 +5024,7 @@ export class Daemon {
   private async runRoute(held: Held, directory: string, standing: Standing, base: ChainBase): Promise<{ route: OrchestratorRoute["route"]; asked: boolean }> {
     const { item, repository } = held;
     const history = routeHistory(this.ledger.ofRepository(repository.folder), repository.folder, item.id);
-    const prompt = await routeStage(this.placeOf(item, directory), standing, base, history);
+    const prompt = await routeStage(this.placeOf(item, directory), standing, base, history, this.routeModelsOf(repository.folder));
     return this.runStage(item.id, "route", 0, ORCHESTRATOR, item.worktree, prompt, async (answer, refused) => {
       const judged = routeJudgmentOf(answer);
       const asked = await recordRouteJudgment(this.placeOf(item, directory), standing, judged, (this.options.now ?? Date.now)(), refused, this.turnOf(item));
@@ -5180,7 +5291,7 @@ export class Daemon {
       clearTimeout(gate.limit);
       this.gates.delete(item.id);
       const endedAt = now();
-      const enter = (state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): void => this.ledger.add({ workItemId: item.id, repo: repository.folder, branch: item.branch, stage: { role: null, stage: "gate" }, chain: { kind: "gate", round }, startedAt, endedAt, state, stopped, usage: null, account: null });
+      const enter = (state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): void => this.ledger.add({ workItemId: item.id, repo: repository.folder, branch: item.branch, stage: { role: null, stage: "gate" }, chain: { kind: "gate", round }, startedAt, endedAt, state, stopped, usage: null, account: null, model: null });
       if (this.closed) {
         enter("failed", "daemon");
         throw new ChainStop("the daemon closed");
@@ -5439,6 +5550,26 @@ export class Daemon {
     // Every change of a pane's `alive` or `state` ends here.
     this.settleHold();
     this.agentsCounted();
+  }
+
+  /** The bundle's workflow as it stands, or null where the daemon was given no bundle or the loader refuses its files, which a launch then says (`adapters/claude.ts`). */
+  private workflowNow(): Workflow | null {
+    if (this.options.bundleDir === undefined) return null;
+    try {
+      return loadWorkflow(this.options.bundleDir);
+    } catch {
+      return null;
+    }
+  }
+
+  /** The stages with the person's default of each and its workflow's model, as a client is sent them. */
+  private stageModelsNow(): StageModels {
+    return stageModelsOf(this.stageModels, this.workflowNow());
+  }
+
+  /** The work item's choice of a model for the stage, from the `Models` row of the routing in `directory` as the worktree's head holds it (`stage-models.ts#routedModels`), or null where it names none. It throws a `ModelsRowRefusal` with the row's sentence where the row does not read. */
+  private async routedModel(worktree: string, directory: string, stage: StageName): Promise<ModelChoice | null> {
+    return (await routedModels(worktree, directory, await worktreeHead(worktree))).get(stage) ?? null;
   }
 
   private keepAwakeNow(): KeepAwake {
