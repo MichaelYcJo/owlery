@@ -210,9 +210,9 @@ them measures a tree that is going to change.
 | When | What runs | Label |
 |---|---|---|
 | Each slice | the tests for what the slice just wrote | `executed`, narrow |
-| Phase boundary | the cases the phase's plan row names, each test file the phase changed, each test file that reads a path the phase changed, and the repository's tree-wide test files, with one command for each suite that owns a file of the set: the commands the phase's *Verified by* cell names | `executed`, scoped |
+| Phase boundary | the cases the phase's plan row names, each test file the phase changed, each test file that reads a path the phase changed, and the repository's tree-wide test files, with one command for each suite that owns a file of the set: the commands the phase's *Verified by* cell names; and each heavy command the prompt names as owed, whose input changed since the newest building stage ended or whose input the phase changes | `executed`, scoped |
 | Handoff to review | nothing broad | the suite is `unverified`, and says so |
-| Review rounds 1..n | the *Phase boundary* set, drawn over the paths the fix changed | `executed`, scoped |
+| Review rounds 1..n | the *Phase boundary* set, drawn over the paths the fix changed, and each heavy command the prompt names as owed | `executed`, scoped |
 | **After the rounds settle** | full suite, lint, typecheck, **once**, by the orchestrator | `executed`, broad, once |
 
 The last row is the orchestrator's, and `skills/verify/orchestration.md` *The
@@ -272,12 +272,16 @@ command from:
 | A comment or docstring inside source | That the module still imports. |
 | Logic | The tests covering that file. |
 | Names or places only: a unit, file or directory renamed or moved, with its body, signature and output unchanged | Every file that named the old name or path. The existing cases, run at the new name or path, prove it, with a census showing the old spelling is gone from the files no case imports: an entry in the census of old spellings where the repository keeps one, and otherwise the search for the old spelling and its empty result in the phase record. It owes no case written new and no break of a unit, because it adds no behaviour. A unit whose body, signature or output changes beside its name is the *Logic* row. |
-| A merge, or a dependency bump | The broad gate. What breaks is outside what was edited, so a scope drawn around the edit cannot see it. |
+| A merge, or a dependency bump | What reads a path the merge changed: each test file that reads one, each heavy command whose input, as `Check inputs` of the `agentory/` root's `config.json` names it, holds one, and the broad gate after the rounds. A run whose input the merge did not touch still holds, and a crafter's prompt names those it touched since the newest building stage ended. |
 
 check: evals/behaviour/crafter/rule-crafter-rename/
 
-The last row is the one that gets narrowed by mistake. A merge is the moment
-the tree stops being the one that was tested.
+A merge is the moment the tree stops being the one that was tested, at the
+paths its diff changed and nowhere else. A heavy command whose runs make
+files a work item commits in its directory, such as the screenshot run, runs
+again at a merge only in a work item that commits such a file and where the
+merge changed a path of its input, and opens and compares those files alone.
+A work item that commits none runs it at no merge.
 
 ### The answerer has to exist
 

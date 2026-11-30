@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { Daemon } from "../src/daemon/daemon";
-import { GATE_KILL_AFTER_MS, GATE_LIMIT_MS, GATE_OUTPUT_CHARS, PATH_SCRIPT, gateEnvironment, loginPath, outputCut, startGate } from "../src/daemon/gate";
+import { GATE_KILL_AFTER_MS, GATE_LIMIT_MS, GATE_OUTPUT_CHARS, LISTING_LIMIT_MS, PATH_SCRIPT, gateEnvironment, loginPath, outputCut, runListing, startGate } from "../src/daemon/gate";
 import { paneCommands, setupPaneCommand } from "../src/daemon/hooks";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { MARKER } from "../src/daemon/records-place";
@@ -118,6 +118,33 @@ describe("a broad gate's command", { timeout: 30_000 }, () => {
     expect(end).toMatchObject({ exitCode: null, signal: null, output: "" });
     expect(end.error).toMatch(/ENOENT/u);
     await gate.stop();
+  });
+});
+
+describe("the listing of the test files that read given paths (#472)", { timeout: 30_000 }, () => {
+  it("runs the command once in the folder given with each path one word after it, quoted for the shell, and gives its exit code and what it printed", async () => {
+    const cwd = folder();
+    const end = await runListing({ command: "printf '%s|'", paths: ["src/my part.ts", "it's.ts", "$HOME;x"], cwd, env: ENV });
+    expect(end).toEqual({ exitCode: 0, output: "src/my part.ts|it's.ts|$HOME;x|" });
+    expect(await runListing({ command: "echo none >&2; exit 4", paths: [], cwd, env: ENV })).toEqual({ exitCode: 4, output: "none\n" });
+  });
+
+  it("ends the command once its limit has passed, and once the signal it was given is aborted, and gives no code then; starts nothing where the signal was aborted before; and gives 127 with the system's words where no process starts", async () => {
+    expect(LISTING_LIMIT_MS).toBe(120_000);
+    const cwd = folder();
+    const started = Date.now();
+    expect(await runListing({ command: "echo begun; sleep 20", paths: [], cwd, env: ENV, limitMs: 200 })).toEqual({ exitCode: null, output: "begun\n" });
+    const ended = new AbortController();
+    const running = runListing({ command: "sleep 20", paths: [], cwd, env: ENV, ended: ended.signal });
+    setTimeout(() => ended.abort(), 200);
+    expect(await running).toEqual({ exitCode: null, output: "" });
+    expect(Date.now() - started).toBeLessThan(15_000);
+    const marker = join(cwd, "started");
+    expect(await runListing({ command: `touch ${marker}`, paths: [], cwd, env: ENV, ended: ended.signal })).toEqual({ exitCode: null, output: "" });
+    expect(existsSync(marker)).toBe(false);
+    const gone = await runListing({ command: "true", paths: [], cwd: join(cwd, "gone"), env: ENV });
+    expect(gone.exitCode).toBe(127);
+    expect(gone.output).toMatch(/^the command did not start: .*ENOENT/u);
   });
 });
 

@@ -41,7 +41,7 @@ import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
 import { APART_LABEL, BASE_RECORDED, type ChainBase, ChainStop, ROUNDS_CEILING, type RouteAnswer, type StagePrompt, type Standing, type Step, baseOf, chainStoppedSays, earlierRunSays, endedWith, gateBefore, gateNotRunSays, inFolder, promptText, recordedBase, roundNumber, routeAnswerOf, routeChoiceOf, routeJudgedSays, routeJudgmentOf, routeQuestions, stageName, standingOf, stepOwed, stoppedSays, twiceFailedWhy, whyNoBase, whyTookUnmerged } from "./chain";
 import { ModelsRowRefusal, ROUTING_FILE, modelsOf, modelsValue, routeRows, routingAnswer, workItemDirectories } from "./decision-record";
-import { GATE_LIMIT_MS, gateEnvironment, startGate } from "./gate";
+import { GATE_LIMIT_MS, gateEnvironment, runListing, startGate } from "./gate";
 import { backSection, bodyRecords, inspectionSection } from "./github";
 import { shellQuote } from "./hooks";
 import { BROAD_GATE_NAME, type TurnPlace } from "./machine-turns";
@@ -56,7 +56,7 @@ import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, r
 import { type Stage, type Workflow, loadWorkflow, stageFor } from "./workflow";
 import { DIRECT_SAYS } from "./pane-chain";
 import { type Ran, type RunEnd, type StageLine, type StoredAnswer, TURN_SOCKET, type TurnRequest, askRoute, takeTurn, tellStage } from "./turn-socket";
-import { type Place, declaredDirectory, fixPassStage, gateOwed, recordFixPass, recordGate, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
+import { type Lists, type Place, declaredDirectory, fixPassCommitted, fixPassStage, gateOwed, recordFixPass, recordGate, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
 import { writeWholeFile } from "./whole-file";
 import { newCommits, readsAt, repositoryOf, standsAt, uncommittedPaths, whyNoCommitFrom, worktreeHead } from "./worktrees";
 
@@ -462,9 +462,14 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   // The work item's choice is read before a prompt is written, so a row that does not read leaves no prompt behind.
   const routed = (await routedHere(at)).get(ROLE_OF[step.is].stage) ?? null;
   if (step.is === "round") return { printed: { step: "round", round: step.round, target: step.target, ...handed(context, workItem, "round", `round-${String(step.round)}`, await roundStage(placeOf(at), standing, step, base), routed) }, stage };
-  if (step.is === "fix-pass") return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), ...handed(context, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(placeOf(at), standing, step)).prompt, routed) }, stage };
+  if (step.is === "fix-pass") return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), ...handed(context, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(placeOf(at), standing, step, base, listsHere(context))).prompt, routed) }, stage };
   const { prompt, target } = await inspectionStage(placeOf(at), standing, step, base);
   return { printed: { step: "inspection", round: step.round, run: step.run, commit: step.commit, target, ...handed(context, workItem, "inspection", `inspection-${String(step.run)}`, prompt, routed) }, stage };
+}
+
+/** What `owed` runs the command of `Tests reading paths` with for a fix pass's prompt: the command in the worktree with the pane's environment less what says a terminal stands, as the broad gate's command runs, and no turn on the machine (`gate.ts#runListing`). */
+function listsHere(context: CommandContext): Lists {
+  return (command, paths, worktree) => runListing({ command, paths, cwd: worktree, env: gateEnvironment(context.env as NodeJS.ProcessEnv, null) });
 }
 
 /** A route that stands for the work item, as `choose-route` prints it: the route, its destination, null for the direct route alone, and where it was read, a routing that names the branch, or the person's stored answer: the "New work item" form's, the work item's view's or a pane's. */
@@ -780,7 +785,7 @@ async function fixPass(context: CommandContext, args: readonly string[]): Promis
   if (ceilingStops(context, step, word)) throw new Refusal(ceilingRefusesSays(step.round, ceilingOf(context)));
   try {
     const place = placeOf(at);
-    const { committed } = await fixPassStage(place, standing, step);
+    const committed = await fixPassCommitted(place, standing, step);
     const { open } = await recordFixPass(place, standing, step, { committed, answer: "", builtBy: by });
     const commit = await worktreeHead(at.worktree);
     await tell(context, { is: "stage-ended", folder: at.worktree });

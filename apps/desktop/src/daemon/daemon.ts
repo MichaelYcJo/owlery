@@ -102,7 +102,7 @@ import {
 } from "./chain";
 import { type BatchItem, type RequestBatch, holdsBatch, openInBatch, requestBatch } from "../shared/batch";
 import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, type RouteRows, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, routeUnread, withAnswer, withBranch, withDecision, withQuestion, withReversal, withStepTaken, workItemDirectories, workItemDirectory, writeRecord, ModelsRowRefusal, chosenModels, withModels } from "./decision-record";
-import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, gateEnvironment, loginPath, outputCut, startGate } from "./gate";
+import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, gateEnvironment, loginPath, outputCut, runListing, startGate } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
 import { setupPaneCommand, shellQuote, withoutPaneVariables } from "./hooks";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
@@ -125,7 +125,7 @@ import { earlierRecordsSays, earlierRootOf, migrateRecords, planMigration } from
 import { type Held, RepositoryStore, setAsideNotice, type StoredRepository, type StoredWorkItem } from "./repositories";
 import { writeRecordFile } from "./record-writer";
 import { SessionLogWatch } from "./session-log";
-import { type InTurn, type Place, buildStage, commitRecords, declaredDirectory, fixPassStage, frameStage, gateOwed, recordBuild, recordFixPass, recordFrame, recordGate, recordIssue, recordNoBatch, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
+import { type InTurn, type Lists, type Place, buildStage, commitRecords, declaredDirectory, fixPassStage, frameStage, gateOwed, recordBuild, recordFixPass, recordFrame, recordGate, recordIssue, recordNoBatch, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
 import { repositoryFileText } from "./repository-file";
 import { grantOf, verdictOn } from "./role-grants";
 import type { Verdict } from "./inspection-records";
@@ -5141,7 +5141,7 @@ export class Daemon {
         if (step.is === "unplanned") return rest("rested", unplannedSays());
         if (step.is === "frame") await this.runFrame(held, directory, standing);
         else if (step.is === "build") {
-          const asks = await this.runBuild(held, directory, standing, step);
+          const asks = await this.runBuild(held, directory, standing, step, base);
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "build", step.phase, "crafter", asks);
         }
         else if (step.is === "gate") await this.runGate(held, directory, standing, step.round, base);
@@ -5160,7 +5160,7 @@ export class Daemon {
             // The judgment's commit moved the branch's head, so the fix pass starts from the records as they now stand.
             judged = step.round;
           } else {
-            const asks = await this.runFixPass(held, directory, standing, step, passedBefore(stages, step.round));
+            const asks = await this.runFixPass(held, directory, standing, step, passedBefore(stages, step.round), base);
             if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "fix-pass", step.round, "crafter", asks);
           }
         }
@@ -5311,8 +5311,10 @@ export class Daemon {
   /**
    * Runs the build of one phase: a fresh crafter session, its round the
    * phase, whose prompt names the phase, the frame, the decisions, the
-   * earlier phase records and the draft an earlier stage of the phase left
-   * (`stage-records.ts#buildStage`). The crafter commits the phase's code
+   * earlier phase records, the draft an earlier stage of the phase left and
+   * the heavy runs its change owes, read against the chain's base with the
+   * daemon's runner of the repository's listing (`listing`,
+   * `stage-records.ts#buildStage`). The crafter commits the phase's code
    * and tests and writes its record, and once the session has ended the
    * daemon fills the phase's Status cell and commits the records with the
    * trailer `IADD-Built-By:` and the id the session named
@@ -5322,9 +5324,9 @@ export class Daemon {
    * questions the answer asks, which a stage that left no phase record
    * leaves the phase owed for.
    */
-  private async runBuild({ item }: Held, directory: string, standing: Standing, step: Extract<Step, { is: "build" }>): Promise<Ask[]> {
+  private async runBuild({ item }: Held, directory: string, standing: Standing, step: Extract<Step, { is: "build" }>, base: ChainBase): Promise<Ask[]> {
     const place = this.placeOf(item, directory);
-    const prompt = await buildStage(place, standing, step);
+    const prompt = await buildStage(place, standing, step, base, this.listing());
     const { asks } = await this.runStage(item.id, "build", step.phase, { role: "crafter", stage: "build" }, item.worktree, prompt, (answer, refused, named) => recordBuild(place, standing, step, { answer, builtBy: named?.id ?? null, refused }, this.turnOf(item)));
     return asks;
   }
@@ -5372,8 +5374,9 @@ export class Daemon {
 
   /**
    * Runs a fix pass: a crafter session whose prompt names the round record,
-   * its open findings and the decisions the person reversed
-   * (`chain.ts#fixPassPrompt`). The crafter commits its fixes and appends
+   * its open findings, the decisions the person reversed and the heavy runs
+   * the pass owes, read as a build's are (`chain.ts#fixPassPrompt`,
+   * `stage-records.ts#fixPassStage`). The crafter commits its fixes and appends
    * the close blocks, and the daemon then reads the record in the worktree
    * and commits it, where it differs from the one committed before the pass
    * by close blocks alone, the reader refuses no line, each `fixed <commit>`
@@ -5390,10 +5393,10 @@ export class Daemon {
    * asks nothing fails after the record's commit, and so does a second pass
    * on one record (`second`) that leaves one open, whatever it asks.
    */
-  private async runFixPass(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, second: boolean): Promise<Ask[]> {
+  private async runFixPass(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, second: boolean, base: ChainBase): Promise<Ask[]> {
     const { item } = held;
     const place = this.placeOf(item, directory);
-    const { prompt, committed } = await fixPassStage(place, standing, step);
+    const { prompt, committed } = await fixPassStage(place, standing, step, base, this.listing());
     return this.runStage(item.id, "fix-pass", step.round, { role: "crafter", stage: "fix-pass" }, item.worktree, prompt, async (answer, refused, named) => {
       // The reversals the pass took in are read into the daemon's own copy of the record once they are written.
       const applied = (): void => {
@@ -5842,6 +5845,27 @@ export class Daemon {
     if (chain) this.chainSet(item.id, { ...chain, stages: chain.stages.map((stage) => (stage === working ? ended : stage)) });
     if (failure !== null) throw new StageStopped(stoppedSays("pull-request", step.round, failure));
     return says;
+  }
+
+  /**
+   * What a crafter's stage runs the command of `Tests reading paths` with
+   * (`stage-records.ts#Lists`): the command in the worktree, with the
+   * environment a broad gate's command runs with (`commandEnvironment`), and
+   * no turn on the machine. Nothing starts once the daemon has closed: the
+   * stage then fails with the daemon's close. A close during the listing
+   * ends it through the close's end of the commands it started
+   * (`gate.ts#runListing`), which the close waits for through the chain's
+   * run, and the stage then fails with the close too, so no session starts
+   * after it (`close`).
+   */
+  private listing(): Lists {
+    return async (command, paths, worktree) => {
+      const env = await this.commandEnvironment();
+      if (this.closed) throw new ChainStop("the daemon closed");
+      const listed = await runListing({ command, paths, cwd: worktree, env, ended: this.ending.signal });
+      if (this.closed) throw new ChainStop("the daemon closed");
+      return listed;
+    };
   }
 
   /** The environment a broad gate's command, the person's `gh` and the push run with: the `gateEnv` option, or a pane's with the `PATH` of the person's interactive login shell, which is asked once in the daemon's life (`gate.ts#gateEnvironment`). */
