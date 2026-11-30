@@ -63,7 +63,7 @@ export interface Back {
   /** The line of a lapsed inspection that names the commit that lapsed it, and the commit's subject. */
   lapsedBy: { says: string; subject: string } | null;
   head: string[];
-  /** The frame stage's lines, in the ledger's order, which stand before the rounds: the frame is owed before any round. */
+  /** The lines of the frame stage, of each phase's build and of a ruling during the build, in the ledger's order, which stand before the rounds: each is owed before any round. */
   before: StageLine[];
   rounds: RoundPart[];
   /** The broad gate's and the inspector's lines, and a ruling on the inspector's question after the inspector's line, in the ledger's order. */
@@ -91,7 +91,7 @@ const STAGE_NAMES: Record<ChainStageKind, (round: number) => string> = {
   round: (round) => `Round ${String(round)}`,
   "fix-pass": (round) => `Fix pass on round ${String(round)}`,
   judgment: (round) => `Judgment after round ${String(round)}`,
-  ruling: (round) => `Ruling after round ${String(round)}`,
+  ruling: (round) => (round === 0 ? "Ruling during the build" : `Ruling after round ${String(round)}`),
   gate: () => "Broad gate",
   inspection: () => "Inspector",
   "pull-request": () => "Pull request",
@@ -266,7 +266,8 @@ export function composeBack(records: BackRecords, entries: readonly LedgerEntry[
   for (const entry of chained) {
     const { kind, round } = entry.chain;
     const line = stageLine(entry, kind, round);
-    if (kind === "frame") before.push(line);
+    // The frame, the build of each phase and a ruling during the build stand before the rounds, since each ends before round 1 starts.
+    if (kind === "frame" || kind === "build" || (kind === "ruling" && round === 0)) before.push(line);
     else if (ROUND_KINDS.includes(kind) && !(kind === "ruling" && cleared.has(round))) byRound.set(round, [...(byRound.get(round) ?? []), line]);
     else after.push(line);
     if (kind === "inspection") cleared.add(round);

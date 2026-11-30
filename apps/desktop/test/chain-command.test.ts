@@ -9,7 +9,7 @@ import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { BASE_RECORDED, ROUNDS_CEILING, earlierRunSays, routeQuestions, routingText, stoppedSays, takenWorkSays, twiceFailedWhy } from "../src/daemon/chain";
-import { BASE_OPTION, FRAME_IN_A_PANE, NO_DAEMON_ROUTE_SAYS, NO_DEFAULT, USAGE, ceilingRefusesSays, noDaemonSays, waitingSays } from "../src/daemon/chain-command";
+import { BASE_OPTION, BUILD_IN_A_PANE, FRAME_IN_A_PANE, NO_DAEMON_ROUTE_SAYS, NO_DEFAULT, USAGE, ceilingRefusesSays, noDaemonSays, waitingSays } from "../src/daemon/chain-command";
 import { DIRECT_SAYS } from "../src/daemon/pane-chain";
 import type { DestinationChoice, RouteName } from "../src/shared/protocol";
 import { BROAD_GATE_NAME, MachineTurns } from "../src/daemon/machine-turns";
@@ -796,6 +796,31 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect((await count(2)).map(({ is }) => is)).toEqual(["stage-ended", "stage-ended"]);
     expect(told).toHaveLength(2);
     // Once the branch holds a build, `owed` hands round 1 as before.
+    write(on.repo, "feature.txt", "A greeting\n");
+    commitAll(on.repo, "feat: greet");
+    expect(await on.said(["owed"])).toMatchObject({ step: "round", round: 1 });
+  });
+
+  it("prints the step `unplanned` where the routing names a crafter and the head holds no plan and no build, and `build` with the phase and the plan's phases once a plan of an open phase stands, each with its sentence, and hands no stage: no prompt and no rules file is written, the daemon is told that the stage ended, and `round` refuses at either step (scenario 12 of #54)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    const { told, count } = await stagesTold(on);
+    git(on.repo, "reset", "--quiet", "--hard", "HEAD~1");
+    write(on.repo, `${DIRECTORY}/routing.md`, routingText(basename(DIRECTORY), BRANCH, TODAY).replace("| Implementation | the session |", "| Implementation | crafter |"));
+    commitAll(on.repo, "chore: declare the work item's routing");
+    const prompts = (): string[] => (existsSync(on.runDir) ? readdirSync(on.runDir, { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".md")) : []);
+    expect(await on.said(["owed"])).toEqual({ step: "unplanned", says: BUILD_IN_A_PANE.unplanned });
+    const refused = on.answer("round-1.md", "# Review round 1\n");
+    expect(await on.run(["round", refused])).toEqual({ code: 1, out: "", err: "The records owe a frame/plan.md for the crafter the routing names to build to, and `round` records a review round. Ask `owed` for the step.\n" });
+    write(on.repo, `${DIRECTORY}/frame/plan.md`, "# Plan\n\n## Phases\n\n| Phase | Delivers | Status |\n|---|---|---|\n| 1 | The greeting | `0123abcd` |\n| 2 | Its full stop |  |\n");
+    commitAll(on.repo, "chore: record the frame of the work item");
+    expect(await on.said(["owed"])).toEqual({ step: "build", phase: 2, of: 2, says: BUILD_IN_A_PANE.build });
+    expect(BUILD_IN_A_PANE.build).toContain("the daemon's chain builds the plan's phases, and a pane hands no build");
+    expect(await on.run(["round", refused])).toEqual({ code: 1, out: "", err: "The records owe the build of phase 2, which the daemon's chain runs, and `round` records a review round. Ask `owed` for the step.\n" });
+    expect(prompts()).toEqual([]);
+    expect((await count(2)).map(({ is }) => is)).toEqual(["stage-ended", "stage-ended"]);
+    expect(told).toHaveLength(2);
+    // Once every phase is closed, `owed` hands round 1 as before.
+    write(on.repo, `${DIRECTORY}/frame/plan.md`, "# Plan\n\n## Phases\n\n| Phase | Delivers | Status |\n|---|---|---|\n| 1 | The greeting | `0123abcd` |\n| 2 | Its full stop | deferred #7 |\n");
     write(on.repo, "feature.txt", "A greeting\n");
     commitAll(on.repo, "feat: greet");
     expect(await on.said(["owed"])).toMatchObject({ step: "round", round: 1 });

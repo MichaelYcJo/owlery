@@ -291,6 +291,15 @@ export const FRAME_IN_A_PANE = {
   framed: "The frame is committed and the branch holds no build: build it in this pane and commit the build, then run `owed` again.",
 } as const;
 
+/** What the records owe at the two steps of the build, as a refusal names it. */
+const BUILD_OWED = { build: (phase: number) => `the build of phase ${String(phase)}, which the daemon's chain runs`, unplanned: "a frame/plan.md for the crafter the routing names to build to" } as const;
+
+/** What `owed` prints at the two steps of the build, which hand a pane no stage: the daemon's chain builds the phases, and a pane hands no build. */
+export const BUILD_IN_A_PANE = {
+  build: "The routing names a crafter: the daemon's chain builds the plan's phases, and a pane hands no build. Start the work item's chain in Owlery, or answer `Implementation` with `the session` in the routing and build in this pane.",
+  unplanned: "The routing names a crafter, and the branch's head holds no frame/plan.md for it to build to. Commit a frame, or answer `Implementation` with `the session` in the routing, then run `owed` again.",
+} as const;
+
 /** The step a subcommand records, which the records must owe. It throws a `Refusal` that names the step they owe where it is another. */
 function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string): Extract<Step, { is: K }> {
   if (step.is === is) return step as Extract<Step, { is: K }>;
@@ -305,7 +314,11 @@ function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string): Extr
             ? "the orchestrator's judgment of the route"
             : step.is === "frame" || step.is === "framed"
               ? FRAME_OWED[step.is]
-              : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
+              : step.is === "build"
+                ? BUILD_OWED.build(step.phase)
+                : step.is === "unplanned"
+                  ? BUILD_OWED.unplanned
+                  : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
   throw new Refusal(`The records owe ${owed}, and \`${subcommand}\` records ${is === "fix-pass" ? "a fix pass" : is === "round" ? "a review round" : is === "gate" ? "the broad gate" : is === "route" ? "the orchestrator's judgment of the route" : "the inspection"}. Ask \`owed\` for the step.`);
 }
 
@@ -375,7 +388,11 @@ function tell(context: CommandContext, line: StageLine): Promise<void> {
  * `reviewed` with the last round, which hands no stage. Where the routing
  * names a framer and the branch holds no build, it prints the step `frame`
  * or `framed` with a sentence (`FRAME_IN_A_PANE`), and hands no stage: the
- * framer runs in the daemon's chain alone. Once the
+ * framer runs in the daemon's chain alone. Where the routing names a crafter
+ * and no round record stands, it prints the step `build` with the phase and
+ * the plan's phases, or `unplanned`, with a sentence (`BUILD_IN_A_PANE`),
+ * and hands no stage: the crafter's build runs in the daemon's chain alone.
+ * Once the
  * prompt is written it tells the daemon the stage it hands, with the pane
  * `OWLERY_PANE_ID` names, or tells nothing where that names no pane; for a
  * step that hands no stage it tells the daemon that the worktree's stage
@@ -404,6 +421,9 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   if (step.is === "parked") return none({ step: "parked" });
   // The framer runs in the daemon's chain alone, so a pane is handed no stage of it.
   if (step.is === "frame" || step.is === "framed") return none({ step: step.is, says: FRAME_IN_A_PANE[step.is] });
+  // The crafter's build runs in the daemon's chain alone too.
+  if (step.is === "build") return none({ step: "build", phase: step.phase, of: step.of, says: BUILD_IN_A_PANE.build });
+  if (step.is === "unplanned") return none({ step: "unplanned", says: BUILD_IN_A_PANE.unplanned });
   // The orchestrator holds no place of the approval line, so the daemon is told of no stage while its subagent judges.
   if (step.is === "route") return none({ step: "route", built: step.built, ...handed(context, workItem, "route", "route", await routeStage(placeOf(at), standing, base, null)) });
   if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });

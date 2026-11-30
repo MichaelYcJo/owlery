@@ -115,6 +115,8 @@ const INSPECTION_ANSWERS = ["the inspector", "none"] as const;
 const MERGE_ANSWERS = ["the person", "Owlery"] as const;
 /** The answers of the `Planning` row, which has no default: who draws the frame, a framer or the session that builds. */
 const PLANNING_ANSWERS = ["framer", "the session"] as const;
+/** The answers of the `Implementation` row, which has no default: who builds, a crafter or the session that builds. */
+const IMPLEMENTATION_ANSWERS = ["crafter", "the session"] as const;
 
 /** The orchestrator's judgment of a route the person left to it, as the protocol carries it to the window. */
 export type { RouteJudgment } from "../shared/protocol";
@@ -128,6 +130,8 @@ export interface RouteRows {
   branch: string;
   /** Who draws the frame, by the `Planning` row: `framer` or `the session`, and null where the row is absent, written twice or holds neither, as the pull request check reads it. */
   planning: (typeof PLANNING_ANSWERS)[number] | null;
+  /** Who builds, by the `Implementation` row: `crafter` or `the session`, and null where the row is absent, written twice or holds neither, as the pull request check reads it. */
+  implementation: (typeof IMPLEMENTATION_ANSWERS)[number] | null;
   /** The route the person left to the orchestrator, from the routing's one `route` block, with the judgment, or null for none yet. Null where no such block stands, where two stand, and where the one that stands does not read. */
   left: { judged: RouteJudgment | null } | null;
 }
@@ -226,7 +230,8 @@ function leftOf(text: string): RouteRows["left"] {
  * answers reads as `the inspector` and `the person`, and so does `Merge` under
  * `stop before the pull request`, where the check gives no answer. `Planning`
  * reads as the check reads it, `framer` or `the session`, and as null where
- * it holds neither. `left`
+ * it holds neither, and `Implementation` the same, `crafter` or `the
+ * session`. `left`
  * is read from the file's `iadd` blocks (`record-blocks.ts#ROUTE_BLOCK`),
  * which the check does not read. The daemon and the chain command read a
  * route through it alone.
@@ -249,6 +254,7 @@ export function routeRows(text: string): RouteRows | null {
     merge: (destination === "open the pull request" ? answer(MERGE_ANSWERS, "Merge") : null) ?? "the person",
     branch,
     planning: answer(PLANNING_ANSWERS, "Planning"),
+    implementation: answer(IMPLEMENTATION_ANSWERS, "Implementation"),
     left: leftOf(text),
   };
 }

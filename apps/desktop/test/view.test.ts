@@ -1850,6 +1850,10 @@ describe("the approval line", () => {
     const failed = chained("stopped", stage({ kind: "build", round: 1, state: "failed", failure: "the build of phase 1 left no commit", endedAt: NOW - MINUTE }));
     expect(read(failed)?.[1]).toEqual(["crafter", "failed", "Failed", "Crafter: Building phase 1 failed"]);
     expect(under(failed)).toEqual(["Crafter: The build of phase 1 left no commit."]);
+    // Built through two phases, the crafter's place reads the branch's commits, as for a branch a person built.
+    const built = chained("rested", stage({ kind: "build", round: 1, state: "finished", endedAt: NOW - MINUTE }), stage({ kind: "build", round: 2, state: "finished", endedAt: NOW - MINUTE }));
+    expect(read(built)).toEqual(read(RECORDED));
+    expect(read(RECORDED)?.[1]?.[2]).toMatch(/^\d+ commits?$/u);
   });
 
   it("marks the proofer's place failed where the chain's newest stage is a round that failed, and the crafter's where it is a fix pass, each over what the records say and with the stage's failure under the line, and marks no place for a judgment or a ruling that failed or for a failed stage that is not the newest", () => {

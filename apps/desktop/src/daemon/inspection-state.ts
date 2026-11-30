@@ -46,6 +46,8 @@ function owedSays(step: Exclude<Step, { is: "cleared" }>, commit: string): strin
   if (step.is === "route") return ROUTE_OWED_SAYS;
   if (step.is === "frame") return `The frame is owed ${after}.`;
   if (step.is === "framed") return `The build of the frame is owed ${after}.`;
+  if (step.is === "build") return `${stageName("build", step.phase)} is owed ${after}.`;
+  if (step.is === "unplanned") return `A plan for the crafter to build to is owed ${after}.`;
   if (step.is === "reviewed") return `The work item's route takes no inspection, so the order owes none ${after}.`;
   return `${stageName(step.is, step.round)} is owed ${after}.`;
 }
@@ -149,7 +151,8 @@ export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "base
  * none and where the worktree holds no directory the routing of the branch
  * names. The readers are those of the round records, the broad gate's run
  * and the inspection, which cases hold to the pull request check's answers,
- * and none of the check's other arms. It throws what git throws other than
+ * and none of the check's other arms, and, where the routing names a
+ * crafter, the reader of the plan's phases (`plan-record.ts#readPhases`). It throws what git throws other than
  * through a `ChainStop`.
  */
 export async function refusedAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string): Promise<string | null> {

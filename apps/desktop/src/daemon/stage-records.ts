@@ -19,6 +19,12 @@ import { basename, join, relative } from "node:path";
 import {
   type Ask,
   BUILT_BY_TRAILER,
+  PHASE_FOUND,
+  PHASES_FOLDER,
+  PLAN_FILE,
+  buildPrompt,
+  buildSubject,
+  phaseFile,
   EARLIER_BUILT_BY_TRAILER,
   ROUTING_TRAILER,
   type ChainBase,
@@ -58,15 +64,16 @@ import {
   inspectionPrompt,
   stepOwed,
 } from "./chain";
-import { type DecisionRecord, RECORD_FILE, ROUTING_FILE, changedRecord, readDecisionRecord, routeRows, routingAnswer, withApplied, withBatchQuestion, withNoBatch, withStep, workItemDirectories, writeRecord } from "./decision-record";
+import { type DecisionRecord, RECORD_FILE, ROUTING_FILE, changedRecord, readDecisionRecord, routeRows, withApplied, withBatchQuestion, withNoBatch, withStep, workItemDirectories, writeRecord } from "./decision-record";
 import { ISSUE_FILE, issueRecordText } from "./issue-record";
+import { withClosed } from "./plan-record";
 import type { PickedIssue } from "./issues";
 import { THE_SESSION, gfmLines, isSessionId, stripped, walk } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { readRecordsPlace, rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, inspectionText, readInspection, sectionOf } from "./inspection-records";
-import { type CommitBounds, changedOutside, commitPaths, diffBetween, fileAt, holdsCommit, slugFor, trailerValues, uncommittedPaths, worktreeHead } from "./worktrees";
+import { type CommitBounds, changedOutside, commitPaths, diffBetween, fileAt, holdsCommit, pathsOfCommits, slugFor, trailerValues, uncommittedPaths, worktreeHead } from "./worktrees";
 
 /** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktrees.ts#commitPaths`), the default limit and no signal where none are given. */
 export interface Place {
@@ -586,6 +593,102 @@ export async function recordFrame(place: Place, standing: Standing, refused?: St
 }
 
 // ---------------------------------------------------------------------------
+// A build stage.
+
+/** The records of the work item's directory that a build does not write, as `recordBuild` reads them: whether a path from the worktree's top is one, for the phase built. */
+function notTheBuilds(path: string, directory: string, phase: number): boolean {
+  const at = (...parts: string[]): string => [directory, ...parts].join("/").split("\\").join("/");
+  const trail = at("trail");
+  if (path === at(PHASES_FOLDER.split("\\").join("/"), phaseFile(phase))) return false;
+  return [at(ROUTING_FILE), at(RECORD_FILE), ...FRAME_FILES.map((file) => at(FRAME_FOLDER, file)), at(INSPECTION_FILE)].includes(path) || inFolder(path, trail);
+}
+
+/** Why the worktree's changes no commit holds touch a record the build does not write, as the second half of a sentence, or null where they touch none: `buildStage` reads it before the session and `recordBuild` before its commit, so the two refuse the same paths with the same sentence. */
+function looseRecords(loose: readonly string[], directory: string, phase: number): string | null {
+  const touched = loose.filter((path) => notTheBuilds(path, directory, phase));
+  return touched.length === 0 ? null : `the worktree holds a change no commit holds to a record the build does not write, at ${touched[0] ?? ""}${touched.length > 1 ? ` and ${String(touched.length - 1)} more` : ""}`;
+}
+
+/**
+ * A build stage's prompt (`chain.ts#buildPrompt`): the phase and the plan's
+ * phases, the commit the phase starts after, which is the commit the
+ * Status cell of the nearest phase before it that a commit closed names, and
+ * the base for a phase with none before it, the records that stand, and
+ * each path of the worktree no commit holds, which an earlier stage of this
+ * phase left (`worktrees.ts#uncommittedPaths`). It throws a `ChainStop`
+ * before the prompt is built, so no session starts, where such a path is a
+ * record the build does not write, which `recordBuild` would refuse.
+ */
+export async function buildStage(place: Place, standing: Standing, step: Extract<Step, { is: "build" }>): Promise<StagePrompt> {
+  const { worktree, directory } = place;
+  const loose = (await uncommittedPaths(worktree)).sort();
+  const touched = looseRecords(loose, standing.directory, step.phase);
+  if (touched !== null) throw new ChainStop(touched);
+  const before = (standing.phases ?? []).filter((each) => each.phase < step.phase && each.commit !== null).at(-1);
+  const earlier = (standing.phases ?? []).filter((each) => each.phase < step.phase).map((each) => each.phase).filter((each) => existsSync(join(directory, PHASES_FOLDER, phaseFile(each))));
+  const issue = (await fileAt(worktree, standing.head, issueRecordPath(standing.directory))) !== null;
+  return buildPrompt({ worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? standing.base, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), earlier, drafts: loose });
+}
+
+/**
+ * Reads what a crafter's build of a phase left and commits the phase's
+ * records (`chain.ts#buildSubject`), with `IADD-Routing:`, `IADD-Built-By:`
+ * with `builtBy`, and the rows of the calls the stage's rule refused,
+ * where each of these holds: `builtBy` is an id a verdict block can name
+ * (`record-blocks.ts#isSessionId`); the worktree's head descends from the
+ * head the prompt named and is another commit; the worktree holds no change
+ * no commit holds outside the work item's directory; the phase's record
+ * `trail/phases/phase-<N>.md` stands as a plain file that holds the heading
+ * `## What this phase found` where a renderer shows it; and neither a commit
+ * of the stage nor a change no commit holds touches a record the build does
+ * not write: `routing.md`, `decisions.md`, the three files of the frame, a
+ * file of `trail/` other than that phase's record, and `inspection.md`. In
+ * the worktree's turn, before the commit, it writes the phase's Status cell
+ * of `frame/plan.md` as the head's first eight characters between backticks
+ * (`plan-record.ts#withClosed`), and the commit holds the plan and each
+ * path of the directory no commit holds. Where one check does not hold it
+ * throws a `ChainStop` whose sentence says which, nothing is committed, and
+ * what the stage left stays. Where the answer asks a question and the
+ * stage left no phase record, nothing is checked or committed and it gives
+ * the questions, so the same phase is owed again; a stage that wrote its
+ * record and asks is committed and gives them too.
+ */
+export async function recordBuild(place: Place, standing: Standing, step: Extract<Step, { is: "build" }>, given: { answer: string; builtBy: string | null; refused?: StageRefusals }, inTurn: InTurn = AT_ONCE): Promise<{ asks: Ask[] }> {
+  const { worktree, directory } = place;
+  const asks = asksOf(given.answer);
+  const record = join(directory, PHASES_FOLDER, phaseFile(step.phase));
+  const recordPath = relative(worktree, record);
+  let text: string | null;
+  try {
+    text = repositoryFileText(record);
+  } catch (error) {
+    throw new ChainStop(`${recordPath} cannot be read: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}`);
+  }
+  if (text === null && asks.length > 0) return { asks };
+  if (given.builtBy === null || !isSessionId(given.builtBy)) throw new ChainStop("its session named no id a verdict block can name, and the phase's record commit names the session that built it");
+  const head = await worktreeHead(worktree);
+  if (head === standing.head) throw new ChainStop(`it left no commit after ${standing.head.slice(0, 7)}, the head its prompt named`);
+  if (!(await holdsCommit(worktree, head, standing.head))) throw new ChainStop(`the worktree's head ${head.slice(0, 7)} does not descend from ${standing.head.slice(0, 7)}, the head its prompt named`);
+  await noChangeOutside(worktree, directory);
+  if (text === null) throw new ChainStop(`the build left no ${recordPath}`);
+  const lines = gfmLines(text);
+  const { kinds } = walk(lines);
+  if (!lines.some((line, index) => kinds[index] === "live" && stripped(line) === PHASE_FOUND)) throw new ChainStop(`${recordPath} holds no heading \`${PHASE_FOUND}\``);
+  const committed = (await pathsOfCommits(worktree, standing.head, head)).filter((path) => notTheBuilds(path, standing.directory, step.phase));
+  if (committed.length > 0) throw new ChainStop(`a commit of the stage changed a record the build does not write, at ${committed[0] ?? ""}${committed.length > 1 ? ` and ${String(committed.length - 1)} more` : ""}`);
+  const inside = relative(worktree, directory);
+  const loose = (await uncommittedPaths(worktree)).filter((path) => inFolder(path, inside)).sort();
+  const touched = looseRecords(loose, standing.directory, step.phase);
+  if (touched !== null) throw new ChainStop(touched);
+  const plan = join(directory, FRAME_FOLDER, PLAN_FILE);
+  // The cell is written in the worktree's turn, on the plan as the worktree holds it, which no change no commit holds touches.
+  const write = (): void => writeRecordFile(worktree, plan, withClosed(repositoryFileText(plan) ?? "", step.phase, head));
+  const files = [plan, ...loose.map((path) => join(worktree, path)).filter((file) => file !== plan)] as [string, ...string[]];
+  await commitRecords(place, files, buildSubject(step.phase), { write, refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`] }, inTurn);
+  return { asks };
+}
+
+// ---------------------------------------------------------------------------
 // A review round.
 
 /**
@@ -768,8 +871,9 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
  * not hold, nothing is written.
  *
  * The sessions that built the work are `the session` where the
- * `Implementation` row of the `routing.md` the head holds reads so, then the
- * id of each fix pass's session, read from the trailer `IADD-Built-By:`, and
+ * `Implementation` row of the `routing.md` the head holds reads so
+ * (`decision-record.ts#routeRows`), then the id of each build stage's and
+ * each fix pass's session, read from the trailer `IADD-Built-By:`, and
  * from `Seal-Built-By:` of a commit written before the rename, of
  * the commits on the inspected commit's own line that neither the base's commit
  * nor the base the branch left holds, so of none of the base's commits,
@@ -803,7 +907,7 @@ export async function recordVerdict(
   await noChangeOutside(worktree, directory);
   const routing = await fileAt(worktree, head, relative(worktree, join(directory, ROUTING_FILE)));
   const passes = base.commit === null ? [] : (await trailerValues(worktree, [base.commit, base.reads], step.commit, [BUILT_BY_TRAILER, EARLIER_BUILT_BY_TRAILER])).filter(isSessionId);
-  const builtBy = [...(routingAnswer(routing ?? "", "Implementation") === THE_SESSION ? [THE_SESSION] : []), ...passes];
+  const builtBy = [...(routeRows(routing ?? "")?.implementation === THE_SESSION ? [THE_SESSION] : []), ...passes];
   const stood = await fileAt(worktree, head, relative(worktree, file));
   let written: string;
   try {
