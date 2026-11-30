@@ -48,6 +48,12 @@ The release would ship a build whose refused calls could leave `trail/refusals.m
     });
 ```
 
+```iadd
+verdict: fixed e7d2f690
+location: `apps/desktop/test/chain.test.ts:1866`
+answer: The round's case stands after the case of scenarios 2, 3 and 6, as the round gave it but for two lines: the adapter is `roles(...)` itself, since the case reads none of `noted`'s events or starts, and a comment says why `../outside.txt` is refused as outside the worktree. It was shown red through `agentic mutate src/daemon/stage-records.ts --replace "{ write, refused: given.refused, trailers: ..." "{ write, trailers: ..." --tests "node scripts/test-in-electron.mjs test/chain.test.ts -t 'counts each call a build stage'"`, which reported `red` (exit 1) and restored the file: the case failed at `test/chain.test.ts:1878` with ENOENT on `trail/refusals.md`, the file that guard writes, after the stage counts at `:1876` had passed. Green without the mutation; `node scripts/test-in-electron.mjs test/chain.test.ts` in `apps/desktop`, its layer `pty`, alone: 184 passed, exit 0. The file was typechecked through a configuration naming it alone, and the repository's typecheck, lint and whole suite are the broad gate's (`gaps.md`).
+```
+
 ### 2. The record of the gate's fix pass says what #305 holds as it stood before the orchestrator's comment, and reads one meaning into a message the docstring gives two
 
 ```iadd
@@ -74,6 +80,12 @@ trail/phases/phase-3.md:108, replace
   The gate's message names no missed click. By `BuiltApp#until`'s docstring, that means the last click reached the "+ Shell" button. This is the first recurrence since #319 added that message, and #305's last comment waits for it.
 with
   The gate's message names no missed click. By `BuiltApp#until`'s docstring (`test/built-app.ts:347`), that means either that the last click reached the "+ Shell" button, or that the page could not be read when the wait ran out, which `BuiltApp#missedPress` reports as no click. This is the first failure with that message since #319 added it, and #305's first comment, of 2026-11-27, waits for such a failure.
+```
+
+```iadd
+verdict: fixed 4f5791fd
+location: `agentory/threads/1795924369-a-role-session-builds-what-the-design-says/trail/phases/phase-3.md:108`
+answer: Both replacements of the round were applied, with one coordinate added: the sentence names `BuiltApp#missedPress` at `test/built-app.ts:422`, beside the docstring at `:347`. The round's search, `git grep -n -o -F -e "#305" -e "last comment" -e "reached the" -- agentory/threads/1795924369-a-role-session-builds-what-the-design-says ':!*/trail/rounds/*'`, run again after the fix, prints `phase-3.md:108` for `#305` three times (the item's title, "Issue #305 reports" and "#305's first comment, of 2026-11-27") and once for `reached the`, now in the sentence that gives both readings, and `gaps.md:28`, the judgment "the cause is #305's", which stays. It prints `last comment` nowhere. The fix changes the work item's records alone.
 ```
 
 ## Confirmations
