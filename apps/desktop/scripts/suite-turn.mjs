@@ -78,9 +78,8 @@ export function heavyRun(/** @type {readonly string[]} */ words, /** @type {Reco
     const word = /** @type {string} */ (words[at]);
     if (word.startsWith("--project=")) projects.push(word.slice("--project=".length));
     else if (word === "--project") {
-      const name = words[at + 1];
-      if (name === undefined) return true;
-      projects.push(name);
+      // A `--project` with no word after it names no layer.
+      projects.push(words[at + 1] ?? "");
       at++;
     } else if (word.startsWith("-")) {
       if (!word.includes("=")) return true;

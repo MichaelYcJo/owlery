@@ -198,6 +198,7 @@ describe("the sort of a run", () => {
       ["W5", [`${pty}:12`], true],
       ["W5", [join(APP_DIR, pty)], true],
       ["W5", [join(APP_DIR, "test")], true],
+      ["W5", [APP_DIR.slice(0, -2)], true],
       ["W5", [`./${logic}`, `${processFile}:3`], false],
       ["W6", ["no-test-file-holds-this-word"], false],
       ["W7", ["--project", "logic", "--project", "process"], false],
@@ -233,16 +234,34 @@ describe("a run that waits", () => {
   it("names the holder its line names, with the time it took the turn, and says how long it waited once the holder has let the port go", async () => {
     const port = await freePort();
     const since = new Date(2026, 10, 30, 9, 5, 7).getTime();
-    const holder = await occupy(port, (socket) => socket.write(`${JSON.stringify({ is: "suite-turn", pid: 4242, folder: "/a/worktree/apps/desktop", words: [], since })}\n`));
+    // The holder closes the first two connections after its line, so the run that waits asks the same holder again, and names it once.
+    let answered = 0;
+    const holder = await occupy(port, (socket) => {
+      socket.write(`${JSON.stringify({ is: "suite-turn", pid: 4242, folder: "/a/worktree/apps/desktop", words: [], since })}\n`);
+      if (answered++ < 2) socket.end();
+    });
     const said: string[] = [];
     const turn = takeTurn({ port, holder: { pid: process.pid, folder: APP_DIR, words: ["test/a.test.ts", "--shard=1/2"] }, say: (line) => said.push(line) });
-    await until(() => (said.length > 0 ? true : undefined));
+    // A third connection comes once the second's line has been read.
+    await until(() => (holder.connections() > 2 ? true : undefined));
     expect(said).toEqual(["test/a.test.ts --shard=1/2 waits for the machine: the whole suite in /a/worktree/apps/desktop holds the turn since 09:05:07."]);
     await holder.close();
     const taken = await turn;
     cleanups.push(taken.release);
     expect([taken.held, said.length, said[1]]).toEqual([true, 2, expect.stringMatching(starts("test/a.test.ts --shard=1/2"))]);
     expect(await lineOn(port)).toEqual({ is: "suite-turn", pid: process.pid, folder: APP_DIR, words: ["test/a.test.ts", "--shard=1/2"], since: expect.any(Number) });
+  });
+
+  it("takes the turn a run of its own process lets go", async () => {
+    const port = await freePort();
+    const first = await takeTurn({ port, holder: { pid: 1, folder: APP_DIR, words: [] }, say: () => {} });
+    const said: string[] = [];
+    const second = takeTurn({ port, holder: { pid: 2, folder: APP_DIR, words: ["--shard=2/2"] }, say: (line) => said.push(line) });
+    await until(() => (said.length > 0 ? true : undefined));
+    first.release();
+    const taken = await second;
+    cleanups.push(taken.release);
+    expect([first.held, taken.held, said]).toEqual([true, true, [expect.stringMatching(waits("--shard=2/2", "the whole suite")), expect.stringMatching(starts("--shard=2/2"))]]);
   });
 });
 
