@@ -95,7 +95,7 @@ export interface GitHubCli {
   /** The work item's worktree, where `gh` resolves the repository. */
   cwd: string;
   limitMs: number;
-  /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`). The watch's calls take the daemon's close (`Daemon#close`). */
+  /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, and `issues.ts` for `gh issue`). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
   ended?: AbortSignal;
 }
 

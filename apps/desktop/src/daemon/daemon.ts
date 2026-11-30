@@ -1081,13 +1081,17 @@ export class Daemon {
    * reads of the commits and of a branch, the watch's turn under way, whose
    * calls of `gh` it ends (`github.ts#runProcess`), the fetches of a base,
    * which it ends (`worktrees.ts#BaseFetches`), the steps of the queue that
-   * takes a folder or a branch (`queueChange`), and the measures of a
-   * worktree. A turn of the watch, a fetch, a step of the queue or a measure
-   * whose turn comes after the close starts nothing. It waits
-   * `commitCloseWaitMs` for the person's words being written and for the
-   * commits under way in the worktrees, then ends each commit that still
-   * runs (`commitBounds`) and the watch's calls of `gh`, with a commit's
-   * files left written, and waits for each to end. A commit whose turn comes
+   * takes a folder or a branch (`queueChange`), a creation's read of its
+   * issue among them (`pickedIssue`), and the measures of a worktree, whose
+   * `du` it ends (`machine.ts#MachineReader`). A turn of the watch, a fetch,
+   * a step of the queue or a measure whose turn comes after the close starts
+   * nothing. It waits `commitCloseWaitMs` for the person's words being
+   * written and for the commits under way in the worktrees, then ends each
+   * commit that still runs (`commitBounds`), the watch's calls of `gh`, a
+   * creation's read of its issue and a measure's `du`, with a commit's
+   * files left written, and waits for each to end. A creation's checkout
+   * takes no signal, so a `post-checkout` hook of the repository runs to its
+   * own end before the close resolves. A commit whose turn comes
    * after that starts nothing, and a word it left is found in the tree by
    * the next daemon. A pane's process is the person's: the close signals it
    * and does not wait for it. A second close resolves as the first does.
@@ -2688,9 +2692,13 @@ export class Daemon {
     return repositoryOf(folder);
   }
 
-  /** The issue a creation names, read again with its body and its comments through the person's `gh` in the repository's main checkout (`issues.ts#readPickedIssue`). */
+  /**
+   * The issue a creation names, read again with its body and its comments through the person's `gh` in the repository's main
+   * checkout (`issues.ts#readPickedIssue`). The daemon's close ends the read, which comes before the creation makes anything,
+   * so a creation the close ended leaves nothing made (`close`).
+   */
   private async pickedIssue(folder: string, number: number): Promise<PickedIssue> {
-    return readPickedIssue(this.githubCli(await this.commandEnvironment(), await this.issuesRepository(folder), "read the issue"), number);
+    return readPickedIssue({ ...this.githubCli(await this.commandEnvironment(), await this.issuesRepository(folder), "read the issue"), ended: this.ending.signal }, number);
   }
 
   /**
@@ -3378,7 +3386,8 @@ export class Daemon {
    * work item has no size, and keeps the size with the work item and tells
    * every client the machine. A measure that gives none keeps none, and the
    * next daemon measures the worktree again. A daemon that closed measures
-   * and keeps nothing. The store holds the size whether or not its file was
+   * and keeps nothing, and its close ends a measure under way through the
+   * signal `sizeOf` is given. The store holds the size whether or not its file was
    * written: a measure has no request to answer with the error.
    */
   private measureWorktree(workItemId: number): void {
@@ -3388,7 +3397,8 @@ export class Daemon {
       .then(async () => {
         const held = this.store.workItem(workItemId);
         if (this.closed || !held || held.item.worktreeSize !== null) return;
-        const kilobytes = await machine.sizeOf(held.item.worktree);
+        // The close ends the measure's `du`, which then gives no size.
+        const kilobytes = await machine.sizeOf(held.item.worktree, this.ending.signal);
         if (this.closed || kilobytes === null) return;
         try {
           this.store.setWorkItem(workItemId, { worktreeSize: { kilobytes, measuredAt: (this.options.now ?? Date.now)() } });

@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
@@ -568,9 +568,11 @@ describe("a work item made from an issue", () => {
    * each call's arguments and answers `issue list`, the search among it, and
    * `issue view` from the files `answer` writes, a read of one number from
    * the file `view-<number>` names where one stands, `[]` and nothing where
-   * none stands, and exits 97 for every other call.
+   * none stands, and exits 97 for every other call. A call whose answer is
+   * `hold` notes its process id in `held` and then stands for a minute, a
+   * `sleep` in its place, until a signal ends it.
    */
-  function issueGh(base: string): { gh: [string]; calls: () => string[]; answer: (call: "list" | "search" | "view" | `view-${number}`, answer: { out?: string; err?: string; exit?: number }) => void } {
+  function issueGh(base: string): { gh: [string]; calls: () => string[]; held: () => number[]; answer: (call: "list" | "search" | "view" | `view-${number}`, answer: { out?: string; err?: string; exit?: number; hold?: true }) => void } {
     const folder = join(base, "gh-issues");
     mkdirSync(folder);
     standIn(
@@ -582,6 +584,7 @@ describe("a work item made from an issue", () => {
         'k=$2; case "$*" in *" --search "*) k=search ;; esac',
         // A read of one number is answered from its own file where one stands, so two issues can be read apart.
         'if [ "$2" = view ] && [ -e "$d/view-$3.out" ]; then k="view-$3"; fi',
+        'if [ -e "$d/$k.hold" ]; then echo $$ >> "$d/held"; exec sleep 60; fi',
         'if [ -e "$d/$k.err" ]; then cat "$d/$k.err" >&2; fi',
         'if [ -e "$d/$k.out" ]; then cat "$d/$k.out"; elif [ "$2" = list ]; then echo "[]"; fi',
         'exit "$(cat "$d/$k.exit" 2>/dev/null || echo 0)"',
@@ -590,8 +593,9 @@ describe("a work item made from an issue", () => {
     return {
       gh: [join(folder, "gh")],
       calls: () => (existsSync(join(folder, "calls")) ? readFileSync(join(folder, "calls"), "utf8").split("\n").filter((line) => line !== "") : []),
+      held: () => (existsSync(join(folder, "held")) ? readFileSync(join(folder, "held"), "utf8").split("\n").filter((line) => line !== "").map(Number) : []),
       answer: (call, answer) => {
-        for (const end of ["out", "err", "exit"] as const) {
+        for (const end of ["out", "err", "exit", "hold"] as const) {
           const value = answer[end];
           if (value === undefined) rmSync(join(folder, `${call}.${end}`), { force: true });
           else writeFileSync(join(folder, `${call}.${end}`), String(value));
@@ -651,6 +655,20 @@ describe("a work item made from an issue", () => {
     expect((await later.message("ready")).workItems.map((item) => item.issue)).toEqual([{ number: 7, title: "Start from an issue", url: URL }]);
     // The list's two calls run at once, so they are noted in either order, before the reads.
     expect([...gh.calls().slice(0, 2).sort(), ...gh.calls().slice(2)]).toEqual(["issue list --state open --assignee @me --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue list --state open --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt,body,author,createdAt,comments"]);
+  });
+
+  it("ends at its close a creation's read of its issue under way, through the close's signal, makes no work item and leaves the read's gh running nowhere", async () => {
+    const { repo, gh, d, c } = await picking();
+    // The read of the issue stands until a signal ends it, as a gh that waits on the network does.
+    gh.answer("view", { out: JSON.stringify(VIEWED), hold: true });
+    c.send(create(repo, 1));
+    await vi.waitFor(() => expect(gh.held()).toHaveLength(1), { timeout: 10_000, interval: 20 });
+    const before = Date.now();
+    await d.close();
+    // The close ends the read once its wait for the words and the commits is over, well inside the 5 s the app gives a daemon to stop, and not at gh's own limit.
+    expect(Date.now() - before).toBeLessThan(5000);
+    expect(gh.held().map(runs)).toEqual([false]);
+    expect(git(repo, "worktree", "list", "--porcelain").match(/^worktree /gmu)).toHaveLength(1);
   });
 
   it("searches the open issues for the words a client sends and answers with those words and the issues, says gh's failure, refuses words that are blank or no text before gh runs, and through a search, a read and a creation calls gh for issue list and issue view alone (#397)", async () => {

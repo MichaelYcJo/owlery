@@ -3036,6 +3036,31 @@ describe("the caps on the machine", () => {
     expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0].workItems.map((item: { worktreeSize: unknown }) => item.worktreeSize)).toEqual([null, null]);
   });
 
+  it("ends at its close the measure of a worktree under way through the close's signal, which the measure's `du` takes, and keeps no size (scenario 13)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const runDir = join(made.base, "run");
+    mkdirSync(runDir);
+    const only = await branchedWorktree({ folder: made.repo, title: "Only", root: made.root });
+    writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [storedIn(1, made.repo, [storedAt(1, "Only", only, null)])] }));
+    // A measure that ends only where its signal fires, as a `du` that the signal ends gives no size.
+    const asked: { folder: string; ended: AbortSignal | undefined }[] = [];
+    const machine: MachineReader = {
+      ...reader().machine,
+      sizeOf: (folder, ended) =>
+        new Promise((answer) => {
+          asked.push({ folder, ended });
+          ended?.addEventListener("abort", () => answer(null), { once: true });
+        }),
+    };
+    const { daemon: d } = await daemon({ runDir, worktreesRoot: made.root, machine });
+    await vi.waitFor(() => expect(asked).toHaveLength(1), { timeout: 5000, interval: 20 });
+    expect(asked[0]!.ended?.aborted).toBe(false);
+    await d.close();
+    expect(asked[0]!.ended?.aborted).toBe(true);
+    expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0].workItems.map((item: { worktreeSize: unknown }) => item.worktreeSize)).toEqual([null]);
+  });
+
   it("answers a plan with the free disk it reads then, the 10 GB kept free, the largest worktree measured in the plan's repository, the worktrees that stand and the cap (scenario 11)", async () => {
     const made = temporaryRepository();
     const other = temporaryRepository("other");
