@@ -588,7 +588,10 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     expect(working.pid).toBe(cut.pid());
     await crash(stood);
     expect(groupRuns(working.pid ?? 0)).toBe(true);
-    const { adapter, started } = noted(handed());
+    const noting = noted(handed());
+    const { started } = noting;
+    // Each run of the next daemon names a process id, which no stage keeps once it ended.
+    const adapter: RoleAdapter = { ...noting.adapter, start: async (given, listener) => ({ ...(await noting.adapter.start(given, listener)), pid: 999_999 }) };
     // A wait past the case's bound: the process ends at the hangup's `TERM`, not at the `KILL` after the wait.
     const c = await restart(stood, adapter, { cutWaitMs: 60_000 });
     const chain = await c.chain(id, "rested");
