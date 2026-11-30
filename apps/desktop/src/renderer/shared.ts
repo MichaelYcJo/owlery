@@ -167,8 +167,9 @@ export function titleClass(workItemId: number): string {
 
 /**
  * The inspection's place for a work item's inspection (./view, `inspectionShown`): on a line
- * the small mark, and in the preview and at the foot of a view's right
- * column the inspection's own drawing. `data-inspection` says which form the page's
+ * the small mark, which a commit's row also carries before the mark of the
+ * verdict the inspection names (`commitTail`), and in the preview and at the
+ * foot of a view's right column the inspection's own drawing. `data-inspection` says which form the page's
  * style draws: pressed blank into the ground before an inspection, the inspection lit
  * where it holds at the branch's head, the inspection parted in two where a
  * later commit lapsed it, and nothing where the work item holds no
