@@ -388,8 +388,8 @@ export class RepositoryStore {
   }
 
   /** The work items whose chain the store's load read `running`, which the daemon's end cut: the load read each as stopped (`chain.ts#chainRead`), and the daemon starts each again (`Daemon#resumeCut`). It does not change after the load. */
-  cutAtLoad(): number[] {
-    return [...this.cut];
+  cutAtLoad(): readonly number[] {
+    return this.cut;
   }
 
   /** What the store did with a `repositories.json` it could not read at its start, or null where it read its file or found none. */
