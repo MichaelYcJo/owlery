@@ -1,0 +1,17 @@
+# Changelog: the role bundle's texts hold what it ships
+
+Issues #489, #499 and #500. The role bundle is the folder of texts the app ships, which a role session of the daemon and a Claude Code pane on the Owl Chain load. Its texts sent a role to files, sections, scripts and commands of AgenticSeal that the bundle does not hold. The framer's definition did not ask a design for every kind of input a new rule sorts. And three texts gave three rules for when a typecheck runs.
+
+### Changed
+
+- **The role bundle's texts no longer send a role to a file, a section, a script or a command the bundle does not hold.** A citation of a file of AgenticSeal that the bundle leaves out, such as an `orchestration.md`, a document under `docs/layout/`, `docs/running/` or `docs/checks/`, `templates/setup/config.md` or a script, now names the bundle's own document that states the rule, or names the thing by what it does, such as the pull request check. Where no text of the bundle holds the rule, the clause or the sentence that only carried the citation is gone. The commands of AgenticSeal's CLI and the `check:` lines that named AgenticSeal's tests are gone too, and so are the proofer's step on a migration's parity review, the paragraph on a `Pact` key, and the writing-style section that sent three kinds of text to a file the bundle does not hold. The marker that tells the records root is stated as its line, `# What IADD keeps in agentory/`. The bundle's `README.md` now says that no text outside it cites what the bundle does not hold. A case over every Markdown file of the bundle sorts each citation into kinds: a path, a path with a placeholder, a folder, a cited section, a script, a command, a skill's name and a `check:` line. It fails on any citation that names something the bundle does not hold.
+- **The framer's definition and the frame stage's prompt ask for every kind a sorting rule sorts.** Where a design introduces or changes a rule that sorts its inputs into kinds, the framer lists every kind that can reach the rule, from what produces the inputs, with what the rule does with each and a scenario for each. A kind the rule does not read is a row too.
+- **A phase and a fix pass run the project's typecheck before they hand back.** Rule 2 of the agent contract is the one rule for the typecheck. The party that commits code runs it over the files a commit changes where the checker takes files, and once before it hands back a phase or a fix pass where the checker reads a project, as TypeScript's does. A merge of the base owes the run where it brought a file of the project. A typecheck the session cannot run is one row of `gaps.md` *Not verified*. The broad gate keeps the full suite and the repository-wide lint. The build stage's and the fix pass's prompts name the run.
+
+The rewrite of `docs/testing.md` and its Korean edition is left to the settle, which writes the operations of this work item's `frame/design.md` *Rule changes*.
+
+### Process changes
+
+| Date | Change | Why | Source |
+|---|---|---|---|
+| 2026-12-01 | A phase and a fix pass run the project's typecheck before they hand back, under rule 2 of the role bundle's agent contract, and the broad gate no longer holds it alone | A type error a phase makes is then fixed inside that phase, where a review round reads the fix, and not after the rounds | [0714162e](https://github.com/MichaelYcJo/owlery/commit/0714162e4a008b6c0ecaa067a4b09ffae1769552) |
