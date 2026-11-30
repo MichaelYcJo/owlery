@@ -14,7 +14,7 @@ No question here is one only a person can answer. The issue left these judgments
 - How the real run of phase 3 ends before a proofer starts: `frame/plan.md` *Alternatives considered* rows 21 and 22.
 - Which reader of the `Implementation` row the inspection's builders come from: `frame/plan.md` *Alternatives considered* row 23.
 - Whether this work or an issue takes the crafter's citations of what the bundle does not ship and the keep-file section its *Job* needs, and which phase: `frame/plan.md` *Alternatives considered* rows 25 to 28.
-- What a phase's build is measured from, when the plan is read, where a start after a build that asked goes, and how the real run keeps its work item's directory, which round 1 left to the frame: `frame/plan.md` *Alternatives considered* rows 29 to 37.
+- What a phase's build is measured from, when the plan is read, where a start after a build that asked goes, and how the real run keeps its work item's directory, which round 1 left to the frame: `frame/plan.md` *Alternatives considered* rows 29 to 38.
 
 | # | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|
