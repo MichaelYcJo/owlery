@@ -18,9 +18,9 @@
 - `summary`: its lines end in the place through `summary.ts:74`, which now passes the route's words. Whether a line of a route that takes no inspection stands among them was not read.
 - `finished` and `lapsed`: their commits carry the rounds', the gate's and the verdict's marks, and the lapsed work item's carry "Lapsed it". Each shot scrolls the approval line to the column's end, so the commits may stand out of the shot.
 - `commits`: the lapsed work item's marked commits.
-- `reviewed`: the foot's head says `REVIEWED_LINE` with no drawing and nothing under it, and its commits, which the column holds whole, carry round 1's mark.
+- `reviewed`: the foot's head says `REVIEWED_LINE` with no drawing and no sentence of the inspection under it, and its commits, which the column holds whole, carry round 1's mark.
 - `direct`: the foot's head says `DIRECT_ROUTE_LINE` with no drawing.
-- `judged-direct`: the foot's head says `DIRECT_LINE` with no drawing and nothing under it.
+- `judged-direct`: the foot's head says `DIRECT_LINE` with no drawing and no sentence of the inspection under it.
 - `view` and `parked`: their records hold a round, and the parked one a gate's run, so their commits carry marks. Their shots scroll to the approval line and to the decisions, and whether the commits stand in the shot was not read.
 - `inspection-only`: by reading, nothing this work changed. Its route takes an inspection, so its place stays `none`, and its records hold its routing alone, so no commit carries a mark.
 
@@ -43,3 +43,35 @@ The waits of the run had no mutation run, since this phase starts no screenshot 
 **The read of the range corrected one comment.** The note on round 1's commit in `test/screenshots.test.ts`'s scene said that `commitInspection` commits round 1's record "on the routing's commit", which reads as the routing's commit holding the record. `41dccb6b` says that the routing's commit is round 1's target and that the cleared commit holds the record. After it, the listing's cases passed 7 and skipped 1 again, under the same command.
 
 **The typecheck of the changed files alone.** `tsc -p` over a config under the phase's scratch directory exited 0 at `9375ee36` and at `41dccb6b`. The config extends `apps/desktop/tsconfig.json` and lists `src/renderer/renderer.ts`, `test/screenshots.ts` and `test/screenshots.test.ts`. This is no run of the repository's typecheck, which is the broad gate's. The repository configures no linter and no formatter.
+
+## The merge of the release branch
+
+**`e2b4c4a7` merges `origin/release/v0.3.0` at `8fb1e441` into the branch at `aa4a8931`.** The release branch had gained #474, #393 (the route a person changes from a work item's view), #410, #440, #466 and #477 (the daemon's close), and #54 (the chain's `build` stage) since `60b54542`. Seven files conflicted. Each resolution keeps both sides:
+
+- `apps/desktop/src/daemon/daemon.ts`, the docstring of `#workItemOf`: #393's words on what the commits of the owed words and of the route's change wait for, with this work's "the commits its records there name".
+- `apps/desktop/src/renderer/shared.ts` and `apps/desktop/src/renderer/view.ts`, the import lines: #393's `routeOwedSays` and #54's `pairKey` and `PairKey`, with this work's `CommitLine`, `untakenSays`, `CommitMark` and `joined`.
+- `apps/desktop/test/screenshots.ts`: `VIEWS` holds #54's `build` and #393's `route` and this work's `commits`, and its docstring was merged word by word with `git merge-file` over the text at `60b54542`, with no conflict left.
+- `apps/desktop/test/screenshots.test.ts`: the header's list of views, merged the same way, and the listing's count. The merged tree has 35 views in 3 themes and 2 appearances, so the count is 210 and the last shot is `all[209]`, `desk-light-check-move.png`.
+- `docs/design.md` and `docs/design.ko.md`: the paragraphs that list the screenshot run's views and its scene, merged word by word over `60b54542` with no conflict left. The scene is #54's seventeen work items.
+
+**Where the two works meet in meaning.** Each decision was judged against `frame/design.md` *Scope* and *What the daemon could do beyond the issue*, and against `docs/design.md` row *A row of a list of records*.
+
+- A build stage's commits get no mark. The records that mark a commit are the round records' `target:`, the gate's run, the inspection's verdict and the lapse (`inspection-sheet-records.ts#commitMarks`). A phase's commit, which #54's build writes into `frame/plan.md`'s Status cell, is the item "The commit each phase closed at" of *What the daemon could do beyond the issue*, filed as #498. The shot of the view `build` shows its three commits with no mark.
+- A commit of the person's route change (#393's `ROUTE_CHANGE_SUBJECT`) after a cleared commit writes `routing.md`, which is no closing record. It lapses the inspection by `inspection-state.ts`'s rule, which the merge did not change, and the mark "Lapsed it" names it as the inspection sheet's `lapsedByOf` does. The mark follows the inspection's state and adds no rule of its own.
+- `chain.ts#isRecordSubject` tells Owlery's own record commits from a crafter's for a build's phase (`stage-records.ts#phaseCommits`). The lapse reads paths and not subjects, as the pull request check's inspection arm does, so the marks do not read `isRecordSubject`.
+- While a route change waits for its commit, #393's `#workItemOf` sends the changed route, and `view.ts#untakenSays` reads that route. A change to "Review only" or "Direct, no records" of a work item that holds no inspection therefore draws the place `untaken` with the new route's words, beside #393's sentence that the change is not in `routing.md` yet.
+- #410's close waits for every read of a branch that `#readBranchNow` started, and `#readBranch` reads the marks inside the same `Promise.all` after the inspection, so the close waits for the marks too, as `frame/plan.md` *Overlap with the release* expected.
+
+**One sentence of the design was false against the shots, and `52100337` corrects it.** `docs/design.md` row *The inspection's place* said that nothing stands under the head of a view's foot when the route takes no inspection. The same row names the note every foot holds, and the shots of `reviewed`, `direct` and `judged-direct` show it under the head. The row now says that no sentence of the inspection stands there. The same commit rewords the matching comment in `test/approval-line.test.ts`, and `docs/design.ko.md` takes the same change.
+
+**The runs, in `apps/desktop` at `e2b4c4a7`, each file alone by its layer's command.**
+
+- `pnpm run typecheck` exited 0.
+- `node scripts/test-in-electron.mjs test/view.test.ts` (layer `logic`): 695 passed. `test/themes.test.ts`: 17 passed.
+- `node scripts/test-in-electron.mjs test/inspection-sheet-records.test.ts` (layer `process`): 10 passed. `test/worktrees.test.ts`: 129 passed.
+- `node scripts/test-in-electron.mjs test/daemon-inbox.test.ts` (layer `pty`): 118 passed.
+- Under the machine's lock, with the lid open (`ioreg` read `AppleClamshellState` `No` before and after) and under `caffeinate -s -i`, after `pnpm run build`: `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/approval-line.test.ts` passed 9, and `test/screenshots.test.ts` passed 8 and skipped 1, the run itself.
+- Under the same lock, `OWLERY_SCREENSHOT_THEMES=all OWLERY_BACKGROUND=1 caffeinate -s -i pnpm run screenshots` passed 1 and skipped 8, and wrote 210 shots.
+- From the repository's top, `node scripts/documents-check.mjs` exited 0 at `e2b4c4a7` and at `52100337`.
+
+**The shots.** The shots of `commits`, `inbox`, `finished`, `lapsed`, `reviewed`, `inspection-only`, `direct`, `judged-direct` and `build` were opened. In `commits` the preview of "Cache the user avatars" marks `5129df7` "Round 1", `2ba0e31` "Gate passed" with the parted place and "Cleared", and `4d31116` "Lapsed it", in each theme. The view `lapsed` shows the same marks in the facts column, and `reviewed`, `direct` and `judged-direct` show the route's words at the foot's head with no drawing. The eight views `frame/plan.md` phase 3 names stand under `screenshots/`, in each theme and appearance. The shots of `commits` also show a defect of the preview's row, which `gaps.md` *Not done* names.
