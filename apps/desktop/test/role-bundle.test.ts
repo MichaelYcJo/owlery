@@ -172,8 +172,8 @@ describe("the role bundle", () => {
       expect(contract, said).toContain(said);
     // C4: lint and format before each commit, and the typecheck sent to rule 2.
     expect(flat("skills/implement/SKILL.md")).toContain("**Before each commit, lint and format the files it changes**, with the tools the repository configures; the repository-wide run of each is the broad gate's. The typecheck is contract rule 2's: before each commit where the checker takes files, and once before the hand-back of a phase or a fix pass where it reads a project. Nothing runs them when a file is saved, so the party that commits runs them.");
-    // C7: the scope table names the typecheck before a phase or a fix pass hands back, and leaves it out after the rounds.
-    expect(flat("skills/verify/SKILL.md")).toContain("| **Before a phase or a fix pass hands back** | the typecheck of each project it changed (contract rule 2) | `executed`, by the party that commits | | **After the rounds settle** | full suite, lint, **once** |");
+    // C6, C7: the scope table names the typecheck before a phase or a fix pass hands back, in rule 2's two kinds of checker, and leaves it out after the rounds.
+    expect(flat("skills/verify/SKILL.md")).toContain("| **Before a phase or a fix pass hands back** | the typecheck contract rule 2 owes: where its checker takes files, over the files each commit changed, before that commit; where it reads a project, over each project a file the phase or the pass changed belongs to | `executed`, by the party that commits | | **After the rounds settle** | full suite, lint, **once** |");
     // C7, C12: no text of the bundle keeps the typecheck in the broad gate's list, or calls it a heavy command; the framer's case pins its Never item in the new words.
     for (const file of filesOf(BUNDLE).filter((path) => path.endsWith(".md"))) {
       for (const gone of ["the full suite, the repository-wide lint, the typecheck", "full suite, lint, typecheck", "lint, format and typecheck", "Run a heavy command: the repository's whole suite, its typecheck"]) expect(flat(file), `${file}: ${gone}`).not.toContain(gone);
