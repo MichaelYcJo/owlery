@@ -37,6 +37,12 @@ The method was a command that lists every member of the spelling the bullet name
 - **The requests a client sent that run git or `gh` are not waited for at the close**: `listIssues`, `readIssue` and `searchIssues`, whose `gh issue` calls go through `github.ts#runProcess` with no signal, `planWorkItem`, `addRepository`, `planRecords`, `planRename`, `readLoss` and `readBackRecords`, which read git, and `changeRoute`, which #511 brought: for a merge destination it reads git through `mergeBase`'s `planWorktree`, and it queues its commit in the worktree's turn (`inWorktree`), where a turn queued after the close has read `wordCommits` runs `whyNoCommit`'s git before the close's wait ends, outside that wait. Each runs from `Daemon#handle` as a `void` of a local function, which the frame's search `void this\.` did not print, and the close ends the client that asked. Taking them is a wait on every request in flight at each close, beyond the frame's list, and the one runner of every process the daemon starts, which #485 holds (`frame/design.md` *What the daemon could do beyond the issue*), would hold them.
 ```
 
+```iadd
+verdict: fixed 57abc36e
+location: `agentory/threads/1795974793-the-cases-that-failed-under-a-run-wait-for-what-they-read/gaps.md`
+answer: The bullet of `gaps.md` *Not done* that lists the requests the close does not wait for is replaced by the round's text: it names `changeRoute`, which #511 brought, with its read of git through `mergeBase`'s `planWorktree` and its commit queued in the worktree's turn. `trail/phases/phase-2.md:13` stays, a statement of phase 2's search at its commit. The fix touches the work item's records alone, so the inspector reads it.
+```
+
 ## Confirmations
 
 What matched: the inspection's reason (`inspection.md`, the block of `target: aa1071f0`) holds at its target, and `5c11aa74` answers it. `daemon.ts:4139` now reads `if (!inChain) void this.queueChange(() => this.resumeChain(id, "rested"));`. At `e2288c76`, `git grep -n -E 'changing(\s*=|\.then)' -- apps/desktop/src` prints `daemon.ts:1198` alone, the line inside `queueChange` (executed). So every step of `Daemon#changing` goes through `queueChange` again. That makes the member comment at `daemon.ts:732`, the close's docstring at `:1127-1129`, `changelog.md:5` and `phase-2.md`'s account of `queueChange` true again (read). A resume step that began before the close and reaches `beginChain` after it starts no git: `runChain` returns at its first `if (this.closed) return;`, before any git (`daemon.ts:5079`, read).
