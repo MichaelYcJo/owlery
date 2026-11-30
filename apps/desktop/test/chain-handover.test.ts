@@ -304,7 +304,7 @@ describe("a request's work items wait for its batch, and its answer starts them 
     expect([ids.map((id) => c.workItem(id)?.chain?.state), started]).toEqual([["stopped", "stopped"], []]);
   });
 
-  it("starts a parked chain once where the request is started twice at once", async () => {
+  it("starts a parked chain once where the request is started twice at once, and the end of its run starts no chain that rests at the end of its route", async () => {
     const { adapter, started } = noted(handed({ frame: () => ({ asks: ASKS }) }));
     const { c, d, hand } = await handing(adapter);
     const id = await hand("inspection");
@@ -322,6 +322,11 @@ describe("a request's work items wait for its batch, and its answer starts them 
     expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "inspector"]);
     const states = c.messages.slice(from).flatMap((m) => (m.type === "inbox" ? [m.workItems.find((item) => item.id === id)?.chain?.state] : []));
     expect(states.includes("stopped")).toBe(false);
+    // A wait that measures time on purpose: the run's end asked the request to start, and a start of the chain that rests at its end would list it running within it.
+    const rested = c.messages.length;
+    await new Promise((r) => setTimeout(r, 500));
+    const after = c.messages.slice(rested).flatMap((m) => (m.type === "inbox" ? [m.workItems.find((item) => item.id === id)?.chain?.state] : []));
+    expect(after.filter((state) => state !== "rested")).toEqual([]);
   });
 
   it("starts the work item that rested on the hold once the last frame of its request asks nothing, while that last work item's own build still runs", async () => {
