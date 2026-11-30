@@ -5311,8 +5311,10 @@ export class Daemon {
   /**
    * Runs the build of one phase: a fresh crafter session, its round the
    * phase, whose prompt names the phase, the frame, the decisions, the
-   * earlier phase records and the draft an earlier stage of the phase left
-   * (`stage-records.ts#buildStage`). The crafter commits the phase's code
+   * earlier phase records, the draft an earlier stage of the phase left and
+   * the heavy runs its change owes, read against the chain's base with the
+   * daemon's runner of the repository's listing (`listing`,
+   * `stage-records.ts#buildStage`). The crafter commits the phase's code
    * and tests and writes its record, and once the session has ended the
    * daemon fills the phase's Status cell and commits the records with the
    * trailer `IADD-Built-By:` and the id the session named
@@ -5372,8 +5374,9 @@ export class Daemon {
 
   /**
    * Runs a fix pass: a crafter session whose prompt names the round record,
-   * its open findings and the decisions the person reversed
-   * (`chain.ts#fixPassPrompt`). The crafter commits its fixes and appends
+   * its open findings, the decisions the person reversed and the heavy runs
+   * the pass owes, read as a build's are (`chain.ts#fixPassPrompt`,
+   * `stage-records.ts#fixPassStage`). The crafter commits its fixes and appends
    * the close blocks, and the daemon then reads the record in the worktree
    * and commits it, where it differs from the one committed before the pass
    * by close blocks alone, the reader refuses no line, each `fixed <commit>`

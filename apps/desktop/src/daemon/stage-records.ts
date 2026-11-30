@@ -826,10 +826,12 @@ async function phaseCommits(worktree: string, standing: Standing, phase: number,
  * the base for a phase with none before it, the records that stand, each
  * commit of the phase an earlier stage of it made (`phaseCommits`), and
  * each path of the worktree no commit holds, which an earlier stage of this
- * phase left (`worktrees.ts#uncommittedPaths`). It throws a `ChainStop`
- * before the prompt is built, so no session starts, where such a path or
- * such a commit touches a record the build does not write, which
- * `recordBuild` would refuse.
+ * phase left (`worktrees.ts#uncommittedPaths`), and the heavy runs its
+ * change owes, read against the chain's base with `lists` (`heavyRunsOf`).
+ * It throws a `ChainStop` before the prompt is built, so no session starts,
+ * where such a path or such a commit touches a record the build does not
+ * write, which `recordBuild` would refuse, and where `runsSince` finds no
+ * commit the head shares with the base.
  */
 export async function buildStage(place: Place, standing: Standing, step: Extract<Step, { is: "build" }>, base: ChainBase, lists: Lists): Promise<StagePrompt> {
   const { worktree, directory } = place;

@@ -1408,7 +1408,8 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
  * decisions, and that each fix is made and committed in that worktree, with
  * `git -C` and its path quoted for a POSIX shell (`hooks.ts#shellQuote`), so
  * a path that holds a space or a quote stays one word of the command, with
- * `TAKES_NO_UNMERGED_WORK` after that sentence.
+ * `TAKES_NO_UNMERGED_WORK` after that sentence, and then the heavy runs the
+ * pass owes (`heavyRunsLines`).
  */
 export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; reversals: readonly Reversal[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -1816,7 +1817,8 @@ export function unplannedSays(): string {
  * the phase's record stands. Every path but the worktree's is from the top
  * of the worktree the prompt names (`openingLine`). The stage is given no
  * diff, and no place for its commands: the daemon appends the scratch
- * folder it makes when the session starts (`daemon.ts#withScratch`).
+ * folder it makes when the session starts (`daemon.ts#withScratch`), after
+ * the heavy runs the prompt ends with (`heavyRunsLines`).
  */
 export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
