@@ -277,6 +277,7 @@ const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Record<stri
   },
   { title: "Retry the failed uploads", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "Stop", last_assistant_message: UPLOADS_SAYS }], setup: "failed" },
   { title: "Frame the import of the history", kind: "shell", events: [], setup: null },
+  { title: "Build the export of the history", kind: "shell", events: [], setup: null },
   { title: "Filter the history by tag", kind: "shell", events: [], setup: null },
   { title: "Show the dates in the person's time zone", kind: "shell", events: [], setup: null },
   { title: "Keep the inbox's filter between launches", kind: "shell", events: [], setup: null },
@@ -546,6 +547,10 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     expect(themesAsked("desk")).toEqual(["night-watch", "desk"]);
     expect(themesAsked("desk, register")).toEqual(["night-watch", "register", "desk"]);
     expect(themesAsked("night-watch")).toEqual(["night-watch"]);
+  });
+
+  it("stands the stored work items first among the run's work items, in their order, so their ids count from 1", () => {
+    expect(WORK_ITEMS.slice(0, STORED.length).map(({ title }) => title)).toEqual(STORED);
   });
 
   it("refuses a name that is no theme's, and names it", () => {
