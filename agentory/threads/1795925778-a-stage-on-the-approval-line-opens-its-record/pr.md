@@ -1,4 +1,4 @@
-Closes #425.
+Closes #425, closes #526.
 
 - "The ledger names the commit a stage started on, its session and what it was given." (`frame/design.md` *Scope* item 1)
 - "Each stage on the sheet says what it read, who ran it, what it was given and what it left." (`frame/design.md` *Scope* item 3)
