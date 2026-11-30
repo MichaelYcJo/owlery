@@ -1688,6 +1688,25 @@ export async function lineCommits(worktree: string, from: string, to: string): P
 }
 
 /**
+ * The commits on `to`'s own line after `from`, the newest first, each with
+ * its subject: what `git log --first-parent` walks for `from..to`, so a
+ * merge on that line is one commit and its parent's own commits are not
+ * walked. A crafter's stage reads the newest building stage's end from it
+ * (`stage-records.ts#runsSince`). It throws git's words where either names
+ * no commit.
+ */
+export async function lineSubjects(worktree: string, from: string, to: string): Promise<{ commit: string; subject: string }[]> {
+  const printed = await git(worktree, ["log", "--first-parent", "--format=%H%x00%s", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES);
+  return printed
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [commit = "", subject = ""] = line.split("\0");
+      return { commit, subject };
+    });
+}
+
+/**
  * The oldest commit on `to`'s own line after `from` that changes a path
  * other than those of `excluded`, with its subject: the first commit
  * `git log --first-parent --reverse` prints for `from..to` with one
