@@ -7,5 +7,8 @@
     "test": "pnpm --filter @owlery/desktop run test",
     "test:app": "pnpm --filter @owlery/desktop run test:app",
     "install": "pnpm install"
+  },
+  "Check inputs": {
+    "Broad gate": [":(exclude)agentory/threads/"]
   }
 }

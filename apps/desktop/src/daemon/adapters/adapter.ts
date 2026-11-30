@@ -48,6 +48,7 @@ export interface RoleStart {
   refresh?: true;
   commands?: { write: readonly string[]; refuse: readonly string[]; unread: readonly string[] };
   scratch?: string;
+  model?: string | null;
 }
 
 export interface RoleAdapter {
@@ -77,7 +78,11 @@ export interface RoleAdapter {
    * the session's config folder; one that cannot, or that is given a role
    * with no `commands`, starts no session. `scratch`, which the daemon gives
    * where the role's commands write in a scratch folder of the session's
-   * own, is that folder, which the session's file tools reach as well. The promise
+   * own, is that folder, which the session's file tools reach as well.
+   * `model`, which the daemon gives with a role where the order of
+   * precedence names one (`stage-models.ts#modelFor`), is the model the
+   * session is launched on, and null the agent's own default; absent, the
+   * adapter launches the role on the model its stage names. The promise
    * rejects, with a message a person can read, where no session started.
    */
   start(options: RoleStart, listener: (event: RoleEvent) => void): Promise<RoleRun>;

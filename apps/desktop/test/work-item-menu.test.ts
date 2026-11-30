@@ -32,7 +32,7 @@ import { readDiscovery } from "../src/daemon/discovery";
 import { installedApps } from "../src/main/openers";
 import { SUBMENU_LEAVE_MS } from "../src/renderer/menu";
 import { NEW_WORK_ITEM_SAYS, REGISTER_ONLY_SAYS, deleteSays, rowButtons } from "../src/renderer/view";
-import { BuiltApp, atRestAfterFailure, formPlanOf } from "./built-app";
+import { BuiltApp, STOP_MS, atRestAfterFailure, formPlanOf } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { slugFor } from "../src/daemon/worktrees";
 import { commitFile, git, temporaryClone, temporaryRepository } from "./repositories";
@@ -285,7 +285,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     kept?.remove();
     lone?.remove();
     aside?.remove();
-  }, 30_000);
+  }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
   afterEach(atRestAfterFailure(() => app));

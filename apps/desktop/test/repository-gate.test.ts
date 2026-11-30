@@ -175,6 +175,112 @@ describe("a change the suite reads", () => {
   });
 });
 
+describe("a change since the work item's newest run", () => {
+  const RUN_AT = "agentory/threads/1-x/trail/gate.md";
+  /** Commits the work item's `routing.md`, whose `Branch` row names `branch` in the template's spelling. */
+  const routed = (repo: string, branch = "topic"): void => {
+    write(repo, "agentory/threads/1-x/routing.md", `# Routing: 1-x\n\n| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | ${branch} |\n`);
+    commitAll(repo, "docs: route the work item");
+  };
+  /** Commits the gate's record with one run block naming `commit`, as the daemon writes it, and gives the commit it names. */
+  const ranAt = (repo: string, commit = git(repo, "rev-parse", "HEAD").trim()): string => {
+    write(repo, RUN_AT, `# Broad gate: 1-x\n\n\`\`\`iadd\nrun: ${commit} against ${git(repo, "rev-parse", RELEASE).trim()}\n\`\`\`\n`);
+    commitAll(repo, "chore: record the broad gate's run");
+    return commit;
+  };
+  /** Has the release branch gain what `gain` writes, in a commit of its own, and merges it into `topic`. */
+  const mergedRelease = (repo: string, gain: (repo: string) => void): void => {
+    git(repo, "checkout", "--quiet", "-b", "moving", RELEASE);
+    gain(repo);
+    commitAll(repo, "the release moves");
+    git(repo, "update-ref", `refs/remotes/${RELEASE}`, "HEAD");
+    git(repo, "checkout", "--quiet", "topic");
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", RELEASE);
+  };
+  const SINCE_RUN = (run: string): string => `The change since the newest run of ${RUN_AT} at ${run.slice(0, 12)}`;
+
+  it("runs no suite where a merge of the base after the run brought documents alone, though the branch changed code before the run, and names the run's commit as the base", async () => {
+    const copy = await repository.copy(cleanups);
+    routed(copy.repo);
+    write(copy.repo, "apps/desktop/src/x.ts", "export const x = 5;\n");
+    commitAll(copy.repo, "feat: the branch's code");
+    const run = ranAt(copy.repo);
+    mergedRelease(copy.repo, (repo) => write(repo, "CLAUDE.md", "# Notes\n\nA heavy check runs where its input changed.\n"));
+    expect(gate(copy)).toEqual({ status: 0, stdout: `${LEG}${SINCE_RUN(run)} is 2 paths, each a document the suite does not read, so the suite did not run.\n`, stderr: "", pnpm: [] });
+    // `--decide`, which `check.yml` runs, still reads from the base it is given.
+    expect(gate(copy, ["--decide", "--base", RELEASE]).stdout).toBe("suite\n");
+  });
+
+  it("runs the suite where a merge of the base after the run brought a code file, though the branch changed documents alone", async () => {
+    const copy = await repository.copy(cleanups);
+    routed(copy.repo);
+    write(copy.repo, "docs/product.md", `${DOCUMENT}\nA line.\n`);
+    commitAll(copy.repo, "docs: a line");
+    const run = ranAt(copy.repo);
+    mergedRelease(copy.repo, (repo) => write(repo, "apps/desktop/src/y.ts", "export const y = 1;\n"));
+    expect(gate(copy)).toEqual({ status: 0, stdout: `${LEG}${SINCE_RUN(run)} holds apps/desktop/src/y.ts, which is no document, so the suite runs: pnpm -r run check.\n`, stderr: "", pnpm: ["-r run check"] });
+  });
+
+  it("reads from the nearest base, as where no run stands, where the run names a commit HEAD does not hold or none of the repository, where the run line stands in no block, where no routing names HEAD's branch or two do, and where HEAD is on no branch", async () => {
+    const histories: [string, (repo: string) => void][] = [
+      ["a run of a commit HEAD does not hold", (repo) => void ranAt(repo, git(repo, "commit-tree", "HEAD^{tree}", "-m", "aside").trim())],
+      ["a run of no commit of the repository", (repo) => void ranAt(repo, "f".repeat(40))],
+      ["a run line outside a block", (repo) => {
+        write(repo, RUN_AT, `# Broad gate: 1-x\n\nrun: ${git(repo, "rev-parse", "HEAD").trim()} against ${git(repo, "rev-parse", RELEASE).trim()}\n`);
+        commitAll(repo, "chore: a run written by hand");
+      }],
+      ["a run block that holds a second line", (repo) => {
+        write(repo, RUN_AT, `# Broad gate: 1-x\n\n\`\`\`iadd\nrun: ${git(repo, "rev-parse", "HEAD").trim()} against ${git(repo, "rev-parse", RELEASE).trim()}\nby: a person\n\`\`\`\n`);
+        commitAll(repo, "chore: a run block written by hand");
+      }],
+      ["a fence left open below the run block", (repo) => {
+        ranAt(repo);
+        write(repo, RUN_AT, `${readFileSync(join(repo, RUN_AT), "utf8")}\n\`\`\`iadd\nrun: ${"e".repeat(40)} against ${"e".repeat(40)}\n`);
+        commitAll(repo, "chore: a block left open");
+      }],
+      ["a routing whose Branch row stands twice", (repo) => {
+        write(repo, "agentory/threads/1-x/routing.md", `${readFileSync(join(repo, "agentory/threads/1-x/routing.md"), "utf8")}| Branch | topic |\n`);
+        commitAll(repo, "docs: a second Branch row");
+        ranAt(repo);
+      }],
+      ["a routing of another branch", (repo) => {
+        routed(repo, "another");
+        ranAt(repo);
+      }],
+      ["two routings that name the branch", (repo) => {
+        ranAt(repo);
+        write(repo, "agentory/threads/2-y/routing.md", readFileSync(join(repo, "agentory/threads/1-x/routing.md"), "utf8"));
+        commitAll(repo, "docs: a second routing of the branch");
+      }],
+      ["a detached HEAD", (repo) => {
+        ranAt(repo);
+        git(repo, "checkout", "--quiet", "--detach");
+      }],
+    ];
+    for (const [name, make] of histories) {
+      const copy = await repository.copy(cleanups);
+      routed(copy.repo);
+      write(copy.repo, "apps/desktop/src/x.ts", "export const x = 5;\n");
+      commitAll(copy.repo, "feat: the branch's code");
+      make(copy.repo);
+      const ran = gate(copy);
+      expect([ran.status, ran.stdout, ran.pnpm], name).toEqual([0, `${LEG}The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/x.ts, which is no document, so the suite runs: pnpm -r run check.\n`, ["-r run check"]]);
+    }
+  });
+
+  it("names the run's commit as the base where only the run's record followed it, and runs the suite once the working tree changes code after the run", async () => {
+    const copy = await repository.copy(cleanups);
+    routed(copy.repo);
+    write(copy.repo, "apps/desktop/src/x.ts", "export const x = 5;\n");
+    commitAll(copy.repo, "feat: the branch's code");
+    const run = ranAt(copy.repo);
+    // The run's record is the one commit after the run, so the change is the record alone.
+    expect(gate(copy).stdout).toBe(`${LEG}${SINCE_RUN(run)} is 1 path, a document the suite does not read, so the suite did not run.\n`);
+    write(copy.repo, "apps/desktop/src/x.ts", "export const x = 6;\n");
+    expect(gate(copy).stdout).toBe(`${LEG}${SINCE_RUN(run)} holds apps/desktop/src/x.ts, which is no document, so the suite runs: pnpm -r run check.\n`);
+  });
+});
+
 describe("the gate's refusals", () => {
   it("stops at the documents' leg where it fails, with its lines and its code, and runs no suite", async () => {
     const copy = await repository.copy(cleanups);

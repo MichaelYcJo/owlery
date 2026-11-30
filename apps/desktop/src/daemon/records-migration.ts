@@ -20,7 +20,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { ROUTING_FILE, declaredBranch } from "./decision-record";
+import { RECORD_KINDS, ROUTING_FILE, declaredBranch } from "./decision-record";
 import { CLOSE_BLOCK, CONFIRMATION_BLOCK, DECISION_BLOCK, FINDING_BLOCK, type Kind, QUESTION_BLOCK, ROUND_BLOCK, ROUND_RECORD, RUN_BLOCK, type Spec, VERDICT_BLOCK, field, gfmLines, read, walk } from "./record-blocks";
 import { MARKER, ROOT, WORKFLOW, git, heavyCommandsIn, rootOf, workflowText } from "./records-place";
 import { repositoryFileText } from "./repository-file";
@@ -70,7 +70,7 @@ const EARLIER_VERDICT: Kind = (() => {
 function blockKinds(path: string): { earlier: readonly Kind[]; now: readonly Kind[] } | null {
   if (path === EARLIER_INSPECTION) return { earlier: [EARLIER_VERDICT], now: [VERDICT_BLOCK] };
   if (path === "trail/gate.md") return { earlier: [RUN_BLOCK], now: [RUN_BLOCK] };
-  if (path === "decisions.md") return { earlier: [DECISION_BLOCK, QUESTION_BLOCK], now: [DECISION_BLOCK, QUESTION_BLOCK] };
+  if (path === "decisions.md") return { earlier: [DECISION_BLOCK, QUESTION_BLOCK], now: RECORD_KINDS };
   if (dirname(path) === "trail/rounds" && ROUND.test(basename(path))) return { earlier: ROUND_RECORD, now: [ROUND_BLOCK, FINDING_BLOCK, CLOSE_BLOCK, CONFIRMATION_BLOCK] };
   return null;
 }
