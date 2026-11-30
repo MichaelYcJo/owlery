@@ -22,9 +22,12 @@
 // address and Escape; the search of the words typed, once for each words,
 // which shows no issue of another repository and no closed one, and a
 // refused search, said under the field and asked again; a `gh` that is not
-// logged in, with List again; and the hook after a case that failed with the
-// list open, which closes the list and then the form. No call of the
-// stand-in reaches GitHub, and each is a list, a search or a read.
+// logged in, with List again; the field drawn again at the daemon's lists,
+// which stops saying the records place is lacking once the daemon lists it
+// and keeps the list where the person scrolled it; and the hook after a case
+// that failed with the list open, which closes the list and then the form.
+// No call of the stand-in reaches GitHub, and each is a list, a search or a
+// read.
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, type TestContext } from "vitest";
