@@ -67,3 +67,33 @@ The audit read the tree at `d0b997fa` against `19376625`, the commit `origin/rel
 target: d0b997fa against 19376625
 Verdict: withheld reason: the orchestrator's row of frame/plan.md *Judgments of the run* (frame/plan.md:86, 57abc36e) grounds the new case's place on "only that group builds a chain that rests at the end of its route", which the tree contradicts at apps/desktop/test/chain.test.ts:1675-1682, where the group "a work item's chain" (chain.test.ts:1596) builds the same chain with standing, builtWork and a routing of review and stop and expects it rested with atEnd true; the grounds the tree holds for the group are its own helpers changed, onOwlChain, subjects and CHANGED (chain.test.ts:2997-3012). Everything else of this audit holds: the fix 5c11aa74 at daemon.ts:4139, the new case seen red at chain.test.ts:3149 and at the stored chain, gaps.md:25 and :20, and the gate at 8cb751a7
 ```
+
+## The audit of b573d6ab
+
+The audit read the tree at `b573d6ab` against `19376625`, the commit `origin/release/v0.3.0` resolves to. `trail/gate.md`'s last run is `8cb751a7 against 19376625`; `git log --ignore-submodules=none --no-merges --name-only 8cb751a7..HEAD ^19376625` lists `d0b997fa` (`gaps.md`, `trail/gate.md`) and `b573d6ab` (`frame/plan.md`, `inspection.md`), every path under this work item's directory (executed). `agentic pr-body … --body <scratchpad>/flaky-body.md --base 19376625 --check` exited 0, "matches" (executed). `chain_check.py --baseline 19376625 --inspecting` exited 0, printing only the inspection arms, behind HEAD at `b573d6ab` and withheld, which this block answers (executed). The one commit since the block of `target: d0b997fa` is `b573d6ab`, which touches the work item's records alone, so this audit re-reads what it changed and carries the claims re-run under that block, whose coordinates no commit since has touched.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The block of `target: d0b997fa` stands as written | `inspection.md` (`b573d6ab`) | `git diff d0b997fa b573d6ab -- <the work item>/inspection.md`, the removed lines | holds: the diff removes no line; the commit adds the two blocks of `d0b997fa`'s audit (executed) |
+| *Judgments of the run*, the row of 2026-11-30, now grounds the case's place on "the case is built from that group's own helpers, `changed`, `onOwlChain`, `subjects` and `CHANGED` (`chain.test.ts:2997-3012`), which commit the person's change of the route as the view does" | `frame/plan.md:86` (`b573d6ab`), the orchestrator's | `git show b573d6ab -- <the work item>/frame/plan.md`; `sed -n 2995,3014p apps/desktop/test/chain.test.ts`; the case's body at `:3109-3152` | holds: the row drops "only that group builds a chain that rests at the end of its route" and changes nothing else (executed). The four helpers are `const`s of the group's `describe` (`:2995`), at `:2997`, `:3001`, `:3007` and `:3012`; `changed` sends the request `changeRoute` the view sends and expects its `done`, `CHANGED` is that commit's subject, and the case calls each of them (read) |
+| No other record of the work item states the dropped ground | the records `agents/proofer.md` step 3 names | `git grep -n -F -e 'only that group' -e 'rests at the end of its route' -- <the work item>/ ':!*inspection.md' ':!*round-4.md'` | holds: prints nothing (executed). Round 4's *Confirmations* sentence on the helpers stays as the round's own record of its judgment, which states no present the work item keeps |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | As in the earlier blocks (*Scope* item 2): the close waits for what the daemon starts, and a turn after it starts nothing | the tree at HEAD, the build, the changelog, the issues' *Done when* | none |
+| the build | The five phases and the fix pass `5c11aa74`, its case seen red at `chain.test.ts:3149` and at the stored chain (re-run under the block of `d0b997fa`) | the tree at HEAD; round 4 | none |
+| the last round | Round 4, at `e2288c76`, confirms the fix and the case, and its finding 1 is fixed at `57abc36e` | the tree at HEAD on the fix, the case and finding 1 | its *Confirmations* sentence placing `standing`, `builtWork` and `reviewedSays` inside the group, as the block of `d0b997fa` names; no record that states the present carries it now |
+| the changelog | Unchanged; `changelog.md:5` holds at HEAD | the design, the tree | none |
+| the orchestrator's part of the pull request body | Unchanged; the body the check matched names `gaps.md`'s open row, #440's ten runner runs (Q5), for the pull request's `check` | the design, the plan, `gaps.md` | none of its own |
+| the orchestrator's records after the last round | `gaps.md:25` as round 4 wrote it, `gaps.md:20` closed by the gate at `8cb751a7`, and `frame/plan.md:86` grounded on the group's own helpers | the tree at HEAD | none |
+
+`routing.md` reads `crafter` for Implementation, and every phase of `frame/plan.md` whose Status cell holds a commit has its record; no phase was added. The audit of `cleared` rests on the gate read at HEAD above, the sample re-run under the block of `d0b997fa` (the fix's line through `queueChange`, the new case red with its guard removed at `chain.test.ts:3149:90` and at the stored chain's `running`, its pass at HEAD) and under the block of `aa1071f0` for the coordinates no commit since has touched, and every party compared here. The suite, the typecheck and the built-app files over `5c11aa74` are the gate's at `8cb751a7`, read and not re-run (rule 2); #440's ten runner runs (Q5) stay open in `gaps.md` for the pull request's `check`.
+
+```iadd
+target: b573d6ab against 19376625
+Verdict: cleared
+```
