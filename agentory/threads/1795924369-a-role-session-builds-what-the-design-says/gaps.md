@@ -26,6 +26,8 @@
 | The merge `f65e831a`: the built-app layer, `OWLERY_BACKGROUND=1 pnpm run test:app`, over #513's `test/built-app.ts` and `renderer.ts#drawLists` beside this work's view `build` | the orchestrator's broad gate |
 | The fix pass of the broad gate at `c2719972`: the repository's typecheck, `pnpm run typecheck`, and the whole suite after `bdd85854`. The pass ran only `test/inspection-sheet-records.test.ts`, alone and through a configuration naming only that file | the orchestrator's broad gate |
 | The fix pass of the broad gate at `c2719972`: scenario 14 of `test/machine-dialog.test.ts` under the whole suite's load. It passed alone twice, and the base was not run, since the file did not fail here (`trail/phases/phase-3.md` *The fix pass of the broad gate at `c2719972`* item 2) | the orchestrator's broad gate; the cause is #305's |
+| The fix pass of round 6: the repository's typecheck, `pnpm run typecheck`, the repository-wide lint and the whole suite after `e7d2f690`. The pass ran `test/chain.test.ts` alone, by its layer's command, and typechecked it through a configuration naming only that file; `test/chain-judgments.test.ts` and `test/chain-inspection.test.ts`, which run the same writer, were not run | the orchestrator's broad gate |
+| The fix pass of round 6: `test/chain.test.ts` ran 114.9 s alone, past the `pty` layer's 60 s budget a file that `scripts/layers.mjs` reports, with exit 0. The new case took about 1.1 s of it, and the file was not timed at the commit before `e7d2f690` | the orchestrator's broad gate, which reads the layers' budgets |
 
 ## Not done
 
