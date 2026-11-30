@@ -70,6 +70,7 @@ Precondition: `readMachine({}, {})` reads `OWLERY_MACHINE` from the `env` it is 
 
 ```iadd
 verdict: fixed 8fb36c1e
+location: `apps/desktop/test/machine-du.test.ts`
 answer: The snippet was applied as `apps/desktop/test/machine-du.test.ts`, with an opening comment that says what the file holds. Its first line is `// layer: process`, which `scripts/layers.mjs#filesByLayer` reads to place every `*.test.ts` under `test/` in its layer's project, so the file runs in the `process` project, which may start a process. No test file lists the real `test/` folder; `layers.test.ts` reads fixture folders (read). The case ran green under Electron's Node through `node scripts/test-in-electron.mjs test/machine-du.test.ts test/machine.test.ts`, under the lock and `caffeinate -s -i`: `|process| test/machine-du.test.ts (1 test)`, 43 cases with `machine.test.ts` (executed). That answers this round's *Not judged* row on Electron 45.3.3's Node for a signal that already fired. `agentic mutate src/daemon/machine.ts --replace 'timeout: 120_000, signal: ended }' 'timeout: 120_000 }'` over the file was red, "expected 8 to be null" (executed). The case does not time a `du` aborted part way through, as the finding proposes.
 ```
 
