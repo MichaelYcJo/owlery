@@ -22,13 +22,17 @@
 // address and Escape; the search of the words typed, once for each words,
 // which shows no issue of another repository and no closed one, and a
 // refused search, said under the field and asked again; a `gh` that is not
-// logged in, with List again; and the hook after a case that failed with the
-// list open, which closes the list and then the form. No call of the
-// stand-in reaches GitHub, and each is a list, a search or a read.
+// logged in, with List again; the field drawn again at the daemon's lists,
+// which stops saying the records place is lacking once the daemon lists it
+// and keeps the list where the person scrolled it; and the hook after a case
+// that failed with the list open, which closes the list and then the form.
+// No call of the stand-in reaches GitHub, and each is a list, a search or a
+// read.
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, type TestContext } from "vitest";
 import { MARKER } from "../src/daemon/records-place";
+import { ISSUE_NEEDS_RECORDS } from "../src/renderer/view";
 import { slugFor } from "../src/daemon/worktrees";
 import { FIRST_WORDS, SECOND_WORDS } from "../src/shared/names";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
@@ -123,7 +127,12 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     const branch = asked("branch", "--show-current");
     return `${read}; the worktree ${worktree} stands ${branch === "" ? "with no branch" : `on the branch ${branch}`}, and its last commit is ${JSON.stringify(asked("log", "-1", "--format=%s"))}`;
   };
-  /** Presses Create with a shell as the pane, and waits for the view of the work item `name`, `CREATION_MS` unless `ms` names another wait. Where it does not come, it says what the form says and how far the creation went. */
+  /**
+   * Presses Create with a shell as the pane, and waits for the view of the work item `name`, `CREATION_MS` unless `ms` names another
+   * wait. Where it does not come, it says what `until` says of the press, what the form says, whether Create is disabled, which the
+   * page sets as it sends the creation and clears at a refusal, what the status line says, where a refusal of another request goes,
+   * and how far the creation went (issue #440).
+   */
   const create = async (name: string, ms = CREATION_MS): Promise<void> => {
     await app.evaluate(`document.getElementById("work-item-kind").value = "shell"`);
     // The folder the form's plan names, which the creation makes.
@@ -132,7 +141,10 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     try {
       await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(name)}`, `the view of the work item ${name}`, ms);
     } catch (error) {
-      throw new Error(`${(error as Error).message}; the form says: ${(await text("work-item-error")) || "nothing"}; ${howFar(worktree)}`);
+      const disabled = await app.evaluate<boolean>(`document.getElementById("work-item-create").disabled`);
+      throw new Error(
+        `${(error as Error).message}; the form says: ${(await text("work-item-error")) || "nothing"}; Create is ${disabled ? "disabled" : "enabled"}; the status line says: ${(await text("status")) || "nothing"}; ${howFar(worktree)}`,
+      );
     }
   };
 
@@ -355,11 +367,6 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
   const ghCalls = (): string[] => (existsSync(join(ghFolder, "calls")) ? readFileSync(join(ghFolder, "calls"), "utf8").split("\n").filter((line) => line !== "") : []);
 
   it("lists the open issues once the Issue field has the focus and picks one at ↓ and Return, which fills the name and keeps the form open; creates the work item on its own branch with the issue's record committed; and its line's number, its view's row Issue and its menu's item each open the issue, the number selecting no line (scenarios: pick from the list by keyboard; pick by pointer, and the line and the view)", async () => {
-    // The base the creation starts from holds the records place, which the issue's record is written into.
-    mkdirSync(join(clone.repo, "agentory"));
-    writeFileSync(join(clone.repo, "agentory", "README.md"), `${MARKER}\n`);
-    git(clone.repo, "add", "agentory");
-    git(clone.repo, "commit", "--quiet", "-m", "chore: the records place");
     const branch = `owlery/${slugFor(REDIRECT.title)}`;
     await openForm();
     await app.evaluate(`(() => { const menu = document.getElementById("work-item-base"); menu.value = "feature"; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
@@ -368,7 +375,15 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     expect(await app.evaluate<boolean>(`Boolean(document.getElementById("work-item-issue").compareDocumentPosition(document.getElementById("work-item-title")) & Node.DOCUMENT_POSITION_FOLLOWING)`)).toBe(true);
     expect(ghCalls()).toEqual([]);
     await app.click("#work-item-issue");
-    await app.until(`${ROWS}.length === 2 && document.getElementById("work-item-issues-head").textContent === "Open issues of owner/project"`, "the two open issues under the field, headed by their repository");
+    await app.until(`${ROWS}.length === 2 && document.getElementById("work-item-issues-head").textContent === "Open issues of owner/project" && ${issueSays} === ${JSON.stringify(ISSUE_NEEDS_RECORDS)}`, "the two open issues under the field, headed by their repository, and the field saying that the repository lacks the records place");
+    // The base the creation starts from gains the records place, which the issue's record is written into. The daemon reads it at its next pass, and the field stops
+    // saying that the repository lacks it with no key in the field. A sentence left under the field went at the press of Create, whose blur drew the field again, and
+    // the form moved Create away from the press before its release, so no click came and no creation was sent (issue #440).
+    mkdirSync(join(clone.repo, "agentory"));
+    writeFileSync(join(clone.repo, "agentory", "README.md"), `${MARKER}\n`);
+    git(clone.repo, "add", "agentory");
+    git(clone.repo, "commit", "--quiet", "-m", "chore: the records place");
+    await app.until(`${issueSays} === "" && document.activeElement === document.getElementById("work-item-issue")`, "the field saying nothing once the daemon lists the records place, the field keeping the focus");
     expect(await rows()).toEqual([`#41 | ${REDIRECT.title} | bug · dana`, `#43 | ${EXPORT.title} | enhancement`]);
     // Issue 41 is assigned to the person, so it stands first under its group's words, once.
     expect(await app.evaluate<string[]>(GROUPS)).toEqual(["Assigned to you", "Newest open issues"]);
@@ -566,6 +581,32 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     await atRestAfterFailure(() => app)({ task: { result: { state: "fail" } } } as unknown as TestContext);
     expect(await app.evaluate<boolean[]>(`[document.getElementById("work-item-dialog").open, document.getElementById("work-item-issue-list").hidden]`)).toEqual([false, true]);
     await openForm();
+    await app.click("#work-item-cancel");
+    await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
+  });
+
+  it("keeps the Issue field's list where the person scrolled it when the daemon's lists draw the field again, away from the highlighted row (issue #440)", async () => {
+    // Twelve open issues, and the one assigned to the person above them, more rows than the list's five show, so the list scrolls. They are invented examples.
+    const many = Array.from({ length: 12 }, (_, at) => ({ number: 100 + at, title: `Invented issue ${String(at + 1)}`, url: ISSUE_URL(100 + at), labels: [], assignees: [], updatedAt: "2026-11-20T09:00:00Z" }));
+    writeFileSync(join(ghFolder, "list.json"), JSON.stringify(many));
+    try {
+      await openForm();
+      await app.click("#work-item-issue");
+      await app.until(`${ROWS}.length === 13`, "the issue assigned to the person and the twelve open issues under the field");
+      await press("ArrowDown");
+      await app.until(`${ROWS}[0].getAttribute("aria-selected") === "true"`, "the first issue highlighted");
+      // The person scrolls the list to its end, away from the highlighted row, and the rows drawn so far carry a mark.
+      const scrolled = await app.evaluate<number>(`(() => { const list = document.getElementById("work-item-issues"); list.scrollTop = list.scrollHeight; for (const row of ${ROWS}) row.dataset.drawnBefore = "yes"; return list.scrollTop; })()`);
+      expect(scrolled).toBeGreaterThan(0);
+      // A commit in a work item's worktree moves its branch, so the daemon sends its lists, and the window draws the field again.
+      commitFile(join(clone.root, "project", slugFor(REDIRECT.title)), "moved-later.txt");
+      await app.until(`${ROWS}.length === 13 && ${ROWS}.every((row) => row.dataset.drawnBefore === undefined)`, "the field drawn again at the daemon's lists");
+      expect(await app.evaluate<number>(`document.getElementById("work-item-issues").scrollTop`)).toBe(scrolled);
+      expect(await app.evaluate<boolean>(`${ROWS}[0].getAttribute("aria-selected") === "true" && document.activeElement === document.getElementById("work-item-issue")`)).toBe(true);
+    } finally {
+      writeFileSync(join(ghFolder, "list.json"), JSON.stringify([REDIRECT, EXPORT]));
+    }
+    await press("Escape");
     await app.click("#work-item-cancel");
     await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
   });

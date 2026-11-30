@@ -13,6 +13,7 @@ import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import type { Chain, ChainStage } from "../src/shared/protocol";
 import { untilGone } from "./built-app";
 import { type Cleanups, DIRECTORY, NAME, NOW, TRAILER, clean, client, commitAll, commitsAfterMain, fixes, gateRecord, head, heldGit, noted, roles, standing, status, write, stageWorld } from "./chain-run";
+import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { world } from "./worlds";
 
@@ -45,7 +46,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
   /** A folder outside every worktree, which a stand-in command writes into. */
   function outside(): string {
     const made = realpathSync(mkdtempSync(join(tmpdir(), "owlery-gate-case-")));
-    cleanups.push(() => rmSync(made, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(made));
     return made;
   }
   const env = (more: Record<string, string> = {}): Record<string, string> => ({ PATH: process.env.PATH ?? "/usr/bin:/bin", ...more });
@@ -370,7 +371,8 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
 
   it("keeps what first stopped a command as what ended it: a stopGate that arrives after the time limit, while the command that ignores the signal is still being ended, changes neither the chain's sentence nor the run's entry of the ledger", async () => {
     const out = outside();
-    const gate = `trap '' TERM; ${SLEEPS}`;
+    // The shell replaces itself with a `sleep` that ignores the signal, so only the kill ends the group: a shell that rested on `wait` could see that builtin return and exit 0 on its own (#477).
+    const gate = `trap '' TERM; sleep 30 & echo $! > "$OUT/child"; echo $$ > "$OUT/shell"; exec sleep 30`;
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate, gateEnv: env({ OUT: out }), gateLimitMs: 300, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");

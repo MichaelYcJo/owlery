@@ -403,10 +403,14 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     writeFileSync(join(made.base, "stand-in-base"), delta.baseCommit!);
     // The pane's session runs `start` and `owed` through the launcher its environment names, and stays: round 1 is open.
     second.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 14, workItemId: delta.id });
-    for (const deadline = Date.now() + 20_000; second.item("Delta")?.paneStage?.kind !== "round" && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 100));
     const stood = (name: string): string => (existsSync(join(made.base, name)) ? readFileSync(join(made.base, name), "utf8") : "nothing");
-    expect(second.item("Delta")?.paneStage, `the stand-in's start printed ${stood("stand-in-start")} and its owed ${stood("stand-in-owed")}`).toMatchObject({ kind: "round", round: 1 });
-    expect(JSON.parse(stood("stand-in-owed").split("\n")[0] ?? "")).toMatchObject({ step: "round", round: 1 });
+    // `owed` tells the daemon its stage and prints its line after, into the file the shell made empty before `owed` ran, so the stage can come before the line: the case waits for both, and reads the line once its line end stands.
+    const owedLine = (): string | undefined => /^[^\n]*\n/.exec(stood("stand-in-owed"))?.[0];
+    for (const deadline = Date.now() + 20_000; (second.item("Delta")?.paneStage?.kind !== "round" || owedLine() === undefined) && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 100));
+    const says = `the stand-in's start printed ${stood("stand-in-start")} and its owed ${stood("stand-in-owed")}`;
+    expect(second.item("Delta")?.paneStage, says).toMatchObject({ kind: "round", round: 1 });
+    expect(owedLine(), says).toBeDefined();
+    expect(JSON.parse(owedLine()!)).toMatchObject({ step: "round", round: 1 });
     const proofer = `document.querySelector('#view-detail section.approval .place[data-role="proofer"]')`;
     const place = `(() => { const place = ${proofer}; const mark = place.querySelector(".state-icon"); return [[...mark.classList].filter((name) => name !== "state-icon" && name !== "state"), place.querySelector(".note").textContent, mark.getAttribute("aria-label")]; })()`;
     await openView(second.item("Delta")!);

@@ -23,6 +23,7 @@ import { routingText } from "../src/daemon/chain";
 import { pairKey, verdictOn } from "../src/daemon/role-grants";
 import { endedLine, recordErrors, stopLine, stopRecord } from "../src/daemon/stop-record";
 import { runsNothing } from "../src/main/daemon-client";
+import { removeFolder } from "./remove-folder";
 import { branchedWorktree, git, temporaryRepository } from "./repositories";
 import { client as chainClient, clean, roles, standing } from "./chain-run";
 import { TOKEN, NO_STATE, NO_MARKS, cleanups, daemon, client, runFolderWithWorkItem, daemonWithWorkItem, NONE_RUNNING, PROOFER, proofersAnswer, withScratch, startedWith, paneWorkWorld } from "./daemon-run";
@@ -478,13 +479,13 @@ describe("headless sessions", () => {
   it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree, the git folder less its hooks and config, and a new scratch folder of its own, a framer, a proofer and an inspector a new scratch folder of their own alone, each under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder (scenarios 1 to 4 of #127, scenario 4 of #310)", async () => {
     // The system's temporary folder is reached through a link on macOS, so the run folder's path is not its real one either.
     const runDir = mkdtempSync(join(tmpdir(), "owlery-scratch-run-"));
-    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(runDir));
     // An earlier daemon's session 1, whose ids counted from 1 as this daemon's do, left its folder, which a session that outlived that daemon may still write.
     mkdirSync(join(runDir, "scratch", "1-before"), { recursive: true });
     writeFileSync(join(runDir, "scratch", "1-before", "clone.txt"), "left");
     // The worktrees are made through a link, so the worktree's path is not its real one, and outside the run folder, as the daemon's are.
     const roots = mkdtempSync(join(tmpdir(), "owlery-scratch-roots-"));
-    cleanups.push(() => rmSync(roots, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(roots));
     mkdirSync(join(roots, "roots"));
     symlinkSync(join(roots, "roots"), join(roots, "via"));
     const { adapter, seen } = watched(fakeAdapter({ delayMs: 60_000 }));
@@ -529,7 +530,7 @@ describe("headless sessions", () => {
     const { adapter, seen } = watched(fakeAdapter({ delayMs: 60_000 }));
     // A run folder whose path holds a space, as the daemon's under `Application Support` does, so the `TMPDIR` form quotes the folder.
     const runDir = mkdtempSync(join(tmpdir(), "owlery scratch run-"));
-    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(runDir));
     const { daemon: d, c, workItem } = await withFramedWorkItem({ roleAdapter: adapter, runDir });
     const prompt = "Review it.\n\nThe paths:\n- `a.ts`\n";
     const listed: string[] = [];
@@ -1081,7 +1082,7 @@ describe("headless sessions", () => {
     /** A run folder the case's daemons share, removed after the case. */
     function runFolder(): string {
       const runDir = mkdtempSync(join(tmpdir(), "owlery-ledger-"));
-      cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+      cleanups.push(() => removeFolder(runDir));
       return runDir;
     }
 
@@ -2181,7 +2182,7 @@ describe("keeping the Mac awake", () => {
   /** A run folder of the case's own, removed after it. */
   function runFolder(): string {
     const dir = mkdtempSync(join(tmpdir(), "owlery-keep-awake-"));
-    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(dir));
     return dir;
   }
 
@@ -2588,7 +2589,7 @@ describe("the caps on the machine", () => {
       console.error = error;
     });
     const unwritable = mkdtempSync(join(tmpdir(), "owlery-caps-"));
-    cleanups.push(() => rmSync(unwritable, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(unwritable));
     const { url, c } = await machined({ runDir: join(unwritable, "removed") });
     c.send({ type: "setCaps", requestId: 1, panes: 2 });
     await c.message("done", (m) => m.requestId === 1);
@@ -2910,7 +2911,7 @@ describe("the caps on the machine", () => {
     const { daemon: d, c } = await atCap({ roleAdapter });
     // The account is named by its folder's last name.
     const holder = mkdtempSync(join(tmpdir(), "owlery-account-"));
-    cleanups.push(() => rmSync(holder, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(holder));
     const folder = join(holder, "Work");
     mkdirSync(folder);
     c.send({ type: "addAccount", requestId: 1, folder });
@@ -3104,6 +3105,56 @@ describe("the caps on the machine", () => {
     expect(asked.map((each) => each.folder)).toEqual([first.worktree, second.worktree, workItem.worktree]);
     asked[2]!.answer(3000);
     expect((await c.message("machine", (m) => m.machine.worktrees.perWorktreeBytes === 3000 * 1024)).machine.worktrees.standing).toBe(4);
+  });
+
+  it("waits at its close for the measure of a worktree under way, keeps no size it gives after the close, and starts no measure queued behind it (scenario 13)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const runDir = join(made.base, "run");
+    mkdirSync(runDir);
+    const first = await branchedWorktree({ folder: made.repo, title: "First", root: made.root });
+    const second = await branchedWorktree({ folder: made.repo, title: "Second", root: made.root });
+    writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 3, nextRepositoryId: 2, nextGroupId: 1, repositories: [storedIn(1, made.repo, [storedAt(1, "First", first, null), storedAt(2, "Second", second, null)])] }));
+    const asked: { folder: string; answer: (kilobytes: number | null) => void }[] = [];
+    const machine: MachineReader = { ...reader().machine, sizeOf: (folder) => new Promise((answer) => asked.push({ folder, answer })) };
+    const { daemon: d } = await daemon({ runDir, worktreesRoot: made.root, machine });
+    await vi.waitFor(() => expect(asked).toHaveLength(1), { timeout: 5000, interval: 20 });
+    let closed = false;
+    const closing = d.close().then(() => {
+      closed = true;
+    });
+    // A wait that measures time on purpose: a close that did not wait for the measure would resolve within it.
+    await pause(300);
+    expect(closed).toBe(false);
+    asked[0]!.answer(1000);
+    await closing;
+    expect(asked.map((each) => each.folder)).toEqual([first.worktree]);
+    expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0].workItems.map((item: { worktreeSize: unknown }) => item.worktreeSize)).toEqual([null, null]);
+  });
+
+  it("ends at its close the measure of a worktree under way through the close's signal, which the measure's `du` takes, and keeps no size (scenario 13)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const runDir = join(made.base, "run");
+    mkdirSync(runDir);
+    const only = await branchedWorktree({ folder: made.repo, title: "Only", root: made.root });
+    writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [storedIn(1, made.repo, [storedAt(1, "Only", only, null)])] }));
+    // A measure that ends only where its signal fires, as a `du` that the signal ends gives no size.
+    const asked: { folder: string; ended: AbortSignal | undefined }[] = [];
+    const machine: MachineReader = {
+      ...reader().machine,
+      sizeOf: (folder, ended) =>
+        new Promise((answer) => {
+          asked.push({ folder, ended });
+          ended?.addEventListener("abort", () => answer(null), { once: true });
+        }),
+    };
+    const { daemon: d } = await daemon({ runDir, worktreesRoot: made.root, machine });
+    await vi.waitFor(() => expect(asked).toHaveLength(1), { timeout: 5000, interval: 20 });
+    expect(asked[0]!.ended?.aborted).toBe(false);
+    await d.close();
+    expect(asked[0]!.ended?.aborted).toBe(true);
+    expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0].workItems.map((item: { worktreeSize: unknown }) => item.worktreeSize)).toEqual([null]);
   });
 
   it("answers a plan with the free disk it reads then, the 10 GB kept free, the largest worktree measured in the plan's repository, the worktrees that stand and the cap (scenario 11)", async () => {

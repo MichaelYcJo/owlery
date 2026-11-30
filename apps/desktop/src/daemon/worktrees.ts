@@ -510,6 +510,8 @@ export class BaseFetches {
   private readonly underWay = new Map<string, Promise<BaseFetch>>();
   private readonly last = new Map<string, { result: BaseFetch; at: number }>();
   private readonly closing = new AbortController();
+  // Every call of `fetch` that has not ended, a read of the ref before its fetch among them, which the close waits for.
+  private readonly asked = new Set<Promise<BaseFetch>>();
 
   constructor(private readonly options: { waitMs?: number; freshMs?: number; now?: () => number } = {}) {}
 
@@ -518,9 +520,20 @@ export class BaseFetches {
    * branch that is under way and starts no second one. With `reuse`, which a
    * creation asks with, it gives the result of a fetch of that branch that
    * ended less than `freshMs` ago and asks the remote otherwise. Without it,
-   * it asks the remote whatever ended before.
+   * it asks the remote whatever ended before. A fetch asked for after the
+   * keeper closed runs no git, and is refused.
    */
-  async fetch(repo: string, base: string, { reuse }: { reuse: boolean }): Promise<BaseFetch> {
+  fetch(repo: string, base: string, { reuse }: { reuse: boolean }): Promise<BaseFetch> {
+    if (this.closing.signal.aborted) return Promise.reject(new Error(`the daemon closed, so ${base} is not fetched`));
+    const asking = this.fetchOf(repo, base, reuse);
+    this.asked.add(asking);
+    const done = (): void => void this.asked.delete(asking);
+    asking.then(done, done);
+    return asking;
+  }
+
+  /** The fetch of a base, as `fetch` states it, with no account of the calls under way. */
+  private async fetchOf(repo: string, base: string, reuse: boolean): Promise<BaseFetch> {
     const ref = await baseRef(repo, base);
     if (ref === null) throw noBase(repo, base);
     const key = `${repo}\n${ref}`;
@@ -539,9 +552,10 @@ export class BaseFetches {
     return fetching;
   }
 
-  /** Ends every fetch under way, as a fetch given up is ended, and every fetch asked for afterwards before it starts. */
-  close(): void {
+  /** Ends every fetch under way, as a fetch given up is ended, and refuses every fetch asked for afterwards before it runs git, and resolves once every fetch asked for before has ended: its git has exited, and so have the reads of the ref around it. */
+  async close(): Promise<void> {
     this.closing.abort();
+    await Promise.all([...this.asked].map((asking) => asking.catch(() => undefined)));
   }
 }
 

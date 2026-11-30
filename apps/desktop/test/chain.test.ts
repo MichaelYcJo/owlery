@@ -86,6 +86,8 @@ import { branchOf, git, temporaryRepository, traced, writeStore } from "./reposi
 import { buildStage, frameMarkOf, recordBuild, recordFrame } from "../src/daemon/stage-records";
 import { requestBatch } from "../src/shared/batch";
 import { world } from "./worlds";
+import { removeFolder } from "./remove-folder";
+import { standIn } from "./stand-ins";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -2455,7 +2457,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     const { adapter, events } = noted(roles());
     // The gate's command notes its own process, and the case reads whether that process still lives when the inspector starts.
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-inspection-case-")));
-    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(folder));
     const notes = join(folder, "noted");
     const order: string[] = [];
     const watching: RoleAdapter = {
@@ -2672,17 +2674,22 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
   });
 
   it("reads where the worktree stands with one git process at its start and before each stage, the base branch's commit among it: no `symbolic-ref` and no read of the base's commit of its own", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
+    // The reads of the counts come once, at the hello, so the one read of the branch the trace holds is the one the chain's rest asks for.
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }), commitPollMs: 600_000 });
     const a = stood.workItems[0]!;
     const started = await traced(async () => {
       expect(await stood.c.startChain(a.id)).toBe("done");
       await stood.c.chain(a.id, "rested");
+      // The daemon reads the branch once the chain rests, and the watch reads the pull request the chain stored, so it is closed here: its close waits for each git and gh it started, and the trace folder is read and removed after them.
+      await stood.d.close();
     });
     const stands = started.filter((args) => args[0] === "rev-parse" && args[1] === "--git-path");
     // The start, the stages and each commit of a record read where the worktree stands, and each read is one process.
     expect(stands.length).toBeGreaterThan(3);
     expect(stands.filter((args) => !args.includes("--symbolic-full-name"))).toEqual([]);
-    expect(started.filter((args) => args[0] === "symbolic-ref" || args.join(" ") === "rev-parse --verify --quiet main^{commit}")).toEqual([]);
+    expect(started.filter((args) => args[0] === "symbolic-ref")).toEqual([]);
+    // No process reads the base's commit of its own: the chain reads it through the reads above, and the read of the branch once the chain rests takes it from the read of where the branch stands (`Daemon#tookOf`).
+    expect(started.filter((args) => args.join(" ") === "rev-parse --verify --quiet main^{commit}")).toEqual([]);
   });
 
   it("starts only once a rename of the branch that is under way has ended, so the chain runs on the branch's new name", async () => {
@@ -3516,6 +3523,51 @@ describe("the person's change of the route in the work item's view, as the work 
     expect([stopped.says, stagesOf(stopped)]).toEqual(["The chain did not start again after the change of its route. The worktree holds a change no commit holds, at notes.txt. A round reads a committed tree: commit the change or remove it first.", [["round", 1, "finished"]]]);
     expect(subjects(b.worktree).at(-1)).toBe(CHANGED);
     expect(status(b.worktree)).toEqual(["?? notes.txt"]);
+  });
+
+  it("starts the chain again after the change at no turn of the queue that comes after the daemon's close: with the start queued behind a creation under way at the close, the close resolves, the chain rests as it rested, no role starts, and no git runs in the worktree after the close", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    // No read of the commits on an interval, so no git of the daemon's own runs in the worktree around the close.
+    const { c, d, made, runDir, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, commitPollMs: 600_000 });
+    const a = workItems[0]!;
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "review", destination: "stop", answered: TODAY }));
+    commitAll(a.worktree, ROUTING);
+    onOwlChain(made.repo);
+    expect(await c.startChain(a.id)).toBe("done");
+    const rests = await c.chain(a.id, "rested");
+    expect(rests.says).toBe(reviewedSays(1));
+    const rolesBefore = started.length;
+    // Every git the daemon starts once the case has marked the close is noted with the folder it runs in and its arguments.
+    const bin = join(made.base, "noting-bin");
+    const marked = join(bin, "closed");
+    const notes = join(bin, "notes");
+    const path = process.env.PATH ?? "";
+    mkdirSync(bin);
+    standIn(join(bin, "git"), `if [ -e '${marked}' ]; then printf '%s %s\\n' "$(pwd -P)" "$*" >> '${notes}'; fi\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
+    // A creation of another work item takes the queue and is held at its checkout.
+    const held = heldGit(cleanups, made.base, '[ "$1" = worktree ] && [ "$2" = add ]');
+    c.send({ type: "createWorkItem", requestId: 2, repo: made.repo, title: "Other work", kind: "shell", cols: 80, rows: 24 });
+    await c.until(() => (held.waiting() ? true : undefined));
+    const daemon = d as unknown as { changing: Promise<void>; branchReads: Set<Promise<void>> };
+    const behind = daemon.changing;
+    await changed(c, 1, a.id, { route: "whole", destination: "pull-request" });
+    // The commit is made, the start it owes is queued behind the creation, and the read of the branch after the commit has ended.
+    await c.until(() => (daemon.changing !== behind && daemon.branchReads.size === 0 ? true : undefined));
+    expect(subjects(a.worktree).at(-1)).toBe(CHANGED);
+    const closing = d.close();
+    writeFileSync(marked, "");
+    held.release();
+    await closing;
+    const after = existsSync(notes) ? readFileSync(notes, "utf8").split("\n").filter((line) => line !== "") : [];
+    process.env.PATH = path;
+    const worktree = realpathSync(a.worktree);
+    expect(after.filter((line) => line.includes(a.worktree) || line.includes(worktree))).toEqual([]);
+    const stored = (JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; chain: Chain | null }[] }[] }).repositories.flatMap(({ workItems: items }) => items).find(({ id }) => id === a.id);
+    expect([stored?.chain?.state, stored?.chain?.says, started.length]).toEqual(["rested", rests.says, rolesBefore]);
   });
 
   it("says why the chain did not start again after the change, from a reason of either case and with or without its stop, ending on one stop (#393 scenario 12)", () => {

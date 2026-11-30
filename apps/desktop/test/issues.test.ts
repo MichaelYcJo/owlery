@@ -7,7 +7,7 @@
 // sentence the person can act on. No case reaches GitHub.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ISSUES_LISTED, LIST_FIELDS, PICKED_FIELDS, VIEW_FIELDS, issueOf, issuesOf, listIssues, pickedOf, readIssue, readPickedIssue, searchIssues } from "../src/daemon/issues";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -151,5 +151,18 @@ describe("the calls of gh issue", () => {
   it("says that gh ran past its limit, and stops it", async () => {
     const { cli } = calling({ sleep: 30 }, 1500);
     expect(await refusal(listIssues(cli))).toBe("gh issue list did not end within 1.5 seconds and was stopped");
+  });
+
+  it("ends a read under way where the caller's signal fires, and starts none once it has fired, as the daemon's close ends a creation's read of its issue", async () => {
+    const { cli, calls } = calling({ sleep: 30, out: JSON.stringify({ ...VIEWED, body: "b", comments: [] }) });
+    const ending = new AbortController();
+    const reading = refusal(readPickedIssue({ ...cli, ended: ending.signal }, 7));
+    await vi.waitFor(() => expect(calls()).toHaveLength(1), { timeout: 5000, interval: 20 });
+    const before = Date.now();
+    ending.abort();
+    expect(await reading).toBe("the signal SIGTERM ended gh issue view");
+    expect(Date.now() - before).toBeLessThan(5000);
+    expect(await refusal(readPickedIssue({ ...cli, ended: ending.signal }, 7))).toBe("gh issue view did not start: it was ended before it started");
+    expect(calls()).toHaveLength(1);
   });
 });
