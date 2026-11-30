@@ -27,6 +27,11 @@ The grounds. `21f83d0e` made this unit's start rule, which round 2's finding 1 a
 
 Home: an issue the orchestrator files, by the last row of *Judgments of the run*, which ends the start rule's fix passes in this work. The fix pass closes this finding `deferred` with that issue. The issue weighs two directions. One is the refusal's sentence telling a commit made before any build stage from a stage's, and naming the recovery. The other is the start's candidates admitting a commit that predates the first build stage of the work item, read from the stored chain or the ledger rather than from the tree. The issue also weighs that the recovery, a commit of the plan alone, is the same act as the leaving plan row 29 names, a crafter's commit of the frame's files alone.
 
+```iadd
+verdict: deferred #497
+answer: The start rule took its last fix pass in this work (`frame/plan.md` *Judgments of the run*, the row of round 2's fix). #497 holds the finding with the round's probe, its two directions and *Scope* item 10's split case as its evidence.
+```
+
 ### 2. Scenario 7 says the next stage's prompt names the refused commit, where `buildStage` refuses before any prompt is built
 
 ```iadd
@@ -39,6 +44,12 @@ Why it matters: the fold `b8a78278` added to scenario 7: "Given a stage of a pha
 
 ```markdown
 Given a stage of a phase before the first closed one that committed one change to `frame/plan.md` and `routing.md`, and was refused. When the chain starts again. Then the next stage is refused for that commit before its session, with the sentence that names the paths, and so is a record of the phase that a stage commits after it (round 2, finding 1)
+```
+
+```iadd
+verdict: fixed 4d3f5aec
+location: `agentory/threads/1795924369-a-role-session-builds-what-the-design-says/frame/design.md`
+answer: Scenario 7's cell takes the round's sentence: the next stage is refused for that commit before its session, with the sentence that names the paths, and so is a record of the phase that a stage commits after it.
 ```
 
 ## Confirmations
