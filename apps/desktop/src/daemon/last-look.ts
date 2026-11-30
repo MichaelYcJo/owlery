@@ -54,7 +54,7 @@ function isDecision(value: unknown): value is Decision {
   return (
     isRecord(value) &&
     typeof value.id === "number" &&
-    (value.kind === "route" || value.kind === "default" || value.kind === "scope" || value.kind === "answered") &&
+    (value.kind === "route" || value.kind === "default" || value.kind === "scope" || value.kind === "answered" || value.kind === "fold") &&
     typeof value.says === "string" &&
     typeof value.grounds === "string" &&
     isTextOrNull(value.by) &&

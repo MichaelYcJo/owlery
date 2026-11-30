@@ -40,7 +40,7 @@ export const ROUTING_FILE = "routing.md";
 export const RECORD_KINDS = [DECISION_BLOCK, QUESTION_BLOCK, BATCH_BLOCK, STEP_BLOCK];
 const KINDS = RECORD_KINDS;
 
-export type DecisionKind = "route" | "default" | "scope" | "answered";
+export type DecisionKind = "route" | "default" | "scope" | "answered" | "fold";
 
 /** Where a decision stands. Every state but `decided` holds the person's message. */
 export type DecisionState =

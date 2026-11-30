@@ -193,6 +193,15 @@ describe("the reader of a work item's record", () => {
     expect(bare.questions.map((question) => question.options)).toEqual([[{ label: "yes", implies: "" }]]);
   });
 
+  it("returns a decision of the kind `fold`, the orchestrator's judgment before a fix pass of whether a round's open findings change the design, and writes one the reader reads back (#55, scenario 6)", () => {
+    const fold = block("decision: 7 fold", "decided: Finding 1 of round 1 changes the design, so the framer reframes it.", "grounds: The finding needs a record the frame does not hold.", "by: orchestrator", "state: decided");
+    const record = readDecisionRecord(`${RECORD}${fold}`);
+    expect(record.refusals).toEqual([]);
+    expect(record.decisions.at(-1)).toMatchObject({ id: 7, kind: "fold", decided: "Finding 1 of round 1 changes the design, so the framer reframes it.", by: "orchestrator", state: { is: "decided" } });
+    const written = withDecision(RECORD, { kind: "fold", decided: "Round 2's open findings change no design.", grounds: "Each is a fix in the code.", by: "orchestrator" });
+    expect(readDecisionRecord(written).decisions.at(-1)).toMatchObject({ id: 7, kind: "fold", decided: "Round 2's open findings change no design." });
+  });
+
   it("returns each step left for the person, left and taken, with its fields, beside the decisions and the questions, from the one sequence of ids", () => {
     const text = `${RECORD}${LOOK}${TAKEN}`;
     const record = readDecisionRecord(text);
@@ -233,7 +242,7 @@ describe("the reader of a work item's record", () => {
     { name: "an id with a leading zero", lines: ["decision: 07 scope", "decided: X.", "grounds: Y.", "state: decided"], at: "decision: 07 scope", says: "no leading zero" },
     { name: "an id of 0", lines: ["question: 0", "asks: X?", "grounds: Y.", "state: open"], at: "question: 0", says: "no leading zero" },
     { name: "an id of more than 15 digits", lines: ["question: 1234567890123456", "asks: X?", "grounds: Y.", "state: open"], at: "question: 1234567890123456", says: "at most 15 digits" },
-    { name: "a kind of decision the record does not hold", lines: ["decision: 7 guess", "decided: X.", "grounds: Y.", "state: decided"], at: "decision: 7 guess", says: "`route`, `default`, `scope` and `answered`" },
+    { name: "a kind of decision the record does not hold", lines: ["decision: 7 guess", "decided: X.", "grounds: Y.", "state: decided"], at: "decision: 7 guess", says: "`route`, `default`, `scope`, `answered` and `fold`" },
     { name: "a state the decision kind does not hold", lines: ["decision: 7 scope", "decided: X.", "grounds: Y.", "state: open"], at: "state: open", says: "a decision's state is" },
     { name: "an applied state with no commit", lines: ["decision: 7 scope", "decided: X.", "grounds: Y.", "state: applied", "reversal: No."], at: "state: applied", says: "a decision's state is" },
     { name: "a carried state whose home ends with a space", lines: ["decision: 7 scope", "decided: X.", "grounds: Y.", "state: carried #1 ", "reversal: No."], at: "state: carried #1 ", says: "a decision's state is" },

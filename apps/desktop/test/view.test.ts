@@ -1361,9 +1361,11 @@ describe("the decisions made without asking", () => {
       decision(4, { kind: "answered", says: "The base is main.", grounds: "agentory/config.json names no other.", since: NOW }),
       decision(5, { ...REVERSAL, state: "applied", landed: "abc1234", since: null }),
       decision(6, { ...REVERSAL, state: "carried", landed: "#53", since: NOW - 2 * MINUTE }),
+      decision(7, { kind: "fold", says: "Round 1's open findings change no design.", grounds: "Each is a fix in the code.", by: "orchestrator", since: NOW }),
     ];
     const DEFAULT = { kind: "Default taken", says: "Start from main.", grounds: "Grounds: frame/questions.md Q1 states main as its default.", by: "" };
     expect(decisionLines({ ...LOGIN, decisions }, NOW)).toEqual([
+      { id: 7, kind: "Fold judged", says: "Round 1's open findings change no design.", grounds: "Grounds: Each is a fix in the code.", by: "Decided by orchestrator", age: "less than a minute", reversed: null },
       { id: 6, ...DEFAULT, age: "2 min", reversed: { head: "Carried to #53", message: "기본값 말고 main에서 시작해 주세요" } },
       { id: 5, ...DEFAULT, age: "", reversed: { head: "Applied in abc1234", message: "기본값 말고 main에서 시작해 주세요" } },
       { id: 4, kind: "Answered from the tree", says: "The base is main.", grounds: "Grounds: agentory/config.json names no other.", by: "", age: "less than a minute", reversed: null },

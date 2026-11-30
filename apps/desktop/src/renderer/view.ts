@@ -531,7 +531,7 @@ export function stepLines(workItem: WorkItem): StepLine[] {
 export const DECISIONS_HEAD = "Decided without asking";
 
 /** Each kind of decision as its line says it. */
-const DECISION_KIND: Record<DecisionKind, string> = { route: "Route", default: "Default taken", scope: "Scope chosen", answered: "Answered from the tree" };
+const DECISION_KIND: Record<DecisionKind, string> = { route: "Route", default: "Default taken", scope: "Scope chosen", answered: "Answered from the tree", fold: "Fold judged" };
 
 export interface DecisionLine {
   id: number;

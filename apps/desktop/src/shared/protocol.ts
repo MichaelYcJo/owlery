@@ -190,8 +190,8 @@ export function losesWork(loss: Pick<WorkItemLoss, "commitCount" | "uncommittedC
   return loss.commitCount > 0 || loss.uncommittedCount > 0 || loss.untrackedCount > 0;
 }
 
-/** Why the orchestrator decided without asking: it chose a route, took a default, chose a scope, or found the question answered in the tree. */
-export type DecisionKind = "route" | "default" | "scope" | "answered";
+/** Why the orchestrator decided without asking: it chose a route, took a default, chose a scope, found the question answered in the tree, or judged before a fix pass whether a round's open findings change the design. */
+export type DecisionKind = "route" | "default" | "scope" | "answered" | "fold";
 
 /** Where a decision stands: as made, reversed by the person, taken in by a stage, or carried to another home after the merge. */
 export type DecisionState = "decided" | "reversed" | "applied" | "carried";

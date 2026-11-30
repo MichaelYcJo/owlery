@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { earlierRunSays, endedWith } from "../src/daemon/chain";
 import { gateText } from "../src/daemon/inspection-records";
-import { ASK_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, ISSUE_BLOCK, QUESTION_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, STEP_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read, type BlocksRead } from "../src/daemon/record-blocks";
+import { ASK_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, FOLD_BLOCK, ISSUE_BLOCK, QUESTION_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, STEP_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read, type BlocksRead } from "../src/daemon/record-blocks";
 
 const PR_CHECK_LIB = join(__dirname, "..", "..", "..", "pr-check", "lib");
 
@@ -372,6 +372,22 @@ describe("the reader of an iadd block", () => {
       expect(refusal(block("converging: Yes", "grounds: It is."), [CONVERGENCE_BLOCK])).toBe("2: `converging: Yes` does not read whole as `converging: <value>`: it is `yes` or `no`");
       expect(refusal(block("converging: yes"), [CONVERGENCE_BLOCK])).toBe("1: the judgment block holds no `grounds:` line, and it holds one");
       expect(refusal(block("converging: yes", "converging: no", "grounds: Both."), [CONVERGENCE_BLOCK])).toBe("3: a second `converging:` line: a judgment block holds one");
+    });
+
+    it("reads the orchestrator's fold before a fix pass as yes with the findings it folds or no, with its grounds, and refuses another word, findings under no, no findings under yes, a finding that is no number and a fold with no grounds (#55, scenario 6)", () => {
+      const got = read(`${block("fold: yes", "findings: 2, 3", "grounds: Finding 2 needs a record the frame does not hold.")}\n${block("fold: no", "grounds: Each finding is a fix in the code.")}`, [FOLD_BLOCK]);
+      expect(got.refusals).toEqual([]);
+      expect(got.blocks.map((each) => [each.kind.name, field(each, "fold:")?.groups.fold, field(each, "findings:")?.value, field(each, "grounds:")?.value])).toEqual([
+        ["fold", "yes", "2, 3", "Finding 2 needs a record the frame does not hold."],
+        ["fold", "no", undefined, "Each finding is a fix in the code."],
+      ]);
+      expect(refusal(block("fold: maybe", "grounds: It is."), [FOLD_BLOCK])).toBe("2: `fold: maybe` does not read whole as `fold: <value>`: it is `yes` or `no`");
+      expect(refusal(block("fold: no", "findings: 1", "grounds: It is."), [FOLD_BLOCK])).toBe("1: the fold block answers `no` and names findings: a fold of no finding names none");
+      expect(refusal(block("fold: yes", "grounds: It is."), [FOLD_BLOCK])).toBe("1: the fold block answers `yes` and names no finding: a fold names the findings it folds into the frame");
+      expect(refusal(block("fold: yes", "findings: 2 and 3", "grounds: It is."), [FOLD_BLOCK])).toBe(
+        "3: `findings: 2 and 3` does not read whole as `findings: <value>`: it names each finding by its number, a whole number from 1 with no leading zero and at most 15 digits, joined by `, `",
+      );
+      expect(refusal(block("fold: no"), [FOLD_BLOCK])).toBe("1: the fold block holds no `grounds:` line, and it holds one");
     });
 
     it("reads a ruling as the question's number and one of four words, with what was decided for every word but park, and refuses a park that decides, a decision that says nothing, and another word", () => {

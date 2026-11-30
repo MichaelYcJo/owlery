@@ -416,7 +416,7 @@ function characters(text: string): number {
 }
 
 /** The kinds of a decision. */
-const DECISION_KINDS: readonly DecisionKind[] = ["route", "default", "scope", "answered"];
+const DECISION_KINDS: readonly DecisionKind[] = ["route", "default", "scope", "answered", "fold"];
 
 /** What the daemon holds of one read of a work item's record and of its records of the chain, as a client is sent it. */
 interface RecordRead {

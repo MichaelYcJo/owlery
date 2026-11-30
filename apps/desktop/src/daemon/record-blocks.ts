@@ -442,7 +442,7 @@ export const DECISION_BLOCK = kind(
   [
     [
       "decision:",
-      spec(`(?<id>${ID}) (?<kind>route|default|scope|answered)`, "one", `it is \`<id> <kind>\`: the id ${ID_SAYS}, the kind one of \`route\`, \`default\`, \`scope\` and \`answered\``),
+      spec(`(?<id>${ID}) (?<kind>route|default|scope|answered|fold)`, "one", `it is \`<id> <kind>\`: the id ${ID_SAYS}, the kind one of \`route\`, \`default\`, \`scope\`, \`answered\` and \`fold\``),
     ],
     ["decided:", spec(TEXT, "one", TEXT_SAYS)],
     ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
@@ -583,6 +583,23 @@ export const CONVERGENCE_BLOCK = kind("judgment", [
   ["converging:", spec("(?<converging>yes|no)", "one", "it is `yes` or `no`")],
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
+
+/** The orchestrator's fold before a fix pass on a framed work item: whether the round's open findings change the design, `yes` with the findings it folds into the frame by their numbers, or `no` with none. */
+export const FOLD_BLOCK = kind(
+  "fold",
+  [
+    ["fold:", spec("(?<fold>yes|no)", "one", "it is `yes` or `no`")],
+    ["findings:", spec(`${ID}(?:, ${ID})*`, "at most one", `it names each finding by its number, ${ID_SAYS}, joined by \`, \``)],
+    ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+  ],
+  (block) => {
+    const yes = field(block, "fold:")?.groups.fold === "yes";
+    const named = field(block, "findings:") !== undefined;
+    if (yes && !named) return "the fold block answers `yes` and names no finding: a fold names the findings it folds into the frame";
+    if (!yes && named) return "the fold block answers `no` and names findings: a fold of no finding names none";
+    return null;
+  },
+);
 
 /** The orchestrator's judgment of a route the person left to it, with at most one `look:` line, what the person looks at under a judgment of direct. The route's name is any text here, and a `look:` line stands under any route, so the reader of the answer (`chain.ts#routeJudgmentOf`) names the value it refuses and the route a look stands under. */
 export const ROUTE_ANSWER_BLOCK = kind("route", [
