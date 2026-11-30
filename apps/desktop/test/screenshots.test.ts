@@ -20,7 +20,7 @@
 // and writes one PNG file for each view (the summary,
 // the inbox, the question screen at the request, a work item's view, the find bar over that view's pane, the
 // view of the parked work item, the view of the request's first work item, whose batch waits, the view of the finished work item, the
-// view of the lapsed one, that view's commits, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the view of the work item at
+// view of the lapsed one, that work item's commits in the inbox's preview, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
 // the dialog that renames that tab, the "New work item" form with "Review only" chosen, the
 // "New work item" form listing a repository's issues, the form with a word
