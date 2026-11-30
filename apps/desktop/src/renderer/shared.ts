@@ -536,7 +536,7 @@ function stageLine(line: StageLine): HTMLElement {
     "stage",
     part("name", line.name),
     part(line.failed ? "ended failed" : "ended", line.ended ?? ""),
-    part("time", line.time),
+    part("time", line.time ?? ""),
     part("tokens", line.tokens === null ? "" : `${line.tokens.input} / ${line.tokens.output}`),
     part("cache", line.tokens === null ? "" : `${line.tokens.cacheRead} / ${line.tokens.cacheWritten}`),
     cost,

@@ -582,7 +582,7 @@ describe("the inspection sheet in a pull request's body", () => {
   });
 
   it("says that no review round is recorded and holds no table where the records hold no round and the ledger no entry", () => {
-    expect(backSection(composeBack({ ...RECORDS, record: null, rounds: [] }, [], 0), DIRECTORY)).toBe([BACK_OPEN, "## Inspection sheet", "", "No review round is recorded.", BACK_CLOSE].join("\n"));
+    expect(backSection(composeBack({ ...RECORDS, record: null, rounds: [], left: [] }, [], 0), DIRECTORY)).toBe([BACK_OPEN, "## Inspection sheet", "", "No review round is recorded.", BACK_CLOSE].join("\n"));
   });
 });
 
