@@ -92,7 +92,7 @@ import { type Chain, type ChainStage, type DestinationChoice, DESTINATION_LABELS
 import { A, B, type Cleanups, DIRECTORY, asksFold, builds, foldBlock, crafterRouting, framedFiles, framedForBuild, phaseOf, phaseRecord, planOf, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, judges, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, stageWorld, standing, status, withOwleryLines, write } from "./chain-run";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { branchOf, git, temporaryRepository, traced, writeStore } from "./repositories";
-import { buildStage, frameMarkOf, recordBuild, recordFrame } from "../src/daemon/stage-records";
+import { buildStage, frameMarkOf, recordBuild, recordFrame, reframeStage } from "../src/daemon/stage-records";
 import { requestBatch } from "../src/shared/batch";
 import { world } from "./worlds";
 import { removeFolder } from "./remove-folder";
@@ -2530,6 +2530,20 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(await reframe("Reframed 2026-12-01 by framer, after round 1.\n")).toBe("committed");
       expect(git(worktree, "show", "--name-only", "--format=%s%n%b", "HEAD").trim().split("\n").filter(Boolean)).toEqual([reframeSubject(1), TRAILER, `${DIRECTORY}/frame/design.md`]);
       expect([reframeSubject(1), isRecordSubject(reframeSubject(3))]).toEqual(["chore: record the reframe after round 1", true]);
+    });
+
+    it("gives the reframe its prompt for the fold, and starts no framer where the worktree holds a change no commit holds outside the frame/ folder that the reframe's commit would refuse (#55, Scope item 7)", async () => {
+      const made = temporaryRepository();
+      cleanups.push(made.remove);
+      const worktree = made.repo;
+      write(worktree, `${DIRECTORY}/routing.md`, framerRouting("main"));
+      const at = commitAll(worktree, "chore: declare the routing");
+      const place = { worktree, branch: "main", directory: join(worktree, DIRECTORY) };
+      const given: Standing = { ...NOTHING, head: at, planning: "framer", framed: true };
+      const fold = { round: 2, findings: [1], grounds: "Finding 1 needs a record the frame does not hold." };
+      expect((await reframeStage(place, given, fold)).shown).toBe(reframePrompt({ round: 2, worktree, directory: DIRECTORY, findings: [1], grounds: fold.grounds }).shown);
+      write(worktree, "src/a.ts", "export {};\n");
+      await expect(reframeStage(place, given, fold)).rejects.toThrow("the worktree holds a change no commit holds outside the frame/ folder, at src/a.ts");
     });
 
     it("owes round 1 and runs no framer where the routing names a framer and the branch holds a build (scenario 10)", async () => {
