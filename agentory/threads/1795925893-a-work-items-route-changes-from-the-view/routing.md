@@ -22,5 +22,5 @@ The owner's words that delegate the work:
 
 - **Planning: a framer.** **Implementation: a crafter.** **Review: the review chain.** **Destination: a pull request into `release/v0.3.0`.**
 - **Automation: yes.** **Models:** every role on Opus, the default.
-- **Branch:** cut from `origin/release/v0.3.0` at `5467eda3`. Its frame reads the unmerged works it stands on from their branches; its build waits for them to merge.
+- **Branch:** cut from `origin/release/v0.3.0` at `5467eda3`. Its frame reads the unmerged works it stands on from their branches; its build waits for them to merge, and the branch took them in the merge `339a0c63`.
 - **Hand-over to another session:** on 2026-11-30 the orchestrator judged that another orchestrator session takes this work item over, once #51 and #53, the works this build waits for, had merged into `release/v0.3.0`, since `CLAUDE.md` *Work items across sessions and machines* has every work item whose prerequisites hold start running. From the commit that adds this line, the session that framed the work item does not run a step of it; it reads this line at its next read of the remote, as `CLAUDE.md` *Work items across sessions and machines* has it read the remote before each step.
