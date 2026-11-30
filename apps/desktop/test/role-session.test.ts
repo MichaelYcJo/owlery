@@ -439,7 +439,13 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN)("a role session
       const name = `${String(Math.floor(Date.now() / 1000))}-frame-issue-${String(issue)}`;
       const directory = join(ROOT, "threads", name);
       mkdirSync(join(workItem.worktree, directory), { recursive: true });
-      writeFileSync(join(workItem.worktree, directory, "routing.md"), routingText(name, "framer-run", new Date().toISOString().slice(0, 10), "yes", null, issue).replace("| Planning | the session |", "| Planning | framer |"));
+      // `routingText` words *Why this way* for the person's own session as the planner, which the row above no longer holds, and the framer reads the file whole.
+      const routing = routingText(name, "framer-run", new Date().toISOString().slice(0, 10), "yes", null, issue)
+        .replace("| Planning | the session |", "| Planning | framer |")
+        .replace("The person's own session plans and builds the work,", "A framer frames the work and the person's own session builds it,");
+      expect(routing).toContain("| Planning | framer |");
+      expect(routing).not.toContain("The person's own session plans");
+      writeFileSync(join(workItem.worktree, directory, "routing.md"), routing);
       writeFileSync(join(workItem.worktree, directory, ISSUE_FILE), issueRecordText(picked, Date.now()));
       git(workItem.worktree, "add", "--all");
       git(workItem.worktree, "commit", "--quiet", "-m", `chore: declare the routing of the work item made from issue #${String(issue)}, and record the issue`, "-m", `IADD-Routing: ${name}`);
@@ -532,8 +538,12 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN)("a role session
       const routing = routingText(name, BUILT_BRANCH, answered, "yes", { route: "review", destination: "stop", answered })
         .replace("| Review | through the review chain |", "| Review | straight to the PR |")
         .replace("| Planning | the session |", "| Planning | framer |")
-        .replace("| Implementation | the session |", "| Implementation | crafter |");
+        .replace("| Implementation | the session |", "| Implementation | crafter |")
+        // `routingText` words *Why this way* and the answer's line for the person's own session on the route "Review only", which the rows above no longer hold, and the crafter reads the file whole.
+        .replace(/^Answered .* in the "New work item" form of Owlery's window\.$/mu, `Answered ${answered} by the run of \`role:run:crafter\`.`)
+        .replace(/^The person chose the route .*$/mu, "A framer framed the work, and the daemon's chain builds it with a crafter, one phase at a time, with no review round and no inspection after the build. The session that started the chain gave the answer on `Automation`.");
       for (const row of ["| Review | straight to the PR |", "| Inspection | none |", "| Planning | framer |", "| Implementation | crafter |"]) expect(routing, row).toContain(row);
+      for (const said of ["The person's own session plans and builds the work.", "Review only", '"New work item" form']) expect(routing, said).not.toContain(said);
       mkdirSync(join(workItem.worktree, directory, "frame"), { recursive: true });
       writeFileSync(join(workItem.worktree, directory, "routing.md"), routing);
       for (const file of ["design.md", "plan.md", "questions.md"]) writeFileSync(join(workItem.worktree, directory, "frame", file), readFileSync(join(BUILD_RUN, "frame", file)));
