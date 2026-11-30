@@ -761,14 +761,17 @@ export const BACK_READING = "Reading the records.";
 /**
  * Whether the strip of a work item's view holds the back's tab: where the
  * work item's inspection is an inspection, cleared or lapsed, where its records count a
- * round or hold a frame, a gate's run or a verdict, or where the daemon sent
- * its chain, so every place of the approval line a press can reach has a
- * sheet to open. A null inspection and one the daemon sent none of, as
- * before it read the branch, hold no inspection alike.
+ * round or hold a frame, a gate's run or a verdict, where the daemon sent
+ * its chain, or where a place of its approval line has started
+ * (`placeStarted`), as the crafter's on commits alone or a role's whose
+ * stage a pane runs, so every place of the approval line a press can reach
+ * has a sheet to open, which says where the role has no stage. A null
+ * inspection and one the daemon sent none of, as before it read the
+ * branch, hold no inspection alike.
  */
 export function hasBack(workItem: WorkItem): boolean {
   const recorded = workItem.recorded;
-  return Boolean(workItem.inspection) || (recorded !== undefined && (recorded.rounds > 0 || recorded.framed || recorded.gate !== null || recorded.verdict !== null)) || workItem.chain !== null;
+  return Boolean(workItem.inspection) || (recorded !== undefined && (recorded.rounds > 0 || recorded.framed || recorded.gate !== null || recorded.verdict !== null)) || workItem.chain !== null || (approvalPlaces(workItem)?.some(placeStarted) ?? false);
 }
 
 /** Whether a stage of this kind is a stage of the role, by the place the kind marks on the approval line (`STAGES`): none of the orchestrator's kinds and no stage of a role where no role is picked. */

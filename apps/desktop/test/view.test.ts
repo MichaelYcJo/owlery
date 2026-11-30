@@ -2418,11 +2418,17 @@ describe("the inspection sheet in a work item's view", () => {
     expect(hasBack({ ...LOGIN, inspection: null, recorded: { ...ROUNDS, rounds: 0 } })).toBe(false);
   });
 
-  it("gives the strip the back's tab where the records hold a frame alone, a gate's run alone or a verdict alone, so every place a press can reach has a sheet to open (#425)", () => {
+  it("gives the strip the back's tab where the records hold a frame alone, a gate's run alone or a verdict alone (#425)", () => {
     const NONE: Recorded = { ...ROUNDS, rounds: 0 };
     expect(hasBack({ ...LOGIN, inspection: null, recorded: { ...NONE, framed: true } })).toBe(true);
     expect(hasBack({ ...LOGIN, inspection: null, recorded: { ...NONE, gate: COMMIT } })).toBe(true);
     expect(hasBack({ ...LOGIN, inspection: null, recorded: { ...NONE, verdict: { is: "withheld", commit: COMMIT, says: "A question." } } })).toBe(true);
+  });
+
+  it("gives the strip the back's tab where a place of the approval line has started and the records and the chain hold nothing of it, as the crafter's commits alone or a pane's stage at work, so every place a press can reach has a sheet to open, which says the role has no stage there (#425)", () => {
+    const NONE: Recorded = { ...ROUNDS, rounds: 0 };
+    expect(hasBack({ ...LOGIN, inspection: null, recorded: NONE, newCommits: 1 })).toBe(true);
+    expect(hasBack({ ...LOGIN, inspection: null, recorded: NONE, paneStage: { kind: "round", round: 1, since: 5 } })).toBe(true);
   });
 
   /** A stage's line of the sheet: round 1, which the ledger names, but for the fields given. */
