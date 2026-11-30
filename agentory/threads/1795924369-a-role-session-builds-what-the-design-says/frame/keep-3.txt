@@ -1,0 +1,9 @@
+apps/desktop/role-bundle/agents/proofer.md:5. Where `agentory/parity.json` is declared, open `skills/legacy-parity/SKILL.md`
+apps/desktop/role-bundle/agents/proofer.md:declare `TARGET`, the pairs are the ones AgenticSeal's `seal layout --pairs` prints.
+apps/desktop/role-bundle/docs/forms/the-round-record.md:with who answers it; neither is a finding. A wrong sentence an agent reads and acts on is `should`, and so is a wrong line of a work item's own record that a script reads or copies: a line the check reads, a row AgenticSeal's `seal unverified` reads, or a line Owlery copies into the pull request's body: the changelog, a finding's heading with its close's verdict, the newest verdict block of `inspection.md`, the newest run of `trail/gate.md`, or a decision's words. A sentence of a record that restates another record's fact and has drifted from it is a finding, answered by removing the copy and citing the home, never by correcting the copy; one that has not drifted is no finding, since no template holds a place for a copy (`docs/layout/the-record-layout.md` *agentory/threads/<work-item-id>/*). A sentence in a record that merely reads badly is not a finding.
+apps/desktop/role-bundle/skills/agent-contract/SKILL.md:  (`implement`), or the migration procedure (`legacy-parity`).
+apps/desktop/role-bundle/skills/code-review/SKILL.md:(`skills/legacy-parity/SKILL.md` *Parity review*). The proofer looks in the
+apps/desktop/role-bundle/skills/implement/SKILL.md:`docs/layout/the-record-layout.md` *agentory/threads/<work-item-id>/*.
+apps/desktop/role-bundle/skills/implement/SKILL.md:and the question it answers, is in `docs/layout/the-record-layout.md`
+apps/desktop/role-bundle/skills/implement/SKILL.md:silent is what makes the original decide (see `legacy-parity`).
+apps/desktop/role-bundle/skills/implement/fix-pass.md:`docs/layout/the-record-layout.md` *A commit after the build brings its changelog

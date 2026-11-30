@@ -177,6 +177,31 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     expect(await inspection()).toEqual({ state: "lapsed", commit: gate, why: `The work item waits for the answers to its open questions after the cleared commit \`${gate.slice(0, 7)}\`.` });
   });
 
+  it("is lapsed where the routing the cleared commit held names a crafter and no round record stands, as records written by hand can, and says that the build of the plan's open phase is owed, or a plan where none stands and nothing is built (Scope item 11 of #54)", async () => {
+    /** A branch whose commit holds a routing that names a crafter, the files given and no round record, with the gate's run and a cleared inspection of that commit after it. */
+    const handWritten = (files: Record<string, string>): { gate: string; inspection: () => ReturnType<typeof workItemInspection> } => {
+      const made = temporaryRepository();
+      cleanups.push(made.remove);
+      const repo = made.repo;
+      write(repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+      const base = commitAll(repo, "chore: add the place for work records");
+      git(repo, "checkout", "--quiet", "-b", BRANCH);
+      write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, "2026-11-30", null, { route: "inspection", destination: "stop", answered: "2026-11-30" }).replace("| Implementation | the session |", "| Implementation | crafter |"));
+      for (const [path, text] of Object.entries(files)) write(repo, path, text);
+      const gate = commitAll(repo, "chore: record the frame by hand");
+      write(repo, `${DIRECTORY}/trail/gate.md`, gateText(null, NAME, { head: gate, base }));
+      commitAll(repo, "chore: record the broad gate's run");
+      write(repo, INSPECTION, inspectionWith(null, NAME, 1, `${gate} against main`));
+      commitAll(repo, "chore: record the inspector's verdict");
+      const item = { worktree: repo, branch: BRANCH, baseBranch: "main", baseCommit: base };
+      return { gate, inspection: () => workItemInspection(item, head(repo)) };
+    };
+    const planned = handWritten({ "feature.txt": "A greeting\n", [`${DIRECTORY}/frame/plan.md`]: "# Plan\n\n## Phases\n\n| Phase | Status |\n|---|---|\n| 1 | `0123abcd` |\n| 2 |  |\n" });
+    expect(await planned.inspection()).toEqual({ state: "lapsed", commit: planned.gate, why: `The build of phase 2 is owed after the cleared commit \`${planned.gate.slice(0, 7)}\`.` });
+    const unplanned = handWritten({});
+    expect(await unplanned.inspection()).toEqual({ state: "lapsed", commit: unplanned.gate, why: `A plan for the crafter to build to is owed after the cleared commit \`${unplanned.gate.slice(0, 7)}\`.` });
+  });
+
   it("is lapsed where a record of the head does not read, and says what the reader refuses", async () => {
     const { repo, gate, inspection } = clearedBranch();
     write(repo, `${DIRECTORY}/trail/rounds/round-2.md`, "# Review round 2\n\nNo round block.\n");

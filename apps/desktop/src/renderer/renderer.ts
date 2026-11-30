@@ -40,8 +40,10 @@ import {
   asksFetch,
   mergesHint,
   mergesText,
+  routeDialog,
   routeFields,
   routeOf,
+  routeOpening,
   BASE_ANSWER_MS,
   baseKey,
   baseMenu,
@@ -254,6 +256,15 @@ const settingsAccountField = byId("settings-account-field");
 const settingsAccountMenu = byId<HTMLSelectElement>("settings-account");
 const accountDialog = byId<HTMLDialogElement>("account-dialog");
 const accountMenu = byId<HTMLSelectElement>("account-menu");
+const routeDialogElement = byId<HTMLDialogElement>("route-dialog");
+const routeDialogSays = byId("route-says");
+const routeDialogFields = byId("route-fields");
+const routeDialogRoute = byId<HTMLSelectElement>("route-route");
+const routeDialogRouteHint = byId("route-route-hint");
+const routeDialogDestinationPlace = byId("route-destination-field");
+const routeDialogDestination = byId<HTMLSelectElement>("route-destination");
+const routeDialogDestinationHint = byId("route-destination-hint");
+const routeDialogWhy = byId<HTMLInputElement>("route-why");
 const accountsDialog = byId<HTMLDialogElement>("accounts-dialog");
 const accountsError = byId("accounts-error");
 const accountsButton = byId<HTMLButtonElement>("accounts-button");
@@ -290,6 +301,7 @@ const REMOVE: Asking = { dialog: removeDialog, error: byId("remove-error"), butt
 const SESSIONS: Asking = { dialog: sessionsDialog, error: byId("sessions-error"), button: byId<HTMLButtonElement>("sessions-submit") };
 const DELETE: Asking = { dialog: deleteDialog, error: byId("delete-error"), button: byId<HTMLButtonElement>("delete-submit") };
 const ACCOUNT: Asking = { dialog: accountDialog, error: byId("account-error"), button: byId<HTMLButtonElement>("account-submit") };
+const ROUTE: Asking = { dialog: routeDialogElement, error: byId("route-error"), button: byId<HTMLButtonElement>("route-submit") };
 const RECORDS: Asking = { dialog: recordsPlaceDialog, error: byId("records-error"), button: byId<HTMLButtonElement>("records-submit") };
 const MACHINE: Asking = { dialog: byId<HTMLDialogElement>("machine-dialog"), error: byId("machine-error"), button: byId<HTMLButtonElement>("machine-submit") };
 // The dialog that asks before the daemon ends waits on the main process's answer, not on the daemon's: the main process is the one that stops the daemon.
@@ -645,6 +657,9 @@ function pressMenu(action: MenuAction): void {
     case "rename":
       openRename(action.id);
       return;
+    case "route":
+      openRoute(action.id);
+      return;
     case "account":
       openAccount(action.id);
       return;
@@ -905,6 +920,74 @@ function saveAccount(): void {
   const accountId = accountMenu.value === "" ? null : Number(accountMenu.value);
   if (accountId === (workItem.accountId ?? null)) accountDialog.close();
   else ask(ACCOUNT, (requestId) => ({ type: "setWorkItem", requestId, id: workItem.id, accountId }));
+}
+
+/** The work item the route dialog changes the route of, while it is open, with the folder of its repository and its stored base, which the dialog's plan and its merge are read for. */
+let routing: { id: number; repo: string; base: string | null } | undefined;
+/** The plan of the route dialog's repository, once the daemon answered it, and the request that asked for it, while it is unanswered. */
+let routePlan: FormPlan | null = null;
+let routePlanRequest: number | undefined;
+/** The route and the destination the route dialog's fields hold. */
+let routeDialogChoice: RouteName = "whole";
+let routeDialogDestinationChoice: DestinationChoice | null = "pull-request";
+
+/** The route dialog as it stands now (./view, `routeDialog`): from the plan it holds, the work item's repository and stored base, and the person's choices. */
+function routeDialogNow(): ReturnType<typeof routeDialog> {
+  return routeDialog(routePlan, routing?.repo ?? "", routeDialogChoice, routeDialogDestinationChoice, routing?.base ?? null);
+}
+
+/** Draws the route dialog's fields, with the hint under each for the option it holds, or the sentence that stands in their place. "Change" is off while no field stands and while the daemon has not answered it. */
+function showRouteDialog(): void {
+  const fields = routeDialogNow();
+  routeDialogFields.hidden = !fields.shown;
+  routeDialogSays.hidden = fields.says === "";
+  routeDialogSays.textContent = fields.says;
+  if (routeDialogRoute.options.length === 0) routeDialogRoute.replaceChildren(...ROUTE_OPTIONS.map(({ value, label }) => new Option(label, value)));
+  routeDialogRoute.value = fields.route;
+  routeDialogRouteHint.textContent = fields.routeHint;
+  routeDialogDestinationPlace.hidden = !fields.destinationShown;
+  routeDialogDestination.replaceChildren(...fields.destinations.map(({ value, label }) => new Option(label, value)));
+  if (fields.destination !== null) routeDialogDestination.value = fields.destination;
+  routeDialogDestinationHint.textContent = fields.destinationShown ? fields.destinationHint : "";
+  ROUTE.button.disabled = !fields.shown || waiting(ROUTE);
+}
+
+/** Opens the dialog that changes a work item's route, on the route the work item carries (./view, `routeOpening`), and asks the daemon for the plan of its repository, which says whether the repository is on the Owl Chain and which bases a merge is offered into. */
+function openRoute(workItemId: number): void {
+  const workItem = held.workItems.find((listed) => listed.id === workItemId);
+  const repository = workItem && repositoryOf(workItem.repoId);
+  if (!workItem || !repository || !opened(ROUTE)) return;
+  routing = { id: workItemId, repo: repository.folder, base: workItem.baseBranch };
+  byId("route-head").textContent = `Route ${workItem.title}`;
+  const opening = routeOpening(workItem.route);
+  routeDialogChoice = opening.route;
+  routeDialogDestinationChoice = opening.destination;
+  routeDialogWhy.value = "";
+  routePlan = null;
+  showRouteDialog();
+  // A plan creates nothing, and its title is not read for what the dialog shows.
+  routePlanRequest = request();
+  send({ type: "planWorkItem", requestId: routePlanRequest, repo: repository.folder, title: "" });
+}
+
+/** Takes the daemon's answer to the route dialog's plan, or its refusal, which the dialog shows. It answers whether the message was of that plan. */
+function takeRoutePlan(requestId: number, plan: PlanAnswered): boolean {
+  if (requestId !== routePlanRequest) return false;
+  routePlanRequest = undefined;
+  if (!routeDialogElement.open || routing === undefined) return true;
+  routePlan = { repo: routing.repo, ...plan };
+  if ("error" in plan) ROUTE.error.textContent = plan.error;
+  showRouteDialog();
+  if (!routeDialogFields.hidden) routeDialogWhy.focus();
+  return true;
+}
+
+/** Sends the change the route dialog holds, with the grounds typed. The daemon refuses empty grounds and a change that changes nothing, and its `done` closes the dialog. */
+function changeRouteOf(): void {
+  const route = routeOf(routeDialogNow());
+  const id = routing?.id;
+  if (route === undefined || id === undefined) return;
+  ask(ROUTE, (requestId) => ({ type: "changeRoute", requestId, workItemId: id, route, grounds: routeDialogWhy.value }));
 }
 
 // The requests the Accounts dialog sent, which its own place answers: the dialog stays open, and a refusal is said in it.
@@ -1667,6 +1750,10 @@ function drawLists(): void {
   if (deleteDialog.open) showDelete();
   if (daemonDialog.open) showDaemonEnding();
   if (recordsPlaceDialog.open) showRecords();
+  // The form's "Issue" field says whether the repository lacks the records place, and which work item carries an issue, as the lists now give them. Drawn only at
+  // the field's own events and at the answers to its own requests, a sentence the lists had made false stood until the press of Create blurred the field, and the
+  // form drawn without it moved Create away from the press before its release, so no click came (issue #440).
+  if (workItemDialog.open) issues.redraw();
 }
 
 /** Draws the Accounts dialog where it is open, at an `accounts` message, through the hold: its draw replaces each account's row with its buttons. One function, so the hold keeps it once per press. The answer to the person's own request draws it at once (`takeAccountsAnswer`). */
@@ -2083,7 +2170,7 @@ function onMessage(message: ServerMessage): void {
     case "workItemPlan": {
       // A daemon of an earlier build names no setup, no disk and no held branches.
       const plan = { branch: message.branch, worktree: message.worktree, localBases: message.localBases, remoteBases: message.remoteBases, held: message.held ?? null, defaultBase: message.defaultBase, setupCommand: message.setupCommand ?? null, includes: message.includes ?? false, disk: message.disk ?? null, owl: message.owl ?? false, defaultBranch: message.defaultBranch ?? null, personMerges: message.personMerges ?? [...PERSON_MERGES_DEFAULT] };
-      if (!takeSettingsPlan(message.requestId, plan)) takePlan(message.requestId, plan);
+      if (!takeSettingsPlan(message.requestId, plan) && !takeRoutePlan(message.requestId, plan)) takePlan(message.requestId, plan);
       return;
     }
     case "issues":
@@ -2175,6 +2262,8 @@ function onMessage(message: ServerMessage): void {
       if (takeRenamePlan(message.requestId, { error: said })) return;
       // The refusal of the plan that lists a repository's bases is the settings dialog's, and so is a refusal of what a dialog sent that dialog's.
       if (takeSettingsPlan(message.requestId, { error: said })) return;
+      // So is the refusal of the route dialog's plan the route dialog's.
+      if (takeRoutePlan(message.requestId, { error: said })) return;
       // A read of a loss that was refused is its dialog's to show.
       if (takeDeleteLoss(message.requestId, { error: said }) || takeRemoveLoss(message.requestId, { error: said })) return;
       // The refusal of the answers to a parked work item's questions is its view's section's to show, and the refusal of a pane's new name the rename dialog's.
@@ -2407,6 +2496,19 @@ byId<HTMLFormElement>("reverse-form").addEventListener("submit", (event) => {
 });
 byId("hidden-close").addEventListener("click", () => hiddenDialog.close());
 byId("account-cancel").addEventListener("click", () => accountDialog.close());
+byId("route-cancel").addEventListener("click", () => routeDialogElement.close());
+routeDialogRoute.addEventListener("change", () => {
+  routeDialogChoice = routeDialogRoute.value as RouteName;
+  showRouteDialog();
+});
+routeDialogDestination.addEventListener("change", () => {
+  routeDialogDestinationChoice = routeDialogDestination.value as DestinationChoice;
+  showRouteDialog();
+});
+byId<HTMLFormElement>("route-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  changeRouteOf();
+});
 byId<HTMLFormElement>("account-form").addEventListener("submit", (event) => {
   event.preventDefault();
   saveAccount();

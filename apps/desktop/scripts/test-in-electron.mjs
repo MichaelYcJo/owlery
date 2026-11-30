@@ -2,13 +2,15 @@
 // suite loads node-pty as the daemon does. Its git is the real binary where
 // the `git` on PATH is Apple's shim, and it reads no person's configuration.
 // It writes and runs once the wrapper each stand-in of the cases links to
-// (`test/stand-ins.ts`).
+// (`test/stand-ins.ts`). A run that can hold a `pty` or built-app file takes
+// the machine's turn after that and before vitest starts (`suite-turn.mjs`).
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { suiteTurn, TURN_HELD } from "./suite-turn.mjs";
 
 /** The global configuration the suite's git reads, in the folder `writeGitHome` makes. */
 const GIT_CONFIG = "[user]\n\tname = Owlery Test\n\temail = test@owlery.invalid\n[commit]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n";
@@ -39,9 +41,10 @@ function xcrunGit() {
 /**
  * The environment vitest starts with: `env`, run as Node, with the git
  * configuration `writeGitHome` writes in `home`, no system configuration, the
- * template folder it makes there, and the wrapper `writeStandIn` writes there
- * as `OWLERY_TEST_STAND_IN`. On macOS, where the first git on PATH is
- * /usr/bin/git, since every start of the shim costs about 10 ms more, it
+ * template folder it makes there, the wrapper `writeStandIn` writes there
+ * as `OWLERY_TEST_STAND_IN`, and the mark of a held turn, `TURN_HELD` of
+ * `suite-turn.mjs`, so a launcher a case of the run starts takes no turn.
+ * On macOS, where the first git on PATH is /usr/bin/git, since every start of the shim costs about 10 ms more, it
  * makes the folder `git/bin` in `home`, holding one symbolic link, `git`, to
  * the binary `realGit` names outside /usr/bin, and puts that folder first on
  * PATH. The binary's own folder also holds Xcode's `python3` and other tools,
@@ -70,6 +73,7 @@ export function suiteEnvironment(/** @type {NodeJS.ProcessEnv} */ env, /** @type
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_TEMPLATE_DIR: join(home, "template"),
     OWLERY_TEST_STAND_IN: join(home, "stand-in"),
+    ...TURN_HELD,
   };
 }
 
@@ -103,23 +107,58 @@ export function writeStandIn(/** @type {string} */ home) {
   return wrapper;
 }
 
-function main() {
+/**
+ * Runs `command` with `args` and `env`, and gives its exit code, or 1 where
+ * it could not be started or ended with no code. While it runs, an interrupt
+ * from the terminal reaches it too, so this process waits for it, and a
+ * `SIGTERM` or a `SIGHUP` sent to this process is sent on to it, so this
+ * process ends after it and the machine's turn frees after it.
+ */
+function runVitest(/** @type {string} */ command, /** @type {string[]} */ args, /** @type {NodeJS.ProcessEnv} */ env) {
+  return new Promise(
+    /** @param {(status: number) => void} give */ (give) => {
+      const child = spawn(command, args, { stdio: "inherit", env });
+      process.on("SIGINT", () => {});
+      for (const signal of /** @type {const} */ (["SIGTERM", "SIGHUP"])) process.on(signal, () => child.kill(signal));
+      child.on("error", () => give(1));
+      child.on("exit", (code) => give(code ?? 1));
+    },
+  );
+}
+
+async function main() {
   const electron = createRequire(import.meta.url)("electron");
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   // vitest does not export its CLI entry, so it is reached by path.
-  const vitest = join(dirname(fileURLToPath(import.meta.url)), "..", "node_modules", "vitest", "vitest.mjs");
-  // The run's own folder, removed when vitest exits. An interrupt from the terminal reaches vitest too, so this process waits for it.
+  const vitest = join(root, "node_modules", "vitest", "vitest.mjs");
+  const words = process.argv.slice(2);
+  // The run's own folder, made and written before the turn is taken: each step runs a child process synchronously, and a holder whose event loop is blocked writes no line to a run that waits, which reads the port as another program's after 2 s and starts beside it. The folder is removed when vitest exits.
   const home = mkdtempSync(join(tmpdir(), "owlery-suite-git-"));
-  process.on("SIGINT", () => {});
+  // Until vitest starts, an interrupt or an end removes the folder and ends this process by the same signal.
+  const leaving = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]).map((signal) => {
+    const leave = () => {
+      rmSync(home, { recursive: true, force: true });
+      process.off(signal, leave);
+      process.kill(process.pid, signal);
+    };
+    process.on(signal, leave);
+    return () => process.off(signal, leave);
+  });
   let status = 1;
+  let release = () => {};
   try {
     writeGitHome(home);
     writeStandIn(home);
-    status = spawnSync(electron, [vitest, "run", ...process.argv.slice(2)], { stdio: "inherit", env: suiteEnvironment(process.env, process.platform, xcrunGit, home) }).status ?? 1;
+    const env = suiteEnvironment(process.env, process.platform, xcrunGit, home);
+    release = await suiteTurn({ env: process.env, words, root, folder: process.cwd(), say: (line) => process.stderr.write(`${line}\n`) });
+    for (const stop of leaving) stop();
+    status = await runVitest(electron, [vitest, "run", ...words], env);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+  release();
   process.exit(status);
 }
 
 // A test file imports this module for `suiteEnvironment`, and only a run of the script itself starts vitest.
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await main();

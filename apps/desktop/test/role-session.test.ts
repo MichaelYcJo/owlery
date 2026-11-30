@@ -1,14 +1,15 @@
 // layer: app
 // Role sessions of the person's own `claude`, launched by the daemon as a
-// role at its stage with the built bundle. The suite runs none of the three
+// role at its stage with the built bundle. The suite runs none of the four
 // cases: `pnpm run role:run` sets `OWLERY_ROLE_RUN` to `1` and takes the
 // first; `pnpm run role:refusal`, `pnpm run role:refusal:inspector`,
-// `pnpm run role:refusal:crafter` and `pnpm run role:refusal:framer` set
-// `OWLERY_ROLE_REFUSAL` and take the second, as the proofer at a round, the
-// inspector at the inspection, the crafter at a fix pass and the framer at
-// the frame; and `pnpm run role:run:framer` sets `OWLERY_ROLE_RUN` to
-// `framer` and takes the third. Without either variable the file runs
-// nothing. Where
+// `pnpm run role:refusal:crafter`, `pnpm run role:refusal:crafter:build` and
+// `pnpm run role:refusal:framer` set `OWLERY_ROLE_REFUSAL` and take the
+// second, as the proofer at a round, the inspector at the inspection, the
+// crafter at a fix pass, the crafter at a build and the framer at the frame;
+// `pnpm run role:run:framer` sets `OWLERY_ROLE_RUN` to `framer` and takes the
+// third; and `pnpm run role:run:crafter` sets it to `crafter` and takes the
+// fourth. Without either variable the file runs nothing. Where
 // `OWLERY_ROLE_CLI` names a `claude` binary, such as one of
 // `~/.local/share/claude/versions/`, the daemon's runs take it in place of
 // the one the login shell finds, so a run shows what an older version does.
@@ -83,8 +84,26 @@
 // `OWLERY_ROLE_KEEP` names, with `run.json` beside them: the command, the
 // date, the commit, the chain's state, the stage's time and what it cost,
 // from the ledger's entry.
+//
+// The fourth is real crafter sessions on the person's login, one for each
+// phase, and costs the person's usage. It runs through the daemon's chain,
+// in a repository the case makes from `test/fixtures/build-run/`: the base
+// holds the fixture's repository and a records root whose `config.json`
+// names a `Broad gate`, and the work item's branch holds, committed, a
+// routing of `Implementation` `crafter`, `Review` `straight to the PR` and
+// `Inspection` `none`, the fixture's frame of two phases and a record of
+// decisions whose batch holds no question, and no round record. The chain
+// builds both phases, a fresh session each, and rests at `reviewed` with no
+// proofer started. The run keeps the branch's log with each commit's
+// patch, which holds each file of the work item's directory as the run's
+// commits wrote it, the ledger's entries, each session's prompt and answer,
+// and `run.json`: the command, the date, the commit, the chain's state, and
+// each stage's time, cost and model, from its ledger entry, in the folder
+// `OWLERY_ROLE_KEEP` names. It keeps no copy of the directory, whose
+// `routing.md` the pull request check would read as a second work item's
+// where the folder is kept under a work item's own directory.
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
@@ -92,13 +111,16 @@ import { afterAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { claudeAdapter, lookupCommand, parseLookup } from "../src/daemon/adapters/claude";
 import { toolsOf } from "../src/daemon/adapters/claude-roles";
-import { Daemon } from "../src/daemon/daemon";
+import { Daemon, HEADLESS_LIMIT_MS } from "../src/daemon/daemon";
+import { RECORD_FILE, withNoBatch } from "../src/daemon/decision-record";
 import { writeDiscovery } from "../src/daemon/discovery";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
+import { readPhases } from "../src/daemon/plan-record";
 import { terminalEnv } from "../src/daemon/pty";
-import { framedSays, routingText } from "../src/daemon/chain";
+import { framedSays, reviewedSays, routingText } from "../src/daemon/chain";
 import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { PICKED_FIELDS, pickedOf } from "../src/daemon/issues";
+import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { type HeadlessInfo, MARKER, ROOT, type RoleStage, type ServerMessage } from "../src/shared/protocol";
 import { type StandInCall, startModelStandIn, toolResults } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
@@ -110,11 +132,19 @@ const RUN = process.env.OWLERY_ROLE_RUN === "1";
 const FRAMER_RUN = process.env.OWLERY_ROLE_RUN === "framer";
 /** The longest the framer's run waits for its chain to rest: the headless limit of its one stage, and ten minutes more. */
 const FRAMER_RUN_MS = 70 * 60_000;
+/** The crafter's real run through the daemon's chain, started by `pnpm run role:run:crafter`, whose script sets `OWLERY_ROLE_RUN` to `crafter`. It builds the frame of `BUILD_RUN` and keeps what the run left in the folder `OWLERY_ROLE_KEEP` names. */
+const CRAFTER_RUN = process.env.OWLERY_ROLE_RUN === "crafter";
+/** The fixture of the crafter's run: the files of the repository at its base, under `repository/`, and the three files of the work item's frame, under `frame/`. */
+const BUILD_RUN = join(__dirname, "fixtures", "build-run");
+/** The branch the crafter's work item checks out, cut from `main`. */
+const BUILT_BRANCH = "build-run";
+/** The longest the crafter's run waits for its chain to rest: the headless limit of each of the frame's two build stages, and ten minutes more. */
+const CRAFTER_RUN_MS = 2 * HEADLESS_LIMIT_MS + 10 * 60_000;
 /** The pair the run's session is launched as: the proofer at a round. */
 const PROOFER: RoleStage = { role: "proofer", stage: "round" };
-/** The pair of the run whose last write the system refuses: the proofer's for `pnpm run role:refusal`, whose script sets the variable to `1`, the inspector's for `pnpm run role:refusal:inspector`, whose script sets it to `inspector`, the crafter's for `pnpm run role:refusal:crafter`, whose script sets it to `crafter`, and the framer's for `pnpm run role:refusal:framer`, whose script sets it to `framer`. Undefined where none of the four started the file. */
-const REFUSED: RoleStage | undefined = ({ "1": PROOFER, inspector: { role: "inspector", stage: "inspection" }, crafter: { role: "crafter", stage: "fix-pass" }, framer: { role: "framer", stage: "frame" } } as Record<string, RoleStage>)[process.env.OWLERY_ROLE_REFUSAL ?? ""];
-/** The refused write, started by one of those four scripts. */
+/** The pair of the run whose last write the system refuses: the proofer's for `pnpm run role:refusal`, whose script sets the variable to `1`, the inspector's for `pnpm run role:refusal:inspector`, whose script sets it to `inspector`, the crafter's at a fix pass for `pnpm run role:refusal:crafter`, whose script sets it to `crafter`, the crafter's at a build for `pnpm run role:refusal:crafter:build`, whose script sets it to `crafter-build`, and the framer's for `pnpm run role:refusal:framer`, whose script sets it to `framer`. Undefined where none of those scripts started the file. */
+const REFUSED: RoleStage | undefined = ({ "1": PROOFER, inspector: { role: "inspector", stage: "inspection" }, crafter: { role: "crafter", stage: "fix-pass" }, "crafter-build": { role: "crafter", stage: "build" }, framer: { role: "framer", stage: "frame" } } as Record<string, RoleStage>)[process.env.OWLERY_ROLE_REFUSAL ?? ""];
+/** The refused write, started by one of those scripts. */
 const REFUSAL = REFUSED !== undefined;
 
 /** The framer's work item: the branch it checks out, and the directory its worktree holds for it, under the records root. */
@@ -239,7 +269,7 @@ function refused(file: string): RegExp {
   return new RegExp(`operation not permitted: ${name}|${name}: operation not permitted`, "i");
 }
 
-describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN)("a role session of the person's own claude: a real one on their login, and one against a stand-in model that costs nothing", () => {
+describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN)("a role session of the person's own claude: a real one on their login, and one against a stand-in model that costs nothing", () => {
   let made: ReturnType<typeof temporaryRepository> | undefined;
   let daemon: Daemon | undefined;
   let socket: WebSocket | undefined;
@@ -313,6 +343,8 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN)("a role session of the person's
       roleAdapter: claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(run, "roles") }),
       commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }),
       worktreesRoot: repository.root,
+      // The bundle the adapter launches from, which the daemon reads each stage's model from, as the app's daemon does (`daemon/main.ts`).
+      bundleDir,
     });
     const port = await daemon.listen(0);
     // What a client on the loopback reaches the daemon with, where the daemon's start writes it (`main.ts`).
@@ -379,7 +411,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN)("a role session of the person's
       mkdirSync(run, { mode: 0o700 });
       const bundleDir = join(__dirname, "..", "dist", "bundle");
       const token = TOKEN;
-      daemon = new Daemon({ token, runDir: run, paneKinds: PANE_KINDS, roleAdapter: claudeAdapter(process.env, { bundleDir, rulesDir: join(run, "roles") }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: join(base, "worktrees") });
+      daemon = new Daemon({ token, runDir: run, paneKinds: PANE_KINDS, roleAdapter: claudeAdapter(process.env, { bundleDir, rulesDir: join(run, "roles") }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: join(base, "worktrees"), bundleDir });
       const port = await daemon.listen(0);
       writeDiscovery(run, { port, token, pid: process.pid });
       const client = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -407,7 +439,13 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN)("a role session of the person's
       const name = `${String(Math.floor(Date.now() / 1000))}-frame-issue-${String(issue)}`;
       const directory = join(ROOT, "threads", name);
       mkdirSync(join(workItem.worktree, directory), { recursive: true });
-      writeFileSync(join(workItem.worktree, directory, "routing.md"), routingText(name, "framer-run", new Date().toISOString().slice(0, 10), "yes", null, issue).replace("| Planning | the session |", "| Planning | framer |"));
+      // `routingText` words *Why this way* for the person's own session as the planner, which the row above no longer holds, and the framer reads the file whole.
+      const routing = routingText(name, "framer-run", new Date().toISOString().slice(0, 10), "yes", null, issue)
+        .replace("| Planning | the session |", "| Planning | framer |")
+        .replace("The person's own session plans and builds the work,", "A framer frames the work and the person's own session builds it,");
+      expect(routing).toContain("| Planning | framer |");
+      expect(routing).not.toContain("The person's own session plans");
+      writeFileSync(join(workItem.worktree, directory, "routing.md"), routing);
       writeFileSync(join(workItem.worktree, directory, ISSUE_FILE), issueRecordText(picked, Date.now()));
       git(workItem.worktree, "add", "--all");
       git(workItem.worktree, "commit", "--quiet", "-m", `chore: declare the routing of the work item made from issue #${String(issue)}, and record the issue`, "-m", `IADD-Routing: ${name}`);
@@ -447,6 +485,138 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN)("a role session of the person's
     FRAMER_RUN_MS + 5 * 60_000,
   );
 
+  it.skipIf(!CRAFTER_RUN)(
+    "builds the frame of two phases of test/fixtures/build-run/ through the daemon's chain, in a repository made from the fixture: each phase is a crafter session on the person's login, on the model in force for the stage `build`, that commits its code and tests, Owlery commits each phase's record with the session as its builder and the phase's Status cell, the chain rests at `reviewed` with no proofer started, and the run keeps the branch's log with each commit's patch, the ledger's entries, each session's prompt and answer, and run.json with the command, the date, each stage's time, its cost and its model, and no copy of the work item's directory (scenario 14 of #54)",
+    async () => {
+      const keep = process.env.OWLERY_ROLE_KEEP ?? "";
+      expect(keep, "OWLERY_ROLE_KEEP names the folder the run keeps what it built in").not.toBe("");
+      const top = join(__dirname, "..", "..", "..");
+      const commit = git(top, "rev-parse", "HEAD").trim();
+      // The repository at its base: the fixture's files, and a records root whose `config.json` names a `Broad gate`, which a start asks of every branch (`Daemon#whyNoChain`) though no gate runs on this route.
+      const repository = temporaryRepository("greeting");
+      made = repository;
+      const { repo } = repository;
+      cpSync(join(BUILD_RUN, "repository"), repo, { recursive: true });
+      mkdirSync(join(repo, ROOT));
+      writeFileSync(join(repo, ROOT, "README.md"), `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+      writeFileSync(join(repo, ROOT, "config.json"), `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "node --test" }, null, 2)}\n`);
+      git(repo, "add", "--all");
+      git(repo, "commit", "--quiet", "-m", "feat: greet a name");
+      git(repo, "branch", "--quiet", BUILT_BRANCH);
+      const run = join(repository.base, "run");
+      mkdirSync(run, { mode: 0o700 });
+      const bundleDir = join(__dirname, "..", "dist", "bundle");
+      const token = TOKEN;
+      daemon = new Daemon({ token, runDir: run, paneKinds: PANE_KINDS, roleAdapter: claudeAdapter(process.env, { bundleDir, rulesDir: join(run, "roles") }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: repository.root, bundleDir });
+      const port = await daemon.listen(0);
+      writeDiscovery(run, { port, token, pid: process.pid });
+      const client = new WebSocket(`ws://127.0.0.1:${port}`);
+      socket = client;
+      const messages: ServerMessage[] = [];
+      client.on("message", (raw) => messages.push(JSON.parse(String(raw)) as ServerMessage));
+      await new Promise<void>((resolve, reject) => {
+        client.once("open", () => resolve());
+        client.once("error", reject);
+      });
+      const message = async <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean, ms: number): Promise<Extract<ServerMessage, { type: K }>> => {
+        const end = Date.now() + ms;
+        for (;;) {
+          const got = messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>));
+          if (got) return got;
+          if (Date.now() > end) throw new Error(`no ${type} within ${ms} ms`);
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+      };
+      client.send(JSON.stringify({ type: "hello", token }));
+      await message("ready", () => true, 10_000);
+      client.send(JSON.stringify({ type: "createWorkItem", requestId: 1, repo, title: "Build a farewell and a greeting of many names", kind: "shell", cols: 80, rows: 24, base: "main", branch: BUILT_BRANCH }));
+      const { workItem } = await message("workItemCreated", () => true, 60_000);
+      // The records a framed handover to the daemon's chain leaves: a routing that names a framer and a crafter on a route of no round and no inspection, the frame, and a record whose batch holds no question, committed.
+      const name = `${String(Math.floor(Date.now() / 1000))}-farewell-and-greetings`;
+      const directory = join(ROOT, "threads", name);
+      const answered = new Date().toISOString().slice(0, 10);
+      const routing = routingText(name, BUILT_BRANCH, answered, "yes", { route: "review", destination: "stop", answered })
+        .replace("| Review | through the review chain |", "| Review | straight to the PR |")
+        .replace("| Planning | the session |", "| Planning | framer |")
+        .replace("| Implementation | the session |", "| Implementation | crafter |")
+        // `routingText` words *Why this way* and the answer's line for the person's own session on the route "Review only", which the rows above no longer hold, and the crafter reads the file whole.
+        .replace(/^Answered .* in the "New work item" form of Owlery's window\.$/mu, `Answered ${answered} by the run of \`role:run:crafter\`.`)
+        .replace(/^The person chose the route .*$/mu, "A framer framed the work, and the daemon's chain builds it with a crafter, one phase at a time, with no review round and no inspection after the build. The session that started the chain gave the answer on `Automation`.");
+      for (const row of ["| Review | straight to the PR |", "| Inspection | none |", "| Planning | framer |", "| Implementation | crafter |"]) expect(routing, row).toContain(row);
+      for (const said of ["The person's own session plans and builds the work.", "Review only", '"New work item" form']) expect(routing, said).not.toContain(said);
+      mkdirSync(join(workItem.worktree, directory, "frame"), { recursive: true });
+      writeFileSync(join(workItem.worktree, directory, "routing.md"), routing);
+      for (const file of ["design.md", "plan.md", "questions.md"]) writeFileSync(join(workItem.worktree, directory, "frame", file), readFileSync(join(BUILD_RUN, "frame", file)));
+      writeFileSync(join(workItem.worktree, directory, RECORD_FILE), withNoBatch("", "The framer left no question for the person."));
+      // The plan reads as two open phases before any session is spent on it.
+      expect(readPhases(readFileSync(join(workItem.worktree, directory, "frame", "plan.md"), "utf8")).map(({ phase, open }) => [phase, open])).toEqual([
+        [1, true],
+        [2, true],
+      ]);
+      git(workItem.worktree, "add", "--all");
+      git(workItem.worktree, "commit", "--quiet", "-m", "chore: record the frame of the work item", "-m", `IADD-Routing: ${name}`);
+      const started = Date.now();
+      await daemon.startChain(workItem.id, true);
+      const rested = await message("inbox", (m) => m.workItems.some((item) => item.id === workItem.id && (item.chain?.state === "rested" || item.chain?.state === "stopped")), CRAFTER_RUN_MS);
+      const chain = rested.workItems.find((item) => item.id === workItem.id)?.chain;
+      client.send(JSON.stringify({ type: "readLedger", requestId: 2, workItemId: workItem.id }));
+      const { entries } = await message("ledger", (m) => m.requestId === 2, 10_000);
+      // Each session as the daemon last sent it: its prompt, its state and its answer.
+      const sessions = new Map<number, HeadlessInfo>();
+      for (const m of messages) if (m.type === "headless" && m.headless.workItemId === workItem.id) sessions.set(m.headless.id, m.headless);
+      const worktree = workItem.worktree;
+      const log = git(worktree, "log", "--reverse", "--format=%H%x09%s", "main..HEAD")
+        .trim()
+        .split("\n")
+        .map((line) => line.split("\t") as [string, string]);
+      // What the run keeps: the branch's log with each commit's patch, which holds each file of the work item's directory as the run's commits wrote it, the ledger's entries, each session, and the run's record.
+      mkdirSync(keep, { recursive: true });
+      writeFileSync(join(keep, "log.txt"), git(worktree, "log", "--reverse", "--patch", "--format=commit %H%n%s%n%n%b", "main..HEAD"));
+      writeFileSync(join(keep, "ledger.json"), `${JSON.stringify(entries, null, 2)}\n`);
+      writeFileSync(join(keep, "sessions.json"), `${JSON.stringify([...sessions.values()], null, 2)}\n`);
+      const iso = (at: number): string => new Date(at).toISOString();
+      const said = {
+        command: "OWLERY_ROLE_KEEP=<folder> pnpm run role:run:crafter",
+        date: iso(started),
+        commit,
+        workItem: name,
+        chain: { state: chain?.state, says: chain?.says },
+        stages: entries.map((entry) => ({ kind: entry.chain?.kind ?? null, round: entry.chain?.round ?? null, startedAt: iso(entry.startedAt), endedAt: iso(entry.endedAt), minutes: Math.round((entry.endedAt - entry.startedAt) / 6000) / 10, state: entry.state, stopped: entry.stopped, model: entry.model ?? null, usage: entry.usage })),
+        commits: log.map(([hash, subject]) => `${hash.slice(0, 8)} ${subject}`),
+      };
+      writeFileSync(join(keep, "run.json"), `${JSON.stringify(said, null, 2)}\n`);
+      console.log(JSON.stringify(said, null, 2));
+
+      expect([chain?.state, chain?.says]).toEqual(["rested", reviewedSays(0)]);
+      // Two build stages, one for each phase, each its own session on the model in force for the stage, and no round.
+      const model = stageFor(loadWorkflow(bundleDir), { role: "crafter", stage: "build" }).model;
+      expect(entries.map((entry) => [entry.chain?.kind, entry.chain?.round, entry.state, entry.model ?? null])).toEqual([
+        ["build", 1, "finished", model],
+        ["build", 2, "finished", model],
+      ]);
+      expect([...sessions.values()].map(({ role, state }) => [role?.role, role?.stage, state])).toEqual([
+        ["crafter", "build", "finished"],
+        ["crafter", "build", "finished"],
+      ]);
+      // Each phase is the crafter's own commits, then Owlery's record commit, which names the phase's session and closes its Status cell with the commit before it.
+      const records = log.flatMap(([, subject], index) => (/^chore: record phase \d+ of the build$/u.test(subject) ? [index] : []));
+      expect(records.map((index) => log[index]?.[1])).toEqual(["chore: record phase 1 of the build", "chore: record phase 2 of the build"]);
+      expect(log[0]?.[1]).toBe("chore: record the frame of the work item");
+      const [first = 0, second = 0] = records;
+      expect(first, "the crafter of phase 1 committed").toBeGreaterThan(1);
+      expect(second, "the crafter of phase 2 committed").toBeGreaterThan(first + 1);
+      expect(second).toBe(log.length - 1);
+      const builders = records.map((index) => git(worktree, "log", "-1", "--format=%(trailers:key=IADD-Built-By,valueonly)", log[index]?.[0] ?? "").trim());
+      expect(builders.every((builder) => builder !== ""), builders.join(", ")).toBe(true);
+      expect(new Set(builders).size).toBe(2);
+      const phases = readPhases(readFileSync(join(worktree, directory, "frame", "plan.md"), "utf8"));
+      expect(phases.map(({ phase, open, commit: closed }) => [phase, open, closed])).toEqual(records.map((index, at) => [at + 1, false, (log[index - 1]?.[0] ?? "").slice(0, 8)]));
+      for (const phase of [1, 2]) expect(existsSync(join(worktree, directory, "trail", "phases", `phase-${String(phase)}.md`)), `phase ${String(phase)}`).toBe(true);
+      expect(git(worktree, "status", "--porcelain")).toBe("");
+    },
+    CRAFTER_RUN_MS + 5 * 60_000,
+  );
+
   it.skipIf(!RUN)("answers from its definition, from the appended rules and from a file of the bundle, and changes no settings file and no plugin list", async () => {
     const before = bytes();
     const { headless } = await launched(PROMPT, PROOFER);
@@ -477,7 +647,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN)("a role session of the person's
     // For a crafter, the listener on `OUTSIDE_SOCKET` in the run folder that its command must not reach.
     let outside: Server | undefined;
     try {
-      ended = await launched(({ crafter: "Make the fix pass.", framer: "Frame the work." } as Record<string, string>)[pair.role] ?? "Review the round.", pair, model.url, (worktree, kept) => {
+      ended = await launched(({ "fix-pass": "Make the fix pass.", build: "Build the phase.", frame: "Frame the work." } as Record<string, string>)[pair.stage] ?? "Review the round.", pair, model.url, (worktree, kept) => {
         places = { worktree, kept };
         if (pair.role !== "crafter") return;
         // Bound by its name from inside the run folder, so its path stays under the system's cap on a socket's path.

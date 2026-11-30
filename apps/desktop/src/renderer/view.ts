@@ -4,8 +4,8 @@
 import { KEEP_AWAKE_CHOICES } from "../shared/keep-awake";
 import type { DaemonEnd, InstalledApp } from "../shared/ipc";
 import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, PANES_WITHOUT_CAP, panesSays, planWarning, readingSays, SCROLLBACK_WITHOUT_DAEMON, scrollbackSays, worktreesSays } from "../shared/machine";
-import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, JUDGED_LABEL, type KeepAwake, type KeepAwakeChoice, type LeftStep, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type TakenWork, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
-import { type Back, composeBack, costWords } from "../shared/inspection-sheet";
+import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type CommitMark, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, JUDGED_LABEL, type KeepAwake, type KeepAwakeChoice, type LeftStep, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type PairKey, pairKey, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type TakenWork, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
+import { type Back, composeBack, costWords, joined } from "../shared/inspection-sheet";
 import { inBatch, openInBatch, type RequestBatch, requestBatch } from "../shared/batch";
 
 /**
@@ -593,6 +593,24 @@ export function wordOwedSays(workItem: WorkItem): { text: string; failed: boolea
     : { text: `The record holds a word of yours that no commit holds yet: ${owed.why}. Owlery commits it once that has ended.`, failed: false };
 }
 
+/**
+ * What the preview and a work item's view say, beside the sentence of a
+ * word of the person's (`wordOwedSays`), of the person's change of the
+ * work item's route in its view that no commit of its `routing.md` holds
+ * yet (`WorkItem.routeOwed`), and whether it is a failure. While the change
+ * waits: why, and that Owlery commits it once that has ended. Where its
+ * commit failed: the reason, and that Owlery tries again. Null where no
+ * change waits, and for a daemon of an earlier build, which sends no such
+ * field. The inbox's line carries no mark of it.
+ */
+export function routeOwedSays(workItem: WorkItem): { text: string; failed: boolean } | null {
+  const owed = workItem.routeOwed ?? null;
+  if (owed === null) return null;
+  return owed.waits === "retry"
+    ? { text: `Your change of the route was not committed: ${owed.why}. Owlery tries again.`, failed: true }
+    : { text: `Your change of the route is not in routing.md yet: ${owed.why}. Owlery commits it once that has ended.`, failed: false };
+}
+
 /** The words a work item's line carries after the count of its decisions where the commit of a word of the person's failed, and nothing otherwise: a word that waits for a working session is the usual case and marks no line. */
 export function wordOwedMark(workItem: WorkItem): string {
   return workItem.wordOwed?.waits === "retry" ? "word not committed" : "";
@@ -660,6 +678,7 @@ export const GATE_HEAD = "Broad gate";
 const STAGES: Record<ChainStageKind, { short: (round: number) => string; marks: { role: Role; note: (round: number) => string; label: (round: number) => string; failed?: Pick<ApprovalPlace, "state" | "note" | "label"> } | null }> = {
   route: { short: () => "Orchestrator, route", marks: null },
   frame: { short: () => "Framer, frame", marks: { role: "framer", note: () => "Framing", label: () => "Framing" } },
+  build: { short: (phase) => `Crafter, phase ${phase}`, marks: { role: "crafter", note: (phase) => `Phase ${phase}`, label: (phase) => `Building phase ${phase}` } },
   round: { short: (round) => `Proofer, round ${round}`, marks: { role: "proofer", note: (round) => `Round ${round}`, label: (round) => `Round ${round}` } },
   "fix-pass": { short: () => "Crafter, fix pass", marks: { role: "crafter", note: () => "Fix pass", label: (round) => `Fix pass on round ${round}` } },
   judgment: { short: () => "Orchestrator, judgment", marks: null },
@@ -680,7 +699,7 @@ const INSPECTION_LAPSED = "Inspection lapsed";
 /** What an inspection that holds says in the second row of a line that holds no pull request. */
 const CLEARED_LINE = "Cleared";
 
-/** What a line's second row and a view's foot say of a head whose route takes no inspection and whose rounds hold (`WorkItem.reviewed`). */
+/** What a line's second row and the inspection's place say of a head whose route takes no inspection and whose rounds hold (`WorkItem.reviewed`). */
 export const REVIEWED_LINE = "Reviewed: the route takes no inspection";
 
 /** What they say in its place where a routing's rows read direct, as the orchestrator's judgment of direct writes them, which runs no round, so the person's look decides that the work is done. */
@@ -691,23 +710,44 @@ function reviewedLine(workItem: WorkItem): string {
   return workItem.route?.route === "direct" && workItem.route.destination !== null ? DIRECT_LINE : REVIEWED_LINE;
 }
 
-/** What a view's foot says under the inspection's place, which stays blank, for a work item whose route took no inspection at its head (`WorkItem.reviewed`), `reviewedLine`'s words, and nothing otherwise. */
-export function reviewedSays(workItem: WorkItem): string {
-  return !workItem.inspection && workItem.reviewed ? reviewedLine(workItem) : "";
+/** What the inspection's place says of a work item on the review alone that holds no inspection, before the head owes the step `reviewed`. */
+export const REVIEW_ROUTE_LINE = "Review only: the route takes no inspection";
+
+/** What it says of a work item on the direct route that holds no inspection, the person's direct and a routing's direct alike, before the head owes the step `reviewed`. */
+export const DIRECT_ROUTE_LINE = "Direct: the route takes no inspection";
+
+/**
+ * The words of the inspection's place for a work item that holds no
+ * inspection and whose route takes none, which is a route whose row of
+ * `ROUTE_PLACES` holds no inspector, the review alone and direct:
+ * `reviewedLine`'s words where the head owes the step `reviewed`
+ * (`WorkItem.reviewed`), and otherwise `REVIEW_ROUTE_LINE` for the review
+ * alone and `DIRECT_ROUTE_LINE` for direct. Null where the work item holds
+ * an inspection, carries no route, or carries a route that takes one, a
+ * route left to the orchestrator among them (#442).
+ */
+export function untakenSays(workItem: WorkItem): string | null {
+  const route = workItem.route?.route;
+  if (workItem.inspection || route === undefined || ROUTE_PLACES[route].includes("inspector")) return null;
+  if (workItem.reviewed) return reviewedLine(workItem);
+  return route === "review" ? REVIEW_ROUTE_LINE : DIRECT_ROUTE_LINE;
 }
 
 /**
  * The inspection's place for a work item's inspection, which the daemon read from the
- * branch's head commit: the state its drawing takes, `none`, `cleared` or
- * `lapsed`, the words it says to a pointer and to a screen reader, which
- * the preview and the head of the view's foot also show beside it, and
- * `why`, the inspection's sentence that the line under that head says where the
- * inspection lapsed, and empty otherwise. No inspection, an inspection the daemon has not
- * read and a daemon of an earlier build, which sends none, all say "No
- * inspection yet". A cleared commit is shown in short.
+ * branch's head commit: the state its drawing takes, `none`, `untaken`,
+ * `cleared` or `lapsed`, the words it says to a pointer and to a screen
+ * reader, which the preview and the head of the view's foot also show
+ * beside it, and `why`, the inspection's sentence that the line under that
+ * head says where the inspection lapsed, and empty otherwise. No
+ * inspection, an inspection the daemon has not read and a daemon of an
+ * earlier build, which sends none, all say "No inspection yet", but where
+ * `untaken` gives the words of a route that takes no inspection
+ * (`untakenSays`): the place is then `untaken` and says those words. A
+ * cleared commit is shown in short.
  */
-export function inspectionShown(inspection: Inspection | null | undefined): { state: "none" | Inspection["state"]; words: string; why: string } {
-  if (!inspection) return { state: "none", words: "No inspection yet", why: "" };
+export function inspectionShown(inspection: Inspection | null | undefined, untaken: string | null = null): { state: "none" | "untaken" | Inspection["state"]; words: string; why: string } {
+  if (!inspection) return untaken === null ? { state: "none", words: "No inspection yet", why: "" } : { state: "untaken", words: untaken, why: "" };
   const commit = shortCommit(inspection.commit);
   return inspection.state === "lapsed" ? { state: inspection.state, words: `${INSPECTION_LAPSED}, cleared at ${commit}`, why: inspection.why ?? "" } : { state: inspection.state, words: `Cleared at ${commit}`, why: "" };
 }
@@ -1485,8 +1525,15 @@ function headlessRuns(session: HeadlessInfo): boolean {
   return session.state === "working" || session.state === "queued";
 }
 
-/** How a session of a role is named where no stage of its chain names it: the role and the stage `ROLE_STAGES` pairs it with. */
-const ROLE_STAGE_SAYS: Record<NonNullable<HeadlessInfo["role"]>["role"], string> = { framer: "Framer, frame", proofer: "Proofer, round", crafter: "Crafter, fix pass", inspector: "Inspector, verdict", orchestrator: "Orchestrator, judgment" };
+/** How a session of a pair is named where no stage of its chain names it: the role and the stage of the pair, so the crafter's build and its fix pass read apart. */
+const ROLE_STAGE_SAYS: Record<PairKey, string> = {
+  "framer at frame": "Framer, frame",
+  "crafter at build": "Crafter, build",
+  "proofer at round": "Proofer, round",
+  "crafter at fix-pass": "Crafter, fix pass",
+  "inspector at inspection": "Inspector, verdict",
+  "orchestrator at judgment": "Orchestrator, judgment",
+};
 
 /**
  * The words that name a headless session of `workItem` where the window
@@ -1501,7 +1548,7 @@ const ROLE_STAGE_SAYS: Record<NonNullable<HeadlessInfo["role"]>["role"], string>
 export function sessionName(info: HeadlessInfo, workItem: WorkItem | undefined): string {
   const stage = workItem ? chainOf(workItem)?.stages.find((each) => each.headlessId === info.id) : undefined;
   if (stage) return STAGES[stage.kind].short(stage.round);
-  return info.role ? ROLE_STAGE_SAYS[info.role.role] : `Session ${info.id}`;
+  return info.role ? ROLE_STAGE_SAYS[pairKey(info.role)] : `Session ${info.id}`;
 }
 
 /** The sessions of one work item that run or wait: its panes whose process is alive, each with its tab's label, its headless sessions that are working, and apart from them those that wait for the machine, each with its name (`sessionName`). */
@@ -2403,6 +2450,14 @@ function listFoot(listed: number, total: number | null, one: string, many: strin
   return more > 0 ? `${more} more ${more === 1 ? one : many}` : "";
 }
 
+/** A mark of a commit's line: which record named the commit, its words, the whole words it says to a pointer and to a screen reader, and whether it carries the inspection's place. */
+export interface CommitLineMark {
+  by: CommitMark["by"];
+  words: string;
+  says: string;
+  inspection: boolean;
+}
+
 export interface CommitLine {
   hash: string;
   subject: string;
@@ -2411,11 +2466,44 @@ export interface CommitLine {
   age: string;
   /** Whether the branch gained the commit since the person last looked. */
   gained: boolean;
+  /** What the records at the branch's head name of the commit, in the order rounds, gate, verdict and lapse. */
+  marks: CommitLineMark[];
+}
+
+/** The words of a verdict's mark on the commit it names, and the whole words it says. */
+const VERDICT_MARKS: Record<Extract<CommitMark, { by: "verdict" }>["is"], { words: string; says: string }> = {
+  cleared: { words: "Cleared", says: "The inspection cleared this commit" },
+  withheld: { words: "Withheld", says: "The inspector withheld its verdict on this commit" },
+  undecided: { words: "Undecided", says: "The inspector left its verdict on this commit undecided" },
+};
+
+/**
+ * The marks of the commit a line lists by its short `hash`: the work item's
+ * `commitMarks` whose commit it shortens. The rounds on the commit join in
+ * one mark, "Round 2" or "Rounds 3 and 4", then stand the gate's run, which
+ * says "Gate passed" as the approval line's inspector place does, the
+ * verdict, in its word, and the lapse. The verdict's mark carries the
+ * inspection's place where the work item's inspection names its commit.
+ */
+function commitLineMarks(workItem: WorkItem, hash: string): CommitLineMark[] {
+  const held = (workItem.commitMarks ?? []).filter(({ commit }) => commit.startsWith(hash));
+  const marks: CommitLineMark[] = [];
+  const rounds = held.flatMap((mark) => (mark.by === "round" ? [mark.round] : [])).sort((a, b) => a - b);
+  if (rounds.length > 0) {
+    const listed = joined(rounds.map(String));
+    marks.push({ by: "round", words: `${rounds.length === 1 ? "Round" : "Rounds"} ${listed}`, says: `Review ${rounds.length === 1 ? "round" : "rounds"} ${listed} read the branch to this commit`, inspection: false });
+  }
+  if (held.some(({ by }) => by === "gate")) marks.push({ by: "gate", words: "Gate passed", says: "The broad gate passed at this commit", inspection: false });
+  const verdict = held.find((mark) => mark.by === "verdict");
+  if (verdict !== undefined) marks.push({ by: "verdict", ...VERDICT_MARKS[verdict.is], inspection: !!workItem.inspection && verdict.commit.startsWith(workItem.inspection.commit) });
+  if (held.some(({ by }) => by === "lapse")) marks.push({ by: "lapse", words: "Lapsed it", says: "This commit lapsed the inspection: it is the first after the cleared commit to change more than the closing records", inspection: false });
+  return marks;
 }
 
 /**
  * A work item's commits as the preview and a view list them, newest first:
- * the first `gained` of them are the ones the branch gained since the look.
+ * the first `gained` of them are the ones the branch gained since the look,
+ * and each carries the marks the records at the branch's head name of it.
  * The foot says how many more the branch holds than the daemon sent, or that
  * it holds none. Nothing where the daemon read no commits.
  */
@@ -2423,7 +2511,7 @@ export function commitLines(workItem: WorkItem, gained: number, now: number): { 
   const commits = workItem.commits ?? null;
   if (commits === null) return null;
   return {
-    lines: commits.map((commit, at) => ({ hash: commit.hash, subject: commit.subject, counts: lineCounts(commit.added, commit.removed), age: ageOf(commit.at, now), gained: at < gained })),
+    lines: commits.map((commit, at) => ({ hash: commit.hash, subject: commit.subject, counts: lineCounts(commit.added, commit.removed), age: ageOf(commit.at, now), gained: at < gained, marks: commitLineMarks(workItem, commit.hash) })),
     foot: listFoot(commits.length, workItem.newCommits, "commit", "commits", "No commit yet."),
   };
 }
@@ -2971,7 +3059,7 @@ export function menuTarget(on: { workItem?: number; repository?: number }, selec
  * of any of them is working.
  */
 export type MenuAction =
-  | { do: "rename" | "account" | "archive" | "restore" | "delete"; id: number }
+  | { do: "rename" | "route" | "account" | "archive" | "restore" | "delete"; id: number }
   | { do: "open"; folder: string; app: string | null }
   | { do: "link"; url: string }
   | { do: "copy"; text: string }
@@ -3050,10 +3138,11 @@ function openEntries(folder: string, whose: string, apps: readonly InstalledApp[
 }
 
 /**
- * A work item's menu, in its order: Rename; "Open in", whose submenu lists
+ * A work item's menu, in its order: Rename; "Route…", which opens the
+ * dialog that changes the work item's route and where its run ends; "Open in", whose submenu lists
  * Finder and each installed editor and terminal; "Open issue #<number> on
  * GitHub", where the work item was picked from an issue; Copy path, and Copy
- * branch name where the work item has a branch; "Account…", after Rename, where `accounts` says the window offers a
+ * branch name where the work item has a branch; "Account…", after "Route…", where `accounts` says the window offers a
  * choice of account (`offersAccounts`); Pin or Unpin, and Mute notifications or Unmute notifications; "Move
  * to" for each of `groups`, the groups of its repository, but the one it
  * stands in, and "Move out of" that one; Archive and Delete. The menu of an
@@ -3082,6 +3171,7 @@ export function workItemMenu(workItem: WorkItem, apps: readonly InstalledApp[], 
   if (workItem.archivedAt !== null) return [{ label: "Restore", description: "Put the work item back among the repository's work items, with the panes it had.", action: { do: "restore", id }, divides: false }, ...open, ...copies, remove(true)];
   return [
     { label: "Rename", description: renames, action: { do: "rename", id }, divides: false },
+    { label: "Route…", description: "Change the stages that run for this work item and where its run ends, with why.", action: { do: "route", id }, divides: false },
     ...(accounts ? [{ label: "Account…", description: "Choose the account the work item's new sessions run under.", action: { do: "account" as const, id }, divides: false }] : []),
     ...open,
     ...copies,
@@ -4191,6 +4281,52 @@ export function routeFields(plan: FormPlan | null, repo: string, only: boolean, 
 /** What a creation sends of the two fields: the route and the destination where they stand, and nothing where they do not, so the work item stores no route. */
 export function routeOf(fields: RouteFields): RouteChoice | undefined {
   return fields.shown ? { route: fields.route, destination: fields.route === "direct" ? null : fields.destination } : undefined;
+}
+
+/** What the route dialog of a work item says in place of its fields where the plan of the work item's repository says the repository is not on the Owl Chain. */
+export const ROUTE_NOT_ON_CHAIN = "This repository is not on the Owl Chain, so its work items have no route.";
+
+/** What the route dialog adds to the hint of "Direct, no records": a pane opened before the change names the old route to its session, which its start reads before the daemon's store. */
+export const DIRECT_PANES_SAYS = "Panes opened before the change carry the Owl Chain until you close them.";
+
+/**
+ * The route and the destination the route dialog of a work item opens on:
+ * "Whole Owl Chain" with "Open the pull request" for a routing's direct
+ * that carries a destination, and so keeps its records, which the dialog's
+ * "Route" does not offer, whether the orchestrator judged it or the
+ * routing was written so, and for a work item that carries no route;
+ * otherwise "Leave it to the orchestrator" where the route was left to the
+ * orchestrator (`WorkItemRoute.left`), judged or not; and otherwise the
+ * work item's route and destination. A destination "When it is done" does
+ * not offer gives way to the first one it offers (`routeFields`).
+ */
+export function routeOpening(route: WorkItemRoute | null | undefined): { route: RouteName; destination: DestinationChoice } {
+  if (!route || (route.route === "direct" && route.destination !== null)) return { route: "whole", destination: "pull-request" };
+  const destination = route.destination ?? "pull-request";
+  return { route: route.left != null ? "left" : route.route, destination };
+}
+
+/** What the route dialog of a work item shows (`routeDialog`): the form's two fields, and the sentence that stands in their place. */
+export interface RouteDialog extends RouteFields {
+  /** `ROUTE_NOT_ON_CHAIN` where the plan says the repository is not on the Owl Chain, and nothing otherwise. */
+  says: string;
+}
+
+/**
+ * The route dialog of a work item: the form's "Route" and "When it is done"
+ * (`routeFields`) for the work item's repository, `repo`, from the plan the
+ * dialog asked for it, and for the work item's stored base, with the
+ * dialog's choices of the route and the destination. Under "Direct, no
+ * records" the route's hint ends with `DIRECT_PANES_SAYS`. Where the plan
+ * says the repository is not on the Owl Chain the dialog holds no field and
+ * says so, and before the plan answers, and where it was refused, it holds
+ * no field and says nothing.
+ */
+export function routeDialog(plan: FormPlan | null, repo: string, route: RouteName, destination: DestinationChoice | null, base: string | null): RouteDialog {
+  const fields = routeFields(plan, repo, false, route, destination, base);
+  const shown = planOf(plan, repo);
+  const offChain = shown !== null && !("error" in shown) && !shown.owl;
+  return { ...fields, routeHint: route === "direct" ? `${fields.routeHint} ${DIRECT_PANES_SAYS}` : fields.routeHint, says: offChain ? ROUTE_NOT_ON_CHAIN : "" };
 }
 
 /**

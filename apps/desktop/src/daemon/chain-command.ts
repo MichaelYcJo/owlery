@@ -41,7 +41,7 @@ import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
 import { APART_LABEL, BASE_RECORDED, type ChainBase, ChainStop, ROUNDS_CEILING, type RouteAnswer, type StagePrompt, type Standing, type Step, baseOf, chainStoppedSays, earlierRunSays, endedWith, gateBefore, gateNotRunSays, inFolder, promptText, recordedBase, roundNumber, routeAnswerOf, routeChoiceOf, routeJudgedSays, routeJudgmentOf, routeQuestions, stageName, standingOf, stepOwed, stoppedSays, twiceFailedWhy, whyNoBase, whyTookUnmerged } from "./chain";
 import { ModelsRowRefusal, ROUTING_FILE, modelsOf, modelsValue, routeRows, routingAnswer, workItemDirectories } from "./decision-record";
-import { GATE_LIMIT_MS, gateEnvironment, startGate } from "./gate";
+import { GATE_LIMIT_MS, gateEnvironment, runListing, startGate } from "./gate";
 import { backSection, bodyRecords, inspectionSection } from "./github";
 import { shellQuote } from "./hooks";
 import { BROAD_GATE_NAME, type TurnPlace } from "./machine-turns";
@@ -56,7 +56,7 @@ import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, r
 import { type Stage, type Workflow, loadWorkflow, stageFor } from "./workflow";
 import { DIRECT_SAYS } from "./pane-chain";
 import { type Ran, type RunEnd, type StageLine, type StoredAnswer, TURN_SOCKET, type TurnRequest, askRoute, takeTurn, tellStage } from "./turn-socket";
-import { type Place, declaredDirectory, fixPassStage, gateOwed, recordFixPass, recordGate, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
+import { type Lists, type Place, declaredDirectory, fixPassCommitted, fixPassStage, gateOwed, recordFixPass, recordGate, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
 import { writeWholeFile } from "./whole-file";
 import { newCommits, readsAt, repositoryOf, standsAt, uncommittedPaths, whyNoCommitFrom, worktreeHead } from "./worktrees";
 
@@ -319,6 +319,15 @@ export const FRAME_IN_A_PANE = {
   framed: "The frame is committed and the branch holds no build: build it in this pane and commit the build, then run `owed` again.",
 } as const;
 
+/** What the records owe at the two steps of the build, as a refusal names it. */
+const BUILD_OWED = { build: (phase: number) => `the build of phase ${String(phase)}, which the daemon's chain runs`, unplanned: "a frame/plan.md for the crafter the routing names to build to" } as const;
+
+/** What `owed` prints at the two steps of the build, which hand a pane no stage: the daemon's chain builds the phases, and a pane hands no build. */
+export const BUILD_IN_A_PANE = {
+  build: "The routing names a crafter: the daemon's chain builds the plan's phases, and a pane hands no build. Start the work item's chain in Owlery, or answer `Implementation` with `the session` in the routing and build in this pane.",
+  unplanned: "The routing names a crafter, and the branch's head holds no frame/plan.md for it to build to. Commit a frame, or answer `Implementation` with `the session` in the routing, then run `owed` again.",
+} as const;
+
 /** The step a subcommand records, which the records must owe. It throws a `Refusal` that names the step they owe where it is another. */
 function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string): Extract<Step, { is: K }> {
   if (step.is === is) return step as Extract<Step, { is: K }>;
@@ -333,7 +342,11 @@ function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string): Extr
             ? "the orchestrator's judgment of the route"
             : step.is === "frame" || step.is === "framed"
               ? FRAME_OWED[step.is]
-              : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
+              : step.is === "build"
+                ? BUILD_OWED.build(step.phase)
+                : step.is === "unplanned"
+                  ? BUILD_OWED.unplanned
+                  : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
   throw new Refusal(`The records owe ${owed}, and \`${subcommand}\` records ${is === "fix-pass" ? "a fix pass" : is === "round" ? "a review round" : is === "gate" ? "the broad gate" : is === "route" ? "the orchestrator's judgment of the route" : "the inspection"}. Ask \`owed\` for the step.`);
 }
 
@@ -403,7 +416,11 @@ function tell(context: CommandContext, line: StageLine): Promise<void> {
  * `reviewed` with the last round, which hands no stage. Where the routing
  * names a framer and the branch holds no build, it prints the step `frame`
  * or `framed` with a sentence (`FRAME_IN_A_PANE`), and hands no stage: the
- * framer runs in the daemon's chain alone. Once the
+ * framer runs in the daemon's chain alone. Where the routing names a crafter
+ * and no round record stands, it prints the step `build` with the phase and
+ * the plan's phases, or `unplanned`, with a sentence (`BUILD_IN_A_PANE`),
+ * and hands no stage: the crafter's build runs in the daemon's chain alone.
+ * Once the
  * prompt is written it tells the daemon the stage it hands, with the pane
  * `OWLERY_PANE_ID` names, or tells nothing where that names no pane; for a
  * step that hands no stage it tells the daemon that the worktree's stage
@@ -432,6 +449,9 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   if (step.is === "parked") return none({ step: "parked" });
   // The framer runs in the daemon's chain alone, so a pane is handed no stage of it.
   if (step.is === "frame" || step.is === "framed") return none({ step: step.is, says: FRAME_IN_A_PANE[step.is] });
+  // The crafter's build runs in the daemon's chain alone too.
+  if (step.is === "build") return none({ step: "build", phase: step.phase, of: step.of, says: BUILD_IN_A_PANE.build });
+  if (step.is === "unplanned") return none({ step: "unplanned", says: BUILD_IN_A_PANE.unplanned });
   // The orchestrator holds no place of the approval line, so the daemon is told of no stage while its subagent judges.
   if (step.is === "route") return none({ step: "route", built: step.built, ...handed(context, workItem, "route", "route", await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree)), (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
   if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });
@@ -442,12 +462,17 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   // The work item's choice is read before a prompt is written, so a row that does not read leaves no prompt behind.
   const routed = (await routedHere(at)).get(ROLE_OF[step.is].stage) ?? null;
   if (step.is === "round") return { printed: { step: "round", round: step.round, target: step.target, ...handed(context, workItem, "round", `round-${String(step.round)}`, await roundStage(placeOf(at), standing, step, base), routed) }, stage };
-  if (step.is === "fix-pass") return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), ...handed(context, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(placeOf(at), standing, step)).prompt, routed) }, stage };
+  if (step.is === "fix-pass") return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), ...handed(context, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(placeOf(at), standing, step, base, listsHere(context))).prompt, routed) }, stage };
   const { prompt, target } = await inspectionStage(placeOf(at), standing, step, base);
   return { printed: { step: "inspection", round: step.round, run: step.run, commit: step.commit, target, ...handed(context, workItem, "inspection", `inspection-${String(step.run)}`, prompt, routed) }, stage };
 }
 
-/** A route that stands for the work item, as `choose-route` prints it: the route, its destination, null for the direct route alone, and where it was read, a routing that names the branch, the "New work item" form's answer or a pane's. */
+/** What `owed` runs the command of `Tests reading paths` with for a fix pass's prompt: the command in the worktree with the pane's environment less what says a terminal stands, as the broad gate's command runs, and no turn on the machine (`gate.ts#runListing`). */
+function listsHere(context: CommandContext): Lists {
+  return (command, paths, worktree) => runListing({ command, paths, cwd: worktree, env: gateEnvironment(context.env as NodeJS.ProcessEnv, null) });
+}
+
+/** A route that stands for the work item, as `choose-route` prints it: the route, its destination, null for the direct route alone, and where it was read, a routing that names the branch, or the person's stored answer: the "New work item" form's, the work item's view's or a pane's. */
 interface Stands {
   route: RouteName;
   destination: DestinationChoice | null;
@@ -510,7 +535,7 @@ const routeLabel = (route: RouteName): string => ROUTE_OPTIONS.find(({ value }) 
 
 /** What `choose-route --answer` is refused with where a route stands: a route the orchestrator judged, and a routing's direct whose block the person removed, by its judged words (`shared/protocol.ts#JUDGED_LABEL`), so a direct that keeps its records is not named as the direct route the person chooses, and every other route by its label. A direct read from a routing carries the destination its rows give, and the person's direct the daemon stores carries none (`standsOf`). */
 function standsSays({ route, destination }: Stands, judged: boolean): string {
-  return `The work item's route stands: "${route !== "left" && (judged || (route === "direct" && destination !== null)) ? JUDGED_LABEL[route] : routeLabel(route)}". A later change is an edit of its routing.md, which the next step owed follows.`;
+  return `The work item's route stands: "${route !== "left" && (judged || (route === "direct" && destination !== null)) ? JUDGED_LABEL[route] : routeLabel(route)}". The person changes it with "Route…" in the work item's menu.`;
 }
 
 /**
@@ -760,7 +785,7 @@ async function fixPass(context: CommandContext, args: readonly string[]): Promis
   if (ceilingStops(context, step, word)) throw new Refusal(ceilingRefusesSays(step.round, ceilingOf(context)));
   try {
     const place = placeOf(at);
-    const { committed } = await fixPassStage(place, standing, step);
+    const committed = await fixPassCommitted(place, standing, step);
     const { open } = await recordFixPass(place, standing, step, { committed, answer: "", builtBy: by });
     const commit = await worktreeHead(at.worktree);
     await tell(context, { is: "stage-ended", folder: at.worktree });

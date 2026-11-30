@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BaseFetches, type BranchAsk, type BranchRead, COMMIT_END_GRACE_MS, baseDistance, branchChanges, branchCommits, branchHead, branchName, commitNamed, commitPaths, createWorktree, diffBetween, fetchBase, fileAt, filesAt, headStands, holdsCommit, mainCheckout, makeBranch, newCommits, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceCleared, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, repositoryOfSync, slugFor, standsAt, takenWork, trailerValues, uncommittedPaths, whyNoCommit, worktreeHead, worktreesRoot } from "../src/daemon/worktrees";
+import { BaseFetches, type BranchAsk, type BranchRead, COMMIT_END_GRACE_MS, baseDistance, branchChanges, branchCommits, branchHead, branchName, commitNamed, commitPaths, commitsNamed, createWorktree, diffBetween, fetchBase, fileAt, filesAt, headStands, holdsCommit, mainCheckout, makeBranch, newCommits, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceCleared, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, repositoryOfSync, slugFor, standsAt, takenWork, trailerValues, uncommittedPaths, whyNoCommit, worktreeHead, worktreesRoot } from "../src/daemon/worktrees";
 import { generateName } from "../src/shared/names";
 import { branchedWorktree, commitFile, git, lingeringOrigin, runs, temporaryClone, temporaryRepository, traced, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -675,6 +675,24 @@ describe("the fetch of a base", () => {
     expect((await one).fetch).toBe("kept");
     expect(await two).toEqual(await one);
     expect(await ended(standIn.started())).toBe(true);
+  });
+
+  it("resolves its close once the fetch under way has ended, and refuses a fetch asked for after it with no git run", async () => {
+    const made = clone();
+    const standIn = unansweringOrigin(made);
+    cleanups.push(standIn.stop);
+    const fetches = new BaseFetches({ waitMs: 30_000 });
+    let fetched: string | undefined;
+    const one = fetches.fetch(made.repo, "origin/main", { reuse: false }).then((result) => (fetched = result.fetch));
+    const end = Date.now() + 5000;
+    while (standIn.started().length === 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    expect(standIn.started()).toHaveLength(1);
+    await fetches.close();
+    // The fetch's git has exited and its ref was read again, so the fetch ended before the close resolved.
+    expect(fetched).toBe("kept");
+    await expect(fetches.fetch(made.repo, "origin/main", { reuse: false })).rejects.toThrow("the daemon closed, so origin/main is not fetched");
+    await one;
+    expect(standIn.started()).toHaveLength(1);
   });
 });
 
@@ -1736,6 +1754,39 @@ describe("what a chain reads of a worktree", () => {
     expect(await worktreeHead(repo)).toBe(second);
     expect([await commitNamed(repo, second.slice(0, 7)), await commitNamed(repo, "main"), await commitNamed(repo, first)]).toEqual([second, second, first]);
     expect([await commitNamed(repo, "a".repeat(40)), await commitNamed(repo, "no-such-branch"), await commitNamed(repo, "--all")]).toEqual([null, null, null]);
+  });
+
+  it("gives each name the commit it names, whole, from one git process: a shortened hash and a whole one their commit, and a name the repository does not hold, a tree's name and a name that holds a line's end none", async () => {
+    const { repo } = repository();
+    const first = commitOf(repo, "HEAD");
+    const second = commitFile(repo, "a.txt");
+    const tree = commitOf(repo, "HEAD^{tree}");
+    const short = second.slice(0, 7);
+    const split = `${first}\n${second}`;
+    let named = new Map<string, string | null>();
+    const started = await traced(async () => {
+      named = await commitsNamed(repo, [short, first, "0000000", tree, split, first]);
+    });
+    expect([...named]).toEqual([
+      [short, second],
+      [first, first],
+      ["0000000", null],
+      [tree, null],
+      [split, null],
+    ]);
+    expect(started).toEqual([["cat-file", "--batch-check=%(objectname) %(objecttype)"]]);
+    // No name asks git nothing.
+    expect(await traced(async () => expect(await commitsNamed(repo, [])).toEqual(new Map()))).toEqual([]);
+  });
+
+  it("throws git's words where git refuses the folder before it reads the names, and more names than a pipe holds stop nothing", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-no-repository-"));
+    const names = Array.from({ length: 4000 }, (_, at) => at.toString(16).padStart(40, "0"));
+    try {
+      await expect(commitsNamed(folder, names)).rejects.toThrow("not a git repository");
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   /** What the commands of today print of where a worktree stands, one command each: its head, the ref HEAD names in full and in short, and the base's commit, each null where its command fails or was not asked. */

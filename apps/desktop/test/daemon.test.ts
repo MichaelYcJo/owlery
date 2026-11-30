@@ -20,9 +20,10 @@ import { AgentMemoryStore, type MachineReader } from "../src/daemon/machine";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { type HeadlessInfo, type KeepAwake, type Machine, type MachineReading, MARKER, ROLE_STAGES, ROOT, type RoleStage, type ServerMessage, type Usage } from "../src/shared/protocol";
 import { routingText } from "../src/daemon/chain";
-import { verdictOn } from "../src/daemon/role-grants";
+import { pairKey, verdictOn } from "../src/daemon/role-grants";
 import { endedLine, recordErrors, stopLine, stopRecord } from "../src/daemon/stop-record";
 import { runsNothing } from "../src/main/daemon-client";
+import { removeFolder } from "./remove-folder";
 import { branchedWorktree, git, temporaryRepository } from "./repositories";
 import { client as chainClient, clean, roles, standing } from "./chain-run";
 import { TOKEN, NO_STATE, NO_MARKS, cleanups, daemon, client, runFolderWithWorkItem, daemonWithWorkItem, NONE_RUNNING, PROOFER, proofersAnswer, withScratch, startedWith, paneWorkWorld } from "./daemon-run";
@@ -428,7 +429,7 @@ describe("headless sessions", () => {
 
     c.send({ type: "setStageModel", requestId: 2, stage: "gate", model: "opus" });
     c.send({ type: "setStageModel", requestId: 3, stage: "round", model: "gpt" });
-    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe('There is no stage "gate": the stages are frame, round, fix-pass, inspection and judgment.');
+    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe('There is no stage "gate": the stages are frame, build, round, fix-pass, inspection and judgment.');
     expect((await c.message("error", (m) => m.requestId === 3)).message).toBe('A stage runs on fable, opus, sonnet or haiku, and "gpt" is none of them.');
     c.send({ type: "setStageModel", requestId: 4, stage: "round", model: null });
     await c.message("done", (m) => m.requestId === 4);
@@ -478,13 +479,13 @@ describe("headless sessions", () => {
   it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree, the git folder less its hooks and config, and a new scratch folder of its own, a framer, a proofer and an inspector a new scratch folder of their own alone, each under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder (scenarios 1 to 4 of #127, scenario 4 of #310)", async () => {
     // The system's temporary folder is reached through a link on macOS, so the run folder's path is not its real one either.
     const runDir = mkdtempSync(join(tmpdir(), "owlery-scratch-run-"));
-    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(runDir));
     // An earlier daemon's session 1, whose ids counted from 1 as this daemon's do, left its folder, which a session that outlived that daemon may still write.
     mkdirSync(join(runDir, "scratch", "1-before"), { recursive: true });
     writeFileSync(join(runDir, "scratch", "1-before", "clone.txt"), "left");
     // The worktrees are made through a link, so the worktree's path is not its real one, and outside the run folder, as the daemon's are.
     const roots = mkdtempSync(join(tmpdir(), "owlery-scratch-roots-"));
-    cleanups.push(() => rmSync(roots, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(roots));
     mkdirSync(join(roots, "roots"));
     symlinkSync(join(roots, "roots"), join(roots, "via"));
     const { adapter, seen } = watched(fakeAdapter({ delayMs: 60_000 }));
@@ -495,27 +496,31 @@ describe("headless sessions", () => {
     const unread = [realpathSync(runDir)];
     for (const pair of ROLE_STAGES) await d.startRoleSession(workItem.id, "Q", pair);
     await c.until(() => (seen.started.length === ROLE_STAGES.length ? true : undefined));
-    const byRole = new Map(seen.started.map((started) => [started.role?.role, started]));
+    // Keyed by the pair, since the crafter holds two: the build and the fix pass (scenario 5 of #54).
+    const byPair = new Map(seen.started.map((started) => [started.role === undefined ? undefined : pairKey(started.role), started]));
     const scratches = join(realpathSync(runDir), "scratch");
     expect(scratches.startsWith(runDir)).toBe(false);
-    const framers = byRole.get("framer")?.scratch ?? "";
-    const proofers = byRole.get("proofer")?.scratch ?? "";
-    const crafters = byRole.get("crafter")?.scratch ?? "";
-    const inspectors = byRole.get("inspector")?.scratch ?? "";
-    expect([dirname(framers), dirname(proofers), dirname(crafters), dirname(inspectors)]).toEqual([scratches, scratches, scratches, scratches]);
+    const framers = byPair.get("framer at frame")?.scratch ?? "";
+    const builders = byPair.get("crafter at build")?.scratch ?? "";
+    const proofers = byPair.get("proofer at round")?.scratch ?? "";
+    const crafters = byPair.get("crafter at fix-pass")?.scratch ?? "";
+    const inspectors = byPair.get("inspector at inspection")?.scratch ?? "";
+    expect([dirname(framers), dirname(builders), dirname(proofers), dirname(crafters), dirname(inspectors)]).toEqual([scratches, scratches, scratches, scratches, scratches]);
     expect(basename(framers)).toMatch(/^1-[A-Za-z0-9]{6}$/u);
-    expect(basename(proofers)).toMatch(/^2-[A-Za-z0-9]{6}$/u);
-    expect(basename(crafters)).toMatch(/^3-[A-Za-z0-9]{6}$/u);
-    expect(basename(inspectors)).toMatch(/^4-[A-Za-z0-9]{6}$/u);
-    expect(byRole.get("framer")).toEqual({ prompt: withScratch("Q", framers), cwd: workItem.worktree, role: { role: "framer", stage: "frame" }, commands: { write: [framers], refuse: [worktree, common], unread }, scratch: framers });
-    expect(byRole.get("proofer")).toEqual({ prompt: withScratch("Q", proofers), cwd: workItem.worktree, role: PROOFER, commands: { write: [proofers], refuse: [worktree, common], unread }, scratch: proofers });
-    expect(byRole.get("crafter")).toEqual({ prompt: withScratch("Q", crafters, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "fix-pass" }, commands: { write: [worktree, common, crafters], refuse: [join(common, "hooks"), join(common, "config")], unread }, scratch: crafters });
-    expect(byRole.get("inspector")).toEqual({ prompt: withScratch("Q", inspectors), cwd: workItem.worktree, role: { role: "inspector", stage: "inspection" }, commands: { write: [inspectors], refuse: [worktree, common], unread }, scratch: inspectors });
-    expect(byRole.get("orchestrator")).toEqual({ prompt: "Q", cwd: workItem.worktree, role: { role: "orchestrator", stage: "judgment" }, commands: { write: [], refuse: [worktree, common], unread } });
+    expect(basename(builders)).toMatch(/^2-[A-Za-z0-9]{6}$/u);
+    expect(basename(proofers)).toMatch(/^3-[A-Za-z0-9]{6}$/u);
+    expect(basename(crafters)).toMatch(/^4-[A-Za-z0-9]{6}$/u);
+    expect(basename(inspectors)).toMatch(/^5-[A-Za-z0-9]{6}$/u);
+    expect(byPair.get("framer at frame")).toEqual({ prompt: withScratch("Q", framers), cwd: workItem.worktree, role: { role: "framer", stage: "frame" }, commands: { write: [framers], refuse: [worktree, common], unread }, scratch: framers });
+    expect(byPair.get("crafter at build")).toEqual({ prompt: withScratch("Q", builders, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "build" }, commands: { write: [worktree, common, builders], refuse: [join(common, "hooks"), join(common, "config")], unread }, scratch: builders });
+    expect(byPair.get("proofer at round")).toEqual({ prompt: withScratch("Q", proofers), cwd: workItem.worktree, role: PROOFER, commands: { write: [proofers], refuse: [worktree, common], unread }, scratch: proofers });
+    expect(byPair.get("crafter at fix-pass")).toEqual({ prompt: withScratch("Q", crafters, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "fix-pass" }, commands: { write: [worktree, common, crafters], refuse: [join(common, "hooks"), join(common, "config")], unread }, scratch: crafters });
+    expect(byPair.get("inspector at inspection")).toEqual({ prompt: withScratch("Q", inspectors), cwd: workItem.worktree, role: { role: "inspector", stage: "inspection" }, commands: { write: [inspectors], refuse: [worktree, common], unread }, scratch: inspectors });
+    expect(byPair.get("orchestrator at judgment")).toEqual({ prompt: "Q", cwd: workItem.worktree, role: { role: "orchestrator", stage: "judgment" }, commands: { write: [], refuse: [worktree, common], unread } });
     // A scratch folder for each session that writes in one, and for none other, each empty; the earlier daemon's is left as it was.
-    expect(readdirSync(scratches).sort()).toEqual(["1-before", basename(framers), basename(proofers), basename(crafters), basename(inspectors)].sort());
+    expect(readdirSync(scratches).sort()).toEqual(["1-before", basename(framers), basename(builders), basename(proofers), basename(crafters), basename(inspectors)].sort());
     expect(readFileSync(join(scratches, "1-before", "clone.txt"), "utf8")).toBe("left");
-    for (const folder of [framers, proofers, crafters, inspectors]) {
+    for (const folder of [framers, builders, proofers, crafters, inspectors]) {
       expect(readdirSync(folder)).toEqual([]);
       expect(statSync(folder).mode & 0o777).toBe(0o700);
     }
@@ -525,26 +530,29 @@ describe("headless sessions", () => {
     const { adapter, seen } = watched(fakeAdapter({ delayMs: 60_000 }));
     // A run folder whose path holds a space, as the daemon's under `Application Support` does, so the `TMPDIR` form quotes the folder.
     const runDir = mkdtempSync(join(tmpdir(), "owlery scratch run-"));
-    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(runDir));
     const { daemon: d, c, workItem } = await withFramedWorkItem({ roleAdapter: adapter, runDir });
     const prompt = "Review it.\n\nThe paths:\n- `a.ts`\n";
     const listed: string[] = [];
     for (const pair of ROLE_STAGES) listed.push((await d.startRoleSession(workItem.id, prompt, pair)).prompt);
     await c.until(() => (seen.started.length === ROLE_STAGES.length ? true : undefined));
     expect(listed).toEqual(ROLE_STAGES.map(() => prompt));
-    const given = new Map(seen.started.map((started) => [started.role?.role, started]));
-    for (const role of ["framer", "proofer", "inspector"] as const) {
+    const given = new Map(seen.started.map((started) => [started.role === undefined ? undefined : pairKey(started.role), started]));
+    for (const role of ["framer at frame", "proofer at round", "inspector at inspection"] as const) {
       const scratch = given.get(role)?.scratch ?? "";
       expect(scratch, role).toContain(" ");
       expect(given.get(role)?.prompt, role).toBe(
         `Review it.\n\nThe paths:\n- \`a.ts\`\n\nYour scratch folder is \`${scratch}\`, made new for this session. Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree. A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR='${scratch}' <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`,
       );
     }
-    const crafters = given.get("crafter")?.scratch ?? "";
-    expect(given.get("crafter")?.prompt).toBe(
-      `Review it.\n\nThe paths:\n- \`a.ts\`\n\nYour scratch folder is \`${crafters}\`, made new for this session. Your commands write there as well as in the worktree and its repository's git folder: put a probe and what it prints in it. A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR='${crafters}' <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`,
-    );
-    expect(given.get("orchestrator")?.prompt).toBe(prompt);
+    // The crafter's two pairs, the build and the fix pass, are given the paragraph of a grant that writes the worktree (scenario 5 of #54).
+    for (const role of ["crafter at build", "crafter at fix-pass"] as const) {
+      const crafters = given.get(role)?.scratch ?? "";
+      expect(given.get(role)?.prompt, role).toBe(
+        `Review it.\n\nThe paths:\n- \`a.ts\`\n\nYour scratch folder is \`${crafters}\`, made new for this session. Your commands write there as well as in the worktree and its repository's git folder: put a probe and what it prints in it. A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR='${crafters}' <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`,
+      );
+    }
+    expect(given.get("orchestrator at judgment")?.prompt).toBe(prompt);
   });
 
   it("removes a session's scratch folder once the session's process has ended: one that finished, one whose result failed, one that exited without a result, one whose start the adapter refused, and one stopped; and makes it under the system's temporary folder where it has no run folder (scenario 4 of #127)", async () => {
@@ -604,6 +612,7 @@ describe("headless sessions", () => {
     const { daemon: d, c, workItem } = await withFramedWorkItem({ roleAdapter: adapter });
     expect(ROLE_STAGES).toEqual([
       { role: "framer", stage: "frame" },
+      { role: "crafter", stage: "build" },
       { role: "proofer", stage: "round" },
       { role: "crafter", stage: "fix-pass" },
       { role: "inspector", stage: "inspection" },
@@ -1073,7 +1082,7 @@ describe("headless sessions", () => {
     /** A run folder the case's daemons share, removed after the case. */
     function runFolder(): string {
       const runDir = mkdtempSync(join(tmpdir(), "owlery-ledger-"));
-      cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+      cleanups.push(() => removeFolder(runDir));
       return runDir;
     }
 
@@ -1427,6 +1436,31 @@ describe("headless sessions", () => {
       // A `..` after a link that leads into git's folder is taken from where the link points, as the system takes it.
       symlinkSync(join(worktree, "nested", ".git", "hooks"), join(worktree, "hooks"));
       expect(verdictOn(CRAFTER, { action: "write", path: "hooks/../x" }, worktree, worktree)).toEqual({ answer: "refuse", rule: "outside-worktree", reason: GIT_IN_WORKTREE("hooks/../x") });
+    });
+
+    it("answers a crafter's request at a build by the grant of a fix pass: a write inside the worktree and a command are allowed, and a write outside it and a part named .git or .gitattributes are refused under the rule outside-worktree, and every other call is refused (scenario 5 of #54)", async () => {
+      const BUILDER = { role: "crafter", stage: "build" } as const;
+      const GIT_IN_WORKTREE = (path: string) =>
+        `Owlery lets the crafter write no part named .git or .gitattributes in the work item's worktree, whatever its case: git reads a .git as a repository's own, whose config runs a command for every git run there, and a .gitattributes chooses which driver of the person's git config runs on a file, each outside the sandbox. ${path} holds one. Do not work around it: say in your report which step needed the write.`;
+      const { held, adapter } = asking();
+      const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+      const { worktree } = workItem;
+      const outside = join(worktree, "..", "..", "outside");
+      mkdirSync(outside);
+      const write = (path: string): FakeAsk => ({ tool: "Write", action: "write", path, text: path });
+      held.asks = [write(join(worktree, "src", "phase.ts")), write("test/phase.test.ts"), write(join(outside, "a.txt")), write("../outside.txt"), write("sub/.git/config"), write(".gitattributes"), SHELL, { tool: "WebFetch", action: "other", path: null, text: "{}" }];
+      expect(await answersOf(d, c, workItem.id, BUILDER)).toEqual([
+        "allowed: Write",
+        "allowed: Write",
+        `refused: Write: ${OUTSIDE("crafter", join(outside, "a.txt"))}`,
+        `refused: Write: ${OUTSIDE("crafter", "../outside.txt")}`,
+        `refused: Write: ${GIT_IN_WORKTREE("sub/.git/config")}`,
+        `refused: Write: ${GIT_IN_WORKTREE(".gitattributes")}`,
+        "allowed: Bash",
+        `refused: WebFetch: ${NO_CALL("crafter")}`,
+      ]);
+      // Each refused write is named by the rule a row of the work item's refusals carries.
+      for (const path of [join(outside, "a.txt"), "sub/.git/config"]) expect(verdictOn(BUILDER, { action: "write", path }, worktree, worktree), path).toMatchObject({ answer: "refuse", rule: "outside-worktree" });
     });
 
     it.each([
@@ -2148,7 +2182,7 @@ describe("keeping the Mac awake", () => {
   /** A run folder of the case's own, removed after it. */
   function runFolder(): string {
     const dir = mkdtempSync(join(tmpdir(), "owlery-keep-awake-"));
-    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(dir));
     return dir;
   }
 
@@ -2555,7 +2589,7 @@ describe("the caps on the machine", () => {
       console.error = error;
     });
     const unwritable = mkdtempSync(join(tmpdir(), "owlery-caps-"));
-    cleanups.push(() => rmSync(unwritable, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(unwritable));
     const { url, c } = await machined({ runDir: join(unwritable, "removed") });
     c.send({ type: "setCaps", requestId: 1, panes: 2 });
     await c.message("done", (m) => m.requestId === 1);
@@ -2877,7 +2911,7 @@ describe("the caps on the machine", () => {
     const { daemon: d, c } = await atCap({ roleAdapter });
     // The account is named by its folder's last name.
     const holder = mkdtempSync(join(tmpdir(), "owlery-account-"));
-    cleanups.push(() => rmSync(holder, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(holder));
     const folder = join(holder, "Work");
     mkdirSync(folder);
     c.send({ type: "addAccount", requestId: 1, folder });
@@ -3071,6 +3105,56 @@ describe("the caps on the machine", () => {
     expect(asked.map((each) => each.folder)).toEqual([first.worktree, second.worktree, workItem.worktree]);
     asked[2]!.answer(3000);
     expect((await c.message("machine", (m) => m.machine.worktrees.perWorktreeBytes === 3000 * 1024)).machine.worktrees.standing).toBe(4);
+  });
+
+  it("waits at its close for the measure of a worktree under way, keeps no size it gives after the close, and starts no measure queued behind it (scenario 13)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const runDir = join(made.base, "run");
+    mkdirSync(runDir);
+    const first = await branchedWorktree({ folder: made.repo, title: "First", root: made.root });
+    const second = await branchedWorktree({ folder: made.repo, title: "Second", root: made.root });
+    writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 3, nextRepositoryId: 2, nextGroupId: 1, repositories: [storedIn(1, made.repo, [storedAt(1, "First", first, null), storedAt(2, "Second", second, null)])] }));
+    const asked: { folder: string; answer: (kilobytes: number | null) => void }[] = [];
+    const machine: MachineReader = { ...reader().machine, sizeOf: (folder) => new Promise((answer) => asked.push({ folder, answer })) };
+    const { daemon: d } = await daemon({ runDir, worktreesRoot: made.root, machine });
+    await vi.waitFor(() => expect(asked).toHaveLength(1), { timeout: 5000, interval: 20 });
+    let closed = false;
+    const closing = d.close().then(() => {
+      closed = true;
+    });
+    // A wait that measures time on purpose: a close that did not wait for the measure would resolve within it.
+    await pause(300);
+    expect(closed).toBe(false);
+    asked[0]!.answer(1000);
+    await closing;
+    expect(asked.map((each) => each.folder)).toEqual([first.worktree]);
+    expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0].workItems.map((item: { worktreeSize: unknown }) => item.worktreeSize)).toEqual([null, null]);
+  });
+
+  it("ends at its close the measure of a worktree under way through the close's signal, which the measure's `du` takes, and keeps no size (scenario 13)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const runDir = join(made.base, "run");
+    mkdirSync(runDir);
+    const only = await branchedWorktree({ folder: made.repo, title: "Only", root: made.root });
+    writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [storedIn(1, made.repo, [storedAt(1, "Only", only, null)])] }));
+    // A measure that ends only where its signal fires, as a `du` that the signal ends gives no size.
+    const asked: { folder: string; ended: AbortSignal | undefined }[] = [];
+    const machine: MachineReader = {
+      ...reader().machine,
+      sizeOf: (folder, ended) =>
+        new Promise((answer) => {
+          asked.push({ folder, ended });
+          ended?.addEventListener("abort", () => answer(null), { once: true });
+        }),
+    };
+    const { daemon: d } = await daemon({ runDir, worktreesRoot: made.root, machine });
+    await vi.waitFor(() => expect(asked).toHaveLength(1), { timeout: 5000, interval: 20 });
+    expect(asked[0]!.ended?.aborted).toBe(false);
+    await d.close();
+    expect(asked[0]!.ended?.aborted).toBe(true);
+    expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")).repositories[0].workItems.map((item: { worktreeSize: unknown }) => item.worktreeSize)).toEqual([null]);
   });
 
   it("answers a plan with the free disk it reads then, the 10 GB kept free, the largest worktree measured in the plan's repository, the worktrees that stand and the cap (scenario 11)", async () => {
