@@ -61,6 +61,7 @@ function entry(startedAt: number, more: Partial<LedgerEntry> = {}): LedgerEntry 
     stopped: null,
     usage: { costUsd: 0.25, converted: true, models: [{ model: "owl-1", inputTokens: 10, outputTokens: 20, cacheReadTokens: null, cacheWriteTokens: 0, costUsd: 0.25 }] },
     account: { id: 0, name: "System default" },
+    model: "opus",
     ...more,
   };
 }
@@ -75,6 +76,16 @@ describe("Ledger", () => {
     const { account: _, ...before } = entry(1200);
     appendFileSync(join(runDir, "ledger.jsonl"), `${JSON.stringify(before)}\n`);
     expect(new Ledger(runDir).read(7, 0)).toEqual({ entries: [work, home, entry(1200, { account: null })], unread: 0 });
+  });
+
+  it("gives each entry the model its stage was launched on, an alias or a full name a workflow file states, none for the CLI's own default, and a line written before entries named a model with none (scenario 4, its ledger's part)", () => {
+    const runDir = runFolder();
+    const ledger = new Ledger(runDir);
+    const named = [entry(1000, { model: "sonnet" }), entry(1100, { model: "claude-opus-4-1" }), entry(1200, { model: null })];
+    for (const added of named) ledger.add(added);
+    const { model: _, ...before } = entry(1300);
+    appendFileSync(join(runDir, "ledger.jsonl"), `${JSON.stringify(before)}\n`);
+    expect(new Ledger(runDir).read(7, 0)).toEqual({ entries: [...named, entry(1300, { model: null })], unread: 0 });
   });
 
   it("appends each entry as one line of a file the user alone can read, and gives a work item's entries in the order they were added, to a second store on the folder too", () => {
@@ -151,7 +162,7 @@ describe("Ledger", () => {
     expect(lines(runDir)).toEqual([JSON.stringify(added), ""]);
   });
 
-  it("reads as an entry only a line with every field in its type, a branch a name or none for a work item with no branch yet, a stage a pair the protocol lists, the gate or none, a chain's stage a kind the protocol lists with a whole round or none, a usage with its mark, and an account with a whole id and a name or none, and reads a line an earlier build wrote with no chain's stage as one that names none", () => {
+  it("reads as an entry only a line with every field in its type, a branch a name or none for a work item with no branch yet, a stage a pair the protocol lists, the gate or none, a chain's stage a kind the protocol lists with a whole round or none, a usage with its mark, and an account with a whole id and a name or none, a model a name or none, and reads a line an earlier build wrote with no chain's stage as one that names none", () => {
     const runDir = runFolder();
     const good = entry(1000);
     const model = good.usage!.models[0]!;
@@ -194,6 +205,9 @@ describe("Ledger", () => {
       { ...good, account: { id: -1, name: "Work" } },
       { ...good, account: { id: 1 } },
       { ...good, account: { id: 1, name: 7 } },
+      { ...good, model: 1 },
+      { ...good, model: { name: "opus" } },
+      { ...good, model: "" },
     ];
     const right = [
       entry(1001, { stage: { role: "crafter", stage: "fix-pass" }, chain: { kind: "fix-pass", round: 1 } }),
@@ -210,6 +224,7 @@ describe("Ledger", () => {
       entry(1010, { stage: { role: null, stage: "gate" }, chain: { kind: "gate", round: 0 }, usage: null, account: null }),
       // A stage of a work item that had no branch yet.
       entry(1012, { branch: null }),
+      entry(1013, { model: null }),
     ];
     // A field the protocol does not name is not given with the entry.
     const more = { ...entry(1005), vendor: "x", stage: { role: "proofer", stage: "round", more: "x" }, chain: { kind: "round", round: 1, more: "x" }, usage: { ...good.usage, raw: "x", models: [{ ...model, raw: "x" }] }, account: { id: 0, name: "System default", folder: "x" } };

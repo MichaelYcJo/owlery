@@ -40,9 +40,11 @@ export const RUNNER_FILE = "owl-run";
  * inspection before its pull request is opened or the work is called done,
  * the bundle's document and the pane's environment say how, and before its
  * first edit the session runs the chain command's `choose-route` and asks nothing
- * else at the start, the route `choose-route` gives being the work item's, so
- * that the session takes no routing step that other text it holds names at the
- * start, a plugin's among them. The steps are the document's,
+ * else at the start but the one question of the models that the document's
+ * *The models of the stages* adds to the call that asks the route, the route
+ * `choose-route` gives being the work item's, so that the session takes no
+ * routing step that other text it holds names at the start, a plugin's among
+ * them. The steps are the document's,
  * `skills/inspection/SKILL.md` of the bundle, which the session opens
  * before its first edit and when a branch owes its inspection.
  */
@@ -56,7 +58,7 @@ export function paneHead(): string {
     "",
     "The bundle's document `skills/inspection/SKILL.md`, listed as the skill `owlery:inspection`, says how. The chain command is the program this pane's environment names in `OWLERY_CHAIN`.",
     "",
-    'Before its first edit of the work a person hands it, this session runs `"$OWLERY_CHAIN" choose-route` and does what the section *The route, before the first edit* of that document says. It asks nothing else at the start: not whether the run stops for a question, which the route decides, not the branch, which is the worktree\'s, and not the base, which `OWLERY_BASE` names. The route `choose-route` prints, or keeps from the person\'s answer, is the work item\'s route, and on every route but the direct one the chain command writes the work item\'s `routing.md` from it. Where other text this session holds, a plugin\'s among them, names a routing step of its own at the start, such as a question of the route or a `routing.md` the session writes, this session takes no such step.',
+    'Before its first edit of the work a person hands it, this session runs `"$OWLERY_CHAIN" choose-route` and does what the section *The route, before the first edit* of that document says. It asks nothing else at the start but the one question of the models that the section *The models of the stages* of that document adds to the call that asks the route: not whether the run stops for a question, which the route decides, not the branch, which is the worktree\'s, and not the base, which `OWLERY_BASE` names. The route `choose-route` prints, or keeps from the person\'s answer, is the work item\'s route, and on every route but the direct one the chain command writes the work item\'s `routing.md` from it. Where other text this session holds, a plugin\'s among them, names a routing step of its own at the start, such as a question of the route or a `routing.md` the session writes, this session takes no such step.',
     "",
   ].join("\n");
 }

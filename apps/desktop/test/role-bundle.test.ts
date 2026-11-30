@@ -201,7 +201,7 @@ describe("the role bundle", () => {
     // The document says how the chain runs through the command: it names the command as the pane's environment does, and each subcommand a session runs with each of its options. `ask` is the hook's, and `run` is reached through the launcher OWLERY_RUN names, which no step of the chain runs.
     for (const named of ['"$OWLERY_CHAIN"', ...SUBCOMMANDS.filter((name) => name !== "ask" && name !== "run").map((name) => `\`${name}\``), "`--base", "`--automation yes`", "`--automation no`", "--by <id>", "--inspected-by <id>", "--model <name>", "--persons-word <round>", "`OWLERY_BASE`"]) expect(skill, named).toContain(named);
     // A stage's model reaches the subagent through what `owed` prints, since no definition names one.
-    expect(flat("skills/inspection/SKILL.md")).toContain("`owed` prints four more values: `agent`, the name of the bundle's agent, `model`, the model the stage runs on, or null where the stage names none,");
+    expect(flat("skills/inspection/SKILL.md")).toContain("`owed` prints these values beside the step: `agent`, the name of the bundle's agent, `model`, the model the stage runs on, the work item's choice in the `Models` row of its `routing.md`, the person's default from Owlery's Settings or the stage's own, or null where none names one, `from`, which of them it is (`routing`, `person`, `workflow` or `cli`),");
     expect(flat("skills/inspection/SKILL.md")).toContain("Start a subagent of the type `agent` names, on the model `model` names where it names one, and with no model where it is null, so that it runs on the model your subagent tool gives it by default.");
     expect(flat("skills/inspection/SKILL.md")).toContain("the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`.");
     expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes and appends its close blocks to the round record, and does not commit that record.** `fix-pass` commits it, with the pass's session in the commit's trailer, and refuses a record whose close blocks a commit already holds.");
@@ -290,6 +290,34 @@ describe("the role bundle", () => {
       expect(flat, said).toContain(said);
   });
 
+  it("tells a pane's session to recommend at routing which model each stage still to run is worth, from what `models` prints, as one question added to the call that asks the route where no route stands and as a sentence where one stands, and to pass the person's answer to `start` as `--models`, after which nothing moves a stage to another model; tells the orchestrator to recommend in a `recommend:` block where its prompt lists the models; and the README names both recommendations (scenarios 11 and 16)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    const skill = read("skills/inspection/SKILL.md");
+    expect(skill).toContain("\n## The models of the stages\n");
+    expect(flat("skills/inspection/SKILL.md")).toContain("| `start` | Run `start`. It makes the work item's directory and commits its `routing.md`, with the route that stands and the `Automation` row that route gives. *The models of the stages* says when it takes `--models`. |");
+    for (const said of [
+      "**At routing you recommend which model each stage still to run is worth, and the person decides.** Before the call that asks the route, run `models`, which takes no option.",
+      "Where every stage's model fits the work, say so in one sentence and recommend nothing.",
+      'Where a stage still to run is worth another model, a more capable one for work at the core of a design or a less costly one for a small change, and `choose-route` printed `stands` null, add one question headed "Models" to the call `ask` holds, after its questions and with them unchanged. What it asks names each stage you recommend as `<stage>: <model>`, with your grounds and what the record says it costs.',
+      'Its options are "Take the recommendation" and "Keep the models", and a person who wants another model for a stage writes it as the tool\'s own other answer.',
+      "Where `stands` named a route, ask nothing at the start, of the models either: say your recommendation in one sentence, and pass `--models` only where the person answers it, unasked, in this run.",
+      "Keep the person's answer until `start`, which is owed after the build, and pass it there as `--models`: the stages you recommended where the person took the recommendation, the stages the person wrote where they wrote their own, such as `--models 'round: sonnet, inspection: fable'`, and no `--models` where the person kept the models.",
+      "After `start` nothing moves a stage to another model.",
+    ])
+      expect(flat("skills/inspection/SKILL.md"), said).toContain(said);
+    expect(flat("skills/inspection/SKILL.md")).not.toContain("the one question you ask before `start`");
+    expect(flat("README.md")).toContain("At routing it recommends which model each stage still to run is worth, in the call that asks the route (`skills/inspection/SKILL.md` *The models of the stages*).");
+    const orchestrator = flat("agents/orchestrator.md");
+    for (const said of [
+      "Where your prompt lists the stages that run after the work item's batch with their models, which it does for a work item handed over from an issue whose batch is still to be written, the judgment of a route also holds one `recommend:` block for each such stage you recommend another model for, after its `route:` block, and none where every stage's model fits the work:",
+      "```iadd recommend: round model: sonnet grounds: ",
+      "**A stage is recommended another model where its work calls for one, and the person decides.**",
+      "Recommend a more capable model for a stage whose work reaches the core of a design or a contract, and a less costly one for a stage of a small change that the issue fully specifies.",
+      "Owlery asks the person each recommendation in the work item's batch, and the person's answer sets the stage's model.",
+    ])
+      expect(orchestrator, said).toContain(said);
+  });
+
   it("tells a pane's session to run `choose-route` before its first edit, to put the calls it prints unchanged, to pass the labels the person chose and no other, to ask nothing where a route stands, and to ask no `Automation`, branch or base, and states no route, label or hint of its own (scenario 9)", () => {
     const text = read("skills/inspection/SKILL.md");
     const flat = text.replace(/\s+/gu, " ");
@@ -298,11 +326,11 @@ describe("the role bundle", () => {
     for (const said of [
       'Before your first edit of the work a person hands you, run `"$OWLERY_CHAIN" choose-route`.',
       "Where `stands` names a route, the route stands: ask the person nothing of it, and start the work.",
-      "Where `stands` is null, put the call `ask` holds, unchanged, as the input of one `AskUserQuestion` call.",
+      "Where `stands` is null, put the call `ask` holds, unchanged, as the input of one `AskUserQuestion` call, with the one question *The models of the stages* below adds after its questions where you recommend a model.",
       "Where the person chose the option that stands for the two routes of `apart`, put the call `apart` holds the same way.",
-      "Then run `choose-route` with `--answer <label>` for each label the person chose, as it was printed, and with no other label.",
-      "Ask nothing else at the start: not whether the run stops for a question, which the route decides, not the branch, which is the worktree's, and not the base, which `OWLERY_BASE` names.",
-      "| `start` | Run `start`. It makes the work item's directory and commits its `routing.md`, with the route that stands and the `Automation` row that route gives. |",
+      "Then run `choose-route` with `--answer <label>` for each label the person chose in the questions the command printed, as it was printed, and with no other label.",
+      "Ask nothing else at the start but the one question of the models that *The models of the stages* adds to that call: not whether the run stops for a question, which the route decides, not the branch, which is the worktree's, and not the base, which `OWLERY_BASE` names.",
+      "| `start` | Run `start`. It makes the work item's directory and commits its `routing.md`, with the route that stands and the `Automation` row that route gives. *The models of the stages* says when it takes `--models`. |",
       "`start` writes that row from the route: a route left to the orchestrator writes `yes`, and every other route writes no row. Ask the person nothing of it.",
     ])
       expect(flat, said).toContain(said);
@@ -341,19 +369,19 @@ describe("the role bundle", () => {
       expect(flat(file), `${file}: ${said}`).toContain(said);
   });
 
-  it("holds the Owl Chain's workflow file and inspector module, which the loader reads: each stage names its own role's definition, and no definition names a model, since a stage's model stands in its file alone", () => {
+  it("holds the Owl Chain's workflow file and inspector module, which the loader reads: each stage names its own role's definition and the shipped model, opus, and no definition names a model, since a stage's model stands in its file alone (scenario 1)", () => {
     const workflow = loadWorkflow(BUNDLE);
     for (const pair of ROLE_STAGES) {
       expect(stageFor(workflow, pair).agent, pair.role).toBe(`agents/${pair.role}.md`);
       expect(frontmatterOf(read(`agents/${pair.role}.md`)), pair.role).not.toMatch(/^model:/mu);
     }
     expect(ROLE_STAGES.map((pair) => [pair.role, stageFor(workflow, pair).model])).toEqual([
-      ["framer", null],
-      ["crafter", null],
-      ["proofer", null],
-      ["crafter", null],
+      ["framer", "opus"],
+      ["crafter", "opus"],
+      ["proofer", "opus"],
+      ["crafter", "opus"],
       ["inspector", "opus"],
-      ["orchestrator", null],
+      ["orchestrator", "opus"],
     ]);
   });
 
@@ -439,7 +467,7 @@ describe("the role bundle", () => {
     expect(RULING_BLOCK.keys.get("rules:")?.shape.source).toContain("default|scope|answered|park");
     // The README no longer says that the bundle holds no definition of the orchestrator.
     const readme = read("README.md").replace(/\s+/gu, " ");
-    expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the three judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, which a pane's session asks of the orchestrator's subagent");
+    expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the three judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, with a model for a stage after the batch where the work item was handed over from an issue, which a pane's session asks of the orchestrator's subagent");
     expect(readme).toContain("The session judges the convergence of the rounds and a stage's questions itself, and the route never");
     expect(readme).not.toMatch(/\btwo judg/u);
     const pane = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
@@ -449,7 +477,7 @@ describe("the role bundle", () => {
     // The command does not wait for the build after a judgment made with nothing built, so the session builds first (round 1, finding 2).
     expect(pane).toContain("Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1 or the broad gate on the records alone.");
     expect(pane).toContain("run `route <file>`");
-    expect(pane).toContain("For `route`, `round`, `fix-pass` and `inspection`, `owed` prints four more values:");
+    expect(pane).toContain("For `route`, `round`, `fix-pass` and `inspection`, `owed` prints these values beside the step:");
     expect(pane).toContain("The route of a work item the person left to the orchestrator is the orchestrator's subagent's to judge, at the step `route`, and never yours");
     expect(pane).not.toMatch(/\btwo judg/u);
   });
@@ -640,7 +668,13 @@ describe("the built app's role bundle", () => {
       const stage = stageFor(loadWorkflow(BUNDLE), pair);
       return stage.model === null ? [] : [[stage.agent, stage.model] as const];
     }));
-    expect([...modelled]).toEqual([["agents/inspector.md", "opus"]]);
+    expect([...modelled]).toEqual([
+      ["agents/framer.md", "opus"],
+      ["agents/proofer.md", "opus"],
+      ["agents/crafter.md", "opus"],
+      ["agents/inspector.md", "opus"],
+      ["agents/orchestrator.md", "opus"],
+    ]);
     for (const file of files) {
       const model = modelled.get(file);
       if (model === undefined) expect(readFileSync(join(built, file)).equals(readFileSync(join(BUNDLE, file))), file).toBe(true);
@@ -740,7 +774,8 @@ describe("the built app's role bundle", () => {
     const scratch = args.at(-1) ?? "";
     expect(dirname(scratch)).toBe(join(realpathSync(runDir), "scratch"));
     expect(basename(scratch)).toMatch(new RegExp(`^${String(headless.id)}-[A-Za-z0-9]{6}$`, "u"));
-    expect(args).toEqual(claudeArgs(stored.worktree, { bundleDir, agent: "owlery:proofer", model: null, rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [scratch], denyWrite: [realpathSync(stored.worktree), realpathSync(join(made.repo, ".git")), bundleDir], denyRead: [realpathSync(runDir)], allowRead: [scratch] }, scratch }));
+    // The round's stage names the shipped model, and the run folder holds no person's default, so the launch names opus.
+    expect(args).toEqual(claudeArgs(stored.worktree, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [scratch], denyWrite: [realpathSync(stored.worktree), realpathSync(join(made.repo, ".git")), bundleDir], denyRead: [realpathSync(runDir)], allowRead: [scratch] }, scratch }));
     // The rules of the launch are the built bundle's documents, which the case above holds equal to the tree's.
     expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role)));
     expect(readFileSync(rulesFile, "utf8")).toContain("the retired numbers are 8, 16 and 20");

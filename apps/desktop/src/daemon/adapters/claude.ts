@@ -73,7 +73,7 @@ function firstOf(text: string): string {
  * session's own streams, where the adapter answers it. A role launch names
  * the built-in tools the session holds, as one value so that no other
  * reaches it, and adds the role bundle as a plugin of this session alone,
- * the role's agent of it, the model its stage names where it names one,
+ * the role's agent of it, the model it is launched on where it has one,
  * the file of rules appended to the system prompt, and the bundle's folder
  * among the folders the session works in, so it reads the bundle's other
  * documents. A role launch also turns Claude Code's own sandbox on in the
@@ -121,7 +121,7 @@ export function claudeArgs(cwd: string, launch: RoleLaunch | "refresh"): string[
   ];
 }
 
-/** What a role launch adds to the arguments: the bundle, the role's agent, its stage's model or null for the CLI's default, its rules file and its tools, the folders its commands write in and are refused, the folders they read nothing of and the folders inside those they read again, and its scratch folder or none. */
+/** What a role launch adds to the arguments: the bundle, the role's agent, the model it is launched on, its start's or its stage's, or null for the CLI's default, its rules file and its tools, the folders its commands write in and are refused, the folders they read nothing of and the folders inside those they read again, and its scratch folder or none. */
 export interface RoleLaunch {
   bundleDir: string;
   agent: string;
@@ -521,7 +521,8 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
    * naming the file and the key where it refuses the file, and writing the
    * stage's rules file: whole, so a session that starts meanwhile never reads
    * half of one. Both are read again at each launch, so a launch holds the
-   * bundle as it stands: the agent, the documents and the model. The folder
+   * bundle as it stands: the agent, the documents and the model. A `model`
+   * the start gives is launched on in place of the stage's. The folder
    * and the file are the user's alone, as the daemon's other files are. The
    * session's commands write where `commands` lets them, and are refused the
    * bundle's folder beside what `commands` refuses. They read no file of the
@@ -529,7 +530,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
    * folder of shell snapshots that `start` adds once it knows the session's
    * config folder.
    */
-  const launchOf = (role: RoleStage, commands: RoleStart["commands"], scratch: string | undefined): RoleLaunch => {
+  const launchOf = (role: RoleStage, commands: RoleStart["commands"], scratch: string | undefined, model: RoleStart["model"]): RoleLaunch => {
     if (!commands) throw new Error("the Claude adapter launches a role only with the places its commands may write, and was given none");
     const { bundleDir, rulesDir } = options;
     if (!bundleDir) throw new Error("this adapter was given no role bundle, so it launches no role");
@@ -539,7 +540,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
     mkdirSync(rulesDir, { recursive: true, mode: 0o700 });
     const rulesFile = join(rulesDir, rulesFileName(role));
     writeWholeFile(rulesFile, text);
-    return { bundleDir, agent: agentOf(stage), model: stage.model, rulesFile, tools: toolsOf(role), sandbox: { allowWrite: commands.write, denyWrite: [...commands.refuse, bundleDir], denyRead: commands.unread, allowRead: scratch === undefined ? [] : [scratch] }, scratch: scratch ?? null };
+    return { bundleDir, agent: agentOf(stage), model: model === undefined ? stage.model : model, rulesFile, tools: toolsOf(role), sandbox: { allowWrite: commands.write, denyWrite: [...commands.refuse, bundleDir], denyRead: commands.unread, allowRead: scratch === undefined ? [] : [scratch] }, scratch: scratch ?? null };
   };
 
   // The folder the login shell names, which a pane's `claude` reads, and `.claude` of the home where it names none, as Claude Code itself reads it.
@@ -548,10 +549,10 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
   return {
     name: "claude",
     features: ["role-tools", "permission-requests", "accounts", "limit-refresh"],
-    async start({ prompt, cwd, role, accountDir, refresh, commands, scratch }, listener) {
+    async start({ prompt, cwd, role, accountDir, refresh, commands, scratch, model }, listener) {
       // The daemon launches a role's session or a refresh. A session that is neither would hold Claude Code's default tools with no grant to answer its calls, so none is launched.
       if (!role && refresh !== true) throw new Error("the Claude adapter launches a role or a refresh of an account's usage, and was given neither");
-      const made = role ? launchOf(role, commands, scratch) : "refresh";
+      const made = role ? launchOf(role, commands, scratch, model) : "refresh";
       const { cli, path, configDir } = await located();
       // The account's folder, and under System default the folder the login shell names, as a pane of the work item would run under it.
       const folder = accountDir ?? configDir;

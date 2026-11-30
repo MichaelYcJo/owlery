@@ -11,12 +11,13 @@ import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon } from "../src/daemon/daemon";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { RECORD_FILE, routeRows, withApplied, withBatchQuestion, withCarried, withDecision, withQuestion, withReversal } from "../src/daemon/decision-record";
+import { RECORD_FILE, routeRows, withApplied, withBatchQuestion, withCarried, withDecision, withModels, withQuestion, withReversal } from "../src/daemon/decision-record";
+import type { ModelChoice, StageName } from "../src/shared/stage-models";
 import { lines, REPLY_ESC, replay, SECOND_PROMPT, sessionLog, TOOL_ESC } from "./interrupted-turn";
 import { type PaneStage, type ServerMessage, type WorkItem } from "../src/shared/protocol";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { client as chainClient, commitAll, commitInspection, NOW, roundRecord, standing, TODAY, write } from "./chain-run";
-import { dayOf, judgedRoutingText, routeQuestion, routingText, takenWorkSays } from "../src/daemon/chain";
+import { dayOf, judgedRoutingText, modelQuestions, routeQuestion, routingText, takenWorkSays } from "../src/daemon/chain";
 import { issueRecordText } from "../src/daemon/issue-record";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, daemonWithWorkItem, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, paneWorkWorld, noBranchWorld, handedOver } from "./daemon-run";
@@ -1977,6 +1978,41 @@ describe("the batch of a request", () => {
     expect(routing).toBe(judged);
     expect(routeRows(routing)).toMatchObject({ review: "straight to the PR", inspection: "none", destination: "open the pull request", left: { judged: { read: null, by: "orchestrator" } } });
     expect(recordIn(directory)?.questions.map(({ state }) => state)).toEqual([{ is: "answered", answer: "Direct, left to your look" }]);
+  });
+
+  it("writes the `Models` row from the answers to the questions of a model, a stage on the answer's model where it differs from its default and none where it is its default, refuses an answer that names none of the options with nothing written, and writes no row where every answer keeps the default (scenario 12)", async () => {
+    const recommended = async (answer: string, own: ReadonlyMap<StageName, ModelChoice>, refuses = false) => {
+      const given = await withWorkItems(["Recommended"], { now: () => CLOCK });
+      const [a] = given.workItems as [WorkItem];
+      const directory = withDirectory(a, "1-recommended");
+      const left = routingText("1-recommended", branchOf(a), dayOf(CLOCK), null, { route: "left", destination: "pull-request", answered: dayOf(CLOCK) });
+      const judged = withModels(judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, dayOf(CLOCK), [{ stage: "round", model: "sonnet", grounds: "The change is small." }]), own);
+      writeFileSync(join(directory, "routing.md"), judged);
+      const asked = routeQuestion(judged);
+      if (asked === null) throw new Error("the judged routing asks no route question");
+      writeFileSync(join(directory, RECORD_FILE), [asked, ...modelQuestions(judged)].reduce((text, question) => withBatchQuestion(text, question), ""));
+      const { c } = await handedOver(given, [[a.id]], { now: () => CLOCK, bundleDir: join(__dirname, "..", "role-bundle") });
+      c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: asked.default ?? "" }, { workItemId: a.id, questionId: 2, answer }] });
+      const said = await c.message(refuses ? "error" : "done", (m) => m.requestId === 1);
+      return { id: a.id, said, routing: readFileSync(join(directory, "routing.md"), "utf8"), judged, record: recordIn(directory) };
+    };
+    const taken = await recommended("Sonnet", new Map([["inspection", "fable"]]));
+    expect(taken.said).toEqual({ type: "done", requestId: 1 });
+    // The routing's own choice stays beside the answered stage, in the order of the stages.
+    expect(routeRows(taken.routing)?.models).toEqual({ reads: true, choice: new Map([["round", "sonnet"], ["inspection", "fable"]]) });
+    expect(taken.record?.questions.map(({ state }) => state)).toEqual([{ is: "answered", answer: "Whole Owl Chain" }, { is: "answered", answer: "Sonnet" }]);
+    // The Owl Chain's rounds run on Opus, so an answer of Opus leaves the stage out of the row: here it takes the stage the row named out, and the row with it.
+    const opus = await recommended("Opus", new Map([["round", "haiku"]]));
+    expect(opus.said).toEqual({ type: "done", requestId: 1 });
+    expect(opus.judged).toContain("| Models | round: haiku |");
+    expect(opus.routing).not.toContain("| Models |");
+    // Where every answer keeps the default and the routing holds no row, the routing stands as it was.
+    const kept = await recommended("Opus", new Map());
+    expect(kept.routing).toBe(kept.judged);
+    const refused = await recommended("sonnet", new Map(), true);
+    expect(refused.said).toEqual({ type: "error", requestId: 1, message: `Question 2 of work item ${String(refused.id)} takes one of its options: Fable, Opus, Sonnet or Haiku.` });
+    expect(refused.routing).toBe(refused.judged);
+    expect(refused.record?.questions.map(({ state }) => state.is)).toEqual(["open", "open"]);
   });
 
   it("answers the question that parks a work item of a request at an `answerQuestions`, and refuses there a question of the batch, which its request's answer takes", async () => {

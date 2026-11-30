@@ -35,11 +35,12 @@ import { execFile, spawn } from "node:child_process";
 import { constants } from "node:os";
 import { mkdirSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { DESTINATION_LABELS, type DestinationChoice, JUDGED_LABEL, ROUTE_OPTIONS, type RoleStage, type RouteChoice, type RouteName } from "../shared/protocol";
+import { DESTINATION_LABELS, type DestinationChoice, JUDGED_LABEL, ROLE_STAGES, ROUTE_OPTIONS, type RoleStage, type RouteChoice, type RouteName } from "../shared/protocol";
+import type { ModelChoice, StageName } from "../shared/stage-models";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
 import { APART_LABEL, BASE_RECORDED, type ChainBase, ChainStop, ROUNDS_CEILING, type RouteAnswer, type StagePrompt, type Standing, type Step, baseOf, chainStoppedSays, earlierRunSays, endedWith, gateBefore, gateNotRunSays, inFolder, promptText, recordedBase, roundNumber, routeAnswerOf, routeChoiceOf, routeJudgedSays, routeJudgmentOf, routeQuestions, stageName, standingOf, stepOwed, stoppedSays, twiceFailedWhy, whyNoBase, whyTookUnmerged } from "./chain";
-import { ROUTING_FILE, routeRows, routingAnswer, workItemDirectories } from "./decision-record";
+import { ModelsRowRefusal, ROUTING_FILE, modelsOf, modelsValue, routeRows, routingAnswer, workItemDirectories } from "./decision-record";
 import { GATE_LIMIT_MS, gateEnvironment, startGate } from "./gate";
 import { backSection, bodyRecords, inspectionSection } from "./github";
 import { shellQuote } from "./hooks";
@@ -50,12 +51,14 @@ import { earlierRecordsSays, heavyCommandsOf, migrateRecords, planMigration } fr
 import { repositoryFileText } from "./repository-file";
 import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
-import { type Stage, loadWorkflow, stageFor } from "./workflow";
+import { Ledger } from "./ledger";
+import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, routedModels, stagesInForce } from "./stage-models";
+import { type Stage, type Workflow, loadWorkflow, stageFor } from "./workflow";
 import { DIRECT_SAYS } from "./pane-chain";
 import { type Ran, type RunEnd, type StageLine, type StoredAnswer, TURN_SOCKET, type TurnRequest, askRoute, takeTurn, tellStage } from "./turn-socket";
 import { type Place, declaredDirectory, fixPassStage, gateOwed, recordFixPass, recordGate, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
 import { writeWholeFile } from "./whole-file";
-import { newCommits, readsAt, standsAt, uncommittedPaths, whyNoCommitFrom, worktreeHead } from "./worktrees";
+import { newCommits, readsAt, repositoryOf, standsAt, uncommittedPaths, whyNoCommitFrom, worktreeHead } from "./worktrees";
 
 /** What a run of the command is given: the folder it is run in, its environment, the bundle the build put beside its script, the version the build wrote into it, and its clock. */
 export interface CommandContext {
@@ -86,14 +89,15 @@ export interface CommandEnd {
 }
 
 /** The subcommands, in the order the usage names them. */
-export const SUBCOMMANDS = ["owed", "choose-route", "start", "route", "round", "fix-pass", "gate", "inspect", "body", "migrate", "ask", "run"] as const;
+export const SUBCOMMANDS = ["owed", "choose-route", "models", "start", "route", "round", "fix-pass", "gate", "inspect", "body", "migrate", "ask", "run"] as const;
 
 /** The usage, which a run with no subcommand or an unknown one is refused with. */
 export const USAGE = [
   "Usage, in a work item's worktree:",
   "  owed [--base <base>] [--persons-word <round>]         the step the records owe, with the stage's prompt",
   "  choose-route [--answer <label>]...                    the work item's route, or the question that asks it",
-  "  start [--base <base>] [--automation <yes or no>]      declare the work item's routing",
+  "  models                                                each stage's model in force, and the ledger's record of the models",
+  "  start [--base <base>] [--automation <yes or no>] [--models <row>]  declare the work item's routing",
   "  route <answer-file> [--base <base>]                   record the orchestrator's judgment of the route",
   "  round <answer-file> [--base <base>]                   record a proofer's answer",
   "  fix-pass --by <session> [--persons-word <round>]      record a fix pass's close blocks",
@@ -242,39 +246,63 @@ async function baseHere(context: CommandContext, at: Here, option: string | unde
   return base;
 }
 
-/** The folder of Owlery's run folder the command writes a stage's prompt and rules into, readable by the user alone: the run folder is the one `OWLERY_RUN_DIR` names, as a pane's environment holds it from the daemon, and otherwise the folder of the launcher `OWLERY_CHAIN` names. */
-function stageFolder(context: CommandContext, workItem: string): string {
+/** Owlery's run folder: the one `OWLERY_RUN_DIR` names, as a pane's environment holds it from the daemon, and otherwise the folder of the launcher `OWLERY_CHAIN` names. */
+function runFolder(context: CommandContext): string {
   const run = context.env.OWLERY_RUN_DIR || (context.env.OWLERY_CHAIN ? dirname(context.env.OWLERY_CHAIN) : "");
   if (run === "") throw new Refusal("The environment names no run folder of Owlery, in OWLERY_RUN_DIR or by the launcher in OWLERY_CHAIN, so the stage's prompt has nowhere to stand. Run the command in a pane Owlery opened.");
-  const folder = join(run, "chain", workItem);
+  return run;
+}
+
+/** The folder of Owlery's run folder (`runFolder`) the command writes a stage's prompt and rules into, readable by the user alone. */
+function stageFolder(context: CommandContext, workItem: string): string {
+  const folder = join(runFolder(context), "chain", workItem);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   return folder;
+}
+
+/** The bundle's workflow (`workflow.ts#loadWorkflow`). It throws a `Refusal` where the command stands beside no bundle, and one with the loader's sentence, which names the file and the key, where the loader refuses the workflow. */
+function workflowHere(context: CommandContext): Workflow {
+  if (context.bundleDir === undefined) throw new Refusal("The chain command stands beside no role bundle, so it has no rules to hand the role.");
+  try {
+    return loadWorkflow(context.bundleDir);
+  } catch (error) {
+    throw new Refusal(error instanceof Error ? error.message : String(error));
+  }
+}
+
+/** The work item's choice of models, as its `Models` row at the head reads (`stage-models.ts#routedModels`), and none where no row stands. It throws a `Refusal` with the row's sentence where the row does not read. */
+async function routedHere(at: Here): Promise<ReadonlyMap<StageName, ModelChoice>> {
+  try {
+    return await routedModels(at.worktree, at.directory, at.head);
+  } catch (error) {
+    if (error instanceof ModelsRowRefusal) throw new Refusal(error.message);
+    throw error;
+  }
 }
 
 /**
  * Writes a stage's prompt and its role's rules file, with the head of a
  * pane's subagent (`claude-roles.ts#rulesHead`), into the run folder, and
  * gives what the session starts the role with: the bundle agent's name, the
- * model the stage names or null for the CLI's default, and the two paths.
- * The stage is read from the bundle's workflow first (`workflow.ts`), and a
+ * model the order of precedence gives the stage (`stage-models.ts#modelFor`),
+ * with the work item's choice `routed` and the person's default read from
+ * `stage-models.json` of the run folder, as the daemon keeps it, or null for
+ * the CLI's default, the rung it came from, and the two paths.
+ * The stage is read from the bundle's workflow first (`workflowHere`), and a
  * workflow the loader refuses is refused with its sentence, which names the
  * file and the key, before anything is written.
  */
-function handed(context: CommandContext, workItem: string, step: "route" | "round" | "fix-pass" | "inspection", name: string, prompt: StagePrompt): { agent: string; model: string | null; prompt: string; rules: string } {
+function handed(context: CommandContext, workItem: string, step: "route" | "round" | "fix-pass" | "inspection", name: string, prompt: StagePrompt, routed: ModelChoice | null): { agent: string; model: string | null; from: Rung; prompt: string; rules: string } {
   if (context.bundleDir === undefined) throw new Refusal("The chain command stands beside no role bundle, so it has no rules to hand the role.");
   const role = ROLE_OF[step];
-  let stage: Stage;
-  try {
-    stage = stageFor(loadWorkflow(context.bundleDir), role);
-  } catch (error) {
-    throw new Refusal(error instanceof Error ? error.message : String(error));
-  }
+  const stage = stageFor(workflowHere(context), role);
   const folder = stageFolder(context, workItem);
   const promptFile = join(folder, `${name}.prompt.md`);
   const rulesFile = join(folder, rulesFileName(role));
   writeWholeFile(promptFile, promptText(prompt));
   writeWholeFile(rulesFile, rulesText(context.bundleDir, stage, "pane"));
-  return { agent: agentOf(stage), model: stage.model, prompt: promptFile, rules: rulesFile };
+  const { model, from } = modelFor(stage, routed, new StageModelsStore(runFolder(context)).get(role.stage));
+  return { agent: agentOf(stage), model, from, prompt: promptFile, rules: rulesFile };
 }
 
 /** The order's reading of the work item at the head, as a run of a chain reads it. */
@@ -379,9 +407,9 @@ function tell(context: CommandContext, line: StageLine): Promise<void> {
 /**
  * Prints the step the records owe at the head (`chain.ts#stepOwed`), and for
  * a round, a fix pass and an inspection writes the stage's prompt and its role's
- * rules file into the run folder, and prints the stage's agent and model as
- * the bundle's workflow names them (`handed`). Where the step is a fix pass
- * the ceiling of rounds stops (`ceilingStops`), it prints the step `ceiling` with the round,
+ * rules file into the run folder, and prints the stage's agent as the
+ * bundle's workflow names it and the model in force with its rung
+ * (`handed`). Where the step is a fix pass the ceiling of rounds stops (`ceilingStops`), it prints the step `ceiling` with the round,
  * the ceiling and the open findings, and writes and commits nothing; the
  * same call with `--persons-word` naming that round hands the pass. Where the
  * rounds hold and the route takes no inspection, it prints the step
@@ -425,16 +453,18 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   if (step.is === "build") return none({ step: "build", phase: step.phase, of: step.of, says: BUILD_IN_A_PANE.build });
   if (step.is === "unplanned") return none({ step: "unplanned", says: BUILD_IN_A_PANE.unplanned });
   // The orchestrator holds no place of the approval line, so the daemon is told of no stage while its subagent judges.
-  if (step.is === "route") return none({ step: "route", built: step.built, ...handed(context, workItem, "route", "route", await routeStage(placeOf(at), standing, base, null)) });
+  if (step.is === "route") return none({ step: "route", built: step.built, ...handed(context, workItem, "route", "route", await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree)), (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
   if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head });
   if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
   const stage = { kind: step.is, round: step.round };
-  if (step.is === "round") return { printed: { step: "round", round: step.round, target: step.target, ...handed(context, workItem, "round", `round-${String(step.round)}`, await roundStage(placeOf(at), standing, step, base)) }, stage };
-  if (step.is === "fix-pass") return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), ...handed(context, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(placeOf(at), standing, step)).prompt) }, stage };
+  // The work item's choice is read before a prompt is written, so a row that does not read leaves no prompt behind.
+  const routed = (await routedHere(at)).get(ROLE_OF[step.is].stage) ?? null;
+  if (step.is === "round") return { printed: { step: "round", round: step.round, target: step.target, ...handed(context, workItem, "round", `round-${String(step.round)}`, await roundStage(placeOf(at), standing, step, base), routed) }, stage };
+  if (step.is === "fix-pass") return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), ...handed(context, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(placeOf(at), standing, step)).prompt, routed) }, stage };
   const { prompt, target } = await inspectionStage(placeOf(at), standing, step, base);
-  return { printed: { step: "inspection", round: step.round, run: step.run, commit: step.commit, target, ...handed(context, workItem, "inspection", `inspection-${String(step.run)}`, prompt) }, stage };
+  return { printed: { step: "inspection", round: step.round, run: step.run, commit: step.commit, target, ...handed(context, workItem, "inspection", `inspection-${String(step.run)}`, prompt, routed) }, stage };
 }
 
 /** A route that stands for the work item, as `choose-route` prints it: the route, its destination, null for the direct route alone, and where it was read, a routing that names the branch, the "New work item" form's answer or a pane's. */
@@ -601,13 +631,20 @@ async function chooseRoute(context: CommandContext, args: readonly string[]): Pr
  * routing which stands does not hold, since it writes no routing that
  * stands; a route that does not read, which it names; the direct route,
  * which makes no records; and `--automation no` under a route left to the
- * orchestrator, which writes `yes`.
+ * orchestrator, which writes `yes`. With `--models` the routing holds the
+ * `Models` row with that value, the work item's choice of models the person
+ * made at routing, and a value that does not read is refused with the row's
+ * sentence (`decision-record.ts#modelsOf`) and the usage, as is a value
+ * that a routing which stands does not hold.
  */
 async function start(context: CommandContext, args: readonly string[]): Promise<object> {
-  const { options } = parsed(args, ["--base", "--automation"]);
+  const { options } = parsed(args, ["--base", "--automation", "--models"]);
   const given = options.get("--automation");
   const automation = AUTOMATION_ANSWERS.find((answer) => answer === given) ?? null;
   if (given !== undefined && automation === null) throw new Refusal("`start` takes `--automation` with `yes` or `no`: whether the run goes on without stopping for a question.");
+  const chose = options.get("--models");
+  const choice = chose === undefined ? modelsOf(null) : modelsOf(chose);
+  if (!choice.reads) throw new Refusal(`${choice.says}\n${USAGE}`);
   const at = await here(context);
   const { worktree, branch, head } = at;
   const standing = await routeStanding(context, worktree);
@@ -622,12 +659,52 @@ async function start(context: CommandContext, args: readonly string[]): Promise<
     const stands = routingAnswer(repositoryFileText(join(at.directory, ROUTING_FILE)) ?? "", "Automation");
     if (stands !== automation) throw new Refusal(`${inside}/${ROUTING_FILE} stands and ${stands === null ? "holds no \`Automation\` row" : `answers \`Automation\` \`${stands}\``}, and \`start\` writes a routing only where none names the branch. Change the row in that file and commit it.`);
   }
+  if (at.directory !== null && inside !== null && chose !== undefined) {
+    const stands = routeRows(repositoryFileText(join(at.directory, ROUTING_FILE)) ?? "")?.models ?? modelsOf(null);
+    const value = stands.reads ? modelsValue(stands.choice) : null;
+    if (value !== modelsValue(choice.choice)) throw new Refusal(`${inside}/${ROUTING_FILE} stands and ${value === null ? "its \`Models\` row does not read" : value === "" ? "holds no \`Models\` row" : `chooses \`${value}\` in its \`Models\` row`}, and \`start\` writes a routing only where none names the branch. Change the row in that file and commit it.`);
+  }
   const loose = (await uncommittedPaths(worktree)).filter((path) => inside === null || !inFolder(path, inside));
   if (loose.length > 0) throw new Refusal(`The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`);
   const base = await baseHere(context, at, options.get("--base"));
   if (base.commit !== null && (await newCommits(worktree, branch, base.commit)) === 0) throw new Refusal("The branch holds no commit after its base, so a round has nothing to read.");
-  const directory = await declaredDirectory(worktree, branch, context.now(), undefined, automation, {}, route);
+  const directory = await declaredDirectory(worktree, branch, context.now(), undefined, automation, {}, route, choice.choice);
   return { step: "start", directory: relative(worktree, directory), declared: at.directory === null, head: at.directory === null ? await worktreeHead(worktree) : head };
+}
+
+/**
+ * Prints each pair of `ROLE_STAGES` with the model in force and its rung
+ * (`stage-models.ts#modelFor`), with the work item's `Models` row at the
+ * head where one stands, the person's default from `stage-models.json` of
+ * the run folder and the stage's model in the bundle's workflow, and the
+ * record of the models the stages ran on (`stage-models.ts#modelRecord`),
+ * read from `ledger.jsonl` of the run folder for the repository whose main
+ * checkout holds the worktree. A pane's session reads it at routing, to
+ * recommend a model for a stage with its grounds (`skills/inspection/SKILL.md`
+ * *The models of the stages*). It takes no option, writes and commits
+ * nothing, and refuses a `Models` row that does not read with its sentence.
+ */
+async function models(context: CommandContext, args: readonly string[]): Promise<object> {
+  parsed(args, []);
+  const workflow = workflowHere(context);
+  const at = await here(context);
+  const store = new StageModelsStore(runFolder(context));
+  const stages = stagesInForce(workflow, await routedHere(at), (stage) => store.get(stage));
+  const { record, unnamed } = modelRecord(new Ledger(runFolder(context)).readRepository(await repositoryOf(at.worktree)).entries);
+  return { stages, record, unnamed };
+}
+
+/**
+ * The stages' models in force without a work item's `Models` row, from
+ * `stage-models.json` of the run folder and the bundle's workflow, and the
+ * record of the models the stages of the repository whose main checkout
+ * holds the worktree ran on, from `ledger.jsonl` of the run folder, as the
+ * judgment of a route is given them (`stage-records.ts#routeStage`) and as
+ * the daemon's chain gives them (`Daemon#routeModelsOf`).
+ */
+async function routeModelsHere(context: CommandContext, worktree: string): Promise<RouteModels> {
+  const store = new StageModelsStore(runFolder(context));
+  return { stages: stagesInForce(workflowHere(context), new Map(), (stage) => store.get(stage)), ...modelRecord(new Ledger(runFolder(context)).readRepository(await repositoryOf(worktree)).entries) };
 }
 
 /**
@@ -1027,7 +1104,7 @@ async function migrate(context: CommandContext, args: readonly string[]): Promis
   return { migrated: plan.from, moved: plan.moves.length, removed: plan.removes, written: plan.writes.map((write) => write.path), commit: await worktreeHead(worktree) };
 }
 
-const RUNS: Record<Exclude<(typeof SUBCOMMANDS)[number], "ask" | "run">, (context: CommandContext, args: readonly string[]) => Promise<object>> = { owed, "choose-route": chooseRoute, start, route, round, "fix-pass": fixPass, gate, inspect, body, migrate };
+const RUNS: Record<Exclude<(typeof SUBCOMMANDS)[number], "ask" | "run">, (context: CommandContext, args: readonly string[]) => Promise<object>> = { owed, "choose-route": chooseRoute, models, start, route, round, "fix-pass": fixPass, gate, inspect, body, migrate };
 
 /** The subcommands that end in their own way, each as its own comment says. */
 const OWN_ENDS: Record<"ask" | "run", (context: CommandContext, args: readonly string[]) => Promise<CommandEnd>> = { ask, run };
