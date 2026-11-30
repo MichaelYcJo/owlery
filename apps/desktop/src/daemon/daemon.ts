@@ -620,8 +620,12 @@ interface HeadlessSession {
   end: () => void;
   /** The calls of the session its role's rule refused, in their order: each one's tool, what it does and the rule's name. */
   refusals: RefusedCall[];
-  /** The session's own id and its model, as its adapter reported them, and null until it does and for a session whose agent names no id. They stay in the daemon: no message carries either. */
+  /** The session's own id and its model, as its adapter reported them, and null until it does and for a session whose agent names no id. The id reaches the session's entry of the ledger, which the `ledger` message carries, and the model the adapter reported stays in the daemon: no message carries it. */
   named: { id: string; model: string | null } | null;
+  /** The commit the worktree's head named when the session's run started, after any wait for the machine and before the adapter was asked to start it, and null until then and where git named none, which the session's entry of the ledger names. */
+  head: string | null;
+  /** The agent's definition and the documents the stage of the bundle's workflow gave the launch, as the workflow stood when the session began, or null where the daemon loaded no workflow, which the session's entry of the ledger names. */
+  given: LedgerEntry["given"];
   /** The wait for the session's time limit. Its end and the daemon's close each cancel it. */
   limit: NodeJS.Timeout | undefined;
   /** The top-level folder of the repository's main checkout and the work item's branch, null where it had none yet, as the store held them when the session began, which the session's entry of the ledger names. */
@@ -3101,9 +3105,11 @@ export class Daemon {
       info.answer = event.text;
       this.headlessChanged(session);
     };
-    const given = this.commandsOf(session, cwd).then(({ commands, scratch }) =>
-      this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }), ...(session.launchedOn.from === "cli" ? {} : { model: session.launchedOn.model }) }, onEvent),
-    );
+    const given = this.commandsOf(session, cwd).then(async ({ commands, scratch }) => {
+      // The head the run starts on, read once the session's wait for the machine is over, which its entry of the ledger names.
+      session.head = await worktreeHead(cwd).catch(() => null);
+      return this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }), ...(session.launchedOn.from === "cli" ? {} : { model: session.launchedOn.model }) }, onEvent);
+    });
     session.started = given.then(
       (adapted) => {
         // Whoever stops the run, its process has ended once the stop settles, and the scratch folder goes with it. A second stop gives the same promise.
@@ -3170,7 +3176,8 @@ export class Daemon {
     this.furnish(accountId);
     // The stage's model in the bundle's workflow as it stands now, under the person's default of the stage and the work item's choice.
     const workflow = this.workflowNow();
-    const launchedOn = modelFor(workflow === null ? { model: null } : stageFor(workflow, role), routed, this.stageModels.get(role.stage));
+    const stage = workflow === null ? null : stageFor(workflow, role);
+    const launchedOn = modelFor(stage ?? { model: null }, routed, this.stageModels.get(role.stage));
     const session: HeadlessSession = {
       info: { id: this.nextHeadlessId++, workItemId: item.id, prompt: prompt.shown, state: "working", answer: "", error: null, usage: null, startedAt: (this.options.now ?? Date.now)(), errorOutput: "", stopped: null, role, accountId },
       role,
@@ -3181,6 +3188,8 @@ export class Daemon {
       end,
       refusals: [],
       named: null,
+      head: null,
+      given: stage === null ? null : { agent: stage.agent, documents: [...stage.documents] },
       limit: undefined,
       repo: repository.folder,
       branch: item.branch,
@@ -3256,14 +3265,16 @@ export class Daemon {
   /**
    * Adds a session's entry to the ledger, once: how it ended, what stopped it,
    * the daemon's clock now, the usage its result reported, which is null
-   * for a session that ended with no result, and the model it was launched
-   * on, which is null for the CLI's own default.
+   * for a session that ended with no result, the model it was launched
+   * on, which is null for the CLI's own default, the head its run started
+   * on, its own id as its agent named it, and what its stage of the
+   * workflow gave its launch.
    */
   private enter(session: HeadlessSession, state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): void {
     if (session.entered) return;
     session.entered = true;
     const { info } = session;
-    this.ledger.add({ workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: info.usage, account: session.account, model: session.launchedOn.model });
+    this.ledger.add({ workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: info.usage, account: session.account, model: session.launchedOn.model, head: session.head, session: session.named?.id ?? null, given: session.given });
   }
 
   /**
@@ -5694,7 +5705,7 @@ export class Daemon {
       clearTimeout(gate.limit);
       this.gates.delete(item.id);
       const endedAt = now();
-      const enter = (state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): void => this.ledger.add({ workItemId: item.id, repo: repository.folder, branch: item.branch, stage: { role: null, stage: "gate" }, chain: { kind: "gate", round }, startedAt, endedAt, state, stopped, usage: null, account: null, model: null });
+      const enter = (state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): void => this.ledger.add({ workItemId: item.id, repo: repository.folder, branch: item.branch, stage: { role: null, stage: "gate" }, chain: { kind: "gate", round }, startedAt, endedAt, state, stopped, usage: null, account: null, model: null, head: owed.head, session: null, given: null });
       if (this.closed) {
         enter("failed", "daemon");
         throw new ChainStop("the daemon closed");

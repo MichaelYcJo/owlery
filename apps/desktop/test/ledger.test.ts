@@ -62,6 +62,9 @@ function entry(startedAt: number, more: Partial<LedgerEntry> = {}): LedgerEntry 
     usage: { costUsd: 0.25, converted: true, models: [{ model: "owl-1", inputTokens: 10, outputTokens: 20, cacheReadTokens: null, cacheWriteTokens: 0, costUsd: 0.25 }] },
     account: { id: 0, name: "System default" },
     model: "opus",
+    head: "3f2a9c1".padEnd(40, "a"),
+    session: "s-7f3",
+    given: { agent: "agents/proofer.md", documents: ["skills/code-review/SKILL.md"] },
     ...more,
   };
 }
@@ -86,6 +89,16 @@ describe("Ledger", () => {
     const { model: _, ...before } = entry(1300);
     appendFileSync(join(runDir, "ledger.jsonl"), `${JSON.stringify(before)}\n`);
     expect(new Ledger(runDir).read(7, 0)).toEqual({ entries: [...named, entry(1300, { model: null })], unread: 0 });
+  });
+
+  it("gives each entry the commit its stage started on, its session's own id and what its launch was given, none of the three for a broad gate, and a line written before entries named them with none (scenario 1)", () => {
+    const runDir = runFolder();
+    const ledger = new Ledger(runDir);
+    const named = [entry(1000), entry(1100, { given: { agent: "agents/crafter.md", documents: [] } }), entry(1200, { stage: { role: null, stage: "gate" }, chain: { kind: "gate", round: 1 }, usage: null, account: null, model: null, session: null, given: null })];
+    for (const added of named) ledger.add(added);
+    const { head: _, session: __, given: ___, ...before } = entry(1300);
+    appendFileSync(join(runDir, "ledger.jsonl"), `${JSON.stringify(before)}\n`);
+    expect(new Ledger(runDir).read(7, 0)).toEqual({ entries: [...named, entry(1300, { head: null, session: null, given: null })], unread: 0 });
   });
 
   it("appends each entry as one line of a file the user alone can read, and gives a work item's entries in the order they were added, to a second store on the folder too", () => {
@@ -162,7 +175,7 @@ describe("Ledger", () => {
     expect(lines(runDir)).toEqual([JSON.stringify(added), ""]);
   });
 
-  it("reads as an entry only a line with every field in its type, a branch a name or none for a work item with no branch yet, a stage a pair the protocol lists, the gate or none, a chain's stage a kind the protocol lists with a whole round or none, a usage with its mark, and an account with a whole id and a name or none, a model a name or none, and reads a line an earlier build wrote with no chain's stage as one that names none", () => {
+  it("reads as an entry only a line with every field in its type, a branch a name or none for a work item with no branch yet, a stage a pair the protocol lists, the gate or none, a chain's stage a kind the protocol lists with a whole round or none, a usage with its mark, and an account with a whole id and a name or none, a model a name or none, a head and a session each a name or none, what was given an agent's path with a list of documents' paths or none, and reads a line an earlier build wrote with no chain's stage as one that names none", () => {
     const runDir = runFolder();
     const good = entry(1000);
     const model = good.usage!.models[0]!;
@@ -208,6 +221,17 @@ describe("Ledger", () => {
       { ...good, model: 1 },
       { ...good, model: { name: "opus" } },
       { ...good, model: "" },
+      { ...good, head: 1 },
+      { ...good, head: "" },
+      { ...good, session: 7 },
+      { ...good, session: "" },
+      { ...good, given: "agents/proofer.md" },
+      { ...good, given: [] },
+      { ...good, given: { agent: 1, documents: [] } },
+      { ...good, given: { agent: "", documents: [] } },
+      { ...good, given: { agent: "agents/proofer.md" } },
+      { ...good, given: { agent: "agents/proofer.md", documents: "skills/code-review/SKILL.md" } },
+      { ...good, given: { agent: "agents/proofer.md", documents: [1] } },
     ];
     const right = [
       entry(1001, { stage: { role: "crafter", stage: "fix-pass" }, chain: { kind: "fix-pass", round: 1 } }),
@@ -225,9 +249,10 @@ describe("Ledger", () => {
       // A stage of a work item that had no branch yet.
       entry(1012, { branch: null }),
       entry(1013, { model: null }),
+      entry(1014, { head: null, session: null, given: null }),
     ];
     // A field the protocol does not name is not given with the entry.
-    const more = { ...entry(1005), vendor: "x", stage: { role: "proofer", stage: "round", more: "x" }, chain: { kind: "round", round: 1, more: "x" }, usage: { ...good.usage, raw: "x", models: [{ ...model, raw: "x" }] }, account: { id: 0, name: "System default", folder: "x" } };
+    const more = { ...entry(1005), vendor: "x", stage: { role: "proofer", stage: "round", more: "x" }, chain: { kind: "round", round: 1, more: "x" }, usage: { ...good.usage, raw: "x", models: [{ ...model, raw: "x" }] }, account: { id: 0, name: "System default", folder: "x" }, given: { ...good.given, more: "x" } };
     // A line a build before the chain's stage was named wrote: every field but `chain`.
     const { chain: _, ...earlier } = entry(1011);
     writeFileSync(join(runDir, "ledger.jsonl"), `${[...wrong, ...right, more, earlier].map((value) => JSON.stringify(value)).join("\n")}\n`);

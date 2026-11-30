@@ -911,6 +911,12 @@ export interface LedgerEntry {
   account?: { id: number; name: string } | null;
   /** The model the stage was launched on, as the order of precedence gave it (`daemon/stage-models.ts#modelFor`), or null for the CLI's own default and for a broad gate. A line written before entries named the model holds none, and the daemon reads it as null. */
   model?: string | null;
+  /** The commit the worktree's head named when the stage's session started its run, after any wait for the machine, or the commit a broad gate's command ran on. Null where git named none, and in a line written before entries named it, which the daemon reads as null. */
+  head?: string | null;
+  /** The session's own id as its agent named it, or null for a broad gate, for a session whose agent named none before it ended, and in a line written before entries named it. */
+  session?: string | null;
+  /** The agent's definition and the documents the stage's launch carried after the ones every role is given, by their paths in the role bundle, as the workflow the daemon loaded gave the stage. Null for a broad gate, for a session begun where no workflow was loaded, and in a line written before entries named it. */
+  given?: { agent: string; documents: string[] } | null;
 }
 
 /** One place a finding names: a path from the repository's top, and the line or the span of lines its record writes after the colon, or null. */

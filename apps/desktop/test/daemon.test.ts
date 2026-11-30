@@ -20,6 +20,7 @@ import { AgentMemoryStore, type MachineReader } from "../src/daemon/machine";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { type HeadlessInfo, type KeepAwake, type Machine, type MachineReading, MARKER, ROLE_STAGES, ROOT, type RoleStage, type ServerMessage, type Usage } from "../src/shared/protocol";
 import { routingText } from "../src/daemon/chain";
+import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { pairKey, verdictOn } from "../src/daemon/role-grants";
 import { endedLine, recordErrors, stopLine, stopRecord } from "../src/daemon/stop-record";
 import { runsNothing } from "../src/main/daemon-client";
@@ -665,19 +666,21 @@ describe("headless sessions", () => {
     expect(told(c).map((h) => h.answer)).toEqual(["", "Let me look. ", "Let me look. An owl.", "An owl."]);
   });
 
-  it("keeps the id and the model a session's adapter reports on its own record of the session, and sends neither in any message: not with the session, not in the ledger, and not in the lists of a client that connects later", async () => {
+  it("keeps the id and the model a session's adapter reports on its own record of the session, sends the id in the ledger's entry of the session alone, and the model in no message: not with the session, not in the ledger, and not in the lists of a client that connects later", async () => {
     const { daemon: d, url, c, workItem } = await withWorkItem({ roleAdapter: fakeAdapter({ session: () => ({ id: "s-kept-7f3", model: "owl-judge-9" }) }) });
     await d.startRoleSession(workItem.id, "Q", { role: "inspector", stage: "inspection" });
     const { headless } = await c.message("headless", (m) => m.headless.state === "finished");
     // The record is the daemon's own and no message reads it, so the case reads the field: the inspection's stage writes both values into the verdict block.
     const kept = (d as unknown as { headless: Map<number, { named: { id: string; model: string | null } | null }> }).headless.get(headless.id)?.named;
     expect(kept).toEqual({ id: "s-kept-7f3", model: "owl-judge-9" });
-    c.send({ type: "readLedger", requestId: 2, workItemId: workItem.id });
-    expect((await c.message("ledger")).entries).toHaveLength(1);
     const late = await client(url);
     expect((await late.message("ready")).headless.map((each) => each.id)).toEqual([headless.id]);
     const sent = JSON.stringify([...c.messages, ...late.messages]);
     for (const word of ["s-kept-7f3", "owl-judge-9"]) expect(sent, word).not.toContain(word);
+    c.send({ type: "readLedger", requestId: 2, workItemId: workItem.id });
+    const ledger = await c.message("ledger");
+    expect(ledger.entries.map(({ session }) => session)).toEqual(["s-kept-7f3"]);
+    expect(JSON.stringify(ledger)).not.toContain("owl-judge-9");
   });
 
   it("says a session failed, with the adapter's message, where the adapter does not start", async () => {
@@ -1076,7 +1079,7 @@ describe("headless sessions", () => {
   describe("the ledger", () => {
     type Client = Awaited<ReturnType<typeof client>>;
     const USAGE: Usage = { costUsd: 0.25, converted: true, models: [{ model: "owl-1", inputTokens: 10, outputTokens: 20, cacheReadTokens: 30, cacheWriteTokens: 40, costUsd: 0.25 }] };
-    const ENTRY_FIELDS = ["account", "branch", "chain", "endedAt", "model", "repo", "stage", "startedAt", "state", "stopped", "usage", "workItemId"];
+    const ENTRY_FIELDS = ["account", "branch", "chain", "endedAt", "given", "head", "model", "repo", "session", "stage", "startedAt", "state", "stopped", "usage", "workItemId"];
     const INSPECTOR = { role: "inspector", stage: "inspection" } as const;
 
     /** A run folder the case's daemons share, removed after the case. */
@@ -1101,7 +1104,7 @@ describe("headless sessions", () => {
       return (await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state !== "working")).headless;
     }
 
-    it("keeps one entry for each session that ends: its work item, its repository and branch, its stage, no chain's stage, since no chain started it, its two times, how it ended and the usage its result reported", async () => {
+    it("keeps one entry for each session that ends: its work item, its repository and branch, its stage, no chain's stage, since no chain started it, its two times, how it ended, the usage its result reported, the head its worktree named as its run started and its session's own id, and nothing given where the daemon loaded no workflow", async () => {
       let clock = 1000;
       // The clock moves on while each turn runs, so a session's end is read after its start.
       // A proofer's and an inspector's prompt reach the adapter with the paragraph that names the scratch folder after them.
@@ -1115,18 +1118,60 @@ describe("headless sessions", () => {
       clock = 3000;
       await ended(d, c, workItem.id, "And you?", INSPECTOR);
       const answer = await ledgerOf(c, workItem.id);
-      const kept = { workItemId: workItem.id, repo: workItem.repo, branch: workItem.branch, state: "finished", stopped: null, account: { id: 0, name: "System default" }, model: null };
+      const head = git(workItem.worktree, "rev-parse", "HEAD").trim();
+      const kept = { workItemId: workItem.id, repo: workItem.repo, branch: workItem.branch, state: "finished", stopped: null, account: { id: 0, name: "System default" }, model: null, head, given: null };
       expect(answer).toEqual({
         type: "ledger",
         requestId: answer.requestId,
         workItemId: workItem.id,
         entries: [
-          { ...kept, stage: PROOFER, chain: null, startedAt: 1500, endedAt: 2000, usage: USAGE },
-          { ...kept, stage: INSPECTOR, chain: null, startedAt: 3000, endedAt: 3500, usage: { ...USAGE, costUsd: 0.5 } },
+          { ...kept, stage: PROOFER, chain: null, startedAt: 1500, endedAt: 2000, usage: USAGE, session: "fake-1" },
+          { ...kept, stage: INSPECTOR, chain: null, startedAt: 3000, endedAt: 3500, usage: { ...USAGE, costUsd: 0.5 }, session: "fake-2" },
         ],
         unread: 0,
       });
       for (const entry of (answer as Extract<ServerMessage, { type: "ledger" }>).entries) expect(Object.keys(entry).sort()).toEqual(ENTRY_FIELDS);
+    });
+
+    it("names in each entry the agent's definition and the documents its stage of the bundle's workflow gave the launch, the session's own id as its agent named it, and the head of a worktree that moved on between two sessions (scenario 1)", async () => {
+      const { daemon: d, c, workItem } = await withWorkItem({ bundleDir: BUNDLE, roleAdapter: fakeAdapter({ session: (prompt) => ({ id: prompt.startsWith("Which owl?\n") ? "s-owl-1" : "s-owl-2", model: "owl-9" }) }) });
+      const workflow = loadWorkflow(BUNDLE);
+      const first = git(workItem.worktree, "rev-parse", "HEAD").trim();
+      await ended(d, c, workItem.id, "Which owl?");
+      writeFileSync(join(workItem.worktree, "moved.txt"), "Moved on\n");
+      git(workItem.worktree, "add", "moved.txt");
+      git(workItem.worktree, "commit", "--quiet", "-m", "chore: move on");
+      const second = git(workItem.worktree, "rev-parse", "HEAD").trim();
+      await ended(d, c, workItem.id, "And you?", INSPECTOR);
+      const givenOf = (pair: RoleStage) => ({ agent: stageFor(workflow, pair).agent, documents: [...stageFor(workflow, pair).documents] });
+      // The workflow names the proofer's stage a document and the inspector's none, so a launch that gave nothing would not pass for the proofer's.
+      expect([givenOf(PROOFER).documents.length > 0, givenOf(INSPECTOR).agent]).toEqual([true, "agents/inspector.md"]);
+      const answer = await ledgerOf(c, workItem.id);
+      expect(answer.type === "ledger" ? answer.entries.map(({ stage, head, session, given }) => ({ stage, head, session, given })) : answer).toEqual([
+        { stage: PROOFER, head: first, session: "s-owl-1", given: givenOf(PROOFER) },
+        { stage: INSPECTOR, head: second, session: "s-owl-2", given: givenOf(INSPECTOR) },
+      ]);
+      expect(first).not.toBe(second);
+    });
+
+    it("names no session in the entry of a session whose agent named none before it ended", async () => {
+      // The adapter gives the result with no line that names the session.
+      const roleAdapter: RoleAdapter = {
+        name: "unnamed",
+        features: ["role-tools", "permission-requests"],
+        notice: () => Promise.resolve(null),
+        start: (_options, listener) => {
+          setTimeout(() => {
+            listener({ type: "result", text: "An owl.", isError: false, usage: USAGE });
+            listener({ type: "exit", exitCode: 0, errorOutput: "" });
+          }, 0);
+          return Promise.resolve({ stop: () => Promise.resolve(), answer: () => {} });
+        },
+      };
+      const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter });
+      await ended(d, c, workItem.id, "Which owl?");
+      const answer = await ledgerOf(c, workItem.id);
+      expect(answer.type === "ledger" ? answer.entries.map(({ session, head }) => [session, head]) : answer).toEqual([[null, git(workItem.worktree, "rev-parse", "HEAD").trim()]]);
     });
 
     it("outlives the daemon in a file of its run folder the user alone can read, commits nothing in the work item's worktree or the main checkout, and gives a work item no entry of an earlier one under its id", async () => {
@@ -1136,7 +1181,7 @@ describe("headless sessions", () => {
       const status = () => [git(workItem.worktree, "status", "--porcelain", "--ignored"), git(workItem.repo, "status", "--porcelain", "--ignored")];
       const before = status();
       await ended(first, c, workItem.id, "Which owl?");
-      const kept = { workItemId: 1, repo: workItem.repo, branch: workItem.branch, stage: PROOFER, chain: null, startedAt: 1234, endedAt: 1234, state: "finished", stopped: null, usage: USAGE, account: { id: 0, name: "System default" }, model: null };
+      const kept = { workItemId: 1, repo: workItem.repo, branch: workItem.branch, stage: PROOFER, chain: null, startedAt: 1234, endedAt: 1234, state: "finished", stopped: null, usage: USAGE, account: { id: 0, name: "System default" }, model: null, head: git(workItem.worktree, "rev-parse", "HEAD").trim(), session: "fake-1", given: null };
       expect(await ledgerOf(c, workItem.id)).toMatchObject({ entries: [kept], unread: 0 });
       expect(status()).toEqual(before);
       await first.close();
@@ -2814,14 +2859,20 @@ describe("the caps on the machine", () => {
     expect((await bystander.message("machine", (m) => m.machine.agents.running === 2)).machine.agents).toMatchObject({ running: 2, set: 1, queue: [] });
   });
 
-  it("starts a queued session when a place frees, with its start's time, and runs its time limit and its entry in the ledger from there (scenarios 5 and 7)", async () => {
+  it("starts a queued session when a place frees, with its start's time, and runs its time limit and its entry in the ledger from there, the head its worktree names then among it (scenarios 5 and 7, and scenario 1 of #425)", async () => {
     let clock = 1_000;
     const { roleAdapter, starts } = noting(1_000);
-    const { daemon: d, c, pane } = await atCap({ roleAdapter, now: () => clock, headlessLimitMs: 400 });
+    const { daemon: d, c, pane, ready } = await atCap({ roleAdapter, now: () => clock, headlessLimitMs: 400 });
     const headless = await d.startRoleSession(1, "Which file?", PROOFER);
     // A wait that measures time on purpose: it is longer than the time limit, and a session that waits runs no limit.
     await pause(600);
     expect(newest(c, headless.id)?.state).toBe("queued");
+    // The worktree moves on while the session waits for the machine, so its entry names the head its run started on.
+    const worktree = ready.workItems.find((each) => each.id === 1)?.worktree ?? "";
+    writeFileSync(join(worktree, "moved.txt"), "Moved on\n");
+    git(worktree, "add", "moved.txt");
+    git(worktree, "commit", "--quiet", "-m", "chore: move on while the session waits");
+    const moved = git(worktree, "rev-parse", "HEAD").trim();
     clock = 5_000;
     c.send({ type: "input", id: pane.id, data: "\n" });
     expect((await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "working")).headless).toMatchObject({ startedAt: 5_000, queuedAt: 1_000 });
@@ -2829,7 +2880,7 @@ describe("the caps on the machine", () => {
     await vi.waitFor(() => expect(starts).toEqual(["Which file?"]), { timeout: 5000, interval: 50 });
     expect((await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "failed")).headless.stopped).toBe("limit");
     c.send({ type: "readLedger", requestId: 2, workItemId: 1 });
-    expect((await c.message("ledger", (m) => m.requestId === 2)).entries.map(({ startedAt, stopped }) => ({ startedAt, stopped }))).toEqual([{ startedAt: 5_000, stopped: "limit" }]);
+    expect((await c.message("ledger", (m) => m.requestId === 2)).entries.map(({ startedAt, stopped, head }) => ({ startedAt, stopped, head }))).toEqual([{ startedAt: 5_000, stopped: "limit", head: moved }]);
   });
 
   it("starts a queued session where a person raises the cap (scenario 5)", async () => {
