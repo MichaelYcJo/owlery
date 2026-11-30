@@ -51,6 +51,12 @@ with
   | 3. Owlery writes the phase's Status cell with the commit the head stands at before its record commit, the session's last commit where no commit of Owlery's followed it |
 ```
 
+```iadd
+verdict: fixed 468c7e06
+location: `agentory/threads/1795924369-a-role-session-builds-what-the-design-says/changelog.md`, `agentory/threads/1795924369-a-role-session-builds-what-the-design-says/frame/design.md`, `agentory/threads/1795924369-a-role-session-builds-what-the-design-says/frame/plan.md`
+answer: `changelog.md:5` takes the round's sentence in `468c7e06`, read against `stage-records.ts:752-753` and `:790`, where `recordBuild` hands `withClosed` the head it read before the record commit, and against `test/chain.test.ts:2079-2080`, where that head is the route change's commit; the orchestrator's fold `90277b67` took the round's lines at `frame/design.md:103`, `:262` and `:267` and `frame/plan.md:21`. Both searches of the evidence, run again at `e1029d18`: "last commit" prints `changelog.md:5`, `frame/design.md:103`, `:262` and `frame/plan.md:21`, each now naming the crafter's last commit as the case where no commit of Owlery's followed it, and `frame/design.md:132` and `frame/plan.md:56`, which say "the plan's last commit", another fact; "마지막 커밋" prints `frame/design.md:267`, now the same case, and `trail/rounds/round-4.md:20`, `:44` and `:46`, this record's own text.
+```
+
 ### 2. The rule change's `add` says a commit of the phase that changed another stage's record fails the stage, and the build leaves Owlery's own commits out, the person's change of the route among them
 
 ```iadd
@@ -75,6 +81,12 @@ with
   설계 폴더 밖은 바꾸지 않고 계획을 쓴 커밋부터 읽은 그 페이즈의 커밋 가운데, 사람이 바꾼 경로의 커밋처럼 Owlery가 기록을 커밋한 것을 뺀 어느 커밋도 다른 단계가 쓰는 기록을 바꾸지 않았을 때만
 ```
 
+```iadd
+verdict: fixed 90277b67
+location: `agentory/threads/1795924369-a-role-session-builds-what-the-design-says/frame/design.md`
+answer: The orchestrator's fold `90277b67` took the round's lines at `frame/design.md:262` and `:267`: the `add` leaves Owlery's own commits of the records, the person's change of the route among them, out of the commits of the phase it reads. Both searches of the evidence, run again at `e1029d18`: "Owlery's own commits" prints `changelog.md:6`, `frame/design.md:194`, `:262` and `frame/plan.md:47`, each stating the exception, and `trail/rounds/round-1.md:61` and `:76` and this record's own lines, which stay as written; "그 페이즈의 어느 커밋도" prints this record's `:59` and `:73` alone, and no longer `frame/design.md:267`.
+```
+
 ### 3. Q1's cell cites `crafter-run/sessions.json` for an answer that file no longer holds
 
 ```iadd
@@ -92,6 +104,12 @@ with
   and followed how the proofer reads it (the second answer of `crafter-run/sessions.json` at `3319ed90`, which `e3bc95f2` replaced; #489 holds the citation).
 and end the cell's last sentence, after "and the chain rested (`crafter-run/run.json`, `crafter-run/ledger.json`)", with
   . In its `crafter-run/sessions.json`, phase 2's session again wrote `changelog.md` as plain prose, since the bundle ships no form for it and `skills/implement/fix-pass.md` cites `docs/layout/the-record-layout.md`, which the bundle does not ship (#489)
+```
+
+```iadd
+verdict: fixed 90277b67
+location: `agentory/threads/1795924369-a-role-session-builds-what-the-design-says/frame/questions.md`
+answer: The orchestrator's fold `90277b67` took both of the round's changes to Q1's Status cell: the citation names the second answer of `crafter-run/sessions.json` at `3319ed90`, which `e3bc95f2` replaced, and the cell ends with what the passing run's second answer says of Q1's second half. The evidence's `python3` read, run again: the second answer of `crafter-run/sessions.json` at `1fdd61b6` and at `e1029d18` holds no "proofer" and "record-layout" once, and at `3319ed90` it holds "so I followed how the proofer reads it", as the cell now says.
 ```
 
 ### 4. The real run hands each crafter a `routing.md` whose *Why this way* contradicts its own table
@@ -116,6 +134,12 @@ The class is each routing this work writes with `Implementation` `crafter` that 
         .replace(/^The person chose the route .*$/mu, "A framer framed the work, and the daemon's chain builds it with a crafter, one phase at a time, with no review round and no inspection after the build. The session that started the chain gave the answer on `Automation`.");
       for (const row of ["| Review | straight to the PR |", "| Inspection | none |", "| Planning | framer |", "| Implementation | crafter |"]) expect(routing, row).toContain(row);
       for (const said of ["The person's own session plans and builds the work.", "Review only", "\"New work item\" form"]) expect(routing, said).not.toContain(said);
+```
+
+```iadd
+verdict: fixed 8efbe916
+location: `apps/desktop/test/role-session.test.ts`
+answer: `8efbe916` takes the round's fix in the case of `role:run:crafter`: the routing's "Answered" line and its *Why this way* line are replaced with prose that agrees with the rows, and the case asserts the rows and the absence of the three contradicting phrases. The class, listed by `git grep -n "routingText(" -- apps/desktop/test/role-session.test.ts` (every routing a session of this file reads) at `1fdd61b6`, holds a second instance: the case of `role:run:framer` replaced `Planning` with `framer` and left "The person's own session plans and builds the work", which the real framer reads whole. `8efbe916` rewrites that sentence too, as "A framer frames the work and the person's own session builds it", and asserts the old one absent; the refusal case's routing at `:378` is unchanged by any replacement, so its prose agrees with its rows, and its stand-in model reads nothing. The routings of the other test files that write `Implementation` `crafter` (`git grep -n -F "Implementation | crafter" -- apps/desktop/test`) go to the fake adapter or to no session, so no model reads them, as the round says. The new assertions run only in the two real runs, which spend the person's usage and did not run; a probe, `test_tmp_routing.test.ts` run once under `node scripts/test-in-electron.mjs` and removed, built both routings with the rows replaced alone, and each failed on its first absence assertion ("The person's own session plans and builds the work." and "The person's own session plans"), and with the prose replaced too, each passed; the old crafter routing it printed holds "Review only" and the "New work item" form, which the first failure masked. `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/role-session.test.ts` with no variable set, under the lock and `caffeinate -s -i`: exit 0, 4 skipped. `gaps.md` names the real runs and the typecheck.
 ```
 
 ## Confirmations
