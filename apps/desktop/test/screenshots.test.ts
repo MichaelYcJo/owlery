@@ -19,7 +19,7 @@
 // and writes one PNG file for each view (the summary,
 // the inbox, the question screen at the request, a work item's view, the find bar over that view's pane, the
 // view of the parked work item, the view of the request's first work item, whose batch waits, the view of the finished work item, the
-// view of the lapsed one, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the view of the work item at
+// view of the lapsed one, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the route dialog of the one made on "Review only", the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
 // the dialog that renames that tab, the "New work item" form with "Review only" chosen, the
 // "New work item" form listing a repository's issues, the form with a word
@@ -556,6 +556,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-took.png",
       "night-watch-dark-setup-failed.png",
       "night-watch-dark-menu.png",
+      "night-watch-dark-route.png",
       "night-watch-dark-tabs.png",
       "night-watch-dark-rename.png",
       "night-watch-dark-dialog.png",
@@ -588,6 +589,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-took.png",
       "night-watch-light-setup-failed.png",
       "night-watch-light-menu.png",
+      "night-watch-light-route.png",
       "night-watch-light-tabs.png",
       "night-watch-light-rename.png",
       "night-watch-light-dialog.png",
@@ -605,9 +607,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-check-move.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(192);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(192);
-    expect(all[191]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
+    expect(all).toHaveLength(198);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(198);
+    expect(all[197]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {
@@ -916,6 +918,15 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await show.inbox();
       await openMenu(SIDEBAR_LINE);
     },
+    route: async () => {
+      // "Route…" of the menu of the work item made on "Review only" opens its route dialog on that route, with its fields once the plan of the repository answered.
+      await show.inbox();
+      await openMenu(`#repositories button[data-work-item="${REVIEWED_ID}"]`);
+      await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Route…"); })()`);
+      await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
+      await dialogOpen("route-dialog");
+      await app.until(`!document.getElementById("route-fields").hidden && document.getElementById("route-head").textContent === ${JSON.stringify(`Route ${REVIEWED}`)} && document.getElementById("route-route").value === "review" && document.getElementById("route-destination").value === "stop" && document.activeElement === document.getElementById("route-why")`, `the route dialog of ${REVIEWED} on Review only and Stop at the branch, with the keyboard in Why`);
+    },
     tabs: async () => {
       await app.click(`#repositories button[data-work-item="${AT_REVIEW_ID}"]`);
       await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(AT_REVIEW)} && ${TAB_COLOURS_DRAWN} === ",${TAB_COLOURS.join()}" && [...document.querySelectorAll("#tabs .tab:not(.back) .label")].map((label) => label.textContent).join() === "Shell 1,Shell 2,${MARKED_NAME},Shell 4"`, `the view of ${AT_REVIEW} with its first tab plain, its others marked ${TAB_COLOURS.join(", ")}, and its blue tab named ${MARKED_NAME}`);
@@ -1058,6 +1069,10 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     },
     tabs: async () => {
       await leave.menu?.();
+    },
+    route: async () => {
+      await app.click("#route-cancel");
+      await dialogClosed("route-dialog");
     },
     rename: async () => {
       await app.click("#pane-name-cancel");
