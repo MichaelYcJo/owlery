@@ -425,6 +425,38 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
     ]);
   });
 
+  it.skipIf(process.platform !== "darwin")("waits for a holder whose own setup takes longer than a line's wait", async () => {
+    const { out, dist, port, marked } = await runs();
+    const [pty = ""] = filesByLayer(APP_DIR).pty;
+    // An `xcrun` that answers after 3 s, longer than the 2 s a run waits for a line, before /usr/bin/git on PATH, so the holder's setup runs it.
+    const bin = folder();
+    standIn(join(bin, "xcrun"), "sleep 3\nexit 1");
+    const first = launch([pty], { port, dist, out, mark: "a", env: { PATH: `${bin}:/usr/bin:/bin` } });
+    // A connection the holder accepts, whose line the case does not wait for.
+    for (;;) {
+      const accepted = await new Promise<boolean>((resolve) => {
+        const socket = createConnection({ port, host: "127.0.0.1" });
+        socket.on("connect", () => {
+          socket.destroy();
+          resolve(true);
+        });
+        socket.on("error", () => resolve(false));
+      });
+      if (accepted) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const second = launch([], { port, dist, out, mark: "b" });
+    await until(() => (second.said().length > 0 ? true : undefined));
+    expect([second.said(), marked("b.started")]).toEqual([[expect.stringMatching(waits("the whole suite", pty))], false]);
+    writeFileSync(join(out, "a.go"), "");
+    expect(await first.exit).toEqual({ code: 0, signal: null });
+    await until(() => (marked("b.started") ? true : undefined));
+    expect(second.said()).toEqual([expect.stringMatching(waits("the whole suite", pty)), expect.stringMatching(starts("the whole suite"))]);
+    writeFileSync(join(out, "b.go"), "");
+    expect(await second.exit).toEqual({ code: 0, signal: null });
+    expect(first.said()).toEqual([]);
+  });
+
   it("starts when the holder is killed, whatever the holder left running", async () => {
     const { out, dist, port, marked } = await runs();
     const [pty = ""] = filesByLayer(APP_DIR).pty;
@@ -493,13 +525,14 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
     const { out, dist, port, marked } = await runs();
     const holder = launch([], { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
-    // An interrupt from the terminal, and a caller's end, each end a run that waits.
+    // An interrupt from the terminal, and a caller's end, each end a run that waits, and its run's folder, made before the wait in a folder of the case's own, is gone.
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
-      const waiter = launch([], { port, dist, out, mark: `b-${signal}` });
+      const temporary = folder();
+      const waiter = launch([], { port, dist, out, mark: `b-${signal}`, env: { TMPDIR: temporary } });
       await until(() => (waiter.said().length > 0 ? true : undefined));
       waiter.child.kill(signal);
       expect(await waiter.exit, signal).toEqual({ code: null, signal });
-      expect(marked(`b-${signal}.started`), signal).toBe(false);
+      expect([signal, marked(`b-${signal}.started`), readdirSync(temporary)]).toEqual([signal, false, []]);
     }
     writeFileSync(join(out, "a.go"), "");
     expect(await holder.exit).toEqual({ code: 0, signal: null });

@@ -2,8 +2,8 @@
 // suite loads node-pty as the daemon does. Its git is the real binary where
 // the `git` on PATH is Apple's shim, and it reads no person's configuration.
 // It writes and runs once the wrapper each stand-in of the cases links to
-// (`test/stand-ins.ts`). A run that can hold a `pty` or built-app file first
-// takes the machine's turn (`suite-turn.mjs`).
+// (`test/stand-ins.ts`). A run that can hold a `pty` or built-app file takes
+// the machine's turn after that and before vitest starts (`suite-turn.mjs`).
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -132,15 +132,27 @@ async function main() {
   // vitest does not export its CLI entry, so it is reached by path.
   const vitest = join(root, "node_modules", "vitest", "vitest.mjs");
   const words = process.argv.slice(2);
-  // The turn is taken before anything is made, so a run ended while it waits leaves nothing. Until then an interrupt ends this process.
-  const release = await suiteTurn({ env: process.env, words, root, folder: process.cwd(), say: (line) => process.stderr.write(`${line}\n`) });
-  // The run's own folder, removed when vitest exits.
+  // The run's own folder, made and written before the turn is taken: each step runs a child process synchronously, and a holder whose event loop is blocked writes no line to a run that waits, which reads the port as another program's after 2 s and starts beside it. The folder is removed when vitest exits.
   const home = mkdtempSync(join(tmpdir(), "owlery-suite-git-"));
+  // Until vitest starts, an interrupt or an end removes the folder and ends this process by the same signal.
+  const leaving = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]).map((signal) => {
+    const leave = () => {
+      rmSync(home, { recursive: true, force: true });
+      process.off(signal, leave);
+      process.kill(process.pid, signal);
+    };
+    process.on(signal, leave);
+    return () => process.off(signal, leave);
+  });
   let status = 1;
+  let release = () => {};
   try {
     writeGitHome(home);
     writeStandIn(home);
-    status = await runVitest(electron, [vitest, "run", ...words], suiteEnvironment(process.env, process.platform, xcrunGit, home));
+    const env = suiteEnvironment(process.env, process.platform, xcrunGit, home);
+    release = await suiteTurn({ env: process.env, words, root, folder: process.cwd(), say: (line) => process.stderr.write(`${line}\n`) });
+    for (const stop of leaving) stop();
+    status = await runVitest(electron, [vitest, "run", ...words], env);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
