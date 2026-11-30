@@ -6,7 +6,7 @@ The ticket left these open, and the tree answered each. Their grounds stand wher
 - Whether a place of the preview is pressed too: no. `frame/design.md` *Grounding*, the row of `shared.ts:435#detail`, and *Scope* *Out*.
 - Whether #431's forms are needed: no. `frame/design.md` *Grounding*, the row of `docs/design.md` principles 3, 8 and 9.
 - Which session a stage names: the agent's own id from the ledger, and not the headless session's id. `frame/design.md` *Grounding*, the rows of `HeadlessSession` and of #54's `IADD-Built-By` trailer, and `frame/plan.md` *Alternatives considered* row 8.
-- Where the commit a stage read comes from: the record's own commit where its form names one, read through the readers #518's commit marks read through, and the ledger's `head` otherwise. `frame/plan.md` *Alternatives considered* rows 6, 7 and 9.
+- Where the commit a stage read comes from: the record's own commit where its form names one, read through the readers #518's commit marks read through, and the ledger's `head` otherwise; for the frame, the gate and the inspection, whose one record holds every run, the ledger's `head` first. `frame/design.md` *Scope* item 3 and `frame/plan.md` *Alternatives considered* rows 6, 7 and 9.
 - Whether #518's commit marks already show what a stage read: from the commit's side only, so the sheet still owes the stage's side. `frame/design.md` *What the merged works built, and what this work still owes*.
 - Where the documents a stage was given are kept: in the ledger, as the workflow gave them to the stage when it ran. `frame/plan.md` *Alternatives considered* row 10.
 - Which commit the broad gate's ledger entry names: the commit its run's record names. `frame/design.md` *Scope* item 1.
