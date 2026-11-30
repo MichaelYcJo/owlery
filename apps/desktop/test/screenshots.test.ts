@@ -1400,7 +1400,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const lapsed = (await listed()).workItems.find((workItem) => workItem.title === LAPSED);
     if (!lapsed?.baseCommit) throw new Error(`the daemon lists no work item ${LAPSED} with its base commit`);
     lapsedClearedAt = commitInspection(lapsed.worktree, { workItem: LAPSED_RECORDS, branch: branchOf(lapsed), base: lapsed.baseCommit });
-    // `commitInspection` commits round 1's record on the routing's commit, which round 1 read, so the commit before the cleared one is round 1's.
+    // `commitInspection` commits the routing, then round 1's record, whose target is the routing's commit, and gives the commit of that record, which the gate's run and the inspection name. So the commit round 1 read is the cleared commit's parent.
     lapsedRoundAt = git(lapsed.worktree, "rev-parse", `${lapsedClearedAt}^`).trim();
     lapsedBy = commitFile(lapsed.worktree, AFTER_THE_INSPECTION);
     const inspectionOfLapsed = async (): Promise<WorkItem["inspection"]> => (await listed()).workItems.find((workItem) => workItem.id === lapsed.id)?.inspection ?? null;
