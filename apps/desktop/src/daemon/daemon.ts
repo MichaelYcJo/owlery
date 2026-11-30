@@ -94,9 +94,11 @@ import {
   type BatchRoute,
   rerouted,
   routeChoiceOf,
+  changedInView,
+  viewWords,
 } from "./chain";
 import { type BatchItem, type RequestBatch, holdsBatch, openInBatch, requestBatch } from "../shared/batch";
-import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, routeUnread, withAnswer, withBranch, withDecision, withQuestion, withReversal, withStepTaken, workItemDirectories, workItemDirectory, writeRecord, ModelsRowRefusal, chosenModels, withModels } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, type RouteRows, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, routeUnread, withAnswer, withBranch, withDecision, withQuestion, withReversal, withStepTaken, workItemDirectories, workItemDirectory, writeRecord, ModelsRowRefusal, chosenModels, withModels } from "./decision-record";
 import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, gateEnvironment, loginPath, outputCut, startGate } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
 import { setupPaneCommand, shellQuote, withoutPaneVariables } from "./hooks";
@@ -159,8 +161,26 @@ function personMergesSetting(value: unknown): string[] | null | undefined {
   return patterns.length === 0 ? null : patterns;
 }
 
-/** Why no chain runs for a work item whose person chose the direct route in the "New work item" form, where no directory of the records names its branch. */
+/** Why no chain runs for a work item whose person chose the direct route, in the "New work item" form, in a Claude Code pane or in the work item's view, where no directory of the records names its branch. */
 export const DIRECT_NO_CHAIN = "The work item's route makes no IADD records, so no chain runs for it.";
+
+/** The subject of the commit that holds the person's change of a work item's route in its view (`Daemon#commitRouteChange`). */
+const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the work item's route";
+
+/**
+ * Whether two readings of a routing hold the same route, as the work item's
+ * view tells a change that changes nothing: the same `Review`, `Inspection`
+ * and `Destination` rows, the same `Merge` row where the run opens the pull
+ * request, and either no `route` block in both or, in both, a block that
+ * waits for the orchestrator's judgment. A judged block is never the same
+ * as the one a change to a route left to the orchestrator writes, which
+ * asks the judgment again. A routing that does not read holds no route.
+ */
+function sameRoute(before: RouteRows | null, after: RouteRows | null): boolean {
+  if (before === null || after === null) return false;
+  const left = (rows: RouteRows): "none" | "unjudged" | "judged" => (rows.left === null ? "none" : rows.left.judged === null ? "unjudged" : "judged");
+  return before.review === after.review && before.inspection === after.inspection && before.destination === after.destination && (before.destination !== OPEN_PULL_REQUEST || before.merge === after.merge) && left(before) !== "judged" && left(before) === left(after);
+}
 
 /** Why no chain starts for a work item whose record holds an open question of its batch. */
 export const BATCH_WAITS = "The work item waits for the answers of its batch, on the question screen.";
@@ -452,7 +472,7 @@ export interface PaneStart {
   accountDir: string | null;
   /** The id of the conversation a pane resumes, given only where a pane's account is changed and its hook events carried one. */
   resume?: string;
-  /** The person's answer on the work item's route, in the "New work item" form or, with `in` `pane`, in a Claude Code pane, with the day it was given on the person's clock, `YYYY-MM-DD`, or null where the work item stores none (`paneRoute`). Absent where the start names no work item's route at all, which reads as null. */
+  /** The person's answer on the work item's route, in the "New work item" form or the work item's view or, with `in` `pane`, in a Claude Code pane, with the day it was given on the person's clock, `YYYY-MM-DD`, or null where the work item stores none (`paneRoute`). Absent where the start names no work item's route at all, which reads as null. */
   route?: (RouteChoice & { answered: string; in?: "pane" }) | null;
   /** The issue the work item was made from and the path of its record, `issue.md`, relative to the worktree the pane opens in (`paneIssue`). Present only where the daemon's last read of the record named an issue, so the start of a work item with no issue holds no such field. */
   issueRecord?: { number: number; path: string };
@@ -1298,7 +1318,7 @@ export class Daemon {
             if (route !== null && !isRouteChoice(route)) throw new Error(`${JSON.stringify(route)} names no route of a work item, so no work item was created.`);
             // The issue's record stands in the records, which the direct route does not write (docs/iadd.md, "A work item's route").
             if (numbers.length > 0 && route?.route === "direct") throw new Error(`the direct route makes no records, and a work item made from an issue keeps the issue's record in them, so no work item was created. Choose another route, or clear the ${several ? "issues" : "issue"}.`);
-            if (route?.destination === "merge") await this.mergeBase(several ? { repo: message.repo, title: "", base: message.base } : message);
+            if (route?.destination === "merge") await this.mergeBase(message.repo, message.base, several ? { title: "" } : message);
             if (several) {
               await this.handOver(socket, message, numbers, route);
               return;
@@ -1753,6 +1773,22 @@ export class Daemon {
         };
         // As an answer to a park is: the answer comes after git has said where each worktree stands.
         void answer();
+        return;
+      }
+      case "changeRoute": {
+        const change = async (): Promise<void> => {
+          try {
+            const held = await this.changeRoute(message as { workItemId: unknown; route: unknown; grounds: unknown });
+            // The answer first, so the client that asked knows its change was taken when the inbox carries it.
+            this.send(socket, { type: "done", requestId: message.requestId });
+            this.broadcastInbox();
+            if (await this.commitRouteChange(held, false)) this.broadcastInbox();
+          } catch (error) {
+            this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+          }
+        };
+        // As an answer to the batch is: the answer comes after git has said where the worktree stands.
+        void change();
         return;
       }
       case "planRename": {
@@ -3547,26 +3583,33 @@ export class Daemon {
   }
 
   /**
-   * Refuses a creation that asks Owlery to merge its pull request where
-   * `mergesInto` refuses the base it starts from: the base the creation
-   * names, or the repository's default base where it names none, read
-   * against the repository's settings and the clone's default branch, as the
-   * form's plan reads them. The sentence names the base and says which part
-   * of the rule refused it: a pattern of the branches the person merges, a
-   * default branch Owlery cannot tell, or the default branch itself, which
-   * the patterns may leave out. Nothing is made.
+   * Refuses a merge of the work item's pull request where `mergesInto`
+   * refuses the base it goes into, read against the repository's settings
+   * and the clone's default branch, as the form's plan reads them. A
+   * creation asks it with the base it names, or undefined for the
+   * repository's default base, and with the name it plans, `naming`; the
+   * work item's view asks it with the work item's stored base, or null where
+   * it stores none, and no `naming`. The sentence names the base and says
+   * which part of the rule refused it: a pattern of the branches the person
+   * merges, a default branch Owlery cannot tell, or the default branch
+   * itself, which the patterns may leave out. It ends, for a creation, on
+   * the choice of the pull request or of another base, and for the view on
+   * the choice of the pull request alone, since the view does not change the
+   * base. Nothing is made or stored.
    */
-  private async mergeBase(message: { repo: string; title: string; name?: string; base?: string }): Promise<void> {
-    const plan = await planWorktree({ folder: message.repo, title: message.title, name: message.name, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase });
-    const base = message.base ?? plan.defaultBase;
+  private async mergeBase(repo: string, asked: string | null | undefined, naming: { title: string; name?: string } | null): Promise<void> {
+    const plan = await planWorktree({ folder: repo, title: naming?.title ?? "", name: naming?.name, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase });
+    const base = asked === undefined ? plan.defaultBase : asked;
     const remote = base !== null && plan.remoteBases.includes(base) && !plan.localBases.includes(base);
-    const patterns = this.personMergesOf(await repositoryOf(message.repo));
-    if (base === null) throw new Error(`The work item would start from no branch, so Owlery has no base to merge its pull request into. Choose "${DESTINATION_LABELS["pull-request"]}" or a base.`);
+    const patterns = this.personMergesOf(await repositoryOf(repo));
+    const pullRequest = `Choose "${DESTINATION_LABELS["pull-request"]}"`;
+    const choose = (or: string): string => (naming === null ? `${pullRequest}.` : `${pullRequest} or ${or}.`);
+    if (base === null) throw new Error(naming === null ? `The work item stores no base, so Owlery has no base to merge its pull request into. ${choose("")}` : `The work item would start from no branch, so Owlery has no base to merge its pull request into. ${choose("a base")}`);
     if (mergesInto(base, remote, patterns, plan.defaultBranch)) return;
     const name = remote ? base.slice(base.indexOf("/") + 1) : base;
-    if (patterns.some((pattern) => matchesBranch(name, pattern, plan.defaultBranch))) throw new Error(`${base} matches the branches you merge (${patterns.join(", ")}) in the repository's settings, so Owlery does not merge into it. Choose "${DESTINATION_LABELS["pull-request"]}" or another base.`);
-    if (plan.defaultBranch === null) throw new Error(`Owlery cannot tell the repository's default branch, which it never merges into, so it merges into no base. Choose "${DESTINATION_LABELS["pull-request"]}".`);
-    throw new Error(`${base} is the repository's default branch, which Owlery never merges into, whatever the branches you merge hold. Choose "${DESTINATION_LABELS["pull-request"]}" or another base.`);
+    if (patterns.some((pattern) => matchesBranch(name, pattern, plan.defaultBranch))) throw new Error(`${base} matches the branches you merge (${patterns.join(", ")}) in the repository's settings, so Owlery does not merge into it. ${choose("another base")}`);
+    if (plan.defaultBranch === null) throw new Error(`Owlery cannot tell the repository's default branch, which it never merges into, so it merges into no base. ${pullRequest}.`);
+    throw new Error(`${base} is the repository's default branch, which Owlery never merges into, whatever the branches you merge hold. ${choose("another base")}`);
   }
 
   /**
@@ -3680,8 +3723,8 @@ export class Daemon {
   /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; and with the heavy command of its worktree that waits for a turn on the machine. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection` and no `took`, so a null says that the head holds none. */
   private workItemOf({ repository, item }: Held): WorkItem {
     const read = this.branches.get(item.id);
-    // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one.
-    const { worktreeSize: _size, route: stored, request, ...shown } = item;
+    // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The change of the route no commit holds yet is the daemon's to commit.
+    const { worktreeSize: _size, route: stored, request, routeChange: _change, ...shown } = item;
     // The routing at the head names the route where the daemon read one there, and the person's answer stands before it.
     const route = read?.route ?? (stored === null ? null : { route: stored.route, destination: stored.destination });
     return {
@@ -3777,17 +3820,18 @@ export class Daemon {
    * route stands there before any routing does, and answers with the route
    * kept. It refuses, with a sentence and with nothing stored, a folder that
    * is no work item's worktree, a choice that names no route
-   * (`isRouteChoice`), the merge, which only the "New work item" form
-   * grants, and a work item that already stores a route.
+   * (`isRouteChoice`), the merge, which only the person's answer in Owlery's
+   * window grants, in the form or in the work item's view, and a work item
+   * that already stores a route, which the person changes in the view.
    */
   routeKept(line: Extract<RouteLine, { is: "keep-route" }>): RouteReply {
     const held = this.routedItem(line.folder);
     if ("refused" in held) return held.refused;
     const choice = { route: line.route, destination: line.destination };
     if (!isRouteChoice(choice)) return { is: "refused", why: `${JSON.stringify(choice)} names no route of a work item, so no route is kept.` };
-    if (choice.destination === "merge") return { is: "refused", why: 'Owlery merges a pull request only where the person chose it in the "New work item" form, so a pane keeps no merge.' };
+    if (choice.destination === "merge") return { is: "refused", why: "Owlery merges a pull request only where the person chose it in Owlery's window, so a pane keeps no merge." };
     const stored = held.item.route;
-    if (stored !== null) return { is: "refused", why: `The work item's route stands: "${ROUTE_OPTIONS.find(({ value }) => value === stored.route)?.label ?? stored.route}". A later change is an edit of its routing.md, which the next step owed follows.` };
+    if (stored !== null) return { is: "refused", why: `The work item's route stands: "${ROUTE_OPTIONS.find(({ value }) => value === stored.route)?.label ?? stored.route}". The person changes it with "Route…" in the work item's menu.` };
     if (!this.store.answerRoute(held.item.id, choice, "pane")) return { is: "refused", why: `${JSON.stringify(choice)} names no route of a work item, so no route is kept.` };
     this.broadcastInbox();
     return this.routeAsked(line.folder);
@@ -3932,6 +3976,126 @@ export class Daemon {
       writes.push({ workItemId: id, change, ...(routing === undefined ? {} : { routing }) });
     }
     for (const { workItemId, change, routing } of writes) await this.personWrote(workItemId, change, routing);
+  }
+
+  /**
+   * Takes the person's change of a work item's route in its view
+   * (`ClientMessage` `changeRoute`): it checks the change, stores the choice
+   * as the work item's route with the grounds as the change no commit holds
+   * yet (`RepositoryStore#setRoute`), and answers with the work item. It
+   * throws, with nothing stored and no file written, the first of these that
+   * holds: a message of another shape or a choice that names no route
+   * (`isRouteChoice`); grounds that are empty once their ends are trimmed; a
+   * work item the daemon does not keep; an archived one; one with no branch
+   * yet (`NO_BRANCH_TO_WRITE`); one whose repository is not on the Owl Chain
+   * (`records-place.ts#onOwlChain`); one whose stored pull request merged;
+   * the direct route where a directory of the worktree's records names the
+   * branch; a record that holds an open question of the batch that sets the
+   * route, which the person answers in the batch; a routing in the worktree
+   * the writer refuses (`chain.ts#changedInView`), with the writer's reason;
+   * a choice that changes nothing, which is one whose rows, `route` block and
+   * destination the routing holds already where a directory stands, with the
+   * merge granted in the stored route where the choice is the merge and not
+   * granted where it is not, since the merge reads the stored answer alone,
+   * and the stored route where no directory stands; and a merge into a base `mergesInto`
+   * refuses, read from the work item's stored base (`mergeBase`). The
+   * grounds are kept trimmed and cut at the length the lists carry.
+   */
+  private async changeRoute(message: { workItemId: unknown; route: unknown; grounds: unknown }): Promise<Held> {
+    const { workItemId, route, grounds } = message;
+    if (typeof workItemId !== "number" || !isRouteChoice(route)) throw new Error(`${JSON.stringify(route)} names no route of a work item, so the route was not changed.`);
+    const said = typeof grounds === "string" ? cutText(grounds.trim()) : "";
+    if (said === "") throw new Error("Say why the route changes.");
+    const asked = this.store.workItem(workItemId);
+    if (!asked) throw new Error(`no work item ${String(workItemId)}`);
+    const { item, repository } = asked;
+    if (item.archivedAt !== null) throw new Error(`Work item ${String(item.id)} is archived. Restore it to change its route.`);
+    if (item.branch === null) throw new Error(NO_BRANCH_TO_WRITE);
+    if (!onOwlChain(repository.folder)) throw new Error("The repository is not on the Owl Chain, so the work item has no route to change.");
+    if (item.pullRequest?.state === "merged") throw new Error(`The work item's pull request #${String(item.pullRequest.number)} merged, so no step of its route is left to run.`);
+    const [standing] = workItemDirectories(item.worktree, item.branch);
+    if (route.route === "direct" && standing !== undefined) throw new Error(`The work item's records stand in ${relative(item.worktree, standing)}, and the direct route makes none, so Owlery does not change it to the direct route.`);
+    const directory = workItemDirectory(item.worktree, item.branch);
+    const record = this.batchItemOf(asked).record;
+    if ((record?.questions ?? []).some((question) => question.sets === "route" && question.asked === "batch" && question.state.is === "open")) throw new Error("The work item's batch asks its route. Answer it there.");
+    const already = route.route === "direct" || route.destination === null ? `The work item's route is already "${ROUTE_OPTIONS.find(({ value }) => value === route.route)?.label ?? route.route}".` : `The work item's route is already ${viewWords({ route: route.route, destination: route.destination })}.`;
+    if (directory !== null && route.route !== "direct" && route.destination !== null) {
+      const choice = { route: route.route, destination: route.destination };
+      const text = repositoryFileText(join(directory, ROUTING_FILE)) ?? "";
+      let written: string;
+      try {
+        written = changedInView(text, choice, said, dayOf((this.options.now ?? Date.now)()));
+      } catch (error) {
+        throw new Error(`${relative(item.worktree, directory)}/${ROUTING_FILE} cannot take the change: ${(error instanceof Error ? error.message : String(error)).replace(/[.\s]+$/u, "")}.`);
+      }
+      // The merge reads the stored answer alone, so a choice that grants or withdraws it changes something where the routing's rows say the same.
+      if (sameRoute(routeRows(text), routeRows(written)) && (item.route?.destination === "merge") === (route.destination === "merge")) throw new Error(already);
+    } else if (item.route !== null && item.route.route === route.route && item.route.destination === route.destination) {
+      throw new Error(already);
+    }
+    if (route.destination === "merge") await this.mergeBase(repository.folder, item.baseBranch, null);
+    // The work item is read again: git answered in a later turn of the daemon's thread than the one that took the message.
+    const stored = this.store.setRoute(item.id, route, said);
+    if (!stored) throw new Error(`no work item ${String(workItemId)}`);
+    return stored;
+  }
+
+  /**
+   * Commits the person's change of the work item's route that no commit
+   * holds yet (`StoredWorkItem.routeChange`), in the worktree's turn
+   * (`inWorktree`), and answers whether it made a commit. It does nothing,
+   * and the change stays stored, where none is owed, where nothing runs in
+   * the work item (`whyNoRun`), where a session of the work item works
+   * (`works`), where a pane's stage or a gate of the worktree stands
+   * (`paneStageOf`), where `inChain` is false and the work item's chain
+   * runs, where git gives a reason the worktree takes no commit
+   * (`worktrees.ts#whyNoCommit`), where the writer refuses the routing as
+   * the worktree holds it, and where the commit fails, which the log says.
+   * Otherwise, where a directory names the branch, it writes `routing.md`
+   * through `chain.ts#changedInView` from the file as the worktree holds it,
+   * so an edit of it no commit holds stays under the change, and commits
+   * that file alone (`worktrees.ts#commitPaths`) with the subject
+   * `ROUTE_CHANGE_SUBJECT` and the trailer `IADD-Routing:` that names the
+   * directory, under the daemon's bounds of a commit. Where no directory
+   * names the branch and the route makes records, it declares the directory
+   * with the new answer, said given in the work item's view, and its
+   * grounds (`stage-records.ts#declaredDirectory`). The direct route with no
+   * directory writes nothing. Each of the three clears the change
+   * (`RepositoryStore#routeWritten`), which a later change, stored while
+   * this one was committed, outlives.
+   */
+  private commitRouteChange({ item: asked }: Held, inChain: boolean): Promise<boolean> {
+    const id = asked.id;
+    return this.inWorktree(asked.worktree, async () => {
+      const held = this.store.workItem(id);
+      const change = held?.item.routeChange ?? null;
+      if (!held || change === null || this.ending.signal.aborted || this.whyNoRun(id) !== null) return false;
+      const { item } = held;
+      const { worktree, branch, route } = item;
+      if (branch === null || route === null || this.works(id) || this.paneStageOf(item) !== null || (!inChain && this.chains.has(id))) return false;
+      if ((await whyNoCommit(worktree, branch)) !== null) return false;
+      const directory = workItemDirectory(worktree, branch);
+      try {
+        if (directory !== null && route.route !== "direct" && route.destination !== null) {
+          const file = join(directory, ROUTING_FILE);
+          let text: string;
+          try {
+            text = changedInView(repositoryFileText(file) ?? "", { route: route.route, destination: route.destination }, change.grounds, dayOf(change.at));
+          } catch {
+            return false;
+          }
+          writeRecordFile(worktree, file, text);
+          await commitPaths(worktree, branch, [relative(worktree, file)], ROUTE_CHANGE_SUBJECT, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds());
+        } else if (directory === null && route.route !== "direct" && route.destination !== null) {
+          await declaredDirectory(worktree, branch, (this.options.now ?? Date.now)(), undefined, null, this.commitBounds(), { route: route.route, destination: route.destination, answered: dayOf(change.at), in: "view" }, new Map(), change.grounds);
+        }
+      } catch (error) {
+        console.error(`the person's change of work item ${String(id)}'s route was not committed: ${error instanceof Error ? error.message : String(error)}`);
+        return false;
+      }
+      this.store.routeWritten(id, change.at);
+      return true;
+    });
   }
 
   /**
@@ -4456,7 +4620,8 @@ export class Daemon {
    * (`whyNoRun`), as a sentence a window shows as it is, or null where it can. The
    * first of these that holds is the reason: a chain of the work item is
    * running; a session of it is working; the person chose the direct route
-   * for it in the "New work item" form and no directory of its worktree's
+   * for it, in the "New work item" form, in a Claude Code pane or in the
+   * work item's view, and no directory of its worktree's
    * records names its branch (`DIRECT_NO_CHAIN`); the work item has no branch yet
    * (`NO_BRANCH_FOR_CHAIN`); the worktree cannot take a commit
    * (`worktrees.ts#whyNoCommit`); its records stand in the earlier form,
@@ -4772,7 +4937,7 @@ export class Daemon {
     }
   }
 
-  /** The work item's directory in its worktree, for a chain, made and committed with its `routing.md` where none names the branch (`stage-records.ts#declaredDirectory`), from the daemon's clock and in the worktree's turn, with the rows of the route the person chose in the "New work item" form or in a Claude Code pane where the work item stores one. The direct route never reaches here (`whyNoChain`). */
+  /** The work item's directory in its worktree, for a chain, made and committed with its `routing.md` where none names the branch (`stage-records.ts#declaredDirectory`), from the daemon's clock and in the worktree's turn, with the rows of the route the person chose in the "New work item" form, in a Claude Code pane or in the work item's view where the work item stores one. The direct route never reaches here (`whyNoChain`). */
   private chainDirectory({ item }: Held): Promise<string> {
     const { worktree } = item;
     const stored = item.route;

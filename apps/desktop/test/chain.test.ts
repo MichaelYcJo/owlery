@@ -24,6 +24,7 @@ import {
   type Standing,
   asksOf,
   chainRead,
+  changedInView,
   chainStoppedSays,
   convergenceOf,
   convergencePrompt,
@@ -1402,6 +1403,28 @@ describe("the routing a first start writes", () => {
   });
 });
 
+describe("the order after the person's change of the route in the work item's view", () => {
+  /** The standing of a branch nothing is built on, under the rows a routing reads as. */
+  const standingOf = (text: string): Standing => {
+    const rows = routeRows(text);
+    if (rows === null) throw new Error("the routing reads as no route");
+    return { ...NOTHING, review: rows.review, inspection: rows.inspection, left: rows.left, planning: rows.planning };
+  };
+
+  it("owes the orchestrator's judgment after a change to a route left to it, and none after a change from a judged one to the inspection alone, whose block goes (#393 scenario 30)", () => {
+    const whole = routingText(NAME, "feature", TODAY, null, { route: "whole", destination: "pull-request", answered: TODAY });
+    expect(stepOwed(standingOf(whole))).toMatchObject({ is: "round", round: 1 });
+    const left = changedInView(whole, { route: "left", destination: "pull-request" }, "The orchestrator reads the diff.", TODAY);
+    expect(routeRows(left)?.left).toEqual({ judged: null });
+    expect(stepOwed(standingOf(left))).toEqual({ is: "route", built: false });
+    const judged = judgedRoutingText(left, { route: "inspection", grounds: "One file of copy.", look: null }, null, TODAY);
+    expect(routeRows(judged)?.left?.judged).not.toBeNull();
+    const inspection = changedInView(judged, { route: "inspection", destination: "pull-request" }, "The person reads the copy.", TODAY);
+    expect([routeRows(inspection)?.left, inspection.includes("```iadd\nroute:")]).toEqual([null, false]);
+    expect(stepOwed(standingOf(inspection))).toEqual({ is: "gate", round: 0, head: HEAD });
+  });
+});
+
 describe("the route question a pane puts (`routeQuestions`)", () => {
   const offered = (value: RouteName) => {
     const option = ROUTE_OPTIONS.find((route) => route.value === value);
@@ -1420,7 +1443,7 @@ describe("the route question a pane puts (`routeQuestions`)", () => {
         },
         {
           header: "Done",
-          question: 'Where does the run end? Owlery merges a pull request only where the "New work item" form chose it, so this pane offers no merge. The answer is not read under "Review only", which stops at the branch, or under "Direct, no records".',
+          question: 'Where does the run end? Owlery merges a pull request only where the person chose it in Owlery\'s window, so this pane offers no merge. The answer is not read under "Review only", which stops at the branch, or under "Direct, no records".',
           multiSelect: false,
           options: [
             { label: "Open the pull request", description: "This session opens the pull request once the inspection is cleared." },

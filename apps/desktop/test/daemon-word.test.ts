@@ -17,6 +17,8 @@ import { ISSUE_FILE, issueRecordSays, issueRecordText } from "../src/daemon/issu
 import { carriedIn, paneHead, writePaneChain } from "../src/daemon/pane-chain";
 import { RECORD_FILE, readDecisionRecord, withBatchQuestion, withDecision, withStep } from "../src/daemon/decision-record";
 import { COMMIT_END_GRACE_MS } from "../src/daemon/worktrees";
+import { dayOf, routingText } from "../src/daemon/chain";
+import { MARKER } from "../src/daemon/records-place";
 import { interruptToolCall, lines, SECOND_PROMPT, sessionLog } from "./interrupted-turn";
 import { type PullRequest, type ServerMessage, type WorkItem } from "../src/shared/protocol";
 import { branchedWorktree, branchOf, commitFile, git, runs, temporaryRepository } from "./repositories";
@@ -1514,5 +1516,99 @@ describe("a Claude Code pane and the owl chain", () => {
     // A wait that measures time on purpose: a launch of the new account after the exit would have come within it.
     await new Promise((r) => setTimeout(r, 300));
     expect(await launches(pane.id, 2)).toEqual([expect.stringMatching(/^start /), "end"]);
+  });
+});
+
+describe("the commit of the person's change of the route in the work item's view", () => {
+  /** The day the cases' daemon gives a change, on the person's clock. */
+  const NOW = Date.UTC(2026, 10, 30, 12);
+  const DAY = dayOf(NOW);
+  /** What git says of the worktree's changes, a line for each path. */
+  const status = (worktree: string): string[] => git(worktree, "status", "--porcelain", "--untracked-files=all").split("\n").filter((line) => line !== "").sort();
+  /** How many commits the worktree's branch holds. */
+  const commitsIn = (worktree: string): number => Number(git(worktree, "rev-list", "--count", "HEAD"));
+  /** The newest commit of the worktree's branch: its subject, the rest of its message, and the paths it changed. */
+  const newest = (worktree: string) => ({
+    subject: git(worktree, "log", "-1", "--format=%s").trim(),
+    body: git(worktree, "log", "-1", "--format=%b").trim(),
+    paths: git(worktree, "show", "--name-only", "--format=", "HEAD").trim().split("\n"),
+  });
+  /** The work items of the run folder's store, as the file holds them. */
+  const storedItems = (runDir: string) => (JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; route: { route: string; destination: string | null; in?: string } | null; routeChange: unknown }[] }[] }).repositories.flatMap(({ workItems }) => workItems);
+  /** Puts the repository on the Owl Chain, as the view reads it at a change, and gives each worktree a records root, committed. */
+  const onOwlChain = (made: { repo: string }, worktrees: readonly string[]): void => {
+    mkdirSync(join(made.repo, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(made.repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");
+    for (const worktree of worktrees) {
+      mkdirSync(join(worktree, "agentory"), { recursive: true });
+      writeFileSync(join(worktree, "agentory", "README.md"), `${MARKER}\n`);
+      git(worktree, "add", "--all");
+      git(worktree, "commit", "--quiet", "-m", "chore: records");
+    }
+  };
+
+  it("commits the change at the message where nothing runs: the head's commit holds routing.md alone, written over the worktree's edit of it, with the subject and the trailer, every other change of the worktree stands as it stood, done comes before the lists that carry the change, and the store holds no change owed (#393 scenarios 9, 14, 18 and 19)", async () => {
+    const { c, made, runDir, workItems } = await withWorkItems(["Routed"], { now: () => NOW });
+    const a = workItems[0]!;
+    onOwlChain(made, [a.worktree]);
+    const name = "1795925900-routed";
+    const place = `agentory/threads/${name}`;
+    const routing = join(a.worktree, place, "routing.md");
+    mkdirSync(join(a.worktree, place), { recursive: true });
+    writeFileSync(routing, routingText(name, branchOf(a), DAY, null, { route: "whole", destination: "pull-request", answered: DAY }));
+    writeFileSync(join(a.worktree, "feature.txt"), "one\n");
+    git(a.worktree, "add", "--all");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: declare the work item's routing");
+    const before = commitsIn(a.worktree);
+    // A person's edit of the routing's *Why this way* and of a source file, a staged file, and a frame stage's drafts, none of which a commit holds.
+    appendFileSync(routing, "A note the person wrote.\n");
+    writeFileSync(join(a.worktree, "feature.txt"), "two\n");
+    writeFileSync(join(a.worktree, "staged.txt"), "staged\n");
+    git(a.worktree, "add", "staged.txt");
+    mkdirSync(join(a.worktree, place, "frame"));
+    writeFileSync(join(a.worktree, place, "frame", "design.md"), "# A draft\n");
+    const from = c.messages.length;
+    c.send({ type: "changeRoute", requestId: 1, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "The diff is one file\nof copy." });
+    await c.message("done", (m) => m.requestId === 1);
+    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's change of the work item's route", body: `IADD-Routing: ${name}`, paths: [`${place}/routing.md`] });
+    const text = git(a.worktree, "show", `HEAD:${place}/routing.md`);
+    expect(text).toContain("| Review | straight to the PR |\n| Destination | open the pull request |\n| Inspection | the inspector |\n");
+    expect(text).toContain(`\nA note the person wrote.\n\nChanged ${DAY} by the person, in the work item's view: "Inspection only" and "Open the pull request". Grounds: The diff is one file of copy.\n`);
+    expect(status(a.worktree)).toEqual(["?? agentory/threads/1795925900-routed/frame/design.md", "A  staged.txt", " M feature.txt"].sort());
+    // The answer comes first, and the lists that carry the route the head now names after it.
+    const done = c.messages.findIndex((m, index) => index >= from && m.type === "done" && m.requestId === 1);
+    await c.until(() => (c.messages.some((m) => m.type === "inbox" && m.workItems.some((item) => item.id === a.id && item.route?.route === "inspection")) ? true : undefined));
+    const carried = c.messages.findIndex((m, index) => index >= from && m.type === "inbox" && m.workItems.some((item) => item.id === a.id && item.route?.route === "inspection"));
+    expect(done).toBeLessThan(carried);
+    // The read of the new head can carry the route before the commit's own turn has cleared the change it holds.
+    await c.until(() => (storedItems(runDir)[0]?.routeChange === null ? true : undefined));
+    expect(storedItems(runDir).map(({ route, routeChange }) => ({ route: route === null ? null : { route: route.route, destination: route.destination, in: route.in }, routeChange }))).toEqual([{ route: { route: "inspection", destination: "pull-request", in: undefined }, routeChange: null }]);
+  });
+
+  it("declares the directory with the new route where none names the branch, and writes nothing for the direct route, which a pane then finds standing (#393 scenarios 25, 26 and 31)", async () => {
+    const { d, c, made, runDir, workItems } = await withWorkItems(["Declared", "Direct"], { now: () => NOW });
+    const [a, b] = workItems as [WorkItem, WorkItem];
+    onOwlChain(made, [a.worktree, b.worktree]);
+    const [first, second] = [commitsIn(a.worktree), commitsIn(b.worktree)];
+    c.send({ type: "changeRoute", requestId: 1, workItemId: a.id, route: { route: "whole", destination: "pull-request" }, grounds: "The issue asks the whole chain." });
+    await c.message("done", (m) => m.requestId === 1);
+    await c.until(() => (commitsIn(a.worktree) === first + 1 ? true : undefined));
+    expect(newest(a.worktree).subject).toBe("chore: declare the work item's routing");
+    const [path] = newest(a.worktree).paths;
+    expect(path).toMatch(/^agentory\/threads\/\d+-declared\/routing\.md$/u);
+    const text = git(a.worktree, "show", `HEAD:${path ?? ""}`);
+    expect(text).toContain("| Review | through the review chain |\n| Destination | open the pull request |\n| Inspection | the inspector |\n| Merge | the person |\n");
+    expect(text).toContain(`\nAnswered ${DAY} by the person, in the work item's view of Owlery's window.\n`);
+    expect(text).toContain(`The person chose the route "Whole Owl Chain" and "Open the pull request" in the work item's view of Owlery's window. Grounds: The issue asks the whole chain. `);
+    await c.until(() => (storedItems(runDir).find(({ id }) => id === a.id)?.routeChange === null ? true : undefined));
+    // The direct route makes no records, so nothing is written for it, and the store holds it.
+    c.send({ type: "changeRoute", requestId: 2, workItemId: b.id, route: { route: "direct", destination: null }, grounds: "One line of copy." });
+    await c.message("done", (m) => m.requestId === 2);
+    await c.until(() => (storedItems(runDir).find(({ id }) => id === b.id)?.routeChange === null ? true : undefined));
+    expect(storedItems(runDir).find(({ id }) => id === b.id)?.route).toMatchObject({ route: "direct", destination: null });
+    expect([commitsIn(b.worktree), status(b.worktree)]).toEqual([second, []]);
+    // A pane's answer finds the route the view set standing, and names the menu's "Route…".
+    expect(d.routeKept({ is: "keep-route", folder: b.worktree, route: "inspection", destination: "stop" })).toEqual({ is: "refused", why: 'The work item\'s route stands: "Direct, no records". The person changes it with "Route…" in the work item\'s menu.' });
   });
 });

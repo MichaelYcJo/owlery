@@ -447,7 +447,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   return { printed: { step: "inspection", round: step.round, run: step.run, commit: step.commit, target, ...handed(context, workItem, "inspection", `inspection-${String(step.run)}`, prompt, routed) }, stage };
 }
 
-/** A route that stands for the work item, as `choose-route` prints it: the route, its destination, null for the direct route alone, and where it was read, a routing that names the branch, the "New work item" form's answer or a pane's. */
+/** A route that stands for the work item, as `choose-route` prints it: the route, its destination, null for the direct route alone, and where it was read, a routing that names the branch, or the person's stored answer: the "New work item" form's, the work item's view's or a pane's. */
 interface Stands {
   route: RouteName;
   destination: DestinationChoice | null;
@@ -510,7 +510,7 @@ const routeLabel = (route: RouteName): string => ROUTE_OPTIONS.find(({ value }) 
 
 /** What `choose-route --answer` is refused with where a route stands: a route the orchestrator judged, and a routing's direct whose block the person removed, by its judged words (`shared/protocol.ts#JUDGED_LABEL`), so a direct that keeps its records is not named as the direct route the person chooses, and every other route by its label. A direct read from a routing carries the destination its rows give, and the person's direct the daemon stores carries none (`standsOf`). */
 function standsSays({ route, destination }: Stands, judged: boolean): string {
-  return `The work item's route stands: "${route !== "left" && (judged || (route === "direct" && destination !== null)) ? JUDGED_LABEL[route] : routeLabel(route)}". A later change is an edit of its routing.md, which the next step owed follows.`;
+  return `The work item's route stands: "${route !== "left" && (judged || (route === "direct" && destination !== null)) ? JUDGED_LABEL[route] : routeLabel(route)}". The person changes it with "Route…" in the work item's menu.`;
 }
 
 /**

@@ -973,7 +973,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     await left.said(["start"], { OWLERY_ROUTE: leftRoute });
     // A routing whose `route` block holds no judgment yet stands as the route the person left, as `routeAt` sends `left` for it.
     expect(await left.said(["choose-route"], { OWLERY_ROUTE: leftRoute })).toEqual({ step: "choose-route", stands: { route: "left", destination: "pull-request", from: "routing" } });
-    expect(await left.run(["choose-route", "--answer", "Inspection only"], { OWLERY_ROUTE: leftRoute })).toEqual({ code: 1, out: "", err: 'The work item\'s route stands: "Leave it to the orchestrator". A later change is an edit of its routing.md, which the next step owed follows.\n' });
+    expect(await left.run(["choose-route", "--answer", "Inspection only"], { OWLERY_ROUTE: leftRoute })).toEqual({ code: 1, out: "", err: 'The work item\'s route stands: "Leave it to the orchestrator". The person changes it with "Route…" in the work item\'s menu.\n' });
     // Once the orchestrator has judged it, the routing stands as the route judged.
     await left.said(["owed"], { OWLERY_ROUTE: leftRoute });
     await left.said(["route", left.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n")], { OWLERY_ROUTE: leftRoute });
@@ -983,12 +983,12 @@ describe("the chain command", { timeout: 60_000 }, () => {
     await direct.said(["start"]);
     await direct.said(["route", direct.answer("route.md", "```iadd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Read the greeting in `feature.txt`.\n```\n")]);
     expect(await direct.said(["choose-route"])).toEqual({ step: "choose-route", stands: { route: "direct", destination: "pull-request", from: "routing" } });
-    expect(await direct.run(["choose-route", "--answer", "Inspection only"])).toEqual({ code: 1, out: "", err: 'The work item\'s route stands: "Direct, left to your look". A later change is an edit of its routing.md, which the next step owed follows.\n' });
+    expect(await direct.run(["choose-route", "--answer", "Inspection only"])).toEqual({ code: 1, out: "", err: 'The work item\'s route stands: "Direct, left to your look". The person changes it with "Route…" in the work item\'s menu.\n' });
     // The person steps in by an edit that removes the block and keeps the rows: the routing still keeps the records, so it is not named as the direct route the person chooses.
     const routing = join(direct.repo, DIRECTORY, "routing.md");
     writeFileSync(routing, read(routing).replace(/\n```iadd\nroute: left to the orchestrator\n[\s\S]*?```\n/u, "\n"));
     expect(routeRows(read(routing))).toMatchObject({ left: null, review: "straight to the PR", inspection: "none" });
-    expect(await direct.run(["choose-route", "--answer", "Inspection only"])).toEqual({ code: 1, out: "", err: 'The work item\'s route stands: "Direct, left to your look". A later change is an edit of its routing.md, which the next step owed follows.\n' });
+    expect(await direct.run(["choose-route", "--answer", "Inspection only"])).toEqual({ code: 1, out: "", err: 'The work item\'s route stands: "Direct, left to your look". The person changes it with "Route…" in the work item\'s menu.\n' });
   });
 
   it("keeps the labels the person chose as the work item's route through the daemon and prints the route kept: a route and where its run ends in either order, the form's default where none is chosen, the branch under the review alone, and the direct route with the direct head's sentence (scenario 4)", async () => {
@@ -1027,9 +1027,10 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.run(answers("Inspection only", "Stop at the branch", "Open the pull request"))).toEqual(refused('`choose-route --answer` takes one route\'s label and at most one label of where the run ends, as `choose-route` printed them, and was given "Inspection only", "Stop at the branch", "Open the pull request".'));
     expect(await on.run(answers("Stop at the branch"))).toEqual(refused('`choose-route --answer` takes one route\'s label and at most one label of where the run ends, as `choose-route` printed them, and was given "Stop at the branch".'));
     expect(await on.run(answers("Inspection only"), { OWLERY_ROUTE: '{"route":"review","destination":"merge","answered":"2026-11-29"}' })).toEqual(refused('OWLERY_ROUTE holds {"route":"review","destination":"merge","answered":"2026-11-29"}, which names no route of a work item. A pane Owlery opens for a work item names the route the person chose there.'));
-    expect(await on.run(answers("Inspection only"), { OWLERY_ROUTE: '{"route":"whole","destination":"merge","answered":"2026-11-29"}' })).toEqual(refused('The work item\'s route stands: "Whole Owl Chain". A later change is an edit of its routing.md, which the next step owed follows.'));
+    expect(await on.run(answers("Inspection only"), { OWLERY_ROUTE: '{"route":"whole","destination":"merge","answered":"2026-11-29"}' })).toEqual(refused('The work item\'s route stands: "Whole Owl Chain". The person changes it with "Route…" in the work item\'s menu.'));
+    // A route stored in Owlery's window, by the form or by the work item's view, which the daemon answers as the form's, stands, and the refusal names the menu's "Route…" (#393 scenarios 7 and 31).
     keeper.stored = { route: "review", destination: "stop", answered: "2026-11-29", in: "form" };
-    expect(await on.run(answers("Inspection only"))).toEqual(refused('The work item\'s route stands: "Review only". A later change is an edit of its routing.md, which the next step owed follows.'));
+    expect(await on.run(answers("Inspection only"))).toEqual(refused('The work item\'s route stands: "Review only". The person changes it with "Route…" in the work item\'s menu.'));
     expect(kept).toEqual([]);
     keeper.stored = null;
     keeper.refuses = "The daemon's own sentence.";
