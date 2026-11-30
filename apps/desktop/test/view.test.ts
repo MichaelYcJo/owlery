@@ -1702,7 +1702,7 @@ describe("the approval line", () => {
       ["proofer", false],
       ["inspector", false],
     ]);
-    // A place not started whose gate's run is recorded says "Gate passed" with the mark of a place asleep, and has started; one that waits on a question has too.
+    // The inspector's place whose gate's run is recorded says "Gate passed" with the mark of a place asleep, and has started; one that waits on a question has too.
     expect(started({ ...EMPTY, recorded: { ...NOTHING, gate: GATE } })?.at(-1)).toEqual(["inspector", true]);
     expect(started({ ...EMPTY, questions: [ASKS] })?.find(([role]) => role === "proofer")).toEqual(["proofer", true]);
   });
@@ -1859,7 +1859,7 @@ describe("the approval line", () => {
     expect(read(routed(framed, "review"))).toEqual([FRAMED, CRAFTED, PROOFED]);
     // A routing edited to the review alone after an inspection cleared keeps the inspector's place, with the inspection.
     expect(read(routed({ ...UNFRAMED, inspection: HOLDS }, "review"))).toEqual([CRAFTED, PROOFED, ["inspector", "finished", "Cleared", "Inspector: Cleared at 2222222"]]);
-    // A gate's run says the inspector's place though its state is that of a place not started.
+    // A gate's run says the inspector's place, which has started though it takes the mark of a place not started.
     expect(read(routed({ ...UNFRAMED, recorded: { ...NOTHING, rounds: 1, gate: GATE } }, "review"))).toEqual([CRAFTED, PROOFED, ["inspector", "no-agent", "Gate passed", "Inspector: Gate passed at 3333333"]]);
     // An open question of a role out of the route stands, with its text under the line.
     const asked = routed({ ...UNFRAMED, questions: [ASKS] }, "inspection");
