@@ -43,6 +43,11 @@ export async function runsSince(worktree: string, standing: Standing, base: Chai
 
 The docstring at `stage-records.ts:119-130` then says "the first parent of the oldest commit on the head's own line after the commit it shares with the base, the commit where the branch left its base, with no stage". `frame/design.md:40` and `:76` say the same in place of "the commit the head shares with the chain's base", and `changelog.md:7` in place of "the commit the branch shares with the chain's base". `chain.test.ts` gains a case of `runsSince` on a branch with no stage record whose base changed `src/renderer/view.ts` and was merged: it names the commit the branch was cut at, and a fix pass's block names `src/renderer/view.ts`. The case is shown red against the code at the target.
 
+```iadd
+verdict: fixed 2b6f6e5c
+answer: `runsSince` now gives, where the branch's own line holds no record of a building stage, the first parent of the oldest commit on that line, and the shared commit where the line holds none, as the paste-ready fix has it; its docstring says why a merge of the base needs it, and `changelog.md:7` says "the commit where the branch left the chain's base, before any merge of the base the branch made since". The case of S4 in `apps/desktop/test/chain.test.ts` gains a branch `pane`, cut at the routing's commit, that merges `main` after `main` changed `src/renderer/view.ts`, and asks that `runsSince` names the commit the branch was cut at; the case of S1, S2 and S6 asks that a fix pass's block on that branch names `src/renderer/view.ts` since that commit. Both failed against the code at the target (`runsSince` gave the merged tip, and the block said no path of the input changed) and pass after the fix; the fix's return written back as `{ commit: fork, stage: null }` through `agentic mutate` turned both red. The finding's search, run again at HEAD, prints `changelog.md:7`, now corrected; `chain.ts:1766`, `stage-records.ts:121` and `:127`, `frame/design.md:180` and `frame/plan.md:11`, which say "where the branch left its base" or "every path since its base" and which the fix makes true; `trail/phases/phase-1.md:17`, a phase record that stays as written; this record; and `frame/design.md:40` and `:76`, which still name the commit the head shares with the base, as `frame/design.md:111` does in words the search does not hold. The crafter writes no frame line, and its hand-back names those three for the orchestrator's fold.
+```
+
 ### 2. A close of the daemon during the listing starts the crafter's session after the close
 
 ```iadd
@@ -73,6 +78,11 @@ The closing memo's row (`gaps.md:7`) names the review chain as the answerer of w
 
 The docstring then says that a close during the listing ends it and fails the stage, so no session starts. `chain.test.ts` gains a case of the daemon's chain whose records root names a `Tests reading paths` stand-in that waits. The daemon is closed while the stand-in runs, and the fake adapter then reports no started session. The case is shown red against the code at the target. The memo's row is then marked `closed`.
 
+```iadd
+verdict: fixed f659b03a
+answer: `Daemon#listing` throws `ChainStop("the daemon closed")` after `runListing` returns where the daemon closed meanwhile, as the paste-ready fix has it, so the build or the fix pass ends with the close before `runStage` begins a session; its docstring says that a close during the listing fails the stage too. `apps/desktop/test/chain.test.ts` gains the case opening "starts no crafter's session where the daemon closes while its chain runs the command of `Tests reading paths`": the records root of the built work's world names a stand-in listing that marks its start and sleeps, the daemon is closed once the mark stands, and the noted adapter reports no start. Against the code at the target it failed with one crafter's start, the build of phase 1; it passes after the fix, and the second check removed through `agentic mutate` turned it red. The row of `gaps.md` on `Daemon#listing` is marked `closed` with that case. The finding's search, run again at HEAD, prints that case at `chain.test.ts:2334` and `:2341` beside the earlier hits, so a case of the daemon's chain now names `Tests reading paths`.
+```
+
 ### 3. The screenshot run's declared input leaves out the scene's own file and the shared modules the renderer draws from
 
 ```iadd
@@ -90,6 +100,11 @@ Two inputs of the shots are missing. First, `pnpm run screenshots` runs `test/sc
 ```
 
 The same line replaces the entry in `frame/design.md:98`. `frame/design.md:104` reads: "The input of `screenshots` is the list G3 states, with the scene's own file `apps/desktop/test/screenshots.test.ts` and the modules the renderer imports from `apps/desktop/src/shared/`." The case of S10 in `records-place.test.ts` reads the entry from the file, so it needs no edit. Whether the daemon's words the window shows, such as `chain.ts#stoppedSays`, which `screenshots.test.ts:202` imports, and `apps/desktop/src/main/` belong in the input too is a judgment this round leaves to the orchestrator (`## Not judged`).
+
+```iadd
+verdict: fixed 50b3029d
+answer: The `screenshots` entry of `Check inputs` in `agentory/config.json` is the paste-ready line: `apps/desktop/src/renderer/`, `apps/desktop/src/shared/`, `apps/desktop/test/screenshots.ts`, `apps/desktop/test/screenshots.test.ts` and `docs/design.md`. `git diff --name-only --no-renames 0ff7b99b~1 0ff7b99b` with those five pathspecs printed `apps/desktop/src/shared/inspection-sheet.ts`, `apps/desktop/src/shared/protocol.ts` and `apps/desktop/test/screenshots.test.ts` beside six renderer files, `apps/desktop/test/screenshots.ts` and `docs/design.md`, so each new pathspec selects what it names, and the case of S10 in `records-place.test.ts`, which reads the entry from the file, passes. A change of data adds no case. `frame/design.md:98` and `:104` still give the old entry; the crafter writes no frame line, and its hand-back names both for the orchestrator's fold. The round's `## Not judged` row on `chain.ts#stoppedSays` and `apps/desktop/src/main/` stays the orchestrator's.
+```
 
 ### 4. The block tells a crafter to run the screenshot run after a merge in a work item that commits no shot
 
@@ -118,6 +133,12 @@ A work item that commits none runs it at no merge.
 ```
 
 `frame/design.md:151` and `:164` take the same sentences. The pins of `role-bundle.test.ts` (S8) and the expected lines of the case of `heavyRunsLines` in `chain.test.ts` follow them. `crafter.md` step 4, after "Run each command whose input changed or whose input your own change touches", gains "but a command whose runs make files the work item commits only where it commits one". Its pin in `role-bundle.test.ts` follows.
+
+```iadd
+verdict: fixed de6e1187
+location: `apps/desktop/role-bundle/agents/crafter.md`, `agentory/threads/1796052744-a-role-sessions-prompt-names-the-heavy-runs-its-change-owes/changelog.md`
+answer: The block's sentence after the runs (`chain.ts#heavyRunsLines`) now reads, in one sentence, "Run each command whose input changed, and each one whose input your own change touches, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, as named above." The pass wrote it in its own words: the paste-ready "a change you did not make" also holds, on a branch with no stage record read from where it left its base, the work item's own earlier commits, whose change of the window the owner's rule does not spare, so the sentence names the merge, and the exception stands in the sentence it narrows. The bundle's paragraph after the table of `skills/verify/SKILL.md` is the paste-ready text, and `agents/crafter.md` step 4 takes the same exception into its sentence on what to run; `changelog.md`'s item on the role bundle says the same. The expected line of the case of `heavyRunsLines` in `chain.test.ts` and the two pins of `role-bundle.test.ts` follow. The first failed against the code at the target; the pins failed with HEAD's step 4 and paragraph written back into the worktree, each at its own sentence (`role-bundle.test.ts:150` for step 4, `:168` for the paragraph); all pass after the fix. `frame/design.md:151` and `:164` still give the old sentence and paragraph; the crafter writes no frame line, and its hand-back names both for the orchestrator's fold.
+```
 
 ### 5. `SUITE_READERS` is a list kept beside the tree that no check holds in step with the test files that open each document
 
@@ -148,6 +169,12 @@ export function ownFile(path: string, reader: string): string {
 
 Each caller the search printed passes `__filename` as `reader`. `__filename` is not used in the tree's test files today, while `__dirname` is (`tests-reading.test.ts:15`): the fix pass confirms vitest gives it. `repository-gate.test.ts:302` maps each path with its first reader, `ownFile(read, join(top, SUITE_READERS[read][0]))`. `:303` passes `__filename`, and a third assertion there asks that a reader the list does not name throws. The fold's `SCRIPT_READERS` takes the same guard: the test files that run a script by its path get the script's path from a helper beside `ownFile`, which throws for a script or a reader the map does not name. `frame/design.md:45` and `:166` name that helper with the map.
 
+```iadd
+verdict: fixed 7fa446fe
+location: `apps/desktop/scripts/tests-reading.mjs`, `apps/desktop/test/tests-reading.test.ts`, `apps/desktop/test/documents-check.test.ts`, `apps/desktop/test/rerun-unstarted.test.ts`, `apps/desktop/test/pr-check.test.ts`, `apps/desktop/test/round-record.test.ts`, `agentory/threads/1796052744-a-role-sessions-prompt-names-the-heavy-runs-its-change-owes/changelog.md`, `agentory/threads/1796052744-a-role-sessions-prompt-names-the-heavy-runs-its-change-owes/gaps.md`
+answer: `ownFile(path, reader)` takes the test file that opens the document, its `__filename`, which vitest gives, and throws where `SUITE_READERS` does not name it among the document's readers, as the paste-ready fix has it; each caller the finding's search printed passes `__filename`. The fold's `SCRIPT_READERS` stands in `scripts/suite-reads.mjs`, `tests-reading.mjs` reads it beside `SUITE_READERS` (its `testsReading` takes a list of maps), and its guard is `ownScript(script, reader)` beside `ownFile`, through which each test file that runs a script by a path from the repository's top now takes the path. A search of `apps/desktop/test` for paths joined to the repository's top listed five such scripts, so the map holds the three the fold names, `.github/scripts/rerun-unstarted.mjs` with `rerun-unstarted.test.ts`, and `pr-check/skills/code-review/scripts/chain_check.py` with `pr-check.test.ts` and `round-record.test.ts`. `repository-gate.test.ts` holds a case for each helper, each path given to its first reader and the throws for a path, a script and a reader the maps do not name, and a case that each path of both maps is a file of the tree. Each reader check removed through `agentic mutate` failed its throw assertion (`repository-gate.test.ts:307` and `:313`); the entry of `scripts/gate.mjs` removed failed `repository-gate.test.ts` at its `ownScript` and the case of S9; and the case of S9, which now gives `scripts/gate.mjs` and asks for `repository-gate.test.ts`, failed before `tests-reading.mjs` read `SCRIPT_READERS`. The comments of `scripts/suite-reads.mjs` and of `tests-reading.mjs:10-13` say what the listing reads now, and `changelog.md` names both maps and both helpers. The finding's search, run again at HEAD, prints each `ownFile` caller with `__filename`, the `ownScript` callers, and the readers of `SUITE_READS` in `scripts/gate.mjs` and `repository-gate.test.ts`, which take no reader. What a script loads in its turn, the folder `pr-check/lib/` that two more test files run with `python3`, and a template a case opens by its path stay unnamed by either map, and `gaps.md` `## Not done` says so. `frame/design.md:45`, `:166` and `:168` name the maps and not the helpers, and `:168` gives `testsReading` no list of maps; the hand-back names them for the orchestrator's fold.
+```
+
 ### 6. The `CLAUDE.md` bullet restates the rule change's sentence and copies the listing's command line
 
 ```iadd
@@ -166,6 +193,11 @@ Remove the bullet's sentence that opens "A crafter's prompt, for a phase's build
 
 `frame/design.md:45`, the last sentence of *Scope* item 8, then reads: "The `CLAUDE.md` bullet of G3 names the entry of `screenshots` in place of its list of paths."
 
+```iadd
+verdict: fixed b4d601be
+answer: The bullet's sentence that opened "A crafter's prompt, for a phase's build and for a fix pass, names each heavy command" and ended "lists them." is removed, and the rest of the bullet stands; the row of `changelog.md` *Process changes* is the paste-ready row. `git grep -n -F` of the sentence's opening words prints `frame/design.md:180` alone, the rule change whose home is `docs/architecture.md`. The finding's command, `python3 skills/code-review/scripts/chain_check.py --baseline origin/release/v0.3.0 --root <the branch worktree> --worktree` with the plugin's script, run again after the fix, exits 0 and prints no notice of a passage of `CLAUDE.md`. `frame/design.md:45` still says that the bullet names the block the prompts give; the crafter writes no frame line, and its hand-back names it for the orchestrator's fold.
+```
+
 ### 7. `frame/questions.md` keeps Q1 open, which phase 1 settled at its default
 
 ```iadd
@@ -181,6 +213,12 @@ Why it matters: Q1's Status cell reads `open`. `trail/phases/phase-1.md:21` says
 ```
 
 The cells marked `...` stay as they stand.
+
+```iadd
+verdict: fixed 76132cb9
+location: `agentory/threads/1796052744-a-role-sessions-prompt-names-the-heavy-runs-its-change-owes/frame/questions.md`
+answer: The orchestrator wrote Q1's Status cell at `76132cb9`, a commit of the work item's records alone: "answered 2026-12-01 by the work, phase 1, on its default: 20 changed paths of one command, 20 listed test files, and `LISTING_LIMIT_MS` 120 s", with `trail/phases/phase-1.md` and `chain.ts#HEAVY_RUNS_NAMED` as its grounds; the other cells stand, and Q2 stays open. The fix pass made no change of its own here and writes this close for the orchestrator's commit.
+```
 
 ## Confirmations
 
