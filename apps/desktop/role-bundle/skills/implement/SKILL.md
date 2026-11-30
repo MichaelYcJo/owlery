@@ -147,10 +147,8 @@ it or dropping it.
   labelled executed, read, or unverified. What a fact with neither is, and
   why an aggregate is not a coordinate, is contract rule 5.
 
-What needs a person is asked once, in one batch, before the first edit of
-the person's request, whatever number of issues the request names:
-`skills/inspection/SKILL.md` *The route, before the first edit* says how a
-pane's session asks it.
+What needs a person is asked before the first edit as
+`skills/core/SKILL.md` *Asking a person is the most expensive step* states.
 
 ### 2. Implement test-first, and let each rule name its test
 
@@ -240,12 +238,11 @@ the orchestrator, `agents/orchestrator.md` *The route is judged by who
 decides that the work is done, what a wrong result costs, and how large and
 how well specified the work is* says what decides it.
 
-`questions.md` is not the route's: it starts with the batch collected
-before the first edit (`skills/inspection/SKILL.md` *The route, before the
-first edit*) and
-gains a row whenever a decision only a human can make appears later, at any
-size. A late one still gets written — the
-batch is what keeps it from being the only way they arrive. A question is a
+`questions.md` is not the route's: it holds each decision only a human can
+make, and gains a row whenever one appears, at any size. In a pane's run
+under `Automation` `yes`, a question the run meets goes there with its
+default, as `skills/inspection/SKILL.md` *A run under `Automation` `yes`*
+states. A question is a
 row there and never a sentence of `frame/design.md`, because an unanswered question
 in prose reads as decided.
 
@@ -269,7 +266,7 @@ without a registry — take it from `date +%s` when creating the directory.
 | `routing.md` | no template: Owlery writes it | the session that spawns the work, from the batch it asked — never a subagent, which has no way to put the question to anybody | the routing answer | before the first edit, and so before a framer is spawned |
 | `frame/design.md` | `templates/records/sdd-design.md` | the framer | WHAT — scope, mandatory user scenarios & acceptance, grounding clauses, the rule changes the settle writes into the policy root (`## Rule changes`), and the framer's mark at its foot, with a `Reframed … after round <N>.` line under it for each time the review chain sent the work item back | before implementing |
 | `frame/plan.md` | `templates/records/sdd-plan.md` | the framer; the orchestrator adds the rows of `## Judgments of the run` | HOW — phases as vertical slices, alternatives with failure scenarios; this is the Design Gate's artifact, approved by the spawn that builds it. Its last section holds the orchestrator's judgments of the run, each with its grounds and the document it stands on, which the settle reads | before implementing (gated work); a judgment's row when it is made |
-| `frame/questions.md` | `templates/records/sdd-questions.md` | the framer opens the rows; each row's `Who can answer` cell names who closes it | decisions only a human can make — extracted so nothing ships on a silent assumption | one batch before the first edit, then as they arise |
+| `frame/questions.md` | `templates/records/sdd-questions.md` | the framer opens the rows; each row's `Who can answer` cell names who closes it | decisions only a human can make — extracted so nothing ships on a silent assumption | with the frame, then as they arise |
 | `gaps.md` | `templates/records/sdd-gaps.md` | the builder | the closing memo — what went out unproved and who answers it, and what was within reach and not taken (below) | written from its template when the first phase closes; every later phase and fix pass adds to it |
 | `trail/phases/phase-N.md` | `templates/records/sdd-phase.md` | the builder | what building this phase found, each departure from the frame among it — never what the work removes, which the frame's `## Removes` names once, and never the commit or what the phase was asked, which `plan.md`'s Status and Delivers cells own | written when the phase closes |
 | `pr.md` | no template | nobody: Owlery writes no `pr.md`, and composes the pull request's body from the records the head commit holds, its inspection section first | nothing a work item owes; a `pr.md` a person commits is a record Owlery copies into no body | never, by Owlery |

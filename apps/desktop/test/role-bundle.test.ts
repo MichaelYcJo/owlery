@@ -180,6 +180,23 @@ describe("the role bundle", () => {
     }
   });
 
+  it("states what a person is asked before the first edit once, in core, in the words of the route's section: Owlery's batch for every work item a request hands over, a pane's session the route and the stages' models alone, a later question first decided from the code and the policy; the implement skill cites core, `frame/questions.md` starts from no batch, and no text sends the batch to the route's section (Scope item 11 of #489)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    expect(flat("skills/core/SKILL.md")).toContain(
+      "Whatever needs a person is asked once, together, in the work item's batch that Owlery asks before the first edit of the person's request, for every work item the request hands over. A pane's session asks at its start only what `skills/inspection/SKILL.md` *The route, before the first edit* names: the route where none stands, and with it the question of the stages' models. A question that arises after the batch is first decided from the code and the policy, as `agents/orchestrator.md` *A question is first decided from the code and the policy* states.",
+    );
+    const implement = flat("skills/implement/SKILL.md");
+    for (const said of [
+      "What needs a person is asked before the first edit as `skills/core/SKILL.md` *Asking a person is the most expensive step* states.",
+      "`questions.md` is not the route's: it holds each decision only a human can make, and gains a row whenever one appears, at any size. In a pane's run under `Automation` `yes`, a question the run meets goes there with its default, as `skills/inspection/SKILL.md` *A run under `Automation` `yes`* states.",
+      "| decisions only a human can make — extracted so nothing ships on a silent assumption | with the frame, then as they arise |",
+    ])
+      expect(implement, said).toContain(said);
+    for (const file of filesOf(BUNDLE).filter((path) => path.endsWith(".md"))) {
+      for (const gone of ["for every issue it names, as `skills/inspection/SKILL.md` *The route, before the first edit* states", "*The route, before the first edit* says how a pane's session asks it", "it starts with the batch collected before the first edit", "| one batch before the first edit, then as they arise |"]) expect(flat(file), `${file}: ${gone}`).not.toContain(gone);
+    }
+  });
+
   it("tells the crafter how it builds a phase apart from a fix pass: it writes the phase's record from the bundle's template and the keep file's lines, and not the plan's Status cell, which Owlery writes; it reads what the prompt names, a draft an earlier stage of the phase left among it, commits its code and tests in the worktree and no record; it breaks a unit by hand and runs a file under the suite it belongs to; it asks a build's question as a fix pass's; and it names no AgenticSeal command and no document the bundle does not ship in place of its steps (scenario 1 of #54)", () => {
     const text = read("agents/crafter.md");
     const flat = text.replace(/\s+/gu, " ");

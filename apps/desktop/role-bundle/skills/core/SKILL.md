@@ -90,9 +90,14 @@ none.
 **Asking a person is the most expensive step.** Between two designs that
 catch the same defect, the one that stops to ask a person costs more, and
 the design that asks argues why its question is worth that cost. Whatever
-needs a person is asked once, together, before the first edit of the
-person's request, for every issue it names, as
-`skills/inspection/SKILL.md` *The route, before the first edit* states.
+needs a person is asked once, together, in the work item's batch that
+Owlery asks before the first edit of the person's request, for every work
+item the request hands over. A pane's session asks at its start only what
+`skills/inspection/SKILL.md` *The route, before the first edit* names: the
+route where none stands, and with it the question of the stages' models. A
+question that arises after the batch is first decided from the code and the
+policy, as `agents/orchestrator.md` *A question is first decided from the
+code and the policy* states.
 
 **Judgment is not licence to skip a party.** A few invariants hold the chain
 and are not open to judgment. Each names what it protects and is held by a
