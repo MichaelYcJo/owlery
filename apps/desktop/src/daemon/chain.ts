@@ -131,6 +131,9 @@ export const INSPECTION_RULING_SUBJECT = "chore: record the orchestrator's rulin
 /** The subject of the commit of the batch the daemon writes before the first stage that builds (`stage-records.ts#recordNoBatch`). */
 export const BEFORE_BUILD_SUBJECT = "chore: record that no step before the build asked the person";
 
+/** The subject of the commit that holds the person's change of a work item's route in its view (`daemon.ts#Daemon#commitRouteChange`), which writes the work item's `routing.md` alone. */
+export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the work item's route";
+
 /**
  * Whether a commit's subject is one that Owlery's commits of a work item's
  * records carry: the subjects above, and those the modules that commit a
@@ -146,7 +149,7 @@ export const BEFORE_BUILD_SUBJECT = "chore: record that no step before the build
  * that commit where it changed a record the build does not write.
  */
 export function isRecordSubject(subject: string): boolean {
-  if ([FRAME_SUBJECT, GATE_SUBJECT, VERDICT_SUBJECT, ROUTE_SUBJECT, INSPECTION_RULING_SUBJECT, BEFORE_BUILD_SUBJECT].includes(subject)) return true;
+  if ([FRAME_SUBJECT, GATE_SUBJECT, VERDICT_SUBJECT, ROUTE_SUBJECT, INSPECTION_RULING_SUBJECT, BEFORE_BUILD_SUBJECT, ROUTE_CHANGE_SUBJECT].includes(subject)) return true;
   return [
     /^chore: record phase \d+ of the build$/u,
     /^chore: record review round \d+$/u,

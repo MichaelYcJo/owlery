@@ -98,6 +98,7 @@ import {
   routeChoiceOf,
   changedInView,
   viewWords,
+  ROUTE_CHANGE_SUBJECT,
 } from "./chain";
 import { type BatchItem, type RequestBatch, holdsBatch, openInBatch, requestBatch } from "../shared/batch";
 import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, type RouteRows, holdsWords, type OwedWords, owedWords, readDecisionRecord, routeRows, routeUnread, withAnswer, withBranch, withDecision, withQuestion, withReversal, withStepTaken, workItemDirectories, workItemDirectory, writeRecord, ModelsRowRefusal, chosenModels, withModels } from "./decision-record";
@@ -165,9 +166,6 @@ function personMergesSetting(value: unknown): string[] | null | undefined {
 
 /** Why no chain runs for a work item whose person chose the direct route, in the "New work item" form, in a Claude Code pane or in the work item's view, where no directory of the records names its branch. */
 export const DIRECT_NO_CHAIN = "The work item's route makes no IADD records, so no chain runs for it.";
-
-/** The subject of the commit that holds the person's change of a work item's route in its view (`Daemon#commitRouteChange`). */
-const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the work item's route";
 
 /**
  * Whether two readings of a routing hold the same route, as the work item's

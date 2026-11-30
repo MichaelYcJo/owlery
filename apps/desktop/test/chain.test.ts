@@ -21,6 +21,7 @@ import {
   ChainStop,
   PROMPT_DIFF_CHARS,
   ROUNDS_CEILING,
+  ROUTE_CHANGE_SUBJECT,
   type Standing,
   asksOf,
   buildPrompt,
@@ -647,6 +648,7 @@ describe("a stage's prompt", () => {
       "chore: name the renamed branch in the work item's routing",
       "chore: record issue #54, which the work item is made from",
       "chore: declare the routing of the work item made from issue #54, and record the issue",
+      "chore: record the person's change of the work item's route",
     ];
     for (const subject of own) expect(isRecordSubject(subject), subject).toBe(true);
     for (const subject of ["feat: build part 1", "chore: skip the rounds", "chore: record phase 2 of the build by hand", "chore: record review round", "Chore: record the person's answers"]) expect(isRecordSubject(subject), subject).toBe(false);
@@ -2042,6 +2044,40 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(started[1]?.prompt).toContain(`\n- \`${part.slice(0, 8)}\` feat: build part 1\n`);
       expect(commitsAfterMain(a.worktree).map(({ subject }) => subject)).toEqual(["chore: record the frame of the work item", "feat: build part 1", "chore: record phase 1 of the build", "chore: record review round 1"]);
       expect(git(a.worktree, "show", `HEAD~1:${DIRECTORY}/frame/plan.md`)).toBe(planOf([`\`${part.slice(0, 8)}\``]));
+    });
+
+    it("reads the commit of the person's change of the route in the work item's view, made between two stages of one phase, as Owlery's: the next stage is let through, its prompt names the earlier stage's commit among the phase's and not that one, and the phase's record follows that commit (row 14 of #393's User scenarios)", async () => {
+      let stages = 0;
+      const crafter = (cwd: string, prompt: string): void => {
+        stages += 1;
+        if (stages === 1) {
+          write(cwd, "src/part-1.ts", "export const part = 1;\n");
+          git(cwd, "add", "--", "src/part-1.ts");
+          git(cwd, "commit", "--quiet", "-m", "feat: build part 1");
+          return;
+        }
+        write(cwd, phaseRecord(phaseOf(prompt)), `# Phase 1: ${NAME}\n\n## What this phase found\n\nThe earlier stage's commit holds the part.\n`);
+      };
+      const { adapter, started } = noted(roles({ proofer: clean, crafter }));
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+      const a = workItems[0]!;
+      framedForBuild(a, planOf([""]), { route: "whole", destination: "stop", answered: TODAY });
+      expect(await c.startChain(a.id)).toBe("done");
+      expect(await c.chain(a.id, "stopped")).toMatchObject({ state: "stopped", says: stoppedSays("build", 1, `the build left no ${phaseRecord(1)}`) });
+      const part = head(a.worktree);
+      // The person changes the route to "Review only" in the work item's view, and Owlery commits `routing.md` alone under the change's subject (`Daemon#commitRouteChange`).
+      const routing = `${DIRECTORY}/routing.md`;
+      write(a.worktree, routing, changedInView(readFileSync(join(a.worktree, routing), "utf8"), { route: "review", destination: "stop" }, "The diff is one file of copy.", TODAY));
+      git(a.worktree, "add", "--", routing);
+      git(a.worktree, "commit", "--quiet", "-m", ROUTE_CHANGE_SUBJECT);
+      const routed = head(a.worktree);
+      expect(await c.startChain(a.id)).toBe("done");
+      expect(await c.chain(a.id, "rested")).toMatchObject({ state: "rested", says: reviewedSays(1) });
+      expect(started[1]?.prompt).toContain(`\n- \`${part.slice(0, 8)}\` feat: build part 1\n`);
+      expect(started[1]?.prompt).not.toContain(ROUTE_CHANGE_SUBJECT);
+      expect(commitsAfterMain(a.worktree).map(({ subject }) => subject)).toEqual(["chore: record the frame of the work item", "feat: build part 1", ROUTE_CHANGE_SUBJECT, "chore: record phase 1 of the build", "chore: record review round 1"]);
+      // The Status cell names the head the phase's record follows, the change's commit, so the next phase starts after it.
+      expect(git(a.worktree, "show", `HEAD~1:${DIRECTORY}/frame/plan.md`)).toBe(planOf([`\`${routed.slice(0, 8)}\``]));
     });
 
     it("rests `unplanned` and runs no stage where the routing names a crafter and the head holds no plan and no build, stops on a plan that does not read with the file and the line, owes round 1 on a branch built with no plan, and reads no plan once the head holds a round record (scenario 10)", async () => {
