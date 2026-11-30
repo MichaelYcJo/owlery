@@ -174,8 +174,8 @@ and leaving no case behind gets redone by every session that follows — the
 single largest avoidable cost in multi-session work.
 
 **Commit at the smallest step that stands on its own.** No gate stops a
-commit: the pull request check reads the routing at the pull request. What an intermediate commit costs is a
-property of the repository rather than a fact about committing: where
+commit: the pull request check reads the routing at the pull request. What
+an intermediate commit costs is a property of the repository rather than a fact about committing: where
 feature branches **squash** into their base, every commit the branch wrote
 stops existing at the merge and none is left for anyone to read. Read that
 off the repository before leaning on it; one that merges without squashing
@@ -280,8 +280,8 @@ from `templates/`*, cannot tell which file that means, and writes one from
 scratch.
 
 `Written by` is the same kind of column, for the same kind of reason. The
-split it records is what `agents/framer.md` exists for. A table that lists the set without naming an author reads
-as a list one session works through. A route may take no framer and no
+split it records is what `agents/framer.md` exists for. A table that lists
+the set without naming an author reads as a list one session works through. A route may take no framer and no
 `frame/design.md`; the session that builds writes whatever the
 work item has, and the column is about who holds the pen when both parties
 exist.
@@ -373,8 +373,8 @@ reading is what keeps "I verified it" and "I tidied it away" from being the
 same edit.
 
 No check judges whether the second cell of a closed row says what closed
-the item. Leaving the original answerer in place beside the word is how a closing goes
-out unproven, and only a reader catches it.
+the item. Leaving the original answerer in place beside the word is how a
+closing goes out unproven, and only a reader catches it.
 
 Never record something as passing that you did not run. Findings from reading
 and findings from execution are labeled separately.

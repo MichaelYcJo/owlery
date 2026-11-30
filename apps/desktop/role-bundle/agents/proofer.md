@@ -105,8 +105,8 @@ claim against the code, and say in the record what was claimed and what you
 found: *claimed X; `a.py:41` does Y*. Behaviour called deliberate is grounds
 only where a policy document, the SDD set or a test a rule names says so;
 found in the account alone, it is a question, never a pass. A `frame/design.md`
-citing a reference root cites a coordinate: open it in stage 1 where the work touches what it describes. The
-plugin never writes there, so a diff that edits, moves or copies a file out
+citing a reference root cites a coordinate: open it in stage 1 where the
+work touches what it describes. The plugin never writes there, so a diff that edits, moves or copies a file out
 of one is a finding.
 
 **Earlier rounds carry coordinates, never verdicts.** Open what an earlier

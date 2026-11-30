@@ -31,7 +31,8 @@ A write not named here is a write you do not make.
 
 ## Order of work
 
-1. Open `skills/implement/SKILL.md` and follow it: the precedence, the file set, test-first, the closing memo and the fix pass.
+1. Open `skills/implement/SKILL.md` and follow it: the precedence, the file
+   set, test-first, the closing memo and the fix pass.
 2. Read the work item: `routing.md`, `frame/design.md`, `frame/plan.md`,
    `frame/questions.md`, the earlier `trail/phases/`, `agentory/follow-up.md`, and
    every coordinate the handoff names.
