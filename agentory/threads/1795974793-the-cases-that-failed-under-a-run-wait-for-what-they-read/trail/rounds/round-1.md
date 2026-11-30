@@ -43,6 +43,12 @@ Only the processes need to end, not the waits. `execFile` takes a `signal`, and 
     return readPickedIssue({ ...this.githubCli(await this.commandEnvironment(), await this.issuesRepository(folder), "read the issue"), ended: this.ending.signal }, number);
 ```
 
+```iadd
+verdict: fixed eca15492
+location: `apps/desktop/src/daemon/github.ts`, `apps/desktop/test/machine.test.ts`, `apps/desktop/test/issues.test.ts`, `apps/desktop/test/daemon.test.ts`, `apps/desktop/test/daemon-work-items.test.ts`, `agentory/threads/1795974793-the-cases-that-failed-under-a-run-wait-for-what-they-read/changelog.md`
+answer: The fix applies the snippet after reading it against `frame/design.md` *Scope* item 2 as the fold after round 1 states it. `MachineProbes#du` and `MachineReader#sizeOf` take an optional signal, `SYSTEM.du` passes it to `execFile`, `measureWorktree` gives `this.ending.signal`, `issues.ts#issue` passes `cli.ended` to `runProcess`, and `pickedIssue` gives `this.ending.signal`. These are parameters of parts the tree held, so no unit is new. Each end has a case, each seen red against the old code (executed): `machine.test.ts` *reads a folder's size with one `du`, handing it the signal …* ("expected [ undefined ] to deeply equal [ AbortSignal … ]"); `daemon.test.ts` *ends at its close the measure of a worktree under way through the close's signal …* ("expected undefined to be false"); `issues.test.ts` *ends a read under way where the caller's signal fires …* (the 20 s bound); and `daemon-work-items.test.ts` *ends at its close a creation's read of its issue under way …* (the 20 s bound, the close waiting on gh's 60 s). `agentic mutate` was red once for each of the four call sites, and the existing measure case still passes. `SYSTEM.du`'s `signal: ended` has no case, since `machine.test.ts` is a `logic` file that starts no process. That it ends `du` is Node's documented `execFile` behaviour (read). The checkout's `post-checkout` hook was not ended: ending a checkout in the middle would leave a worktree half made, so `gaps.md` *Not done* names it beside the 5 s stop, and `Daemon#close`'s docstring says the hook runs to its end. `close`'s docstring, `GitHubCli#ended`'s docstring and `changelog.md`'s first item now name both ends.
+```
+
 The same fact stands in `Daemon#close`'s docstring (`daemon.ts:1094-1110`), which should say that the close ends a measure's `du` and a creation's read of its issue. It also stands in `changelog.md`'s first item, which says the close "waits … for a measure of a worktree", and in the rule `frame/design.md` *Rule changes* adds to `docs/architecture.md`. The measure's case, `daemon.test.ts` *waits at its close for the measure of a worktree under way …*, uses a `sizeOf` that ignores the signal, so it still holds. No case shows the `du` ended, and the fix pass owes one in that case's group.
 
 ### 2. The records say issues are still to be filed where they stand already: #441, #485 and #488
@@ -70,6 +76,11 @@ frame/design.md:95  … (`frame/plan.md` *Alternatives considered*). #485.
 gaps.md:27          … It is a defect of the close that this phase found and did not take: #488.
 ```
 
+```iadd
+verdict: fixed 367b04fb
+answer: `gaps.md` *Not done* now ends the line of the creation's pane after the close with "#488", and says "phase 2" where it said "this phase", since the line stands in the memo of every phase. The line of the requests a client sent now names #485 for the one runner, where it said that the frame gives it an issue: that is the same prediction of a filing, and the search below did not print it. The lines of `frame/design.md` are the framer's, and the fold `1abf5572` wrote them. The search of the `evidence:` line was run again at `367b04fb` (executed). It prints `gaps.md:9` and `:11` and `frame/design.md:14` ("the files it changed"), `trail/phases/phase-2.md:32` ("the `pid-<pane>.txt` files its shells wrote"), `frame/design.md:67`, which names #492, the finding's own lines in this record, and `trail/phases/phase-2.md:31`, which names the creation's pane "for the orchestrator to file". That last line is phase 2's account of what it found, which the finding leaves, and `gaps.md` now names #488 for it. No line of `gaps.md` or the frame predicts a filing.
+```
+
 ### 3. The list of commands that still end in the `wait` builtin misses `daemon-work-items.test.ts:1623`, since the search reads no `wait` after a lone `&`
 
 ```iadd
@@ -85,6 +96,11 @@ The class verdict holds. The stand-in traps the signal and exits, so it is not a
 ```md
 gaps.md:28  - **The commands of the cases that do not ignore the signal still end in `wait`**: `gate.test.ts:81`, `chain-gate.test.ts`'s `SLEEPS`, and the stand-in for git of `daemon-work-items.test.ts` *leaves no fetch under way once the daemon has closed …* (`:1623`), whose trap takes the signal and exits. …
 frame/design.md:56  … The class was listed by the search of `trail/phases/phase-4.md` *The frame, judged before the build*, which reads one line at a time and a `wait` only after `;`, `&&` or a line break, so a command written over several lines of a script, or one whose `wait` follows a lone `&`, is not in it, and the list is a sample.
+```
+
+```iadd
+verdict: fixed 367b04fb
+answer: `gaps.md` *Not done* now lists three commands that end in `wait` without ignoring the signal: `gate.test.ts:81`, `chain-gate.test.ts`'s `SLEEPS`, and the stand-in for git of `daemon-work-items.test.ts` *leaves no fetch under way once the daemon has closed …*, whose trap takes the signal and exits. The line names the case of the trap by its name, where it gave `chain-gate.test.ts:358`. It says what the list's search reaches: the search of this finding's `evidence:` line, which prints a shell `wait` after any character but a letter, `_` or `.`, read line by line among the case names that use the word. It also says what escapes that search, a `wait` built from a variable and one in a script outside `apps/desktop/test` and `apps/desktop/scripts`, and that phase 4's narrower search missed the stand-in for git. The line of `frame/design.md` is the framer's, and the fold `1abf5572` wrote it. The search was run again at `367b04fb` (executed). Its shell `wait`s are `chain-gate.test.ts:54`, `daemon-work-items.test.ts:1641` (the stand-in, moved by this pass's new case above it) and `gate.test.ts:81`, the three the line names. Its other lines are names of cases that use the word.
 ```
 
 ### 4. The Issue field's redraw at each list message scrolls the list back to its active row, where the person had scrolled away from it
@@ -111,6 +127,12 @@ Why it matters: phase 5's fix makes `drawLists` call `IssueField#redraw` at ever
     redraw: () => draw(false),
 ```
 
+```iadd
+verdict: fixed 77bbf12f
+location: `apps/desktop/test/work-item-form.test.ts`, `agentory/threads/1795974793-the-cases-that-failed-under-a-run-wait-for-what-they-read/changelog.md`
+answer: The snippet was applied after reading it against `frame/design.md` *Scope* item 5 and every caller of `draw`. The field's own events and answers call `draw()` and keep the scroll to the highlighted row, and only `redraw` passes `false`. `draw`'s docstring says which draws scroll, and `redraw`'s says that the list stays where the person scrolled it. The case `work-item-form.test.ts` *keeps the Issue field's list where the person scrolled it when the daemon's lists draw the field again …* lists thirteen rows, highlights the first, scrolls the list to its end, and commits in a work item's worktree so that the daemon sends its lists. It then waits until every row was drawn again, and asserts the scroll and the highlight. It was seen red before the fix ("expected 23 to be 161"), and `agentic mutate` of `if (scroll)` to `if (true)` was red with the same line (executed). The file passed whole after the fix, 20 cases (executed). `changelog.md`'s item of #440 says the list keeps its scroll. The case of the records place now reads the file's own `issueSays`, of which phase 5 had written a second copy inside the case.
+```
+
 `redraw`'s docstring at `issue-field.ts:37` should then say that it keeps the list's scroll. The case that pins this belongs in `work-item-form.test.ts`, the group of the field's built-app cases.
 
 ### 5. Coordinates of the records that do not stand at the target
@@ -129,6 +151,11 @@ frame/design.md:57  … The case of a creation from an issue (`work-item-form.te
 frame/design.md:59  7. **The removal of `holdingShell`'s folder waits for the panes' shells to be gone, and makes the removal once** (`daemon-word.test.ts#holdingShell`, built in phase 2). …
 frame/design.md:83  | … | `work-item-form.test.ts` *lists the open issues once the Issue field has the focus …*, seen red before the fix and with the call of `IssueField#redraw` removed |
 frame/plan.md:77    (the empty row `| | | | |` goes)
+```
+
+```iadd
+verdict: fixed 1abf5572
+answer: The framer's fold `1abf5572` wrote the coordinates of `frame/design.md` *Scope* items 3, 5 and 7 and the acceptance row of the records place by the names of their cases, as the snippet gives them, and its row of `frame/plan.md` *Judgments of the run* replaced the table's empty first row. At `871fdd17` the table's rows that open with a date read the title's judgment sixth, so `pr.md:9`'s "row 6" opens on it (executed, `awk` over the table). This pass wrote none of these lines.
 ```
 
 ## Confirmations
