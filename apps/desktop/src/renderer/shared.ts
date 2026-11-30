@@ -444,7 +444,7 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * that the daemon did not read, and the section is drawn for those lines
  * alone where the record gave no decision. The first `gained` commits carry
  * the dot of a commit the branch gained since the person last looked. A
- * view gives both of `acts`, and a preview neither. Where `reverse` is
+ * view gives every one of `acts`, and a preview none. Where `reverse` is
  * given, each decision that stands offers "Reverse", whose press hands
  * `reverse` the decision's id. Where `take` is given, each step left offers
  * "Mark taken", whose press hands `take` the step's id, and a step taken
@@ -454,7 +454,7 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * run. Where `pick` is given, each place of the approval line that has
  * started is a button whose press hands `pick` its role, and `picked` is
  * the role whose place is drawn picked and whose stages' marks of the
- * commits are lit; a preview gives neither.
+ * commits are lit.
  */
 export function detail(entry: Entry, gained: number, { reverse, take, runSetup, pick, picked }: { reverse?: (decisionId: number) => void; take?: (stepId: number) => void; runSetup?: (command: string | null) => void; pick?: (role: Role) => void; picked?: Role | null } = {}): HTMLElement[] {
   const parts: HTMLElement[] = [];
