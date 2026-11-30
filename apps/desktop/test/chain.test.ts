@@ -24,6 +24,7 @@ import {
   type Standing,
   asksOf,
   buildPrompt,
+  isRecordSubject,
   chainRead,
   chainStoppedSays,
   convergenceOf,
@@ -620,6 +621,33 @@ describe("a stage's prompt", () => {
     const bare = buildPrompt({ ...given, worktree: WORKTREE, phase: 1, of: 1, last: true, from: "main", issue: false, decisions: false, gaps: false, earlier: [], commits: [], drafts: [] }).shown;
     for (const said of ["- The phase: 1 of 1, the plan's last\n", "- The phase starts after: `main`\n", "- Earlier phase records: none, this is the first phase\n", "The worktree holds no path an earlier stage of this phase left.\n"]) expect(bare, said).toContain(said);
     for (const unsaid of ["decisions.md", "issue.md", "gaps.md", "made these commits"]) expect(bare, unsaid).not.toContain(unsaid);
+  });
+
+  it("reads as Owlery's own each subject its commits of a work item's records carry, and no other subject, so a build leaves those commits out of its phase's and reads every other commit as the crafter's (round 1 of #54, finding 2)", () => {
+    const own = [
+      "chore: record phase 2 of the build",
+      "chore: record the frame of the work item",
+      "chore: record the broad gate's run",
+      "chore: record the inspector's verdict",
+      "chore: record the orchestrator's judgment of the work item's route",
+      "chore: record the orchestrator's ruling on the inspector's question",
+      "chore: record that no step before the build asked the person",
+      "chore: record review round 3",
+      "chore: record the fix pass of round 3",
+      "chore: record the orchestrator's judgment after round 3",
+      "chore: record the orchestrator's judgment during the build of phase 2",
+      "chore: record the person's answers",
+      "chore: record the person's answers and the work item's routing",
+      "chore: record the person's word",
+      "chore: record the person's reversal of decision 4",
+      "chore: record that the person took step 4",
+      "chore: declare the work item's routing",
+      "chore: name the renamed branch in the work item's routing",
+      "chore: record issue #54, which the work item is made from",
+      "chore: declare the routing of the work item made from issue #54, and record the issue",
+    ];
+    for (const subject of own) expect(isRecordSubject(subject), subject).toBe(true);
+    for (const subject of ["feat: build part 1", "chore: skip the rounds", "chore: record phase 2 of the build by hand", "chore: record review round", "Chore: record the person's answers"]) expect(isRecordSubject(subject), subject).toBe(false);
   });
 
   it("says of a branch that took another work item's commit the commit that took it, or that the branch holds it where it stands on the branch's line, its work item and how the branch is rebuilt, each commit cut to 7 characters (scenario 4 of #457)", () => {
@@ -1839,6 +1867,9 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       await expect(buildStage(place, given, step)).rejects.toThrow(new ChainStop(`the worktree holds a change no commit holds to a record the build does not write, at ${DIRECTORY}/routing.md`));
       git(worktree, "checkout", "--quiet", "--", ".");
       expect((await buildStage(place, given, step)).shown).toContain(`- The phase starts after: \`${base}\`\n`);
+      // A Status cell that names a commit the branch's line does not follow with that phase's record commit stops the build before any session, since the phase after it has no start to be read from.
+      const closedByHand: Standing = { ...given, phases: [{ phase: 1, open: false, commit: at.slice(0, 8) }, { phase: 2, open: true, commit: null }] };
+      await expect(buildStage(place, closedByHand, { ...step, phase: 2, last: true })).rejects.toThrow(new ChainStop(`the Status cell of phase 1 in ${DIRECTORY}/frame/plan.md names \`${at.slice(0, 8)}\`, and the branch's line holds no \`chore: record phase 1 of the build\` right after it`));
       // A question with no phase record is given back once the records are checked: the phase is owed again after the ruling.
       expect(await refusal(asked, null)).toBe("committed, asking 1");
       expect(head(worktree)).toBe(at);
