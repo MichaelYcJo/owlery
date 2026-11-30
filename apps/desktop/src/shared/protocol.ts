@@ -205,7 +205,7 @@ export interface Decision {
   says: string;
   /** Why, with the coordinate the decision stands on. */
   grounds: string;
-  /** Why the decision is costly to undo, where its block holds a `heavy:` line. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  /** Why the decision is costly to undo. The daemon sends it on a decision whose block holds a `heavy:` line alone, and a client reads its absence as null, as it reads every decision a daemon of an earlier build sends. */
   heavy?: string | null;
   /** Who decided, where the block says it. */
   by: string | null;

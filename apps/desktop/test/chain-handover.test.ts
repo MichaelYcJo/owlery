@@ -18,7 +18,7 @@ import { PARKED_SAYS, paneWorksSays, reviewedSays, type RouteAnswer } from "../s
 import { readDecisionRecord, withAnswer } from "../src/daemon/decision-record";
 import type { MachineReader } from "../src/daemon/machine";
 import type { Chain, LedgerEntry, Usage, WorkItem } from "../src/shared/protocol";
-import { askBlock, asksFold, builds, type Cleanups, clean, client, closeFinding, foldBlock, givenFix, givenInspection, givenQuestions, givenRound, judges, noted, phaseOf, planOf, proofs, rulingBlock, runSection, standing, standingWorld, write } from "./chain-run";
+import { askBlock, asksFold, builds, type Cleanups, clean, client, closeFinding, foldBlock, givenFix, givenInspection, givenQuestions, givenRound, judges, leavesBlock, noted, phaseOf, planOf, proofs, rulingBlock, runSection, standing, standingWorld, write } from "./chain-run";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -367,19 +367,6 @@ describe("a request's work items wait for its batch, and its answer starts them 
     expect(kinds(await atEnd(c, last))).toEqual(["frame", "build", "gate", "inspection"]);
   });
 
-  it("leaves parked a chain whose record holds a question the orchestrator parked once its run ends, though nothing of its request's batch stands open", async () => {
-    const asks = askBlock({ asks: "Which greeting does the person want?", grounds: "The issue names none." });
-    const orchestrator = (prompt: string): string => (givenQuestions(prompt) > 0 ? rulingBlock(1, "park", null, "Only the person knows the greeting.") : judges(prompt));
-    const { adapter } = noted(handed({ orchestrator, crafterSays: () => `The phase is built.\n\n${asks}` }));
-    const { c, hand } = await handing(adapter);
-    const id = await hand("inspection");
-    const parked = await c.chain(id, "parked");
-    expect(kinds(parked)).toEqual(["frame", "build", "ruling"]);
-    // A wait that measures time on purpose: the end of the run asks the request to start, and a start of this chain would stop it within it.
-    await new Promise((r) => setTimeout(r, 500));
-    expect(c.workItem(id)?.chain).toEqual(parked);
-  });
-
   it("stops a chain the batch's answer cannot start, with the reason after the answers", async () => {
     const { adapter, started } = noted(handed({ frame: () => ({ asks: ASKS }) }));
     const { c, hand } = await handing(adapter);
@@ -390,6 +377,81 @@ describe("a request's work items wait for its batch, and its answer starts them 
     const stopped = await c.chain(id, "stopped");
     expect([kinds(stopped), stopped.says.startsWith("The chain did not go on after the answers. The worktree holds a change no commit holds, at stray.txt.")]).toEqual([["frame"], true]);
     expect(started.map(({ role }) => role?.role)).toEqual(["framer"]);
+  });
+});
+
+describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12)", () => {
+  const RECORD = "agentory/threads/1795388700-cleared-work/decisions.md";
+  /** The work item's record of decisions as the head commit of its worktree holds it. */
+  const committed = (c: Awaited<ReturnType<typeof handing>>["c"], id: number) => readDecisionRecord(git(c.workItem(id)?.worktree ?? "", "show", `HEAD:${RECORD}`));
+  const ASK = askBlock({ asks: "Which format does the ledger keep the new field in?", grounds: "No document names the format." });
+
+  it("commits the orchestrator's choice easiest to undo with its weight and goes on to the end of the route, with no question for the person (scenario 8)", async () => {
+    const orchestrator = (prompt: string): string => (givenQuestions(prompt) > 0 ? rulingBlock(1, "chosen", "The ledger keeps the new field as an optional key.", "No document names the format, and an optional key is the choice easiest to undo.", { heavy: "A record format that a later build reads." }) : judges(prompt));
+    const { adapter, started } = noted(handed({ orchestrator, crafterSays: () => `The phase is built.\n\n${ASK}` }));
+    const { c, hand } = await handing(adapter);
+    const id = await hand("inspection");
+    const chain = await c.chain(id, "rested");
+    expect([kinds(chain), chain.atEnd]).toEqual([["frame", "build", "ruling", "gate", "inspection"], true]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "orchestrator", "inspector"]);
+    const record = committed(c, id);
+    expect(record.questions.filter((question) => question.asked !== "batch")).toEqual([]);
+    expect(record.decisions.at(-1)).toMatchObject({ kind: "chosen", decided: "The ledger keeps the new field as an optional key.", heavy: "A record format that a later build reads.", by: "orchestrator", state: { is: "decided" } });
+    expect(c.workItem(id)?.decisions.at(-1)).toMatchObject({ kind: "chosen", heavy: "A record format that a later build reads." });
+  });
+
+  it("fails the ruling where the orchestrator answers a park, as on any answer it refuses, and writes no question (scenario 8)", async () => {
+    const orchestrator = (prompt: string): string => (givenQuestions(prompt) > 0 ? "```iadd\nrules: 1 park\ngrounds: Only the person knows the format.\n```\n" : judges(prompt));
+    const { adapter } = noted(handed({ orchestrator, crafterSays: () => `The phase is built.\n\n${ASK}` }));
+    const { c, hand } = await handing(adapter);
+    const id = await hand("inspection");
+    const chain = await c.chain(id, "stopped");
+    expect(kinds(chain)).toEqual(["frame", "build", "ruling"]);
+    expect(chain.says).toBe(
+      "The ruling during the build failed: the reader refuses line 2 of its ruling: `rules: 1 park` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered`, `chosen` and `step`.",
+    );
+    expect(committed(c, id).questions.filter((question) => question.asked !== "batch")).toEqual([]);
+  });
+
+  it("leaves each action a build's answer prepares as a step in the build's commit, goes on to its pull request, and opens the body with the step under Read before merging (scenario 10)", async () => {
+    const leaves = leavesBlock("Publish the page.", "`pnpm run deploy` after the merge.", "A publication leaves the machine.");
+    const { adapter } = noted(handed({ crafterSays: () => `The phase is built.\n\n${leaves}` }));
+    const { c, gh, hand } = await handing(adapter);
+    const id = await hand("inspection", "pull-request");
+    const chain = await c.until(() => {
+      const now = c.workItem(id)?.chain;
+      return now?.atEnd === true ? now : undefined;
+    });
+    expect([kinds(chain), chain.says]).toEqual([["frame", "build", "gate", "inspection", "pull-request"], "Pull request #1 is open."]);
+    const worktree = c.workItem(id)?.worktree ?? "";
+    const built = git(worktree, "log", "--format=%H", "--grep=^chore: record phase 1 of the build$").trim();
+    expect(readDecisionRecord(git(worktree, "show", `${built}:${RECORD}`)).steps).toEqual([{ id: 1, does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine.", by: "crafter", state: "left" }]);
+    expect(await c.until(() => (c.workItem(id)?.steps?.length === 1 ? c.workItem(id)?.steps : undefined))).toMatchObject([{ id: 1, state: "left" }]);
+    const body = gh.bodies()[gh.calls().findIndex((call) => call[1] === "create")] ?? "";
+    expect(body.split("\n").slice(0, 7)).toEqual(["## Read before merging", "", "### Steps left for you", "", "- Publish the page.", "  How: `pnpm run deploy` after the merge.", "  Grounds: A publication leaves the machine."]);
+  });
+
+  it("marks an edit of an ignored `.env` file a build made as a heavy decision of the kind `local` in the build's commit, and commits no such file (scenario 11)", async () => {
+    const crafter = (cwd: string, prompt: string): void => {
+      write(cwd, ".gitignore", ".env\n");
+      git(cwd, "add", ".gitignore");
+      git(cwd, "commit", "--quiet", "-m", "chore: ignore the local settings");
+      write(cwd, ".env", "TOKEN=local\n");
+      builds(cwd, prompt);
+    };
+    const { adapter } = noted(handed({ crafter }));
+    const { c, hand } = await handing(adapter);
+    const id = await hand("inspection");
+    const chain = await c.chain(id, "rested");
+    expect(kinds(chain)).toEqual(["frame", "build", "gate", "inspection"]);
+    const worktree = c.workItem(id)?.worktree ?? "";
+    const built = git(worktree, "log", "--format=%H", "--grep=^chore: record phase 1 of the build$").trim();
+    expect(readDecisionRecord(git(worktree, "show", `${built}:${RECORD}`)).decisions.filter(({ kind }) => kind === "local")).toEqual([
+      expect.objectContaining({ kind: "local", decided: "The build of phase 1 made `.env` on the machine; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
+    ]);
+    expect(git(worktree, "ls-files", "--", ".env").trim()).toBe("");
+    // The framer's stage, which wrote no `.env`, is marked with nothing.
+    expect(committed(c, id).decisions.filter(({ kind }) => kind === "local")).toHaveLength(1);
   });
 });
 

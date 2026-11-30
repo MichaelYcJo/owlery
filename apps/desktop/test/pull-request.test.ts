@@ -8,11 +8,12 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain";
+import { OPEN_PULL_REQUEST, type RepositoryFacts, heavyUnreadSays, mergeOwed, pullRequestOwed } from "../src/daemon/chain";
 import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, CHECKS_KEPT, SECTION_CLOSE, SECTION_OPEN, backSection, bodyRecords, checksOf, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "../src/daemon/github";
 import { type Cleanups, bareRemote, commitAll, write } from "./chain-run";
 import type { BackFinding, ChainStageKind, Inspection, LedgerEntry, PullRequest, PullRequestCheck, BackRecords } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
+import { withDecision, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record";
 import { git, runs, temporaryClone, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { leastSpan } from "./timer-bounds";
@@ -73,6 +74,7 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     inspection: CLEARED,
     personMerges: ["~DEFAULT_BRANCH"],
     facts: FACTS,
+    unread: { heavy: 0, steps: 0 },
     ...more,
   });
 
@@ -128,6 +130,13 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     }
     // A NEUTRAL or SKIPPED inspection, such as the draft's "judged when it is ready", passes the line's mark and judged nothing.
     expect(mergeOwed(given({}, { inspected: false }))).toEqual({ owed: false, why: none });
+  });
+
+  it("owes none while a heavy decision the person's look does not hold stands decided, or a step stands left, and says so; and owes it once the person has read the one and taken the other (#55, scenarios 9 and 10)", () => {
+    for (const unread of [{ heavy: 1, steps: 0 }, { heavy: 0, steps: 1 }, { heavy: 2, steps: 3 }]) expect(mergeOwed(given({ unread })), JSON.stringify(unread)).toEqual({ owed: false, why: heavyUnreadSays });
+    expect(mergeOwed(given({ unread: { heavy: 0, steps: 0 } }))).toEqual({ owed: true, method: "squash" });
+    // Where nothing was asked of Owlery, a heavy decision holds nothing either.
+    expect(mergeOwed(given({ merge: "the person", unread: { heavy: 1, steps: 1 } }))).toEqual({ owed: false, why: null });
   });
 });
 
@@ -429,6 +438,45 @@ describe("the body of a pull request", () => {
     const body = pullRequestBody(await bodyRecords(made.repo, head, DIRECTORY), BACK);
     expect(body).toBe(`${[SECTION, BACK_PART, CHANGED, GATE_PART, DECIDED].join("\n\n")}\n`);
     expect(body.split(`${SECTION_OPEN}\n`)).toHaveLength(2);
+  });
+
+  it("opens with Read before merging above the inspection section, outside both pairs of markers, where a heavy decision stands decided or a step stands left: each such decision with its weight and grounds, then each such step with how and why, and never cuts it; and holds none where neither stands (#55, Scope item 10, scenarios 9 and 10)", async () => {
+    const made = repository();
+    let text = withDecision(DECISIONS, { kind: "chosen", decided: "The ledger keeps the new field as an optional key.", grounds: "No document names the format.", heavy: "A record format that a later build reads.", by: "orchestrator" });
+    text = withDecision(text, { kind: "chosen", decided: "The cache stays in memory.", grounds: "The choice easiest to undo.", heavy: "A migration of the store.", by: "orchestrator" });
+    text = withReversal(text, 4, "Write it to disk.");
+    text = withStep(text, { does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine.", by: "crafter" });
+    text = withStepTaken(withStep(text, { does: "Tag the release.", how: "`git tag v1`", grounds: "A push.", by: "crafter" }), 6);
+    const head = records(made, { decisions: text });
+    const read = await bodyRecords(made.repo, head, DIRECTORY);
+    expect([read.heavy, read.steps]).toEqual([
+      [{ decided: "The ledger keeps the new field as an optional key.", heavy: "A record format that a later build reads.", grounds: "No document names the format." }],
+      [{ does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine." }],
+    ]);
+    const first = [
+      "## Read before merging",
+      "",
+      "### Heavy decisions",
+      "",
+      "- The ledger keeps the new field as an optional key.",
+      "  Heavy: A record format that a later build reads.",
+      "  Grounds: No document names the format.",
+      "",
+      "### Steps left for you",
+      "",
+      "- Publish the page.",
+      "  How: `pnpm run deploy` after the merge.",
+      "  Grounds: A publication leaves the machine.",
+    ].join("\n");
+    const body = pullRequestBody(read, BACK);
+    expect(body.startsWith(`${first}\n\n${SECTION}\n\n${BACK_PART}\n\n`)).toBe(true);
+    // The limit takes every part below the back's section and the rounds' findings, and never this one.
+    const least = pullRequestBody(read, BACK, 10);
+    expect([least.startsWith(`${first}\n\n${SECTION}\n\n${BACK_OPEN}\n`), least.endsWith(`${held("## Decided without asking", "decisions.md")}\n`)]).toEqual([true, true]);
+    // A body whose inspection section is replaced keeps it as it stands.
+    expect(withInspectionSection(body, SECTION).startsWith(`${first}\n\n${SECTION}`)).toBe(true);
+    const plain = await bodyRecords(made.repo, records(made, { decisions: DECISIONS }), DIRECTORY);
+    expect([plain.heavy, plain.steps, pullRequestBody(plain, BACK).startsWith(SECTION)]).toEqual([[], [], true]);
   });
 
   it("leaves out a part whose record does not stand: no changelog and no record of decisions", async () => {

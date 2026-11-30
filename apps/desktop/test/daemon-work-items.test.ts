@@ -23,7 +23,7 @@ import { type ClientMessage, type ServerMessage, type WorkItem, type WorkItemLos
 import { branchOf, commitFile, git, runs, temporaryClone, temporaryRepository, unansweringOrigin, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 import { commitInspection, judges, roles, roundRecord, standing } from "./chain-run";
-import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, SETUP_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, READ_OF_THE_BRANCHES, standingIn, clone, runFolderWithWorkItem, daemonWithoutBranch, branchedByRename, daemonWithWorkItem, onDisk, NONE_RUNNING, PROOFER, startedWith, withDirectory, paneWorkWorld, noBranchWorld } from "./daemon-run";
+import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, SETUP_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, READ_OF_THE_BRANCHES, standingIn, clone, runFolderWithWorkItem, daemonWithoutBranch, branchedByRename, daemonWithWorkItem, onDisk, NONE_RUNNING, PROOFER, startedWith, withDirectory, paneWorkWorld, noBranchWorld, parkedByHand } from "./daemon-run";
 import { world } from "./worlds";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
@@ -74,12 +74,12 @@ describe("work items", () => {
     const created = await c.message("workItemCreated");
     // The reversal is committed on the work item's branch, which a rename gives it.
     const directory = withDirectory(await branchedByRename(c, created.workItem, 9));
-    // Two decisions, one of them reversed, a park with a question that names options, and a block the reader refuses, so that the lists carry a decision, a question, an option and an unread line.
+    // Two decisions, one of them reversed, a question an earlier build parked the work item with that names options, and a block the reader refuses, so that the lists carry a decision, a question, an option and an unread line.
     d.decided(created.workItem.id, { kind: "default", says: "Start from main.", grounds: "The repository's default base." });
     d.decided(created.workItem.id, { kind: "route", says: "Build it with no framer.", grounds: "The issue names one file." });
     c.send({ type: "reverseDecision", requestId: 2, workItemId: created.workItem.id, decisionId: 1, message: "Frame it first." });
     await c.message("done", (m) => m.requestId === 2);
-    d.park(created.workItem.id, { by: "inspector", questions: [{ asks: "Which base?", grounds: "No document names it.", options: [{ label: "main", implies: "The default." }], default: "main" }] });
+    await parkedByHand(c, created.workItem.id, directory, { by: "inspector", questions: [{ asks: "Which base?", grounds: "No document names it.", options: [{ label: "main", implies: "The default." }], default: "main" }] });
     writeFileSync(join(directory, RECORD_FILE), `${readFileSync(join(directory, RECORD_FILE), "utf8")}\n\`\`\`iadd\n\`\`\`\n`);
     // A verdict, so that what the records say of the chain carries one.
     writeFileSync(join(directory, "inspection.md"), `\`\`\`iadd\ntarget: ${"a".repeat(40)} against main\nVerdict: withheld reason: The suite failed.\n\`\`\`\n`);

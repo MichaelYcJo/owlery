@@ -48,9 +48,9 @@
 // round's open findings change the design of a work item a framer framed,
 // asked before the fix pass on its record after that judgment, and followed
 // by the framer's reframe where it folds findings (`gateBefore`); and what a
-// stage's question is decided as, from the code and the policy, or whether
-// it parks the work item. An inspector's `undecided` verdict is such a
-// question.
+// stage's question is decided as, from the code and the policy, or left to
+// the person as a step where its answer is an action that leaves the
+// machine. An inspector's `undecided` verdict is such a question.
 import { join, posix, relative } from "node:path";
 import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Inspection, LedgerEntry, LeftStep, PullRequest, RoleStage, RouteName, TakenWork } from "../shared/protocol";
 import { CHAIN_STAGE_KINDS, DESTINATION_LABELS, JUDGED_LABEL, matchesBranch, mergesInto, ROUTE_OPTIONS, roleStageOf } from "../shared/protocol";
@@ -59,7 +59,7 @@ import { AFTER_BATCH, MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type ModelRe
 import { type DecisionBlock, type NewBatchQuestion, RECORD_FILE, ROUTING_FILE, type RouteRows, groundsSaid, modelsValue, readDecisionRecord, routeRecommends, routeRows, withRoute, withRouteJudgment } from "./decision-record";
 import { shellQuote } from "./hooks";
 import { ISSUE_FILE } from "./issue-record";
-import { ASK_BLOCK, CONVERGENCE_BLOCK, FOLD_BLOCK, RECOMMEND_ANSWER_BLOCK, ROUND_BASE, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, type Block, type Kind, assemble, field, gfmLines, read, stripped } from "./record-blocks";
+import { ASK_BLOCK, CONVERGENCE_BLOCK, FOLD_BLOCK, LEAVES_BLOCK, RECOMMEND_ANSWER_BLOCK, ROUND_BASE, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, type Block, type Kind, assemble, field, gfmLines, read, stripped } from "./record-blocks";
 import { type RouteModels, type Rung, listed as namesListed, recordSays } from "./stage-models";
 import { repositoryFileText } from "./repository-file";
 import { REFUSAL_RULES, type RefusalRule } from "./role-grants";
@@ -78,7 +78,7 @@ export const PROMPT_DIFF_CHARS = 200_000;
 /** The round a chain stops at where it leaves a finding open, whatever the orchestrator would answer, where the daemon's options, or the chain command's context in a pane, name no other. It bounds the usage a chain spends with nobody watching. */
 export const ROUNDS_CEILING = 6;
 
-/** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling, where the daemon's options name no other number. The question of each later one parks the work item with no ruling asked. It bounds the gates and the sessions an inspector that keeps asking spends with nobody watching. */
+/** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling, where the daemon's options name no other number. A later one stops the chain with no ruling asked (`undecidedCeilingSays`), as the ceiling of rounds stops it. It bounds the gates and the sessions an inspector that keeps asking spends with nobody watching. */
 export const UNDECIDED_CEILING = 2;
 
 /** The file of a work item's directory that holds each call a role's rule refused. */
@@ -351,7 +351,11 @@ export const INSPECTION_CHECK = "inspection";
  * merge is made against; the pull request is no draft; its head is the
  * branch's head the daemon read; the inspection is cleared there; and every
  * check GitHub lists passed, with `INSPECTION_CHECK` concluded `SUCCESS`
- * among them, since a `NEUTRAL` or a `SKIPPED` one judged nothing. Where it
+ * among them, since a `NEUTRAL` or a `SKIPPED` one judged nothing; and
+ * `unread` counts no heavy decision that stands decided and that the
+ * person's look does not hold, and no step that stands left, so a decision
+ * costly to undo, or an action that leaves the machine, is read by the
+ * person before the merge (`heavyUnreadSays`). Where it
  * does not, `why` is the first of those that fails, as a sentence the window
  * shows, which at the base names the default branch or the patterns that
  * match the base.
@@ -366,6 +370,7 @@ export function mergeOwed(given: {
   inspection: Inspection | null;
   personMerges: readonly string[];
   facts: RepositoryFacts | null;
+  unread: { heavy: number; steps: number };
 }): { owed: true; method: MergeMethod } | { owed: false; why: string | null } {
   const { pullRequest, facts } = given;
   if (given.merge !== "Owlery" || given.destination !== OPEN_PULL_REQUEST || pullRequest.state !== "open") return { owed: false, why: null };
@@ -386,6 +391,7 @@ export function mergeOwed(given: {
   const failed = pullRequest.list.find((check) => check.state === "failed");
   if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the pull request's head, so Owlery does not merge it.`);
   if (pullRequest.checks !== "passed" || !pullRequest.inspected) return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the pull request's head, so Owlery does not merge it.`);
+  if (given.unread.heavy > 0 || given.unread.steps > 0) return held(heavyUnreadSays);
   return { owed: true, method: facts.method };
 }
 
@@ -407,6 +413,41 @@ export function notConvergingSays(round: number): string {
 /** The sentence of a chain that stopped at the ceiling of its rounds. */
 export function ceilingSays(round: number, ceiling: number): string {
   return `Review round ${String(round)} left a finding open, and a chain stops for the person from round ${String(ceiling)} on. The next start runs the fix pass of round ${String(round)} and one more round.`;
+}
+
+/** The sentence of a chain an inspector's `undecided` verdict stopped past the ceiling of the rulings the daemon asks (`UNDECIDED_CEILING`). */
+export function undecidedCeilingSays(ceiling: number): string {
+  return `The inspector stayed undecided after ${String(ceiling)} ${ceiling === 1 ? "ruling" : "rulings"}, so the chain stops.`;
+}
+
+/** Why Owlery holds a merge the person delegated while a heavy decision the person's look does not hold stands decided, or a step stands left (`mergeOwed`). */
+export const heavyUnreadSays = "Owlery holds the merge until you have read the work item's heavy decisions and taken its steps.";
+
+/** Why the pull request stage pushes nothing: the branch commits a path the repository's ignore rules ignore, which Owlery never sends. */
+export function ignoredSentSays(path: string): string {
+  return `The branch commits ${path}, which the repository's ignore rules ignore, and Owlery sends no such file.`;
+}
+
+/** The `heavy:` line of a decision of the kind `local`, which marks an edit of an ignored `.env` file a stage made. */
+export const ENV_HEAVY = "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.";
+
+/** What a stage did to the ignored `.env` files of its worktree, from their hashes before it and after it (`worktrees.ts#ignoredEnvFiles`): each path it made, changed or removed, in the order of its path. */
+export function envEdits(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>): { path: string; is: "made" | "changed" | "removed" }[] {
+  const paths = [...new Set([...before.keys(), ...after.keys()])].sort();
+  return paths.flatMap((path) => {
+    const was = before.get(path);
+    const is = after.get(path);
+    if (was === is) return [];
+    return [{ path, is: was === undefined ? "made" : is === undefined ? "removed" : "changed" }];
+  });
+}
+
+/** What the daemon records of a stage's edits of the ignored `.env` files, as the decision of the kind `local` says it. */
+export function envDecided(stage: string, edits: readonly { path: string; is: "made" | "changed" | "removed" }[]): string {
+  const one = edits.length === 1;
+  const done = edits.map(({ path, is }) => `${is} \`${path}\``);
+  const said = done.length < 2 ? done.join("") : `${done.slice(0, -1).join(", ")} and ${done[done.length - 1] ?? ""}`;
+  return `${stage} ${said} on the machine; git ignores ${one ? "it" : "them"}, so no commit carries ${one ? "it" : "them"}.`;
 }
 
 /** The sentence of a parked chain that did not go on once its questions were answered: what refused the start, as a sentence of its own. */
@@ -1638,15 +1679,18 @@ export function rulingPrompt(given: { round: number; worktree: string; directory
       ...(ask.default === null ? [] : [`   - Its default: \`${ask.default}\``]),
     ]),
     "",
-    "Decide each question from the code and the policy, and park only one they cannot answer. Your answer holds one `iadd` block for each question, written so:",
+    "Decide each question from the code and the policy: no question waits for the person. Where no document and no default answers one, take the choice easiest to undo, as `chosen`. Where its answer is an action that leaves the machine, a deployment, a publication, a write to an outside service, a message sent or a push, leave the action to the person as a `step`. Your answer holds one `iadd` block for each question, written so:",
     "",
     "```iadd",
-    "rules: <the question's number> <default, scope, answered or park>",
-    "decided: <what was decided, on one line; a park holds no such line>",
+    "rules: <the question's number> <default, scope, answered, chosen or step>",
+    "decided: <what was decided, on one line; a step holds no such line>",
+    "does: <under step alone: what the action does, on one line>",
+    "how: <under step alone: the command or the instructions that take it, on one line>",
+    "heavy: <at most one, and none under step: why the decision is costly to undo, where it is, as a data format, an outside API's design or a migration is>",
     "grounds: <why, on one line>",
     "```",
     "",
-    "Owlery records each decision as one made without asking, and parks the work item with each question you park. Write no file and run no command: read the files of that worktree.",
+    "Owlery records each decision as one made without asking, shows a heavy one to the person first and at the top of the pull request, and leaves each step for the person while the work goes on. Write no file and run no command: read the files of that worktree.",
     "",
   ].join("\n");
   return { shown, diff: "" };
@@ -1931,13 +1975,11 @@ export function undecidedAsk(run: number, question: string): Ask {
   return { asks: question, grounds: `The inspector asked it in place of a verdict, in run ${String(run)} of ${INSPECTION_FILE}.`, options: [], default: null };
 }
 
-/** The question of an inspector's `undecided` verdict that parks the work item with no ruling asked: its grounds also say that the inspection already holds as many such verdicts as the daemon asks a ruling for. */
-export function undecidedParked(ask: Ask, ceiling: number): Ask {
-  return { ...ask, grounds: `${ask.grounds} The inspection already holds ${ceiling === 1 ? "one verdict" : `${String(ceiling)} verdicts`} that asked, and Owlery asks the orchestrator for a ruling on no more than that.` };
-}
+/** The orchestrator's ruling on one question: a decision of its kind, with why it is costly to undo or null, or a step left for the person, with what it does and how the person takes it. `question` is the question's number in the prompt, from 1. */
+export type Ruling = { question: number; is: "default" | "scope" | "answered" | "chosen"; decided: string; grounds: string; heavy: string | null } | { question: number; is: "step"; does: string; how: string; grounds: string };
 
-/** The orchestrator's ruling on one question: a decision of its kind, or a park. `question` is the question's number in the prompt, from 1. */
-export type Ruling = { question: number; is: "default" | "scope" | "answered"; decided: string; grounds: string } | { question: number; is: "park"; grounds: string };
+/** An action a stage's answer leaves for the person, as `decision-record.ts#withStep` writes it with who left it. */
+export type LeavesStep = Omit<LeftStep, "id" | "state" | "by">;
 
 /**
  * The blocks of one kind an answer holds, in its order. An answer is prose
@@ -1972,6 +2014,16 @@ export function asksOf(answer: string): Ask[] {
     options: (block.fields.get("option:") ?? []).map((option) => ({ label: option.groups.label ?? "", implies: option.groups.implies ?? "" })),
     default: field(block, "default:")?.groups.label ?? null,
   }));
+}
+
+/**
+ * The actions that leave the machine a stage's answer prepares and leaves
+ * for the person, each a `leaves:` block, in the answer's order: what each
+ * does, how the person takes it and why. It throws a `ChainStop` where the
+ * reader refuses such a block.
+ */
+export function leftStepsOf(answer: string): LeavesStep[] {
+  return blocksOf(answer, LEAVES_BLOCK, "its answer's step").map((block) => ({ does: field(block, "leaves:")?.value ?? "", how: field(block, "how:")?.value ?? "", grounds: field(block, "grounds:")?.value ?? "" }));
 }
 
 /**
@@ -2023,8 +2075,13 @@ export function rulingsOf(answer: string, questions: number): Ruling[] {
     const question = Number(digits);
     if (question > questions) throw new ChainStop(`its answer rules on question ${digits}, and it was given ${questions === 1 ? "one question" : `${String(questions)} questions`}`);
     if (rulings.has(question)) throw new ChainStop(`its answer rules on question ${digits} twice`);
-    const grounds = field(block, "grounds:")?.value ?? "";
-    rulings.set(question, ruling === "park" ? { question, is: "park", grounds } : { question, is: ruling as "default" | "scope" | "answered", decided: field(block, "decided:")?.value ?? "", grounds });
+    const value = (key: string): string => field(block, key)?.value ?? "";
+    rulings.set(
+      question,
+      ruling === "step"
+        ? { question, is: "step", does: value("does:"), how: value("how:"), grounds: value("grounds:") }
+        : { question, is: ruling as "default" | "scope" | "answered" | "chosen", decided: value("decided:"), grounds: value("grounds:"), heavy: field(block, "heavy:")?.value ?? null },
+    );
   }
   const asked = Array.from({ length: questions }, (_, index) => index + 1);
   const unruled = asked.filter((question) => !rulings.has(question));
@@ -2190,10 +2247,6 @@ export function convergenceDecided(round: number, converging: boolean): string {
   return converging ? `The review rounds are converging after round ${String(round)}, so the fix pass on its record runs.` : `The review rounds are not converging after round ${String(round)}, so the chain stops for the person.`;
 }
 
-/** The grounds of a question the orchestrator parked: the asking stage's own, then why the code and the policy do not answer it. */
-export function parkedGrounds(ask: Ask, ruling: Extract<Ruling, { is: "park" }>): string {
-  return `${ask.grounds} The code and the policy do not decide it: ${ruling.grounds}`;
-}
 
 // ---------------------------------------------------------------------------
 // The calls a role's rule refused.

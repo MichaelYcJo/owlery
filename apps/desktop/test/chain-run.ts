@@ -878,8 +878,14 @@ export function asksFold(prompt: string): boolean {
 }
 
 /** The orchestrator's ruling on one question, as its answer holds one: a park where nothing was decided. */
-export function rulingBlock(question: number, ruling: "default" | "scope" | "answered" | "park", decided: string | null, grounds: string): string {
-  return ["```iadd", `rules: ${String(question)} ${ruling}`, ...(decided === null ? [] : [`decided: ${decided}`]), `grounds: ${grounds}`, "```", ""].join("\n");
+export function rulingBlock(question: number, ruling: "default" | "scope" | "answered" | "chosen" | "step", decided: string | null, grounds: string, more: { heavy?: string; does?: string; how?: string } = {}): string {
+  const lines = [...(decided === null ? [] : [`decided: ${decided}`]), ...(more.does === undefined ? [] : [`does: ${more.does}`]), ...(more.how === undefined ? [] : [`how: ${more.how}`]), ...(more.heavy === undefined ? [] : [`heavy: ${more.heavy}`])];
+  return ["```iadd", `rules: ${String(question)} ${ruling}`, ...lines, `grounds: ${grounds}`, "```", ""].join("\n");
+}
+
+/** A stage's answer's block of an action that leaves the machine, which the daemon leaves as a step for the person. */
+export function leavesBlock(leaves: string, how: string, grounds: string): string {
+  return ["```iadd", `leaves: ${leaves}`, `how: ${how}`, `grounds: ${grounds}`, "```", ""].join("\n");
 }
 
 /** How many questions a judgment's prompt gives, and none for the judgment of convergence. */

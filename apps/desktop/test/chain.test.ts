@@ -25,6 +25,10 @@ import {
   ROUTE_CHANGE_SUBJECT,
   type Standing,
   asksOf,
+  heavyUnreadSays,
+  ignoredSentSays,
+  leftStepsOf,
+  undecidedCeilingSays,
   buildPrompt,
   isRecordSubject,
   chainRead,
@@ -91,7 +95,7 @@ import { type DecisionBlock, declaredBranch, routeRows, routingAnswer, withBatch
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { Verdict } from "../src/daemon/inspection-records";
 import { type Chain, type ChainStage, type DestinationChoice, DESTINATION_LABELS, type LedgerEntry, ROUTE_OPTIONS, type RouteName } from "../src/shared/protocol";
-import { A, B, type Cleanups, DIRECTORY, asksFold, builds, foldBlock, crafterRouting, framedFiles, framedForBuild, phaseOf, phaseRecord, planOf, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, judges, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, stageWorld, standing, status, withOwleryLines, write } from "./chain-run";
+import { A, B, type Cleanups, DIRECTORY, asksFold, builds, foldBlock, crafterRouting, framedFiles, framedForBuild, phaseOf, phaseRecord, planOf, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, judges, leavesBlock, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, stageWorld, standing, status, withOwleryLines, write } from "./chain-run";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { branchOf, git, temporaryRepository, traced, writeStore } from "./repositories";
 import { buildStage, frameMarkOf, recordBuild, recordFrame, reframeStage } from "../src/daemon/stage-records";
@@ -838,6 +842,17 @@ describe("the questions a stage's answer asks", () => {
     expect(asksOf("")).toEqual([]);
   });
 
+  it("leave each action that leaves the machine as a step: what it does, how and why, in the answer's order, and none where the answer holds no such block; and stop the stage where the reader refuses one (#55, scenario 10)", () => {
+    const publish = leavesBlock("Publish the page.", "`pnpm run deploy` after the merge.", "A publication leaves the machine.");
+    const notes = leavesBlock("Write the release notes on GitHub.", "Paste `changelog.md` into the release.", "A write to an outside service.");
+    expect(leftStepsOf(`The build is done.\n\n${publish}\nAnd:\n\n${notes}\n${FREE}`)).toEqual([
+      { does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine." },
+      { does: "Write the release notes on GitHub.", how: "Paste `changelog.md` into the release.", grounds: "A write to an outside service." },
+    ]);
+    expect(leftStepsOf("The build is done.")).toEqual([]);
+    expect(() => leftStepsOf("```iadd\nleaves: Publish.\ngrounds: It leaves.\n```\n")).toThrow(new ChainStop("the reader refuses line 1 of its answer's step: the leaves block holds no `how:` line, and it holds one"));
+  });
+
   it("are read past what else an answer holds: a block of another kind, a comment's line and a fence that never closes are no question and stop nothing", () => {
     const answer = `<!-- a note -->\n\nI appended this block:\n\n${closeBlock("rejected")}\n${FREE}\n\`\`\`\nan open fence\n`;
     expect(asksOf(answer).map(({ asks }) => asks)).toEqual(["May the pass change the protocol?"]);
@@ -929,11 +944,14 @@ describe("the orchestrator's answer", () => {
     ]);
   });
 
-  it("is its rulings where it holds one for each question it was given: a decision of its kind with what was decided, or a park, each with its grounds, in the questions' order", () => {
-    const answer = `${rulingBlock(2, "park", null, "Only the person can approve a push.")}\nAnd the first:\n\n${rulingBlock(1, "default", "The fix starts from main.", "The question's default, and `docs/roadmap.md` names no other base.")}`;
-    expect(rulingsOf(answer, 2)).toEqual([
-      { question: 1, is: "default", decided: "The fix starts from main.", grounds: "The question's default, and `docs/roadmap.md` names no other base." },
-      { question: 2, is: "park", grounds: "Only the person can approve a push." },
+  it("is its rulings where it holds one for each question it was given: a decision of its kind with what was decided and its weight, or a step with what it does and how, each with its grounds, in the questions' order (#55, scenario 8)", () => {
+    const step = rulingBlock(2, "step", null, "A push to a branch the person merges leaves the machine.", { does: "Push the branch to `origin`.", how: "`git push origin HEAD`" });
+    const chosen = rulingBlock(3, "chosen", "The ledger keeps the new field as an optional key.", "No document names the format, and an optional key is the choice easiest to undo.", { heavy: "A record format that a later build reads." });
+    const answer = `${step}\nAnd the first:\n\n${rulingBlock(1, "default", "The fix starts from main.", "The question's default, and `docs/roadmap.md` names no other base.")}\n${chosen}`;
+    expect(rulingsOf(answer, 3)).toEqual([
+      { question: 1, is: "default", decided: "The fix starts from main.", grounds: "The question's default, and `docs/roadmap.md` names no other base.", heavy: null },
+      { question: 2, is: "step", does: "Push the branch to `origin`.", how: "`git push origin HEAD`", grounds: "A push to a branch the person merges leaves the machine." },
+      { question: 3, is: "chosen", decided: "The ledger keeps the new field as an optional key.", grounds: "No document names the format, and an optional key is the choice easiest to undo.", heavy: "A record format that a later build reads." },
     ]);
     expect(rulingsOf(rulingBlock(1, "scope", "The protocol stays as it is.", "The frame's scope names no such change."), 1).map((ruling) => ruling.is)).toEqual(["scope"]);
     expect(rulingsOf(rulingBlock(1, "answered", "It may.", "Read in the frame."), 1).map((ruling) => ruling.is)).toEqual(["answered"]);
@@ -944,10 +962,13 @@ describe("the orchestrator's answer", () => {
     expect(refused(() => rulingsOf(one, 2))).toBe("its answer holds no ruling on question 2: no `iadd` block of it opens with `rules: 2 `");
     expect(refused(() => rulingsOf("I would park both.", 2))).toBe("its answer holds no ruling on questions 1 and 2: no `iadd` block of it opens with `rules: 1 `");
     expect(refused(() => rulingsOf(`${one}\n${one}`, 1))).toBe("its answer rules on question 1 twice");
-    expect(refused(() => rulingsOf(`${one}\n${rulingBlock(2, "park", null, "A credential.")}`, 1))).toBe("its answer rules on question 2, and it was given one question");
-    expect(refused(() => rulingsOf(`${one}\n${rulingBlock(3, "park", null, "A credential.")}`, 2))).toBe("its answer rules on question 3, and it was given 2 questions");
-    expect(refused(() => rulingsOf("```iadd\nrules: 1 park\ndecided: Wait.\ngrounds: A credential.\n```\n", 1))).toBe("the reader refuses line 1 of its ruling: the ruling block parks its question and holds a `decided:` line: a park decides nothing");
-    expect(refused(() => rulingsOf("```iadd\nrules: 1 scope\ngrounds: The frame.\n```\n", 1))).toBe("the reader refuses line 1 of its ruling: the ruling block holds no `decided:` line, and every ruling but `park` says what was decided");
+    expect(refused(() => rulingsOf(`${one}\n${rulingBlock(2, "chosen", "Wait.", "A credential.")}`, 1))).toBe("its answer rules on question 2, and it was given one question");
+    expect(refused(() => rulingsOf(`${one}\n${rulingBlock(3, "chosen", "Wait.", "A credential.")}`, 2))).toBe("its answer rules on question 3, and it was given 2 questions");
+    expect(refused(() => rulingsOf("```iadd\nrules: 1 scope\ngrounds: The frame.\n```\n", 1))).toBe("the reader refuses line 1 of its ruling: the ruling block holds no `decided:` line, and every ruling but `step` says what was decided");
+    // A park, which an orchestrator of an earlier bundle answers, is no ruling: no question waits for the person past the batch.
+    expect(refused(() => rulingsOf("```iadd\nrules: 1 park\ngrounds: Only the person approves a push.\n```\n", 1))).toBe(
+      "the reader refuses line 2 of its ruling: `rules: 1 park` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered`, `chosen` and `step`",
+    );
     expect(refused(() => rulingsOf("```iadd\nrules: 1 route\ndecided: Go on.\ngrounds: The frame.\n```\n", 1))).toContain("the reader refuses line 2 of its ruling: `rules: 1 route` does not read whole");
   });
 
@@ -1112,15 +1133,18 @@ describe("a judgment's prompt", () => {
       "2. May the pass change the protocol?",
       "   - Why the crafter cannot answer it: The frame names no such change.",
       "",
-      "Decide each question from the code and the policy, and park only one they cannot answer. Your answer holds one `iadd` block for each question, written so:",
+      "Decide each question from the code and the policy: no question waits for the person. Where no document and no default answers one, take the choice easiest to undo, as `chosen`. Where its answer is an action that leaves the machine, a deployment, a publication, a write to an outside service, a message sent or a push, leave the action to the person as a `step`. Your answer holds one `iadd` block for each question, written so:",
       "",
       "```iadd",
-      "rules: <the question's number> <default, scope, answered or park>",
-      "decided: <what was decided, on one line; a park holds no such line>",
+      "rules: <the question's number> <default, scope, answered, chosen or step>",
+      "decided: <what was decided, on one line; a step holds no such line>",
+      "does: <under step alone: what the action does, on one line>",
+      "how: <under step alone: the command or the instructions that take it, on one line>",
+      "heavy: <at most one, and none under step: why the decision is costly to undo, where it is, as a data format, an outside API's design or a migration is>",
       "grounds: <why, on one line>",
       "```",
       "",
-      "Owlery records each decision as one made without asking, and parks the work item with each question you park. Write no file and run no command: read the files of that worktree.",
+      "Owlery records each decision as one made without asking, shows a heavy one to the person first and at the top of the pull request, and leaves each step for the person while the work goes on. Write no file and run no command: read the files of that worktree.",
       "",
     ]);
     expect(prompt.diff).toBe("");
@@ -1801,6 +1825,12 @@ describe("a chain as the store reads it", () => {
     expect(cutStageRuns("Wed Dec 31 23:59:59 2025", at)).toBe(false);
     expect(cutStageRuns(null, at)).toBe(false);
     for (const printed of ["", "yesterday", "Tue Foo  1 10:23:45 2026", "2026-12-01T10:23:45"]) expect(cutStageRuns(printed, at), printed).toBe(true);
+  });
+
+  it("says that the inspector stayed undecided after the rulings the daemon asks, that Owlery holds the merge for the heavy decisions and the steps, and that the branch commits a path the ignore rules ignore (#55, Scope items 9, 10 and 12)", () => {
+    expect([undecidedCeilingSays(1), undecidedCeilingSays(2)]).toEqual(["The inspector stayed undecided after 1 ruling, so the chain stops.", "The inspector stayed undecided after 2 rulings, so the chain stops."]);
+    expect(heavyUnreadSays).toBe("Owlery holds the merge until you have read the work item's heavy decisions and taken its steps.");
+    expect(ignoredSentSays(".env")).toBe("The branch commits .env, which the repository's ignore rules ignore, and Owlery sends no such file.");
   });
 
   it("says why a chain the daemon's end cut did not start again at the next daemon's start, from a reason of either case and with or without its stop, ending on one stop (#55, Scope item 8)", () => {
@@ -3283,7 +3313,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const directory = "agentory/threads/1795388700-parked";
       write(b.worktree, `${directory}/routing.md`, routingText("1795388700-parked", branchOf(b), TODAY));
       commitAll(b.worktree, "chore: declare the routing by hand");
-      stood.d.park(b.id, { by: "crafter", questions: [{ asks: "May the pass change the protocol?", grounds: "The frame names no such change." }] });
+      write(b.worktree, `${directory}/decisions.md`, withQuestion("", { asks: "May the pass change the protocol?", grounds: "The frame names no such change.", by: "crafter" }));
       await refusedWith(stood, b.id, "The work item waits for the answers to its open questions. Answer them first.", stands(b.worktree));
       // A record that stands and cannot be read refuses the start with the reader's own reason.
       rmSync(join(b.worktree, directory, "decisions.md"));
@@ -3845,7 +3875,17 @@ describe("the person's change of the route in the work item's view, as the work 
     { name: "by a failed stage", adapter: () => fakeAdapter({ fail: "result" }), state: "stopped" },
     { name: "by the judgment that the rounds do not converge", adapter: () => roles({ proofer: (given) => roundRecord(given.heading, given.target, [1], given.round === 1 ? [] : [`round-${String(given.round - 1)}#1`]), orchestrator: () => convergenceBlock("no", "Round 2 found what round 1's fix broke.") }), state: "stopped" },
     { name: "by a withheld verdict", adapter: () => roles({ proofer: clean, inspector: (given) => runSection(given, "withheld reason: the changelog is missing") }), state: "stopped" },
-    { name: "parked on an open question", adapter: () => roles({ proofer: (given) => `${askBlock({ asks: "May the branch be pushed?", grounds: "A push needs an approval." })}\n${clean(given)}`, orchestrator: () => rulingBlock(1, "park", null, "Only the person approves a push.") }), state: "parked" },
+    // The fix pass leaves an open question in the record, as a park of an earlier build left one, which the ruling's commit carries.
+    {
+      name: "parked on an open question",
+      adapter: () =>
+        roles({
+          crafter: (cwd) => write(cwd, `${DIRECTORY}/decisions.md`, withQuestion("", { asks: "May the branch be pushed?", grounds: "A push needs an approval.", by: "crafter" })),
+          crafterSays: () => askBlock({ asks: "Which base does the fix start from?", grounds: "No document names it." }),
+          orchestrator: () => rulingBlock(1, "chosen", "The fix starts from main.", "The choice easiest to undo."),
+        }),
+      state: "parked",
+    },
   ];
 
   it.each(STOPPED)("commits the change at once where the chain stopped $name, and starts no chain (#393 scenario 13)", async ({ adapter, ceiling, state }) => {

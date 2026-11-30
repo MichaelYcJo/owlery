@@ -20,10 +20,11 @@ import { client as chainClient, commitAll, commitInspection, NOW, roundRecord, s
 import { dayOf, judgedRoutingText, modelQuestions, routeQuestion, routingText, takenWorkSays } from "../src/daemon/chain";
 import { issueRecordText } from "../src/daemon/issue-record";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
-import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, daemonWithWorkItem, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, paneWorkWorld, noBranchWorld, handedOver } from "./daemon-run";
+import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, daemonWithWorkItem, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, parkedByHand, paneWorkWorld, noBranchWorld, handedOver } from "./daemon-run";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
 import { MARKER } from "../src/daemon/records-place";
+
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
 const paneWork = world(paneWorkWorld);
@@ -1331,7 +1332,7 @@ describe("the decisions made without asking", () => {
     const file = join(directory, RECORD_FILE);
     d.decided(a.id, ROUTE);
     d.decided(a.id, DEFAULT);
-    d.park(a.id, { by: "inspector", questions: [{ asks: "May it push?", grounds: "A push needs the person's approval." }] });
+    await parkedByHand(c, a.id, directory, { by: "inspector", questions: [{ asks: "May it push?", grounds: "A push needs the person's approval." }] });
     c.send({ type: "reverseDecision", requestId: 1, workItemId: a.id, decisionId: 1, message: "Frame it first." });
     await c.message("done", (m) => m.requestId === 1);
     await d.close();
@@ -1403,8 +1404,7 @@ describe("the decisions made without asking", () => {
     const directories = [withDirectory(a), withDirectory(b)] as const;
     const first = d.decided(a.id, DEFAULT)!;
     const second = d.decided(b.id, ROUTE)!;
-    d.park(b.id, { questions: [{ asks: "May it push?", grounds: "A push needs the person's approval." }] });
-    await c.message("inbox", (m) => itemOf(m, b.id)?.questions.length === 1);
+    await parkedByHand(c, b.id, directories[1], { questions: [{ asks: "May it push?", grounds: "A push needs the person's approval." }] });
     const other = await client(url);
     await other.message("ready");
     c.messages.length = 0;
@@ -1472,7 +1472,7 @@ describe("the decisions made without asking", () => {
     const file = join(directory, RECORD_FILE);
     const times = (): unknown => JSON.parse(readFileSync(join(runDir, "record-times.json"), "utf8"));
     d.decided(a.id, DEFAULT);
-    d.park(a.id, { questions: [{ asks: "May it push?", grounds: "A push needs the person's approval." }] });
+    await parkedByHand(c, a.id, directory, { questions: [{ asks: "May it push?", grounds: "A push needs the person's approval." }] });
     expect(times()).toEqual({ workItems: { [a.id]: { 1: { state: "decided", since: 1000 }, 2: { state: "open", since: 1000 } } } });
     expect(statSync(join(runDir, "record-times.json")).mode & 0o777).toBe(0o600);
     // A pass at a later clock reads both again, and neither time moves. The block a pass at that clock finds first is the mark that it ran.
@@ -1519,7 +1519,8 @@ describe("the decisions made without asking", () => {
     const kept = d.decided(archived.id, DEFAULT)!;
     d.decided(deleted.id, ROUTE);
     d.decided(removed.id, ROUTE);
-    const [question] = d.park(archived.id, { questions: [{ asks: "May it push?", grounds: "A push needs the person's approval." }] })!;
+    await parkedByHand(c, archived.id, directory, { questions: [{ asks: "May it push?", grounds: "A push needs the person's approval." }] });
+    const question = { id: 2, asks: "May it push?", grounds: "A push needs the person's approval.", by: null, options: [], default: null, answer: null, since: 9 };
     // A block a stage wrote after the daemon's last read is read at the archive, since no pass reads an archived work item.
     const file = join(directory, RECORD_FILE);
     writeFileSync(file, withDecision(readFileSync(file, "utf8"), { kind: "scope", decided: "Leave the phone out.", grounds: "docs/roadmap.md." }));
@@ -1573,7 +1574,7 @@ describe("the decisions made without asking", () => {
     expect(JSON.parse(readFileSync(join(runDir, "record-times.json"), "utf8"))).toEqual({ workItems: { 1: { 1: { state: "decided", since: 11 } }, 99: { 1: { state: "open", since: 6 } } } });
   });
 
-  it("stays up where a record cannot be read or written: the work item is sent with one unread line that says why, a decision and a park return nothing, a reversal is refused with what refused it, and its log says so; and holds the times in memory where `record-times.json` cannot be written", async () => {
+  it("stays up where a record cannot be read or written: the work item is sent with one unread line that says why, a decision returns nothing, a reversal is refused with what refused it, and its log says so; and holds the times in memory where `record-times.json` cannot be written", async () => {
     const { d, c, runDir, workItems } = await withWorkItems(["Unreadable", "Times unwritten"], { now: () => 7, commitPollMs: 30 });
     const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
     const directory = withDirectory(a);
@@ -1584,10 +1585,9 @@ describe("the decisions made without asking", () => {
     const inbox = await c.message("inbox", (m) => (itemOf(m, a.id)?.unread.length ?? 0) > 0);
     expect(itemOf(inbox, a.id)).toMatchObject({ decisions: [], questions: [], unread: [{ line: 1, why: "the record cannot be read: decisions.md is not a plain file" }] });
     expect(d.decided(a.id, DEFAULT)).toBeUndefined();
-    expect(d.park(a.id, { questions: [{ asks: "May it push?", grounds: "It needs an approval." }] })).toBeUndefined();
     c.send({ type: "reverseDecision", requestId: 1, workItemId: a.id, decisionId: 1, message: "No." });
     expect((await c.message("error", (m) => m.requestId === 1)).message).toBe("decisions.md is not a plain file");
-    expect(said.filter((line) => line === "the record was not written: decisions.md is not a plain file")).toHaveLength(2);
+    expect(said.filter((line) => line === "the record was not written: decisions.md is not a plain file")).toHaveLength(1);
 
     mkdirSync(join(runDir, "record-times.json"));
     expect(d.decided(b.id, DEFAULT)).toMatchObject({ id: 1, since: 7 });
@@ -1613,7 +1613,7 @@ describe("the decisions made without asking", () => {
   });
 });
 
-describe("the questions a work item is parked with", () => {
+describe("the questions an earlier build parked a work item with", () => {
   const BASE = { asks: "Which base does the branch start from?", grounds: "No document names the base of a hotfix.", options: [{ label: "main", implies: "The release's fixes are not in it." }, { label: "release/v0.0.2", implies: "It merges after the release." }], default: "main" };
   const FREE = { asks: "May the session push to the remote?", grounds: "A push needs the person's approval." };
   const ASKING = { by: "inspector", questions: [BASE, FREE] };
@@ -1624,138 +1624,13 @@ describe("the questions a work item is parked with", () => {
   ];
   const TYPED = "둘 다 아니고, 세 번째 방법으로";
 
-  it("parks one work item with its questions as open blocks and tells every client, and holds nothing else: the other work item holds none and its headless session finishes, a pane starts in each of the two, a headless session starts in the parked one, a third work item is created, and a second park of the parked one adds its question", async () => {
-    const { d, url, c, made, workItems, sessions } = await withWorkItems(["Parked", "Goes on"], { now: () => 1234, roleAdapter: fakeAdapter({ delayMs: 150 }) });
-    const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
-    const directory = withDirectory(a);
-    withDirectory(b);
-    const other = await client(url);
-    await other.message("ready");
-    const headless = await d.startRoleSession(b.id, "Still there?", PROOFER);
-    await c.message("headless", (m) => m.headless.id === headless.id);
-    c.messages.length = 0;
-    other.messages.length = 0;
-    const questions = d.park(a.id, ASKING);
-    expect(questions).toEqual(open(1234));
-    expect(recordIn(directory)).toMatchObject({ decisions: [], questions: [{ id: 1, asks: BASE.asks, grounds: BASE.grounds, by: "inspector", options: BASE.options, default: "main", state: { is: "open" } }, { id: 2, asks: FREE.asks, by: "inspector", options: [], default: null, state: { is: "open" } }], refusals: [] });
-    for (const told of [c, other]) {
-      const inbox = await told.message("inbox");
-      expect(inbox.workItems).toEqual([{ ...a, questions }, b]);
-      expect(inbox.sessions).toEqual(sessions);
-      // Nothing but the lists is sent for it.
-      expect(told.messages.filter((m) => m.type !== "headless").map((m) => m.type)).toEqual(["inbox"]);
-    }
-    // While the work item is parked, every request is served as before, in it and beside it.
-    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 2, workItemId: b.id });
-    expect((await c.message("started", (m) => m.requestId === 2)).session).toMatchObject({ workItemId: b.id, alive: true });
-    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 3, workItemId: a.id });
-    expect((await c.message("started", (m) => m.requestId === 3)).session).toMatchObject({ workItemId: a.id, alive: true });
-    expect(await d.startRoleSession(a.id, "And in the parked one?", PROOFER)).toMatchObject({ workItemId: a.id, state: "working" });
-    c.send({ type: "createWorkItem", requestId: 5, repo: made.repo, title: "A third", kind: "shell", cols: 80, rows: 24 });
-    const third = (await c.message("workItemCreated", (m) => m.requestId === 5)).workItem;
-    expect(third.questions).toEqual([]);
-    // The session that was working when the park returned finishes, after the lists that carry the park.
-    const finished = await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state !== "working");
-    expect(finished.headless).toMatchObject({ workItemId: b.id, state: "finished", stopped: null });
-    expect(c.messages.findIndex((m) => m.type === "inbox")).toBeLessThan(c.messages.indexOf(finished));
-    // A park of a work item that is already parked is not refused: its question is a third open block.
-    const more = d.park(a.id, { questions: [{ asks: "And the credential?", grounds: "No session holds the token." }] });
-    expect(more).toEqual([{ id: 3, asks: "And the credential?", grounds: "No session holds the token.", by: null, options: [], default: null, answer: null, since: 1234 }]);
-    const later = await (await client(url)).message("ready");
-    expect([itemOf(later, a.id)?.questions, itemOf(later, b.id)?.questions, itemOf(later, third.id)?.questions]).toEqual([[...questions!, ...more!], [], []]);
-  });
-
-  it("writes who asks and each text of a question without the white space at its ends, 2000 characters of each at most, in one write of the file, and reads a question given no options and no default as one with neither", async () => {
-    const { d, workItems } = await withWorkItems(["Parked"], { now: () => 5 });
-    withDirectory(workItems[0]!);
-    const long = "가".repeat(2001);
-    const cut = "가".repeat(2000);
-    const questions = d.park(workItems[0]!.id, {
-      by: `  ${long}\n`,
-      questions: [
-        { asks: `\t${"q".repeat(1999)}😀 `, grounds: ` ${long} `, options: [{ label: ` ${long} `, implies: `\n${long}` }, { label: "second", implies: "" }], default: ` ${long}\n` },
-        { asks: " One more? ", grounds: " It needs\nan approval. ", options: [{ label: "yes", implies: " Then it goes on. " }], default: null },
-        { asks: "Free?", grounds: "A credential." },
-      ],
-    });
-    expect(questions).toEqual([
-      { id: 1, asks: "q".repeat(1999), grounds: cut, by: cut, options: [{ label: cut, implies: cut }, { label: "second", implies: "" }], default: cut, answer: null, since: 5 },
-      { id: 2, asks: "One more?", grounds: "It needs an approval.", by: cut, options: [{ label: "yes", implies: "Then it goes on." }], default: null, answer: null, since: 5 },
-      { id: 3, asks: "Free?", grounds: "A credential.", by: cut, options: [], default: null, answer: null, since: 5 },
-    ]);
-  });
-
-  it("writes nothing and tells no client for a work item it does not keep, an archived one, one with no directory, a call with no question, a question with an empty text or empty grounds, two options of one question with one label, a default that names no option, an option with no label, a field of another type and an asker that is empty", async () => {
-    const { d, c, url, workItems, sessions } = await withWorkItems(["Parked", "Archived", "No directory"], { now: () => 7 });
-    const [a, archived, none] = workItems as [(typeof workItems)[0], (typeof workItems)[0], (typeof workItems)[0]];
-    const directories = [withDirectory(a), withDirectory(archived)];
-    c.send({ type: "archiveWorkItem", requestId: 1, id: archived.id, running: { panes: [sessions[1]!.id], headless: [] } });
-    await c.message("inbox", (m) => m.archived.length === 1);
-    c.messages.length = 0;
-    const loose = d.park.bind(d) as (workItemId: unknown, asking: unknown) => unknown;
-    const said = logged();
-    expect(loose(99, ASKING)).toBeUndefined();
-    expect(loose(String(a.id), ASKING)).toBeUndefined();
-    expect(loose(archived.id, ASKING)).toBeUndefined();
-    expect(loose(none.id, ASKING)).toBeUndefined();
-    const refused = [
-      null,
-      { by: "inspector" },
-      { ...ASKING, questions: [] },
-      { ...ASKING, questions: {} },
-      { ...ASKING, questions: [BASE, null] },
-      { ...ASKING, questions: [BASE, { ...FREE, asks: "" }] },
-      { ...ASKING, questions: [BASE, { ...FREE, asks: " \n\t" }] },
-      { ...ASKING, questions: [{ ...FREE, asks: 3 }] },
-      { ...ASKING, questions: [BASE, { ...FREE, grounds: " " }] },
-      { ...ASKING, questions: [BASE, { asks: FREE.asks }] },
-      { ...ASKING, questions: [{ ...BASE, options: [BASE.options[0], { label: " main ", implies: "The same label." }] }] },
-      { ...ASKING, questions: [{ ...BASE, default: "develop" }] },
-      { ...ASKING, questions: [{ ...BASE, default: 0 }] },
-      { ...ASKING, questions: [{ ...FREE, default: "main" }] },
-      { ...ASKING, questions: [{ ...BASE, options: {} }] },
-      { ...ASKING, questions: [{ ...BASE, options: [null, BASE.options[1]] }] },
-      // No default, so the empty label is what refuses it, and not a default that names no option.
-      { ...ASKING, questions: [{ ...BASE, default: null, options: [{ label: " ", implies: "x" }, BASE.options[1]] }] },
-      { ...ASKING, questions: [{ ...BASE, options: [{ label: 3, implies: "x" }, BASE.options[1]] }] },
-      { ...ASKING, questions: [{ ...BASE, options: [{ label: "main" }, BASE.options[1]] }] },
-      { ...ASKING, by: "" },
-      { ...ASKING, by: "  " },
-      { ...ASKING, by: 3 },
-    ];
-    for (const asking of refused) expect(loose(a.id, asking), JSON.stringify(asking)).toBeUndefined();
-    // An inbox for any of them would have arrived before the refusal of a start sent after them.
-    await settled(c);
-    expect(c.messages.map((m) => m.type)).toEqual(["error"]);
-    expect(directories.map(bytesIn)).toEqual([null, null]);
-    // Each was refused before the record's writer was asked, so the log holds no line of a write that failed.
-    expect(said).toEqual([]);
-    const ready = await (await client(url)).message("ready");
-    expect([itemOf(ready, a.id)?.questions, ready.archived[0]?.questions]).toEqual([[], []]);
-    // The call as the refusals above would have it taken, so the method is the one under test.
-    expect(loose(a.id, ASKING)).toEqual(open(7));
-  });
-
-  it("writes nothing of a park whose second question the record's writer refuses, the first question neither", async () => {
-    const { d, workItems } = await withWorkItems(["Parked"], { now: () => 7 });
-    const directory = withDirectory(workItems[0]!);
-    d.decided(workItems[0]!.id, { kind: "default", says: "Start from main.", grounds: "The default base." });
-    const bytes = bytesIn(directory);
-    const said = logged();
-    // A label that holds a backtick is no label the record's grammar takes.
-    expect(d.park(workItems[0]!.id, { questions: [FREE, { ...FREE, options: [{ label: "a`b", implies: "" }] }] })).toBeUndefined();
-    expect(bytesIn(directory)).toBe(bytes);
-    expect(said.filter((line) => line.startsWith("the record was not written: "))).toHaveLength(1);
-  });
-
   it("ends the park at an `answerQuestions`: each open block reads `answered` with its answer as typed, cut as every text is, the answer comes before the inbox that carries it, and the answered blocks stay in the record beside the questions of a later park", async () => {
     let clock = 1000;
-    const { d, c, url, workItems } = await withWorkItems(["Parked", "Another"], { now: () => clock });
+    const { c, url, workItems } = await withWorkItems(["Parked", "Another"], { now: () => clock });
     const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
     const directory = withDirectory(a);
     withDirectory(b);
-    d.park(a.id, ASKING);
-    await c.message("inbox");
+    await parkedByHand(c, a.id, directory, ASKING);
     const other = await client(url);
     await other.message("ready");
     c.messages.length = 0;
@@ -1772,8 +1647,8 @@ describe("the questions a work item is parked with", () => {
     expect(other.messages.map((m) => m.type)).toEqual(["ready", "inbox"]);
 
     clock = 3000;
-    const again = d.park(a.id, { by: "proofer", questions: [{ asks: `${"답".repeat(2001)}?`, grounds: "An approval." }] });
-    expect(again).toEqual([{ id: 3, asks: "답".repeat(2000), grounds: "An approval.", by: "proofer", options: [], default: null, answer: null, since: 3000 }]);
+    await parkedByHand(c, a.id, directory, { by: "proofer", questions: [{ asks: "And the credential?", grounds: "An approval." }] });
+    expect(recordIn(directory)?.questions.at(-1)).toMatchObject({ id: 3, asks: "And the credential?", by: "proofer", state: { is: "open" } });
     // The answered questions need no answer again: the message answers the open one alone.
     clock = 4000;
     c.send({ type: "answerQuestions", requestId: 2, workItemId: a.id, answers: [{ questionId: 3, answer: "가".repeat(2001) }] });
@@ -1787,8 +1662,8 @@ describe("the questions a work item is parked with", () => {
     const [a, b, answered, none] = workItems as [(typeof workItems)[0], (typeof workItems)[0], (typeof workItems)[0], (typeof workItems)[0]];
     const directories = [withDirectory(a), withDirectory(b), withDirectory(answered)];
     d.decided(a.id, { kind: "default", says: "Start from main.", grounds: "The default base." });
-    d.park(a.id, ASKING);
-    d.park(answered.id, { by: "proofer", questions: [FREE] });
+    await parkedByHand(c, a.id, directories[0]!, ASKING);
+    await parkedByHand(c, answered.id, directories[2]!, { by: "proofer", questions: [FREE] });
     c.send({ type: "answerQuestions", requestId: 1, workItemId: answered.id, answers: [{ questionId: 1, answer: "Yes." }] });
     await c.message("inbox", (m) => itemOf(m, answered.id)?.questions[0]?.answer === "Yes.");
     const bytes = directories.map(bytesIn);
@@ -1832,7 +1707,7 @@ describe("the questions a work item is parked with", () => {
     const { d, c, workItems, sessions } = await withWorkItems(["Archived"], { now: () => 9 });
     const archived = workItems[0]!;
     const directory = withDirectory(archived);
-    d.park(archived.id, ASKING);
+    await parkedByHand(c, archived.id, directory, ASKING);
     c.send({ type: "archiveWorkItem", requestId: 1, id: archived.id, running: { panes: [sessions[0]!.id], headless: [] } });
     expect((await c.message("inbox", (m) => m.archived.length === 1)).archived[0]?.questions).toEqual(open(9));
     c.send({ type: "answerQuestions", requestId: 2, workItemId: archived.id, answers: [{ questionId: 1, answer: "main" }, { questionId: 2, answer: TYPED }] });

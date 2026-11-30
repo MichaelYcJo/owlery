@@ -909,7 +909,7 @@ function questionPairs(id: number, question: NewQuestion, asked: [string, string
   ];
 }
 
-/** The text with a new question at its end, written `open`: a question the work item is parked with. */
+/** The text with a new question at its end, written `open`, with no `asked:` line: a question the work item is parked with, as a park of an earlier build wrote one. No stage of this build writes one. */
 export function withQuestion(text: string, question: NewQuestion): string {
   const id = nextId(text);
   return appended(text, id, questionPairs(id, question));

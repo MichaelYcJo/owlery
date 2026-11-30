@@ -9,8 +9,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { reviewedSays, routingText, stoppedSays } from "../src/daemon/chain";
-import { readDecisionRecord, routeRows } from "../src/daemon/decision-record";
+import { heavyUnreadSays, ignoredSentSays, reviewedSays, routingText, stoppedSays } from "../src/daemon/chain";
+import { readDecisionRecord, routeRows, withDecision, withStep } from "../src/daemon/decision-record";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { BACK_CLOSE, BACK_OPEN, backSection, createPullRequest, ghEnvironment, viewPullRequest } from "../src/daemon/github";
 import type { Chain, ChainStage, Usage } from "../src/shared/protocol";
@@ -240,7 +240,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     expect(gh.calls()).toHaveLength(calls);
   });
 
-  it("opens no pull request and pushes nothing where the chain ends without an inspection: a failed broad gate, an inspector that withholds, a parked chain, and a cleared chain whose routing stops before the pull request", async () => {
+  it("opens no pull request and pushes nothing where the chain ends without an inspection: a failed broad gate, an inspector that withholds, an inspector that stays undecided past the ceiling of rulings, and a cleared chain whose routing stops before the pull request", async () => {
     const failed = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), gate: "false" });
     expect(await failed.c.startChain(failed.workItems[0]!.id)).toBe("done");
     await failed.c.chain(failed.workItems[0]!.id, "stopped");
@@ -248,9 +248,9 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     const withheld = await standing(cleanups, ["Cleared work"], { world: gatedWork, roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, "withheld reason: the changelog is missing") }) });
     expect(await withheld.c.startChain(withheld.workItems[0]!.id)).toBe("done");
     await withheld.c.chain(withheld.workItems[0]!.id, "stopped");
-    const parked = await standing(cleanups, ["Cleared work"], { world: gatedWork, roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, "undecided question: May the release wait?") }), undecidedCeiling: 0 });
-    expect(await parked.c.startChain(parked.workItems[0]!.id)).toBe("done");
-    await parked.c.chain(parked.workItems[0]!.id, "parked");
+    const undecided = await standing(cleanups, ["Cleared work"], { world: gatedWork, roleAdapter: roles({ proofer: clean, inspector: (given) => runSection(given, "undecided question: May the release wait?") }), undecidedCeiling: 0 });
+    expect(await undecided.c.startChain(undecided.workItems[0]!.id)).toBe("done");
+    await undecided.c.chain(undecided.workItems[0]!.id, "stopped");
     const stops = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
     const a = stops.workItems[0]!;
     write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY).replace("| Destination | open the pull request |", "| Destination | stop before the pull request |"));
@@ -258,15 +258,15 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     expect(await stops.c.startChain(a.id)).toBe("done");
     const cleared = await stops.c.chain(a.id, "rested");
     expect([cleared.says, kinds(cleared)]).toEqual([`The inspector cleared ${git(a.worktree, "rev-parse", "HEAD~2").trim().slice(0, 7)}, after round 1.`, [["round", "finished"], ["gate", "finished"], ["inspection", "finished"]]]);
-    for (const stood of [failed, withheld, parked, stops]) {
+    for (const stood of [failed, withheld, undecided, stops]) {
       expect(stood.gh.calls()).toEqual([]);
       expect(branchesOf(stood.remote)).toEqual([]);
       expect(stood.c.workItem(stood.workItems[0]!.id)?.pullRequest).toBeNull();
     }
   });
 
-  it("pushes nothing more and calls gh no more where a branch cleared once, whose pull request is open, rests at a later head with no inspection: a failed broad gate, an inspector that withholds, and a parked chain", async () => {
-    for (const ends of ["gate", "withheld", "parked"] as const) {
+  it("pushes nothing more and calls gh no more where a branch cleared once, whose pull request is open, rests at a later head with no inspection: a failed broad gate, an inspector that withholds, and an inspector that stays undecided past the ceiling of rulings", async () => {
+    for (const ends of ["gate", "withheld", "undecided"] as const) {
       let later = false;
       const inspector = (given: { run: number; heading: string; target: string }): string => runSection(given, !later ? "cleared" : ends === "withheld" ? "withheld reason: the changelog is missing" : "undecided question: May the release wait?");
       const stood = await standing(cleanups, ["Cleared work"], { world: clearedFailingLater, roleAdapter: roles({ proofer: clean, inspector }), undecidedCeiling: 0 });
@@ -277,7 +277,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
       later = true;
       write(a.worktree, ends === "gate" ? "fails" : "feature.txt", "A later change\n");
       commitAll(a.worktree, "feat: change the greeting");
-      const chain = await again(stood.c, a.id, ends === "parked" ? "parked" : "stopped");
+      const chain = await again(stood.c, a.id, "stopped");
       expect(stood.gh.calls().map((call) => call[1]), ends).toEqual(["list", "create", "view"]);
       expect(branchesOf(stood.remote), ends).toEqual([`${a.branch} ${pushed}`]);
       expect(stood.c.workItem(a.id)?.pullRequest, ends).toMatchObject({ pushed });
@@ -392,6 +392,20 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);
   });
 
+  it("pushes nothing and calls no gh where a commit of the branch carries a path the repository's ignore rules ignore, as a `.env` added with --force, and stops the stage naming the path (#55, Scope item 12, scenario 11)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
+    const a = stood.workItems[0]!;
+    write(a.worktree, ".gitignore", ".env\n");
+    write(a.worktree, ".env", "TOKEN=secret\n");
+    git(a.worktree, "add", "--force", ".gitignore", ".env");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: keep the token");
+    expect(await stood.c.startChain(a.id)).toBe("done");
+    const chain = await stood.c.chain(a.id, "stopped");
+    expect(chain.says).toBe(`The pull request stage failed: ${ignoredSentSays(".env").replace(/^The/u, "the")}`);
+    expect(chain.stages.at(-1)).toMatchObject({ kind: "pull-request", state: "failed" });
+    expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);
+  });
+
   /**
    * A work item `Merged work` whose stored route is the whole Owl Chain, or
    * the route given, with the merge into its base, or the destination given, and whose base is
@@ -469,6 +483,36 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     // A pull request that merged leaves no step of the route to run, so the work item's view changes none (#393 scenario 32).
     onOwlChain(stood.made.repo);
     expect(await late.asked({ type: "changeRoute", requestId: 9, workItemId: a.id, route: { route: "whole", destination: "pull-request" }, grounds: "Too late." })).toEqual({ type: "error", requestId: 9, message: "The work item's pull request #1 merged, so no step of its route is left to run." });
+  });
+
+  it("holds the merge the person delegated while the work item's record holds a heavy decision the person's last look does not hold, or a step left, says so on the pull request, and merges once the look holds the decision and the step is marked taken (#55, Scope item 10, scenarios 9 and 10)", async () => {
+    const stood = await delegated({});
+    const a = stood.workItems[0]!;
+    const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
+    const c = await client({ url, d }, cleanups);
+    await c.message("ready");
+    expect(await c.startChain(a.id)).toBe("done");
+    expect((await c.chain(a.id, "rested")).says).toBe("Pull request #1 is open.");
+    const routing = git(a.worktree, "ls-tree", "-r", "--name-only", "HEAD", "--", "agentory/threads").split("\n").find((path) => path.endsWith("/routing.md")) ?? "";
+    const record = join(a.worktree, dirname(routing), "decisions.md");
+    // A stage left a heavy decision and a step after the pull request was opened, which the record holds uncommitted.
+    const heavy = withDecision(existsSync(record) ? readFileSync(record, "utf8") : "", { kind: "chosen", decided: "Keep the key optional.", grounds: "The choice easiest to undo.", heavy: "A record format.", by: "orchestrator" });
+    writeFileSync(record, withStep(heavy, { does: "Publish the page.", how: "`pnpm run deploy`", grounds: "A publication leaves the machine.", by: "crafter" }));
+    await c.until(() => (c.workItem(a.id)?.steps?.length === 1 ? true : undefined));
+    const at = head(a.worktree);
+    stood.gh.answer("view", viewAt(at));
+    const held = (): string | undefined => c.workItem(a.id)?.pullRequest?.held ?? undefined;
+    expect(await c.until(() => (held() === heavyUnreadSays ? held() : undefined))).toBe(heavyUnreadSays);
+    // The person reads the decision, and the step still holds the merge.
+    c.send({ type: "looked" });
+    const views = (): number => stood.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
+    const seen = views();
+    await c.until(() => (views() >= seen + 2 ? true : undefined));
+    expect([held(), merges(stood.gh)]).toEqual([heavyUnreadSays, []]);
+    const step = c.workItem(a.id)?.steps?.[0]?.id ?? 0;
+    expect(await c.asked({ type: "markStepTaken", requestId: 3, workItemId: a.id, stepId: step })).toMatchObject({ type: "done" });
+    await c.until(() => (merges(stood.gh).length === 1 ? true : undefined));
+    expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", at]]);
   });
 
   it("makes no merge where git cannot name the base the person chose as GitHub names it, as in a clone whose remote was removed, and keeps the pull request it found with no sentence of a hold (scenario 9)", async () => {

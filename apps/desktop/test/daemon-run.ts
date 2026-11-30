@@ -15,7 +15,7 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
 import { shellQuote } from "../src/daemon/hooks";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { type DecisionRecord, RECORD_FILE, readDecisionRecord } from "../src/daemon/decision-record";
+import { type DecisionRecord, RECORD_FILE, readDecisionRecord, withQuestion } from "../src/daemon/decision-record";
 import { MARKER } from "../src/daemon/records-place";
 import { createWorktree } from "../src/daemon/worktrees";
 import { type ServerMessage, type WorkItem } from "../src/shared/protocol";
@@ -399,3 +399,11 @@ export function logged(): string[] {
 
 export type Lists = { workItems: WorkItem[]; archived: WorkItem[] };
 export const itemOf = (lists: Lists, id: number): WorkItem | undefined => [...lists.workItems, ...lists.archived].find((w) => w.id === id);
+
+/** Writes questions into a work item's record by hand, open and with no `asked:` line, as a park of an earlier build left them, and waits for the inbox that lists the last of them. No stage of this build parks a work item (#55). */
+export async function parkedByHand(c: Awaited<ReturnType<typeof client>>, id: number, directory: string, asking: { by?: string; questions: { asks: string; grounds: string; options?: { label: string; implies: string }[]; default?: string | null }[] }): Promise<void> {
+  const file = join(directory, RECORD_FILE);
+  writeFileSync(file, asking.questions.reduce((text, question) => withQuestion(text, { ...question, by: asking.by ?? null }), existsSync(file) ? readFileSync(file, "utf8") : ""));
+  const last = asking.questions.at(-1)?.asks;
+  await c.message("inbox", (m) => itemOf(m, id)?.questions.some((question) => question.asks === last && question.answer === null) === true);
+}

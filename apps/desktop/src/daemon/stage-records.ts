@@ -90,7 +90,12 @@ export interface Place {
   branch: string;
   directory: string;
   bounds?: CommitBounds;
+  /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person and the mark of its edit of an ignored `.env` file (`Daemon#runStage`). */
+  left?: RecordChange | null;
 }
+
+/** A change of the text of a work item's record of decisions. */
+export type RecordChange = (text: string) => string;
 
 /**
  * Runs what writes or commits in a worktree in its turn. The daemon gives its
@@ -104,7 +109,8 @@ const AT_ONCE: InTurn = (act) => act();
 
 /**
  * Makes one commit of a chain in a work item's worktree: it runs `write`,
- * appends one row to `trail/refusals.md` for each call the stage's role's
+ * applies the place's `left` to the record of decisions, written into the
+ * file only where it changes it, appends one row to `trail/refusals.md` for each call the stage's role's
  * rule refused (`chain.ts#refusalsText`), then commits the files given, each
  * a file of the work item's directory, with the work item's record of
  * decisions and its refusals where each stands, together and nothing else
@@ -121,6 +127,10 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     const refusals = join(directory, REFUSALS_FILE);
     try {
       stage.write?.();
+      if (place.left) {
+        const changed = changedRecord(directory, place.left);
+        if (changed.after !== changed.before) writeRecordFile(worktree, record, changed.after);
+      }
       if (stage.refused !== undefined && stage.refused.calls.length > 0) writeRecordFile(worktree, refusals, refusalsText(repositoryFileText(refusals), basename(directory), stage.refused));
     } catch (error) {
       throw new ChainStop(error instanceof Error ? error.message : String(error));
@@ -1005,16 +1015,14 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
  * nor the base the branch left holds, so of none of the base's commits,
  * whether a merge, a fast-forward or a rebase put it on the branch.
  *
- * `before` is handed the verdict the section will stand as, before the
- * commit: the daemon parks an `undecided` verdict's question there, and what
- * it throws stops the write. It gives that verdict.
+ * It gives the verdict the section stands as.
  */
 export async function recordVerdict(
   place: Place,
   standing: Standing,
   step: Extract<Step, { is: "inspection" }>,
   base: ChainBase,
-  given: { answer: string; target: string; inspectedBy: string | null; model: string | null; version: string; refused?: StageRefusals; before?: (verdict: Verdict) => void },
+  given: { answer: string; target: string; inspectedBy: string | null; model: string | null; version: string; refused?: StageRefusals },
   inTurn: InTurn = AT_ONCE,
 ): Promise<Verdict> {
   const { worktree, directory } = place;
@@ -1043,7 +1051,6 @@ export async function recordVerdict(
   }
   const newest = readInspection(written).verdicts.at(-1);
   if (newest === undefined) throw new ChainStop("the section appended to the inspection holds no verdict");
-  given.before?.(newest);
   await commitRecords(place, [file], VERDICT_SUBJECT, { write: () => writeRecordFile(worktree, file, written), refused: given.refused }, inTurn);
   return newest;
 }
