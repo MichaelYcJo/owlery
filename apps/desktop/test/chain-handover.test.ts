@@ -635,6 +635,37 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     expect(entriesOf(stood.runDir, id, "build")[0]).toMatchObject({ startedAt: later, endedAt: later, state: "failed", stopped: "daemon", usage: null });
   });
 
+  it("signals no process and writes no entry for a newest stage that ended before the daemon did, though it names a process id", { timeout: 40_000 }, async () => {
+    const cut = cutBuild(handed(), "HUP");
+    const stood = await handing(cut.adapter, { now: Date.now });
+    const id = await stood.hand("inspection");
+    const working = await buildWorks(stood, id);
+    // The store as a daemon left it that ended between the build's end and the next stage, with the stage's id still written.
+    await crash(stood, (stored) => {
+      const stage = stored.repositories[0]?.workItems.find((item) => item.id === id)?.chain.stages.at(-1);
+      if (stage) Object.assign(stage, { state: "finished", endedAt: working.startedAt + 1 });
+    });
+    const c = await restart(stood, handed());
+    await c.chain(id, "rested");
+    expect([groupRuns(working.pid ?? 0), entriesOf(stood.runDir, id, "build").filter(({ startedAt }) => startedAt === working.startedAt)]).toEqual([true, []]);
+  });
+
+  it("leaves the cut chain of an archived work item as the load read it, and starts nothing in it", { timeout: 40_000 }, async () => {
+    const cut = cutBuild(handed(), "HUP");
+    const stood = await handing(cut.adapter, { now: Date.now });
+    const id = await stood.hand("inspection");
+    await buildWorks(stood, id);
+    await crash(stood, (stored) => {
+      const item = stored.repositories[0]?.workItems.find((each) => each.id === id) as unknown as { archivedAt: number | null } | undefined;
+      if (item) item.archivedAt = Date.now();
+    });
+    const { adapter, started } = noted(handed());
+    const c = await restart(stood, adapter);
+    // A wait that measures time on purpose: a stage the daemon started on its own would have started within it.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect([started.length, c.workItem(id)?.chain?.says]).toEqual([0, "The daemon ended while the build of phase 1 ran."]);
+  });
+
   it("starts no chain stored stopped by a stage that failed", { timeout: 40_000 }, async () => {
     const { adapter, started } = noted(handed({ crafter: (cwd, prompt) => (directoryOf(prompt).endsWith("second-work") ? undefined : builds(cwd, prompt)) }));
     const stood = await handing(adapter, { now: Date.now });
