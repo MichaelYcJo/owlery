@@ -54,6 +54,12 @@ protocol.ts:1160 — After a commit made outside the chain's run, a chain of the
 
 A case in `apps/desktop/test/chain.test.ts`, beside row 13's, holds a chain rested with `routeJudgedSays(..., false, false)` that meets a change and is neither started nor stopped, in the two worlds of the probe.
 
+```iadd
+verdict: fixed 64135ba3
+location: `apps/desktop/src/daemon/chain.ts`, `apps/desktop/test/chain-gate.test.ts`, `apps/desktop/test/chain-pull-request.test.ts`
+answer: Taken as the record proposes. `Chain` gains `atEnd?: true` (`protocol.ts`), which `runChain` sets at its two rests at the end of the route, `reviewed` and `cleared`, and which the store's read keeps where it is true (`chain.ts#chainOf`). `resumeChain(id, "rested")` returns where the chain holds no `atEnd`, so a chain that rests before the build, after a frame or while its request holds it rests on. The docstrings of `commitRouteChange`, `resumeChain` and `runChain`, the field's own and the `changeRoute` comment in `protocol.ts` say so. The new case of `chain.test.ts` (round 1, finding 1) runs the probe's two worlds; against the code at 815f1bc1 it was red in each, run once per world: the build in no commit ended `stopped` with the probe's sentence, and the build in a first commit ran round 1, a fix pass and the gate. The case of the store's read holds `atEnd` across a restart. The cases that pin a rest at `reviewed` or `cleared` whole, in `chain.test.ts`, `chain-gate.test.ts` and `chain-pull-request.test.ts`, now hold `atEnd: true`. `agentic mutate` over `resumeChain`'s guard, each end rest's flag and `chainOf`'s copy gave 5 mutants, all red. The round's three searches, run again at d1305f9e, print `frame/design.md:63`, `:252` and `:257`, frame lines this pass does not write; the hand-back gives the orchestrator their text for its fold, with `frame/design.md:49`, `frame/plan.md` *Alternatives considered* row 12 and `frame/questions.md:14`, which state the same restart. They also print the rewritten `daemon.ts:4075` and `protocol.ts:1162`, `chain.ts:2125`, `daemon.ts:4989` and `:5008`, which describe other rests, `frame/design.md:16`, a quote of the policy, and this record's own lines. `chain-gate.test.ts`, `chain-inspection.test.ts` and `last-look.test.ts`, which read what this fix changed, stand in no *Verified by* cell, and ran under the unit suite's command `node scripts/test-in-electron.mjs`.
+```
+
 ### 2. A route change where two directories name the branch deletes a committed routing.md from the worktree
 
 ```iadd
@@ -94,6 +100,12 @@ if (named.length > 1) throw new Error(`Two directories of the worktree's records
 
 The refusal at the message is one more of `frame/design.md` *Scope* item 3, of *The window's words* and of the `changeRoute` comment in `protocol.ts`. Each owes the sentence, and a new row of *User scenarios* owes a case: the refusal in `daemon-work-items.test.ts`, and in `daemon-word.test.ts` a second directory written after the change was stored, after which the worktree's `git status` is the same as before the try.
 
+```iadd
+verdict: fixed 64135ba3
+location: `apps/desktop/src/shared/protocol.ts`, `agentory/threads/1795925893-a-work-items-route-changes-from-the-view/changelog.md`
+answer: `changeRoute` refuses where two or more directories name the branch, after the refusal of the direct route, with "Two directories of the worktree's records name the branch <branch>: <a> and <b>. Owlery cannot tell which is the work item's, so it does not change its route." `routeCommitted` fails its try with "two directories of the worktree's records name the branch <branch>" before any declaration. Since no directory named the branch before a declaration, its cleanup removes only what that declaration made. The proposed `standing.includes` skip is left out: past the check it is always empty, and a guard no case can break holds nothing. The docstrings of `changeRoute` and `routeCommitted`, the `changeRoute` comment in `protocol.ts` and `changelog.md` say so. The refusal joins the refusals case of `daemon-work-items.test.ts`, and the try is a new case of `daemon-word.test.ts`. Against the code at 815f1bc1 the refusal answered `done`, and the try left ` D` on both directories' `routing.md`. `agentic mutate` broke each check, and both cases went red on those lines. The frame lines this finding owes, *Scope* items 3 and 4, *The window's words* and a row of *User scenarios*, are the orchestrator's to fold; the hand-back gives their text.
+```
+
 ### 3. A change stored before its pull request merged is committed after the merge, and the restart runs the inspection again on merged work
 
 ```iadd
@@ -118,6 +130,12 @@ if (item.pullRequest?.state === "merged") {
 ```
 
 `frame/design.md` *Scope* item 4 (`:58`) and the `routeCommitted` docstring gain the sentence. A case in `chain-pull-request.test.ts`, whose world makes a merged pull request, stores a change while a session works, merges, ends the session, and reads that no commit and no stage follow.
+
+```iadd
+verdict: fixed 64135ba3
+location: `apps/desktop/src/shared/protocol.ts`, `agentory/threads/1795925893-a-work-items-route-changes-from-the-view/changelog.md`, `agentory/threads/1795925893-a-work-items-route-changes-from-the-view/gaps.md`
+answer: Taken as the record proposes: `routeCommitted` drops a change of a work item whose pull request merged, commits nothing, and so starts no chain. Its docstring, the `changeRoute` comment in `protocol.ts` and `changelog.md` say so. The case in `chain-pull-request.test.ts` (round 1, finding 3) holds the change with a working pane's session, merges, stops the session, and reads the head, the worktree, the chain and the store's `routeChange`. Its first form held the change with a hook. Under a loaded run, a try that had read the pull request open committed once the hook was gone, so a5a27bbb holds the change with a session, whose try returns before any wait. `gaps.md` `## Not done` names that window. `agentic mutate` with the guard broken and with the drop removed made both mutants red. `grep -n 'state === "merged"' apps/desktop/src/daemon/daemon.ts`, run again at d1305f9e, prints `:4036`, the refusal at the message, and `:4155`, this fix.
+```
 
 ## Confirmations
 
