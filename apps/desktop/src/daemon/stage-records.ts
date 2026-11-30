@@ -80,7 +80,7 @@ import { writeRecordFile } from "./record-writer";
 import { CHECK_INPUTS_KEY, defaultGateInput, heavyCommandsFrom, heavyInputsOf, readRecordsPlace, rootOf, testsReadingOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, inspectionText, readInspection, sectionOf } from "./inspection-records";
-import { type CommitBounds, changedOutside, commitPaths, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, lineSubjects, pathsBetween, sharedCommit, slugFor, trailerValues, uncommittedPaths, worktreeHead } from "./worktrees";
+import { type CommitBounds, changedOutside, commitNamed, commitPaths, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, lineSubjects, pathsBetween, sharedCommit, slugFor, trailerValues, uncommittedPaths, worktreeHead } from "./worktrees";
 
 /** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktrees.ts#commitPaths`), the default limit and no signal where none are given. */
 export interface Place {
@@ -120,23 +120,30 @@ function stageRecorded(subject: string): { phase: number } | { round: number } |
  * The newest building stage's end on the branch: the newest commit on the
  * head's own line after the commit it last shared with the base whose
  * subject is one Owlery writes for the record of a phase or of a fix pass,
- * with the stage it records, and that shared commit with no stage where no
- * such commit stands, as on a branch built in a pane. A merge on that line
- * is one commit, so a merge of the base is read as a commit after the stage
- * it follows. The base is read as the chain reads the branch against it,
- * by `base.reads`, and not by the name round 1's record gives
- * (`Standing.base`), which names no commit once that branch is gone. It
- * throws a `ChainStop` where git names no commit the head shares with it,
- * so the stage starts no session.
+ * with the stage it records. Where no such commit stands, as on a branch
+ * built in a pane, it gives with no stage the commit where the branch left
+ * its base: the first parent of the oldest commit on that line, or the
+ * shared commit where the line holds none. Once the branch has merged its
+ * base, the commit it last shared with the base is the base's merged tip,
+ * so the first parent is what keeps the paths that merge brought among
+ * those read. A merge on that line is one commit, so a merge of the base is
+ * read as a commit after the stage it follows. The base is read as the
+ * chain reads the branch against it, by `base.reads`, and not by the name
+ * round 1's record gives (`Standing.base`), which names no commit once that
+ * branch is gone. It throws a `ChainStop` where git names no commit the
+ * head shares with it, so the stage starts no session.
  */
 export async function runsSince(worktree: string, standing: Standing, base: ChainBase): Promise<HeavyRuns["since"]> {
   const fork = await sharedCommit(worktree, standing.head, base.reads);
   if (fork === null) throw new ChainStop(`the branch and its base ${base.named} share no commit, so no commit stands to read the heavy runs since`);
-  for (const { commit, subject } of await lineSubjects(worktree, fork, standing.head)) {
+  const line = await lineSubjects(worktree, fork, standing.head);
+  for (const { commit, subject } of line) {
     const stage = stageRecorded(subject);
     if (stage !== null) return { commit, stage };
   }
-  return { commit: fork, stage: null };
+  const oldest = line.at(-1);
+  const left = oldest === undefined ? null : await commitNamed(worktree, `${oldest.commit}^`);
+  return { commit: left ?? fork, stage: null };
 }
 
 /**

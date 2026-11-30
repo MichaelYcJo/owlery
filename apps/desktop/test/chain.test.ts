@@ -2233,6 +2233,19 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     };
     const FIX_PASS = { is: "fix-pass" as const, round: 1, open: [1], reversals: [] };
     const MAIN: ChainBase = { named: "main", commit: null, reads: "main", branch: "main" };
+    /**
+     * A branch `pane` of `twoPhases`'s repository, cut at the routing's commit
+     * as a pane's build leaves it: one commit of code and no record of a
+     * building stage, then a merge of `main`, which changed
+     * `src/renderer/view.ts` after the branch left it. It gives the merge.
+     */
+    const paneMerged = (worktree: string, routing: string): string => {
+      git(worktree, "checkout", "--quiet", "-b", "pane", routing);
+      write(worktree, "src/pane.ts", "export {};\n");
+      commitAll(worktree, "feat: build in a pane");
+      git(worktree, "merge", "--quiet", "--no-ff", "-m", "Merge branch 'main' into pane", "main");
+      return head(worktree);
+    };
 
     it("reads the newest building stage's end from the subjects of Owlery's record commits on the branch's own line, the fix pass's after a phase's, and the commit where the branch left its base where none stands (S4)", async () => {
       const { worktree, commits } = twoPhases({});
@@ -2247,6 +2260,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(await runsSince(worktree, at(fixed), MAIN)).toEqual({ commit: passed, stage: { round: 1 } });
       // A branch with no record of a building stage, as a pane's build leaves it, reads from where it left its base.
       expect(await runsSince(worktree, at(commits.routing), MAIN)).toEqual({ commit: commits.base, stage: null });
+      // Once such a branch has merged its base, the commit it shares with the base is the merged tip, and the branch still left its base at the commit it was cut at.
+      expect(await runsSince(worktree, at(paneMerged(worktree, commits.routing)), MAIN)).toEqual({ commit: commits.base, stage: null });
       // A base whose branch is gone, as round 1's record may still name it, is read as the chain reads the branch: by the commit it was cut at.
       const gone: Standing = { ...at(commits.routing), base: "gone-branch" };
       expect(await runsSince(worktree, gone, { named: "gone-branch", commit: null, reads: commits.base, branch: null })).toEqual({ commit: commits.base, stage: null });
@@ -2268,6 +2283,9 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const unmerged = (await fixPassStage(place, at(commits.phase2), FIX_PASS, MAIN, NO_LISTING)).prompt.shown;
       expect(unmerged).toContain("\n- `screenshots` (`pnpm run screenshots`), whose input is `src/renderer/`: no path of its input changed.");
       expect(unmerged).toContain(", and each one whose input your own change touches,");
+      // A branch with no record of a building stage that merged its base names the paths that merge brought, read from where it left its base.
+      const pane = (await fixPassStage(place, at(paneMerged(place.worktree, commits.routing)), FIX_PASS, MAIN, NO_LISTING)).prompt.shown;
+      expect(pane).toContain(`\nHeavy runs since \`${commits.base.slice(0, 8)}\`, where the branch left its base:\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`: its input changed in \`src/renderer/view.ts\`. `);
     });
 
     it("runs the command of `Tests reading paths` once in the worktree over the paths changed outside the directory since the newest stage's end, each one word, names each file it prints that the worktree holds, runs nothing where no such path changed, says how it failed where it exits with another code than 0, and names the shots the work item commits in its folder named as the command (S3 and S5)", async () => {
