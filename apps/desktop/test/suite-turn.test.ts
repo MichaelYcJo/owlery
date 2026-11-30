@@ -480,13 +480,17 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
   it("ends vitest before the turn frees, at a signal the launcher reads", async () => {
     for (const signal of ["SIGTERM", "SIGHUP"] as const) {
       const { out, dist, port, marked } = await runs();
-      const first = launch([], { port, dist, out, mark: "a" });
+      // The first run's folder is made in a folder of the case's own.
+      const temporary = folder();
+      const first = launch([], { port, dist, out, mark: "a", env: { TMPDIR: temporary } });
       await until(() => (marked("a.started") ? true : undefined));
       // The second run's vitest marks whether the first's had ended when it started.
       const second = launch([], { port, dist, out, mark: "b", env: { AFTER: "a.ended" } });
       await until(() => (second.said().length > 0 ? true : undefined));
       first.child.kill(signal);
       await until(() => (marked("a.signalled") ? true : undefined));
+      // The folder stands while the first's vitest still runs.
+      expect([signal, readdirSync(temporary).length]).toEqual([signal, 1]);
       writeFileSync(join(out, "a.letgo"), "");
       expect(await first.exit, signal).toEqual({ code: 7, signal: null });
       await until(() => (marked("b.started") ? true : undefined));
