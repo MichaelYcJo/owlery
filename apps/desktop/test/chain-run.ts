@@ -19,13 +19,14 @@ import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { type FakeAdapterOptions, fakeAdapter } from "../src/daemon/adapters/fake";
 import { PARKED_SAYS, type RouteAnswer, type RoundStanding, routingText } from "../src/daemon/chain";
 import { readRoundRecord } from "../src/daemon/round-record";
-import { RECORD_FILE, readDecisionRecord, withQuestion } from "../src/daemon/decision-record";
+import { RECORD_FILE, readDecisionRecord, withNoBatch, withQuestion } from "../src/daemon/decision-record";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { MARKER } from "../src/daemon/records-place";
 import { gateText, inspectionText } from "../src/daemon/inspection-records";
 import { createWorktree } from "../src/daemon/worktrees";
 import type { Chain, ClientMessage, LedgerEntry, RoleStage, ServerMessage, WorkItem } from "../src/shared/protocol";
+import { removeFolder } from "./remove-folder";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -164,7 +165,8 @@ export function heldGit(cleanups: Cleanups, base: string, when: string): { relea
  * What the stand-in for `gh` answers one kind of call with: what it prints on
  * each stream and its exit code, after `seconds` where given, or that it
  * never exits, and with `stubborn` that it also ignores the signal to end.
- * With `held`, the next call of the kind notes its call, then waits until
+ * With `held`, the next call of the kind notes its call and its process id
+ * (`GhStandIn#heldBy`), then waits until
  * the case's `release` of that kind, and then answers as the kind's answer
  * says at that moment. A release lets one held call go.
  */
@@ -195,6 +197,8 @@ export interface GhStandIn {
   answer: (call: (typeof GH_CALLS)[number], answer: GhAnswer) => void;
   /** Lets the call of the kind that a `held` answer holds go on, or the next one to be held where none is held yet. */
   release: (call: (typeof GH_CALLS)[number]) => void;
+  /** The process id of the call of this number, counted from 1 as `calls` lists them, where a `held` answer held it, and null where none held it. */
+  heldBy: (call: number) => number | null;
 }
 
 /** The address the stand-in for `gh` gives the pull request it opens or views where the case set no answer. */
@@ -238,8 +242,8 @@ function writeGhStandIn(folder: string): void {
       'n=$(($(cat "$d/count" 2>/dev/null || echo 0) + 1))',
       'printf \'%s\\n\' "$@" > "$d/call-$n"',
       'printf \'%s %s\' "$GH_PROMPT_DISABLED" "$NO_COLOR" > "$d/env-$n"',
-      // One call takes a held answer, before the count lets the case see the call.
-      'if [ -e "$a.held" ]; then mv "$a.held" "$d/held-$n"; fi',
+      // One call takes a held answer, and notes its process id, before the count lets the case see the call.
+      'if [ -e "$a.held" ]; then rm "$a.held"; echo $$ > "$d/held-$n"; fi',
       'echo "$n" > "$d/count"',
       'rmdir "$d/lock"',
       'prev=""',
@@ -295,6 +299,10 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
       }
     },
     release: (call) => writeFileSync(join(folder, `released-${call}`), ""),
+    heldBy: (call) => {
+      const held = join(folder, `held-${String(call)}`);
+      return existsSync(held) ? Number(readFileSync(held, "utf8").trim()) : null;
+    },
   };
 }
 
@@ -370,7 +378,7 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
   let built: StandingWorld;
   if (from === undefined) {
     built = await standingWorld(titles, building);
-    cleanups.push(() => rmSync(built.base, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(built.base));
   } else {
     const given = Object.entries(building).filter(([, value]) => value !== undefined);
     if (given.length > 0) throw new Error(`A case that takes a copy of a world gives none of the world's build, and this one gives ${given.map(([key]) => key).join(", ")}.`);
@@ -378,7 +386,7 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
     if (JSON.stringify(built.workItems.map(({ title }) => title)) !== JSON.stringify(titles)) throw new Error(`The world holds the work items ${JSON.stringify(built.workItems.map(({ title }) => title))}, and the case names ${JSON.stringify(titles)}.`);
   }
   const { runDir, workItems, remote } = built;
-  const made = { ...built.made, remove: () => rmSync(built.base, { recursive: true, force: true }) };
+  const made = { ...built.made, remove: () => removeFolder(built.base) };
   const gh = ghStandInAt(built.gh, cleanups);
   const start = async (more: Partial<DaemonOptions> = {}) => {
     const d = new Daemon({
@@ -465,7 +473,7 @@ export async function standingWorld(titles: string[], options: BuildOptions = {}
     writeGhStandIn(gh);
     return { base: made.base, made, runDir, workItems, remote, gh };
   } catch (error) {
-    if (base !== undefined) rmSync(base, { recursive: true, force: true });
+    if (base !== undefined) removeFolder(base);
     throw error;
   }
 }
@@ -534,11 +542,11 @@ export async function stageWorld(stage: Stage, titles = ["Cleared work"], buildi
       const subject = git(worktree, "log", "-1", "--format=%s").trim();
       if (subject !== STAGE_SUBJECTS[stage] || git(worktree, "status", "--porcelain") !== "") throw new Error(`The world's work item ${String(id)} stands at the commit "${subject}" with the changes ${JSON.stringify(git(worktree, "status", "--porcelain"))}, and a world at the stage ${stage} stands at "${STAGE_SUBJECTS[stage]}" with none.`);
     }
-    for (const name of readdirSync(built.runDir)) rmSync(join(built.runDir, name), { recursive: true, force: true });
+    for (const name of readdirSync(built.runDir)) removeFolder(join(built.runDir, name));
     for (const [name, bytes] of kept) writeFileSync(join(built.runDir, name), bytes);
     return built;
   } catch (error) {
-    rmSync(built.base, { recursive: true, force: true });
+    removeFolder(built.base);
     throw error;
   }
 }
@@ -786,6 +794,53 @@ export function fixes(cwd: string, prompt: string): void {
   const { record, open } = givenFix(prompt);
   const commit = commitFix(cwd);
   for (const finding of open) closeFinding(cwd, record, finding, `fixed ${commit}`);
+}
+
+/** A plan whose Phases table holds one row for each Status cell given. */
+export function planOf(statuses: readonly string[]): string {
+  return ["# Implementation Plan: cleared work", "", "## Phases", "", "| Phase | Delivers | Verified by | Status |", "|---|---|---|---|", ...statuses.map((status, index) => `| ${String(index + 1)} | The greeting's part ${String(index + 1)} | \`node --test\` | ${status} |`), ""].join("\n");
+}
+
+/** The review alone, which ends at the branch: round 1 follows a build, and no gate or inspection runs. */
+export const REVIEW_ALONE: RouteAnswer = { route: "review", destination: "stop", answered: TODAY };
+
+/** The routing of the route given with `Implementation` `crafter`, as a handover to the daemon's chain writes it. */
+export function crafterRouting(branch: string, answer: RouteAnswer = REVIEW_ALONE): string {
+  return routingText(NAME, branch, TODAY, null, answer).replace("| Implementation | the session |", "| Implementation | crafter |");
+}
+
+/** The files of a frame of the plan given, from the work item's directory, with a record of decisions whose batch holds no question. */
+export function framedFiles(plan: string): Record<string, string> {
+  return { "frame/design.md": "# Design: cleared work\n\nFramed 2026-11-30 by framer, before the build.\n", "frame/plan.md": plan, "frame/questions.md": "# Questions for the planner: cleared work\n", "decisions.md": withNoBatch("", "The framer left no question for the person.") };
+}
+
+/** The work item at its base again, with its routing naming a crafter on the route given, a frame of the plan given and a record whose batch holds no question, committed: the branch as a framed handover leaves it. It gives the commit. */
+export function framedForBuild(a: { worktree: string; baseCommit?: string | null; branch?: string | null }, plan = planOf(["", ""]), answer: RouteAnswer = REVIEW_ALONE): string {
+  git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "main");
+  write(a.worktree, `${DIRECTORY}/routing.md`, crafterRouting(a.branch ?? "", answer));
+  for (const [file, text] of Object.entries(framedFiles(plan))) write(a.worktree, `${DIRECTORY}/${file}`, text);
+  return commitAll(a.worktree, "chore: record the frame of the work item");
+}
+
+/** The phase a build stage's prompt names, and 0 for any other prompt. */
+export function phaseOf(prompt: string): number {
+  return Number(/^The build of phase (\d+) /u.exec(prompt)?.[1] ?? "0");
+}
+
+/** The record of a phase, from the worktree's top. */
+export function phaseRecord(phase: number): string {
+  return `${DIRECTORY}/trail/phases/phase-${String(phase)}.md`;
+}
+
+/** A crafter's build of the phase its prompt names: it commits one file of code and writes the phase's record in the directory the prompt names; a fix pass's prompt it answers as `fixes` does. */
+export function builds(cwd: string, prompt: string): void {
+  const phase = phaseOf(prompt);
+  if (phase === 0) return fixes(cwd, prompt);
+  write(cwd, `src/part-${String(phase)}.ts`, `export const part = ${String(phase)};\n`);
+  git(cwd, "add", "--", `src/part-${String(phase)}.ts`);
+  git(cwd, "commit", "--quiet", "-m", `feat: build part ${String(phase)}`);
+  const directory = /^- The work item's directory: `(.+)`$/mu.exec(prompt)?.[1] ?? DIRECTORY;
+  write(cwd, `${directory}/trail/phases/phase-${String(phase)}.md`, `# Phase ${String(phase)}: ${NAME}\n\n## What this phase found\n\nNothing the plan does not say.\n`);
 }
 
 /** What each fake role of a chain does: the proofer's answer for a round, the crafter's work in the worktree and its answer, and the orchestrator's answer. */

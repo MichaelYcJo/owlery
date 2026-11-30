@@ -676,6 +676,24 @@ describe("the fetch of a base", () => {
     expect(await two).toEqual(await one);
     expect(await ended(standIn.started())).toBe(true);
   });
+
+  it("resolves its close once the fetch under way has ended, and refuses a fetch asked for after it with no git run", async () => {
+    const made = clone();
+    const standIn = unansweringOrigin(made);
+    cleanups.push(standIn.stop);
+    const fetches = new BaseFetches({ waitMs: 30_000 });
+    let fetched: string | undefined;
+    const one = fetches.fetch(made.repo, "origin/main", { reuse: false }).then((result) => (fetched = result.fetch));
+    const end = Date.now() + 5000;
+    while (standIn.started().length === 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    expect(standIn.started()).toHaveLength(1);
+    await fetches.close();
+    // The fetch's git has exited and its ref was read again, so the fetch ended before the close resolved.
+    expect(fetched).toBe("kept");
+    await expect(fetches.fetch(made.repo, "origin/main", { reuse: false })).rejects.toThrow("the daemon closed, so origin/main is not fetched");
+    await one;
+    expect(standIn.started()).toHaveLength(1);
+  });
 });
 
 describe("the repository of a folder", () => {

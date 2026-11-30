@@ -227,6 +227,7 @@ import {
   unanswered,
   untakenSays,
   unreadLines,
+  routeOwedSays,
   wordOwedMark,
   wordOwedSays,
   mergePatterns,
@@ -234,8 +235,10 @@ import {
   REVIEW_ROUTE_LINE,
   REVIEWED_LINE,
   routeFact,
+  routeDialog,
   routeFields,
   routeOf,
+  routeOpening,
   batchAnswers,
   batchNotifications,
   batchSection,
@@ -625,9 +628,10 @@ const openIn = (folder: string) => ({
 const opened = (entries: readonly MenuEntry[], label: string): string[] | undefined => entries.flatMap((entry) => (entry.label === label && "opens" in entry ? [entry.opens.map((item) => item.label)] : []))[0];
 
 describe("workItemMenu", () => {
-  it("holds, in this order, Rename, Open in, the two copies, Pin, Mute notifications, Archive and Delete, each with what its press does, and Open in with no action of its own and a submenu of Finder and each installed app", () => {
+  it("holds, in this order, Rename, Route…, Open in, the two copies, Pin, Mute notifications, Archive and Delete, each with what its press does, and Open in with no action of its own and a submenu of Finder and each installed app", () => {
     expect(plain(workItemMenu(LOGIN, APPS, []))).toEqual([
       { label: "Rename", action: { do: "rename", id: 1 }, divides: false },
+      { label: "Route…", action: { do: "route", id: 1 }, divides: false },
       openIn("/w/project/fix-the-login-bug"),
       { label: "Copy path", action: { do: "copy", text: "/w/project/fix-the-login-bug" }, divides: true },
       { label: "Copy branch name", action: { do: "copy", text: "owlery/fix-the-login-bug" }, divides: false },
@@ -640,7 +644,7 @@ describe("workItemMenu", () => {
 
   it("offers Finder alone where no app is installed", () => {
     const menu = workItemMenu(LOGIN, [], []);
-    expect(menu.map((item) => item.label)).toEqual(["Rename", "Open in", "Copy path", "Copy branch name", "Pin", "Mute notifications", "Archive", "Delete"]);
+    expect(menu.map((item) => item.label)).toEqual(["Rename", "Route…", "Open in", "Copy path", "Copy branch name", "Pin", "Mute notifications", "Archive", "Delete"]);
     expect(opened(menu, "Open in")).toEqual(["Finder"]);
     expect(opened(workItemMenu({ ...LOGIN, archivedAt: 50 }, [], []), "Open in")).toEqual(["Finder"]);
   });
@@ -654,7 +658,7 @@ describe("workItemMenu", () => {
   });
 
   it("holds, between Mute notifications and Archive, Move to for each group of the work item's repository but its own, in the groups' order, and Move out of where it stands in one, each with what its press sets", () => {
-    const moves = (workItem: WorkItem) => plain(workItemMenu(workItem, [], GROUPS)).slice(6, -2);
+    const moves = (workItem: WorkItem) => plain(workItemMenu(workItem, [], GROUPS)).slice(7, -2);
     expect(moves(LOGIN)).toEqual([
       { label: "Move to Later", action: { do: "set", id: 1, groupId: 7 }, divides: true },
       { label: "Move to Drafts", action: { do: "set", id: 1, groupId: 8 }, divides: false },
@@ -664,16 +668,17 @@ describe("workItemMenu", () => {
       { label: "Move out of Later", action: { do: "set", id: 1, groupId: null }, divides: false },
     ]);
     // In the one group its repository has, it can move nowhere but out.
-    expect(plain(workItemMenu({ ...LOGIN, groupId: 8 }, [], [{ id: 8, name: "Drafts" }])).slice(6, -2)).toEqual([{ label: "Move out of Drafts", action: { do: "set", id: 1, groupId: null }, divides: true }]);
+    expect(plain(workItemMenu({ ...LOGIN, groupId: 8 }, [], [{ id: 8, name: "Drafts" }])).slice(7, -2)).toEqual([{ label: "Move out of Drafts", action: { do: "set", id: 1, groupId: null }, divides: true }]);
     // A group the repository does not hold is one it cannot be moved out of by name: it is offered every group.
     expect(moves({ ...LOGIN, groupId: 99 }).map((item) => item.label)).toEqual(["Move to Later", "Move to Drafts"]);
     // The items around them stand as they do without a group.
-    expect(workItemMenu(LOGIN, [], GROUPS).map((item) => item.label)).toEqual(["Rename", "Open in", "Copy path", "Copy branch name", "Pin", "Mute notifications", "Move to Later", "Move to Drafts", "Archive", "Delete"]);
+    expect(workItemMenu(LOGIN, [], GROUPS).map((item) => item.label)).toEqual(["Rename", "Route…", "Open in", "Copy path", "Copy branch name", "Pin", "Mute notifications", "Move to Later", "Move to Drafts", "Archive", "Delete"]);
   });
 
-  it("holds Account… after Rename where the window offers a choice of account, which opens the dialog of the work item's account, and none where it offers none or the work item is archived", () => {
-    expect(plain(workItemMenu(LOGIN, [], [], true)).slice(0, 2)).toEqual([
+  it("holds Account… after Rename and Route… where the window offers a choice of account, which opens the dialog of the work item's account, and none where it offers none or the work item is archived", () => {
+    expect(plain(workItemMenu(LOGIN, [], [], true)).slice(0, 3)).toEqual([
       { label: "Rename", action: { do: "rename", id: 1 }, divides: false },
+      { label: "Route…", action: { do: "route", id: 1 }, divides: false },
       { label: "Account…", action: { do: "account", id: 1 }, divides: false },
     ]);
     expect(workItemMenu(LOGIN, [], [], false).map((item) => item.label)).not.toContain("Account…");
@@ -683,12 +688,18 @@ describe("workItemMenu", () => {
   it("holds no Copy branch name for a work item with no branch yet, and says that Delete removes the worktree alone where Owlery did not make the branch, which a daemon of an earlier build made for every work item", () => {
     const deletes = (workItem: WorkItem) => workItemMenu(workItem, [], []).find((entry) => entry.label === "Delete")?.description;
     const none: WorkItem = { ...LOGIN, branch: null, ownsBranch: false };
-    expect(workItemMenu(none, [], []).map((item) => item.label)).toEqual(["Rename", "Open in", "Copy path", "Pin", "Mute notifications", "Archive", "Delete"]);
+    expect(workItemMenu(none, [], []).map((item) => item.label)).toEqual(["Rename", "Route…", "Open in", "Copy path", "Pin", "Mute notifications", "Archive", "Delete"]);
     expect(workItemMenu({ ...none, archivedAt: 50 }, [], []).map((item) => item.label)).toEqual(["Restore", "Open in", "Copy path", "Delete"]);
     const worktreeAlone = "Remove the work item's worktree from disk, after a dialog names what would be lost. Nothing on a remote is removed.";
     const withBranch = "Remove the work item's worktree and its local branch from disk, after a dialog names what would be lost. Nothing on a remote is removed.";
     const { ownsBranch: _owns, ...old } = LOGIN;
     expect([deletes(none), deletes({ ...LOGIN, ownsBranch: false }), deletes({ ...LOGIN, ownsBranch: true }), deletes(old)]).toEqual([worktreeAlone, worktreeAlone, withBranch, withBranch]);
+  });
+
+  it("holds Route… after Rename for a work item that is not archived, said to change its stages and where its run ends with why, and none on an archived work item's menu (scenario 6)", () => {
+    const route = workItemMenu(LOGIN, [], []).find((entry) => entry.label === "Route…");
+    expect(route).toEqual({ label: "Route…", description: "Change the stages that run for this work item and where its run ends, with why.", action: { do: "route", id: 1 }, divides: false });
+    expect(workItemMenu({ ...LOGIN, archivedAt: 50 }, [], [], true).map((item) => item.label)).not.toContain("Route…");
   });
 
   it("says that Rename makes the branch of a work item with no branch yet, keeps the name of a branch Owlery did not make, and renames a branch Owlery made where it was never pushed, which a daemon of an earlier build made for every work item", () => {
@@ -706,7 +717,7 @@ describe("workItemMenu", () => {
   it("holds, after Open in, the item that opens the issue a work item was picked from on GitHub, on an archived work item's menu too, and none for a work item with no issue", () => {
     const picked: WorkItem = { ...LOGIN, issue: { number: 50, title: "A work item cannot start from a GitHub issue", url: "https://github.com/owner/project/issues/50" } };
     const item = { label: "Open issue #50 on GitHub", action: { do: "link", url: "https://github.com/owner/project/issues/50" }, divides: false };
-    expect(plain(workItemMenu(picked, APPS, [])).slice(1, 3)).toEqual([openIn("/w/project/fix-the-login-bug"), item]);
+    expect(plain(workItemMenu(picked, APPS, [])).slice(2, 4)).toEqual([openIn("/w/project/fix-the-login-bug"), item]);
     expect(workItemMenu(picked, [], []).find((entry) => entry.label === "Open issue #50 on GitHub")?.description).toBe("Open https://github.com/owner/project/issues/50 in the browser.");
     expect(plain(workItemMenu({ ...picked, archivedAt: 50 }, APPS, [])).slice(1, 3)).toEqual([openIn("/w/project/fix-the-login-bug"), item]);
     expect(workItemMenu({ ...LOGIN, issue: null }, [], []).map((entry) => entry.label)).toEqual(workItemMenu(LOGIN, [], []).map((entry) => entry.label));
@@ -828,7 +839,7 @@ describe("a description on hover", () => {
       }
       expect(new Set(menu.map(({ description }) => description)).size).toBe(menu.length);
     }
-    expect(menus.map((menu) => menu.length)).toEqual([8, 8, 9, 5, 10, 10, 3, 5]);
+    expect(menus.map((menu) => menu.length)).toEqual([9, 9, 9, 5, 11, 11, 3, 5]);
     expect(submenus.map((submenu) => submenu.length)).toEqual([3, 3, 3, 3, 3, 3, 4]);
   });
 });
@@ -1144,6 +1155,15 @@ describe("runningSessions", () => {
     });
   });
 
+  it("names a session outside the chain's list by its pair, so the crafter at a build, the crafter at a fix pass and the framer at the frame each read apart (scenario 13 of #54)", () => {
+    const pairs = [
+      { role: "framer", stage: "frame" },
+      { role: "crafter", stage: "build" },
+      { role: "crafter", stage: "fix-pass" },
+    ] as const;
+    expect(runningSessions([], [], [], pairs.map((role, index) => headless(index + 1, { workItemId: 99, prompt: "Who asked?", role })), KINDS)).toEqual({ running: ["Framer, frame", "Crafter, build", "Crafter, fix pass"], queued: [] });
+  });
+
   it("names none where no session runs or waits", () => {
     expect(runningSessions([LOGIN], [SHELVED], [session(6, { alive: false })], [headless(2, { state: "finished" })], KINDS)).toEqual({ running: [], queued: [] });
     expect(runningSessions([], [], [], [], KINDS)).toEqual({ running: [], queued: [] });
@@ -1421,6 +1441,25 @@ describe("a word of the person's that no commit holds", () => {
     expect("wordOwed" in LOGIN).toBe(false);
     expect(wordOwedSays(LOGIN)).toBeNull();
     expect(wordOwedMark(LOGIN)).toBe("");
+  });
+});
+
+describe("the person's change of the route that no commit holds", () => {
+  it("says what the commit of the change waits for, its why and that Owlery commits it once that has ended, not as a failure; for a failed commit, git's reason and that Owlery tries again, as a failure; and nothing where no change is owed or the daemon sends no such field (#393 scenario 5)", () => {
+    expect(routeOwedSays({ ...LOGIN, routeOwed: { waits: "session", why: "a session of the work item is working" } })).toEqual({
+      text: "Your change of the route is not in routing.md yet: a session of the work item is working. Owlery commits it once that has ended.",
+      failed: false,
+    });
+    expect(routeOwedSays({ ...LOGIN, routeOwed: { waits: "retry", why: "the hook says no" } })).toEqual({
+      text: "Your change of the route was not committed: the hook says no. Owlery tries again.",
+      failed: true,
+    });
+    expect(routeOwedSays({ ...LOGIN, routeOwed: null })).toBeNull();
+    expect("routeOwed" in LOGIN).toBe(false);
+    expect(routeOwedSays(LOGIN)).toBeNull();
+    // A word of the person's that waits says nothing of the route, and the change of the route says nothing of a word.
+    expect(routeOwedSays({ ...LOGIN, wordOwed: { waits: "retry", why: "the hook says no" } })).toBeNull();
+    expect(wordOwedSays({ ...LOGIN, routeOwed: { waits: "retry", why: "the hook says no" } })).toBeNull();
   });
 });
 
@@ -1835,6 +1874,20 @@ describe("the approval line", () => {
     expect(under(failed)).toEqual(["Framer: The frame stage left no frame/plan.md."]);
   });
 
+  it("marks the crafter's place working while the chain's build stage runs, with the note \"Phase 2\" and the words \"Building phase 2\", and failed where that stage failed, with its failure under the line; over what the records say of it (scenario 13 of #54)", () => {
+    const building = chained("running", stage({ kind: "build", round: 2 }));
+    expect(read(building)?.[1]).toEqual(["crafter", "working", "Phase 2", "Crafter: Building phase 2, 4 min"]);
+    expect(read(building)?.filter((_, place) => place !== 1)).toEqual(read(RECORDED)?.filter((_, place) => place !== 1));
+    expect(under(building)).toEqual([]);
+    const failed = chained("stopped", stage({ kind: "build", round: 1, state: "failed", failure: "the build of phase 1 left no commit", endedAt: NOW - MINUTE }));
+    expect(read(failed)?.[1]).toEqual(["crafter", "failed", "Failed", "Crafter: Building phase 1 failed"]);
+    expect(under(failed)).toEqual(["Crafter: The build of phase 1 left no commit."]);
+    // Built through two phases, the crafter's place reads the branch's commits, as for a branch a person built.
+    const built = chained("rested", stage({ kind: "build", round: 1, state: "finished", endedAt: NOW - MINUTE }), stage({ kind: "build", round: 2, state: "finished", endedAt: NOW - MINUTE }));
+    expect(read(built)).toEqual(read(RECORDED));
+    expect(read(RECORDED)?.[1]?.[2]).toMatch(/^\d+ commits?$/u);
+  });
+
   it("marks the proofer's place failed where the chain's newest stage is a round that failed, and the crafter's where it is a fix pass, each over what the records say and with the stage's failure under the line, and marks no place for a judgment or a ruling that failed or for a failed stage that is not the newest", () => {
     const why = "the session reached its time limit and was stopped";
     const failed = (fields: Partial<ChainStage>): ChainStage => stage({ state: "failed", failure: why, endedAt: NOW - MINUTE, ...fields });
@@ -2033,6 +2086,8 @@ describe("a work item's chain", () => {
     for (const pane of [finished, working, undefined]) expect(lineText(runs({ round: 2 }), pane, false)).toEqual({ says: "stage", text: "Proofer, round 2" });
     expect(lineText(RUNNING, finished, false)).toEqual({ says: "stage", text: "Proofer, round 1" });
     expect(lineText(runs({ kind: "fix-pass" }), finished, false)).toEqual({ says: "stage", text: "Crafter, fix pass" });
+    // A build stage's round is the phase it builds (scenario 13 of #54).
+    expect(lineText(runs({ kind: "build", round: 2 }), finished, false)).toEqual({ says: "stage", text: "Crafter, phase 2" });
     expect(lineText(runs({ kind: "judgment", round: 2 }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, judgment" });
     expect(lineText(runs({ kind: "route", round: 0 }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, route" });
     expect(lineText(runs({ kind: "ruling" }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, ruling" });
@@ -3442,6 +3497,48 @@ describe("routeFields", () => {
     for (const [plan, repo, only] of [[OWL, "/r/project", true], [PLAN, "/r/project", false], [OWL, "/r/other", false], [null, "/r/project", false]] as const) {
       const fields = routeFields(plan, repo, only, "review", "stop", "main");
       expect([fields.shown, routeOf(fields)], `${repo} ${String(only)}`).toEqual([false, undefined]);
+    }
+  });
+});
+
+describe("routeOpening", () => {
+  it("opens on the work item's route and destination where the field offers them, on Leave it to the orchestrator where the route was left to it, judged or not, and on the whole Owl Chain and the pull request for a routing's direct that keeps its records, the orchestrator's judged direct among them, and for no route (scenario 6)", () => {
+    const judged = { day: "2026-11-30", read: "c".repeat(40), by: "orchestrator" as const, grounds: "One file of copy." };
+    expect(routeOpening({ route: "inspection", destination: "merge" })).toEqual({ route: "inspection", destination: "merge" });
+    expect(routeOpening({ route: "review", destination: "stop" })).toEqual({ route: "review", destination: "stop" });
+    expect(routeOpening({ route: "direct", destination: null }).route).toBe("direct");
+    expect(routeOpening({ route: "left", destination: "stop", left: { judged: null } })).toEqual({ route: "left", destination: "stop" });
+    expect(routeOpening({ route: "inspection", destination: "pull-request", left: { judged } })).toEqual({ route: "left", destination: "pull-request" });
+    // A routing's direct with a destination, which the orchestrator judged or whose block the person removed, is no route the field offers.
+    expect(routeOpening({ route: "direct", destination: "pull-request", left: { judged } })).toEqual({ route: "whole", destination: "pull-request" });
+    expect(routeOpening({ route: "direct", destination: "pull-request" })).toEqual({ route: "whole", destination: "pull-request" });
+    expect(routeOpening(null)).toEqual({ route: "whole", destination: "pull-request" });
+    expect(routeOpening(undefined)).toEqual({ route: "whole", destination: "pull-request" });
+  });
+});
+
+describe("routeDialog", () => {
+  const OWL: FormPlan = { ...PLAN, owl: true };
+
+  it("holds the form's fields for the work item's repository and stored base, offers no merge into a base the branches the person merges match, and Stop at the branch alone under Review only (scenario 6)", () => {
+    const intoMain = routeDialog(OWL, "/r/project", "whole", "merge", "origin/main");
+    expect([intoMain.shown, intoMain.destinations.map(({ value }) => value), intoMain.destination, intoMain.says]).toEqual([true, ["pull-request", "stop"], "pull-request", ""]);
+    expect(routeDialog(OWL, "/r/project", "inspection", "merge", "origin/release").destinations.at(-1)).toEqual({ value: "merge", label: "Merge into release" });
+    const review = routeDialog(OWL, "/r/project", "review", "pull-request", "main");
+    expect([review.destinations, review.destination]).toEqual([[{ value: "stop", label: "Stop at the branch" }], "stop"]);
+  });
+
+  it("adds to the hint of Direct, no records that the panes opened before the change carry the Owl Chain, and to no other route's (scenario 6)", () => {
+    expect(routeDialog(OWL, "/r/project", "direct", "pull-request", "main").routeHint).toBe("One agent makes the change in this pane, with no records. Its pull request is not judged, and the pane's agent opens it. Panes opened before the change carry the Owl Chain until you close them.");
+    expect(routeDialog(OWL, "/r/project", "whole", "pull-request", "main").routeHint).toBe("Review rounds, the broad gate, and an inspection by an agent that built none of the work.");
+  });
+
+  it("says that the repository is not on the Owl Chain and holds no field where its plan says so, and says nothing and holds no field before the plan answers or where it was refused (scenario 6)", () => {
+    const off = routeDialog(PLAN, "/r/project", "whole", "pull-request", "main");
+    expect([off.shown, off.says]).toEqual([false, "This repository is not on the Owl Chain, so its work items have no route."]);
+    for (const plan of [null, { repo: "/r/project", error: "no such folder" }] as const) {
+      const fields = routeDialog(plan, "/r/project", "whole", "pull-request", "main");
+      expect([fields.shown, fields.says]).toEqual([false, ""]);
     }
   });
 });

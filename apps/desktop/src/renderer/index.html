@@ -1121,6 +1121,40 @@
         </div>
       </form>
     </dialog>
+    <dialog id="route-dialog">
+      <form id="route-form">
+        <h2 id="route-head" class="head"></h2>
+        <!-- Said in place of the fields where the plan says the repository is not on the Owl Chain (./view.ts, routeDialog). -->
+        <p id="route-says" class="says" hidden></p>
+        <!-- The form's two fields for the work item's repository and stored base, and the grounds. Hidden until the plan of the repository answers, and where it says the repository is not on the Owl Chain. -->
+        <div id="route-fields" hidden>
+          <label>
+            Route
+            <span class="row">
+              <select id="route-route"></select>
+            </span>
+          </label>
+          <p id="route-route-hint" class="field-hint" aria-live="polite"></p>
+          <label id="route-destination-field">
+            When it is done
+            <span class="row">
+              <select id="route-destination"></select>
+            </span>
+          </label>
+          <p id="route-destination-hint" class="field-hint" aria-live="polite"></p>
+          <label>
+            Why
+            <span class="row"><input id="route-why" autocomplete="off" /></span>
+          </label>
+          <p class="field-hint">Owlery writes this into routing.md with the change.</p>
+        </div>
+        <p id="route-error" class="refusal" role="alert"></p>
+        <div class="row end">
+          <button type="button" id="route-cancel" class="quiet">Cancel</button>
+          <button type="submit" id="route-submit" class="primary">Change</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="accounts-dialog">
       <h2 class="head">Accounts</h2>
       <p class="says">Each account is a Claude Code config folder with a login of its own. A session runs under the account its own setting names, else its work item's, else its repository's, else the default.</p>

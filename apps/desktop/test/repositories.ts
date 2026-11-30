@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { StoredWorkItem } from "../src/daemon/repositories";
@@ -15,12 +15,13 @@ import { standIn } from "./stand-ins";
  * file does, the events are copied there too, and the variable is given back
  * the value it held.
  *
- * A git process can outlive `work`: the daemon reads a work item's branch
- * once its chain has rested (`Daemon#readBranchNow`), with git processes no
- * case waits for. So a file may still grow while it is read, and only the
- * lines that end are read, and the folder is removed by
- * `remove-folder.ts#removeFolder`, which tries again where such a process
- * writes a file into it during the removal.
+ * A case whose `work` starts a daemon closes it inside `work`, since the
+ * daemon starts git in the background, such as its read of a work item's
+ * branch once its chain has rested (`Daemon#readBranchNow`), and its close
+ * waits for each such process (`Daemon#close`). Only the lines that end are
+ * read, and the folder is removed once by `remove-folder.ts#removeFolder`,
+ * which throws, naming each file a process wrote into it during the
+ * removal.
  */
 export async function traced(work: () => Promise<void>): Promise<string[][]> {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-trace-")));
@@ -41,7 +42,7 @@ export async function traced(work: () => Promise<void>): Promise<string[][]> {
   } finally {
     if (outer === undefined) delete process.env.GIT_TRACE2_EVENT;
     else process.env.GIT_TRACE2_EVENT = outer;
-    await removeFolder(folder);
+    removeFolder(folder);
   }
 }
 
@@ -67,7 +68,7 @@ export type StoredPlace = Pick<StoredWorkItem, "id" | "title" | "createdAt" | "w
  * one creation handed over together, this way.
  */
 export function writeStore(runDir: string, repo: string, workItems: readonly StoredPlace[]): void {
-  const items = workItems.map((place): StoredWorkItem => ({ ...place, pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null, route: null, request: place.request ?? null }));
+  const items = workItems.map((place): StoredWorkItem => ({ ...place, pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null, route: null, request: place.request ?? null, routeChange: null }));
   const repository = { id: 1, folder: repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: 1, groups: [], workItems: items, accountId: null };
   writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: Math.max(0, ...workItems.map(({ id }) => id)) + 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }), { mode: 0o600 });
 }
@@ -111,7 +112,7 @@ export function temporaryRepository(name = "project"): { base: string; repo: str
   writeFileSync(join(repo, "README.md"), "a repository\n");
   git(repo, "add", "README.md");
   git(repo, "commit", "--quiet", "-m", "first");
-  return { base, repo, root: join(base, "worktrees"), remove: () => rmSync(base, { recursive: true, force: true }) };
+  return { base, repo, root: join(base, "worktrees"), remove: () => removeFolder(base) };
 }
 
 /**

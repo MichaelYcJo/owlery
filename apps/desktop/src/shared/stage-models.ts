@@ -19,7 +19,7 @@ export const MODEL_WORDS: Readonly<Record<ModelChoice, string>> = { fable: "Fabl
 export type StageName = RoleStage["stage"];
 
 /** The window's name of each stage, which the Settings dialog's rows and the batch's question of a model read. */
-export const STAGE_WORDS: Readonly<Record<StageName, string>> = { frame: "Frames", round: "Review rounds", "fix-pass": "Fix passes", inspection: "Inspection", judgment: "Judgments between rounds" };
+export const STAGE_WORDS: Readonly<Record<StageName, string>> = { frame: "Frames", build: "Builds", round: "Review rounds", "fix-pass": "Fix passes", inspection: "Inspection", judgment: "Judgments between rounds" };
 
 /** The pairs of `ROLE_STAGES` that run after a work item's batch, in that order: every pair but the frame's, which runs before the batch is written. The orchestrator recommends a model for these alone. */
 export const AFTER_BATCH: readonly RoleStage[] = ROLE_STAGES.filter(({ stage }) => stage !== "frame");

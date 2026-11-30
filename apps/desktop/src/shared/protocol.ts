@@ -298,7 +298,7 @@ export type RouteName = "whole" | "left" | "inspection" | "review" | "direct";
 /** Where a work item's run ends, as the person names it: at the branch, at an open pull request, or at a merge into the work item's base. */
 export type DestinationChoice = "stop" | "pull-request" | "merge";
 
-/** The person's answer on a work item's route, in the "New work item" form or in a Claude Code pane of the work item: the route, and where its run ends, which is null for the direct route alone. */
+/** The person's answer on a work item's route, in the "New work item" form, in a Claude Code pane of the work item or in the work item's view: the route, and where its run ends, which is null for the direct route alone. Only the person's answer in Owlery's window, in the form or in the view, grants the merge. */
 export interface RouteChoice {
   route: RouteName;
   destination: DestinationChoice | null;
@@ -497,9 +497,11 @@ export interface WorkItem {
   machineWait?: MachineWait | null;
   /** What the commit of a word of the person's waits for, where the work item's record in its worktree holds one, a reversal, an answer or a step marked taken, that the record at the worktree's HEAD does not hold. Null where it holds none, and where the first try to commit it is due or under way. The daemon reads it from the tree and stores none, so a look keeps none, and it is no change of the work item since the look. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   wordOwed?: WordOwed | null;
+  /** What the commit of the person's change of the work item's route in its view waits for, where the daemon keeps one that no commit of its `routing.md` holds yet (`changeRoute`): `session` while a stage of its chain runs, a session of it works, a pane of it runs a stage or the worktree's broad gate runs or waits for its turn, and `retry` after a failed try. Null where no change waits, where it is archived, and where the first try to commit it is due or under way. The daemon stores the change and not this, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  routeOwed?: WordOwed | null;
   /** The stage a pane's session runs, or null where none runs. The daemon stores none, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   paneStage?: PaneStage | null;
-  /** The route the window shows for the work item: the one `routing.md` at its branch's head names, as the whole Owl Chain, the inspection alone, the review alone or direct (`daemon/chain.ts#routeChoiceOf`), each with the destination its rows give, and with `left` where its `route` block leaves the route to the orchestrator, where the daemon read a directory of the branch there, and otherwise the route the work item stores: the person's answer in the "New work item" form, or in a Claude Code pane of the work item before routing stood, whose direct carries no destination (`isRouteChoice`). Absent where neither stands, as for a work item made before routes were offered, and from a daemon of an earlier build: a client reads its absence as no route. */
+  /** The route the window shows for the work item: the one `routing.md` at its branch's head names, as the whole Owl Chain, the inspection alone, the review alone or direct (`daemon/chain.ts#routeChoiceOf`), each with the destination its rows give, and with `left` where its `route` block leaves the route to the orchestrator, where the daemon read a directory of the branch there, and otherwise the route the work item stores: the person's answer in the "New work item" form, in a Claude Code pane of the work item before routing stood, or in the work item's view, whose direct carries no destination (`isRouteChoice`). Absent where neither stands, as for a work item made before routes were offered, and from a daemon of an earlier build: a client reads its absence as no route. */
   route?: WorkItemRoute | null;
   /** The branch's head commit, where the work item's route takes no inspection and the order owes the step `reviewed` there (`chain.ts#stepOwed`), read with the inspection at each read of the branch. Absent otherwise, and from a daemon of an earlier build: a client reads its absence as null. */
   reviewed?: string | null;
@@ -515,14 +517,20 @@ export interface PaneStage {
 }
 
 /**
- * What the commit of a word of the person's waits for. `session`: the work
- * item's chain is running or a session of it is working, and the daemon
- * commits the word once that has ended, unless a commit made meanwhile
- * carried it. `retry`: the daemon's last try failed, and it tries again.
- * `why` is the second half of a sentence: for `session`, "the work item's
- * chain is running" or "a session of the work item is working"; for
- * `retry`, the first line that is not empty of what the failed commit said,
- * without the periods and the colon at its end.
+ * What the commit of a word of the person's, or of the person's change of
+ * a work item's route in its view, waits for. `session`: the work item's
+ * chain is running or a session of it is working, and for the route also a
+ * pane of it runs a stage or the worktree's broad gate stands, and the
+ * daemon commits the word once that has ended, unless a commit made
+ * meanwhile carried it. `retry`: the daemon's last try failed, and it tries
+ * again. `why` is the second half of a sentence: for `session`, "the work
+ * item's chain is running" or "a session of the work item is working", and
+ * for the route "a stage of the work item's chain is running", "a session
+ * of the work item is working", "a pane of the work item is running a stage
+ * of its chain" or "the worktree's broad gate is running or waits for its
+ * turn"; for `retry`, the first line that is not empty of what the failed
+ * commit said, or of why nothing was written, without the periods and the
+ * colon at its end.
  */
 export interface WordOwed {
   waits: "session" | "retry";
@@ -658,10 +666,10 @@ export interface PullRequest {
 }
 
 /**
- * The kinds of stage a work item's chain runs. Seven are one role session
- * each: the orchestrator's judgment of a route the person left to it, the
- * framer's frame of the work, a
- * review round, a fix pass, the orchestrator's judgment of whether the
+ * The kinds of stage a work item's chain runs. Each of these is one role
+ * session: the orchestrator's judgment of a route the person left to it, the
+ * framer's frame of the work, the crafter's build of one phase of the
+ * frame's plan, a review round, a fix pass, the orchestrator's judgment of whether the
  * rounds are converging, its ruling on the questions a stage asked, and the
  * inspection, an inspector's session that gives its verdict on the
  * newest commit that only the closing records follow, at whose input the
@@ -670,7 +678,7 @@ export interface PullRequest {
  * stage, where the daemon pushes the cleared branch and opens or updates its pull
  * request through the person's `gh`.
  */
-export const CHAIN_STAGE_KINDS = ["route", "frame", "round", "fix-pass", "judgment", "ruling", "gate", "inspection", "pull-request"] as const;
+export const CHAIN_STAGE_KINDS = ["route", "frame", "build", "round", "fix-pass", "judgment", "ruling", "gate", "inspection", "pull-request"] as const;
 
 /** One of `CHAIN_STAGE_KINDS`. */
 export type ChainStageKind = (typeof CHAIN_STAGE_KINDS)[number];
@@ -690,7 +698,7 @@ export interface GateRun {
 /** One stage a chain ran or is running. */
 export interface ChainStage {
   kind: ChainStageKind;
-  /** The round a round is, the round a fix pass answers, the round a judgment or a ruling follows, or the last round recorded before a broad gate, an inspection or a pull request stage. A frame stage's is 0: the frame is owed before any round. */
+  /** The round a round is, the round a fix pass answers, the round a judgment or a ruling follows, or the last round recorded before a broad gate, an inspection or a pull request stage. A frame stage's is 0: the frame is owed before any round. A build stage's is the number of the phase it builds, which runs before any round too. */
   round: number;
   /** `working` until the stage ends, then `finished` where the daemon took and committed what it left, and `failed` where its session failed or was stopped, or the daemon refused what it left. A broad gate is `finished` where its command exited with 0 on a tree that stood still and the run's record was committed, and `failed` at every other end. An inspection is `finished` where the daemon wrote and committed the inspector's verdict, whichever of the three it reads. A pull request stage is `finished` where the branch was pushed and its pull request opened or updated and read again, and `failed` at every other end. */
   state: "working" | "finished" | "failed";
@@ -725,6 +733,8 @@ export interface Chain {
   stages: ChainStage[];
   /** When the chain took its `state`, by the daemon's clock. A chain stops at times no stage ended at: where a start is refused after the answers, and where the read of the records between two stages fails. */
   since: number;
+  /** Set by the chain's rest `rested` at the end of its route: at the step `reviewed`, and at the step `cleared` once its pull request stage, where one is owed, ended well. A start of a run takes it away, and a stop with no run after the rest keeps it. Absent after every other rest, such as after the judgment of the route with nothing built, after a frame, or while another work item of its request holds it, and on a chain an earlier build stored. It is read on a `rested` chain alone: only such a chain that holds it starts again after a commit of the person's change of its route made outside the chain's run. */
+  atEnd?: true;
 }
 
 /** What a work item's records say of its chain, as the daemon last read them in its worktree, committed or not. */
@@ -825,6 +835,7 @@ export interface Look {
  */
 export const ROLE_STAGES = [
   { role: "framer", stage: "frame" },
+  { role: "crafter", stage: "build" },
   { role: "proofer", stage: "round" },
   { role: "crafter", stage: "fix-pass" },
   { role: "inspector", stage: "inspection" },
@@ -833,6 +844,15 @@ export const ROLE_STAGES = [
 
 /** One pair of `ROLE_STAGES`. */
 export type RoleStage = (typeof ROLE_STAGES)[number];
+
+/** A pair of `ROLE_STAGES` as one key of a table that holds a row for each pair, as in "crafter at build". */
+export type PairKey = RoleStage extends infer Pair ? (Pair extends { role: infer Role extends string; stage: infer Stage extends string } ? `${Role} at ${Stage}` : never) : never;
+
+/** The key of a pair. */
+export function pairKey(role: RoleStage): PairKey {
+  // A pair's role and stage are one of the keys together, which the type of their two unions joined cannot say.
+  return `${role.role} at ${role.stage}` as PairKey;
+}
 
 /** What the answer of a question of the batch rewrites: the work item's route, or the model of one stage of `ROLE_STAGES` in its routing's `Models` row. */
 export type QuestionSets = "route" | `model ${RoleStage["stage"]}`;
@@ -1156,8 +1176,10 @@ export type ClientMessage =
   | { type: "reverseDecision"; requestId: number; workItemId: number; decisionId: number; message: string }
   // Answers the questions a work item is parked with, which ends the park: one answer for each open question of the work item's record that parks it, named by the block's id, an option's label or the person's own words, written into the question's block without the white space at its ends. Refused, with no file changed, where the record holds no open question that parks it, where such a question has no answer in the message, where the message answers an id that is no such question, a question of the batch among them, or one question twice, for an empty answer, for a work item whose worktree holds no directory of its own, and, as a `reverseDecision` is, where the work item has no branch yet, where the worktree is not on the work item's branch or a rebase, a merge, a cherry-pick, a revert or a `git am` is under way in it. The answered blocks stay in the record. The daemon answers with `done`, before the `inbox` that carries the change. It then commits the record as it commits a reversal's, and a word that waits or whose commit failed is committed later as a reversal's is. A commit that fails changes no answer.
   | { type: "answerQuestions"; requestId: number; workItemId: number; answers: { questionId: number; answer: string }[] }
-  // Answers the batch of a request at once (`shared/batch.ts#requestBatch`): one answer for each open question of the batch of every work item of the request, each named by its work item and its block's id, an option's label or the person's own words, written into the question's block without the white space at its ends, and for a question that sets the route, one of its options' labels. The daemon reads every work item's record and checks every answer before it writes any, and refuses with no file changed: a request that is not ready, an answer to a question that is no open question of the batch of a work item of the request, a question answered twice, an open question of the batch left without an answer, an empty answer, an answer to a question that sets the route or a stage's model that names none of its options, and, for any work item of the request, each refusal an `answerQuestions` makes for its worktree. It then writes each work item's answers, and where a question that sets the route was answered with a route, the route into the work item's `routing.md` (`chain.ts#rerouted`) unless the routing holds that route already and leaves it to nobody, and where a question that sets a stage's model was answered, the routing's `Models` row, with the stage on the answer's model where it differs from the one the stage runs on without a row and left out where it is that one. The daemon answers with `done`, before the `inbox` that carries the change, and commits each work item's record, with its `routing.md` where the answer rewrote it, as it commits an answer to a park. The chains the batch held are not started.
+  // Answers the batch of a request at once (`shared/batch.ts#requestBatch`): one answer for each open question of the batch of every work item of the request, each named by its work item and its block's id, an option's label or the person's own words, written into the question's block without the white space at its ends, and for a question that sets the route, one of its options' labels. The daemon reads every work item's record and checks every answer before it writes any, and refuses with no file changed: a request that is not ready, an answer to a question that is no open question of the batch of a work item of the request, a question answered twice, an open question of the batch left without an answer, an empty answer, an answer to a question that sets the route or a stage's model that names none of its options, an answer to the question that sets the route of a work item whose change of the route in its view no commit holds yet, and, for any work item of the request, each refusal an `answerQuestions` makes for its worktree. It then writes each work item's answers, and where a question that sets the route was answered with a route, the route into the work item's `routing.md` (`chain.ts#rerouted`) unless the routing holds that route already and leaves it to nobody, and where a question that sets a stage's model was answered, the routing's `Models` row, with the stage on the answer's model where it differs from the one the stage runs on without a row and left out where it is that one. The daemon answers with `done`, before the `inbox` that carries the change, and commits each work item's record, with its `routing.md` where the answer rewrote it, as it commits an answer to a park. The chains the batch held are not started.
   | { type: "answerBatch"; requestId: number; request: number; answers: { workItemId: number; questionId: number; answer: string }[] }
+  // Changes a work item's route from its view: `route` is the person's choice, as the "New work item" form gives one, and `grounds` why it changes, written into the work item's `routing.md` without the white space at its ends and on one line. Refused, with nothing stored and no file changed: a route that does not read, grounds that are empty, an archived work item, one with no branch yet, one whose repository is not on the Owl Chain, one whose pull request merged, the direct route where a directory of the work item's records names its branch, two directories of its records that name its branch, a work item whose record holds an open question of the batch that sets the route, which the person answers in the batch, a `routing.md` that cannot take the change, with why, a choice the routing or, with no directory, the stored route holds already, and a merge into a base Owlery does not merge into, read from the work item's stored base. The daemon stores the choice as the work item's route, which the merge reads as the person's, and answers with `done`, before the `inbox` that carries the change. Where nothing runs in the worktree, it then commits the work item's `routing.md` alone with the change written over it, with the subject `chore: record the person's change of the work item's route`, or, where no directory names the branch and the route makes records, declares the directory with the new route; the direct route with no directory writes nothing. Otherwise the change stays stored and `routeOwed` says what it waits for: the work item's chain commits it at the top of its next turn, before it reads the head, and where a session of the work item works, a pane of it runs a stage or the worktree's broad gate stands, the daemon commits it once that has ended. A commit that fails leaves `routing.md` as it stood before the write, and the daemon tries again, and a second directory that names the branch by then fails the try before anything is written. Where the daemon read the work item's pull request as merged before the try, it commits nothing and drops the change; a merge it reads while the try's commit runs leaves that commit standing. After a commit made outside the chain's run, a chain of the work item that rests `rested` at the end of its route (`Chain.atEnd`) starts again, unless its pull request merged, and a chain that rests anywhere else rests on.
+  | { type: "changeRoute"; requestId: number; workItemId: number; route: RouteChoice; grounds: string }
   // Marks a step left for the person on a work item as taken: `stepId` is the block's id, and its state becomes `taken` in the work item's record. Refused, with no file changed, where the record holds no step of that id, with "No step <id> stands in the work item's record.", where the step is taken already, with "Step <id> is taken already.", for a work item whose worktree holds no directory of its own, and, as a `reverseDecision` is, where the work item has no branch yet, where the worktree is not on the work item's branch or a rebase, a merge, a cherry-pick, a revert or a `git am` is under way in it. The daemon answers with `done`, before the `inbox` that carries the change. It then commits the record as it commits a reversal's, and a mark that waits or whose commit failed is committed later as a reversal's is.
   | { type: "markStepTaken"; requestId: number; workItemId: number; stepId: number }
   // Asks what renaming the work item's branch after the name `title` would give, or for a work item with no branch yet, what branch the rename would make. The daemon renames nothing and makes nothing, and answers with a `renamePlan`.

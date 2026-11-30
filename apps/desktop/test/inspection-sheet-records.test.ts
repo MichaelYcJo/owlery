@@ -246,11 +246,12 @@ describe("the records of the inspection sheet", { timeout: 30_000 }, () => {
 
   it("reads the refused calls of `trail/refusals.md` as the head holds it, each row's stage and rule, and counts a row whose stage or rule its writer does not write as not read", async () => {
     const { repo, read } = clearedBranch();
-    let text = refusalsText(null, NAME, { kind: "round", round: 1, role: "proofer", calls: [{ tool: "Write", action: "write", rule: "no-write" }, { tool: "Bash", action: "run", rule: "no-command" }] });
+    let text = refusalsText(null, NAME, { kind: "build", round: 1, role: "crafter", calls: [{ tool: "Write", action: "write", rule: "outside-worktree" }] });
+    text = refusalsText(text, NAME, { kind: "round", round: 1, role: "proofer", calls: [{ tool: "Write", action: "write", rule: "no-write" }, { tool: "Bash", action: "run", rule: "no-command" }] });
     text = refusalsText(text, NAME, { kind: "ruling", round: 1, role: "orchestrator", calls: [{ tool: "Edit", action: "write", rule: "no-write" }] });
     text = refusalsText(text, NAME, { kind: "fix-pass", round: 1, role: "crafter", calls: [{ tool: "Write", action: "write", rule: "outside-worktree" }] });
     text = refusalsText(text, NAME, { kind: "inspection", round: 1, role: "inspector", calls: [{ tool: "Fetch", action: "other", rule: "other" }] });
-    text += "| build 1 | crafter | Write | writes a file | no-write |\n| round 1 | proofer | Write | writes a file | sometimes |\n";
+    text += "| deploy 1 | crafter | Write | writes a file | no-write |\n| round 1 | proofer | Write | writes a file | sometimes |\n";
     write(repo, `${DIRECTORY}/trail/refusals.md`, text);
     commitAll(repo, "chore: record the refusals");
     // A row written and not committed says nothing.
@@ -258,6 +259,7 @@ describe("the records of the inspection sheet", { timeout: 30_000 }, () => {
     const got = await read(null);
     expect([got.refusals, got.unreadRefusals]).toEqual([
       [
+        { kind: "build", round: 1, rule: "outside-worktree" },
         { kind: "round", round: 1, rule: "no-write" },
         { kind: "round", round: 1, rule: "no-command" },
         { kind: "ruling", round: 1, rule: "no-write" },

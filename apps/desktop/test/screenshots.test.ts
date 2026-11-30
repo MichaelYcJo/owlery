@@ -1,7 +1,7 @@
 // layer: app
 // The screenshot command: `pnpm run screenshots` sets `OWLERY_SCREENSHOTS`
 // and this file then starts the built app in the background, on a temporary
-// repository with fifteen work items, one in each state a work item has, one
+// repository with sixteen work items, one in each state a work item has, one
 // parked with questions, a finished one whose inspection holds, one whose inspection
 // a later commit lapsed, one whose line carries the count of its
 // decisions, its failed setup and its badge beside its agent's words,
@@ -13,14 +13,15 @@
 // that its route takes no inspection, one whose route the orchestrator judged direct on its built branch,
 // whose routing and step for the person's look the run commits,
 // one whose routing names a framer and whose chain stopped where its frame
-// stage failed, one whose branch merged another work item's commit that the
+// stage failed, one whose routing names a crafter and whose chain stopped
+// where the build of its second phase failed, one whose branch merged another work item's commit that the
 // base does not hold, so its line waits and says how to take that work, and
 // two handed over together from two invented issues as one request, whose
 // questions wait for the person's answers,
 // and writes one PNG file for each view (the summary,
 // the inbox, the question screen at the request, a work item's view, the find bar over that view's pane, the
 // view of the parked work item, the view of the request's first work item, whose batch waits, the view of the finished work item, the
-// view of the lapsed one, that work item's commits in the inbox's preview, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the view of the work item at
+// view of the lapsed one, that work item's commits in the inbox's preview, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose build of phase 2 failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the route dialog of the one made on "Review only", the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
 // the dialog that renames that tab, the "New work item" form with "Review only" chosen, the
 // "New work item" form listing a repository's issues, the form with a word
@@ -153,7 +154,7 @@
 // that lapsed it, which the view "commits" scrolls to. No shot
 // shows a stage at work: a chain stored as running is read as stopped at the
 // daemon's start (`chain.ts#chainRead`), and the stage of the chain the
-// daemon resumes waits for the machine. Once the fifteen
+// daemon resumes waits for the machine. Once the sixteen
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held
@@ -239,9 +240,11 @@ const UPLOADS_SAYS = "A failed upload now retries with a growing wait between tr
  * whose line carries its agent's words beside the count of its decisions,
  * its failed setup and its badge, and the run stores its setup as failed.
  * The sixth is the one whose chain stopped where its frame stage failed.
- * The seventh is the one whose branch merged another work item's commit
+ * The seventh is the one whose chain stopped where the build of its second
+ * phase failed.
+ * The eighth is the one whose branch merged another work item's commit
  * that the base does not hold, so its line waits and says so.
- * The eighth and the ninth are the request's two work items
+ * The ninth and the tenth are the request's two work items
  * (`HANDED_OVER`), which the run stores with no pane, as a creation of
  * several issues opens none, so their kind is never read.
  * The last one made names a setup, so the form the run opens afterwards
@@ -278,6 +281,7 @@ const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Record<stri
   },
   { title: "Retry the failed uploads", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "Stop", last_assistant_message: UPLOADS_SAYS }], setup: "failed" },
   { title: "Frame the import of the history", kind: "shell", events: [], setup: null },
+  { title: "Build the export of the history", kind: "shell", events: [], setup: null },
   { title: "Filter the history by tag", kind: "shell", events: [], setup: null },
   { title: "Show the dates in the person's time zone", kind: "shell", events: [], setup: null },
   { title: "Keep the inbox's filter between launches", kind: "shell", events: [], setup: null },
@@ -366,6 +370,18 @@ const FRAMING_RECORDS = "1795396359-frame-the-import-of-the-history";
 /** Why that work item's frame stage failed, as the daemon words it. */
 const FRAME_FAILURE = `the frame stage left no agentory/threads/${FRAMING_RECORDS}/frame/plan.md`;
 /**
+ * The work item whose routing names a framer and a crafter, whose chain
+ * stopped where the build of its second phase failed: the run commits its
+ * routing, its frame and the first phase's build and record in its
+ * worktree, in the folder of the records this name gives, and stores the
+ * chain. Its view is the view "build", whose approval line marks the
+ * crafter's place failed.
+ */
+const BUILDING = "Build the export of the history";
+const BUILDING_RECORDS = "1795396361-build-the-export-of-the-history";
+/** Why the build of its second phase failed, as the daemon words it. */
+const BUILD_FAILURE = `the build left no agentory/threads/${BUILDING_RECORDS}/trail/phases/phase-2.md`;
+/**
  * The request of the scene: two work items handed over together from two
  * invented issues, which the stand-in for `gh` does not list and no other
  * work item carries, so the form's views list the issues as before. Each is
@@ -419,7 +435,7 @@ const TOOK_RECORDS = "1795396360-filter-the-history-by-tag";
 /** The other work item, whose commit the merge takes before the base holds it. */
 const TAKEN_RECORDS = "1795396350-add-tags-to-the-history";
 /** The work items the run stores in the daemon's run folder before the app starts, which stand first in `WORK_ITEMS` in this order, so their ids count from 1 in this order. */
-const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title)];
+const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title)];
 /** The stored pull request: its number, its address and its checks, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh), and its number as the window says it. */
 const PULL_REQUEST_NUMBER = 12;
 const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";
@@ -537,6 +553,10 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     expect(themesAsked("night-watch")).toEqual(["night-watch"]);
   });
 
+  it("stands the stored work items first among the run's work items, in their order, so their ids count from 1", () => {
+    expect(WORK_ITEMS.slice(0, STORED.length).map(({ title }) => title)).toEqual(STORED);
+  });
+
   it("refuses a name that is no theme's, and names it", () => {
     expect(() => themesAsked("desk,letter")).toThrow("OWLERY_SCREENSHOT_THEMES names letter, and the themes are night-watch, register, desk, or all");
   });
@@ -558,9 +578,11 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-direct.png",
       "night-watch-dark-judged-direct.png",
       "night-watch-dark-frame.png",
+      "night-watch-dark-build.png",
       "night-watch-dark-took.png",
       "night-watch-dark-setup-failed.png",
       "night-watch-dark-menu.png",
+      "night-watch-dark-route.png",
       "night-watch-dark-tabs.png",
       "night-watch-dark-rename.png",
       "night-watch-dark-dialog.png",
@@ -591,9 +613,11 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-direct.png",
       "night-watch-light-judged-direct.png",
       "night-watch-light-frame.png",
+      "night-watch-light-build.png",
       "night-watch-light-took.png",
       "night-watch-light-setup-failed.png",
       "night-watch-light-menu.png",
+      "night-watch-light-route.png",
       "night-watch-light-tabs.png",
       "night-watch-light-rename.png",
       "night-watch-light-dialog.png",
@@ -611,9 +635,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-check-move.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(198);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(198);
-    expect(all[197]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
+    expect(all).toHaveLength(210);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(210);
+    expect(all[209]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {
@@ -674,6 +698,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const QUEUED_ID = WORK_ITEMS.findIndex(({ title }) => title === QUEUED) + 1;
   const UPLOADS_ID = WORK_ITEMS.findIndex(({ title }) => title === UPLOADS) + 1;
   const FRAMING_ID = WORK_ITEMS.findIndex(({ title }) => title === FRAMING) + 1;
+  const BUILDING_ID = WORK_ITEMS.findIndex(({ title }) => title === BUILDING) + 1;
   /** The ids of the request's two work items, in `HANDED_OVER`'s order. */
   const HANDED_IDS = HANDED_OVER.map(({ issue }) => WORK_ITEMS.findIndex(({ title }) => title === issue.title) + 1);
   /** The questions of the request, every one of its work items' together. */
@@ -919,6 +944,11 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FRAMING)} && ${ROLES_DRAWN} === "framer,crafter,proofer,inspector" && document.querySelector('${place("framer")} .note')?.textContent === "Failed" && [...document.querySelectorAll("#view-detail section.approval .under")].some((line) => line.textContent === ${JSON.stringify(`Framer: ${FRAME_FAILURE.charAt(0).toUpperCase()}${FRAME_FAILURE.slice(1)}.`)})`, `the view of ${FRAMING}, its approval line marking the framer's place failed with the frame stage's failure under it`);
       await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
     },
+    build: async () => {
+      await app.click(`#repositories button[data-work-item="${BUILDING_ID}"]`);
+      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(BUILDING)} && ${ROLES_DRAWN} === "framer,crafter,proofer,inspector" && document.querySelector('${place("crafter")} .note')?.textContent === "Failed" && [...document.querySelectorAll("#view-detail section.approval .under")].some((line) => line.textContent === ${JSON.stringify(`Crafter: ${BUILD_FAILURE.charAt(0).toUpperCase()}${BUILD_FAILURE.slice(1)}.`)})`, `the view of ${BUILDING}, its approval line marking the crafter's place failed with the build's failure under it`);
+      await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+    },
     took: async () => {
       await app.click(`#repositories button[data-work-item="${TOOK_ID}"]`);
       // The whole sentence stands after the approval line, which the line of the inbox cuts at its width.
@@ -933,6 +963,15 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     menu: async () => {
       await show.inbox();
       await openMenu(SIDEBAR_LINE);
+    },
+    route: async () => {
+      // "Route…" of the menu of the work item made on "Review only" opens its route dialog on that route, with its fields once the plan of the repository answered.
+      await show.inbox();
+      await openMenu(`#repositories button[data-work-item="${REVIEWED_ID}"]`);
+      await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Route…"); })()`);
+      await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
+      await dialogOpen("route-dialog");
+      await app.until(`!document.getElementById("route-fields").hidden && document.getElementById("route-head").textContent === ${JSON.stringify(`Route ${REVIEWED}`)} && document.getElementById("route-route").value === "review" && document.getElementById("route-destination").value === "stop" && document.activeElement === document.getElementById("route-why")`, `the route dialog of ${REVIEWED} on Review only and Stop at the branch, with the keyboard in Why`);
     },
     tabs: async () => {
       await app.click(`#repositories button[data-work-item="${AT_REVIEW_ID}"]`);
@@ -1076,6 +1115,10 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     },
     tabs: async () => {
       await leave.menu?.();
+    },
+    route: async () => {
+      await app.click("#route-cancel");
+      await dialogClosed("route-dialog");
     },
     rename: async () => {
       await app.click("#pane-name-cancel");
@@ -1226,6 +1269,23 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     commitAll(framingAt.worktree, "chore: declare the work item's routing");
     const failedFrame: ChainStage = { ...ran("frame", 0, 0), state: "failed", failure: FRAME_FAILURE };
     const framingChain: Chain = { state: "stopped", says: stoppedSays("frame", 0, FRAME_FAILURE), since: failedFrame.endedAt ?? stored, stages: [failedFrame] };
+    // The work item whose build of phase 2 failed: its routing, which names a framer and a crafter, its frame of two phases, the first phase's build and its record with the Status cell Owlery writes, committed with git, and its chain stored stopped at the second phase's build.
+    const buildingAt = await branchedWorktree({ folder: made.repo, title: BUILDING, root: made.root });
+    const buildingDirectory = `agentory/threads/${BUILDING_RECORDS}`;
+    write(buildingAt.worktree, `${buildingDirectory}/routing.md`, routingText(BUILDING_RECORDS, buildingAt.branch, TODAY).replace("| Planning | the session |", "| Planning | framer |").replace("| Implementation | the session |", "| Implementation | crafter |"));
+    write(buildingAt.worktree, `${buildingDirectory}/frame/design.md`, "# Design: build the export of the history\n\nFramed 2026-11-30 by framer, before the build.\n");
+    write(buildingAt.worktree, `${buildingDirectory}/frame/questions.md`, "# Questions for the planner: build the export of the history\n");
+    const buildingPlan = (first: string): string => `# Implementation Plan: build the export of the history\n\n## Phases\n\n| Phase | Delivers | Verified by | Status |\n|---|---|---|---|\n| 1 | The export's reader | its cases | ${first} |\n| 2 | The export's writer | its cases |  |\n`;
+    write(buildingAt.worktree, `${buildingDirectory}/frame/plan.md`, buildingPlan(""));
+    commitAll(buildingAt.worktree, "chore: record the frame of the work item");
+    write(buildingAt.worktree, "export.txt", "The history's reader\n");
+    const builtFirst = commitAll(buildingAt.worktree, "feat: read the history for its export");
+    write(buildingAt.worktree, `${buildingDirectory}/frame/plan.md`, buildingPlan(`\`${builtFirst.slice(0, 8)}\``));
+    write(buildingAt.worktree, `${buildingDirectory}/trail/phases/phase-1.md`, `# Phase 1: ${BUILDING_RECORDS}\n\n## What this phase found\n\nThe reader takes the history as it stands.\n`);
+    git(buildingAt.worktree, "add", "agentory");
+    git(buildingAt.worktree, "commit", "--quiet", "-m", "chore: record phase 1 of the build", "-m", `IADD-Routing: ${BUILDING_RECORDS}\nIADD-Built-By: s-build-1`);
+    const failedBuild: ChainStage = { ...ran("build", 2, 1), state: "failed", failure: BUILD_FAILURE };
+    const buildingChain: Chain = { state: "stopped", says: stoppedSays("build", 2, BUILD_FAILURE), since: failedBuild.endedAt ?? stored, stages: [ran("build", 1, 0), failedBuild] };
     // The work item whose branch merged another work item's commit that `main` does not hold: its routing, committed with its own trailer, then the other work item's commit, made from `main` on no branch with that work item's trailer, and the merge of that commit. No branch of the repository holds the other commit but this one.
     const tookAt = await branchedWorktree({ folder: made.repo, title: TOOK, root: made.root });
     write(tookAt.worktree, `agentory/threads/${TOOK_RECORDS}/routing.md`, routingText(TOOK_RECORDS, tookAt.branch, TODAY));
@@ -1268,7 +1328,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       }
       handed.push({ ...item(STORED.indexOf(issue.title) + 1, issue.title, at), request: 1 });
     }
-    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }, item(TOOK_ID, TOOK, tookAt), ...handed] };
+    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }, { ...item(BUILDING_ID, BUILDING, buildingAt), chain: buildingChain }, item(TOOK_ID, TOOK, tookAt), ...handed] };
     app = await BuiltApp.start(
       { SHELL: SAMPLE_PANE, OWLERY_WORKTREES: made.root, CLAUDE_CONFIG_DIR: config },
       {

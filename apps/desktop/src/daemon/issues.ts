@@ -147,10 +147,10 @@ async function issueFailure(cli: GitHubCli, call: "list" | "view", ended: Ended,
   return why;
 }
 
-/** Runs `gh issue <call>` with the arguments in the folder of `cli`, and gives what it printed. It throws the sentence `issueFailure` gives where the call did not end well. */
+/** Runs `gh issue <call>` with the arguments in the folder of `cli`, and gives what it printed. `cli.ended` ends a call under way and starts none once it has fired. It throws the sentence `issueFailure` gives where the call did not end well. */
 async function issue(cli: GitHubCli, call: "list" | "view", args: readonly string[], does: string, again: string): Promise<string> {
   const [command, ...first] = cli.gh;
-  const ended = await runProcess(command, [...first, "issue", call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs });
+  const ended = await runProcess(command, [...first, "issue", call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended });
   const failure = await issueFailure(cli, call, ended, does, again);
   if (failure !== null) throw new Error(failure);
   return ended.out;

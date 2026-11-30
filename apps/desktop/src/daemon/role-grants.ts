@@ -5,7 +5,7 @@
 // plugin", the row "Each party judges only its own subject").
 import { lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { RoleStage } from "../shared/protocol";
+import { type PairKey, pairKey, type RoleStage } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
 
 /**
@@ -23,21 +23,14 @@ export interface RoleGrant {
   commands: "worktree" | "scratch" | "nowhere";
 }
 
-/** A pair of the protocol as one key of a table that holds a row for each pair. */
-export type PairKey = RoleStage extends infer Pair ? (Pair extends { role: infer Role extends string; stage: infer Stage extends string } ? `${Role} at ${Stage}` : never) : never;
-
-/** The key of a pair. */
-export function pairKey(role: RoleStage): PairKey {
-  // A pair's role and stage are one of the keys together, which the type of their two unions joined cannot say.
-  return `${role.role} at ${role.stage}` as PairKey;
-}
+export { type PairKey, pairKey };
 
 /**
  * The grants. A framer at the frame writes the work item's frame and no
  * other file: its file tools write in the `frame/` folder of the work item's
  * directory alone, and its commands, as a proofer's, write in a scratch
- * folder of the session's own. A crafter at a fix pass changes the work
- * item's worktree. A
+ * folder of the session's own. A crafter at a build and at a fix pass
+ * changes the work item's worktree, with the same grant. A
  * proofer at a round, an inspector at the inspection and the orchestrator at
  * a judgment judge a tree or its records, and change nothing of it: the
  * proofer's and the inspector's commands run and write in a scratch folder of
@@ -47,6 +40,7 @@ export function pairKey(role: RoleStage): PairKey {
  */
 const GRANTS: Record<PairKey, RoleGrant> = {
   "framer at frame": { writes: "frame", runs: true, commands: "scratch" },
+  "crafter at build": { writes: "worktree", runs: true, commands: "worktree" },
   "proofer at round": { writes: "nowhere", runs: true, commands: "scratch" },
   "crafter at fix-pass": { writes: "worktree", runs: true, commands: "worktree" },
   "inspector at inspection": { writes: "nowhere", runs: true, commands: "scratch" },

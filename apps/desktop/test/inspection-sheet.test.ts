@@ -194,6 +194,19 @@ describe("the inspection sheet, composed", () => {
     expect(composeBack(records([]), [], 0).before).toEqual([]);
   });
 
+  it("names a build stage's line by the phase it builds, \"Build of phase 2\", and counts its cost (scenario 13 of #54)", () => {
+    const back = composeBack(records([]), [entry({ kind: "build", round: 2 })], 0);
+    expect([...back.before, ...back.after].map(({ name, cost }) => [name, cost === null])).toEqual([["Build of phase 2", false]]);
+    expect(back.rounds).toEqual([]);
+  });
+
+  it("sets each phase's build and a ruling during the build before the rounds, beside the frame, in the order their stages ended, and no round's part holds a ruling of round 0 (Scope item 12 of #54)", () => {
+    const back = composeBack(records([round(1, [])]), [entry({ kind: "frame", round: 0 }), entry({ kind: "build", round: 1 }), entry({ kind: "ruling", round: 0 }), entry({ kind: "build", round: 1 }), entry({ kind: "build", round: 2 }), entry({ kind: "round", round: 1 })], 0);
+    expect(back.before.map(({ name, cost }) => [name, cost === null])).toEqual([["Framer", false], ["Build of phase 1", false], ["Ruling during the build", false], ["Build of phase 1", false], ["Build of phase 2", false]]);
+    expect(back.rounds.map(({ round: number, stages }) => [number, stages.map(({ name }) => name)])).toEqual([[1, ["Round 1"]]]);
+    expect(back.after).toEqual([]);
+  });
+
   it("composes the back of a work item with no inspection: no record, the rounds recorded and the stages entered so far, a round entered and not recorded among them, and their sum", () => {
     const back = composeBack(records([round(1, [finding(1)])], { record: null }), [entry({ kind: "round", round: 1 }), entry({ kind: "fix-pass", round: 1 }), entry({ kind: "round", round: 2 }, { state: "failed", usage: usage(0.1) })], 0);
     expect(back.record).toEqual([]);
