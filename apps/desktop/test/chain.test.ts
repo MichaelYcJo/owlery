@@ -2245,11 +2245,13 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     });
 
     it("names in a fix pass's prompt each heavy command's input that a merge of the base changed since phase 2's record, what no path of it changed where no merge followed, and every path outside the directory as the input of a command whose pathspec git refuses, with git's words, and each entry no command takes (S1, S2 and S6)", async () => {
-      const { place, commits } = twoPhases({ "Heavy commands": { screenshots: "pnpm run screenshots", "test:app": "pnpm run test:app" }, "Check inputs": { "Broad gate": ["src/"], screenshots: ["src/renderer/"], "test:app": [":(bogus)src/"], lint: ["src/"] } });
+      const { place, commits } = twoPhases({ "Heavy commands": { screenshots: "pnpm run screenshots", "test:app": "pnpm run test:app", install: "pnpm install" }, "Check inputs": { "Broad gate": ["src/"], screenshots: ["src/renderer/"], "test:app": [":(bogus)src/"], install: "src/", lint: ["src/"] } });
       const at = (commit: string): Standing => ({ ...NOTHING, head: commit, base: "main" });
       const merged = (await fixPassStage(place, at(commits.merge), FIX_PASS, NO_LISTING)).prompt.shown;
       expect(merged).toContain(`\nHeavy runs since \`${commits.phase2.slice(0, 8)}\`, where the build of phase 2 was recorded:\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`: its input changed in \`src/renderer/view.ts\`. The work item commits no file of it in \`${DIRECTORY}/screenshots/\`.\n`);
       expect(merged).toMatch(/\n- `test:app` \(`pnpm run test:app`\), whose input is every path outside the work item's directory, since git refuses a pathspec of `test:app` of `Check inputs` \([^\n]*bogus[^\n]*\): its input changed in `src\/renderer\/view\.ts`\. /u);
+      // An entry that holds no list of pathspecs takes every path outside the directory too, so it costs a run and skips none.
+      expect(merged).toContain("\n- `install` (`pnpm install`), whose input is every path outside the work item's directory, since `install` of `Check inputs` holds no list of git pathspecs, each a text that is not white space alone: its input changed in `src/renderer/view.ts`. ");
       expect(merged).toContain("\n- `lint` of `Check inputs` names neither `Broad gate` nor a command of `Heavy commands`, so no command takes its paths.\nRun each command whose input changed");
       const unmerged = (await fixPassStage(place, at(commits.phase2), FIX_PASS, NO_LISTING)).prompt.shown;
       expect(unmerged).toContain("\n- `screenshots` (`pnpm run screenshots`), whose input is `src/renderer/`: no path of its input changed.");
@@ -2260,8 +2262,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const made = temporaryRepository();
       cleanups.push(made.remove);
       const worktree = made.repo;
-      // The stand-in writes each argument it was given on a line of its own, and prints a path the worktree holds and one it does not.
-      const lister = standIn(join(made.base, "lists"), 'printf \'%s\\n\' "$@" >> "$0.args"\nif [ -f "$0.fail" ]; then echo "no graph here" >&2; exit 3; fi\nprintf \'src/part.ts\\nsrc/gone.ts\\n\'');
+      // The stand-in writes each argument it was given on a line of its own, and prints a path the worktree holds twice and one it does not.
+      const lister = standIn(join(made.base, "lists"), 'printf \'%s\\n\' "$@" >> "$0.args"\nif [ -f "$0.fail" ]; then echo "no graph here" >&2; exit 3; fi\nprintf \'src/part.ts\\nsrc/gone.ts\\nsrc/part.ts\\n\'');
       write(worktree, CONFIG, `${JSON.stringify({ "Heavy commands": { screenshots: "pnpm run screenshots" }, "Check inputs": { screenshots: ["src/renderer/"] }, "Tests reading paths": shellQuote(lister) })}\n`);
       const base = commitAll(worktree, "chore: hold the records root's config");
       git(worktree, "checkout", "--quiet", "-b", "work");
