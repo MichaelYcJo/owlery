@@ -42,6 +42,11 @@ The fix, with the case that pins it. The case's folder must stand outside every 
   });
 ```
 
+```iadd
+verdict: fixed ab77de91
+answer: `commitsNamed` puts the listener `worktree-setup.ts#gitWith` puts on the child's standard input before it ends that input, under the same comment, so a write to a git that exited is its exit's to tell and the promise rejects with git's words. The case the round gives is added after the case of `commitsNamed` in `test/worktrees.test.ts`; without the listener it ran red on vitest's unhandled `Error: write EPIPE` with its own `expect` green, and with it `node scripts/test-in-electron.mjs test/worktrees.test.ts` passed 128 of 128. `agentic mutate` with the listener's line removed read `red` on the same error. The other writers the round's search lists, `gate.ts:43` and `worktree-setup.ts:63-64`, needed no change.
+```
+
 ### 2. The closing memo and the frame name the built-app cases by the line numbers of the base, which the build moved
 
 ```iadd
@@ -78,6 +83,11 @@ frame/design.md:79 (scenario 1), :80 (scenario 2), :85 (scenario 7)
   to:   `test/approval-line.test.ts`, the review route's case (*Scope* item 6)
   from: `test/approval-line.test.ts`, the cases at `:307` and `:331`
   to:   `test/approval-line.test.ts`, the cleared and the lapsed cases (*Scope* item 14)
+```
+
+```iadd
+verdict: fixed cced86eb
+answer: `gaps.md`'s phase 1 row names the review route's case and the direct route's case by the words their titles open with, as the round's text gives them, and the row under it says "those two cases" and so names none by line. The frame's lines of the same finding are the framer's fold, `1e768926`, which this pass did not write. The finding's search, `git grep -n -E ':(224|264|307|331)([^0-9]|$)' HEAD -- agentory/threads/1796009936-the-commits-show-what-the-inspection-reads`, run again at `b84d3ed2`, prints `frame/plan.md:61` and `trail/phases/phase-1.md:5` and `:13`, which the round says stand as dated, and this record's own lines, which quote the old coordinates; it prints no line of `gaps.md` or `frame/design.md`.
 ```
 
 ## Confirmations
