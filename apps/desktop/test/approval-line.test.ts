@@ -285,7 +285,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     expect(found).toEqual([]);
   });
 
-  it("draws no approval section in the view or in the preview of a work item created on the direct route, which the daemon sends with what its records say, and draws nothing in its inspection's place: the line keeps the place's room and says that the route takes no inspection, and the preview and the view's foot say it with no drawing and nothing under the foot's head (#442)", async () => {
+  it("draws no approval section in the view or in the preview of a work item created on the direct route, which the daemon sends with what its records say, and draws nothing in its inspection's place: the line keeps the place's room and says that the route takes no inspection, and the preview and the view's foot say it with no drawing and no sentence of the inspection under the foot's head (#442)", async () => {
     const direct = await createBranched("Epsilon", 5, { route: "direct", destination: null });
     commitFile(direct.worktree, "direct.ts");
     for (const deadline = Date.now() + 20_000; second.item("Epsilon")?.newCommits !== 1 && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 100));
