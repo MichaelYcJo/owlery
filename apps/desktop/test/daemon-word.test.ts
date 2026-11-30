@@ -1819,12 +1819,22 @@ describe("the commit of the person's change of the route in the work item's view
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     expect(git(a.worktree, "show", `HEAD:${broken.place}/routing.md`)).toContain("| Review | straight to the PR |\n");
 
-    // A rebase that stops at its one command is under way in the second worktree.
+    // The change is stored while a pane works in the second worktree, and a rebase then stops there on a conflict in its routing, which the writer could not read.
+    const other = await workingPane(d, c, 3, b.id);
+    await change(c, 4, b.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
+    await routeRests(c, b.id, WORKING);
     const at = commitsIn(b.worktree);
-    expect(spawnSync("git", ["rebase", "--exec", "false", "HEAD~1"], { cwd: b.worktree, encoding: "utf8" }).status).not.toBe(0);
-    await change(c, 3, b.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
+    git(b.worktree, "checkout", "--quiet", "-b", "theirs", "HEAD~1");
+    mkdirSync(join(b.worktree, rebased.place), { recursive: true });
+    writeFileSync(rebased.routing, "| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n");
+    git(b.worktree, "add", "--all");
+    git(b.worktree, "commit", "--quiet", "-m", "chore: their routing");
+    git(b.worktree, "checkout", "--quiet", branchOf(b));
+    expect(spawnSync("git", ["rebase", "theirs"], { cwd: b.worktree, encoding: "utf8" }).status).toBe(1);
+    const conflicted = readFileSync(rebased.routing, "utf8");
+    d.agentEvent(other, "Stop", {});
     await routeRests(c, b.id, { waits: "retry", why: "a rebase is under way in the worktree" });
-    expect(readFileSync(rebased.routing, "utf8")).not.toContain("in the work item's view");
+    expect(readFileSync(rebased.routing, "utf8")).toBe(conflicted);
     git(b.worktree, "rebase", "--abort");
     await c.until(() => (commitsIn(b.worktree) === at + 1 ? true : undefined));
     expect(newest(b.worktree).subject).toBe(CHANGED);

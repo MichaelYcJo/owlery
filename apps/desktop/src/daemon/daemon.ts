@@ -756,8 +756,6 @@ export class Daemon {
   private readonly routeHeld = new Set<number>();
   // The work items a try of the pass to commit their change of the route runs for, by their ids.
   private readonly routeRunning = new Set<number>();
-  // The work items whose change of the route a commit made and whose branch has not been read since, by their ids: their lists carry the person's answer as the route until it is.
-  private readonly routeUnread = new Set<number>();
   // The pass over the owed words, which runs while a work item that is not archived owes one.
   private wordTimer: NodeJS.Timeout | undefined;
   // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the route read there (`inspection-state.ts#routeAt`) and the work the head took from another work item's branch (`tookOf`).
@@ -3739,9 +3737,9 @@ export class Daemon {
     const read = this.branches.get(item.id);
     // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The change of the route no commit holds yet is the daemon's to commit, and `routeOwed` says what its commit waits for.
     const { worktreeSize: _size, route: stored, request, routeChange, ...shown } = item;
-    // The routing at the head names the route where the daemon read one there, and the person's answer stands before it, but where the person's change in the view waits for its commit or for the read of the head its commit made: the window then shows that change.
+    // The routing at the head names the route where the daemon read one there, and the person's answer stands before it, but where the person's change in the view waits for its commit: the window then shows that change.
     const answered = stored === null ? null : { route: stored.route, destination: stored.destination };
-    const route = (routeChange !== null || this.routeUnread.has(item.id)) && answered !== null ? answered : (read?.route ?? answered);
+    const route = routeChange !== null && answered !== null ? answered : (read?.route ?? answered);
     return {
       ...shown,
       repoId: repository.id,
@@ -4068,9 +4066,8 @@ export class Daemon {
    * It is called at the message (`changeRoute`), by the pass over the owed
    * words (`tryRoute`) and, with `inChain`, by the work item's chain at the
    * top of each turn (`runChain`). After a commit it reads the branch again
-   * (`readBranchNow`), the lists carrying the person's answer as the route
-   * until that read has ended (`routeUnread`), and after one made outside
-   * the chain's run it starts
+   * (`readBranchNow`) and sends every client the lists once that read has
+   * ended, and after one made outside the chain's run it starts
    * a chain that rests `rested` again (`resumeChain`), so a route that adds
    * stages runs them, and so does an inspection the commit owes again. It
    * arms or stops the pass, and sends every client the lists where it made
@@ -4094,8 +4091,7 @@ export class Daemon {
     const now = this.store.workItem(id);
     if (!committed && now !== undefined && JSON.stringify(this.routeOwedOf(now.item)) !== before) this.broadcastInbox();
     if (committed) {
-      // Until the branch is read again, the reading holds the old head's route, which the lists would show over the person's answer.
-      this.routeUnread.add(id);
+      // The lists wait for the read of the branch: until it ends, the reading holds the old head's route, which they would show over the person's answer.
       this.readBranchNow(id, true);
       if (!inChain && now?.item.chain?.state === "rested") this.changing = this.changing.then(() => this.resumeChain(id, "rested"));
     }
@@ -6518,20 +6514,17 @@ export class Daemon {
    * is read without a wait of one interval. A read that began before the
    * chain's last commit ends first, so it does not put an earlier head's
    * reading back over this one. With `routed`, after the commit of the
-   * person's change of the route, it lets the lists carry the route the new
-   * head names once the read has ended (`routeUnread`), and tells every
-   * client then whether or not the branch moved.
+   * person's change of the route, it tells every client once the read has
+   * ended whether or not the branch moved, so the lists the commit owes
+   * carry the route the new head names.
    */
   private readBranchNow(workItemId: number, routed = false): void {
     const under = this.readingCommits ?? Promise.resolve();
     const read = under.then(async () => {
       const held = this.store.workItem(workItemId);
       if (this.closed || !held || held.item.archivedAt !== null) return;
-      const moved = await this.readBranch(held);
-      if (routed) this.routeUnread.delete(workItemId);
-      if (moved || routed) this.broadcastInbox();
+      if ((await this.readBranch(held)) || routed) this.broadcastInbox();
     });
-    if (routed) void read.catch(() => undefined).finally(() => this.routeUnread.delete(workItemId));
     this.branchReads.add(read);
     // The set lets the read go once it has ended.
     void read.finally(() => this.branchReads.delete(read));
