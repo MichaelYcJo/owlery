@@ -1878,6 +1878,13 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(await refusal("The phase is built.", "two words")).toBe("ChainStop: its session named no id a verdict block can name, and the phase's record commit names the session that built it");
       // The phase starts after the frame's commit, the newest that wrote the plan before any commit outside the directory.
       expect(await refusal()).toBe(`ChainStop: the phase holds no commit of the build after ${at.slice(0, 7)}, where it starts`);
+      // A commit that carries a subject of Owlery's and changes a path outside the directory is the crafter's, and the next stage's prompt names it among the phase's commits.
+      write(worktree, "src/own.ts", "export {};\n");
+      git(worktree, "add", "--", "src/own.ts");
+      git(worktree, "commit", "--quiet", "-m", "chore: record the person's answers");
+      const own = head(worktree);
+      expect((await buildStage(place, { ...given, head: own }, step)).shown).toContain(`\n- \`${own.slice(0, 8)}\` chore: record the person's answers\n`);
+      git(worktree, "reset", "--quiet", "--hard", at);
       // A head on another line than the prompt's, from the commit before it.
       git(worktree, "checkout", "--quiet", "-b", "aside", `${at}~1`);
       const aside = code("src/aside.ts");
