@@ -585,7 +585,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
   });
 
-  it("keeps the Issue field's list where the person scrolled it when the daemon's lists draw the field again, away from the highlighted row (round 1, finding 4)", async () => {
+  it("keeps the Issue field's list where the person scrolled it when the daemon's lists draw the field again, away from the highlighted row (issue #440)", async () => {
     // Twelve open issues, and the one assigned to the person above them, more rows than the list's five show, so the list scrolls. They are invented examples.
     const many = Array.from({ length: 12 }, (_, at) => ({ number: 100 + at, title: `Invented issue ${String(at + 1)}`, url: ISSUE_URL(100 + at), labels: [], assignees: [], updatedAt: "2026-11-20T09:00:00Z" }));
     writeFileSync(join(ghFolder, "list.json"), JSON.stringify(many));
