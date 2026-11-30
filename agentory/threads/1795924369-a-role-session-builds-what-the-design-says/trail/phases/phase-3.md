@@ -1,0 +1,61 @@
+# Phase 3: 1795924369-a-role-session-builds-what-the-design-says
+
+## What this phase found
+
+### The frame read against HEAD `0e3afb2e`
+
+The frame holds where phase 3 builds on it. *Scope* item 17 and *Removes* name the three lines of `agents/crafter.md` that cite what the bundle does not ship: at `0e3afb2e` they stand at `:23` to `:25`, `:40` and `:41`, and `:159` and `:160`. Phase 3's keep command run against `0e3afb2e` (`git grep … HEAD -- apps/desktop/role-bundle`) prints those three lines, each opening with `<`, and nothing else (executed), so the search can fail as the *Verified by* cell says. The bundle's `skills/verify/SKILL.md` *An absence claim is only as good as the search behind it* held no keep-file paragraph (read). `test/role-session.test.ts`'s framer run (`:360` to `:449` at `0e3afb2e`) is the shape *Scope* item 14 names (read). HEAD contradicts no statement of the frame that this phase builds on.
+
+### What the phase built
+
+- **The crafter's definition** drops the clause on the `### Process changes` table with its citation of `docs/layout/the-record-layout.md`, the sentence on `agentory/parity.json` with `skills/legacy-parity/SKILL.md`, and the sentence on `seal layout --pairs`. Its *Job* cites `skills/verify/SKILL.md` *An absence claim is only as good as the search behind it* for the keep file's lines, in 0.41.0's words.
+- **The bundle's verify skill** takes 0.41.0's paragraphs of the keep file, from **A search that is to print lines the design keeps compares them with a keep file** to **The framer writes each keep file before the build**, less that paragraph's last sentence on the builder's range file. `diff` of the section against 0.41.0's prints that sentence and the heading of *A unit*, which phase 1 renamed, and nothing else (executed).
+- **`test/role-bundle.test.ts`** holds a new case for scenario 15, and the crafter's case of scenario 1 pins the *Job*'s new sentence in place of the old one.
+- **The real run** is the fourth case of `test/role-session.test.ts`, which `OWLERY_ROLE_RUN=crafter` takes, and the script `role:run:crafter` of `apps/desktop/package.json`. The fixture is `test/fixtures/build-run/`.
+
+### Decisions settled while building, each with its grounds
+
+1. **The fixture holds what no code of Owlery's writes, and the case writes the rest.** `test/fixtures/build-run/repository/` holds the repository at its base: `README.md`, `src/greeting.mjs` and `test/greeting.test.mjs`, which `node --test` runs with no `package.json` and no dependency. `test/fixtures/build-run/frame/` holds the frame of two phases, each adding a function and its case. The case writes the records root's `README.md` from `MARKER` and its `config.json`, the routing through `chain.ts#routingText`, and `decisions.md` through `decision-record.ts#withNoBatch`, as `test/chain-run.ts#standingWorld` and `#framedFiles` write them. A records root inside the fixture would stand as a second folder named `agentory` inside Owlery's own tree, and a copy of a form in a fixture would not change when its writer does. The code is `.mjs`, which the suite's layers do not collect, since `scripts/layers.mjs#filesByLayer` takes the files ending `.test.ts`. This answers `frame/questions.md` Q2 with its default, the Node module run by `node --test`. Judged against *Scope* item 14 and `skills/core/SKILL.md` *The rule a mechanism is kept against* ("a fact has one source").
+2. **The routing answers `Planning` with `framer` and `Destination` with `stop before the pull request`.** *Scope* item 14 names `Implementation`, `Review` and `Inspection` and leaves the other rows open. A frame of a framed handover is drawn by a framer, so the fixture's design ends with the mark `Framed 2026-11-30 by framer, before the build.`, and `chain.ts#standingOf` reads `framed` where `Planning` is `framer` and `frame/design.md` stands (`chain.ts:862`), so no frame stage runs. The routing starts from the route `review` with the destination `stop`, which writes `Inspection` `none`, and the case replaces `Review` with `straight to the PR`, as `test/chain.test.ts:1864` does; it asserts that each of the four rows stands before it writes the file. Under `Inspection` `none` the step after the build is `reviewed` whatever the destination (`chain.ts#stepOwed`, `:701`), and `stop` names no pull request.
+3. **The case reads the fixture's plan with `readPhases` before the chain starts.** A plan that does not read as two open phases then fails the case before a session spends the person's usage.
+4. **The run keeps `sessions.json` beside what *Scope* item 14 names.** It holds each headless session of the work item as the daemon last sent it, with its prompt and its answer. `frame/questions.md` Q1 asks whether a real crafter builds from the bundle's rules rather than reporting steps, and its default says the run answers it with each stage's answer. The ledger holds no answer (`shared/protocol.ts#LedgerEntry`). `log.txt` is the branch's log with each commit's patch, so the round reads what each crafter wrote. This is a departure from *Scope* item 14's list of the kept files, for the fold.
+5. **The case reads the model of each build stage against the workflow of `dist/bundle`, not against a literal `opus`.** *Scope* item 14 says the model in force is the workflow's, and the case's daemon has no person's default and the routing no `Models` row. Reading `stageFor(loadWorkflow(bundleDir), …).model` keeps the case true when the workflow's model changes.
+6. **The run waits two headless limits and ten minutes for the chain to rest**, `2 * HEADLESS_LIMIT_MS + 10 * 60_000`, read from `daemon.ts#HEADLESS_LIMIT_MS`, as the framer's run waits one limit and ten minutes.
+
+No line of `frame/keep-3.txt` was added, changed or removed. The three lines the phase removed from `agents/crafter.md` are the lines the keep file lacks, and the lines it keeps stand as they were.
+
+### Seen red, and each unit broken
+
+The two cases of `test/role-bundle.test.ts` were run against the definition and the skill as they stood at `0e3afb2e`, with only the cases changed, under `-t "sends a build to nothing|tells the crafter how it builds"` (executed): both failed, the crafter's case on its pin of the new *Job* sentence and the new case on `docs/layout/the-record-layout.md: expected false to be true`.
+
+Each unit of the text was then broken once with `agentic mutate` on the committed tree at `1e53c00b`, under the machine's lock and inside `caffeinate -s -i`, the same two cases as the run (executed). `git status --short` printed nothing after the batch (executed). Each red was read for its failing line:
+
+| File | Break | Failing line | Verdict |
+|---|---|---|---|
+| `agents/crafter.md` | a citation of `docs/layout/the-record-layout.md` | `docs/layout/the-record-layout.md: expected false to be true` | red |
+| `agents/crafter.md` | the sentence on `seal layout --pairs` again | `not to match` the command pattern | red |
+| `agents/crafter.md` | the `### Process changes` clause again | `not to contain '### Process changes'` | red |
+| `agents/crafter.md` | the *Job*'s keep-file clause in its old words | the *Job* sentence, in both cases | red |
+| `skills/verify/SKILL.md` | "search has a file of its own" | `That search has the keep file` | red |
+| `skills/verify/SKILL.md` | a sentence on the builder's range file | `not to contain 'range file'` | red |
+| `skills/verify/SKILL.md` | the bold opening of the keep-file paragraph removed | `**The framer writes each keep file before the build…**` | red |
+
+The case of the real run has no red and no break. A run of it starts real sessions on the person's login, which is the orchestrator's heavy command (`gaps.md` *Not verified*). With no variable set, the file runs nothing: `4 skipped` (executed).
+
+### The phase boundary set
+
+Each command below ran alone under the machine's lock and inside `caffeinate -s -i`, from `apps/desktop` (executed):
+
+- `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/role-bundle.test.ts`: 34 passed.
+- `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/role-session.test.ts`, with no variable set: 1 file and 4 cases skipped.
+- Phase 3's keep command from the repository's top: no output, exit 0.
+
+The set also holds the files that read a path the phase changed and that the *Verified by* cell does not name. `test/workflow.test.ts`, `test/stage-models.test.ts`, `test/claude-adapter.test.ts`, `test/chain-command.test.ts` (through `test/chain-command-run.ts`), `test/daemon.test.ts` and `test/daemon-inbox.test.ts` read the bundle's folder. `test/package.test.ts`, `test/records-place.test.ts`, `test/korean-input.test.ts` and `test/records-dialog.test.ts` read `apps/desktop/package.json`. They were found by `grep -ln 'role-bundle\|skills/verify\|agents/crafter\|package.json\|fixtures/build-run' test/*.ts`, a sample: a file that reaches those paths through a name the pattern misses is not in it. The commands the cell does not name, each run as above (executed):
+
+- `node scripts/test-in-electron.mjs test/workflow.test.ts test/stage-models.test.ts test/claude-adapter.test.ts test/chain-command.test.ts test/package.test.ts test/records-place.test.ts` (layers `logic` and `process`): 256 passed.
+- `node scripts/test-in-electron.mjs test/daemon.test.ts` (layer `pty`): 179 passed.
+- `node scripts/test-in-electron.mjs test/daemon-inbox.test.ts` (layer `pty`): 116 passed.
+- `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/korean-input.test.ts` (layer `app`): 32 passed and 1 skipped.
+- `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/records-dialog.test.ts` (layer `app`): 3 passed.
+
+The fixture's own `node --test`, run in `test/fixtures/build-run/repository`, passed its one case (executed). `tsc --noEmit` over a configuration of the app's that names `test/role-session.test.ts`, `test/role-bundle.test.ts` and the fixture's two modules exited 0 (executed); the repository's typecheck is the broad gate's.
