@@ -38,13 +38,13 @@ describe("the test files that read given paths", () => {
     for (const line of lines) expect(existsSync(join(TOP, line)), line).toBe(true);
   }, 60_000);
 
-  it("loads no test module while it lists, writes nothing but in a temporary folder it removes, prints a test file among the given paths and a test file once, and lists nothing for no path (S9 of #472)", () => {
+  it("loads no test module while it lists and writes no file in the package it lists, prints a test file among the given paths and a test file once, and lists nothing for no path (S9 of #472)", () => {
     const top = realpathSync(mkdtempSync(join(tmpdir(), "owlery-tests-reading-")));
     cleanups.push(() => rmSync(top, { recursive: true, force: true }));
     const marks = join(top, "marks");
-    const temporary = join(top, "tmp");
     mkdirSync(marks);
-    mkdirSync(temporary);
+    // A package's `node_modules`, where vite's default loader of a configuration writes its bundle.
+    mkdirSync(join(top, "pkg", "node_modules"), { recursive: true });
     const loaded = (name: string): string => `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(join(marks, name))}, "loaded");\n`;
     const files: Record<string, string> = {
       "pkg/vitest.config.mjs": 'export default { test: { include: ["test/**/*.test.ts"] } };\n',
@@ -62,7 +62,7 @@ describe("the test files that read given paths", () => {
       // A document's readers name a.test.ts, which its imports already list, after b.test.ts.
       const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: { "docs/x.md": ["pkg/test/b.test.ts", "pkg/test/a.test.ts"] } });
       const script = `import { testsReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write((await testsReading(${JSON.stringify(paths)}, ${given})).join("\\n"));\n`;
-      return spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: top, env: { ...ownEnvironment(), TMPDIR: temporary }, encoding: "utf8", timeout: 60_000 });
+      return spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: top, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     };
     const ran = listing(["pkg/src/a.ts", "docs/x.md", "pkg/test/c.test.ts"]);
     expect(ran.status, String(ran.stderr)).toBe(0);
@@ -71,7 +71,6 @@ describe("the test files that read given paths", () => {
     expect(none.status, String(none.stderr)).toBe(0);
     expect(none.stdout).toBe("");
     for (const name of ["a", "b", "c"]) expect(existsSync(join(marks, name)), name).toBe(false);
-    expect(readdirSync(join(top, "pkg"), { recursive: true }).sort()).toEqual(["src", "src/a.ts", "src/b.ts", "test", "test/a.test.ts", "test/b.test.ts", "test/c.test.ts", "vitest.config.mjs"]);
-    expect(readdirSync(temporary)).toEqual([]);
+    expect(readdirSync(join(top, "pkg"), { recursive: true }).sort()).toEqual(["node_modules", "src", "src/a.ts", "src/b.ts", "test", "test/a.test.ts", "test/b.test.ts", "test/c.test.ts", "vitest.config.mjs"]);
   }, 60_000);
 });

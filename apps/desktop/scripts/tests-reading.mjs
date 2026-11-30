@@ -11,15 +11,13 @@
 // vitest's own graph of a run's modules reads them, each test file among the
 // given paths, and each test file `SUITE_READERS` of `scripts/suite-reads.mjs`
 // names for a given document. Vitest's Node API reads the graph by
-// transforming each module, and loads no test module, so no case runs. Its
-// results cache is off and vite's cache stands in a temporary folder, so the
-// listing writes nothing in the worktree.
+// transforming each module, and loads no test module, so no case runs. With
+// its results cache off and the configuration read in place, the listing
+// writes no file.
 //
 // A built-app file reads the built app, which no import names, so this listing
 // names it only where its imports reach a path; its run is the heavy command
 // `test:app`, which `Check inputs` gives its own input.
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createVitest } from "vitest/node";
@@ -38,20 +36,14 @@ const TOP = join(DESKTOP, "..", "..");
  * @returns {Promise<string[]>}
  */
 export async function testsReading(paths, { desktop, top, readers }) {
-  const cacheDir = mkdtempSync(join(tmpdir(), "owlery-tests-reading-"));
+  // The loader `runner` reads the configuration in place, where the default one writes a bundle of it under `node_modules`.
+  const vitest = await createVitest("test", { root: desktop, related: paths.map((path) => resolve(top, path)), watch: false, run: true, cache: false, configLoader: "runner" });
   try {
-    // Vitest prints what it sets up to its standard output, so this listing's lines are the only ones there. The loader
-    // `runner` reads the configuration in place, where the default one writes a bundle of it under `node_modules`.
-    const vitest = await createVitest("test", { root: desktop, related: paths.map((path) => resolve(top, path)), watch: false, run: true, cache: false, configLoader: "runner" }, { cacheDir, logLevel: "silent" }, { stdout: process.stderr, stderr: process.stderr });
-    try {
-      const listed = (await vitest.getRelevantTestSpecifications()).map((spec) => relative(top, spec.moduleId).split(sep).join("/"));
-      const named = paths.flatMap((path) => readers[path] ?? []);
-      return [...new Set([...listed, ...named])].sort();
-    } finally {
-      await vitest.close();
-    }
+    const listed = (await vitest.getRelevantTestSpecifications()).map((spec) => relative(top, spec.moduleId).split(sep).join("/"));
+    const named = paths.flatMap((path) => readers[path] ?? []);
+    return [...new Set([...listed, ...named])].sort();
   } finally {
-    rmSync(cacheDir, { recursive: true, force: true });
+    await vitest.close();
   }
 }
 
