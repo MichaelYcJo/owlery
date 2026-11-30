@@ -32,6 +32,12 @@ frame/plan.md:84, delete the row
   | #410, the cases that failed under a run wait for what they read (`1abf5572`, … | … | #410 | … |
 ```
 
+```iadd
+verdict: fixed 716434bc
+location: `agentory/threads/1795924369-a-role-session-builds-what-the-design-says/frame/plan.md`
+answer: The orchestrator folded the round's text: *Overlap with the release*'s first paragraph names #474 (#509) and #393 (#511), taken at `1085478d`, and #410 (#513), taken at `f65e831a`, among the merged works with no row, and its merge order reads "#472 and #55 after this work"; the row of #410 is removed. The fix touches the work item's records alone, so the inspector reads it.
+```
+
 ## Confirmations
 
 ```iadd
