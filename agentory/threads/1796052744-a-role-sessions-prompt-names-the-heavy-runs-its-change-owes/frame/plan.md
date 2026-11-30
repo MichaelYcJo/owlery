@@ -60,4 +60,4 @@ No migration and no dependency. `Tests reading paths` is optional: a repository 
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-01 | The orchestrator takes the frame and gives phase 1 to a fresh crafter. The merge order is #425, #472, then #55 and #489. Beyond the issue, item 5 is in *Scope* item 5; item 1 goes to #506, item 2 to #517 (with #400), items 3 and 7 to #473, item 4 to #521 and item 6 to #522. | `frame/plan.md` *Overlap with the release*; #489's own overlap sentence puts a work that adds to the bundle's texts first | `agents/framer.md` *Order of work* step 4; `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*; `CLAUDE.md` *Framing and research* |
