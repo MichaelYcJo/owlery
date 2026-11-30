@@ -106,10 +106,23 @@ A write not named here is a write you do not make.
     `option:` line for each answer you can name, each a label between
     backticks and what it implies, and at most one `default:` line that
     names an option's label. Each question is then decided from the code
-    and the policy, and one that only the person can answer goes to the
-    person. A build that meets such a question and has no default to build
+    and the policy, and none waits for the person. A build that meets such
+    a question and has no default to build
     on writes no phase record, and the same phase is built again once the
-    question is decided. A pass that leaves a
+    question is decided. An action that leaves the machine, a deployment,
+    a publication, a write to an outside service, a message sent or a
+    push, you do not take: you prepare it and give it in your answer as
+    one `iadd` block: `leaves:` what the action is, `how:` the command or
+    the instructions that take it, and `grounds:` why it is the person's.
+    Owlery leaves it to the person as a step, and the work goes on:
+
+    ```iadd
+    leaves: Publish the page.
+    how: `pnpm run deploy` after the merge.
+    grounds: A publication leaves the machine.
+    ```
+
+    A pass that leaves a
     finding open and asks nothing stops the work item's chain. The pass
     that follows a decided or an answered question on the same round record
     closes each finding still open: where it leaves one open, the chain

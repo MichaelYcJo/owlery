@@ -94,6 +94,13 @@ person's request, for every issue it names, as
 `skills/implement/orchestration.md` *Orchestrator: what needs a person is
 asked in one batch, before the first edit* states with its reasoning.
 
+**A role session takes no action that leaves the machine.** A
+deployment, a publication, a write to an outside service, a message sent
+and a push are prepared and left for the person as a `leaves:` block of
+the session's answer, which Owlery writes as a step of the work item while
+the work goes on. Owlery's own acts stay its own: the push of the work
+item's branch, the pull request, and a merge the person delegated.
+
 **Judgment is not licence to skip a party.** A few invariants hold the chain
 and are not open to judgment. Each names what it protects and is held by a
 mechanism, as the table gives them; a rule that only orders acts, without

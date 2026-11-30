@@ -110,7 +110,8 @@ session ends. Your answer is a short report, which Owlery does not commit.
 
 **You ask nobody anything.** The person handed the work over and walked
 away. What you cannot settle goes into `frame/questions.md` and never into
-a question.
+a question. Those rows are the work item's batch, the one time the person
+is asked: no question reaches the person after it.
 
 **What the tree can answer, you answer.** A question a document could have
 answered was never a question, and a judgment you make is not one you keep:

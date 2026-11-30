@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { claudeArgs, versionNotice } from "../src/daemon/adapters/claude";
 import { PLUGIN_NAME, roleDocuments, rulesText, toolsOf } from "../src/daemon/adapters/claude-roles";
-import { routeJudgmentOf, TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain";
+import { leftStepsOf, routeJudgmentOf, rulingsOf, TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain";
 import { NO_DEFAULT, SUBCOMMANDS } from "../src/daemon/chain-command";
 import { paneHead } from "../src/daemon/pane-chain";
 import { FOLD_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK } from "../src/daemon/record-blocks";
@@ -450,7 +450,7 @@ describe("the role bundle", () => {
     }
   });
 
-  it("holds the orchestrator's definition for its four judgments: what decides the route of a work item left to it, the signals that say the rounds are not converging, none of the first four held by a finding located in the work item's records alone, what a no buys for the stop it costs, how a question is decided from the code and the policy, what alone parks a work item, and the blocks of its answer by the keys the daemon reads", () => {
+  it("holds the orchestrator's definition for its four judgments: what decides the route of a work item left to it, the signals that say the rounds are not converging, none of the first four held by a finding located in the work item's records alone, what a no buys for the stop it costs, how a question is decided from the code and the policy, that no question stops the work past the batch, and the blocks of its answer by the keys the daemon reads", () => {
     const definition = read("agents/orchestrator.md");
     const asks = definition.replace(/\s+/gu, " ");
     for (const named of ["You write no file and run no command", "Your prompt asks one of four judgments", "which of four routes a work item the person left to you takes, whether the review rounds are converging, whether a round's open findings change the design, or a ruling on each question a stage asked"]) expect(asks, named).toContain(named);
@@ -495,7 +495,7 @@ describe("the role bundle", () => {
       "`reopens:`",
       "`regression:`",
       "**A question is first decided from the code and the policy.**",
-      "**Only what a person alone can give parks a work item.**",
+      "**No question stops the work past the batch.**",
       "`decided:`",
       "`grounds:`",
     ]) expect(definition, named).toContain(named);
@@ -519,9 +519,13 @@ describe("the role bundle", () => {
       "the repository's policy documents in its policy root, the folder that file's `Policy root` names, or `docs/` where it names none;",
     ]) expect(flat, said).toContain(said);
     expect(flat).not.toContain("the repository's policy documents under `docs/`");
-    for (const ruling of ["answered", "default", "scope", "park"]) expect(definition, ruling).toContain(`- \`${ruling}\`: `);
-    // The words of a ruling are the ones the daemon's reader takes.
-    expect(RULING_BLOCK.keys.get("rules:")?.shape.source).toContain("default|scope|answered|park");
+    for (const ruling of ["answered", "default", "scope", "chosen", "step"]) expect(definition, ruling).toContain(`- \`${ruling}\`: `);
+    // The words of a ruling are the ones the daemon's reader takes, and each example of a ruling reads as it takes it (#55, scenario 13).
+    expect(RULING_BLOCK.keys.get("rules:")?.shape.source).toContain("default|scope|answered|chosen|step)");
+    const rulings = [...definition.matchAll(/```iadd\n(rules:[\s\S]*?)\n```/gu)].map(([block]) => block);
+    expect(rulingsOf(rulings.join("\n"), rulings.length).map(({ is }) => is)).toEqual(["answered", "chosen", "step"]);
+    expect(rulingsOf(rulings.join("\n"), rulings.length)[1]).toMatchObject({ heavy: expect.stringContaining("") });
+    for (const gone of ["- `park`: ", "rules: 2 park", "parks a work item"]) expect(definition, gone).not.toContain(gone);
     // The README no longer says that the bundle holds no definition of the orchestrator.
     const readme = read("README.md").replace(/\s+/gu, " ");
     expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the four judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, with a model for a stage after the batch where the work item was handed over from an issue, which a pane's session asks of the orchestrator's subagent");
@@ -537,6 +541,27 @@ describe("the role bundle", () => {
     expect(pane).toContain("For `route`, `round`, `fix-pass` and `inspection`, `owed` prints these values beside the step:");
     expect(pane).toContain("The route of a work item the person left to the orchestrator is the orchestrator's subagent's to judge, at the step `route`, and never yours");
     expect(pane).not.toMatch(/\btwo judg/u);
+  });
+
+  it("sends no question to the person past the batch: the orchestrator takes the choice easiest to undo with a heavy line, the crafter's question is decided and an action that leaves the machine is a leaves block, the framer's question belongs to the batch, and the core says a role session takes no action that leaves the machine (#55, Scope items 9 and 11, scenario 13)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    const orchestrator = flat("agents/orchestrator.md");
+    for (const said of [
+      "- `chosen`: no document and no default answers it. Take the choice easiest to undo, and say it in your `decided:` line.",
+      "- `step`: the answer is an action that leaves the machine, a deployment, a publication, a write to an outside service, a message sent or a push. Your `does:` line says what the action does and your `how:` line the command or the instructions that take it, and Owlery leaves it to the person as a step while the work goes on.",
+      "A ruling of any word but `step` may hold one `heavy:` line, why the decision is costly to undo: write one for a data format, an outside API's design, a migration, and a choice of that weight.",
+    ]) expect(orchestrator, said).toContain(said);
+    const crafter = flat("agents/crafter.md");
+    expect(crafter).not.toContain("one that only the person can answer goes to the person");
+    expect(crafter).toContain("Each question is then decided from the code and the policy, and none waits for the person.");
+    expect(crafter).toContain("An action that leaves the machine, a deployment, a publication, a write to an outside service, a message sent or a push, you do not take: you prepare it and give it in your answer as one `iadd` block: `leaves:` what the action is, `how:` the command or the instructions that take it, and `grounds:` why it is the person's.");
+    expect(flat("agents/framer.md")).toContain("Those rows are the work item's batch, the one time the person is asked: no question reaches the person after it.");
+    const core = flat("skills/core/SKILL.md");
+    expect(core).toContain("**A role session takes no action that leaves the machine.**");
+    expect(core).toContain("A deployment, a publication, a write to an outside service, a message sent and a push are prepared and left for the person as a `leaves:` block of the session's answer, which Owlery writes as a step of the work item while the work goes on.");
+    // The example of a leaves block, which stands in a list item of the hand-back, reads as the daemon takes it.
+    const leaves = [...read("agents/crafter.md").replace(/^ {4}/gmu, "").matchAll(/```iadd\n(leaves:[\s\S]*?)\n```/gu)].map(([block]) => block);
+    expect(leftStepsOf(leaves.join("\n"))).toEqual([{ does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine." }]);
   });
 
   it("has the inspector queue and draw no stamp", () => {
