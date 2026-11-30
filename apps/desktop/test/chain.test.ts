@@ -1481,6 +1481,9 @@ describe("a chain as the store reads it", () => {
     expect(chainRead(undefined, 9)).toBeNull();
     // Only the fields of a chain, whatever else the file's entry carries.
     expect(chainRead({ ...chain(), extra: 1 } as Chain, 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
+    // A chain that rests at the end of its route keeps that through a restart of the daemon, and a value no build writes reads as none (#393 round 1, finding 1).
+    expect(chainRead(chain({ atEnd: true }), 9)).toEqual(chain({ atEnd: true, stages: [stage({ headlessId: null })] }));
+    expect(chainRead({ ...chain(), atEnd: "yes" } as unknown as Chain, 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
   });
 
   it("reads a chain written before a chain kept the time of its state as in that state since its newest stage ended, since that stage started where it did not end, and since 0 where it holds no stage", () => {
@@ -1645,7 +1648,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     // The inspector wrote the target and the verdict, and the daemon who built, who judged, the model and its version: the routing names the session, the fix pass's session is `fake-2`, and the inspector's is `fake-4`.
     const section = runSection({ heading: "## Run 1", target: `${second} against ${a.baseBranch ?? a.baseCommit}` });
     expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/inspection.md`)).toBe(inspectionRecord(NAME, [withOwleryLines(section, "the session, fake-2", "fake-4")]));
-    const cleared: Chain = { state: "rested", says: "Pull request #1 is open.", since: NOW, stages: [ended("round", 1, 1), ended("fix-pass", 1, 2), ended("round", 2, 3), passed(2), ended("inspection", 2, 4), opened(2)] };
+    const cleared: Chain = { state: "rested", says: "Pull request #1 is open.", since: NOW, stages: [ended("round", 1, 1), ended("fix-pass", 1, 2), ended("round", 2, 3), passed(2), ended("inspection", 2, 4), opened(2)], atEnd: true };
     expect(chain).toEqual(cleared);
     // Each session's entry and the gate's name the chain's stage they are for, and the pull request stage, which is no session, has none.
     const ledger = await c.asked({ type: "readLedger", requestId: 3, workItemId: a.id });
@@ -1674,7 +1677,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     commitAll(a.worktree, "chore: declare the work item's routing");
 
     expect(await c.startChain(a.id)).toBe("done");
-    expect(await c.chain(a.id, "rested")).toEqual({ state: "rested", says: reviewedSays(1), since: NOW, stages: [ended("round", 1, 1)] });
+    expect(await c.chain(a.id, "rested")).toEqual({ state: "rested", says: reviewedSays(1), since: NOW, stages: [ended("round", 1, 1)], atEnd: true });
     expect(commitsAfterMain(a.worktree).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record review round 1"]);
     for (const file of ["trail/gate.md", "inspection.md"]) expect(existsSync(join(a.worktree, DIRECTORY, file)), file).toBe(false);
     expect(status(a.worktree)).toEqual([]);
@@ -1700,7 +1703,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "review", destination: "stop", answered: TODAY }, null, new Map([["round", "sonnet"], ["judgment", "haiku"]])));
     commitAll(a.worktree, "chore: choose the model of the rounds");
     expect(await c.startChain(a.id)).toBe("done");
-    expect(await c.chain(a.id, "rested")).toEqual({ state: "rested", says: reviewedSays(1), since: NOW, stages: [ended("round", 1, 1)] });
+    expect(await c.chain(a.id, "rested")).toEqual({ state: "rested", says: reviewedSays(1), since: NOW, stages: [ended("round", 1, 1)], atEnd: true });
     expect(adapter.starts.map(({ role, model }) => [role, model])).toEqual([[{ role: "proofer", stage: "round" }, "sonnet"]]);
     const entries = readFileSync(join(runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { stage: unknown; model: unknown });
     expect(entries.map(({ stage, model }) => [stage, model])).toEqual([[{ role: "proofer", stage: "round" }, "sonnet"]]);
@@ -2891,7 +2894,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(await stood.c.startChain(a.id)).toBe("done");
       const first = await stood.c.chain(a.id, "rested");
       expect(git(a.worktree, "rev-parse", "HEAD~2").trim()).toBe(at);
-      expect(first).toEqual({ state: "rested", says: "Pull request #1 is open.", stages: [passed(1), ended("inspection", 1, 1), opened(1)], since: NOW });
+      expect(first).toEqual({ state: "rested", says: "Pull request #1 is open.", stages: [passed(1), ended("inspection", 1, 1), opened(1)], since: NOW, atEnd: true });
       // Round 10 is the last record, though git lists `round-10.md` before `round-2.md`.
       write(a.worktree, record(2), roundRecord(HEADING(2), `${at}, fixes ${target}..${at}`));
       write(a.worktree, record(10), roundRecord(HEADING(10), `${at}, fixes ${target}..${at}`));
@@ -3122,5 +3125,31 @@ describe("the person's change of the route in the work item's view, as the work 
     await aWhile();
     expect(c.workItem(a.id)?.chain).toEqual(rests);
     expect(subjects(a.worktree)).toEqual([...before, CHANGED]);
+  });
+
+  it("commits the change at once where the chain rests before the end of its route, after the orchestrator judged it with nothing built, and neither starts the chain nor stops it, whether the person's build stands in no commit or in a first one (#393 round 1, finding 1)", async () => {
+    const judgesInspection = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "I read the issue and the diff.\n\n```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n" : judges(prompt));
+    for (const build of ["in no commit", "in a first commit"]) {
+      const noting = noted(roles({ orchestrator: judgesInspection }));
+      const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noting.adapter });
+      const a = workItems[0]!;
+      // Nothing is built: the world's build commit goes, and the routing leaves the route to the orchestrator.
+      git(a.worktree, "reset", "--quiet", "--hard", "HEAD~1");
+      write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }));
+      commitAll(a.worktree, ROUTING);
+      onOwlChain(made.repo);
+      expect(await c.startChain(a.id)).toBe("done");
+      const rests = await c.chain(a.id, "rested");
+      expect(rests.says).toBe(routeJudgedSays("inspection", false, false));
+      // The person builds in a pane of the work item, which the chain waits for.
+      write(a.worktree, "feature.txt", "A greeting, first half\n");
+      if (build === "in a first commit") commitAll(a.worktree, "feat: begin the greeting");
+      const before = subjects(a.worktree);
+      const started = noting.started.length;
+      await changed(c, 1, a.id, { route: "whole", destination: "pull-request" });
+      await c.until(() => (subjects(a.worktree).length === before.length + 1 ? true : undefined));
+      await aWhile();
+      expect([build, c.workItem(a.id)?.chain, noting.started.length, subjects(a.worktree)]).toEqual([build, rests, started, [...before, CHANGED]]);
+    }
   });
 });

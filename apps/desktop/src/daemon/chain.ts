@@ -2151,7 +2151,8 @@ export function isChain(value: unknown): value is WrittenChain {
  * Only the fields of a chain, each stage a copy, with no run of a broad
  * gate where it was written with none. A chain written with no `since`
  * takes the end of its newest stage, the start of that stage where it did
- * not end, and 0 where it holds no stage. A chain an earlier build stored
+ * not end, and 0 where it holds no stage. `atEnd` is kept where it is true,
+ * and any other value of it is read as none. A chain an earlier build stored
  * `reviewed` or `sealed` is no chain of this build, and is read as none.
  * `reviewed` said that nothing was owed, and an inspection now is. `sealed`
  * said that the branch was sealed, and stayed so after a later commit lapsed
@@ -2167,6 +2168,7 @@ export function chainOf(chain: WrittenChain): Chain | null {
     says: chain.says,
     stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output } : null })),
     since: chain.since ?? newest?.endedAt ?? newest?.startedAt ?? 0,
+    ...(chain.atEnd === true ? { atEnd: true } : {}),
   };
 }
 

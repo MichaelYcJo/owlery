@@ -1843,6 +1843,25 @@ describe("the commit of the person's change of the route in the work item's view
     await routeRests(c, b.id, null);
   });
 
+  it("writes nothing at the commit's turn where a second directory of the records names the branch after the change was stored, says why in `routeOwed`, and leaves every file of the worktree as it stood (#393 round 1, finding 2)", async () => {
+    const { d, c, made, workItems } = await withWorkItems(["Doubled"], { wordPassMs: QUICK.wordPassMs, wordRetryMs: 60_000 });
+    const a = workItems[0]!;
+    declared(made, a);
+    const pane = await workingPane(d, c, 1, a.id);
+    await change(c, 2, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
+    await routeRests(c, a.id, WORKING);
+    // A branch name used again before the settle removed the earlier work's directory, committed while the change waited.
+    const earlier = "1795000000-an-earlier-work-on-the-branch";
+    mkdirSync(join(a.worktree, "agentory", "threads", earlier));
+    writeFileSync(join(a.worktree, "agentory", "threads", earlier, "routing.md"), routingText(earlier, branchOf(a), DAY, null, { route: "whole", destination: "pull-request", answered: DAY }));
+    git(a.worktree, "add", "--all");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: an earlier work's routing");
+    const before = commitsIn(a.worktree);
+    d.agentEvent(pane, "Stop", {});
+    await routeRests(c, a.id, { waits: "retry", why: `two directories of the worktree's records name the branch ${branchOf(a)}` });
+    expect([commitsIn(a.worktree), status(a.worktree)]).toEqual([before, []]);
+  });
+
   it("writes the change over the routing a pane opened before it declared while the change waited on the pane's session, which names the old answer (#393 scenario 27)", async () => {
     const { d, c, made, workItems } = await withWorkItems(["Declared first"], { ...QUICK, now: () => NOW });
     const a = workItems[0]!;
