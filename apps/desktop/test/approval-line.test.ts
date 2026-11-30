@@ -502,6 +502,10 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     expect(
       await app.evaluate(`["#view-detail .place.picked > .press", "#view-detail .commit-mark.lit", "#back .stage.marked", "#back .round.marked > .caption"].map((selector) => { const style = getComputedStyle(document.querySelector(selector)); return [style.backgroundColor, style.boxShadow]; })`),
     ).toEqual([selected, selected, selected, selected]);
+    // The selected edge stands left of the text and never over it: each marked line's, title's and finding's ground reaches past its text's left by more than the edge's 2px, and its text stands where an unmarked line's does, at the left of the sheet's column of stages.
+    const edges = await app.evaluate<[boolean, boolean][]>(`(() => { const column = document.querySelector("#back .stages .columns").getBoundingClientRect().left; return [...document.querySelectorAll("#back .stage.marked, #back .round.marked > .caption, #back .round.marked .finding")].map((marked) => { const range = document.createRange(); range.selectNodeContents(marked); const text = range.getBoundingClientRect().left; return [text - marked.getBoundingClientRect().left > 2, Math.abs(text - column) < 0.5]; }); })()`);
+    expect(edges.length).toBeGreaterThanOrEqual(2);
+    expect(edges).toEqual(edges.map(() => [true, true]));
     // The place's button fills its place, so a place that is a button holds its mark, its name and its note where a place that is none holds them.
     expect(await app.evaluate(`(() => { const place = document.querySelector('#view-detail .place[data-role="proofer"]'); const [outer, inner] = [place, place.querySelector(".press")].map((box) => box.getBoundingClientRect()); return [outer.left, outer.top, outer.width, outer.height].map((value, at) => Math.abs(value - [inner.left, inner.top, inner.width, inner.height][at]) < 0.5); })()`)).toEqual([true, true, true, true]);
     await app.click('#view-detail section.approval .place[data-role="inspector"] button.press');
