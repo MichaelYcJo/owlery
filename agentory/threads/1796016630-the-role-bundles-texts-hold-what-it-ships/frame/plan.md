@@ -82,4 +82,4 @@ A session that loads the new bundle runs the project's typecheck before it hands
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-11-30 | *What the daemon could do beyond the issue* is taken into no phase and filed: the typecheck at a phase's close as #504, and a role session's turn on the machine as #506, beside #474's frame, which names the same gap. Q1 of `frame/questions.md` stands on its default until the build. | Both items need a new stop of the order or a new place for the daemon's runner, which none of the three issues' *Done when* names. | `CLAUDE.md` *Framing and research* |
