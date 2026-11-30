@@ -4,8 +4,7 @@
 // launcher that listens on it holds the turn, and the system frees the port
 // when that process ends, however it ended. A run that finds the port held
 // reads who holds it, says so on its error output, and listens again when
-// the holder's connection closes. The rule stands in docs/testing.md *The
-// runs of a work item*, and the cases in `test/suite-turn.test.ts`.
+// the holder's connection closes. The cases stand in `test/suite-turn.test.ts`.
 import { createConnection, createServer } from "node:net";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { filesByLayer, LAYERS } from "./layers.mjs";
@@ -114,7 +113,7 @@ function clock(/** @type {number} */ ms) {
 }
 
 /** The sentence a run that cannot take the turn says, for the port `port` and the error code `code`. */
-export function unboundSays(/** @type {readonly string[]} */ words, /** @type {string} */ port, /** @type {string} */ code) {
+function unboundSays(/** @type {readonly string[]} */ words, /** @type {string} */ port, /** @type {string} */ code) {
   return `${whatOf(words)} starts without the machine's turn: port ${port} could not be bound (${code}).`;
 }
 

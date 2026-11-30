@@ -2,8 +2,8 @@
 // The machine's turn a run of the launcher `scripts/test-in-electron.mjs`
 // takes before it starts vitest, where its words can select a `pty` or
 // built-app file (`scripts/suite-turn.mjs`). The sort and the turn's own
-// arms are calls in the case's process. Every other case starts the
-// launcher in a process of its own, with a port of the case's own, an
+// arms are calls in the case's process. Each case that starts the launcher
+// starts it in a process of its own, with a port of the case's own, an
 // environment that holds no variable of Owlery's but the ones the case
 // names, and a stand-in for Electron in place of vitest, which marks its
 // start and waits for the case.

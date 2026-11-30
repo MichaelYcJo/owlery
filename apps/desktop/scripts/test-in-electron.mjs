@@ -43,8 +43,8 @@ function xcrunGit() {
  * configuration `writeGitHome` writes in `home`, no system configuration, the
  * template folder it makes there, the wrapper `writeStandIn` writes there
  * as `OWLERY_TEST_STAND_IN`, and the mark of a held turn, `TURN_HELD` of
- * `suite-turn.mjs`, so a launcher a case of the run starts takes no turn. On macOS, where the first git on PATH is
- * /usr/bin/git, since every start of the shim costs about 10 ms more, it
+ * `suite-turn.mjs`, so a launcher a case of the run starts takes no turn.
+ * On macOS, where the first git on PATH is /usr/bin/git, since every start of the shim costs about 10 ms more, it
  * makes the folder `git/bin` in `home`, holding one symbolic link, `git`, to
  * the binary `realGit` names outside /usr/bin, and puts that folder first on
  * PATH. The binary's own folder also holds Xcode's `python3` and other tools,
