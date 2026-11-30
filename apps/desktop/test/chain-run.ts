@@ -867,6 +867,16 @@ export function convergenceBlock(converging: "yes" | "no", grounds = "Round 2 co
   return ["```iadd", `converging: ${converging}`, `grounds: ${grounds}`, "```", ""].join("\n");
 }
 
+/** The orchestrator's fold before a fix pass, as its answer holds one: `yes` with the findings it folds into the frame, or `no` with none. */
+export function foldBlock(fold: "yes" | "no", findings: readonly number[] = [], grounds = "Round 1's findings are fixes in the code."): string {
+  return ["```iadd", `fold: ${fold}`, ...(findings.length === 0 ? [] : [`findings: ${findings.join(", ")}`]), `grounds: ${grounds}`, "```", ""].join("\n");
+}
+
+/** Whether a judgment's prompt asks the fold before a fix pass (`chain.ts#foldPrompt`), by the line of the block its answer holds. */
+export function asksFold(prompt: string): boolean {
+  return /^fold: <yes or no>$/mu.test(prompt);
+}
+
 /** The orchestrator's ruling on one question, as its answer holds one: a park where nothing was decided. */
 export function rulingBlock(question: number, ruling: "default" | "scope" | "answered" | "park", decided: string | null, grounds: string): string {
   return ["```iadd", `rules: ${String(question)} ${ruling}`, ...(decided === null ? [] : [`decided: ${decided}`]), `grounds: ${grounds}`, "```", ""].join("\n");
@@ -877,8 +887,9 @@ export function givenQuestions(prompt: string): number {
   return [...prompt.matchAll(/^\d+\. /gmu)].length;
 }
 
-/** The answer of the orchestrator that sees the rounds converge and finds each question answered in the tree. */
+/** The answer of the orchestrator that sees the rounds converge, finds that no open finding changes the design, and finds each question answered in the tree. */
 export function judges(prompt: string): string {
+  if (asksFold(prompt)) return `I read the round and the frame.\n\n${foldBlock("no")}`;
   const questions = givenQuestions(prompt);
   if (questions === 0) return `I read the records.\n\n${convergenceBlock("yes")}`;
   return Array.from({ length: questions }, (_, index) => rulingBlock(index + 1, "answered", `The frame answers question ${String(index + 1)}.`, "Read in `frame/design.md`.")).join("\n");

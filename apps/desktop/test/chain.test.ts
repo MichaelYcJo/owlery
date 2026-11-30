@@ -32,7 +32,13 @@ import {
   chainStoppedSays,
   convergenceOf,
   convergencePrompt,
+  type Fold,
   fixPassPrompt,
+  foldDecided,
+  foldOf,
+  foldPrompt,
+  foldsOf,
+  frameFoot,
   fixPassRecord,
   framePrompt,
   framedSays,
@@ -43,6 +49,8 @@ import {
   pullRequestCarriesSays,
   pullRequestOpenSays,
   readRefusals,
+  reframePrompt,
+  reframeSubject,
   refusalsText,
   roundPrompt,
   roundBase,
@@ -77,11 +85,11 @@ import {
   type WrittenChain,
 } from "../src/daemon/chain";
 import type { MachineReader } from "../src/daemon/machine";
-import { declaredBranch, routeRows, routingAnswer, withBatchQuestion, withDecision, withNoBatch, withQuestion } from "../src/daemon/decision-record";
+import { type DecisionBlock, declaredBranch, routeRows, routingAnswer, withBatchQuestion, withDecision, withNoBatch, withQuestion } from "../src/daemon/decision-record";
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { Verdict } from "../src/daemon/inspection-records";
 import { type Chain, type ChainStage, type DestinationChoice, DESTINATION_LABELS, type LedgerEntry, ROUTE_OPTIONS, type RouteName } from "../src/shared/protocol";
-import { A, B, type Cleanups, DIRECTORY, builds, crafterRouting, framedFiles, framedForBuild, phaseOf, phaseRecord, planOf, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, judges, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, stageWorld, standing, status, withOwleryLines, write } from "./chain-run";
+import { A, B, type Cleanups, DIRECTORY, asksFold, builds, foldBlock, crafterRouting, framedFiles, framedForBuild, phaseOf, phaseRecord, planOf, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, judges, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, stageWorld, standing, status, withOwleryLines, write } from "./chain-run";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { branchOf, git, temporaryRepository, traced, writeStore } from "./repositories";
 import { buildStage, frameMarkOf, recordBuild, recordFrame } from "../src/daemon/stage-records";
@@ -102,7 +110,7 @@ const HEAD = "c".repeat(40);
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
 const WORKTREE = "/repos/owlery-wt-2";
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, built: false };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], built: false };
 /** A verdict block as the order reads one. */
 function verdict(is: Verdict["is"], commit = A): Verdict {
   return { target: `${commit} against main`, commit, base: "main", is, says: is === "cleared" ? null : "The changelog names a file the tree does not hold.", builtBy: ["the session"], inspectedBy: "s-2", model: "fake", rules: "owlery 0.0.2", workflow: "owl-chain", inspector: "owl-chain", line: 12, end: 19 };
@@ -589,6 +597,30 @@ describe("a stage's prompt", () => {
     expect(framedSays()).toBe("The frame is committed, and the routing names your own session as the builder: build it in a Claude Code pane of the work item, and start the chain once the build is committed.");
   });
 
+  it("names a frame stage after a round in a chain's sentences as the reframe after that round (#55, Scope item 7)", () => {
+    expect([stageName("frame", 1), stageName("frame", 3)]).toEqual(["The reframe after round 1", "The reframe after round 3"]);
+    expect(stoppedSays("frame", 1, "the design holds no line")).toBe("The reframe after round 1 failed: the design holds no line.");
+    expect(runningSays("frame", 2)).toBe("The reframe after round 2 is running.");
+  });
+
+  it("gives the reframe after a round the directory, the frame folder it rewrites, the round's record, the findings to fold with the fold's grounds, and the line it adds under the mark (#55, Scope item 7)", () => {
+    const prompt = reframePrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, findings: [1, 3], grounds: "Finding 1 needs a record the frame does not hold." });
+    expect(prompt.shown.split("\n")).toEqual([
+      `The reframe after review round 1 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
+      "",
+      `- The work item's directory: \`${DIRECTORY}\``,
+      `- The folder you rewrite the frame in: \`${DIRECTORY}/frame/\``,
+      `- The round's record: \`${DIRECTORY}/trail/rounds/round-1.md\``,
+      "- The findings that change the design: 1 and 3",
+      "- Why, as the orchestrator judged: Finding 1 needs a record the frame does not hold.",
+      "",
+      `The orchestrator judged that these findings change the design. Rewrite \`${DIRECTORY}/frame/design.md\`, \`${DIRECTORY}/frame/plan.md\` and \`${DIRECTORY}/frame/questions.md\` in place so the frame holds what the findings need, by the rules of your definition, and keep every part that still holds. Under the design's mark, after any \`Reframed\` line already there, add one line \`Reframed <the day, YYYY-MM-DD> by framer, after round 1.\`. Owlery reads the files once your session ends, and commits them where each of the three stands and the design holds that line; the fix pass on round 1's record then builds to them. Your answer is a short report, and Owlery commits none of it.`,
+      "",
+    ]);
+    expect(prompt.diff).toBe("");
+    expect(givenQuestions(prompt.shown)).toBe(0);
+  });
+
   it("names a build stage in a chain's sentences by the phase it builds, which its round holds, and a ruling of round 0 as the one during the build, and says where a chain rests with no plan to build to (Scope items 1, 6 and 10 of #54)", () => {
     expect(stageName("build", 2)).toBe("The build of phase 2");
     expect(stoppedSays("build", 1, "the build of phase 1 left no commit")).toBe("The build of phase 1 failed: the build of phase 1 left no commit.");
@@ -744,6 +776,38 @@ describe("what a chain does before a fix pass", () => {
     expect(gateBefore({ round: 6, open: [] }, [stage("round", 6)], 6, RUN)).toBe("none");
   });
 
+  describe("on a work item whose routing names a framer (#55, Scope item 7, scenario 6)", () => {
+    const FRAMED: NonNullable<Parameters<typeof gateBefore>[4]> = { planning: "framer", framed: true, folds: [], reframed: [] };
+    const fold = (round: number, findings: number[]): Fold => ({ round, findings, grounds: "Finding 1 needs a record the frame does not hold." });
+
+    it("owes the orchestrator's fold before the fix pass on a round that left a finding open, after the judgment of convergence where both are owed, and none where the routing names no framer, the head holds no design, the round left nothing open or no frame is given", () => {
+      expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 6, RUN, FRAMED)).toBe("fold");
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2)], 6, RUN, FRAMED)).toBe("judgment");
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2)], 6, { judged: true, first: false }, FRAMED)).toBe("fold");
+      expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 6, RUN, { ...FRAMED, planning: "the session" })).toBe("none");
+      expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 6, RUN, { ...FRAMED, framed: false })).toBe("none");
+      expect(gateBefore({ round: 1, open: [] }, [stage("round", 1)], 6, RUN, FRAMED)).toBe("none");
+      // The chain command gives no frame: a pane's session judges the fold itself.
+      expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 6, RUN)).toBe("none");
+      // The ceiling stops the chain before a fold, and the first step of a person's start past it asks the fold the round still owes.
+      expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, RUN, FRAMED)).toBe("ceiling");
+      expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, { judged: false, first: true }, FRAMED)).toBe("fold");
+    });
+
+    it("asks no second fold and no second judgment of convergence for a round the record holds a fold of, owes the reframe where that fold folded findings and the design holds no `Reframed` line after that round, and none once it holds one", () => {
+      expect(gateBefore({ round: 2, open: [1] }, [], 6, RUN, { ...FRAMED, folds: [fold(2, [])] })).toBe("none");
+      const folded = { ...FRAMED, folds: [fold(2, [1])] };
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2)], 6, RUN, folded)).toBe("reframe");
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2), stage("frame", 2, "failed")], 6, { judged: false, first: true }, folded)).toBe("reframe");
+      expect(gateBefore({ round: 2, open: [1] }, [], 6, RUN, { ...folded, reframed: [2] })).toBe("none");
+      // A fold or a reframe after another round answers nothing of this one.
+      expect(gateBefore({ round: 3, open: [1] }, [], 6, { judged: true, first: false }, { ...folded, reframed: [2] })).toBe("fold");
+      expect(gateBefore({ round: 3, open: [1] }, [], 6, RUN, { ...folded, folds: [fold(2, [1]), fold(3, [1])], reframed: [2] })).toBe("reframe");
+      // A fix pass that finished on the record passes the gate whole.
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("fix-pass", 2)], 6, RUN, folded)).toBe("none");
+    });
+  });
+
   it("asks nothing and stops nothing before a second fix pass on one record, which a fix pass that finished after the round's own stage makes it", () => {
     const asked = [stage("round", 2), stage("judgment", 2), stage("fix-pass", 2), stage("ruling", 2)];
     expect(passedBefore(asked, 2)).toBe(true);
@@ -822,6 +886,43 @@ describe("the orchestrator's answer", () => {
     expect(refused(() => convergenceOf(`${convergenceBlock("yes")}\n${convergenceBlock("no")}`))).toBe("its answer holds 2 blocks that open with `converging:`, and a judgment is one");
     expect(refused(() => convergenceOf("```iadd\nconverging: maybe\ngrounds: Unsure.\n```\n"))).toBe("the reader refuses line 2 of its judgment: `converging: maybe` does not read whole as `converging: <value>`: it is `yes` or `no`");
     expect(refused(() => convergenceOf("```iadd\nconverging: yes\n```\n"))).toBe("the reader refuses line 1 of its judgment: the judgment block holds no `grounds:` line, and it holds one");
+  });
+
+  it("is its fold where it holds one block that reads yes with findings the round leaves open, or no with none, with its grounds, whatever stands around the block (#55, scenario 6)", () => {
+    expect(foldOf(`I read round 1 and the frame.\n\n${foldBlock("yes", [3, 1], "Finding 1 needs a record the frame does not hold.")}\nThat is all.\n`, [1, 2, 3])).toEqual({ fold: true, findings: [1, 3], grounds: "Finding 1 needs a record the frame does not hold." });
+    expect(foldOf(foldBlock("no", [], "Each finding is a fix in the code."), [1])).toEqual({ fold: false, findings: [], grounds: "Each finding is a fix in the code." });
+  });
+
+  it("is no fold where it holds no such block or more than one, where the reader refuses the block, and where it names a finding twice or one the round does not leave open (#55, scenario 6)", () => {
+    expect(refused(() => foldOf("No finding changes the design.", [1]))).toBe("its answer holds no fold: no `iadd` block of it opens with `fold:`");
+    expect(refused(() => foldOf(`${foldBlock("no")}\n${foldBlock("yes", [1])}`, [1]))).toBe("its answer holds 2 blocks that open with `fold:`, and a fold is one");
+    expect(refused(() => foldOf("```iadd\nfold: maybe\ngrounds: Unsure.\n```\n", [1]))).toBe("the reader refuses line 2 of its fold: `fold: maybe` does not read whole as `fold: <value>`: it is `yes` or `no`");
+    expect(refused(() => foldOf("```iadd\nfold: no\nfindings: 1\ngrounds: None.\n```\n", [1]))).toBe("the reader refuses line 1 of its fold: the fold block answers `no` and names findings: a fold of no finding names none");
+    expect(refused(() => foldOf(foldBlock("yes", [1, 1]), [1]))).toBe("its answer folds finding 1 twice");
+    expect(refused(() => foldOf(foldBlock("yes", [1, 4]), [1, 2]))).toBe("its answer folds finding 4, and the round leaves open findings 1 and 2 alone");
+  });
+
+  it("records a fold as a decision whose sentence names the round and the findings it folds, and reads back from a record each fold of that sentence, and no decision of another kind or of another sentence (#55, Scope item 7)", () => {
+    expect([foldDecided(1, []), foldDecided(1, [2]), foldDecided(3, [2, 3]), foldDecided(2, [1, 4, 5])]).toEqual([
+      "Round 1's open findings change no design.",
+      "Finding 2 of round 1 changes the design, so the framer reframes it.",
+      "Findings 2 and 3 of round 3 change the design, so the framer reframes it.",
+      "Findings 1, 4 and 5 of round 2 change the design, so the framer reframes it.",
+    ]);
+    const decision = (kind: DecisionBlock["kind"], decided: string): Pick<DecisionBlock, "kind" | "decided" | "grounds"> => ({ kind, decided, grounds: `Grounds of ${decided}` });
+    expect(
+      foldsOf([
+        decision("fold", foldDecided(1, [])),
+        decision("route", foldDecided(2, [1])),
+        decision("fold", foldDecided(3, [2, 3])),
+        decision("fold", "The orchestrator folds round 4."),
+        decision("fold", foldDecided(2, [1, 4, 5])),
+      ]),
+    ).toEqual([
+      { round: 1, findings: [], grounds: `Grounds of ${foldDecided(1, [])}` },
+      { round: 3, findings: [2, 3], grounds: `Grounds of ${foldDecided(3, [2, 3])}` },
+      { round: 2, findings: [1, 4, 5], grounds: `Grounds of ${foldDecided(2, [1, 4, 5])}` },
+    ]);
   });
 
   it("is its rulings where it holds one for each question it was given: a decision of its kind with what was decided, or a park, each with its grounds, in the questions' order", () => {
@@ -955,6 +1056,33 @@ describe("a judgment's prompt", () => {
     expect(prompt.diff).toBe("");
     expect(convergencePrompt({ round: 3, worktree: WORKTREE, directory: DIRECTORY, rounds: [1, 2, 3], decisions: false }).shown).not.toContain("decisions.md");
     expect(givenQuestions(prompt.shown)).toBe(0);
+  });
+
+  it("gives the fold before a fix pass its round, the directory, the frame, the round's record with its open findings, the record of decisions where one stands, and the block its answer holds (#55, Scope item 7)", () => {
+    const prompt = foldPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1, 2], decisions: true });
+    expect(prompt.shown.split("\n")).toEqual([
+      `The fold after review round 1 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
+      "",
+      `- The work item's directory: \`${DIRECTORY}\``,
+      `- The frame: \`${DIRECTORY}/frame/design.md\`, \`${DIRECTORY}/frame/plan.md\` and \`${DIRECTORY}/frame/questions.md\``,
+      `- The round's record: \`${DIRECTORY}/trail/rounds/round-1.md\`, whose open findings are 1 and 2`,
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+      "",
+      "Round 1 left findings open, and a fix pass on its record is owed. Judge from the records whether an open finding changes the design: whether the frame's scope, its scenarios, its data and interfaces or its plan must change for the fix to hold. Your answer holds one `iadd` block, written so:",
+      "",
+      "```iadd",
+      "fold: <yes or no>",
+      "findings: <under yes alone: the open findings that change the design, by number, joined by `, `>",
+      "grounds: <why, on one line>",
+      "```",
+      "",
+      "Owlery records the answer as a decision made without asking. `yes` starts the framer, which rewrites the frame for those findings before the fix pass, and `no` starts the fix pass on the frame as it stands. Write no file and run no command: read the files of that worktree.",
+      "",
+    ]);
+    expect(prompt.diff).toBe("");
+    expect(foldPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [3], decisions: false }).shown).not.toContain("decisions.md");
+    expect(givenQuestions(prompt.shown)).toBe(0);
+    expect(asksFold(prompt.shown)).toBe(true);
   });
 
   it("gives the judgment on a stage's questions who asks and in which stage, each question under its number with its grounds, its options and its default, and the block its answer holds for each", () => {
@@ -2362,6 +2490,46 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(frameMarkOf(`${design()}\r\nReframed 2026-11-30 by framer, after round 2.\r\n\r\n`)).toEqual({ when: "2026-11-29", who: "framer" });
       expect(frameMarkOf("  Framed 2026-11-29   by   framer,   before the build.  ")).toEqual({ when: "2026-11-29", who: "framer" });
       for (const text of ["", "\n\n", design("Framed 2026-11-29 by framer."), design("Framed by framer, before the build."), `${design()}\nA line after the mark.\n`]) expect(frameMarkOf(text), JSON.stringify(text)).toBeNull();
+    });
+
+    it("reads the foot of a design as the pull request check does: the framer's mark, and each `Reframed` line under it with its round, the first first, and none above the mark (#55, Scope item 7)", () => {
+      const design = ["# Design", "", "Reframed 2026-11-01 by framer, after round 9.", "", "Framed 2026-11-30 by framer, before the build.", "Reframed 2026-12-01 by framer, after round 1.", "", "Reframed 2026-12-02 by framer, after round 3.", ""].join("\n");
+      expect(frameFoot(design)).toEqual({
+        mark: { when: "2026-11-30", who: "framer" },
+        reframes: [
+          { when: "2026-12-01", who: "framer", round: "1" },
+          { when: "2026-12-02", who: "framer", round: "3" },
+        ],
+      });
+      expect(frameFoot("# Design\n\nReframed 2026-12-01 by framer, after round 1.\n")).toEqual({ mark: null, reframes: [{ when: "2026-12-01", who: "framer", round: "1" }] });
+    });
+
+    it("commits a reframe after a round only where the design holds a `Reframed` line by the framer after that round under its mark, with a subject of its own (#55, Scope item 7)", async () => {
+      const made = temporaryRepository();
+      cleanups.push(made.remove);
+      const worktree = made.repo;
+      write(worktree, `${DIRECTORY}/routing.md`, framerRouting("main"));
+      for (const [file, text] of Object.entries(FRAME)) write(worktree, `${DIRECTORY}/frame/${file}`, text);
+      const at = commitAll(worktree, "chore: declare the routing and frame the work item");
+      const place = { worktree, branch: "main", directory: join(worktree, DIRECTORY) };
+      const given: Standing = { ...NOTHING, head: at, planning: "framer", framed: true };
+      const reframe = async (foot: string): Promise<string> => {
+        write(worktree, `${DIRECTORY}/frame/design.md`, `${design()}${foot}`);
+        try {
+          await recordFrame(place, given, undefined, undefined, 1);
+          return "committed";
+        } catch (error) {
+          return `${error instanceof ChainStop ? "ChainStop" : "Error"}: ${error instanceof Error ? error.message : String(error)}`;
+        }
+      };
+      const missing = `ChainStop: ${DIRECTORY}/frame/design.md holds no \`Reframed <date> by framer, after round 1.\` line under the framer's mark, so the reframe after round 1 is not committed`;
+      expect(await reframe("")).toBe(missing);
+      expect(await reframe("Reframed 2026-12-01 by framer, after round 2.\n")).toBe(missing);
+      expect(await reframe("Reframed 2026-12-01 by the session, after round 1.\n")).toBe(missing);
+      expect(head(worktree)).toBe(at);
+      expect(await reframe("Reframed 2026-12-01 by framer, after round 1.\n")).toBe("committed");
+      expect(git(worktree, "show", "--name-only", "--format=%s%n%b", "HEAD").trim().split("\n").filter(Boolean)).toEqual([reframeSubject(1), TRAILER, `${DIRECTORY}/frame/design.md`]);
+      expect([reframeSubject(1), isRecordSubject(reframeSubject(3))]).toEqual(["chore: record the reframe after round 1", true]);
     });
 
     it("owes round 1 and runs no framer where the routing names a framer and the branch holds a build (scenario 10)", async () => {

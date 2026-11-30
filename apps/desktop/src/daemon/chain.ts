@@ -53,10 +53,10 @@ import type { Chain, ChainStage, ChainStageKind, DestinationChoice, GateRun, Ins
 import { CHAIN_STAGE_KINDS, DESTINATION_LABELS, JUDGED_LABEL, matchesBranch, mergesInto, ROUTE_OPTIONS, roleStageOf } from "../shared/protocol";
 import type { PermissionAction } from "./adapters/adapter";
 import { AFTER_BATCH, MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type ModelRecommendation, STAGE_WORDS, type StageName, isModelChoice } from "../shared/stage-models";
-import { type NewBatchQuestion, RECORD_FILE, ROUTING_FILE, type RouteRows, groundsSaid, modelsValue, readDecisionRecord, routeRecommends, routeRows, withRoute, withRouteJudgment } from "./decision-record";
+import { type DecisionBlock, type NewBatchQuestion, RECORD_FILE, ROUTING_FILE, type RouteRows, groundsSaid, modelsValue, readDecisionRecord, routeRecommends, routeRows, withRoute, withRouteJudgment } from "./decision-record";
 import { shellQuote } from "./hooks";
 import { ISSUE_FILE } from "./issue-record";
-import { ASK_BLOCK, CONVERGENCE_BLOCK, RECOMMEND_ANSWER_BLOCK, ROUND_BASE, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, type Block, type Kind, assemble, field, gfmLines, read, stripped } from "./record-blocks";
+import { ASK_BLOCK, CONVERGENCE_BLOCK, FOLD_BLOCK, RECOMMEND_ANSWER_BLOCK, ROUND_BASE, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, type Block, type Kind, assemble, field, gfmLines, read, stripped } from "./record-blocks";
 import { type RouteModels, type Rung, listed as namesListed, recordSays } from "./stage-models";
 import { repositoryFileText } from "./repository-file";
 import { REFUSAL_RULES, type RefusalRule } from "./role-grants";
@@ -107,6 +107,11 @@ export function buildSubject(phase: number): string {
 /** The subject of the commit that records a frame a framer wrote. */
 export const FRAME_SUBJECT = "chore: record the frame of the work item";
 
+/** The subject of the commit that records the frame a framer rewrote after a round, where the orchestrator's fold folded that round's findings into it. */
+export function reframeSubject(round: number): string {
+  return `chore: record the reframe after round ${String(round)}`;
+}
+
 /**
  * The closing records of a work item's directory: the files that may follow
  * the commit an inspection names, and that are never input of the broad
@@ -154,6 +159,7 @@ export function isRecordSubject(subject: string): boolean {
     /^chore: record phase \d+ of the build$/u,
     /^chore: record review round \d+$/u,
     /^chore: record the fix pass of round \d+$/u,
+    /^chore: record the reframe after round \d+$/u,
     /^chore: record the orchestrator's judgment (?:after round|during the build of phase) \d+$/u,
     /^chore: record the person's (?:answers(?: and the work item's routing)?|word|reversal of decision \d+)$/u,
     /^chore: record that the person took step \d+$/u,
@@ -191,10 +197,10 @@ export class ChainStop extends Error {}
 /** A stage that failed: its message is the chain's whole sentence, which names the stage and says why. */
 export class StageStopped extends Error {}
 
-/** What a stage is called in a sentence. The broad gate, the inspection and the pull request stage are named without their round: a chain runs each after its rounds. The judgment of the route and the frame stage are named without their round too: each is owed before any round. A build stage is named by the phase it builds, which its round holds, and a ruling of round 0 rules on a build's questions, since no round has run. */
+/** What a stage is called in a sentence. The broad gate, the inspection and the pull request stage are named without their round: a chain runs each after its rounds. The judgment of the route and the frame stage are named without their round too: each is owed before any round. A frame stage of a round above 0 is the reframe after that round, which the orchestrator's fold asked for (`gateBefore`). A build stage is named by the phase it builds, which its round holds, and a ruling of round 0 rules on a build's questions, since no round has run. */
 export function stageName(kind: ChainStageKind, round: number): string {
   if (kind === "route") return "The orchestrator's judgment of the route";
-  if (kind === "frame") return "The frame stage";
+  if (kind === "frame") return round === 0 ? "The frame stage" : `The reframe after round ${String(round)}`;
   if (kind === "build") return `The build of phase ${String(round)}`;
   if (kind === "gate") return "The broad gate";
   if (kind === "inspection") return "The inspector's session";
@@ -433,6 +439,13 @@ export interface Reversal {
 }
 
 /** What the order reads: the values `stepOwed` is a function of. */
+/** The orchestrator's fold before the fix pass on a round's record, as the record of decisions holds it (`foldsOf`): the round, the open findings it folds into the frame, the lowest first and none for a fold of no finding, and its grounds. */
+export interface Fold {
+  round: number;
+  findings: number[];
+  grounds: string;
+}
+
 export interface Standing {
   /** The round records the branch's head holds, the lowest round first. */
   rounds: RoundStanding[];
@@ -478,6 +491,10 @@ export interface Standing {
   phases: Phase[] | null;
   /** Whether the branch's head holds `frame/design.md` in the work item's directory. It is read only where `planning` is `framer`, and is false otherwise. */
   framed: boolean;
+  /** The orchestrator's folds before a fix pass, read from the record of decisions (`foldsOf`), in the record's order. */
+  folds: Fold[];
+  /** The rounds the frame was reframed after: the round of each `Reframed <date> by framer, after round <N>.` line under the mark of `frame/design.md` at the branch's head (`frameFoot`), where `<N>` is a whole number. Read only where `framed`, and none otherwise. */
+  reframed: number[];
   /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`worktrees.ts#changedOutside`), and true where the base names no commit. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
   built: boolean;
 }
@@ -748,8 +765,8 @@ export function stepOwed(standing: Standing): Step {
   return { is: "cleared", round, at: cleared };
 }
 
-/** What a chain does before a fix pass: nothing, the orchestrator's judgment of whether the rounds are converging, or a stop at the ceiling of its rounds. */
-export type Gate = "none" | "judgment" | "ceiling";
+/** What a chain does before a fix pass: nothing, the orchestrator's judgment of whether the rounds are converging, the orchestrator's fold of whether the round's open findings change the design, the framer's reframe of the design for the findings a fold folded, or a stop at the ceiling of its rounds. */
+export type Gate = "none" | "judgment" | "fold" | "reframe" | "ceiling";
 
 /** The stages at the end of a chain's that belong to the round's record: every stage after the round's own, where each is a fix pass, a judgment or a ruling of that round. */
 function sinceRound(stages: readonly ChainStage[], round: number): ChainStage[] {
@@ -765,45 +782,69 @@ export function passedBefore(stages: readonly ChainStage[], round: number): bool
 
 /**
  * What a chain does before the fix pass on a round's record, from its
- * stored stages and from its run: the first of these that holds decides.
+ * stored stages, from its run and, where `frame` is given, from the records
+ * of a framed work item: the first of these that holds decides.
  *
  * - The record holds no open finding: nothing. The pass takes in a reversal
  *   alone, and the round left nothing to converge on.
  * - A fix pass on that record already finished: nothing. The gate was passed
  *   before that pass.
- * - The round is the ceiling or a later one: the chain stops and asks no
- *   judgment, but at the first step of a run a person's word made, since
- *   that word is the answer: the daemon's start by the person, or a call of
- *   the chain command whose `--persons-word` names the round
+ * - The round is the ceiling or a later one, and the step is not the first
+ *   of a run a person's word made: the chain stops and asks no judgment.
+ *   That word is the answer to the stop: the daemon's start by the person,
+ *   or a call of the chain command whose `--persons-word` names the round
  *   (`chain-command.ts`).
- * - The round is round 1: nothing. No record yet shows whether a fix held.
- * - This run asked the orchestrator after that round and was answered yes:
- *   nothing.
- * - The step is the first of a start a person's word made, and the
- *   chain's last stored stage is a judgment after that round that finished:
- *   nothing. The person read its answer and started the chain again.
- * - Otherwise the orchestrator's judgment.
+ * - The round is round 2 or a later one below the ceiling, and nothing
+ *   answers the judgment of convergence after it: the orchestrator's
+ *   judgment. It is answered where this run asked the orchestrator after
+ *   that round and was answered yes; where the step is the first of a start
+ *   a person's word made and the chain's last stored stage is a judgment
+ *   after that round that finished, since the person read its answer and
+ *   started the chain again; and where the record holds a fold of that
+ *   round, since a fold follows the judgment's yes.
+ * - The routing names a framer and the head holds the design, as `frame`
+ *   gives them, and the record of decisions holds no fold of that round
+ *   (`Standing.folds`): the orchestrator's fold.
+ * - The fold of that round folded findings, and the design holds no
+ *   `Reframed` line after that round (`Standing.reframed`): the framer's
+ *   reframe, so a reframe a chain's stop cut is run again and the fold is
+ *   not asked twice.
+ * - Otherwise nothing.
  *
- * The chain command passes no stored stage, since it stores none, and a run
+ * The chain command passes no stored stage, since it stores none, a run
  * whose `judged` is true, since a pane's session makes the judgment itself,
- * so it is answered the ceiling or nothing.
+ * and no frame, since a pane's session judges a fold itself too, so it is
+ * answered the ceiling or nothing.
  *
  * A ruling on a stage's questions is a stage of its own kind, so a chain
  * that stopped between such a ruling and the judgment of convergence it
  * owed is asked for that judgment at the person's next start.
  */
-export function gateBefore({ round, open }: { round: number; open: readonly number[] }, stages: readonly ChainStage[], ceiling: number, run: { judged: boolean; first: boolean }): Gate {
+export function gateBefore(
+  { round, open }: { round: number; open: readonly number[] },
+  stages: readonly ChainStage[],
+  ceiling: number,
+  run: { judged: boolean; first: boolean },
+  frame?: Pick<Standing, "planning" | "framed" | "folds" | "reframed">,
+): Gate {
   if (open.length === 0 || passedBefore(stages, round)) return "none";
-  if (round >= ceiling) return run.first ? "none" : "ceiling";
-  if (round < 2 || run.judged) return "none";
+  if (round >= ceiling && !run.first) return "ceiling";
+  const fold = frame?.folds.find((each) => each.round === round);
   const last = stages.at(-1);
-  if (run.first && last?.kind === "judgment" && last.round === round && last.state === "finished") return "none";
-  return "judgment";
+  const answered = run.judged || fold !== undefined || (run.first && last?.kind === "judgment" && last.round === round && last.state === "finished");
+  if (round >= 2 && round < ceiling && !answered) return "judgment";
+  if (frame === undefined || frame.planning !== "framer" || !frame.framed) return "none";
+  if (fold === undefined) return "fold";
+  return fold.findings.length > 0 && !frame.reframed.includes(round) ? "reframe" : "none";
 }
 
 /** A list of numbers as a sentence names them: `2`, `2 and 3`, `2, 3 and 5`. */
 function listed(numbers: readonly number[]): string {
-  const said = numbers.map(String);
+  return listedWords(numbers.map(String));
+}
+
+/** A list of words as a sentence names them: `a`, `a and b`, `a, b and c`. */
+function listedWords(said: readonly string[]): string {
   return said.length < 2 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said[said.length - 1] ?? ""}`;
 }
 
@@ -902,7 +943,10 @@ export async function standingOf(worktree: string, directory: string, head: stri
   // A base that names no commit leaves the build unknown, which is read as built, so a judgment that skipped the rounds is made again rather than kept, and no frame is asked of a branch that may hold one.
   const forked = reads ? await commitNamed(worktree, against) : null;
   const built = reads && (forked === null || (await pathsSinceFork(worktree, forked, head)).some((path) => !inFolder(path, from(directory))));
-  const framed = planning === "framer" && (await fileAt(worktree, head, join(from(directory), FRAME_FOLDER, DESIGN_FILE))) !== null;
+  const design = planning === "framer" ? await fileAt(worktree, head, join(from(directory), FRAME_FOLDER, DESIGN_FILE)) : null;
+  const framed = design !== null;
+  // The rounds a reframe followed, by the lines the pull request check reads under the mark.
+  const reframed = design === null ? [] : frameFoot(design).reframes.flatMap(({ round }) => (/^[1-9][0-9]*$/u.test(round) ? [Number(round)] : []));
   const planFile = join(from(directory), FRAME_FOLDER, PLAN_FILE);
   const plan = implementation === "crafter" && rounds.length === 0 ? await fileAt(worktree, head, planFile) : null;
   let phases: Phase[] | null = null;
@@ -961,6 +1005,8 @@ export async function standingOf(worktree: string, directory: string, head: stri
     implementation,
     phases,
     framed,
+    folds: foldsOf(decisions?.decisions ?? []),
+    reframed,
     built,
   };
 }
@@ -1526,6 +1572,38 @@ export function convergencePrompt(given: { round: number; worktree: string; dire
 }
 
 /**
+ * The prompt of the orchestrator's fold before the fix pass on a round's
+ * record, on a work item whose routing names a framer: the round, the work
+ * item's worktree and directory, the frame's three files, the round's record
+ * with its open findings, the path of the record of decisions where one
+ * stands, and the form of the answer, read by `foldOf`.
+ */
+export function foldPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; decisions: boolean }): StagePrompt {
+  const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
+  const frame = `${given.directory}/${FRAME_FOLDER}`;
+  const shown = [
+    openingLine(`The fold after review round ${String(given.round)} of the work item \`${workItem}\``, given.worktree),
+    "",
+    `- The work item's directory: \`${given.directory}\``,
+    `- The frame: ${listedWords(FRAME_FILES.map((file) => `\`${frame}/${file}\``))}`,
+    `- The round's record: \`${given.directory}/trail/rounds/${roundFile(given.round)}\`, whose open ${given.open.length === 1 ? "finding is" : "findings are"} ${listed(given.open)}`,
+    ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
+    "",
+    `Round ${String(given.round)} left findings open, and a fix pass on its record is owed. Judge from the records whether an open finding changes the design: whether the frame's scope, its scenarios, its data and interfaces or its plan must change for the fix to hold. Your answer holds one \`iadd\` block, written so:`,
+    "",
+    "```iadd",
+    "fold: <yes or no>",
+    "findings: <under yes alone: the open findings that change the design, by number, joined by `, `>",
+    "grounds: <why, on one line>",
+    "```",
+    "",
+    "Owlery records the answer as a decision made without asking. `yes` starts the framer, which rewrites the frame for those findings before the fix pass, and `no` starts the fix pass on the frame as it stands. Write no file and run no command: read the files of that worktree.",
+    "",
+  ].join("\n");
+  return { shown, diff: "" };
+}
+
+/**
  * The prompt of the judgment on the questions a stage asked: the round, or
  * the phase of a build that asked, the work item's worktree, the work item's directory, the path of the record of
  * decisions where one stands, who asks and in which stage, each question
@@ -1712,6 +1790,57 @@ export function framePrompt(given: { worktree: string; directory: string; head: 
   return { shown, diff: "" };
 }
 
+/**
+ * The prompt of the reframe after a round, a framer's frame stage of that
+ * round, where the orchestrator's fold folded findings of its record into
+ * the frame: the work item's worktree and directory, the `frame/` folder the
+ * framer rewrites, the round's record, the findings and the fold's grounds,
+ * and the `Reframed` line the design takes under its mark, which
+ * `stage-records.ts#recordFrame` reads before it commits the reframe.
+ */
+export function reframePrompt(given: { round: number; worktree: string; directory: string; findings: readonly number[]; grounds: string }): StagePrompt {
+  const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
+  const frame = `${given.directory}/${FRAME_FOLDER}`;
+  const round = String(given.round);
+  const shown = [
+    openingLine(`The reframe after review round ${round} of the work item \`${workItem}\``, given.worktree),
+    "",
+    `- The work item's directory: \`${given.directory}\``,
+    `- The folder you rewrite the frame in: \`${frame}/\``,
+    `- The round's record: \`${given.directory}/trail/rounds/${roundFile(given.round)}\``,
+    `- The findings that change the design: ${listed(given.findings)}`,
+    `- Why, as the orchestrator judged: ${given.grounds}`,
+    "",
+    `The orchestrator judged that these findings change the design. Rewrite ${listedWords(FRAME_FILES.map((file) => `\`${frame}/${file}\``))} in place so the frame holds what the findings need, by the rules of your definition, and keep every part that still holds. Under the design's mark, after any \`Reframed\` line already there, add one line \`Reframed <the day, YYYY-MM-DD> by framer, after round ${round}.\`. Owlery reads the files once your session ends, and commits them where each of the three stands and the design holds that line; the fix pass on round ${round}'s record then builds to them. Your answer is a short report, and Owlery commits none of it.`,
+    "",
+  ].join("\n");
+  return { shown, diff: "" };
+}
+
+/**
+ * The foot of a design as the pull request check reads it
+ * (`chain_check.py#frame_foot`), from its last line that is not empty up:
+ * each `Reframed <date> by <who>, after round <N>.` line, the first first,
+ * then the line above them, the framer's mark `Framed <date> by <who>,
+ * before the build.` with when and who made it, or null where that line is
+ * no mark.
+ */
+export function frameFoot(text: string): { mark: { when: string; who: string } | null; reframes: { when: string; who: string; round: string }[] } {
+  const reframes: { when: string; who: string; round: string }[] = [];
+  for (const line of text.split(/\r\n|\r|\n/u).reverse()) {
+    const read = line.trim();
+    if (read === "") continue;
+    const reframe = /^Reframed\s+(.+?)\s+by\s+(.+?),\s+after round\s+(.+?)\.$/u.exec(read);
+    if (reframe !== null) {
+      reframes.unshift({ when: (reframe[1] ?? "").trim(), who: (reframe[2] ?? "").trim(), round: (reframe[3] ?? "").trim() });
+      continue;
+    }
+    const mark = /^Framed\s+(.+?)\s+by\s+(.+?),\s+before the build\.$/u.exec(read);
+    return { mark: mark === null ? null : { when: (mark[1] ?? "").trim(), who: (mark[2] ?? "").trim() }, reframes };
+  }
+  return { mark: null, reframes };
+}
+
 /** The sentence of a chain that rests once the frame is committed and nothing is built, where the routing does not name a crafter. */
 export function framedSays(): string {
   return "The frame is committed, and the routing names your own session as the builder: build it in a Claude Code pane of the work item, and start the chain once the build is committed.";
@@ -1849,6 +1978,28 @@ export function convergenceOf(answer: string): { converging: boolean; grounds: s
   if (block === undefined) throw new ChainStop("its answer holds no judgment: no `iadd` block of it opens with `converging:`");
   if (blocks.length > 1) throw new ChainStop(`its answer holds ${String(blocks.length)} blocks that open with \`converging:\`, and a judgment is one`);
   return { converging: field(block, "converging:")?.value === "yes", grounds: field(block, "grounds:")?.value ?? "" };
+}
+
+/**
+ * The orchestrator's fold before the fix pass on a round's record, from its
+ * answer's one `fold:` block: whether the round's open findings change the
+ * design, and the findings it folds into the frame, the lowest first, or
+ * none. It throws a `ChainStop` where the reader refuses such a block, where
+ * the answer holds none or more than one, and where the block names a
+ * finding twice or one that is not among `open`, the findings the round
+ * leaves open.
+ */
+export function foldOf(answer: string, open: readonly number[]): { fold: boolean; findings: number[]; grounds: string } {
+  const blocks = blocksOf(answer, FOLD_BLOCK, "its fold");
+  const [block] = blocks;
+  if (block === undefined) throw new ChainStop("its answer holds no fold: no `iadd` block of it opens with `fold:`");
+  if (blocks.length > 1) throw new ChainStop(`its answer holds ${String(blocks.length)} blocks that open with \`fold:\`, and a fold is one`);
+  const findings = (field(block, "findings:")?.value.split(", ") ?? []).map(Number);
+  const twice = findings.find((finding, at) => findings.indexOf(finding) !== at);
+  if (twice !== undefined) throw new ChainStop(`its answer folds finding ${String(twice)} twice`);
+  const closed = findings.find((finding) => !open.includes(finding));
+  if (closed !== undefined) throw new ChainStop(`its answer folds finding ${String(closed)}, and the round leaves open ${open.length === 1 ? "finding" : "findings"} ${listed(open)} alone`);
+  return { fold: field(block, "fold:")?.value === "yes", findings: [...findings].sort((a, b) => a - b), grounds: field(block, "grounds:")?.value ?? "" };
 }
 
 /**
@@ -1997,6 +2148,33 @@ const LOOK_DOES = "Look at the work: the orchestrator judged that your eye decid
 /** The step a judgment of direct on a built branch leaves for the person (`stage-records.ts#recordRouteJudgment`): the look, how to look as the answer's `look:` line says it, the judgment's grounds, and the orchestrator, who left it. */
 export function lookStep(judged: Pick<OrchestratorRoute, "grounds" | "look"> & { route: "direct" }): Omit<LeftStep, "id" | "state"> {
   return { does: LOOK_DOES, how: judged.look ?? "", grounds: judged.grounds, by: "orchestrator" };
+}
+
+/** What the daemon records of the orchestrator's fold after a round, as a decision's text, which `foldsOf` reads back: the findings it folds into the frame, or none. */
+export function foldDecided(round: number, findings: readonly number[]): string {
+  const after = `round ${String(round)}`;
+  if (findings.length === 0) return `Round ${String(round)}'s open findings change no design.`;
+  return findings.length === 1 ? `Finding ${listed(findings)} of ${after} changes the design, so the framer reframes it.` : `Findings ${listed(findings)} of ${after} change the design, so the framer reframes it.`;
+}
+
+/** The numbers of a list as `listed` names them, `2`, `2 and 3` or `2, 3 and 5`, or null where the text is no such list. */
+function numbersListed(text: string): number[] | null {
+  const said = /^([1-9][0-9]*)$|^((?:[1-9][0-9]*, )*[1-9][0-9]*) and ([1-9][0-9]*)$/u.exec(text);
+  if (said === null) return null;
+  return said[1] !== undefined ? [Number(said[1])] : [...(said[2] ?? "").split(", "), said[3] ?? ""].map(Number);
+}
+
+/** The folds a record of decisions holds: each decision of the kind `fold` whose `decided:` line reads as `foldDecided` writes it, in the record's order. A fold of another sentence is none, so the gate asks the fold of its round again (`gateBefore`). */
+export function foldsOf(decisions: readonly Pick<DecisionBlock, "kind" | "decided" | "grounds">[]): Fold[] {
+  return decisions.flatMap(({ kind, decided, grounds }): Fold[] => {
+    if (kind !== "fold") return [];
+    const none = /^Round ([1-9][0-9]*)'s open findings change no design\.$/u.exec(decided);
+    if (none !== null) return [{ round: Number(none[1]), findings: [], grounds }];
+    const some = /^Findings? (.+) of round ([1-9][0-9]*) changes? the design, so the framer reframes it\.$/u.exec(decided);
+    const findings = some === null ? null : numbersListed(some[1] ?? "");
+    if (some === null || findings === null || decided !== foldDecided(Number(some[2]), findings)) return [];
+    return [{ round: Number(some[2]), findings, grounds }];
+  });
 }
 
 /** What the daemon records of the judgment of convergence, as a decision's text. */

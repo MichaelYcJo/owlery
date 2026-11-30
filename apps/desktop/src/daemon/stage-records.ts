@@ -35,6 +35,7 @@ import {
   FRAME_FILES,
   FRAME_FOLDER,
   FRAME_SUBJECT,
+  type Fold,
   GATE_SUBJECT,
   type OrchestratorRoute,
   REFUSALS_FILE,
@@ -51,6 +52,7 @@ import {
   fixPassPrompt,
   fixPassRecord,
   fixedCommitsHeld,
+  frameFoot,
   framePrompt,
   inFolder,
   issueRecordPath,
@@ -58,6 +60,8 @@ import {
   lookStep,
   modelQuestions,
   refusalsText,
+  reframePrompt,
+  reframeSubject,
   roundFile,
   roundPrompt,
   roundRecordOf,
@@ -557,16 +561,23 @@ export async function frameStage(place: Place, standing: Standing, others: reado
  * The framer's mark at the foot of a design, as the pull request check reads
  * it (`chain_check.py#frame_foot`): the last line that is not empty and no
  * `Reframed` line, read as `Framed <date> by <who>, before the build.`, with
- * who made it, or null where that line is no mark.
+ * who made it, or null where that line is no mark (`chain.ts#frameFoot`).
  */
 export function frameMarkOf(text: string): { when: string; who: string } | null {
-  for (const line of text.split(/\r\n|\r|\n/u).reverse()) {
-    const read = line.trim();
-    if (read === "" || /^Reframed\s+(.+?)\s+by\s+(.+?),\s+after round\s+(.+?)\.$/u.test(read)) continue;
-    const mark = /^Framed\s+(.+?)\s+by\s+(.+?),\s+before the build\.$/u.exec(read);
-    return mark === null ? null : { when: (mark[1] ?? "").trim(), who: (mark[2] ?? "").trim() };
-  }
-  return null;
+  return frameFoot(text).mark;
+}
+
+/**
+ * The reframe stage's prompt after a round (`chain.ts#reframePrompt`), for
+ * the fold given, which folded findings of that round's record into the
+ * frame. It throws a `ChainStop` before the prompt is built, so no session
+ * starts, where the frame's commit would refuse the worktree as it stands
+ * (`outsideFrame`).
+ */
+export async function reframeStage(place: Place, standing: Standing, fold: Fold): Promise<StagePrompt> {
+  const outside = outsideFrame(await uncommittedPaths(place.worktree), place, frameFolder(standing));
+  if (outside !== null) throw new ChainStop(outside);
+  return reframePrompt({ round: fold.round, worktree: place.worktree, directory: standing.directory, findings: fold.findings, grounds: fold.grounds });
 }
 
 /**
@@ -591,9 +602,13 @@ export function frameMarkOf(text: string): { when: string; who: string } | null 
  * (`chain.ts#modelQuestions`), which names the routing, and where the
  * record cannot be read, it throws a `ChainStop` whose
  * sentence says which, and the files stay in the worktree as the next
- * frame stage's draft.
+ * frame stage's draft. Where `after` names a round, the frame is the reframe
+ * after that round, which the orchestrator's fold asked for: it is committed
+ * under `chain.ts#reframeSubject` only where the design holds a
+ * `Reframed <date> by framer, after round <after>.` line under its mark
+ * (`chain.ts#frameFoot`), and otherwise refused as the checks above are.
  */
-export async function recordFrame(place: Place, standing: Standing, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<void> {
+export async function recordFrame(place: Place, standing: Standing, refused?: StageRefusals, inTurn: InTurn = AT_ONCE, after: number | null = null): Promise<void> {
   const { worktree } = place;
   const frame = frameFolder(standing);
   const head = await worktreeHead(worktree);
@@ -613,6 +628,10 @@ export async function recordFrame(place: Place, standing: Standing, refused?: St
   const mark = frameMarkOf(texts[0] ?? "");
   if (mark === null) throw new ChainStop(`${frame}/${DESIGN_FILE} does not end with the framer's mark, \`Framed <date> by framer, before the build.\``);
   if (mark.who !== "framer") throw new ChainStop(`${frame}/${DESIGN_FILE}'s mark names ${mark.who}, and the routing names the framer as the work item's planner`);
+  // A reframe that left no line of its round would be owed again at the next step (`chain.ts#gateBefore`), so it is not committed.
+  if (after !== null && !frameFoot(texts[0] ?? "").reframes.some(({ who, round }) => who === "framer" && round === String(after))) {
+    throw new ChainStop(`${frame}/${DESIGN_FILE} holds no \`Reframed <date> by framer, after round ${String(after)}.\` line under the framer's mark, so the reframe after round ${String(after)} is not committed`);
+  }
   const loose = await uncommittedPaths(worktree);
   const outside = outsideFrame(loose, place, frame);
   if (outside !== null) throw new ChainStop(outside);
@@ -633,7 +652,7 @@ export async function recordFrame(place: Place, standing: Standing, refused?: St
       throw new Error(`${frame}/${FRAME_FILES[2] ?? ""} does not give the batch its questions: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
-  await commitRecords(place, [first, ...more], FRAME_SUBJECT, { refused, ...(handedOver ? { write: () => void writeRecord(worktree, place.directory, batch) } : {}) }, inTurn);
+  await commitRecords(place, [first, ...more], after === null ? FRAME_SUBJECT : reframeSubject(after), { refused, ...(handedOver ? { write: () => void writeRecord(worktree, place.directory, batch) } : {}) }, inTurn);
 }
 
 // ---------------------------------------------------------------------------
