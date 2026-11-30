@@ -1717,6 +1717,11 @@ export function framedSays(): string {
   return "The frame is committed, and the routing names your own session as the builder: build it in a Claude Code pane of the work item, and start the chain once the build is committed.";
 }
 
+/** The sentence of a chain that keeps running and starts no stage while a session of its work item works (`Daemon#runChain`). */
+export function paneWorksSays(): string {
+  return "The chain waits for the work item's pane to finish before the next stage.";
+}
+
 /** The sentence of a chain that rests where the routing names a crafter and the branch's head holds no plan and no build. */
 export function unplannedSays(): string {
   return "The routing names a crafter, and the branch's head holds no frame/plan.md for it to build to. Commit a frame, or answer `Implementation` with `the session` in the routing, and the chain goes on.";
@@ -2314,7 +2319,8 @@ export function isChain(value: unknown): value is WrittenChain {
  * gate where it was written with none. A chain written with no `since`
  * takes the end of its newest stage, the start of that stage where it did
  * not end, and 0 where it holds no stage. `atEnd` is kept where it is true,
- * and any other value of it is read as none. A chain an earlier build stored
+ * and `waits` where it is `request`, and any other value of either is read
+ * as none. A chain an earlier build stored
  * `reviewed` or `sealed` is no chain of this build, and is read as none.
  * `reviewed` said that nothing was owed, and an inspection now is. `sealed`
  * said that the branch was sealed, and stayed so after a later commit lapsed
@@ -2331,6 +2337,7 @@ export function chainOf(chain: WrittenChain): Chain | null {
     stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output } : null })),
     since: chain.since ?? newest?.endedAt ?? newest?.startedAt ?? 0,
     ...(chain.atEnd === true ? { atEnd: true } : {}),
+    ...(chain.waits === "request" ? { waits: "request" } : {}),
   };
 }
 

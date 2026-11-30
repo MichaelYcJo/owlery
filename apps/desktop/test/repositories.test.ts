@@ -273,6 +273,11 @@ describe("RepositoryStore", () => {
     expect(store.setWorkItem(item.id, { chain })).toBe(true);
     expect(store.setWorkItem(item.id, { chain })).toBe(false);
     expect(new RepositoryStore(dir).workItem(item.id)?.item).toEqual({ id: 1, ...OWN, createdAt: 1, ...UNSET, chain: { ...chain, stages: [{ ...stage, headlessId: null }] } });
+    // A chain that rests on its request's hold keeps that in the file (#55, Scope item 4).
+    const held: Chain = { ...chain, says: "The work item waits for its request's answers: Second work.", waits: "request" };
+    expect(store.setWorkItem(item.id, { chain: held })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.chain).toEqual({ ...held, stages: [{ ...stage, headlessId: null }] });
+    expect(store.setWorkItem(item.id, { chain })).toBe(true);
     const { chain: _none, ...before } = { id: 1, ...OWN, createdAt: 1, ...UNSET };
     const file = (workItem: object): string => JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [workItem] }] });
     writeFileSync(join(dir, "repositories.json"), file(before));

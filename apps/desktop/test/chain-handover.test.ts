@@ -4,17 +4,19 @@
 // the creation's records are committed, with no person's word. Each case
 // starts a daemon on a copy of a world that holds the records root and one
 // other work item, and hands over an issue a stand-in for `gh` reads; every
-// stage runs on the fake adapter, whose framer writes a frame of one phase
-// and whose crafter builds it, so no case starts an agent or reaches GitHub.
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+// stage runs on the fake adapter, whose framer writes a frame and whose
+// crafter builds each phase, so no case starts an agent or reaches GitHub.
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { PARKED_SAYS, reviewedSays, type RouteAnswer } from "../src/daemon/chain";
+import { PARKED_SAYS, paneWorksSays, reviewedSays, type RouteAnswer } from "../src/daemon/chain";
+import { withAnswer } from "../src/daemon/decision-record";
 import type { MachineReader } from "../src/daemon/machine";
-import type { Chain } from "../src/shared/protocol";
-import { builds, type Cleanups, clean, client, givenInspection, givenRound, judges, noted, planOf, runSection, standing, standingWorld, write } from "./chain-run";
+import type { Chain, Usage, WorkItem } from "../src/shared/protocol";
+import { builds, type Cleanups, clean, client, closeFinding, givenFix, givenInspection, givenRound, judges, noted, phaseOf, planOf, proofs, runSection, standing, standingWorld, write } from "./chain-run";
+import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
@@ -25,6 +27,9 @@ afterEach(async () => {
 
 /** A world with the records root, a broad gate that passes, and one work item, which a case's pane runs in. */
 const otherWork = world(() => standingWorld(["Other work"]));
+
+/** The same world with a `config.json` that names no `Broad gate` command. */
+const noGate = world(() => standingWorld(["Other work"], { gate: null }));
 
 /** The issue the cases hand over, as `gh issue view` prints it. Its title names the directory the daemon makes, `1795388700-cleared-work` at the cases' clock. */
 const ISSUE = {
@@ -41,55 +46,75 @@ const ISSUE = {
   comments: [],
 };
 
+/** A second issue, whose title names the directory `1795388700-second-work`. */
+const SECOND = { ...ISSUE, number: 8, title: "Second work", url: "https://github.com/owner/project/issues/8" };
+
+/** The question a framer leaves for the person, as a row of `frame/questions.md`. */
+const ASKS = "Does the greeting end with a full stop?";
+
 /**
- * A stand-in for the person's `gh` in a folder under `base`, which notes
- * each call's arguments, answers `issue view` with `ISSUE`, `pr list` with
- * no pull request and `repo view` with `main` as the default branch, and
- * exits 97 for every other call, which `others` then names.
+ * A stand-in for the person's `gh` in a folder under `base`, which answers
+ * `issue view` of `ISSUE` and of `SECOND` from their files and hands every
+ * other call to `rest`, the stand-in `standing` made, whose cleanup refuses
+ * a call that is none of its six.
  */
-function issueGh(base: string): { gh: [string]; others: () => string[] } {
+function issueGh(base: string, rest: string): [string] {
   const folder = join(base, "gh-handover");
   mkdirSync(folder);
-  write(folder, "issue.json", JSON.stringify(ISSUE));
-  standIn(
-    join(folder, "gh"),
-    [
-      `d='${folder}'`,
-      'printf \'%s\\n\' "$*" >> "$d/calls"',
-      'case "$1 $2" in',
-      '  "issue view") cat "$d/issue.json" ;;',
-      '  "pr list") echo "[]" ;;',
-      `  "repo view") echo '{"defaultBranchRef":{"name":"main"},"viewerDefaultMergeMethod":"SQUASH"}' ;;`,
-      '  *) echo "$*" >> "$d/others"; exit 97 ;;',
-      "esac",
-    ].join("\n"),
-  );
-  const others = join(folder, "others");
-  return { gh: [join(folder, "gh")], others: () => (existsSync(others) ? readFileSync(others, "utf8").split("\n").filter((line) => line !== "") : []) };
+  for (const issue of [ISSUE, SECOND]) write(folder, `issue-${String(issue.number)}.json`, JSON.stringify(issue));
+  standIn(join(folder, "gh"), [`d='${folder}'`, 'if [ "$1 $2" = "issue view" ]; then cat "$d/issue-$3.json"; exit $?; fi', `exec '${rest}' "$@"`].join("\n"));
+  return [join(folder, "gh")];
 }
 
-/** A framer that writes a frame of one phase into the `frame/` folder of the directory its prompt names, with the mark at the design's foot and no question for the person. */
-function frames(cwd: string, prompt: string): void {
-  const directory = /^- The work item's directory: `(.+)`$/mu.exec(prompt)?.[1] ?? "";
+/** What a framer writes: a plan of `phases` phases, one where none is given, and, where `asks` is given, one open row of `frame/questions.md` a person answers. Where `held` is given, the framer writes once it settles. */
+interface Frame {
+  phases?: number;
+  asks?: string;
+  held?: Promise<void>;
+}
+
+/** The directory a stage's prompt names, from the worktree's top. */
+const directoryOf = (prompt: string): string => /^- The work item's directory: `(.+)`$/mu.exec(prompt)?.[1] ?? "";
+
+/** A framer that writes the frame given into the `frame/` folder of the directory its prompt names, with the mark at the design's foot. */
+async function frames(cwd: string, prompt: string, frame: Frame): Promise<void> {
+  await frame.held;
+  const directory = directoryOf(prompt);
   write(cwd, `${directory}/frame/design.md`, "# Design: cleared work\n\n## Rule changes\n\n- nothing\n  why: the work changes no rule.\n\nFramed 2026-11-30 by framer, before the build.\n");
-  write(cwd, `${directory}/frame/plan.md`, planOf([""]));
-  write(cwd, `${directory}/frame/questions.md`, "# Questions for the planner: cleared work\n");
+  write(cwd, `${directory}/frame/plan.md`, planOf(Array.from({ length: frame.phases ?? 1 }, () => "")));
+  const rows = frame.asks === undefined ? "" : `\n| # | Question | Who can answer | Options & what each implies | Default until answered | Status |\n|---|---|---|---|---|---|\n| Q1 | ${frame.asks} | a person | (a) It does. (b) It does not. | (a) | open |\n`;
+  write(cwd, `${directory}/frame/questions.md`, `# Questions for the planner: cleared work\n${rows}`);
 }
 
-/** A fake adapter whose framer frames, whose crafter builds each phase, whose proofer finds nothing, whose inspector clears and whose orchestrator answers as `orchestrator` gives, or as `judges` does. */
-function handed(orchestrator: (prompt: string) => string = judges): RoleAdapter {
+/** What the fake roles of `handed` do where a case says otherwise. */
+interface Hands {
+  /** The orchestrator's answer; `judges` where absent. */
+  orchestrator?: (prompt: string) => string;
+  /** What the framer writes for the prompt; a frame of one phase with no question where absent. */
+  frame?: (prompt: string) => Frame;
+  /** The proofer's answer to a round; a round with no finding where absent. */
+  proofer?: (given: { round: number; heading: string; target: string }) => string;
+  /** The crafter's work in the worktree; `builds` where absent. */
+  crafter?: (cwd: string, prompt: string) => void;
+  /** What each session used; none where absent. */
+  usage?: Usage;
+}
+
+/** A fake adapter whose framer frames, whose crafter builds each phase and fixes, whose proofer finds nothing, whose inspector clears and whose orchestrator answers as `judges` does, each but the inspector as `hands` says otherwise. */
+function handed(hands: Hands = {}): RoleAdapter {
   return fakeAdapter({
     pieces: (prompt, role) => {
       if (role?.role === "framer") return ["The frame is written."];
-      if (role?.role === "proofer") return [clean(givenRound(prompt))];
-      if (role?.role === "orchestrator") return [orchestrator(prompt)];
+      if (role?.role === "proofer") return [(hands.proofer ?? clean)(givenRound(prompt))];
+      if (role?.role === "orchestrator") return [(hands.orchestrator ?? judges)(prompt)];
       if (role?.role === "inspector") return [runSection(givenInspection(prompt))];
       return ["The phase is built."];
     },
-    work: (cwd, prompt, role) => {
-      if (role?.role === "framer") frames(cwd, prompt);
-      else if (role?.role === "crafter") builds(cwd, prompt);
+    work: async (cwd, prompt, role) => {
+      if (role?.role === "framer") await frames(cwd, prompt, hands.frame?.(prompt) ?? {});
+      else if (role?.role === "crafter") (hands.crafter ?? builds)(cwd, prompt);
     },
+    ...(hands.usage === undefined ? {} : { usage: () => hands.usage ?? null }),
   });
 }
 
@@ -97,34 +122,39 @@ function handed(orchestrator: (prompt: string) => string = judges): RoleAdapter 
 const kinds = (chain: Chain): string[] => chain.stages.map(({ kind }) => kind);
 
 /**
- * A daemon on a copy of `otherWork` that runs `adapter`, with the stand-in
- * for `gh` that reads `ISSUE`, and `hand`, which hands the issue over on the
- * route given, as the form sends it with "Nothing: Owlery builds it", and
- * gives the work item's id once the daemon answers `done`. The stand-in
- * stands in the world's copy, so the daemon `standing` started is closed
- * and another starts on the same run folder with it. A case's cleanup
- * fails where the stand-in was called for anything but its three answers.
+ * A daemon on a copy of `otherWork`, or of the world given, that runs
+ * `adapter`, with the stand-in for `gh` that reads `ISSUE` and `SECOND`, and
+ * `hand`, which hands the issues given over in one creation on the route
+ * given, `ISSUE` alone where none is given, as the form sends it with
+ * "Nothing: Owlery builds it", and gives the ids of the work items it made,
+ * in the issues' order, once the daemon answers `done`. The stand-in stands
+ * in the world's copy, so the daemon `standing` started is closed and
+ * another starts on the same run folder with it. `gh` is the stand-in
+ * `standing` made, which answers every call but `issue view`.
  */
-async function handing(adapter: RoleAdapter, more: Partial<Parameters<typeof standing>[2]> = {}) {
-  const stood = await standing(cleanups, ["Other work"], { world: otherWork, roleAdapter: adapter });
-  const gh = issueGh(stood.made.base);
-  cleanups.push(() => expect(gh.others()).toEqual([]));
+async function handing(adapter: RoleAdapter, more: Partial<Parameters<typeof standing>[2]> = {}, from: typeof otherWork = otherWork) {
+  const stood = await standing(cleanups, ["Other work"], { world: from, roleAdapter: adapter });
   await stood.d.close();
-  const started = await stood.start({ roleAdapter: adapter, gh: gh.gh, ...more });
+  const started = await stood.start({ roleAdapter: adapter, gh: issueGh(stood.made.base, stood.gh.gh[0]), ...more });
   const c = await client(started, cleanups);
   await c.message("ready");
   let requestId = 100;
-  const hand = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"] = "stop"): Promise<number> => {
+  const lists = (): WorkItem[] => c.messages.flatMap((m) => (m.type === "inbox" || m.type === "ready" ? [...m.workItems, ...m.archived] : []));
+  const handMany = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"], issues: readonly number[]): Promise<number[]> => {
     requestId += 1;
     const id = requestId;
-    c.send({ type: "createWorkItem", requestId: id, repo: stood.made.repo, title: "", kind: "shell", cols: 80, rows: 24, issues: [ISSUE.number], handOver: true, route: { route, destination } });
+    const before = new Set(lists().map((item) => item.id));
+    c.send({ type: "createWorkItem", requestId: id, repo: stood.made.repo, title: "", kind: "shell", cols: 80, rows: 24, issues: [...issues], handOver: true, route: { route, destination } });
     await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === id));
     const answer = c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === id);
     if (answer?.type === "error") throw new Error(answer.message);
-    const made = await c.until(() => c.workItem(2));
-    return made.id;
+    return c.until(() => {
+      const made = issues.map((number) => lists().find((item) => !before.has(item.id) && item.issue?.number === number)?.id);
+      return made.every((made) => made !== undefined) ? (made as number[]) : undefined;
+    });
   };
-  return { ...stood, c, d: started.d, gh, hand };
+  const hand = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"] = "stop"): Promise<number> => (await handMany(route, destination, [ISSUE.number]))[0] ?? 0;
+  return { ...stood, c, d: started.d, hand, handMany };
 }
 
 describe("a hand-over runs the route its rows say (#55, Scope items 3 and 5, scenario 2)", () => {
@@ -146,17 +176,16 @@ describe("a hand-over runs the route its rows say (#55, Scope items 3 and 5, sce
     expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "proofer"]);
   });
 
-  it("runs the judgment of a route left to the orchestrator and the frame with no rest between them; the frame's batch asks the route judged, and once it is answered and the chain started, it builds, judges the route again on the build and clears with no round", async () => {
+  it("runs the judgment of a route left to the orchestrator and the frame with no rest between them; the frame's batch asks the route judged, and its answer starts the chain, which builds, judges the route again on the build and clears with no round", async () => {
     const judgment = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n" : judges(prompt));
-    const { adapter, started } = noted(handed(judgment));
+    const { adapter, started } = noted(handed({ orchestrator: judgment }));
     const { c, hand } = await handing(adapter);
     const id = await hand("left", "stop");
     const parked = await c.chain(id, "parked");
     expect([kinds(parked), parked.says]).toEqual([["route", "frame"], PARKED_SAYS]);
     const request = c.workItem(id)?.request ?? 0;
+    // The batch's answer starts the chain, with no other message (`startRequest`).
     expect(await c.asked({ type: "answerBatch", requestId: 1, request, answers: [{ workItemId: id, questionId: 1, answer: "Inspection only" }] })).toMatchObject({ type: "done" });
-    // The batch's answer starts the chain in phase 2 (`startRequest`); here the case starts it, as a person's word does.
-    expect(await c.startChain(id)).toBe("done");
     const chain = await c.chain(id, "rested");
     expect([kinds(chain), chain.atEnd]).toEqual([["route", "frame", "build", "route", "gate", "inspection"], true]);
     expect(started.map(({ role }) => role?.role)).toEqual(["orchestrator", "framer", "crafter", "orchestrator", "inspector"]);
@@ -185,5 +214,154 @@ describe("a hand-over waits for the machine (#55, scenario 4)", () => {
     const chain = await c.chain(id, "rested");
     expect(kinds(chain)).toEqual(["frame", "build", "gate", "inspection"]);
     expect(started[0]?.role).toEqual({ role: "framer", stage: "frame" });
+  });
+});
+
+describe("a hand-over runs from its creation to its pull request (#55, scenario 1)", () => {
+  /** A crafter that builds each phase as `builds` does, and whose fix pass commits an end to the first phase's file and closes each open finding `fixed` with that commit: the hand-over's branch holds no `feature.txt`. */
+  const buildsAndFixes = (cwd: string, prompt: string): void => {
+    if (phaseOf(prompt) !== 0) return builds(cwd, prompt);
+    const { record, open } = givenFix(prompt);
+    write(cwd, "src/part-1.ts", "export const part = 1;\n// The greeting ends.\n");
+    git(cwd, "commit", "--quiet", "-am", "fix: end the greeting");
+    const commit = git(cwd, "rev-parse", "HEAD").trim();
+    for (const finding of open) closeFinding(cwd, record, finding, `fixed ${commit}`);
+  };
+
+  it("names the framer and the crafter in its routing, parks on the frame's batch, starts once the batch is answered with no other message, builds each phase, runs round 1, its fix pass, round 2, the broad gate, the inspection and the pull request stage, and the body's sheet holds the frame and each phase with their costs", { timeout: 60_000 }, async () => {
+    const usage: Usage = { costUsd: 0.25, converted: true, models: [{ model: "fake", inputTokens: 1000, outputTokens: 200, cacheReadTokens: 3000, cacheWriteTokens: 400, costUsd: 0.25 }] };
+    // Round 1 finds the first phase's file, and round 2 confirms its fix.
+    const proofer = (given: Parameters<typeof proofs>[0]): string => proofs(given).replaceAll("feature.txt", "src/part-1.ts");
+    const { adapter, started } = noted(handed({ frame: () => ({ phases: 2, asks: ASKS }), proofer, crafter: buildsAndFixes, usage }));
+    const { c, gh, hand } = await handing(adapter);
+    const id = await hand("whole", "pull-request");
+    const parked = await c.chain(id, "parked");
+    expect([kinds(parked), parked.says]).toEqual([["frame"], PARKED_SAYS]);
+    const worktree = c.workItem(id)?.worktree ?? "";
+    const routing = readFileSync(join(worktree, "agentory/threads/1795388700-cleared-work/routing.md"), "utf8");
+    expect(["| Planning | framer |", "| Implementation | crafter |"].map((row) => routing.includes(row))).toEqual([true, true]);
+    expect(await c.asked({ type: "answerBatch", requestId: 1, request: c.workItem(id)?.request ?? 0, answers: [{ workItemId: id, questionId: 1, answer: "Default" }] })).toMatchObject({ type: "done" });
+    const chain = await c.until(() => {
+      const now = c.workItem(id)?.chain;
+      return now?.atEnd === true ? now : undefined;
+    });
+    expect([kinds(chain), chain.says]).toEqual([["frame", "build", "build", "round", "fix-pass", "round", "gate", "inspection", "pull-request"], "Pull request #1 is open."]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "crafter", "proofer", "crafter", "proofer", "inspector"]);
+    // Each stage read what the one before it committed: each build its phase's start, the fix pass round 1's record, round 2 the fix.
+    expect(git(worktree, "log", "--format=%s", "main..HEAD").trim().split("\n").reverse()).toEqual(expect.arrayContaining(["feat: build part 1", "feat: build part 2", "fix: end the greeting"]));
+    const body = gh.bodies()[gh.calls().findIndex((call) => call[1] === "create")] ?? "";
+    const stages = body.split("\n").filter((line) => line.startsWith("| ") && !line.startsWith("| Stage "));
+    expect(stages.map((line) => line.split(" | ")[0])).toEqual(["| Framer", "| Build of phase 1", "| Build of phase 2", "| Round 1", "| Fix pass on round 1", "| Round 2", "| Broad gate", "| Inspector"]);
+    expect(stages.filter((line) => /^\| (Framer|Build of phase \d) \|/u.test(line)).map((line) => line.endsWith(" | $0.25 converted |"))).toEqual([true, true, true]);
+  });
+});
+
+describe("a request's work items wait for its batch, and its answer starts them (#55, Scope item 4, scenario 3)", () => {
+  /** The chain of the work item once it rests at the end of its route. */
+  const atEnd = (c: Awaited<ReturnType<typeof handing>>["c"], id: number): Promise<Chain> =>
+    c.until(() => {
+      const chain = c.workItem(id)?.chain;
+      return chain?.atEnd === true ? chain : undefined;
+    });
+
+  it("rests the first work item after its frame while the second frames, and builds nothing of it; says it waits for the request's answers once the second asks; and starts both once the batch is answered", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { adapter, started } = noted(handed({ frame: (prompt) => (directoryOf(prompt).endsWith("second-work") ? { asks: ASKS, held } : {}) }));
+    const { c, handMany } = await handing(adapter);
+    const [first = 0, second = 0] = await handMany("inspection", "stop", [ISSUE.number, SECOND.number]);
+    const waits = await c.until(() => {
+      const chain = c.workItem(first)?.chain;
+      return chain?.state === "rested" ? chain : undefined;
+    });
+    expect([kinds(waits), waits.says, waits.waits]).toEqual([["frame"], "The work item waits for its request's other work items to be framed: Second work.", "request"]);
+    release();
+    await c.chain(second, "parked");
+    await c.until(() => (c.workItem(first)?.chain?.says === "The work item waits for its request's answers: Second work." ? true : undefined));
+    expect(started.map(({ role }) => role?.role)).toEqual(["framer", "framer"]);
+    expect(await c.asked({ type: "answerBatch", requestId: 1, request: c.workItem(first)?.request ?? 0, answers: [{ workItemId: second, questionId: 1, answer: "Default" }] })).toMatchObject({ type: "done" });
+    expect([kinds(await atEnd(c, first)), kinds(await atEnd(c, second))]).toEqual([
+      ["frame", "build", "gate", "inspection"],
+      ["frame", "build", "gate", "inspection"],
+    ]);
+  });
+
+  it("stops both chains of a hand-over of two issues before the frame where config.json names no broad gate, gives each work item a request of its own, and starts neither again", async () => {
+    const { adapter, started } = noted(handed());
+    const { c, handMany } = await handing(adapter, {}, noGate);
+    const ids = await handMany("inspection", "stop", [ISSUE.number, SECOND.number]);
+    const stops = await Promise.all(ids.map((id) => c.chain(id, "stopped")));
+    expect(stops.map((chain) => [kinds(chain), chain.says.startsWith("The chain stopped: agentory/config.json of the worktree names no command under \"Broad gate\"")])).toEqual([
+      [[], true],
+      [[], true],
+    ]);
+    const requests = ids.map((id) => c.workItem(id)?.request ?? null);
+    expect(requests[0] !== requests[1] && requests.every((request) => request !== null)).toBe(true);
+    // A wait that measures time on purpose: a start of either chain would list it running within it.
+    await new Promise((r) => setTimeout(r, 500));
+    expect([ids.map((id) => c.workItem(id)?.chain?.state), started]).toEqual([["stopped", "stopped"], []]);
+  });
+
+  it("starts a parked chain once where the request is started twice at once", async () => {
+    const { adapter, started } = noted(handed({ frame: () => ({ asks: ASKS }) }));
+    const { c, d, hand } = await handing(adapter);
+    const id = await hand("inspection");
+    await c.chain(id, "parked");
+    // The answer is committed by hand, so no answer of the batch starts the request; the two starts below are the only ones.
+    const worktree = c.workItem(id)?.worktree ?? "";
+    const record = "agentory/threads/1795388700-cleared-work/decisions.md";
+    write(worktree, record, withAnswer(readFileSync(join(worktree, record), "utf8"), 1, "Default"));
+    git(worktree, "commit", "--quiet", "-am", "chore: record the person's answers");
+    const from = c.messages.length;
+    const daemon = d as unknown as { startRequest(request: number): void };
+    daemon.startRequest(c.workItem(id)?.request ?? 0);
+    daemon.startRequest(c.workItem(id)?.request ?? 0);
+    expect(kinds(await atEnd(c, id))).toEqual(["frame", "build", "gate", "inspection"]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "inspector"]);
+    const states = c.messages.slice(from).flatMap((m) => (m.type === "inbox" ? [m.workItems.find((item) => item.id === id)?.chain?.state] : []));
+    expect(states.includes("stopped")).toBe(false);
+  });
+});
+
+describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)", () => {
+  it("keeps the chain running with its sentence while a pane of the work item works between two stages, starts no stage, and starts the next once the pane is idle", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { adapter, started } = noted(handed({ frame: () => ({ held }) }));
+    const { c, d, hand } = await handing(adapter);
+    const id = await hand("inspection");
+    await c.until(() => (started.length === 1 ? true : undefined));
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 2, workItemId: id });
+    const { session } = await c.message("started", (m) => m.requestId === 2);
+    d.agentEvent(session.id, "UserPromptSubmit", {});
+    release();
+    const waits = await c.until(() => {
+      const chain = c.workItem(id)?.chain;
+      return chain?.says === paneWorksSays() ? chain : undefined;
+    });
+    expect([waits.state, kinds(waits)]).toEqual(["running", ["frame"]]);
+    // A wait that measures time on purpose: a build started for the pane would be listed within it.
+    await new Promise((r) => setTimeout(r, 500));
+    expect([started.map(({ role }) => role?.role), c.workItem(id)?.chain?.says]).toEqual([["framer"], paneWorksSays()]);
+    d.agentEvent(session.id, "Stop", {});
+    const chain = await c.chain(id, "rested");
+    expect(kinds(chain)).toEqual(["frame", "build", "gate", "inspection"]);
+  });
+});
+
+describe("a stage that cannot go on stops its one work item (#55, scenario 12)", () => {
+  it("stops the chain of the hand-over whose build fails, with the reason on its line, and runs the other hand-over's to its end", async () => {
+    const { adapter } = noted(handed({ crafter: (cwd, prompt) => (directoryOf(prompt).endsWith("second-work") ? undefined : builds(cwd, prompt)) }));
+    const { c, hand, handMany } = await handing(adapter);
+    const first = await hand("inspection");
+    const [second = 0] = await handMany("inspection", "stop", [SECOND.number]);
+    const stopped = await c.chain(second, "stopped");
+    expect([kinds(stopped), stopped.says.startsWith("The build of phase 1 failed: the phase holds no commit of the build after ")]).toEqual([["frame", "build"], true]);
+    const ended = await c.until(() => {
+      const chain = c.workItem(first)?.chain;
+      return chain?.atEnd === true ? chain : undefined;
+    });
+    expect(kinds(ended)).toEqual(["frame", "build", "gate", "inspection"]);
+    expect(c.workItem(second)?.chain?.state).toBe("stopped");
   });
 });

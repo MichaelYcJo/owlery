@@ -1611,6 +1611,9 @@ describe("a chain as the store reads it", () => {
     // A chain that rests at the end of its route keeps that through a restart of the daemon, and a value no build writes reads as none (#393 round 1, finding 1).
     expect(chainRead(chain({ atEnd: true }), 9)).toEqual(chain({ atEnd: true, stages: [stage({ headlessId: null })] }));
     expect(chainRead({ ...chain(), atEnd: "yes" } as unknown as Chain, 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
+    // A chain that rests on its request's hold keeps that through a restart, so the batch's answer starts it then too, and a value no build writes reads as none (#55, Scope item 4).
+    expect(chainRead(chain({ waits: "request" }), 9)).toEqual(chain({ waits: "request", stages: [stage({ headlessId: null })] }));
+    expect(chainRead({ ...chain(), waits: true } as unknown as Chain, 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
   });
 
   it("reads a chain written before a chain kept the time of its state as in that state since its newest stage ended, since that stage started where it did not end, and since 0 where it holds no stage", () => {
@@ -3248,7 +3251,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
         return chain !== null && chain !== undefined && chain.state !== "running" ? chain : undefined;
       });
 
-    it("writes before its round the batch of a work item of a request whose records owe no step that writes one, in a commit of its record alone, and rests with the hold's sentence while the other work item holds no batch, which then refuses each start of it; the other's start is not refused for it, and once the other holds its batch with no open question, its start runs round 1 (scenario 14)", async () => {
+    it("writes before its round the batch of a work item of a request whose records owe no step that writes one, in a commit of its record alone, and rests with the hold's sentence while the other work item holds no batch, which then refuses each start of it; the other's start is not refused for it, and once the other holds its batch with no open question, the first starts with no word and runs round 1 (scenario 14; #55, Scope item 4)", async () => {
       const stood = await handedOver(roles(), [
         { routing: plain, issue: true, record: null },
         { routing: plain, issue: false, record: null },
@@ -3267,7 +3270,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(await stood.c.startChain(b.id)).toBe("done");
       expect((await endedOf(stood.c, b.id)).stages.map(({ kind, round }) => [kind, round])).toContainEqual(["round", 1]);
       expect(git(b.worktree, "show", `HEAD:agentory/threads/${second}/decisions.md`)).toContain(BEFORE_BUILD);
-      expect(await stood.c.startChain(a.id)).toBe("done");
+      // The second's batch was the last of the request's, so the first, which rested on the hold, starts by itself (`startRequest`).
+      expect(await stood.c.until(() => (stood.c.workItem(a.id)?.chain?.stages.some(({ kind, round }) => kind === "round" && round === 1) ? true : undefined))).toBe(true);
       expect((await endedOf(stood.c, a.id)).stages.map(({ kind, round }) => [kind, round])).toContainEqual(["round", 1]);
     });
 

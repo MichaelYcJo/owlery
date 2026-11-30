@@ -565,6 +565,15 @@ describe("the inspection sheet in a pull request's body", () => {
     );
   });
 
+  it("writes the frame's line and each phase's build's first in the table of the stages, before the rounds', as the window's sheet stands them, so the table holds every stage the sums count (#55, scenario 1)", () => {
+    const entries = [entry("frame", 0, 2, 0.1), entry("build", 1, 5, 0.2), entry("build", 2, 4, 0.2), entry("round", 1, 4, 0.28), entry("inspection", 2, 3, 0.22)];
+    const rows = backSection(composeBack(RECORDS, entries, 0), DIRECTORY)
+      .split("\n")
+      .filter((line) => line.startsWith("| ") && !line.startsWith("| Stage "))
+      .map((line) => line.split(" | ")[0]);
+    expect(rows).toEqual(["| Framer", "| Build of phase 1", "| Build of phase 2", "| Round 1", "| Inspector"]);
+  });
+
   it("writes where the costs are, and no table of the stages, where the records hold rounds and a verdict and the ledger holds no stage of the chain", () => {
     const section = backSection(composeBack(RECORDS, [], 0), DIRECTORY);
     expect(section).toContain("\n\nThe stages of this chain ran outside Owlery's daemon, in a pane's session or in another tool, and Owlery read no cost of them.\n");

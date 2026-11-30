@@ -81,6 +81,7 @@ import {
   DESIGN_FILE,
   FRAME_FOLDER,
   framedSays,
+  paneWorksSays,
   unplannedSays,
   type RouteAnswer,
   standingOf,
@@ -723,6 +724,8 @@ export class Daemon {
   private draining = false;
   // The work items whose chain started a stage in its run, which a later stage of the run waits for the machine as.
   private readonly chainStaged = new Set<number>();
+  // The chains that wait for a session of their work item to stop working before their next stage (`sessionsIdle`), each by the check that ends its wait.
+  private readonly idleWaits = new Set<() => void>();
   // What the daemon measured of the agents' memory, where it was given a reader, and the timer of its readings.
   private readonly memory: AgentMemoryStore | undefined;
   private measureTimer: NodeJS.Timeout | undefined;
@@ -1821,6 +1824,8 @@ export class Daemon {
             // The answer first, so the client that asked knows its request was carried out when the inbox carries the answers.
             this.send(socket, { type: "done", requestId: message.requestId });
             this.broadcastInbox();
+            // The answers left the batch with no open question, so the chains it held start, with no other word (`answerBatch` refused every other request).
+            this.startRequest((message as { request: number }).request);
           } catch (error) {
             this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
           }
@@ -4874,6 +4879,79 @@ export class Daemon {
   }
 
   /**
+   * Starts the chains a request's batch held, through the queue of changes,
+   * once the batch no longer holds them: where the request's batch, read
+   * from the records of its work items as their worktrees hold them
+   * (`batch.ts#requestBatch`), holds no work item framing and no open
+   * question, it starts each work item of the request whose chain rests on
+   * the request's hold (`Chain.waits`), and each whose chain is `parked`
+   * and whose record holds no open question, in the order of the request's
+   * work items. A start refused as any start is (`whyNoRun`, `whyNoChain`)
+   * leaves that chain `stopped` with `chain.ts#notResumedSays`, and the
+   * others start. Where the batch still holds them, it starts nothing and
+   * writes again the sentence of each chain that rests on the hold, as
+   * `batchHeld` now gives it. A chain in any other state is left as it is,
+   * so a second call starts nothing a first one started. It runs after the
+   * answers of `answerBatch` are written, after a commit of a run that
+   * writes a work item's batch (the frame, and `stage-records.ts#recordNoBatch`),
+   * and at the end of each run of a chain of a work item of the request.
+   * Nothing starts after the daemon's close (`queueChange`).
+   */
+  private startRequest(request: number): void {
+    void this.queueChange(async () => {
+      const batch = requestBatch(
+        this.store
+          .workItems()
+          .filter(({ item }) => item.request === request)
+          .map((held) => this.batchItemOf(held)),
+        request,
+      );
+      const resting = (id: number) => {
+        const chain = this.store.workItem(id)?.item.chain;
+        return chain?.state === "rested" && chain.waits === "request" ? chain : undefined;
+      };
+      if (batch.framing.length > 0 || batch.open > 0) {
+        for (const { id } of batch.workItems) {
+          const chain = resting(id);
+          const says = chain === undefined ? null : this.batchHeld(id);
+          if (chain !== undefined && says !== null && says !== chain.says) this.chainSet(id, { ...chain, says });
+        }
+        return;
+      }
+      for (const { id, record } of batch.workItems) {
+        const chain = this.store.workItem(id)?.item.chain;
+        const parked = chain?.state === "parked" && !(record?.questions ?? []).some((question) => question.state.is === "open");
+        if (!parked && resting(id) === undefined) continue;
+        try {
+          const gone = this.whyNoRun(id);
+          if (gone !== null) throw new Error(gone);
+          const held = this.store.workItem(id);
+          if (!held) continue;
+          await this.beginChain(id, held.item.worktree, false);
+        } catch (error) {
+          const now = this.store.workItem(id)?.item.chain;
+          if (now) this.chainSet(id, { state: "stopped", says: notResumedSays(error instanceof Error ? error.message : String(error)), stages: now.stages, since: (this.options.now ?? Date.now)() });
+        }
+      }
+      this.broadcastInbox();
+    });
+  }
+
+  /** Settles once no session of the work item works (`works`) or the daemon closes: each change of a session's state ends in `broadcastInbox`, which asks every wait again. */
+  private sessionsIdle(workItemId: number): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const ask = (): void => {
+        if (!this.closed && this.works(workItemId)) return;
+        this.idleWaits.delete(ask);
+        resolve();
+      };
+      this.idleWaits.add(ask);
+      void this.closes.then(ask);
+      ask();
+    });
+  }
+
+  /**
    * Why a chain cannot start for a work item something can run in
    * (`whyNoRun`), as a sentence a window shows as it is, or null where it can. The
    * first of these that holds is the reason: a chain of the work item is
@@ -5092,11 +5170,20 @@ export class Daemon {
    * build, a round, a fix pass, the gate, the inspection or the pull
    * request stage it writes and commits the batch of a work item of a
    * request that holds none (`batchOwedBeforeBuild`,
-   * `stage-records.ts#recordNoBatch`), and reads the step again. In that run
-   * it then rests `rested` with the sentence of the request's hold
-   * (`batchHeld`) where another work item of its request holds an open
-   * question of its batch or no batch yet, and otherwise goes on to the
-   * stage; each later start is refused with that sentence (`whyNoChain`).
+   * `stage-records.ts#recordNoBatch`), and reads the step again. Before
+   * each of those steps of a work item of a request, whether or not its
+   * run wrote the batch, it rests `rested` on the request's hold
+   * (`Chain.waits`) with the sentence of `batchHeld` where another work
+   * item of its request holds an open question of its batch or no batch
+   * yet, and otherwise goes on to the stage; each later start is refused
+   * with that sentence (`whyNoChain`), and `startRequest` starts it once
+   * the hold lifts. After a frame's commit and after a batch it wrote, and
+   * at the end of each run, it asks `startRequest` for the request the work
+   * item was in when the run began, so the request's other work items start
+   * or say what they wait for now. Before each step, while a session of the
+   * work item works (`works`), the chain keeps `running` with
+   * `chain.ts#paneWorksSays`, starts nothing, and reads the records again
+   * once none works (`sessionsIdle`).
    * No state of the chain says whether an inspection holds: `WorkItem.inspection`
    * does, read from the branch's head. An inspector's `withheld` verdict stops
    * the chain with its reason.
@@ -5107,7 +5194,7 @@ export class Daemon {
    * by the orchestrator's judgment on them, which decides each or parks the
    * work item. Whatever stops a stage, and whatever the reads between
    * two stages throw, leaves the chain `stopped` with a sentence that says
-   * why, and nothing of another work item is started, stopped or refused. A
+   * why, and nothing of another work item is stopped or refused. A
    * daemon that closes ends the run at its next step and stores nothing, so
    * the chain stays stored `running`, which the next daemon reads as stopped.
    * A chain that rests or stops asks for the read of its branch
@@ -5116,21 +5203,30 @@ export class Daemon {
    * `byPerson` says that a person's word started the run.
    */
   private async runChain(workItemId: number, byPerson: boolean, routeOnly = false): Promise<void> {
-    const rest = (state: Chain["state"], says: string, atEnd = false): void => {
+    const rest = (state: Chain["state"], says: string, marks: Pick<Chain, "atEnd" | "waits"> = {}): void => {
       const chain = this.store.workItem(workItemId)?.item.chain;
-      // The chain rests in a state it was not in while it ran, from now on, and at the end of its route only where this rest says so: the run's start stored it with no `atEnd` (`beginChain`).
-      if (chain) this.chainSet(workItemId, { ...chain, state, says, since: (this.options.now ?? Date.now)(), ...(atEnd ? { atEnd: true } : {}) });
+      // The chain rests in a state it was not in while it ran, from now on, at the end of its route and on its request's hold only where this rest says so: the run's start stored it with neither mark (`beginChain`).
+      if (chain) this.chainSet(workItemId, { ...chain, state, says, since: (this.options.now ?? Date.now)(), ...marks });
     };
     const ceiling = this.options.roundsCeiling ?? ROUNDS_CEILING;
     // Whether the step is the first of a start a person made, and the round this run's judgment of convergence was answered yes after.
     let first = byPerson;
     let judged: number | null = null;
+    // The request the work item was in when the run began: a stop before its batch gives it a request of its own (`chainSet`), and the request it left is the one whose other work items may then start.
+    const request = this.store.workItem(workItemId)?.item.request ?? null;
     try {
       for (;;) {
         if (this.closed) return;
         // No stage starts where no pane and no headless session would: the work item was archived, is being deleted or lost its folder since the last stage.
         const gone = this.whyNoRun(workItemId);
         if (gone !== null) throw new ChainStop(gone);
+        // A session of the work item that works changes the tree the next stage would read, so the chain waits for it, running, and then reads the records again.
+        if (this.works(workItemId)) {
+          const chain = this.store.workItem(workItemId)?.item.chain;
+          if (chain && chain.says !== paneWorksSays()) this.chainSet(workItemId, { ...chain, says: paneWorksSays() });
+          await this.sessionsIdle(workItemId);
+          continue;
+        }
         const owed = this.store.workItem(workItemId);
         if (!owed) return;
         // The person's change of the route in the work item's view is committed between two stages, before the head is read, so this turn's step follows it.
@@ -5164,22 +5260,29 @@ export class Daemon {
           first = false;
           continue;
         }
-        // A work item of a request whose records owed no step that writes its batch has it written now, so it holds no other work item of its request, and waits as one that holds its batch.
-        if ((step.is === "build" || step.is === "round" || step.is === "fix-pass" || step.is === "gate" || step.is === "inspection" || step.is === "cleared") && this.batchOwedBeforeBuild(held)) {
-          await recordNoBatch(this.placeOf(held.item, directory), this.turnOf(held.item));
+        if (step.is === "build" || step.is === "round" || step.is === "fix-pass" || step.is === "gate" || step.is === "inspection" || step.is === "cleared") {
+          // A work item of a request whose records owed no step that writes its batch has it written now, so it holds no other work item of its request, and waits as one that holds its batch; the write may be the last of the request's batch.
+          if (this.batchOwedBeforeBuild(held)) {
+            await recordNoBatch(this.placeOf(held.item, directory), this.turnOf(held.item));
+            if (held.item.request !== null) this.startRequest(held.item.request);
+            first = false;
+            continue;
+          }
+          // Nothing of a request is built while another work item of it holds an open question of its batch or no batch yet: the chain rests on the hold, and the batch's answer starts it (`startRequest`).
           const waits = this.batchHeld(workItemId);
-          if (waits !== null) return rest("rested", waits);
-          first = false;
-          continue;
+          if (waits !== null) return rest("rested", waits, { waits: "request" });
         }
         // The step `cleared` owes the pull request stage where the routing sends the work to one and the stored pull request does not carry the head.
-        if (step.is === "cleared") return rest("rested", (await this.runPullRequest(held, directory, standing, step, base)) ?? clearedSays(step.round, step.at), true);
-        if (step.is === "reviewed") return rest("rested", reviewedSays(step.round), true);
+        if (step.is === "cleared") return rest("rested", (await this.runPullRequest(held, directory, standing, step, base)) ?? clearedSays(step.round, step.at), { atEnd: true });
+        if (step.is === "reviewed") return rest("rested", reviewedSays(step.round), { atEnd: true });
         // The routing names the person's own session as the builder, so the chain rests once the frame is committed.
         if (step.is === "framed") return rest("rested", framedSays());
         if (step.is === "unplanned") return rest("rested", unplannedSays());
-        if (step.is === "frame") await this.runFrame(held, directory, standing);
-        else if (step.is === "build") {
+        if (step.is === "frame") {
+          await this.runFrame(held, directory, standing);
+          // The frame's commit wrote the work item's batch, which may be the last of its request's.
+          if (held.item.request !== null) this.startRequest(held.item.request);
+        } else if (step.is === "build") {
           const asks = await this.runBuild(held, directory, standing, step);
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "build", step.phase, "crafter", asks);
         }
@@ -5218,6 +5321,8 @@ export class Daemon {
         this.readBranchNow(workItemId);
         // The watch passes over a work item while its chain runs.
         this.scheduleWatch();
+        // Where the run rested on its batch, stopped and left its request, or ended, the request's other work items may start or wait on other words.
+        if (request !== null) this.startRequest(request);
       }
     }
   }
@@ -5992,6 +6097,7 @@ export class Daemon {
     // Every change of a pane's `alive` or `state` ends here.
     this.settleHold();
     this.agentsCounted();
+    for (const ask of [...this.idleWaits]) ask();
   }
 
   /** The bundle's workflow as it stands, or null where the daemon was given no bundle or the loader refuses its files, which a launch then says (`adapters/claude.ts`). */
