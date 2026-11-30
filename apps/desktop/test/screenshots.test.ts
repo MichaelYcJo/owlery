@@ -882,13 +882,15 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
     },
     commits: async () => {
+      // The inbox selects the work item whose view was open last, so the lapsed work item's view opens first and the inbox's preview then shows that work item, whose commits carry their marks. No other view shows the preview of that work item, so the shot differs from the lapsed view's by construction, whether or not that view's right column overflows.
       await show.lapsed();
+      await app.click("#nav-inbox");
       // Each commit's row as its hash and its marks' words, with bars between the words: round 1's commit says "Round 1", the cleared commit, which the gate's run and the inspection name, says "Gate passed" and "Cleared" with the parted inspection's place, and the commit that changes `avatars.ts` says "Lapsed it". No other row holds a mark.
-      const ROWS = `[...document.querySelectorAll("#view-detail section.commits .commit")].map((row) => ({ hash: row.querySelector(".hash")?.textContent ?? "", marks: [...row.querySelectorAll(".commit-mark")].map((mark) => mark.textContent).join("|") }))`;
+      const ROWS = `[...document.querySelectorAll("#inbox-preview-detail section.commits .commit")].map((row) => ({ hash: row.querySelector(".hash")?.textContent ?? "", marks: [...row.querySelectorAll(".commit-mark")].map((mark) => mark.textContent).join("|") }))`;
       const marksOf = (commit: string): string => `${ROWS}.find(({ hash }) => hash !== "" && ${JSON.stringify(commit)}.startsWith(hash))?.marks`;
-      await app.until(`${marksOf(lapsedRoundAt)} === "Round 1" && ${marksOf(lapsedClearedAt)} === "Gate passed|Cleared" && ${marksOf(lapsedBy)} === "Lapsed it" && ${ROWS}.filter(({ marks }) => marks !== "").length === 3 && document.querySelector('#view-detail section.commits .commit-mark.verdict .mark[data-inspection="lapsed"]')`, `the commits of ${LAPSED}, round 1's mark on the commit it read, "Gate passed" and "Cleared" with the parted inspection's place on the cleared commit, and "Lapsed it" on the commit that changes ${AFTER_THE_INSPECTION}`);
-      // The commits stand under the approval line, which the lapsed view's scroll leaves last in the column, so the column is scrolled until the commits are the last thing in it.
-      await app.evaluate(`document.querySelector("#view-detail section.commits").scrollIntoView({ block: "end" })`);
+      await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelector('#inbox-screen [data-part="preview-title"]')?.textContent === ${JSON.stringify(LAPSED)} && ${marksOf(lapsedRoundAt)} === "Round 1" && ${marksOf(lapsedClearedAt)} === "Gate passed|Cleared" && ${marksOf(lapsedBy)} === "Lapsed it" && ${ROWS}.filter(({ marks }) => marks !== "").length === 3 && document.querySelector('#inbox-preview-detail section.commits .commit-mark.verdict .mark[data-inspection="lapsed"]')`, `the inbox's preview of ${LAPSED}, its commits with round 1's mark on the commit it read, "Gate passed" and "Cleared" with the parted inspection's place on the cleared commit, and "Lapsed it" on the commit that changes ${AFTER_THE_INSPECTION}`);
+      // The preview's body is scrolled until the commits are the last thing in it, which moves nothing where it holds all of them.
+      await app.evaluate(`document.querySelector("#inbox-preview-detail section.commits").scrollIntoView({ block: "end" })`);
     },
     reviewed: async () => {
       await app.click(`#repositories button[data-work-item="${REVIEWED_ID}"]`);
