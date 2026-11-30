@@ -40,7 +40,7 @@ export const ROUTING_FILE = "routing.md";
 export const RECORD_KINDS = [DECISION_BLOCK, QUESTION_BLOCK, BATCH_BLOCK, STEP_BLOCK];
 const KINDS = RECORD_KINDS;
 
-export type DecisionKind = "route" | "default" | "scope" | "answered" | "fold";
+export type DecisionKind = "route" | "default" | "scope" | "answered" | "chosen" | "fold" | "local";
 
 /** Where a decision stands. Every state but `decided` holds the person's message. */
 export type DecisionState =
@@ -55,6 +55,8 @@ export interface DecisionBlock {
   kind: DecisionKind;
   decided: string;
   grounds: string;
+  /** Why the decision is costly to undo, from its `heavy:` line, or null where it holds none. */
+  heavy: string | null;
   by: string | null;
   state: DecisionState;
   line: number;
@@ -92,6 +94,8 @@ export interface NewDecision {
   kind: DecisionKind;
   decided: string;
   grounds: string;
+  /** Why the decision is costly to undo, written as its `heavy:` line, or none. */
+  heavy?: string | null;
   by?: string | null;
 }
 
@@ -456,6 +460,7 @@ function decisionOf(block: Block): DecisionBlock {
     kind: field(block, "decision:")?.groups.kind as DecisionKind,
     decided: value("decided:"),
     grounds: value("grounds:"),
+    heavy: field(block, "heavy:")?.value ?? null,
     by: field(block, "by:")?.value ?? null,
     state:
       word === "reversed"
@@ -873,14 +878,16 @@ function found(text: string, kind: Kind, id: number): Block {
   return block;
 }
 
-/** The text with a new decision at its end, written `decided`. */
+/** The text with a new decision at its end, written `decided`, with its `heavy:` line where it is given one. */
 export function withDecision(text: string, decision: NewDecision): string {
   const id = nextId(text);
   const by = decision.by ?? null;
+  const heavy = decision.heavy ?? null;
   return appended(text, id, [
     ["decision:", `${id} ${decision.kind}`],
     ["decided:", oneLine(decision.decided)],
     ["grounds:", oneLine(decision.grounds)],
+    ...(heavy === null ? [] : ([["heavy:", oneLine(heavy)]] as [string, string][])),
     ...(by === null ? [] : ([["by:", oneLine(by)]] as [string, string][])),
     ["state:", "decided"],
   ]);

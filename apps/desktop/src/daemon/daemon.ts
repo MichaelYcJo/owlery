@@ -450,7 +450,7 @@ function characters(text: string): number {
 }
 
 /** The kinds of a decision. */
-const DECISION_KINDS: readonly DecisionKind[] = ["route", "default", "scope", "answered", "fold"];
+const DECISION_KINDS: readonly DecisionKind[] = ["route", "default", "scope", "answered", "chosen", "fold", "local"];
 
 /** What the daemon holds of one read of a work item's record and of its records of the chain, as a client is sent it. */
 interface RecordRead {
@@ -1136,11 +1136,12 @@ export class Daemon {
     }
     const since = this.times.since(item.id, [...record.decisions, ...record.questions].map(({ id, state }) => ({ id, state: state.is })), (this.options.now ?? Date.now)());
     const read: RecordRead = {
-      decisions: record.decisions.map(({ id, kind, decided, grounds, by, state }) => ({
+      decisions: record.decisions.map(({ id, kind, decided, grounds, heavy, by, state }) => ({
         id,
         kind,
         says: decided,
         grounds,
+        heavy,
         by,
         state: state.is,
         reversal: state.is === "decided" ? null : state.message,

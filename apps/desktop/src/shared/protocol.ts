@@ -190,8 +190,8 @@ export function losesWork(loss: Pick<WorkItemLoss, "commitCount" | "uncommittedC
   return loss.commitCount > 0 || loss.uncommittedCount > 0 || loss.untrackedCount > 0;
 }
 
-/** Why the orchestrator decided without asking: it chose a route, took a default, chose a scope, found the question answered in the tree, or judged before a fix pass whether a round's open findings change the design. */
-export type DecisionKind = "route" | "default" | "scope" | "answered" | "fold";
+/** Why the orchestrator decided without asking: it chose a route, took a default, chose a scope, found the question answered in the tree, took the choice easiest to undo where no document and no default answers, or judged before a fix pass whether a round's open findings change the design; or Owlery marked a change a stage made on the machine that no commit carries, an edit of an ignored `.env` file. */
+export type DecisionKind = "route" | "default" | "scope" | "answered" | "chosen" | "fold" | "local";
 
 /** Where a decision stands: as made, reversed by the person, taken in by a stage, or carried to another home after the merge. */
 export type DecisionState = "decided" | "reversed" | "applied" | "carried";
@@ -205,6 +205,8 @@ export interface Decision {
   says: string;
   /** Why, with the coordinate the decision stands on. */
   grounds: string;
+  /** Why the decision is costly to undo, where its block holds a `heavy:` line. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  heavy?: string | null;
   /** Who decided, where the block says it. */
   by: string | null;
   state: DecisionState;

@@ -57,7 +57,7 @@ export interface SettleReading {
 }
 
 /** The kinds of decision in the order the grammar gives them, which is the order the list counts them in. */
-const KINDS: DecisionKind[] = ["route", "default", "scope", "answered", "fold"];
+const KINDS: DecisionKind[] = ["route", "default", "scope", "answered", "chosen", "fold", "local"];
 
 /** A pull request's number at the end of a commit's subject, as a squash merge writes it. */
 const PULL_REQUEST = /\(#([1-9][0-9]*)\)$/;

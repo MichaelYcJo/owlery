@@ -123,6 +123,7 @@ describe("the reader of a work item's record", () => {
         kind: "route",
         decided: "The work item runs through the review chain, with no framer.",
         grounds: "`docs/roadmap.md` *Milestones* row 2 puts every pull request of a work item under the check.",
+        heavy: null,
         by: "orchestrator",
         state: { is: "decided" },
         line: openerOf(RECORD, "decision: 1 route"),
@@ -132,6 +133,7 @@ describe("the reader of a work item's record", () => {
         kind: "scope",
         decided: "The dialog asks for no record language.",
         grounds: "`frame/questions.md` Q2 takes English for both.",
+        heavy: null,
         by: null,
         state: { is: "reversed", message: "Ask it: the team writes Korean." },
         line: openerOf(RECORD, "decision: 3 scope"),
@@ -141,6 +143,7 @@ describe("the reader of a work item's record", () => {
         kind: "default",
         decided: "The check is called `inspection`.",
         grounds: "`frame/questions.md` Q1 names it as the default.",
+        heavy: null,
         by: "orchestrator",
         state: { is: "applied", message: "Call it `owlery-inspection`.", commit: "0123abc" },
         line: openerOf(RECORD, "decision: 4 default"),
@@ -150,6 +153,7 @@ describe("the reader of a work item's record", () => {
         kind: "answered",
         decided: "The setup pushes nothing.",
         grounds: "`src/daemon/worktrees.ts` holds no push.",
+        heavy: null,
         by: null,
         state: { is: "carried", message: "Push where the branch tracks a remote.", home: "issue #131" },
         line: openerOf(RECORD, "decision: 5 answered"),
@@ -202,6 +206,23 @@ describe("the reader of a work item's record", () => {
     expect(readDecisionRecord(written).decisions.at(-1)).toMatchObject({ id: 7, kind: "fold", decided: "Round 2's open findings change no design." });
   });
 
+  it("returns a decision of the kind `chosen` or `local` with its one `heavy:` line, why the decision is costly to undo, and every other decision with no weight; writes the weight after the grounds; and refuses a second `heavy:` line (#55, scenarios 8, 9 and 11)", () => {
+    const chosen = block("decision: 7 chosen", "decided: The ledger keeps the new field as an optional key.", "grounds: No document names the format.", "heavy: A record format that a later build reads.", "by: orchestrator", "state: decided");
+    const local = block("decision: 8 local", "decided: The build made `.env`.", "grounds: Owlery read the ignored files.", "heavy: An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", "by: owlery", "state: decided");
+    const record = readDecisionRecord(`${RECORD}${chosen}${local}`);
+    expect(record.refusals).toEqual([]);
+    expect(record.decisions.slice(-2).map(({ id, kind, heavy }) => [id, kind, heavy])).toEqual([
+      [7, "chosen", "A record format that a later build reads."],
+      [8, "local", "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29."],
+    ]);
+    expect(record.decisions.slice(0, -2).map(({ heavy }) => heavy)).toEqual(record.decisions.slice(0, -2).map(() => null));
+    const written = withDecision(RECORD, { kind: "chosen", decided: "Keep the key optional.", grounds: "The choice easiest to undo.", heavy: "A record format.", by: "orchestrator" });
+    expect(written.slice(RECORD.length)).toBe(block("decision: 7 chosen", "decided: Keep the key optional.", "grounds: The choice easiest to undo.", "heavy: A record format.", "by: orchestrator", "state: decided").trimEnd() + "\n");
+    expect(readDecisionRecord(withDecision(RECORD, { kind: "default", decided: "Start from main.", grounds: "The default." })).decisions.at(-1)?.heavy).toBeNull();
+    const twice = readDecisionRecord(block("decision: 1 chosen", "decided: Keep it.", "grounds: Easiest.", "heavy: One.", "heavy: Two.", "state: decided"));
+    expect(twice.refusals.map(({ line, why }) => [line, why])).toEqual([[6, "a second `heavy:` line: a decision block holds one"]]);
+  });
+
   it("returns each step left for the person, left and taken, with its fields, beside the decisions and the questions, from the one sequence of ids", () => {
     const text = `${RECORD}${LOOK}${TAKEN}`;
     const record = readDecisionRecord(text);
@@ -242,7 +263,7 @@ describe("the reader of a work item's record", () => {
     { name: "an id with a leading zero", lines: ["decision: 07 scope", "decided: X.", "grounds: Y.", "state: decided"], at: "decision: 07 scope", says: "no leading zero" },
     { name: "an id of 0", lines: ["question: 0", "asks: X?", "grounds: Y.", "state: open"], at: "question: 0", says: "no leading zero" },
     { name: "an id of more than 15 digits", lines: ["question: 1234567890123456", "asks: X?", "grounds: Y.", "state: open"], at: "question: 1234567890123456", says: "at most 15 digits" },
-    { name: "a kind of decision the record does not hold", lines: ["decision: 7 guess", "decided: X.", "grounds: Y.", "state: decided"], at: "decision: 7 guess", says: "`route`, `default`, `scope`, `answered` and `fold`" },
+    { name: "a kind of decision the record does not hold", lines: ["decision: 7 guess", "decided: X.", "grounds: Y.", "state: decided"], at: "decision: 7 guess", says: "`route`, `default`, `scope`, `answered`, `chosen`, `fold` and `local`" },
     { name: "a state the decision kind does not hold", lines: ["decision: 7 scope", "decided: X.", "grounds: Y.", "state: open"], at: "state: open", says: "a decision's state is" },
     { name: "an applied state with no commit", lines: ["decision: 7 scope", "decided: X.", "grounds: Y.", "state: applied", "reversal: No."], at: "state: applied", says: "a decision's state is" },
     { name: "a carried state whose home ends with a space", lines: ["decision: 7 scope", "decided: X.", "grounds: Y.", "state: carried #1 ", "reversal: No."], at: "state: carried #1 ", says: "a decision's state is" },
