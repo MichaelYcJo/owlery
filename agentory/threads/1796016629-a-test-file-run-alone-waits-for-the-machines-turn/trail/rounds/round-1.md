@@ -67,6 +67,11 @@ The fix pass owes these with the code:
 - A case in `apps/desktop/test/suite-turn.test.ts`. On macOS, the holder runs a heavy word with `PATH` set to a folder holding an `xcrun` that sleeps longer than 2 s, then `/usr/bin` and `/bin`, so `xcrunGit` runs. Once a connection to the case's port is accepted (accepted, not answered), the case starts a second run. The second run says the wait sentence and no E7 sentence, and its stand-in does not start until the first run's `go`. Against the code at `be834839` that case is red: the probe's part 2 is that case.
 - The `exit` check of "leaves nothing where a waiting run is ended", which then also reads that the waiting run's folder under its `TMPDIR` is gone, as "frees the turn where vitest cannot be started" reads it.
 
+```iadd
+verdict: fixed 1ba84397
+answer: `main` takes the record's fix as written: the folder, the stand-in and `suiteEnvironment` come before `suiteTurn`, and until vitest starts `SIGINT`, `SIGTERM` and `SIGHUP` remove the folder and end the launcher by the same signal. The comment at `:135` and the module's header now give that order. The new macOS case "waits for a holder whose own setup takes longer than a line's wait" is the probe's part 2. Against `e29cf0e3`'s launcher it was red on its first `expect`, with the E7 sentence in place of the wait sentence (executed). "leaves nothing where a waiting run is ended" reads that each waiter's `TMPDIR` is empty, and it went red on that line with only the `rmSync` in `leave` removed (`agentic mutate`, executed). A mutant without `process.kill` was red too. A mutant without the `stop()` before vitest survived: the listener left in place removes the folder under a running vitest, and `runVitest`'s own listener swallows the signal that is sent again. Commit `79b2e4a7` pins this in "ends vitest before the turn frees": the holder's folder still stands once its vitest is signalled, and that mutant then went red there (executed). `trail/phases/phase-1.md` keeps its decision: a fix pass writes no phase record. Its aim, that an ended waiter leaves no folder, still holds and is now pinned. `test/suite-turn.test.ts`, `test/suite-environment.test.ts` and `test/pty.test.ts` exited 0 at `855e2b0b` (executed).
+```
+
 ### 2. The sentence of `CLAUDE.md` says that every named heavy command takes its turn through the runner, which holds only in a pane
 
 ```iadd
@@ -86,6 +91,11 @@ In a pane, a command `Heavy commands` in `agentory/config.json` names takes its 
 ```
 
 The same sentence replaces the second bullet of `frame/design.md` *Data & interfaces*, *The texts*, so that row T2 still reads true. Whether a session outside a pane keeps the named commands one at a time is the orchestrator's choice to confirm. The snippet keeps the rule the old sentence stated. Where the orchestrator drops that rule, the sentence still owes the clause that says `install` takes no turn outside a pane.
+
+```iadd
+verdict: fixed 855e2b0b
+answer: The snippet replaces the sentence at `CLAUDE.md:19` and the second bullet of `frame/design.md` *Data & interfaces*, *The texts*, as the orchestrator decided on 2026-11-30, so row T2 reads true. The snippet keeps the rule that a session outside a pane runs the named commands one at a time. It was read against `docs/architecture.md:349`, which says a pane's runner takes the turn and that a command nobody runs through it takes none. At `855e2b0b`, `git grep -n -F "takes its turn on the machine through the runner"` prints `CLAUDE.md:19` and `frame/design.md:166`, which are the new sentence (its first clause keeps those words), and lines of this record. `git grep -n -F "run one at a time on the machine" -- . ':(exclude)agentory/threads/'` prints nothing. Both searches are on the fact's words, so they are a sample.
+```
 
 ## Confirmations
 
