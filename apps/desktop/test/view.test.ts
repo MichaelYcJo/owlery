@@ -2380,7 +2380,7 @@ describe("the inspection sheet in a work item's view", () => {
   const LAPSED: Inspection = { state: "lapsed", commit: COMMIT, why: "`src/app.ts` changed after the cleared commit `3f2a9c1`." };
   const ROUNDS: Recorded = { framed: false, rounds: 1, gate: null, verdict: null };
   const RESTS: Chain = { state: "rested", says: "The chain rests.", since: 5, stages: [] };
-  const RECORDS: BackRecords = { head: COMMIT, record: null, lapsedBy: null, rounds: [], refusals: [], unreadRefusals: 0 };
+  const RECORDS: BackRecords = { head: COMMIT, record: null, lapsedBy: null, rounds: [], refusals: [], unreadRefusals: 0, left: [] };
   const ENTRY: LedgerEntry = { workItemId: 1, repo: "/r/project", branch: "owlery/fix-the-login-bug", stage: null, chain: null, startedAt: 0, endedAt: 60_000, state: "finished", stopped: null, usage: { costUsd: 0.12, converted: true, models: [] } };
 
   it("gives the strip the back's tab where the work item's inspection is an inspection, cleared or lapsed, where its records count a round, or where the daemon sent its chain, and none where its inspection is null or was not sent and nothing else holds", () => {

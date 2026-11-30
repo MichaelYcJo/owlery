@@ -12,7 +12,7 @@ import { refusalsText } from "../src/daemon/chain";
 import { MARKER } from "../src/daemon/records-place";
 import { backRecords, commitMarks } from "../src/daemon/inspection-sheet-records";
 import type { Inspection } from "../src/shared/protocol";
-import { type Cleanups, commitAll, commitInspection, head, roundRecord, VERSION, write } from "./chain-run";
+import { type Cleanups, commitAll, commitClearedAfterAFix, commitInspection, head, roundRecord, VERSION, write } from "./chain-run";
 import { git, temporaryRepository } from "./repositories";
 
 const cleanups: Cleanups = [];
@@ -267,6 +267,43 @@ describe("the records of the inspection sheet", { timeout: 30_000 }, () => {
         { kind: "inspection", round: 1, rule: "other" },
       ],
       2,
+    ]);
+  });
+
+  it("names each stage the head's records say ran, with the paths it left from the work item's directory and the commit its record says it read: the frame's files, its three first, each phase's build by its phase, each round and the fix pass of a round one of whose findings holds a close, the gate and the inspection, and nothing of a file written and not committed (scenario 2)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const { repo } = made;
+    write(repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+    const base = commitAll(repo, "chore: add the place for work records");
+    git(repo, "checkout", "--quiet", "-b", BRANCH);
+    for (const file of ["keep-1.txt", "questions.md", "plan.md", "design.md"]) write(repo, `${DIRECTORY}/frame/${file}`, `The ${file}\n`);
+    for (const file of ["phase-10.md", "phase-2.md", "phase-1.md", "notes.md", "phase-0.md"]) write(repo, `${DIRECTORY}/trail/phases/${file}`, `# ${file}\n`);
+    commitAll(repo, "chore: record the frame and the phases");
+    commitClearedAfterAFix(repo, { workItem: NAME, branch: BRANCH, base });
+    // The routing, round 1, the fix, the fix pass's close, round 2, the gate's run and the inspection, each in a commit of its own.
+    const [routed, passed, gated] = ["HEAD~6", "HEAD~3", "HEAD~2"].map((name) => git(repo, "rev-parse", name).trim());
+    write(repo, `${DIRECTORY}/trail/phases/phase-3.md`, "# Phase 3\n");
+    write(repo, `${DIRECTORY}/trail/rounds/round-3.md`, roundRecord(HEADING(3), `${gated ?? ""} against main`));
+    const got = await backRecords(repo, join(repo, DIRECTORY), head(repo), null);
+    expect(got.left).toEqual([
+      { kind: "frame", round: null, paths: ["frame/design.md", "frame/plan.md", "frame/questions.md", "frame/keep-1.txt"], read: null },
+      { kind: "build", round: 1, paths: ["trail/phases/phase-1.md"], read: null },
+      { kind: "build", round: 2, paths: ["trail/phases/phase-2.md"], read: null },
+      { kind: "build", round: 10, paths: ["trail/phases/phase-10.md"], read: null },
+      { kind: "round", round: 1, paths: ["trail/rounds/round-1.md"], read: routed },
+      { kind: "fix-pass", round: 1, paths: ["trail/rounds/round-1.md"], read: null },
+      { kind: "round", round: 2, paths: ["trail/rounds/round-2.md"], read: passed },
+      { kind: "gate", round: null, paths: ["trail/gate.md"], read: gated },
+      { kind: "inspection", round: null, paths: ["inspection.md"], read: gated },
+    ]);
+    // A head that holds no frame, no phase record and no inspection names none of their stages, and a gate's record whose newest block its reader refuses names the gate with no commit read.
+    const bare = clearedBranch({ inspection: false });
+    write(bare.repo, `${DIRECTORY}/trail/gate.md`, `${git(bare.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`)}\n${F}iadd\nrun: no commit\n${F}\n`);
+    commitAll(bare.repo, "chore: add a block of the gate's record that its reader refuses");
+    expect((await bare.read(null)).left).toEqual([
+      { kind: "round", round: 1, paths: ["trail/rounds/round-1.md"], read: git(bare.repo, "rev-parse", "HEAD~3").trim() },
+      { kind: "gate", round: null, paths: ["trail/gate.md"], read: null },
     ]);
   });
 

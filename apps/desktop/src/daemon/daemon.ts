@@ -451,6 +451,8 @@ function backRecordsOf(records: BackRecords): BackRecords {
     })),
     refusals: records.refusals,
     unreadRefusals: records.unreadRefusals,
+    // A path is a name git gives under the work item's directory and a commit is one a record's form gives as a SHA, as a round's target is, so neither reaches the cut.
+    left: records.left,
   };
 }
 

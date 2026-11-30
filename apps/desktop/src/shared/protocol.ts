@@ -979,6 +979,8 @@ export interface BackRecords {
   refusals: { kind: ChainStageKind; round: number; rule: string }[];
   /** How many rows of `trail/refusals.md` were not read. */
   unreadRefusals: number;
+  /** Each stage the head's records say ran, in the order the chain runs them: its kind, its round, or null where one file holds every run of its kind, the paths of the records it left from the work item's directory, and the commit its record says it read, as written there, or null where its form names none. */
+  left: { kind: ChainStageKind; round: number | null; paths: string[]; read: string | null }[];
 }
 
 /** What a headless session is doing: `queued` while it waits for a place under the cap on agents, with no process, then `working` until its result, then `finished`, or `failed` where it gave none or an error, or was stopped. A session the daemon begins under the cap never is `queued`. */

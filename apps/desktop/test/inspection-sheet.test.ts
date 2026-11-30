@@ -56,7 +56,7 @@ function round(number: number, findings: BackFinding[] = [], more: Partial<BackR
 const RECORD: InspectionRecord = { commit: A, branch: "feat/x", base: "main", item: "1795400730-x", gate: A, rounds: 3, builtBy: ["the session", "s-1"], inspectedBy: "s-2", model: "fake", rules: "owlery 0.0.2" };
 
 function records(rounds: BackRound[], more: Partial<BackRecords> = {}): BackRecords {
-  return { head: A, record: RECORD, lapsedBy: null, rounds, refusals: [], unreadRefusals: 0, ...more };
+  return { head: A, record: RECORD, lapsedBy: null, rounds, refusals: [], unreadRefusals: 0, left: [], ...more };
 }
 
 /** What the back says of the costs where the ledger holds no stage of the chain. */

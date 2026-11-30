@@ -96,6 +96,12 @@ export function phaseFile(phase: number): string {
   return `phase-${String(phase)}.md`;
 }
 
+/** The phase a file's name is the record of, the name `phaseFile` gives, or null where it is no phase's record. */
+export function phaseNumber(name: string): number | null {
+  const [, digits] = /^phase-([1-9][0-9]*)\.md$/u.exec(name) ?? [];
+  return digits === undefined ? null : Number(digits);
+}
+
 /** The heading a phase's record holds (`templates/records/sdd-phase.md` of the bundle). */
 export const PHASE_FOUND = "## What this phase found";
 
