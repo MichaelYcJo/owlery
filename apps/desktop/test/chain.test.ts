@@ -28,6 +28,7 @@ import {
   buildPrompt,
   isRecordSubject,
   chainRead,
+  cutNotResumedSays,
   cutStageRuns,
   changedInView,
   chainStoppedSays,
@@ -1800,6 +1801,11 @@ describe("a chain as the store reads it", () => {
     expect(cutStageRuns("Wed Dec 31 23:59:59 2025", at)).toBe(false);
     expect(cutStageRuns(null, at)).toBe(false);
     for (const printed of ["", "yesterday", "Tue Foo  1 10:23:45 2026", "2026-12-01T10:23:45"]) expect(cutStageRuns(printed, at), printed).toBe(true);
+  });
+
+  it("says why a chain the daemon's end cut did not start again at the next daemon's start, from a reason of either case and with or without its stop, ending on one stop (#55, Scope item 8)", () => {
+    expect(cutNotResumedSays("the work item has no branch yet")).toBe("The chain did not start again after the daemon's end. The work item has no branch yet.");
+    expect(cutNotResumedSays("The worktree holds a change no commit holds, at notes.txt.")).toBe("The chain did not start again after the daemon's end. The worktree holds a change no commit holds, at notes.txt.");
   });
 
   it("reads a stage that a build before the gate stored, which holds no gate field, with no gate's run, and a gate's stage with its run: the command, the exit code and whether output is kept, and nothing else the file's entry carries", () => {
