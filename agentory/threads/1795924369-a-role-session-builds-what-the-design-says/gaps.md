@@ -24,6 +24,8 @@
 | The fix pass of round 4: the typecheck over the tree after `8efbe916`. A configuration naming `test/role-session.test.ts` alone passed | the orchestrator's broad gate, after the rounds settle |
 | The merge `f65e831a` of the release at `7cfd1a29`: the test files that read `src/daemon/daemon.ts`, `src/daemon/worktrees.ts` or `test/chain-run.ts`, which git merged on its own from both works, other than those `trail/phases/phase-3.md` *The merge of the release after #513 landed* lists as run; the files #513 changed that this work's paths do not reach (`test/gate.test.ts`, `test/daemon-work-items.test.ts`, `test/remove-folder.test.ts`, `test/machine-du.test.ts`, `test/work-item-form.test.ts` among them); the repository-wide lint over the merged tree | the orchestrator's broad gate |
 | The merge `f65e831a`: the built-app layer, `OWLERY_BACKGROUND=1 pnpm run test:app`, over #513's `test/built-app.ts` and `renderer.ts#drawLists` beside this work's view `build` | the orchestrator's broad gate |
+| The fix pass of the broad gate at `c2719972`: the repository's typecheck, `pnpm run typecheck`, and the whole suite after `bdd85854`. The pass ran only `test/inspection-sheet-records.test.ts`, alone and through a configuration naming only that file | the orchestrator's broad gate |
+| The fix pass of the broad gate at `c2719972`: scenario 14 of `test/machine-dialog.test.ts` under the whole suite's load. It passed alone twice, and the base was not run, since the file did not fail here (`trail/phases/phase-3.md` *The fix pass of the broad gate at `c2719972`* item 2) | the orchestrator's broad gate; the cause is #305's |
 
 ## Not done
 
