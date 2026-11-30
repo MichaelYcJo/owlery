@@ -58,6 +58,8 @@ Each run below is of the tree at `03d87586`, the phase's last code commit, in `a
 - From the repository's top, the search of `frame/plan.md` phase 1 printed nothing and exited 1. Run with `-F -e '| A merge, or a dependency bump |'` over `apps/desktop/role-bundle/skills/verify/SKILL.md`, it prints the rewritten row at `:275`, so the search reads that file.
 - `npx tsc --noEmit -p .`: exit 0.
 
+`43956ba7`, after those runs, changes docstrings and a module comment alone: those of `chain.ts#buildPrompt` and `#fixPassPrompt`, `stage-records.ts#buildStage`, `daemon.ts#Daemon#runBuild` and `#runFixPass`, and `gate.ts`'s opening comment, which listed what each prompt names without the block. The read of the range found them. `npx tsc --noEmit -p .` exited 0 at `43956ba7` (executed), which is what such a change can fail.
+
 ### What the next phase needs
 
 - `records-place.ts#heavyInputsOf`, `#testsReadingOf` and `TESTS_READING_KEY` read Owlery's own `agentory/config.json` through the case "reads this repository's own declaration of each heavy command's input and of its listing with nothing unread", so the entries phase 2 adds there are read by that case as they land.
