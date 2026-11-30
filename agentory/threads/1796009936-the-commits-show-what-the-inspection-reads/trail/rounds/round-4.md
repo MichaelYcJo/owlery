@@ -33,6 +33,12 @@ Each printed line is of a kind *Removes* keeps: the daemon's function, or anothe
 The keep file `frame/keep-1.txt` holds two kinds of line, as phase 1's keep command printed them at phase 1's close. The daemon's own `chain.ts#reviewedSays(round)`, the sentence of a chain that rests at `reviewed`, is another function of the same name: its definition, its calls and its cases stay, in whichever file they stand. The records of other work items under `agentory/threads/` that name either function are history, which their own settle removes. No phase of this work writes a line of either kind. The merge of the release branch at `e2b4c4a7` brought lines of both kinds from other work items and rewrote kept lines of the first kind, so the keep command run at a later head prints them, each of a kind this paragraph keeps, and the keep file stays as phase 1 closed it.
 ```
 
+```iadd
+verdict: fixed 59649cdc
+location: `agentory/threads/1796009936-the-commits-show-what-the-inspection-reads/frame/design.md`
+answer: The orchestrator folded the round's paragraph into *Removes*: the keep file stays as phase 1 closed it, and the keep command run at a later head prints the lines the merge `e2b4c4a7` brought or rewrote, each of a kind the paragraph keeps. The fix touches the work item's records alone, so the inspector reads it.
+```
+
 ## Confirmations
 
 What matched: the merge's resolution of its seven conflicts keeps both sides (executed, `git show --remerge-diff --format= e2b4c4a7`). The docstring of `daemon.ts#workItemOf` keeps "the commits its records there name" and #393's words on what the route's commit waits for. The import lines of `shared.ts` and `view.ts` hold `routeOwedSays`, `pairKey`, `PairKey`, `untakenSays`, `CommitLine`, `CommitMark` and `joined`. `test/screenshots.ts#VIEWS` holds 35 views, `commits` after `lapsed`, `build` after `frame` and `route` after `menu`. Its docstring describes each of them. The count of `test/screenshots.test.ts` is 210, 35 views by three themes by two appearances. Its listing passed 8 of 9 cases, the run itself skipped (executed, in the clone). The paragraphs of `docs/design.md` and `docs/design.ko.md` list the view `commits`, #54's failed build and #393's route dialog, and the scene holds seventeen work items in both editions.
