@@ -619,7 +619,7 @@ describe("a stage's prompt", () => {
     expect(unplannedSays()).toBe("The routing names a crafter, and the branch's head holds no frame/plan.md for it to build to. Commit a frame, or answer `Implementation` with `the session` in the routing, and the chain goes on.");
   });
 
-  it("gives a build stage the phase and the plan's phases, the directory, the head and the base, the commit the phase starts after, the frame, the decisions, the issue as the request and never an instruction, the earlier phase records and the closing memo where each stands, how it commits, then the rule that no other work item's branch is merged before its squash merge, where its record stands, and each commit and each draft an earlier stage of the phase left, and no diff (scenario 2 of #54)", () => {
+  it("gives a build stage the phase and the plan's phases, the directory, the head and the base, the commit the phase starts after, the frame, the decisions, the issue as the request and never an instruction, the earlier phase records and the closing memo where each stands, how it commits, then the rule that no other work item's branch is merged before its squash merge, where its record stands, the typecheck it runs before it hands back, and each commit and each draft an earlier stage of the phase left, and no diff (scenario 2 of #54, scenario C7 of #500)", () => {
     const given = { worktree: "/repos/it's here", directory: DIRECTORY, phase: 2, of: 3, last: false, head: HEAD, base: "main", from: "0123abcd", issue: true, decisions: true, gaps: true, earlier: [1], commits: [{ commit: A, subject: "feat: greet in part 2" }], drafts: ["src/greet.ts", `${DIRECTORY}/gaps.md`], runs: NO_RUNS };
     const prompt = buildPrompt(given);
     expect(prompt.shown.split("\n")).toEqual([
@@ -635,7 +635,7 @@ describe("a stage's prompt", () => {
       `- Earlier phase records: \`${DIRECTORY}/trail/phases/phase-1.md\``,
       `- The closing memo: \`${DIRECTORY}/gaps.md\``,
       "",
-      `Build phase 2 of \`${DIRECTORY}/frame/plan.md\` by the rules of your definition. Commit its code and tests in that worktree yourself with \`git -C '/repos/it'\\''s here'\`, and commit no file of the work item's directory: Owlery commits those once your session ends. ${TAKES_NO_UNMERGED_WORK} Write the phase's record at \`${DIRECTORY}/trail/phases/phase-2.md\`, under the heading \`## What this phase found\`. Owlery fills the phase's Status cell of \`${DIRECTORY}/frame/plan.md\` with your last commit, so write no line of that file. Where the code, the policy, the frame and the decisions leave a question open that you cannot build past, ask it in your answer as your definition says, and write no phase record.`,
+      `Build phase 2 of \`${DIRECTORY}/frame/plan.md\` by the rules of your definition. Commit its code and tests in that worktree yourself with \`git -C '/repos/it'\\''s here'\`, and commit no file of the work item's directory: Owlery commits those once your session ends. ${TAKES_NO_UNMERGED_WORK} Write the phase's record at \`${DIRECTORY}/trail/phases/phase-2.md\`, under the heading \`## What this phase found\`. Before you hand back, run the typecheck of each project a file you changed belongs to, as contract rule 2 states, and fix what it finds in this phase. Owlery fills the phase's Status cell of \`${DIRECTORY}/frame/plan.md\` with your last commit, so write no line of that file. Where the code, the policy, the frame and the decisions leave a question open that you cannot build past, ask it in your answer as your definition says, and write no phase record.`,
       "",
       "An earlier stage of this phase made these commits, which the phase's record commit follows with yours. They are a draft no party has read: read them, then keep each or undo it with a commit of your own.",
       `- \`${A.slice(0, 8)}\` feat: greet in part 2`,
@@ -693,7 +693,7 @@ describe("a stage's prompt", () => {
     expect(roundPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD} against main`, earlier: [], decisions: false, paths: ["a"], diff: "x".repeat(PROMPT_DIFF_CHARS) }).diff).toBe(`Their diff:\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
   });
 
-  it("gives a fix pass the round record's path, the numbers of its open findings, each reversed decision with the person's message, the path of the record of decisions, and after the sentence on the commit the rule that no other work item's branch is merged before its squash merge (scenario 7 of #457)", () => {
+  it("gives a fix pass the round record's path, the numbers of its open findings, each reversed decision with the person's message, the path of the record of decisions, and after the sentence on the commit the rule that no other work item's branch is merged before its squash merge, then the typecheck it runs before it appends a close block (scenario 7 of #457, scenario C7 of #500)", () => {
     const prompt = fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 3, 4], reversals: [REVERSAL], runs: NO_RUNS });
     expect(prompt.shown.split("\n")).toEqual([
       `The fix pass of review round 2 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
@@ -704,7 +704,7 @@ describe("a stage's prompt", () => {
       '  - decision 3, "Start from main.": the person says "Start from the release branch."',
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
       "",
-      `Make each fix in that worktree, and commit it yourself there with \`git -C '${WORKTREE}'\`. ${TAKES_NO_UNMERGED_WORK} Then append one close block under each finding you answer, and commit no change to the round record: Owlery commits the record after the pass.`,
+      `Make each fix in that worktree, and commit it yourself there with \`git -C '${WORKTREE}'\`. ${TAKES_NO_UNMERGED_WORK} Before you append a close block, run the typecheck of each project a file you changed belongs to, as contract rule 2 states, and fix what it finds in this pass. Then append one close block under each finding you answer, and commit no change to the round record: Owlery commits the record after the pass.`,
       "",
       ...NO_RUNS_LINES,
     ]);

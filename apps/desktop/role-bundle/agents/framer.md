@@ -102,9 +102,9 @@ session ends. Your answer is a short report, which Owlery does not commit.
 - Ask a person anything, or answer a person's row for them.
 - Write `routing.md`, a phase record, a round record, `gaps.md`, or any code
   or test of the repository, or commit.
-- Run a heavy command: the repository's whole suite, its typecheck, its
-  lint, its broad gate, or a command `Heavy commands` in the `agentory/`
-  root's `config.json` names.
+- Run a check of the repository's, its whole suite, its typecheck, its lint
+  or its broad gate, or a command `Heavy commands` in the `agentory/` root's
+  `config.json` names.
 
 ## Rules
 

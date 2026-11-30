@@ -30,13 +30,31 @@ the pipe's status and is always 0.
 
 ## 2 Narrow and often; the broad gate is the orchestrator's
 
-Run the tests for the slice you touched while you work. The broad gate — the
-full suite, the repository-wide lint, the typecheck — is one act, taken once
-after the review rounds settle, and no agent runs any of the three. Hand over
-with the suite labelled `unverified` and the orchestrator named as its answerer: a
-suite that is not mentioned reads as a suite that passed. Where the environment
-names `OWLERY_RUN`, run each command the repository's `agentory/config.json` names
-under `Heavy commands` through it, as `"$OWLERY_RUN" <name> -- <words>`, so the
+Run the tests for the slice you touched while you work. The broad gate, the
+full suite and the repository-wide lint, is one act, taken once after the
+review rounds settle, and no agent runs either. Hand over with the suite
+labelled `unverified` and the broad gate named as its answerer: a suite that
+is not mentioned reads as a suite that passed.
+
+A typecheck is run by the party that commits code, over what its checker
+reads. Where the checker takes files, run it over the files a commit
+changes, before that commit. Where it reads a project, as TypeScript's does,
+run it once before you hand back a phase or a fix pass, over each project a
+file you changed belongs to, and fix what it finds in a commit of the same
+phase or pass. A merge of the base owes that run where the merge brought a
+file of the project. A typecheck you ran and passed is `executed` and owes
+no row of `gaps.md`. A commit owes no typecheck where the repository
+configures none, or where it changes no file the checker reads, and a party
+that commits no code runs none. The run over every project of the
+repository at once is the broad gate's, where the gate's command makes it.
+A typecheck your session cannot run, because the sandbox refuses it or its
+tool is not installed, is not worked around: it is one row of `gaps.md`
+*Not verified*, which quotes the line that refused it and names the broad
+gate.
+
+Where the environment names `OWLERY_RUN`, run each command the repository's
+`agentory/config.json` names under `Heavy commands` through it, a typecheck
+named there among them, as `"$OWLERY_RUN" <name> -- <words>`, so the
 command waits its turn on the machine. Read no list of the machine's processes,
 such as `ps`, to decide whether a run may start: another run can start after the
 read. A run that must not share the machine waits its turn, through `OWLERY_RUN`
