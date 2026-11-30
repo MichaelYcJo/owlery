@@ -670,7 +670,7 @@ describe("headless sessions", () => {
     const { daemon: d, url, c, workItem } = await withWorkItem({ roleAdapter: fakeAdapter({ session: () => ({ id: "s-kept-7f3", model: "owl-judge-9" }) }) });
     await d.startRoleSession(workItem.id, "Q", { role: "inspector", stage: "inspection" });
     const { headless } = await c.message("headless", (m) => m.headless.state === "finished");
-    // The record is the daemon's own and no message reads it, so the case reads the field: the inspection's stage writes both values into the verdict block.
+    // No message carries the model the adapter reported, so the case reads the daemon's own record: the inspection's stage writes both values into the verdict block.
     const kept = (d as unknown as { headless: Map<number, { named: { id: string; model: string | null } | null }> }).headless.get(headless.id)?.named;
     expect(kept).toEqual({ id: "s-kept-7f3", model: "owl-judge-9" });
     const late = await client(url);

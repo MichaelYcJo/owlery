@@ -1,8 +1,9 @@
 // layer: process
 // What the committed records of a work item say for the inspection sheet,
 // as the daemon reads them at the branch's head commit: the inspection's record,
-// the rounds with their findings, the commit that lapsed a lapsed inspection, and
-// the refused calls; and the commits those records name, which the work
+// the rounds with their findings, the commit that lapsed a lapsed inspection,
+// the refused calls, and each stage the records say ran with the records it
+// left; and the commits those records name, which the work
 // item's commits mark. Each case commits the records to a temporary
 // repository as the daemon's writers write them, and no case starts an
 // agent or reaches a remote.
