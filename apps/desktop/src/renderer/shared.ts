@@ -6,7 +6,7 @@ import type { InstalledApp } from "../shared/ipc";
 import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
 import type { StageModels } from "../shared/stage-models";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, SETUP_HEAD, setupSection, stateHeading, stepLines, STEPS_HEAD, stateSays, stateWithAge, tookUnmerged, unreadLines, untakenSays, wordOwedSays, workItemEntries, type Change, type ChangedSet, type Entry, type StateFilter } from "./view";
+import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, SETUP_HEAD, setupSection, stateHeading, stepLines, STEPS_HEAD, stateSays, stateWithAge, tookUnmerged, unreadLines, untakenSays, wordOwedSays, workItemEntries, type Change, type ChangedSet, type CommitLine, type Entry, type StateFilter } from "./view";
 
 export const held = {
   /** True from the daemon's `ready` on. No screen is shown before it. */
@@ -302,6 +302,28 @@ function counts(text: string): HTMLElement {
   return element;
 }
 
+/**
+ * What stands after a commit's subject: the marks the records at the
+ * branch's head name of it, then its lines. Each mark is its words, and says
+ * its whole words to a pointer and to a screen reader; a verdict's mark that
+ * the work item's inspection names carries the inspection's place, lit or
+ * parted, before its words.
+ */
+function commitTail(line: CommitLine, workItem: WorkItem): HTMLElement {
+  const tail = part("tail", "");
+  for (const mark of line.marks) {
+    const element = part(`commit-mark ${mark.by}`, "");
+    if (mark.inspection) element.append(markPlace("line", workItem.inspection, null));
+    element.append(mark.words);
+    element.setAttribute("role", "img");
+    element.setAttribute("aria-label", mark.says);
+    element.title = mark.says;
+    tail.append(element);
+  }
+  tail.append(counts(line.counts));
+  return tail;
+}
+
 function section(className: string, heading: HTMLElement, ...parts: HTMLElement[]): HTMLElement {
   const element = document.createElement("section");
   element.className = className;
@@ -472,7 +494,7 @@ export function detail(entry: Entry, gained: number, { reverse, take, runSetup }
         mark.setAttribute("aria-label", "New since you were last here");
         mark.title = "New since you were last here";
       }
-      return item("commit", mark, part("hash", line.hash), part("subject", line.subject), counts(line.counts), part("age", line.age));
+      return item("commit", mark, part("hash", line.hash), part("subject", line.subject), commitTail(line, entry.workItem), part("age", line.age));
     });
     parts.push(section("commits", heading("Commits"), ...(lines.length > 0 ? [listOf(lines)] : []), ...(commits.foot ? [part("hint foot", commits.foot)] : [])));
   }

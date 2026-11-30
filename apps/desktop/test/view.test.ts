@@ -248,7 +248,7 @@ import {
   STEPS_HEAD,
 } from "../src/renderer/view";
 import { isRouteChoice, JUDGED_LABEL, type LeftStep, matchesBranch, mergesInto, ROUTE_OPTIONS, unreadPattern } from "../src/shared/protocol";
-import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type ListedIssue, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type RouteName, type Inspection, type BackRecords, type SessionInfo, type TabColour, type TakenWork, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
+import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type CommitMark, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type ListedIssue, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type RouteName, type Inspection, type BackRecords, type SessionInfo, type TabColour, type TakenWork, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { requestBatch } from "../src/shared/batch";
 
@@ -5487,12 +5487,51 @@ describe("commitLines", () => {
   it("gives each commit, newest first as the daemon sends them, with its hash, its subject, its lines and its age", () => {
     expect(commitLines({ ...LOGIN, newCommits: 3, commits: three }, 0, NOW)).toEqual({
       lines: [
-        { hash: "c3c3c3c", subject: "Pin the redirect", counts: "+4 \u22121", age: "5 min", gained: false },
-        { hash: "b2b2b2b", subject: "Check the token", counts: "+1 \u22120", age: "2 h", gained: false },
-        { hash: "a1a1a1a", subject: "Add the form", counts: "", age: "5 min", gained: false },
+        { hash: "c3c3c3c", subject: "Pin the redirect", counts: "+4 \u22121", age: "5 min", gained: false, marks: [] },
+        { hash: "b2b2b2b", subject: "Check the token", counts: "+1 \u22120", age: "2 h", gained: false, marks: [] },
+        { hash: "a1a1a1a", subject: "Add the form", counts: "", age: "5 min", gained: false, marks: [] },
       ],
       foot: "",
     });
+  });
+
+  /** A commit's whole name that a listed hash shortens. */
+  const whole = (hash: string): string => hash.repeat(6).slice(0, 40);
+
+  it("gives each commit the marks the records at the head name, in the order rounds, gate, verdict and lapse, the rounds on one commit joined, each with its whole words, and the inspection's place on the verdict's mark where the work item's inspection names its commit", () => {
+    const commitMarks: CommitMark[] = [
+      { commit: whole("c3c3c3c"), by: "lapse" },
+      { commit: whole("b2b2b2b"), by: "verdict", is: "cleared" },
+      { commit: whole("b2b2b2b"), by: "gate" },
+      { commit: whole("b2b2b2b"), by: "round", round: 3 },
+      { commit: whole("a1a1a1a"), by: "round", round: 1 },
+      { commit: whole("b2b2b2b"), by: "round", round: 2 },
+    ];
+    const inspection: Inspection = { state: "lapsed", commit: whole("b2b2b2b"), why: "A sentence of the inspection." };
+    expect(commitLines({ ...LOGIN, newCommits: 3, commits: three, commitMarks, inspection }, 0, NOW)?.lines.map((line) => line.marks)).toEqual([
+      [{ by: "lapse", words: "Lapsed it", says: "This commit lapsed the inspection: it is the first after the cleared commit to change more than the closing records", inspection: false }],
+      [
+        { by: "round", words: "Rounds 2 and 3", says: "Review rounds 2 and 3 read the branch to this commit", inspection: false },
+        { by: "gate", words: "Gate passed", says: "The broad gate passed at this commit", inspection: false },
+        { by: "verdict", words: "Cleared", says: "The inspection cleared this commit", inspection: true },
+      ],
+      [{ by: "round", words: "Round 1", says: "Review round 1 read the branch to this commit", inspection: false }],
+    ]);
+  });
+
+  it("says a withheld verdict and an undecided one in their words, three rounds on one commit as a list, no inspection's place where the work item's inspection names another commit or none, and no mark for a commit the list does not hold or from a daemon that sends none", () => {
+    const one = [commit("b2b2b2b", "Check the token")];
+    const marksOf = (workItem: WorkItem) => commitLines({ ...workItem, newCommits: 1, commits: one }, 0, NOW)?.lines[0]?.marks;
+    const rounds: CommitMark[] = [1, 2, 3].map((round) => ({ commit: whole("b2b2b2b"), by: "round", round }));
+    expect(marksOf({ ...LOGIN, commitMarks: [...rounds, { commit: whole("b2b2b2b"), by: "verdict", is: "withheld" }], inspection: null })).toEqual([
+      { by: "round", words: "Rounds 1, 2 and 3", says: "Review rounds 1, 2 and 3 read the branch to this commit", inspection: false },
+      { by: "verdict", words: "Withheld", says: "The inspector withheld its verdict on this commit", inspection: false },
+    ]);
+    expect(marksOf({ ...LOGIN, commitMarks: [{ commit: whole("b2b2b2b"), by: "verdict", is: "undecided" }], inspection: { state: "cleared", commit: whole("a1a1a1a"), why: null } })).toEqual([
+      { by: "verdict", words: "Undecided", says: "The inspector left its verdict on this commit undecided", inspection: false },
+    ]);
+    expect(marksOf({ ...LOGIN, commitMarks: [{ commit: whole("a1a1a1a"), by: "gate" }] })).toEqual([]);
+    expect(marksOf(LOGIN)).toEqual([]);
   });
 
   it("marks the commits the branch gained since the look, which are the newest ones", () => {

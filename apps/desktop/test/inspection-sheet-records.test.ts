@@ -2,14 +2,15 @@
 // What the committed records of a work item say for the inspection sheet,
 // as the daemon reads them at the branch's head commit: the inspection's record,
 // the rounds with their findings, the commit that lapsed a lapsed inspection, and
-// the refused calls. Each case commits the records to a temporary
+// the refused calls; and the commits those records name, which the work
+// item's commits mark. Each case commits the records to a temporary
 // repository as the daemon's writers write them, and no case starts an
 // agent or reaches a remote.
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { refusalsText } from "../src/daemon/chain";
 import { MARKER } from "../src/daemon/records-place";
-import { backRecords } from "../src/daemon/inspection-sheet-records";
+import { backRecords, commitMarks } from "../src/daemon/inspection-sheet-records";
 import type { Inspection } from "../src/shared/protocol";
 import { type Cleanups, commitAll, commitInspection, head, roundRecord, VERSION, write } from "./chain-run";
 import { git, temporaryRepository } from "./repositories";
@@ -43,7 +44,7 @@ function clearedBranch(options: { inspection?: boolean; verdict?: string; before
   options.before?.(repo);
   const gate = commitInspection(repo, { workItem: NAME, branch: BRANCH, base, ...options });
   const directory = join(repo, DIRECTORY);
-  return { repo, base, gate, directory, read: (inspection: Inspection | null) => backRecords(repo, directory, head(repo), inspection) };
+  return { repo, base, gate, directory, read: (inspection: Inspection | null) => backRecords(repo, directory, head(repo), inspection), marks: (inspection: Inspection | null) => commitMarks(repo, directory, head(repo), inspection) };
 }
 
 /** A lapsed inspection of the commit, with a sentence the module does not read. */
@@ -265,5 +266,55 @@ describe("the records of the inspection sheet", { timeout: 30_000 }, () => {
       ],
       2,
     ]);
+  });
+
+  it("marks each round's commit whole, where its record writes it short or whole, the commit the gate's newest run names and the newest verdict's commit with its word, in that order, and nothing of a record written and not committed or of a name the repository does not hold", async () => {
+    const { repo, gate, marks } = clearedBranch();
+    // Round 1's target is the commit of the routing, three below the verdict's.
+    const routed = git(repo, "rev-parse", "HEAD~3").trim();
+    write(repo, `${DIRECTORY}/trail/rounds/round-2.md`, roundRecord(HEADING(2), `${gate.slice(0, 7)} against main`));
+    write(repo, `${DIRECTORY}/trail/rounds/round-3.md`, roundRecord(HEADING(3), "0000000 against main"));
+    commitAll(repo, "chore: record review rounds 2 and 3");
+    write(repo, `${DIRECTORY}/trail/rounds/round-4.md`, roundRecord(HEADING(4), `${routed} against main`));
+    expect(await marks(null)).toEqual([
+      { commit: routed, by: "round", round: 1 },
+      { commit: gate, by: "round", round: 2 },
+      { commit: gate, by: "gate" },
+      { commit: gate, by: "verdict", is: "cleared" },
+    ]);
+  });
+
+  it("marks the newest verdict's commit with each of its words, and no verdict where no `inspection.md` stands or the reader refuses a line of it; and no gate's run where the reader refuses a line of `trail/gate.md`", async () => {
+    const withheld = clearedBranch({ verdict: "withheld reason: The suite failed." });
+    const undecided = clearedBranch({ verdict: "undecided question: Which greeting stands?" });
+    const none = clearedBranch({ inspection: false });
+    const refused = clearedBranch();
+    write(refused.repo, `${DIRECTORY}/inspection.md`, `${git(refused.repo, "show", `HEAD:${DIRECTORY}/inspection.md`)}\n${F}iadd\nVerdict: cleared\n${F}\n`);
+    write(refused.repo, `${DIRECTORY}/trail/gate.md`, `${git(refused.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`)}\n${F}iadd\nrun: no commit\n${F}\n`);
+    commitAll(refused.repo, "chore: add a block of each record that its reader refuses");
+    const of = async (branch: ReturnType<typeof clearedBranch>) => (await branch.marks(null)).filter(({ by }) => by !== "round");
+    expect(await of(withheld)).toEqual([
+      { commit: withheld.gate, by: "gate" },
+      { commit: withheld.gate, by: "verdict", is: "withheld" },
+    ]);
+    expect(await of(undecided)).toEqual([
+      { commit: undecided.gate, by: "gate" },
+      { commit: undecided.gate, by: "verdict", is: "undecided" },
+    ]);
+    expect(await of(none)).toEqual([{ commit: none.gate, by: "gate" }]);
+    expect(await of(refused)).toEqual([]);
+  });
+
+  it("marks the commit that lapsed a lapsed inspection, the one the sheet names, and none where only closing records follow the cleared commit or the inspection holds", async () => {
+    const { repo, gate, marks } = clearedBranch();
+    const lapses = async (inspection: Inspection | null) => (await marks(inspection)).filter(({ by }) => by === "lapse");
+    write(repo, `${DIRECTORY}/trail/refusals.md`, refusalsText(null, NAME, { kind: "inspection", round: 1, role: "inspector", calls: [] }));
+    commitAll(repo, "chore: record the refusals");
+    expect(await lapses(lapsed(gate))).toEqual([]);
+    write(repo, "feature.txt", "A greeting.\n");
+    const changed = commitAll(repo, "fix: end the greeting");
+    expect(await lapses(lapsed(gate))).toEqual([{ commit: changed, by: "lapse" }]);
+    expect(await lapses({ state: "cleared", commit: gate, why: null })).toEqual([]);
+    expect(await lapses(null)).toEqual([]);
   });
 });

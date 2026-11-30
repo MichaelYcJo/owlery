@@ -4,8 +4,8 @@
 import { KEEP_AWAKE_CHOICES } from "../shared/keep-awake";
 import type { DaemonEnd, InstalledApp } from "../shared/ipc";
 import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, PANES_WITHOUT_CAP, panesSays, planWarning, readingSays, SCROLLBACK_WITHOUT_DAEMON, scrollbackSays, worktreesSays } from "../shared/machine";
-import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, JUDGED_LABEL, type KeepAwake, type KeepAwakeChoice, type LeftStep, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type TakenWork, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
-import { type Back, composeBack, costWords } from "../shared/inspection-sheet";
+import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type CommitMark, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, JUDGED_LABEL, type KeepAwake, type KeepAwakeChoice, type LeftStep, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type TakenWork, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
+import { type Back, composeBack, costWords, joined } from "../shared/inspection-sheet";
 import { inBatch, openInBatch, type RequestBatch, requestBatch } from "../shared/batch";
 
 /**
@@ -2424,6 +2424,14 @@ function listFoot(listed: number, total: number | null, one: string, many: strin
   return more > 0 ? `${more} more ${more === 1 ? one : many}` : "";
 }
 
+/** A mark of a commit's line: which record named the commit, its words, the whole words it says to a pointer and to a screen reader, and whether it carries the inspection's place. */
+export interface CommitLineMark {
+  by: CommitMark["by"];
+  words: string;
+  says: string;
+  inspection: boolean;
+}
+
 export interface CommitLine {
   hash: string;
   subject: string;
@@ -2432,11 +2440,44 @@ export interface CommitLine {
   age: string;
   /** Whether the branch gained the commit since the person last looked. */
   gained: boolean;
+  /** What the records at the branch's head name of the commit, in the order rounds, gate, verdict and lapse. */
+  marks: CommitLineMark[];
+}
+
+/** The words of a verdict's mark on the commit it names, and the whole words it says. */
+const VERDICT_MARKS: Record<Extract<CommitMark, { by: "verdict" }>["is"], { words: string; says: string }> = {
+  cleared: { words: "Cleared", says: "The inspection cleared this commit" },
+  withheld: { words: "Withheld", says: "The inspector withheld its verdict on this commit" },
+  undecided: { words: "Undecided", says: "The inspector left its verdict on this commit undecided" },
+};
+
+/**
+ * The marks of the commit a line lists by its short `hash`: the work item's
+ * `commitMarks` whose commit it shortens. The rounds on the commit join in
+ * one mark, "Round 2" or "Rounds 3 and 4", then stand the gate's run, which
+ * says "Gate passed" as the approval line's inspector place does, the
+ * verdict, in its word, and the lapse. The verdict's mark carries the
+ * inspection's place where the work item's inspection names its commit.
+ */
+function commitLineMarks(workItem: WorkItem, hash: string): CommitLineMark[] {
+  const held = (workItem.commitMarks ?? []).filter(({ commit }) => commit.startsWith(hash));
+  const marks: CommitLineMark[] = [];
+  const rounds = held.flatMap((mark) => (mark.by === "round" ? [mark.round] : [])).sort((a, b) => a - b);
+  if (rounds.length > 0) {
+    const listed = joined(rounds.map(String));
+    marks.push({ by: "round", words: `${rounds.length === 1 ? "Round" : "Rounds"} ${listed}`, says: `Review ${rounds.length === 1 ? "round" : "rounds"} ${listed} read the branch to this commit`, inspection: false });
+  }
+  if (held.some(({ by }) => by === "gate")) marks.push({ by: "gate", words: "Gate passed", says: "The broad gate passed at this commit", inspection: false });
+  const verdict = held.find((mark) => mark.by === "verdict");
+  if (verdict !== undefined) marks.push({ by: "verdict", ...VERDICT_MARKS[verdict.is], inspection: !!workItem.inspection && verdict.commit.startsWith(workItem.inspection.commit) });
+  if (held.some(({ by }) => by === "lapse")) marks.push({ by: "lapse", words: "Lapsed it", says: "This commit lapsed the inspection: it is the first after the cleared commit to change more than the closing records", inspection: false });
+  return marks;
 }
 
 /**
  * A work item's commits as the preview and a view list them, newest first:
- * the first `gained` of them are the ones the branch gained since the look.
+ * the first `gained` of them are the ones the branch gained since the look,
+ * and each carries the marks the records at the branch's head name of it.
  * The foot says how many more the branch holds than the daemon sent, or that
  * it holds none. Nothing where the daemon read no commits.
  */
@@ -2444,7 +2485,7 @@ export function commitLines(workItem: WorkItem, gained: number, now: number): { 
   const commits = workItem.commits ?? null;
   if (commits === null) return null;
   return {
-    lines: commits.map((commit, at) => ({ hash: commit.hash, subject: commit.subject, counts: lineCounts(commit.added, commit.removed), age: ageOf(commit.at, now), gained: at < gained })),
+    lines: commits.map((commit, at) => ({ hash: commit.hash, subject: commit.subject, counts: lineCounts(commit.added, commit.removed), age: ageOf(commit.at, now), gained: at < gained, marks: commitLineMarks(workItem, commit.hash) })),
     foot: listFoot(commits.length, workItem.newCommits, "commit", "commits", "No commit yet."),
   };
 }

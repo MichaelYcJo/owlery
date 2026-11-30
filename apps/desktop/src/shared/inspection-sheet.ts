@@ -110,7 +110,7 @@ function counted(count: number, noun: string, plural = `${noun}s`): string {
 }
 
 /** A list joined as a sentence joins it: `a`, `a and b`, `a, b and c`. */
-function joined(parts: readonly string[]): string {
+export function joined(parts: readonly string[]): string {
   return parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
 }
 

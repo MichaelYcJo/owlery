@@ -100,6 +100,19 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
       return { room: section.clientWidth, over: [...boxes.filter(([, box]) => box.scrollWidth > box.clientWidth).map(([name, box]) => name + " " + box.scrollWidth + " in " + box.clientWidth), ...shared] };
     })()`);
 
+  /** The rows of the view's commits that carry a mark, newest first, each by its hash with its marks: each mark's words, what it says to a pointer and to a screen reader, and the state of the inspection's place it carries, or null. */
+  const commitMarksShown = (): Promise<[string, [string, string, string, string | null][]][]> =>
+    app.evaluate(
+      `[...document.querySelectorAll("#view-detail section.commits .commit")].map((row) => [row.querySelector(".hash").textContent, [...row.querySelectorAll(".commit-mark")].map((mark) => [mark.textContent, mark.title, mark.getAttribute("aria-label"), mark.querySelector(".mark")?.dataset.inspection ?? null])]).filter(([, marks]) => marks.length > 0)`,
+    );
+  /** The words a commit's marks say, as `view.ts#commitLines` gives them. */
+  const ROUND_1 = ["Round 1", "Review round 1 read the branch to this commit"] as const;
+  const GATE_PASSED = ["Gate passed", "The broad gate passed at this commit"] as const;
+  const CLEARED = ["Cleared", "The inspection cleared this commit"] as const;
+  const LAPSED_IT = ["Lapsed it", "This commit lapsed the inspection: it is the first after the cleared commit to change more than the closing records"] as const;
+  /** A mark as `commitMarksShown` reads it. */
+  const shownMark = ([words, says]: readonly [string, string], inspection: string | null = null): [string, string, string, string | null] => [words, says, says, inspection];
+
   /** A person's choice in one of the two controls of the sidebar's foot. */
   const choose = (control: "theme" | "appearance", choice: string): Promise<void> =>
     app.evaluate(`(() => { const choices = document.getElementById(${JSON.stringify(control)}); choices.value = ${JSON.stringify(choice)}; choices.dispatchEvent(new Event("change", { bubbles: true })); })()`);
@@ -350,13 +363,20 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
       buttons: 0,
       inspector: [["cleared", words], "Cleared", ["finished"]],
     });
+    // The view's commits mark the commit round 1 read, the routing's, and the commit the gate's run and the verdict name, which carries the inspection's place, lit (#426).
+    const short = (commit: string): string => git(gamma.worktree, "rev-parse", "--short", commit).trim();
+    await app.until(`document.querySelectorAll("#view-detail section.commits .commit-mark").length === 3`, "the marks of the view's commits");
+    expect(await commitMarksShown()).toEqual([
+      [short(clearedAt), [shownMark(GATE_PASSED), shownMark(CLEARED, "cleared")]],
+      [short(`${clearedAt}~1`), [shownMark(ROUND_1)]],
+    ]);
   });
 
   it("parts the inspection in two once a commit lands after it, on the line, in the preview and at the view's foot, with the words Inspection lapsed and the cleared commit: the line waits and says Inspection lapsed in its second row, the window notifies of the lapsed inspection, the foot says the inspection's sentence under its head and holds nothing to press, and the inspector's place waits with the inspection's sentence under the line", async () => {
     // The inbox is in front, so the person is not looking at the work item, and the window tells of the inspection that lapsed.
     await preview(gamma);
     const line = `#inbox-lines button[data-work-item="${String(gamma.id)}"]`;
-    commitFile(gamma.worktree, "after-the-inspection.ts");
+    const lapsedBy = commitFile(gamma.worktree, "after-the-inspection.ts");
     await app.until(`document.querySelector('${line} .says')?.textContent === "Inspection lapsed"`, "the lapsed inspection in the line's second row", 20_000);
     expect(await app.evaluate(`document.querySelector('${line} .state-icon').classList.contains("waiting")`)).toBe(true);
     expect(await app.evaluate(`window.__notifications.filter((told) => told.body === "Inspection lapsed").map((told) => told.title)`)).toEqual(["Gamma"]);
@@ -372,6 +392,14 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     // The inspection's sentence stands under the head, in the foot.
     expect(await app.evaluate(`[document.getElementById("view-inspection-head").nextElementSibling.id, document.getElementById("view-inspection-why").textContent]`)).toEqual(["view-inspection-why", why]);
     expect(await app.evaluate(`[...document.querySelectorAll("#view-detail section.approval .under")].map((under) => [under.className, under.textContent])`)).toEqual([["under", `Inspector: ${why}`]]);
+    // The commit after the cleared one says it lapsed the inspection, and the cleared commit's place is parted (#426).
+    const short = (commit: string): string => git(gamma.worktree, "rev-parse", "--short", commit).trim();
+    await app.until(`document.querySelectorAll("#view-detail section.commits .commit-mark").length === 4`, "the marks of the view's commits, the lapse among them");
+    expect(await commitMarksShown()).toEqual([
+      [short(lapsedBy), [shownMark(LAPSED_IT)]],
+      [short(clearedAt), [shownMark(GATE_PASSED), shownMark(CLEARED, "lapsed")]],
+      [short(`${clearedAt}~1`), [shownMark(ROUND_1)]],
+    ]);
     // The drawing is the inspection's, parted by the page's two clips, under the theme's light that takes the red out.
     expect(
       await app.evaluate(`(() => {
