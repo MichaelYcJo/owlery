@@ -236,6 +236,7 @@ export function takeTurn(/** @type {{ port: number; holder: Holder; say: (line: 
           clearTimeout(timer);
           if (read) attempt();
           // Nothing listened, or the connection closed with no line: a holder that is ending, or a program that holds the port and says nothing.
+          // The line's timer stops a run that connects again and again too, but a refused connection can close before the timer runs, so the time is read here as well.
           else if (Date.now() - (silentSince ?? Date.now()) >= lineWaitMs) foreign();
           else setTimeout(attempt, RETRY_MS);
         });

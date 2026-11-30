@@ -218,6 +218,9 @@ describe("the sort of a run", () => {
       ["W9", ["--", logic], true],
     ];
     expect(rows.map(([row, words]) => [row, words, sort(words)])).toEqual(rows);
+    // No path of the tree holds a capital, so a tree of the case's own reads that the path is lowercased too.
+    const capital = { logic: ["test/Logic.test.ts"], process: [], pty: ["test/Terminal.test.ts"], app: [] };
+    expect([heavyRun(["terminal"], capital, APP_DIR, APP_DIR), heavyRun(["logic"], capital, APP_DIR, APP_DIR)]).toEqual([true, false]);
   });
 });
 
@@ -381,6 +384,11 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
       expect([kind, turn.held, said], kind).toEqual([kind, false, [`the whole suite starts without the machine's turn: port ${own} is held by a program that is no run of this suite.`]]);
       await program.close();
     }
+    // A port whose bind is refused as held while nothing listens on it, so each connection is refused.
+    const empty = await freePort();
+    const said: string[] = [];
+    const turn = await takeTurn({ port: empty, holder: { pid: process.pid, folder: APP_DIR, words: [] }, say: (line) => said.push(line), lineWaitMs: 300, listen: (server) => server.emit("error", Object.assign(new Error("address in use"), { code: "EADDRINUSE" })) });
+    expect([turn.held, said]).toEqual([false, [`the whole suite starts without the machine's turn: port ${empty} is held by a program that is no run of this suite.`]]);
   });
 
   it("waits for the run that holds the turn, says whose it is, and starts when that run has ended", async () => {
