@@ -3,11 +3,16 @@
 // suite in `scripts/gate.mjs` and in `.github/workflows/check.yml`, except a
 // change that holds one of these, which the suite still runs for. A case
 // opens such a document through `apps/desktop/test/own-repository.ts#ownFile`,
-// which throws for a path this list does not hold.
+// which throws for a path this list does not hold, and for a test file it
+// does not name among that path's readers.
 //
-// No import names a document a case opens, so the listing of the test files
-// that read given paths, `apps/desktop/scripts/tests-reading.mjs`, names a
-// document's readers from `SUITE_READERS`.
+// No import names a document a case opens, nor a script a case runs as a
+// process by its path, so the listing of the test files that read given
+// paths, `apps/desktop/scripts/tests-reading.mjs`, names a document's readers
+// from `SUITE_READERS` and a script's from `SCRIPT_READERS`. A case runs such
+// a script through `apps/desktop/test/own-repository.ts#ownScript`, which
+// throws for a script `SCRIPT_READERS` does not hold, and for a test file it
+// does not name among that script's readers.
 
 /** Each document the suite reads, from the repository's top, with the test files that open it, from the repository's top. */
 export const SUITE_READERS = {
@@ -21,3 +26,17 @@ export const SUITE_READERS = {
 
 /** The documents the suite reads, from the repository's top. */
 export const SUITE_READS = Object.keys(SUITE_READERS);
+
+/**
+ * Each script a test file runs as a process by its path, from the
+ * repository's top, with the test files that run it, from the repository's
+ * top. The scripts stand apart from `SUITE_READERS`, whose keys
+ * `scripts/gate.mjs` reads as documents.
+ */
+export const SCRIPT_READERS = {
+  "scripts/gate.mjs": ["apps/desktop/test/repository-gate.test.ts"],
+  "scripts/documents-check.mjs": ["apps/desktop/test/documents-check.test.ts"],
+  "apps/desktop/scripts/tests-reading.mjs": ["apps/desktop/test/tests-reading.test.ts"],
+  ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts"],
+  "pr-check/skills/code-review/scripts/chain_check.py": ["apps/desktop/test/pr-check.test.ts", "apps/desktop/test/round-record.test.ts"],
+};

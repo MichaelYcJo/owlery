@@ -231,10 +231,10 @@ describe("the records place", () => {
     write(rootless, "agentory/config.json", JSON.stringify({ "Heavy commands": { test: "pnpm test" } }));
     expect(readHeavyCommands(rootless)).toEqual({});
     // This repository's own root names the suite's runs. The read opens the root's README.md and config.json, which scripts/suite-reads.mjs names.
-    const own = dirname(dirname(ownFile("agentory/README.md")));
+    const own = dirname(dirname(ownFile("agentory/README.md", __filename)));
     const held = heavyCommandsOf(own);
     expect(held.root).not.toBeNull();
-    const stated = (JSON.parse(readFileSync(ownFile(`${held.root ?? ""}/config.json`), "utf8")) as { "Heavy commands": Record<string, string> })["Heavy commands"];
+    const stated = (JSON.parse(readFileSync(ownFile(`${held.root ?? ""}/config.json`, __filename), "utf8")) as { "Heavy commands": Record<string, string> })["Heavy commands"];
     expect(held.commands).toEqual(stated);
     expect(Object.keys(held.commands)).toContain("test");
   });
@@ -290,14 +290,14 @@ describe("the records place", () => {
 
   it("reads this repository's own declaration of the broad gate's input as written, so a change of it that does not read fails here and not as a gate run nobody asked for", () => {
     // The read opens the root's config.json, which scripts/suite-reads.mjs names.
-    const own = readFileSync(ownFile("agentory/config.json"), "utf8");
+    const own = readFileSync(ownFile("agentory/config.json", __filename), "utf8");
     const declared = (JSON.parse(own) as { "Check inputs"?: { "Broad gate"?: unknown } })["Check inputs"]?.["Broad gate"];
     expect(gateInputOf(own, "agentory/threads/1-x")).toEqual({ pathspecs: declared, unread: null });
   });
 
   it("reads this repository's own declaration of each heavy command's input and of its listing with nothing unread, so a change of it that does not read fails here and not as a prompt that names it (S10 of #472)", () => {
     // The read opens the root's config.json, which scripts/suite-reads.mjs names.
-    const own = readFileSync(ownFile("agentory/config.json"), "utf8");
+    const own = readFileSync(ownFile("agentory/config.json", __filename), "utf8");
     const inputs = (JSON.parse(own) as { "Check inputs"?: Record<string, unknown> })["Check inputs"] ?? {};
     const heavy = heavyCommandsFrom(own);
     const read = heavyInputsOf(own, heavy);
@@ -1172,7 +1172,7 @@ describe("the records place", () => {
       expect(pinnedVersion(readFileSync(join(top, ".github/workflows/owlery-seal.yml"), "utf8"))).toBe(PIN_HELD_FOR_THE_PLUGIN);
     } else {
       // Once the root has moved, Owlery's own root and the workflow a setup writes, for the app's version.
-      expect(readFileSync(ownFile("agentory/README.md"), "utf8").split("\n")[0]).toBe(MARKER);
+      expect(readFileSync(ownFile("agentory/README.md", __filename), "utf8").split("\n")[0]).toBe(MARKER);
       expect(readFileSync(join(top, WORKFLOW), "utf8")).toBe(workflowText(version));
     }
   });

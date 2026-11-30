@@ -9,11 +9,12 @@
 // Each path is from the repository's top, and so is each line it prints: once
 // each and sorted, every test file whose imports reach a given path, as
 // vitest's own graph of a run's modules reads them, each test file among the
-// given paths, and each test file `SUITE_READERS` of `scripts/suite-reads.mjs`
-// names for a given document. Vitest's Node API reads the graph by
-// transforming each module, and loads no test module, so no case runs. With
-// its results cache off and the configuration read in place, the listing
-// writes no file.
+// given paths, each test file `SUITE_READERS` of `scripts/suite-reads.mjs`
+// names for a given document, and each test file `SCRIPT_READERS` of the same
+// file names for a given script, which a case runs as a process by its path
+// and no import names. Vitest's Node API reads the graph by transforming each
+// module, and loads no test module, so no case runs. With its results cache
+// off and the configuration read in place, the listing writes no file.
 //
 // A built-app file reads the built app, which no import names, so this listing
 // names it only where its imports reach a path; its run is the heavy command
@@ -21,18 +22,18 @@
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createVitest } from "vitest/node";
-import { SUITE_READERS } from "../../../scripts/suite-reads.mjs";
+import { SCRIPT_READERS, SUITE_READERS } from "../../../scripts/suite-reads.mjs";
 
 const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOP = join(DESKTOP, "..", "..");
 
 /**
  * The test files under `desktop` that read `paths`, each from `top`, once each
- * and sorted: those vitest's graph lists for the paths, and those `readers`
- * names for a path. Each path is from `top`.
+ * and sorted: those vitest's graph lists for the paths, and those each map of
+ * `readers` names for a path. Each path is from `top`.
  *
  * @param {readonly string[]} paths
- * @param {{ desktop: string, top: string, readers: Readonly<Record<string, readonly string[]>> }} where
+ * @param {{ desktop: string, top: string, readers: readonly Readonly<Record<string, readonly string[]>>[] }} where
  * @returns {Promise<string[]>}
  */
 export async function testsReading(paths, { desktop, top, readers }) {
@@ -40,7 +41,7 @@ export async function testsReading(paths, { desktop, top, readers }) {
   const vitest = await createVitest("test", { root: desktop, related: paths.map((path) => resolve(top, path)), watch: false, run: true, cache: false, configLoader: "runner" });
   try {
     const listed = (await vitest.getRelevantTestSpecifications()).map((spec) => relative(top, spec.moduleId).split(sep).join("/"));
-    const named = paths.flatMap((path) => readers[path] ?? []);
+    const named = paths.flatMap((path) => readers.flatMap((map) => map[path] ?? []));
     return [...new Set([...listed, ...named])].sort();
   } finally {
     await vitest.close();
@@ -48,6 +49,6 @@ export async function testsReading(paths, { desktop, top, readers }) {
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const files = await testsReading(process.argv.slice(2), { desktop: DESKTOP, top: TOP, readers: SUITE_READERS });
+  const files = await testsReading(process.argv.slice(2), { desktop: DESKTOP, top: TOP, readers: [SUITE_READERS, SCRIPT_READERS] });
   for (const file of files) process.stdout.write(`${file}\n`);
 }

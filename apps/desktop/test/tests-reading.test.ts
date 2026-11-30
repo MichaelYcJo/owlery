@@ -11,9 +11,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { ownScript } from "./own-repository";
 
 const TOP = join(__dirname, "..", "..", "..");
-const SCRIPT = join(__dirname, "..", "scripts", "tests-reading.mjs");
+const SCRIPT = ownScript("apps/desktop/scripts/tests-reading.mjs", __filename);
 
 const cleanups: (() => void)[] = [];
 afterAll(() => {
@@ -27,13 +28,15 @@ function ownEnvironment(): Record<string, string | undefined> {
 }
 
 describe("the test files that read given paths", () => {
-  it("lists from this repository's top each test file whose imports reach a given path and each one `SUITE_READERS` names for a given document, each from the top once and sorted (S9 of #472)", () => {
-    const ran = spawnSync(process.execPath, [SCRIPT, "apps/desktop/src/daemon/heavy-runs.ts", "docs/design.md"], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+  it("lists from this repository's top each test file whose imports reach a given path, each one `SUITE_READERS` names for a given document and each one `SCRIPT_READERS` names for a given script, each from the top once and sorted (S9 of #472)", () => {
+    const ran = spawnSync(process.execPath, [SCRIPT, "apps/desktop/src/daemon/heavy-runs.ts", "docs/design.md", "scripts/gate.mjs"], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     expect(ran.status, ran.stderr).toBe(0);
     const lines = ran.stdout.split("\n").filter((line) => line !== "");
     expect(lines).toContain("apps/desktop/test/heavy-run.test.ts");
     // themes.test.ts opens docs/design.md, which no import names.
     expect(lines).toContain("apps/desktop/test/themes.test.ts");
+    // repository-gate.test.ts runs scripts/gate.mjs as a process, which no import names.
+    expect(lines).toContain("apps/desktop/test/repository-gate.test.ts");
     expect(lines).toEqual([...new Set(lines)].sort());
     for (const line of lines) expect(existsSync(join(TOP, line)), line).toBe(true);
   }, 60_000);
@@ -59,8 +62,8 @@ describe("the test files that read given paths", () => {
       writeFileSync(join(top, path), text);
     }
     const listing = (paths: string[]): ReturnType<typeof spawnSync> => {
-      // A document's readers name a.test.ts, which its imports already list, after b.test.ts.
-      const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: { "docs/x.md": ["pkg/test/b.test.ts", "pkg/test/a.test.ts"] } });
+      // Two maps of readers name the document's: b.test.ts, and a.test.ts, which its imports already list.
+      const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: [{ "docs/x.md": ["pkg/test/b.test.ts"] }, { "docs/x.md": ["pkg/test/a.test.ts"] }] });
       const script = `import { testsReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write((await testsReading(${JSON.stringify(paths)}, ${given})).join("\\n"));\n`;
       return spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: top, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     };

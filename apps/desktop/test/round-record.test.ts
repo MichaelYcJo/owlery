@@ -10,9 +10,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readRoundRecord, type RoundRecord } from "../src/daemon/round-record";
+import { ownScript } from "./own-repository";
 
-const TOP = join(__dirname, "..", "..", "..");
-const CHAIN_CHECK = join(TOP, "pr-check", "skills", "code-review", "scripts", "chain_check.py");
+const CHAIN_CHECK = ownScript("pr-check/skills/code-review/scripts/chain_check.py", __filename);
 const TEMPLATE = join(__dirname, "..", "role-bundle", "templates", "records", "sdd-round.md");
 
 const F = "```";
