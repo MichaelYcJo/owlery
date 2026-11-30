@@ -278,7 +278,7 @@ describe("the records of the inspection sheet", { timeout: 30_000 }, () => {
     const base = commitAll(repo, "chore: add the place for work records");
     git(repo, "checkout", "--quiet", "-b", BRANCH);
     for (const file of ["keep-1.txt", "questions.md", "plan.md", "design.md"]) write(repo, `${DIRECTORY}/frame/${file}`, `The ${file}\n`);
-    for (const file of ["phase-10.md", "phase-2.md", "phase-1.md", "notes.md", "phase-0.md"]) write(repo, `${DIRECTORY}/trail/phases/${file}`, `# ${file}\n`);
+    for (const file of ["phase-10.md", "phase-2.md", "phase-1.md", "notes.md", "phase-0.md", "phase-4.md.orig"]) write(repo, `${DIRECTORY}/trail/phases/${file}`, `# ${file}\n`);
     commitAll(repo, "chore: record the frame and the phases");
     commitClearedAfterAFix(repo, { workItem: NAME, branch: BRANCH, base });
     // The routing, round 1, the fix, the fix pass's close, round 2, the gate's run and the inspection, each in a commit of its own.
