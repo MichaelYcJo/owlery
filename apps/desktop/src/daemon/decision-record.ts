@@ -7,22 +7,26 @@
 // every block is prose.
 //
 // This module finds the work item's directory by the branch its `routing.md`
-// names, rewrites that name for a renamed branch, writes the orchestrator's
-// judgment of a route left to it into the routing, writes the route a person
-// chose in the batch into the routing, reads a record, and holds
-// one function for each write. A write takes the file's text and returns the new
-// text. A write of the record changes or adds one block, and a write of the
-// routing changes what its function names, and each leaves every other line
-// as it is. It throws for a change the states do not allow. `writeRecord` reads the file, applies
+// names, rewrites that name for a renamed branch, reads the route and the
+// choice of models its `routing.md` declares and writes its `Models` row
+// (`routeRows`, `withModels`), writes the orchestrator's judgment of a route
+// left to it into the routing, writes the route a person chose in the batch
+// into the routing, reads a record, and holds one function for each write.
+// A write takes the file's text and returns the new text. A write of the
+// record changes or adds one block, and a write of the routing changes what
+// its function names, and each leaves every other line as it is. It throws
+// for a change the states do not allow. `writeRecord` reads the file, applies
 // a write and puts the whole file back, through the writer of a work item's
 // records (`record-writer.ts`).
 //
 // The record holds no clock and nothing of what the person has seen: both are
 // the daemon's state.
 import { readdirSync } from "node:fs";
-import type { LeftStep, RouteJudgment } from "../shared/protocol";
+import type { LeftStep, QuestionSets, RouteJudgment } from "../shared/protocol";
 import { basename, join } from "node:path";
-import { BATCH_BLOCK, DECISION_BLOCK, QUESTION_BLOCK, ROUTE_BLOCK, STEP_BLOCK, assemble, field, gfmLines, read, stripped, walk, type Block, type Kind } from "./record-blocks";
+import { ROLE_STAGES } from "../shared/protocol";
+import { MODEL_CHOICES, type ModelChoice, type ModelRecommendation, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
+import { BATCH_BLOCK, DECISION_BLOCK, QUESTION_BLOCK, ROUTE_BLOCK, STEP_BLOCK, assemble, field, gfmLines, listed, read, stripped, walk, type Block, type Kind } from "./record-blocks";
 import { rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { writeRecordFile } from "./record-writer";
@@ -64,8 +68,8 @@ export interface QuestionBlock {
   by: string | null;
   /** `batch` for a question asked in the batch at the outset, whose block holds `asked: batch`, and `park` for a question the work item is parked with, whose block holds no `asked:` line. */
   asked: "batch" | "park";
-  /** What the question's answer rewrites: `route` for the work item's route, and null for nothing. Only a question of the batch sets anything. */
-  sets: "route" | null;
+  /** What the question's answer rewrites: `route` for the work item's route, `model <stage>` for the model a stage runs on, and null for nothing. Only a question of the batch sets anything. */
+  sets: QuestionSets | null;
   options: { label: string; implies: string }[];
   default: string | null;
   state: { is: "open" } | { is: "answered"; answer: string };
@@ -102,7 +106,7 @@ export interface NewQuestion {
 
 /** What a new question of the batch is written from: a question, and what its answer rewrites, where it rewrites anything. */
 export interface NewBatchQuestion extends NewQuestion {
-  sets?: "route" | null;
+  sets?: QuestionSets | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -119,7 +123,7 @@ const PLANNING_ANSWERS = ["framer", "the session"] as const;
 /** The orchestrator's judgment of a route the person left to it, as the protocol carries it to the window. */
 export type { RouteJudgment } from "../shared/protocol";
 
-/** A work item's route as its `routing.md` answers it (`docs/iadd.md` *A work item's route*), with the branch it declares. */
+/** A work item's route as its `routing.md` answers it (`docs/iadd.md` *A work item's route*), with the branch it declares and its choice of models. */
 export interface RouteRows {
   review: (typeof REVIEW_ANSWERS)[number];
   destination: (typeof DESTINATION_ANSWERS)[number];
@@ -130,6 +134,63 @@ export interface RouteRows {
   planning: (typeof PLANNING_ANSWERS)[number] | null;
   /** The route the person left to the orchestrator, from the routing's one `route` block, with the judgment, or null for none yet. Null where no such block stands, where two stand, and where the one that stands does not read. */
   left: { judged: RouteJudgment | null } | null;
+  models: ModelsRow;
+}
+
+/** The label of the row a work item's choice of models stands in. */
+const MODELS_LABEL = "Models";
+
+/**
+ * A work item's choice of models as its `Models` row reads: each stage the
+ * row names with its model, none where no row stands, or the sentence that
+ * refuses a row that does not read whole. A refused row is no choice, and
+ * no reading of it as absent: `chosenModels` throws it.
+ */
+export type ModelsRow = { reads: true; choice: ReadonlyMap<StageName, ModelChoice> } | { reads: false; says: string };
+
+/** The refusal of a `Models` row that does not read, whose message is the sentence that names the row and the part it could not read. */
+export class ModelsRowRefusal extends Error {}
+
+/** The sentence that refuses a `Models` row, naming the part it could not read. The stages are those of `ROLE_STAGES` and the models those of `MODEL_CHOICES`. */
+function modelsRowSays(part: string): string {
+  const stages = ROLE_STAGES.map(({ stage }) => stage);
+  const or = (items: readonly string[]): string => `${items.slice(0, -1).join(", ")} or ${items.at(-1) ?? ""}`;
+  return `The routing's row \`${MODELS_LABEL}\` does not read: ${part}. It names each stage as \`<stage>: <model>\`, joined by \`, \`, with a stage of ${or(stages)} and a model of ${or(MODEL_CHOICES)}.`;
+}
+
+/**
+ * The choice a `Models` row's value holds, or none for null, where no row
+ * stands: each part `<stage>: <model>`, joined by `, `, with a stage of
+ * `ROLE_STAGES` named once and a model of `MODEL_CHOICES`, in any order.
+ * Anything else is refused, naming the first part that does not read.
+ */
+export function modelsOf(value: string | null): ModelsRow {
+  const choice = new Map<StageName, ModelChoice>();
+  if (value === null) return { reads: true, choice };
+  if (value === "") return { reads: false, says: modelsRowSays("it holds no stage") };
+  for (const part of value.split(", ")) {
+    const at = part.indexOf(": ");
+    const stage = at < 0 ? "" : part.slice(0, at);
+    const model = at < 0 ? "" : part.slice(at + 2);
+    if (!isStageName(stage) || !isModelChoice(model)) return { reads: false, says: modelsRowSays(`\`${part}\``) };
+    if (choice.has(stage)) return { reads: false, says: modelsRowSays(`\`${part}\` names ${stage} a second time`) };
+    choice.set(stage, model);
+  }
+  return { reads: true, choice };
+}
+
+/** The choice of a `Models` row that reads, or a throw of a `ModelsRowRefusal` with the sentence of one that does not. */
+export function chosenModels(row: ModelsRow): ReadonlyMap<StageName, ModelChoice> {
+  if (!row.reads) throw new ModelsRowRefusal(row.says);
+  return row.choice;
+}
+
+/** The value of a `Models` row that writes a choice: each stage it holds, in the order of `ROLE_STAGES`, as `<stage>: <model>`, joined by `, `. */
+export function modelsValue(choice: ReadonlyMap<StageName, ModelChoice>): string {
+  return ROLE_STAGES.flatMap(({ stage }) => {
+    const model = choice.get(stage);
+    return model === undefined ? [] : [`${stage}: ${model}`];
+  }).join(", ");
 }
 
 /** A file's text, or null where it is not read: where none stands, and where `repositoryFileText` refuses what stands, a link and a file over its bound among it. */
@@ -216,6 +277,22 @@ function leftOf(text: string): RouteRows["left"] {
   return { judged: { day, read: commit, by: "orchestrator", grounds: field(block, "grounds:")?.value ?? "" } };
 }
 
+/** One `recommends:` line of a routing's judged `route` block, as it is written: the stage's and the model's names, the grounds, and the line's 1-based line. */
+export interface RecommendsLine {
+  stage: string;
+  model: string;
+  grounds: string;
+  line: number;
+}
+
+/** The `recommends:` lines of the routing's one `route` block, in the file's order, where `RouteRows.left` reads that block, and none otherwise. The reader of a recommendation (`chain.ts#modelQuestions`) refuses a name that is no stage or no choice. */
+export function routeRecommends(text: string): RecommendsLine[] {
+  const { blocks, refused } = routeBlocks(text);
+  const [block] = blocks;
+  if (block === undefined || blocks.length > 1 || refused.length > 0) return [];
+  return (block.fields.get("recommends:") ?? []).map(({ groups, line }) => ({ stage: groups.stage ?? "", model: groups.model ?? "", grounds: groups.grounds ?? "", line }));
+}
+
 /**
  * The route a `routing.md` declares, or null where the text is no
  * declaration, as `pr-check/lib/routing.py#parse` reads it: the rows of two
@@ -226,10 +303,12 @@ function leftOf(text: string): RouteRows["left"] {
  * answers reads as `the inspector` and `the person`, and so does `Merge` under
  * `stop before the pull request`, where the check gives no answer. `Planning`
  * reads as the check reads it, `framer` or `the session`, and as null where
- * it holds neither. `left`
- * is read from the file's `iadd` blocks (`record-blocks.ts#ROUTE_BLOCK`),
- * which the check does not read. The daemon and the chain command read a
- * route through it alone.
+ * it holds neither. `left` is read from the file's `iadd` blocks
+ * (`record-blocks.ts#ROUTE_BLOCK`), which the check does not read. The
+ * `Models` row is read by `modelsOf`, and the check reads no answer of it: a
+ * row that does not read, or is written twice, gives `models` as refused and
+ * declares the route and the branch as before. The daemon and the chain
+ * command read a route through it alone.
  */
 export function routeRows(text: string): RouteRows | null {
   const rows = routingRows(text);
@@ -242,6 +321,7 @@ export function routeRows(text: string): RouteRows | null {
   const destination = answer(DESTINATION_ANSWERS, "Destination");
   const branch = one("Branch");
   if (review === null || destination === null || branch === "") return null;
+  const models = rows.get(MODELS_LABEL) ?? [];
   return {
     review,
     destination,
@@ -250,6 +330,8 @@ export function routeRows(text: string): RouteRows | null {
     branch,
     planning: answer(PLANNING_ANSWERS, "Planning"),
     left: leftOf(text),
+    // A row written twice is refused, as a row that does not read is, so no stage runs on a model nobody chose.
+    models: models.length > 1 ? { reads: false, says: modelsRowSays("it is written twice") } : modelsOf(models[0]?.value ?? null),
   };
 }
 
@@ -320,7 +402,9 @@ const BATCH_HELD_ONE = "the record holds a question asked in the batch, so this 
  * The record's blocks as the block reader returns them, without each one it
  * refuses at its opener: a block whose id a block above it holds, a
  * `batch: none` block after the first, and a `batch: none` block in a record
- * that holds a question of the batch, above it or below it.
+ * that holds a question of the batch, above it or below it; and, at its
+ * `sets:` line, a question that sets the model of a stage that is none of
+ * `ROLE_STAGES`.
  */
 function blocksOf(text: string): { blocks: Block[]; refusals: { line: number; why: string; block: number | null }[]; notices: { line: number; why: string }[] } {
   const got = read(text, KINDS);
@@ -330,6 +414,12 @@ function blocksOf(text: string): { blocks: Block[]; refusals: { line: number; wh
   const batched = got.blocks.some(inBatch);
   let none = false;
   for (const block of got.blocks) {
+    const sets = block.kind === QUESTION_BLOCK ? field(block, "sets:") : undefined;
+    const stage = sets?.groups.stage;
+    if (sets !== undefined && stage !== undefined && !isStageName(stage)) {
+      refusals.push({ line: sets.line, why: `\`sets: ${sets.value}\` names no stage: a question that sets a model names one of ${listed(ROLE_STAGES.map((pair) => pair.stage), "or")}`, block: block.line });
+      continue;
+    }
     if (block.kind === BATCH_BLOCK) {
       if (batched) refusals.push({ line: block.line, why: BATCH_HELD_ONE, block: block.line });
       else if (none) refusals.push({ line: block.line, why: "a block above opens with `batch: none` too: a record holds one, so this block is not read", block: block.line });
@@ -382,7 +472,7 @@ function questionOf(block: Block): QuestionBlock {
     grounds: value("grounds:"),
     by: field(block, "by:")?.value ?? null,
     asked: inBatch(block) ? "batch" : "park",
-    sets: block.fields.has("sets:") ? "route" : null,
+    sets: (field(block, "sets:")?.value ?? null) as QuestionSets | null,
     options: (block.fields.get("option:") ?? []).map((option) => ({ label: option.groups.label ?? "", implies: option.groups.implies ?? "" })),
     default: field(block, "default:")?.groups.label ?? null,
     state: answer === undefined ? { is: "open" } : { is: "answered", answer: answer.value },
@@ -493,8 +583,10 @@ function withRow(text: string, label: string, value: string): string {
  * its judgment: the `Review` and `Inspection` rows hold the rows of the
  * route judged, and the one `route` block
  * holds the lines `judged:`, `read:`, `by:` and `grounds:` after its first,
- * `read:` naming the commit or `nothing built` where `read` is null, in
- * place of the judgment it held where it held one. Whether a judgment is
+ * `read:` naming the commit or `nothing built` where `read` is null, and a
+ * line `recommends: <stage> <model>: <grounds>` for each recommendation
+ * given, in its order, in place of the judgment and the recommendations it
+ * held where it held one. Whether a judgment is
  * owed is the order's (`chain.ts#stepOwed`). Every other line stays as it
  * is, and so do the block's opener and closer. It throws where the text
  * declares no route, where it holds no `route` block that reads
@@ -504,7 +596,7 @@ function withRow(text: string, label: string, value: string): string {
  * block reader's refusal for a value the block does not take, such as a
  * commit of another length than 40 hex digits.
  */
-export function withRouteJudgment(text: string, rows: Pick<RouteRows, "review" | "inspection">, judgment: RouteJudgment): string {
+export function withRouteJudgment(text: string, rows: Pick<RouteRows, "review" | "inspection">, judgment: RouteJudgment, recommends: readonly ModelRecommendation[] = []): string {
   if (!routeRows(text)?.left) throw new Error("the routing holds no `route` block that leaves the route to the orchestrator");
   const rowed = withRow(withRow(text, "Review", rows.review), "Inspection", rows.inspection);
   const read = routeRows(rowed);
@@ -520,6 +612,7 @@ export function withRouteJudgment(text: string, rows: Pick<RouteRows, "review" |
       ["read:", judgment.read ?? "nothing built"],
       ["by:", judgment.by],
       ["grounds:", oneLine(judgment.grounds)],
+      ...recommends.map(({ stage, model, grounds }): [string, string] => ["recommends:", `${stage} ${model}: ${oneLine(grounds)}`]),
     ],
     [ROUTE_BLOCK],
   );
@@ -559,6 +652,35 @@ export function withRoute(text: string, route: RouteChange, day: string): string
   const read = routeRows(next);
   if (read?.review !== route.review || read.inspection !== route.inspection || read.left !== null) throw new Error("the routing's rows cannot be rewritten to the route: a row is written twice, or stands where a renderer hides it");
   return next;
+}
+
+/**
+ * The text of a `routing.md` with its `Models` row holding the choice given,
+ * in the order of `ROLE_STAGES`: where one row stands, its second cell is
+ * replaced, and the cell's own spaces and the rest of the line stay; where
+ * none stands, the row is written on the line before the `Branch` row, with
+ * that line's end; where the label is written twice, every such row goes and
+ * one is written before the `Branch` row. An empty choice takes every such
+ * row out. Every other line stays as it is. It throws for a text that
+ * declares no branch.
+ */
+export function withModels(text: string, choice: ReadonlyMap<StageName, ModelChoice>): string {
+  const branch = declaredBranch(text) === null ? undefined : routingRows(text).get("Branch")?.[0];
+  if (branch === undefined) throw new Error("the routing declares no branch");
+  const value = modelsValue(choice);
+  const lines = text.match(LINES_WITH_ENDS) ?? [];
+  const standing = routingRows(text).get(MODELS_LABEL) ?? [];
+  const [one] = standing;
+  if (standing.length === 1 && one !== undefined && value !== "") {
+    const [, head = "", cell = "", rest = ""] = ROUTING_ROW.exec(lines[one.index] ?? "") ?? [];
+    const at = cell.indexOf(one.value);
+    // An empty cell holds no value to stand in for, so the value is written between two spaces.
+    lines[one.index] = one.value === "" ? `${head} ${value} ${rest}` : `${head}${cell.slice(0, at)}${value}${cell.slice(at + one.value.length)}${rest}`;
+    return lines.join("");
+  }
+  const end = LINE_END.exec(lines[branch.index] ?? "")?.[0] ?? "\n";
+  const gone = new Set(standing.map(({ index }) => index));
+  return lines.flatMap((line, index) => [...(index === branch.index && value !== "" ? [`| ${MODELS_LABEL} | ${value} |${end}`] : []), ...(gone.has(index) ? [] : [line])]).join("");
 }
 
 /** The text with a row of that label and value written after the one row of the label `after`, in the shape `| <label> | <value> |`, and the text as it is where no such row stands or `after` is written twice. */
@@ -709,8 +831,8 @@ export function withQuestion(text: string, question: NewQuestion): string {
  * The text with a new question of the batch at its end, written `open`, with
  * `asked: batch` and the `sets:` line its question names. It throws where the
  * record holds `batch: none`, which the reader would then no longer read,
- * and with the reader's refusal for a question that sets the route and
- * offers no option.
+ * and with the reader's refusal for a question that sets the route or a
+ * stage's model and offers no option.
  */
 export function withBatchQuestion(text: string, question: NewBatchQuestion): string {
   if (readDecisionRecord(text).noBatch !== null) throw new Error("the record holds `batch: none`, so no question is added to its batch");

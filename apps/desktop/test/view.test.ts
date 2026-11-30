@@ -6526,6 +6526,12 @@ describe("the batch of a request", () => {
       { id: 1, asks: "Which route does this work item take?", by: "Asked by orchestrator", grounds: "Grounds: The person left the route to the orchestrator.", options: [{ label: "Whole Owl Chain", implies: "", mark: "Default" }, { label: "Inspection only", implies: "", mark: "" }], chosen: 0, answer: null, other: false },
     ]);
     expect(seven?.workItems[1]?.questions).toMatchObject([{ id: 1, options: [{ label: "Default", implies: "No draft is kept.", mark: "Default" }], chosen: 0, other: true }]);
+    // A question of a model sets the routing's `Models` row by an option's label, so it takes no field either (#129, scenario 12).
+    const model = routeOf7(2, { asks: 'Which model does "Review rounds" run on?', sets: "model round", options: ["Fable", "Opus", "Sonnet", "Haiku"].map((label) => ({ label, implies: label === "Sonnet" ? "The orchestrator's recommendation for this work item." : "" })), default: "Sonnet" });
+    expect(questionScreen([{ ...later[0]!, questions: [routeOf7(1), model] }], 0).requests[0]?.workItems[0]?.questions.map(({ id, chosen, other }) => [id, chosen, other])).toEqual([
+      [1, 0, false],
+      [2, 2, false],
+    ]);
     // The key differs with the request's questions, and not with the time.
     expect(questionScreen(all, 20 * 60_000).requests.map(({ key }) => key)).toEqual(screen.requests.map(({ key }) => key));
     expect(questionScreen([later[0]!, { ...later[1]!, questions: [framersOf(1, { answer: "Default" })] }], 0).requests.map(({ key }) => key)).not.toEqual([seven?.key]);
