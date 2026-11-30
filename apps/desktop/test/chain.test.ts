@@ -28,6 +28,7 @@ import {
   buildPrompt,
   isRecordSubject,
   chainRead,
+  cutStageRuns,
   changedInView,
   chainStoppedSays,
   convergenceOf,
@@ -1778,6 +1779,23 @@ describe("a chain as the store reads it", () => {
     expect(chainRead(chain({ state: "running", says: "The broad gate is running.", stages: [gate] }), 9)).toMatchObject({ says: "The daemon ended while the broad gate ran.", stages: [{ ...gate, state: "failed", failure: "the daemon ended while the stage ran" }] });
     // A chain that was between two stages had none working.
     expect(chainRead(chain({ state: "running", says: "Owlery is reading the work item's records." }), 9)).toMatchObject({ state: "stopped", since: 9, says: "The daemon ended while the chain ran.", stages: [stage({ headlessId: null })] });
+  });
+
+  it("keeps the process id of the stage the daemon's end cut, so the next daemon can end that process, and reads a process id no build writes as none (#55, Scope item 8)", () => {
+    const working = stage({ kind: "build", round: 1, state: "working", endedAt: null, headlessId: 9, pid: 4321 });
+    expect(chainRead(chain({ state: "running", says: "The build of phase 1 is running.", stages: [working] }), 9)?.stages).toEqual([{ ...working, state: "failed", failure: "the daemon ended while the stage ran", headlessId: null }]);
+    for (const pid of [0, -1, 2.5, "4321", null]) expect(chainRead(chain({ stages: [{ ...stage(), pid } as unknown as ChainStage] }), 9)?.stages[0], JSON.stringify(pid)).toEqual(stage({ headlessId: null }));
+  });
+
+  it("reads a cut stage's process as its own where `ps -o lstart=` names a start no earlier than the second the stage started in, as none where ps exited naming no process, and as running where ps printed what it cannot read (#55, Scope item 8)", () => {
+    const at = new Date(2026, 11, 1, 10, 23, 45, 600).getTime();
+    expect(cutStageRuns("Tue Dec  1 10:23:45 2026", at)).toBe(true);
+    expect(cutStageRuns("Tue Dec  1 10:23:46 2026\n", at)).toBe(true);
+    expect(cutStageRuns("Mon Nov 30 22:00:00 2026", at)).toBe(false);
+    expect(cutStageRuns("Tue Dec  1 10:23:44 2026", at)).toBe(false);
+    expect(cutStageRuns("Wed Dec 31 23:59:59 2025", at)).toBe(false);
+    expect(cutStageRuns(null, at)).toBe(false);
+    for (const printed of ["", "yesterday", "Tue Foo  1 10:23:45 2026", "2026-12-01T10:23:45"]) expect(cutStageRuns(printed, at), printed).toBe(true);
   });
 
   it("reads a stage that a build before the gate stored, which holds no gate field, with no gate's run, and a gate's stage with its run: the command, the exit code and whether output is kept, and nothing else the file's entry carries", () => {

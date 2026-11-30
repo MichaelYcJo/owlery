@@ -342,6 +342,8 @@ export class RepositoryStore {
   private file: string | undefined;
   private counts: Counts = { nextWorkItemId: 1, nextRepositoryId: 1, nextGroupId: 1, nextRequestId: 1 };
   private setAsideFile: SetAside | null = null;
+  // The work items whose chain the file held `running`, which the load read as stopped (`chain.ts#chainRead`), in the file's order.
+  private readonly cut: number[] = [];
 
   constructor(
     runDir: string | undefined,
@@ -366,6 +368,7 @@ export class RepositoryStore {
     if (isStored(value)) this.counts = countsOf(value);
     // Only the fields of the store, whatever else the file's entries carry.
     for (const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges } of repositories) {
+      for (const item of workItems) if (item.chain?.state === "running") this.cut.push(item.id);
       this.held.push({
         id,
         folder,
@@ -382,6 +385,11 @@ export class RepositoryStore {
     }
     // A file with no counts, and one whose counts stand below an id it holds, gives no id twice either.
     this.countPast();
+  }
+
+  /** The work items whose chain the store's load read `running`, which the daemon's end cut: the load read each as stopped (`chain.ts#chainRead`), and the daemon starts each again (`Daemon#resumeCut`). It does not change after the load. */
+  cutAtLoad(): number[] {
+    return [...this.cut];
   }
 
   /** What the store did with a `repositories.json` it could not read at its start, or null where it read its file or found none. */

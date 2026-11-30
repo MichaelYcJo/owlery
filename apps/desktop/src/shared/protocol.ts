@@ -704,6 +704,8 @@ export interface ChainStage {
   refusals: number;
   /** The run of a broad gate, and null for every other kind of stage. */
   gate: GateRun | null;
+  /** The id of the stage's process while the stage works: its session's agent, or its broad gate's shell, each the leader of its own process group. Set once the process has started, kept where the daemon ended while the stage worked, so the next daemon ends that process before it starts the chain again (`Daemon#resumeCut`), and absent at every other time, for a pull request stage, for a session whose adapter runs no process of its own, and in a stage an earlier build stored. */
+  pid?: number;
 }
 
 /**

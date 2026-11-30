@@ -2500,8 +2500,9 @@ export function isChain(value: unknown): value is WrittenChain {
  * gate where it was written with none. A chain written with no `since`
  * takes the end of its newest stage, the start of that stage where it did
  * not end, and 0 where it holds no stage. `atEnd` is kept where it is true,
- * and `waits` where it is `request`, and any other value of either is read
- * as none. A chain an earlier build stored
+ * `waits` where it is `request`, and a stage's `pid` where it is a whole
+ * number above 0, and any other value of each is read as none. A chain an
+ * earlier build stored
  * `reviewed` or `sealed` is no chain of this build, and is read as none.
  * `reviewed` said that nothing was owed, and an inspection now is. `sealed`
  * said that the branch was sealed, and stayed so after a later commit lapsed
@@ -2515,7 +2516,7 @@ export function chainOf(chain: WrittenChain): Chain | null {
   return {
     state: chain.state,
     says: chain.says,
-    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output } : null })),
+    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate, pid }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output } : null, ...(Number.isSafeInteger(pid) && (pid as number) > 0 ? { pid } : {}) })),
     since: chain.since ?? newest?.endedAt ?? newest?.startedAt ?? 0,
     ...(chain.atEnd === true ? { atEnd: true } : {}),
     ...(chain.waits === "request" ? { waits: "request" } : {}),
@@ -2525,16 +2526,44 @@ export function chainOf(chain: WrittenChain): Chain | null {
 /** Why a stage that was working when the daemon ended failed. */
 export const DAEMON_ENDED = "the daemon ended while the stage ran";
 
+/** The months as `ps -o lstart=` names them under the C locale. */
+const PS_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * Whether the process a cut stage stored the id of is that stage's own, read
+ * from what `ps -o lstart= -p <pid>` printed under the C locale: the start
+ * of the process with that id, in local time to the second, such as
+ * `Tue Dec  1 10:23:45 2026`, or null where ps exited naming no process. It
+ * is where the start is no earlier than the second the stage started in, by
+ * the daemon's clock in milliseconds (`ChainStage.startedAt`): a process that
+ * started before the stage holds an id the system gave again, and is
+ * another's. A start ps printed in another form, or no start at all, is read
+ * as the stage's, so a process whose start cannot be read is ended rather
+ * than left to run beside the stage started again.
+ */
+export function cutStageRuns(printed: string | null, startedAt: number): boolean {
+  if (printed === null) return false;
+  const match = /^[A-Z][a-z]{2} ([A-Z][a-z]{2}) +(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/u.exec(printed.trim());
+  const month = match === null ? -1 : PS_MONTHS.indexOf(match[1] ?? "");
+  if (match === null || month < 0) return true;
+  const [day = 0, hours = 0, minutes = 0, seconds = 0, year = 0] = match.slice(2).map(Number);
+  const started = new Date(year, month, day, hours, minutes, seconds).getTime();
+  return started >= Math.floor(startedAt / 1000) * 1000;
+}
+
 /**
  * A chain as the store reads it at the daemon's start: only the fields of a
  * chain, each stage naming no headless session, since the next daemon gives
  * that session's id to another. A chain an earlier build stored `reviewed`
  * or `sealed` is read as none (`chainOf`). A chain stored `running` is read as
- * `stopped`: its stage's session ended with the daemon that started it, and
- * nothing starts a stage but a start of the chain. Its sentence says that the daemon
- * ended while the stage ran, the stage that was working is `failed`, and
+ * `stopped`: its stage's session ended with the daemon that started it, or
+ * goes on with no reader. Its sentence says that the daemon
+ * ended while the stage ran, the stage that was working is `failed` and
+ * keeps its process id, and
  * the chain is stopped since `now`, the clock of the daemon that reads it:
- * nothing holds when the daemon before it ended.
+ * nothing holds when the daemon before it ended. The store names each such
+ * work item (`RepositoryStore#cutAtLoad`), and the daemon ends the stage's
+ * process where it still runs and starts the chain again (`Daemon#resumeCut`).
  */
 export function chainRead(chain: WrittenChain | null | undefined, now: number): Chain | null {
   const copy = chain === undefined || chain === null ? null : chainOf(chain);
