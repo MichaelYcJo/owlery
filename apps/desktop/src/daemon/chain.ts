@@ -40,11 +40,14 @@
 // orchestrator adds one step before them, the orchestrator's judgment,
 // which writes those rows.
 //
-// The order is code and three things are the orchestrator agent's: which
+// The order is code and four things are the orchestrator agent's: which
 // route a work item takes where the person left it to the orchestrator,
 // owed as the step `route` before the first stage that route changes
 // (`stepOwed`); whether the rounds are converging, asked before a fix pass
-// on the record of round 2 or a later round (`gateBefore`); and what a
+// on the record of round 2 or a later round (`gateBefore`); whether a
+// round's open findings change the design of a work item a framer framed,
+// asked before the fix pass on its record after that judgment, and followed
+// by the framer's reframe where it folds findings (`gateBefore`); and what a
 // stage's question is decided as, from the code and the policy, or whether
 // it parks the work item. An inspector's `undecided` verdict is such a
 // question.
