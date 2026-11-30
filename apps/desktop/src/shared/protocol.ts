@@ -724,7 +724,7 @@ export interface Chain {
   stages: ChainStage[];
   /** When the chain took its `state`, by the daemon's clock. A chain stops at times no stage ended at: where a start is refused after the answers, and where the read of the records between two stages fails. */
   since: number;
-  /** Set where the chain rests `rested` at the end of its route: at the step `reviewed`, and at the step `cleared` once its pull request stage, where one is owed, ended well. Absent at every other rest, such as after the judgment of the route with nothing built, after a frame, or while another work item of its request holds it, and on a chain an earlier build stored. Only such a chain starts again after a commit of the person's change of its route made outside the chain's run. */
+  /** Set by the chain's rest `rested` at the end of its route: at the step `reviewed`, and at the step `cleared` once its pull request stage, where one is owed, ended well. A start of a run takes it away, and a stop with no run after the rest keeps it. Absent after every other rest, such as after the judgment of the route with nothing built, after a frame, or while another work item of its request holds it, and on a chain an earlier build stored. It is read on a `rested` chain alone: only such a chain that holds it starts again after a commit of the person's change of its route made outside the chain's run. */
   atEnd?: true;
 }
 

@@ -4121,7 +4121,7 @@ export class Daemon {
    * gives a reason the worktree takes no commit (`worktrees.ts#whyNoCommit`),
    * where the writer refuses the routing as the worktree holds it, and where
    * two directories of the worktree's records name the branch, which a
-   * directory committed after the change was stored makes.
+   * directory written after the change was stored makes.
    * Otherwise, where a directory names the branch, it writes `routing.md`
    * through `chain.ts#changedInView` from the file as the worktree holds it,
    * so an edit of it no commit holds stays under the change, and commits
