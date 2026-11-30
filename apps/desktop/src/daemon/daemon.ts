@@ -5030,10 +5030,8 @@ export class Daemon {
   private async runChain(workItemId: number, byPerson: boolean, routeOnly = false): Promise<void> {
     const rest = (state: Chain["state"], says: string, atEnd = false): void => {
       const chain = this.store.workItem(workItemId)?.item.chain;
-      if (!chain) return;
-      // The chain rests in a state it was not in while it ran, from now on, and at the end of its route only where this rest says so.
-      const { atEnd: _, ...kept } = chain;
-      this.chainSet(workItemId, { ...kept, state, says, since: (this.options.now ?? Date.now)(), ...(atEnd ? { atEnd: true } : {}) });
+      // The chain rests in a state it was not in while it ran, from now on, and at the end of its route only where this rest says so: the run's start stored it with no `atEnd` (`beginChain`).
+      if (chain) this.chainSet(workItemId, { ...chain, state, says, since: (this.options.now ?? Date.now)(), ...(atEnd ? { atEnd: true } : {}) });
     };
     const ceiling = this.options.roundsCeiling ?? ROUNDS_CEILING;
     // Whether the step is the first of a start a person made, and the round this run's judgment of convergence was answered yes after.
