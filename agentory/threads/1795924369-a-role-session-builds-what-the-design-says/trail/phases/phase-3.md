@@ -59,3 +59,28 @@ The set also holds the files that read a path the phase changed and that the *Ve
 - `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/records-dialog.test.ts` (layer `app`): 3 passed.
 
 The fixture's own `node --test`, run in `test/fixtures/build-run/repository`, passed its one case (executed). `tsc --noEmit` over a configuration of the app's that names `test/role-session.test.ts`, `test/role-bundle.test.ts` and the fixture's two modules exited 0 (executed); the repository's typecheck is the broad gate's.
+
+### The merge of the release after #474 and #393 landed
+
+`1085478d` merges `origin/release/v0.3.0` at `19376625` (#474, PR #509, and #393, PR #511) into `f0ee4741`. Git left conflicts in six paths. Each was resolved by hand so that both works stand:
+
+- `src/daemon/daemon.ts`, `runChain`'s rests: #393's `rest(…, true)` at the steps `cleared` and `reviewed`, which store `Chain.atEnd`, and this work's comment over the step `framed`, which rests where the routing names the person's own session as the builder. `framed` takes no `atEnd`, as #393's *Judgments of the run* row on round 1's finding 1 narrows its restart to a chain at the end of its route.
+- `test/chain.test.ts`, the imports: #393's `DestinationChoice` with this work's `builds`, `crafterRouting`, `framedFiles`, `framedForBuild`, `phaseOf`, `phaseRecord` and `planOf`.
+- `test/screenshots.ts`: #393's docstring of the views with this work's view `build` added, and `VIEWS` with `build` after `frame` and #393's `route` after `menu`.
+- `test/screenshots.test.ts`: the header's list of views with both.
+- `docs/design.md` and `docs/design.ko.md`, *A pull request that changes the window carries its screenshots*: #393's list with the route dialog, and this work's view of a work item whose build of a phase failed after the one judged direct. Git merged #393's row of the route dialog in *Components and their states* itself.
+
+The merge commit also holds two cases git did not conflict on and the merged tree failed, each found by its failure in the runs below: `test/decision-record.test.ts`, where #393's case of the route a person changes in the view calls the `route` helper with a choice, which this work's `implementation` now precedes, so the call gains `"crafter"`, the row its routing writes; and `test/chain.test.ts`, where this work's case of a build of three phases compares the chain whole and now holds #393's `atEnd: true` at the rest `reviewed`. The commit after it, `c058218a`, gives `test/screenshots.test.ts` the count of shots both views make, 204, where each side had counted 198.
+
+`cdca549b` takes what #393 handed to this work (its `gaps.md` row of *User scenarios* row 14, and its *Judgments of the run* row on the merge order). `chain.ts#ROUTE_CHANGE_SUBJECT`, moved from `daemon.ts`, which imports it, so every subject `isRecordSubject` reads stands in `chain.ts`, is one of the subjects `isRecordSubject` reads. The case beside the case of two stages of one phase commits the route change to "Review only" between a stage that committed the code and one that writes the record; the second stage is let through, its prompt names the first stage's commit and not the change's, and the phase's record follows the change's commit. It was shown red with the subject out of `isRecordSubject`: the chain stopped with "a commit of the phase changed a record the build does not write, at agentory/threads/1795388700-cleared-work/routing.md." (executed), and the subjects' case failed on the new subject (executed).
+
+Each command below ran alone, from `apps/desktop`, the `app` files under the machine's lock and inside `caffeinate -s -i` (executed):
+
+- `pnpm run typecheck`: exit 2 on the merged tree at `test/decision-record.test.ts` line 1129, then exit 0 after the call gained `"crafter"`, and exit 0 at `cdca549b`.
+- `node scripts/test-in-electron.mjs test/decision-record.test.ts` (layer `process`): 232 passed.
+- `node scripts/test-in-electron.mjs test/view.test.ts` (layer `logic`): 691 passed.
+- `node scripts/test-in-electron.mjs test/chain-command.test.ts` (layer `process`): 54 passed.
+- `node scripts/test-in-electron.mjs test/chain.test.ts` (layer `pty`): 1 failed of 181 on the merged tree, the case `atEnd` names, then 181 passed, and 182 passed at `cdca549b`.
+- `node scripts/test-in-electron.mjs test/daemon-word.test.ts` (layer `pty`): 70 passed on the merged tree and at `cdca549b`.
+- `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/role-bundle.test.ts` (layer `app`): 34 passed.
+- `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/screenshots.test.ts` (layer `app`), with no variable set: 1 failed on the count of shots, then 8 passed and 1 skipped at `c058218a`.
