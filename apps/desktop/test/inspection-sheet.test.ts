@@ -244,17 +244,18 @@ describe("the inspection sheet, composed", () => {
       const left: BackRecords["left"] = [...LEFT.slice(0, 4), { kind: "round", round: 2, paths: ["trail/rounds/round-2.md"], read: B }, ...LEFT.slice(4)];
       const entries = [ran("build", 2), ran("round", 2), ran("judgment", 2), ran("gate", 2, { session: null, given: null, account: null, model: null })];
       const back = composeBack(records(rounds, { left }), entries, 0);
-      const placed = (lines: readonly StageLine[]) => lines.map(({ name, outside, time, tokens, cost, ended, failed, session, given, read, record }) => [name, outside, outside ? { time, tokens, cost, ended, failed, session, given, read, record } : null]);
+      const placed = (lines: readonly StageLine[]) => lines.map(({ name, outside, kind, round: number, time, tokens, cost, ended, failed, session, given, read, record }) => [name, outside, outside ? { kind, round: number, time, tokens, cost, ended, failed, session, given, read, record } : null]);
       const none = { time: null, tokens: null, cost: null, ended: null, failed: false, session: null, given: null };
+      // A stage whose one file holds every run of its kind stands at round 0.
       expect(placed(back.before)).toEqual([
-        ["Framer", true, { ...none, read: null, record: LEFT[0]?.paths }],
-        ["Build of phase 1", true, { ...none, read: null, record: ["trail/phases/phase-1.md"] }],
+        ["Framer", true, { ...none, kind: "frame", round: 0, read: null, record: LEFT[0]?.paths }],
+        ["Build of phase 1", true, { ...none, kind: "build", round: 1, read: null, record: ["trail/phases/phase-1.md"] }],
         ["Build of phase 2", false, null],
       ]);
       expect(back.rounds.map(({ stages }) => placed(stages))).toEqual([
         [
-          ["Round 1", true, { ...none, read: A, record: ["trail/rounds/round-1.md"] }],
-          ["Fix pass on round 1", true, { ...none, read: null, record: ["trail/rounds/round-1.md"] }],
+          ["Round 1", true, { ...none, kind: "round", round: 1, read: A, record: ["trail/rounds/round-1.md"] }],
+          ["Fix pass on round 1", true, { ...none, kind: "fix-pass", round: 1, read: null, record: ["trail/rounds/round-1.md"] }],
         ],
         [
           ["Round 2", false, null],
@@ -263,7 +264,7 @@ describe("the inspection sheet, composed", () => {
       ]);
       expect(placed(back.after)).toEqual([
         ["Broad gate", false, null],
-        ["Inspector", true, { ...none, read: B, record: ["inspection.md"] }],
+        ["Inspector", true, { ...none, kind: "inspection", round: 0, read: B, record: ["inspection.md"] }],
       ]);
       // The sums count the ledger's stages alone, as they did before the records named a stage.
       expect(back.sums).toEqual(composeBack(records(rounds), entries, 0).sums);
