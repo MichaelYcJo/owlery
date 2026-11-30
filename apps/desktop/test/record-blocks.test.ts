@@ -390,10 +390,10 @@ describe("the reader of an iadd block", () => {
       expect(refusal(block("fold: no"), [FOLD_BLOCK])).toBe("1: the fold block holds no `grounds:` line, and it holds one");
     });
 
-    it("reads a ruling as the question's number and one of its words: `default`, `scope`, `answered` and `chosen` with what was decided, `step` with what the step does and how, any of those with at most one `heavy:` line but a step, and `park` alone, which the ruling's reader refuses; and refuses a decision that says nothing, a step that says no command, a step that decides, a decision that holds a step's lines, a weight on a step, a second weight, and another word (#55, scenario 8)", () => {
+    it("reads a ruling as the question's number and one of its words: `default`, `scope`, `answered` and `chosen` with what was decided, `step` with what the step does and how, any of those with at most one `heavy:` line but a step; and refuses a decision that says nothing, a step that says no command, a step that decides, a decision that holds a step's lines, a weight on a step, a second weight, and another word, the park of an earlier bundle among them (#55, scenario 8)", () => {
       const text = ["default", "scope", "answered", "chosen"].map((word, index) => block(`rules: ${String(index + 1)} ${word}`, "decided: It stays.", ...(word === "chosen" ? ["heavy: A record format."] : []), "grounds: The frame.")).join("\n");
       const step = block("rules: 5 step", "does: Publish the page.", "how: `pnpm run deploy` after the merge.", "grounds: A publication leaves the machine.");
-      const got = read(`${text}\n${step}\n${block("rules: 6 park", "grounds: A credential.")}`, [RULING_BLOCK]);
+      const got = read(`${text}\n${step}`, [RULING_BLOCK]);
       expect(got.refusals).toEqual([]);
       expect(got.blocks.map((each) => [field(each, "rules:")?.groups.question, field(each, "rules:")?.groups.ruling, field(each, "decided:")?.value, field(each, "heavy:")?.value, field(each, "does:")?.value, field(each, "how:")?.value])).toEqual([
         ["1", "default", "It stays.", undefined, undefined, undefined],
@@ -401,7 +401,6 @@ describe("the reader of an iadd block", () => {
         ["3", "answered", "It stays.", undefined, undefined, undefined],
         ["4", "chosen", "It stays.", "A record format.", undefined, undefined],
         ["5", "step", undefined, undefined, "Publish the page.", "`pnpm run deploy` after the merge."],
-        ["6", "park", undefined, undefined, undefined, undefined],
       ]);
       expect(refusal(block("rules: 1 answered", "grounds: The frame."), [RULING_BLOCK])).toBe("1: the ruling block holds no `decided:` line, and every ruling but `step` says what was decided");
       expect(refusal(block("rules: 1 step", "does: Publish.", "grounds: It leaves."), [RULING_BLOCK])).toBe("1: the ruling block leaves a step and holds no `how:` line: a step says what it does and how the person takes it");
@@ -413,6 +412,7 @@ describe("the reader of an iadd block", () => {
         "2: `rules: 1 route` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered`, `chosen` and `step`",
       );
       expect(refusal(block("rules: 0 chosen", "decided: Go.", "grounds: A credential."), [RULING_BLOCK])).toContain("2: `rules: 0 chosen` does not read whole");
+      expect(refusal(block("rules: 1 park", "grounds: A credential."), [RULING_BLOCK])).toContain("2: `rules: 1 park` does not read whole as `rules: <value>`");
     });
 
     it("reads an action that leaves the machine as what it is, how the person takes it and why, and refuses one with no command, a second line of a key, and another key (#55, scenario 10)", () => {

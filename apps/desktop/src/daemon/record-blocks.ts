@@ -624,16 +624,15 @@ export const RECOMMEND_ANSWER_BLOCK = kind("recommend", [
  * The orchestrator's ruling on one question of a stage: a decision of one of
  * four kinds, with what was decided and at most one `heavy:` line, why it is
  * costly to undo, or a step left for the person, with what it does and how
- * the person takes it. A ruling of `park`, which an orchestrator of an
- * earlier bundle answers, is read here with its grounds alone, so that the
- * ruling's reader (`chain.ts#rulingsOf`) refuses it in its own words.
+ * the person takes it. Any other word is refused, the park an orchestrator
+ * of an earlier bundle answers among them.
  */
 export const RULING_BLOCK = kind(
   "ruling",
   [
     [
       "rules:",
-      spec(`(?<question>${ID}) (?<ruling>default|scope|answered|chosen|step|park)`, "one", `it is \`<question> <ruling>\`: the question's number, ${ID_SAYS}, and one of \`default\`, \`scope\`, \`answered\`, \`chosen\` and \`step\``),
+      spec(`(?<question>${ID}) (?<ruling>default|scope|answered|chosen|step)`, "one", `it is \`<question> <ruling>\`: the question's number, ${ID_SAYS}, and one of \`default\`, \`scope\`, \`answered\`, \`chosen\` and \`step\``),
     ],
     ["decided:", spec(TEXT, "at most one", TEXT_SAYS)],
     ["does:", spec(TEXT, "at most one", TEXT_SAYS)],
@@ -643,7 +642,6 @@ export const RULING_BLOCK = kind(
   ],
   (block) => {
     const ruling = field(block, "rules:")?.groups.ruling;
-    if (ruling === "park") return null;
     const has = (key: string): boolean => block.fields.has(key);
     if (ruling === "step") {
       if (has("decided:")) return "the ruling block leaves a step and holds a `decided:` line: a step is left for the person, who decides it";
