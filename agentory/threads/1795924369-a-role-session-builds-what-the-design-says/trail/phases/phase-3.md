@@ -84,3 +84,18 @@ Each command below ran alone, from `apps/desktop`, the `app` files under the mac
 - `node scripts/test-in-electron.mjs test/daemon-word.test.ts` (layer `pty`): 70 passed on the merged tree and at `cdca549b`.
 - `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/role-bundle.test.ts` (layer `app`): 34 passed.
 - `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/screenshots.test.ts` (layer `app`), with no variable set: 1 failed on the count of shots, then 8 passed and 1 skipped at `c058218a`.
+
+### The merge of the release after #513 landed
+
+`f65e831a` merges `origin/release/v0.3.0` at `7cfd1a29` (#513, the work item of #410, #440, #466 and #477) into `34b4ce02`. Git left no conflict. It merged on its own five paths both works changed: `src/daemon/daemon.ts`, `src/daemon/worktrees.ts`, `test/chain-run.ts`, `test/chain.test.ts` and `test/daemon.test.ts`. The merged tree needed no change beyond the merge.
+
+#513's rule, that every step of `Daemon#changing` goes through `Daemon#queueChange` and a step whose turn comes after the close starts nothing, holds in the merged tree. `git grep -n -E 'changing(\s*=|\.then)' -- apps/desktop/src` printed only `daemon.ts:1197`, the line inside `queueChange` (executed). Of the places this work starts git, `stage-records.ts#buildStage` and `#recordBuild` read the phase's commits through `phaseCommits` and `worktrees.ts#lineCommits`, and both run inside `Daemon#runBuild`, a step of the chain's run, which the close waits for with `this.chains.values()`, as it waits for `runFrame`'s reads. A chain's run ends at its next step once the daemon has closed (the close's comment at `daemon.ts:1181`) (read). The lines this work adds to `daemon.ts`, `chain.ts`, `worktrees.ts`, `chain-command.ts` and `workflow.ts` since `19376625` hold no `void`, timer, `spawn`, `execFile`, `runGit` or `new Promise`: `git diff 19376625 34b4ce02 -- apps/desktop/src/daemon/<path> | grep -E '^\+' | grep -E 'void |spawn|execFile|setTimeout|setInterval|runGit|new Promise'` printed nothing for each of the five (executed). That search is a sample of the ways a process starts: it reads the spellings named, and a start written another way is outside it.
+
+Each command below ran alone, from `apps/desktop`, the `app` file under the machine's lock, with the lid open, inside `caffeinate -s -i` and with `OWLERY_BACKGROUND=1` (executed):
+
+- `pnpm run typecheck`: exit 0.
+- `node scripts/test-in-electron.mjs test/worktrees.test.ts` (layer `process`): 127 passed.
+- `node scripts/test-in-electron.mjs test/chain.test.ts` (layer `pty`): 183 passed, #513's case of the route changed after the close among them.
+- `node scripts/test-in-electron.mjs test/daemon.test.ts` (layer `pty`): 181 passed.
+- `node scripts/test-in-electron.mjs test/daemon-word.test.ts` (layer `pty`): 72 passed.
+- `node scripts/test-in-electron.mjs test/approval-line.test.ts` (layer `app`): 9 passed.
