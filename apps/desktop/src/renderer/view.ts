@@ -4,8 +4,8 @@
 import { KEEP_AWAKE_CHOICES } from "../shared/keep-awake";
 import type { DaemonEnd, InstalledApp } from "../shared/ipc";
 import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, PANES_WITHOUT_CAP, panesSays, planWarning, readingSays, SCROLLBACK_WITHOUT_DAEMON, scrollbackSays, worktreesSays } from "../shared/machine";
-import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, JUDGED_LABEL, type KeepAwake, type KeepAwakeChoice, type LeftStep, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type PairKey, pairKey, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type TakenWork, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
-import { type Back, composeBack, costWords } from "../shared/inspection-sheet";
+import { type Account, type AccountLimit, type AccountRefresh, accountFor, type AgentState, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ClientMessage, type CommitMark, type ServerMessage, type ChainStage, type ChainStageKind, type Decision, type DecisionKind, type FileChange, type Group, type HeadlessInfo, type HeavyPlace, type HeavyRan, type HeadlessState, JUDGED_LABEL, type KeepAwake, type KeepAwakeChoice, type LeftStep, type Look, type Machine, losesWork, type PaneKind, type PaneKindInfo, type PlanDisk, type PullRequest, type PullRequestCheck, type Question, type LedgerEntry, type PairKey, pairKey, type Recorded, type RecordsPlace, type RecordsPlan, type Repository, ROOT, type RouteChoice, type RouteName, type DestinationChoice, DEFAULT_BRANCH_PATTERN, mergesInto, PERSON_MERGES_DEFAULT, type Running, type Inspection, type BackRecords, type ListedIssue, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type TabColour, type TakenWork, type Unread, type WorkItem, type WorkItemIssue, type WorkItemLoss, type WorkItemRoute, ROUTE_OPTIONS, DESTINATION_LABELS } from "../shared/protocol";
+import { type Back, composeBack, costWords, joined } from "../shared/inspection-sheet";
 import { inBatch, openInBatch, type RequestBatch, requestBatch } from "../shared/batch";
 
 /**
@@ -699,7 +699,7 @@ const INSPECTION_LAPSED = "Inspection lapsed";
 /** What an inspection that holds says in the second row of a line that holds no pull request. */
 const CLEARED_LINE = "Cleared";
 
-/** What a line's second row and a view's foot say of a head whose route takes no inspection and whose rounds hold (`WorkItem.reviewed`). */
+/** What a line's second row and the inspection's place say of a head whose route takes no inspection and whose rounds hold (`WorkItem.reviewed`). */
 export const REVIEWED_LINE = "Reviewed: the route takes no inspection";
 
 /** What they say in its place where a routing's rows read direct, as the orchestrator's judgment of direct writes them, which runs no round, so the person's look decides that the work is done. */
@@ -710,23 +710,44 @@ function reviewedLine(workItem: WorkItem): string {
   return workItem.route?.route === "direct" && workItem.route.destination !== null ? DIRECT_LINE : REVIEWED_LINE;
 }
 
-/** What a view's foot says under the inspection's place, which stays blank, for a work item whose route took no inspection at its head (`WorkItem.reviewed`), `reviewedLine`'s words, and nothing otherwise. */
-export function reviewedSays(workItem: WorkItem): string {
-  return !workItem.inspection && workItem.reviewed ? reviewedLine(workItem) : "";
+/** What the inspection's place says of a work item on the review alone that holds no inspection, before the head owes the step `reviewed`. */
+export const REVIEW_ROUTE_LINE = "Review only: the route takes no inspection";
+
+/** What it says of a work item on the direct route that holds no inspection, the person's direct and a routing's direct alike, before the head owes the step `reviewed`. */
+export const DIRECT_ROUTE_LINE = "Direct: the route takes no inspection";
+
+/**
+ * The words of the inspection's place for a work item that holds no
+ * inspection and whose route takes none, which is a route whose row of
+ * `ROUTE_PLACES` holds no inspector, the review alone and direct:
+ * `reviewedLine`'s words where the head owes the step `reviewed`
+ * (`WorkItem.reviewed`), and otherwise `REVIEW_ROUTE_LINE` for the review
+ * alone and `DIRECT_ROUTE_LINE` for direct. Null where the work item holds
+ * an inspection, carries no route, or carries a route that takes one, a
+ * route left to the orchestrator among them (#442).
+ */
+export function untakenSays(workItem: WorkItem): string | null {
+  const route = workItem.route?.route;
+  if (workItem.inspection || route === undefined || ROUTE_PLACES[route].includes("inspector")) return null;
+  if (workItem.reviewed) return reviewedLine(workItem);
+  return route === "review" ? REVIEW_ROUTE_LINE : DIRECT_ROUTE_LINE;
 }
 
 /**
  * The inspection's place for a work item's inspection, which the daemon read from the
- * branch's head commit: the state its drawing takes, `none`, `cleared` or
- * `lapsed`, the words it says to a pointer and to a screen reader, which
- * the preview and the head of the view's foot also show beside it, and
- * `why`, the inspection's sentence that the line under that head says where the
- * inspection lapsed, and empty otherwise. No inspection, an inspection the daemon has not
- * read and a daemon of an earlier build, which sends none, all say "No
- * inspection yet". A cleared commit is shown in short.
+ * branch's head commit: the state its drawing takes, `none`, `untaken`,
+ * `cleared` or `lapsed`, the words it says to a pointer and to a screen
+ * reader, which the preview and the head of the view's foot also show
+ * beside it, and `why`, the inspection's sentence that the line under that
+ * head says where the inspection lapsed, and empty otherwise. No
+ * inspection, an inspection the daemon has not read and a daemon of an
+ * earlier build, which sends none, all say "No inspection yet", but where
+ * `untaken` gives the words of a route that takes no inspection
+ * (`untakenSays`): the place is then `untaken` and says those words. A
+ * cleared commit is shown in short.
  */
-export function inspectionShown(inspection: Inspection | null | undefined): { state: "none" | Inspection["state"]; words: string; why: string } {
-  if (!inspection) return { state: "none", words: "No inspection yet", why: "" };
+export function inspectionShown(inspection: Inspection | null | undefined, untaken: string | null = null): { state: "none" | "untaken" | Inspection["state"]; words: string; why: string } {
+  if (!inspection) return untaken === null ? { state: "none", words: "No inspection yet", why: "" } : { state: "untaken", words: untaken, why: "" };
   const commit = shortCommit(inspection.commit);
   return inspection.state === "lapsed" ? { state: inspection.state, words: `${INSPECTION_LAPSED}, cleared at ${commit}`, why: inspection.why ?? "" } : { state: inspection.state, words: `Cleared at ${commit}`, why: "" };
 }
@@ -2429,6 +2450,14 @@ function listFoot(listed: number, total: number | null, one: string, many: strin
   return more > 0 ? `${more} more ${more === 1 ? one : many}` : "";
 }
 
+/** A mark of a commit's line: which record named the commit, its words, the whole words it says to a pointer and to a screen reader, and whether it carries the inspection's place. */
+export interface CommitLineMark {
+  by: CommitMark["by"];
+  words: string;
+  says: string;
+  inspection: boolean;
+}
+
 export interface CommitLine {
   hash: string;
   subject: string;
@@ -2437,11 +2466,44 @@ export interface CommitLine {
   age: string;
   /** Whether the branch gained the commit since the person last looked. */
   gained: boolean;
+  /** What the records at the branch's head name of the commit, in the order rounds, gate, verdict and lapse. */
+  marks: CommitLineMark[];
+}
+
+/** The words of a verdict's mark on the commit it names, and the whole words it says. */
+const VERDICT_MARKS: Record<Extract<CommitMark, { by: "verdict" }>["is"], { words: string; says: string }> = {
+  cleared: { words: "Cleared", says: "The inspection cleared this commit" },
+  withheld: { words: "Withheld", says: "The inspector withheld its verdict on this commit" },
+  undecided: { words: "Undecided", says: "The inspector left its verdict on this commit undecided" },
+};
+
+/**
+ * The marks of the commit a line lists by its short `hash`: the work item's
+ * `commitMarks` whose commit it shortens. The rounds on the commit join in
+ * one mark, "Round 2" or "Rounds 3 and 4", then stand the gate's run, which
+ * says "Gate passed" as the approval line's inspector place does, the
+ * verdict, in its word, and the lapse. The verdict's mark carries the
+ * inspection's place where the work item's inspection names its commit.
+ */
+function commitLineMarks(workItem: WorkItem, hash: string): CommitLineMark[] {
+  const held = (workItem.commitMarks ?? []).filter(({ commit }) => commit.startsWith(hash));
+  const marks: CommitLineMark[] = [];
+  const rounds = held.flatMap((mark) => (mark.by === "round" ? [mark.round] : [])).sort((a, b) => a - b);
+  if (rounds.length > 0) {
+    const listed = joined(rounds.map(String));
+    marks.push({ by: "round", words: `${rounds.length === 1 ? "Round" : "Rounds"} ${listed}`, says: `Review ${rounds.length === 1 ? "round" : "rounds"} ${listed} read the branch to this commit`, inspection: false });
+  }
+  if (held.some(({ by }) => by === "gate")) marks.push({ by: "gate", words: "Gate passed", says: "The broad gate passed at this commit", inspection: false });
+  const verdict = held.find((mark) => mark.by === "verdict");
+  if (verdict !== undefined) marks.push({ by: "verdict", ...VERDICT_MARKS[verdict.is], inspection: !!workItem.inspection && verdict.commit.startsWith(workItem.inspection.commit) });
+  if (held.some(({ by }) => by === "lapse")) marks.push({ by: "lapse", words: "Lapsed it", says: "This commit lapsed the inspection: it is the first after the cleared commit to change more than the closing records", inspection: false });
+  return marks;
 }
 
 /**
  * A work item's commits as the preview and a view list them, newest first:
- * the first `gained` of them are the ones the branch gained since the look.
+ * the first `gained` of them are the ones the branch gained since the look,
+ * and each carries the marks the records at the branch's head name of it.
  * The foot says how many more the branch holds than the daemon sent, or that
  * it holds none. Nothing where the daemon read no commits.
  */
@@ -2449,7 +2511,7 @@ export function commitLines(workItem: WorkItem, gained: number, now: number): { 
   const commits = workItem.commits ?? null;
   if (commits === null) return null;
   return {
-    lines: commits.map((commit, at) => ({ hash: commit.hash, subject: commit.subject, counts: lineCounts(commit.added, commit.removed), age: ageOf(commit.at, now), gained: at < gained })),
+    lines: commits.map((commit, at) => ({ hash: commit.hash, subject: commit.subject, counts: lineCounts(commit.added, commit.removed), age: ageOf(commit.at, now), gained: at < gained, marks: commitLineMarks(workItem, commit.hash) })),
     foot: listFoot(commits.length, workItem.newCommits, "commit", "commits", "No commit yet."),
   };
 }

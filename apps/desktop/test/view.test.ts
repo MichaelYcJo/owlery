@@ -68,6 +68,7 @@ import {
   decisionMark,
   DECISIONS_HEAD,
   DIRECT_LINE,
+  DIRECT_ROUTE_LINE,
   droppedText,
   emptyList,
   emptySidebar,
@@ -224,14 +225,15 @@ import {
   type MenuRowItem,
   type InspectionSince,
   unanswered,
+  untakenSays,
   unreadLines,
   routeOwedSays,
   wordOwedMark,
   wordOwedSays,
   mergePatterns,
   mergesHint,
+  REVIEW_ROUTE_LINE,
   REVIEWED_LINE,
-  reviewedSays,
   routeFact,
   routeDialog,
   routeFields,
@@ -249,7 +251,7 @@ import {
   STEPS_HEAD,
 } from "../src/renderer/view";
 import { isRouteChoice, JUDGED_LABEL, type LeftStep, matchesBranch, mergesInto, ROUTE_OPTIONS, unreadPattern } from "../src/shared/protocol";
-import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type ListedIssue, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type RouteName, type Inspection, type BackRecords, type SessionInfo, type TabColour, type TakenWork, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
+import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type CommitMark, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type ListedIssue, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type RouteName, type Inspection, type BackRecords, type SessionInfo, type TabColour, type TakenWork, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { requestBatch } from "../src/shared/batch";
 
@@ -1821,7 +1823,7 @@ describe("the approval line", () => {
     expect(approvalRoute(rowsDirect(UNFRAMED))).toBe(JUDGED_LABEL.direct);
     expect(routeFact({ route: "direct", destination: "stop" })).toBe(JUDGED_LABEL.direct);
     const reviewed = rowsDirect({ ...UNFRAMED, inspection: null, reviewed: "c".repeat(40) });
-    expect(reviewedSays(reviewed)).toBe(DIRECT_LINE);
+    expect(untakenSays(reviewed)).toBe(DIRECT_LINE);
     // The direct route the person chose is the stored answer, which takes no destination, and keeps no records.
     expect([approvalPlaces(routed(UNFRAMED, "direct")), approvalRoute(routed(UNFRAMED, "direct")), routeFact({ route: "direct", destination: null })]).toEqual([null, null, "Direct, no records"]);
   });
@@ -2276,6 +2278,41 @@ describe("the inspection a work item's head holds", () => {
     // The sentence under the head of the view's foot is a lapsed inspection's alone, and a lapsed inspection the daemon sent no sentence for says none.
     expect(inspectionShown({ ...HOLDS, why: "`src/app.ts` changed after the cleared commit `3f2a9c1`." }).why).toBe("");
     expect(inspectionShown({ ...LAPSED, why: null }).why).toBe("");
+  });
+
+  it("says, for a work item that holds no inspection and whose route takes none, the review alone or direct, that the route takes no inspection, the review's words or the look's once the head owes the step reviewed, and nothing for a route that takes one, for no route and where an inspection stands (#442)", () => {
+    const judged = { day: "2026-11-29", read: "c".repeat(40), by: "orchestrator" as const, grounds: "Done is the person's eye." };
+    const on = (route: WorkItem["route"], more: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, inspection: null, route, ...more });
+    expect(REVIEW_ROUTE_LINE).toBe("Review only: the route takes no inspection");
+    expect(DIRECT_ROUTE_LINE).toBe("Direct: the route takes no inspection");
+    // Every route the work item can carry, before the head owes the step reviewed.
+    expect([
+      untakenSays(on({ route: "whole", destination: "pull-request" })),
+      untakenSays(on({ route: "left", destination: "pull-request" })),
+      untakenSays(on({ route: "inspection", destination: "pull-request" })),
+      untakenSays(on({ route: "review", destination: "stop" })),
+      untakenSays(on({ route: "direct", destination: null })),
+      untakenSays(on({ route: "direct", destination: "pull-request", left: { judged } })),
+      untakenSays(on({ route: "direct", destination: "pull-request" })),
+      untakenSays(on({ route: "whole", destination: "pull-request", left: { judged: null } })),
+      untakenSays(on(null)),
+      untakenSays({ ...LOGIN, inspection: null }),
+    ]).toEqual([null, null, null, REVIEW_ROUTE_LINE, DIRECT_ROUTE_LINE, DIRECT_ROUTE_LINE, DIRECT_ROUTE_LINE, null, null, null]);
+    // Once the head owes the step reviewed, the words a line's second row says.
+    const reviewed = { reviewed: "c".repeat(40) };
+    expect([untakenSays(on({ route: "review", destination: "stop" }, reviewed)), untakenSays(on({ route: "direct", destination: "pull-request", left: { judged } }, reviewed))]).toEqual([REVIEWED_LINE, DIRECT_LINE]);
+    // An inspection that stands says itself, under a route edited to the review alone after it cleared, and an inspection the daemon has not read holds none.
+    expect([untakenSays(on({ route: "review", destination: "stop" }, { inspection: HOLDS })), untakenSays(on({ route: "direct", destination: "pull-request", left: { judged } }, { ...reviewed, inspection: LAPSED }))]).toEqual([null, null]);
+    const { inspection: _inspection, ...unread } = on({ route: "review", destination: "stop" });
+    expect(untakenSays(unread as WorkItem)).toBe(REVIEW_ROUTE_LINE);
+  });
+
+  it("gives the inspection's place the state untaken and the route's words where the work item holds no inspection and the words of a route that takes none are given, and the inspection's state and words otherwise (#442)", () => {
+    expect(inspectionShown(null, REVIEW_ROUTE_LINE)).toEqual({ state: "untaken", words: REVIEW_ROUTE_LINE, why: "" });
+    expect(inspectionShown(undefined, DIRECT_ROUTE_LINE)).toEqual({ state: "untaken", words: DIRECT_ROUTE_LINE, why: "" });
+    expect(inspectionShown(null, null)).toEqual({ state: "none", words: "No inspection yet", why: "" });
+    expect(inspectionShown(HOLDS, REVIEW_ROUTE_LINE)).toEqual(inspectionShown(HOLDS));
+    expect(inspectionShown(LAPSED, REVIEW_ROUTE_LINE)).toEqual(inspectionShown(LAPSED));
   });
 
   it("makes the line of a work item whose inspection is lapsed wait, saying Inspection lapsed in its second row with no age, where nothing says more, and leaves the line to a park, a running or stopped chain and a pane that works or waits", () => {
@@ -5381,14 +5418,16 @@ describe("lineText", () => {
   const two = { ...LOGIN, newCommits: 2, commits: [commit("b2b2b2b", "Check the token"), commit("a1a1a1a", "Add the form")] };
 
   it("says that the route took no inspection where the head owes the step reviewed, before a commit's subject, keeps the line's state from its pane, and says it at the view's foot (scenario 8)", () => {
-    const reviewed = { ...two, inspection: null, reviewed: "c".repeat(40) };
+    const reviewed = { ...two, inspection: null, reviewed: "c".repeat(40), route: { route: "review" as const, destination: "stop" as const } };
     expect(lineText(reviewed, undefined, false)).toEqual({ says: "inspection", text: "Reviewed: the route takes no inspection" });
     expect(REVIEWED_LINE).toBe("Reviewed: the route takes no inspection");
     expect(inboxLine(reviewed, [], KINDS).state).toBeNull();
     // The line's age is its pane's, since the words give it no state of its own.
     expect(lineSince(reviewed, session(3, { state: "finished", stateSince: 5 }))).toBe(5);
-    expect(reviewedSays(reviewed)).toBe(REVIEWED_LINE);
-    expect([lineText(two, undefined, false).says, reviewedSays(two), reviewedSays({ ...reviewed, inspection: { state: "cleared", commit: "c".repeat(40), why: null } })]).toEqual(["commit", "", ""]);
+    // The view's foot says the words at its head, through the inspection's place.
+    expect(untakenSays(reviewed)).toBe(REVIEWED_LINE);
+    expect(inspectionShown(reviewed.inspection, untakenSays(reviewed))).toEqual({ state: "untaken", words: REVIEWED_LINE, why: "" });
+    expect([lineText(two, undefined, false).says, untakenSays(two), untakenSays({ ...reviewed, inspection: { state: "cleared", commit: "c".repeat(40), why: null } })]).toEqual(["commit", null, null]);
   });
 
   it("says that the person's look decides it is done in place of the review's words where the head owes the step reviewed under a route the orchestrator judged direct, and the review's words under the review alone it judged", () => {
@@ -5396,9 +5435,9 @@ describe("lineText", () => {
     const direct = { ...two, inspection: null, reviewed: "c".repeat(40), route: { route: "direct" as const, destination: "pull-request" as const, left: { judged } } };
     expect(DIRECT_LINE).toBe("Direct: your look decides it is done");
     expect(lineText(direct, undefined, false)).toEqual({ says: "inspection", text: DIRECT_LINE });
-    expect(reviewedSays(direct)).toBe(DIRECT_LINE);
+    expect(untakenSays(direct)).toBe(DIRECT_LINE);
     const review = { ...direct, route: { ...direct.route, route: "review" as const } };
-    expect([lineText(review, undefined, false).text, reviewedSays(review)]).toEqual([REVIEWED_LINE, REVIEWED_LINE]);
+    expect([lineText(review, undefined, false).text, untakenSays(review)]).toEqual([REVIEWED_LINE, REVIEWED_LINE]);
   });
 
   it("says the question a waiting agent asks and the labels of its choices, with how many more questions it asks", () => {
@@ -5545,12 +5584,51 @@ describe("commitLines", () => {
   it("gives each commit, newest first as the daemon sends them, with its hash, its subject, its lines and its age", () => {
     expect(commitLines({ ...LOGIN, newCommits: 3, commits: three }, 0, NOW)).toEqual({
       lines: [
-        { hash: "c3c3c3c", subject: "Pin the redirect", counts: "+4 \u22121", age: "5 min", gained: false },
-        { hash: "b2b2b2b", subject: "Check the token", counts: "+1 \u22120", age: "2 h", gained: false },
-        { hash: "a1a1a1a", subject: "Add the form", counts: "", age: "5 min", gained: false },
+        { hash: "c3c3c3c", subject: "Pin the redirect", counts: "+4 \u22121", age: "5 min", gained: false, marks: [] },
+        { hash: "b2b2b2b", subject: "Check the token", counts: "+1 \u22120", age: "2 h", gained: false, marks: [] },
+        { hash: "a1a1a1a", subject: "Add the form", counts: "", age: "5 min", gained: false, marks: [] },
       ],
       foot: "",
     });
+  });
+
+  /** A commit's whole name that a listed hash shortens. */
+  const whole = (hash: string): string => hash.repeat(6).slice(0, 40);
+
+  it("gives each commit the marks the records at the head name, in the order rounds, gate, verdict and lapse, the rounds on one commit joined, each with its whole words, and the inspection's place on the verdict's mark where the work item's inspection names its commit", () => {
+    const commitMarks: CommitMark[] = [
+      { commit: whole("c3c3c3c"), by: "lapse" },
+      { commit: whole("b2b2b2b"), by: "verdict", is: "cleared" },
+      { commit: whole("b2b2b2b"), by: "gate" },
+      { commit: whole("b2b2b2b"), by: "round", round: 3 },
+      { commit: whole("a1a1a1a"), by: "round", round: 1 },
+      { commit: whole("b2b2b2b"), by: "round", round: 2 },
+    ];
+    const inspection: Inspection = { state: "lapsed", commit: whole("b2b2b2b"), why: "A sentence of the inspection." };
+    expect(commitLines({ ...LOGIN, newCommits: 3, commits: three, commitMarks, inspection }, 0, NOW)?.lines.map((line) => line.marks)).toEqual([
+      [{ by: "lapse", words: "Lapsed it", says: "This commit lapsed the inspection: it is the first after the cleared commit to change more than the closing records", inspection: false }],
+      [
+        { by: "round", words: "Rounds 2 and 3", says: "Review rounds 2 and 3 read the branch to this commit", inspection: false },
+        { by: "gate", words: "Gate passed", says: "The broad gate passed at this commit", inspection: false },
+        { by: "verdict", words: "Cleared", says: "The inspection cleared this commit", inspection: true },
+      ],
+      [{ by: "round", words: "Round 1", says: "Review round 1 read the branch to this commit", inspection: false }],
+    ]);
+  });
+
+  it("says a withheld verdict and an undecided one in their words, three rounds on one commit as a list, no inspection's place where the work item's inspection names another commit or none, and no mark for a commit the list does not hold or from a daemon that sends none", () => {
+    const one = [commit("b2b2b2b", "Check the token")];
+    const marksOf = (workItem: WorkItem) => commitLines({ ...workItem, newCommits: 1, commits: one }, 0, NOW)?.lines[0]?.marks;
+    const rounds: CommitMark[] = [1, 2, 3].map((round) => ({ commit: whole("b2b2b2b"), by: "round", round }));
+    expect(marksOf({ ...LOGIN, commitMarks: [...rounds, { commit: whole("b2b2b2b"), by: "verdict", is: "withheld" }], inspection: null })).toEqual([
+      { by: "round", words: "Rounds 1, 2 and 3", says: "Review rounds 1, 2 and 3 read the branch to this commit", inspection: false },
+      { by: "verdict", words: "Withheld", says: "The inspector withheld its verdict on this commit", inspection: false },
+    ]);
+    expect(marksOf({ ...LOGIN, commitMarks: [{ commit: whole("b2b2b2b"), by: "verdict", is: "undecided" }], inspection: { state: "cleared", commit: whole("a1a1a1a"), why: null } })).toEqual([
+      { by: "verdict", words: "Undecided", says: "The inspector left its verdict on this commit undecided", inspection: false },
+    ]);
+    expect(marksOf({ ...LOGIN, commitMarks: [{ commit: whole("a1a1a1a"), by: "gate" }] })).toEqual([]);
+    expect(marksOf(LOGIN)).toEqual([]);
   });
 
   it("marks the commits the branch gained since the look, which are the newest ones", () => {

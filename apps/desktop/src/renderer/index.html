@@ -150,6 +150,9 @@
       .mark.drawn[data-inspection="lapsed"]::before, .mark.drawn[data-inspection="lapsed"]::after { background-image: url("./owl.svg"); }
       .mark[data-inspection="lapsed"]::before { clip-path: polygon(0 0, 55% 0, 43% 100%, 0 100%); }
       .mark[data-inspection="lapsed"]::after { clip-path: polygon(63% 0, 100% 0, 100% 100%, 51% 100%); }
+      /* Where the work item holds no inspection and its route takes none, the place draws no disc, no edge and no owl. On a line it keeps its room and its words, so the line still ends in the inspection's place; in the preview, at a view's foot and at the sheet's head the drawing's room goes, and the words beside it stand alone. */
+      .mark[data-inspection="untaken"] { background: none; box-shadow: none; }
+      .mark.drawn[data-inspection="untaken"] { display: none; }
       .mark-slot { flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); font-size: var(--size-caption); color: var(--ink-faint); }
 
       /* What the preview and a view's right column say of a work item alike: what its agent says, the steps left for the person, the decisions made for it without asking, its commits, its changed files and its setup. */
@@ -209,14 +212,20 @@
       .step .grounds, .step .taken { color: var(--ink-muted); }
       .step .taken { font-size: var(--size-caption); }
       .step.taken .does { color: var(--ink-muted); }
-      .commit { display: grid; grid-template-columns: var(--dot) auto minmax(0, 1fr) auto auto; grid-template-areas: "gained hash subject counts age"; column-gap: var(--space-4); align-items: center; min-height: var(--detail-line); font-size: var(--size-second); }
+      .commit { display: grid; grid-template-columns: var(--dot) auto 1fr auto auto; grid-template-areas: "gained hash subject counts age"; column-gap: var(--space-4); align-items: center; min-height: var(--detail-line); font-size: var(--size-second); }
       .commit .gained { grid-area: gained; }
       /* The dot before a commit the branch gained since the person last looked. */
       .commit .gained.new { width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--ink-strong); }
       .commit .hash { grid-area: hash; }
-      .commit .subject { grid-area: subject; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-      .commit .counts { grid-area: counts; }
+      /* The subject keeps room for about a dozen characters beside its marks, in the preview and in the view alike, and gives up the rest to an ellipsis. */
+      .commit .subject { grid-area: subject; min-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+      /* After the subject, the marks the records at the branch's head name of the commit, then its lines, wrapping where they do not fit and never narrower than the widest of them, so each stands whole and none runs into the age. */
+      .commit .tail { grid-area: counts; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
       .commit .age { grid-area: age; }
+      /* A commit's mark is a word in the interface's face, in the muted ink, with no ground and no edge: the round that read the commit, the gate's run, the verdict and the lapse, which stands in the strong ink at the heavier weight. A verdict's mark the inspection names carries the inspection's place, at the size of an icon. */
+      .commit-mark { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--size-caption); color: var(--ink-muted); white-space: nowrap; }
+      .commit-mark.lapse { color: var(--ink-strong); font-weight: 600; }
+      .commit-mark .mark { width: var(--icon); height: var(--icon); }
       .hash, .counts, .path, .sum-lines { font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
       .counts { display: inline-flex; gap: var(--space-3); }
       .added { color: var(--added); }
@@ -505,8 +514,8 @@
       /* A fact that opens an address, the issue's, reads as the facts around it, and its press opens it. */
       #view-fact-list .fact-link { padding: 0; text-align: left; overflow-wrap: anywhere; }
       #view-fact-list .fact-link:hover { text-decoration: underline; }
-      /* In the column a commit is its time, its subject and its hash on one row, and its lines under the subject. */
-      #view-facts .commit { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "subject hash age" "counts counts counts"; padding: var(--space-2) 0; }
+      /* In the column a commit is its time, its subject and its hash on one row, and its marks and its lines under the subject. */
+      #view-facts .commit { grid-template-columns: 1fr auto auto; grid-template-areas: "subject hash age" "counts counts counts"; padding: var(--space-2) 0; }
       #view-facts .commit .gained { display: none; }
       /* The questions a work item is parked with, above the facts, in the form of what an agent says, with the edge of what needs the person while the work item is parked: every question at once, each with who asks, its grounds, its options, what each implies and a field for another answer, then "Send answers". After the answer, each question with its answer. Each text is plain, with its line breaks kept. */
       #questions, #batch { display: flex; flex-direction: column; gap: var(--space-3); padding: 14px var(--space-6) var(--space-5); border-radius: var(--radius-said); background: var(--said-ground); box-shadow: var(--said-edge); font-size: var(--size-second); }

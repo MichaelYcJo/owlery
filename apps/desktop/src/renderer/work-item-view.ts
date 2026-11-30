@@ -70,8 +70,8 @@ import {
   repoNameOf,
   screenMoves,
   inspectionShown,
-  reviewedSays,
   sideBySideTitle,
+  untakenSays,
   stageAhead,
   stageGrid,
   type ScreenTurns,
@@ -196,7 +196,7 @@ const batchOpen = byId<HTMLButtonElement>("batch-open");
 const inspectionHead = byId("view-inspection-head");
 const inspectionWhy = byId("view-inspection-why");
 // The inspection's place at the view's foot is made once, and drawn again for each work item the view shows.
-const viewMark = markPlace("view", null);
+const viewMark = markPlace("view", null, null);
 const inspectionSays = byId("inspection-says");
 const pullRequestSection = byId("view-pull-request");
 const pullRequestList = byId("pull-request-list");
@@ -1209,18 +1209,19 @@ function sendAnswers(): void {
 
 /**
  * Draws the view's foot for the view's work item: the inspection's place and its
- * words for the inspection its branch's head holds (./view, `inspectionShown`), with
- * the inspection's sentence under its head where the inspection lapsed, or
- * that the route took no inspection where the place stays blank for that
- * (./view, `reviewedSays`), and the sentence of the work item's chain (./view, `chainSays`) under them. The
- * foot holds nothing to press.
+ * words for the inspection its branch's head holds, or the words of its route
+ * where it holds none and the route takes none (./view, `inspectionShown`,
+ * `untakenSays`), with the inspection's sentence under its head where the
+ * inspection lapsed, and the sentence of the work item's chain (./view,
+ * `chainSays`) under them. The foot holds nothing to press.
  */
 function showInspection(workItem: WorkItem): void {
-  drawMark(viewMark, workItem.inspection);
-  const shown = inspectionShown(workItem.inspection);
+  const untaken = untakenSays(workItem);
+  drawMark(viewMark, workItem.inspection, untaken);
+  const shown = inspectionShown(workItem.inspection, untaken);
   inspectionHead.textContent = shown.words;
   // The daemon's sentence is plain text, never markup.
-  inspectionWhy.textContent = shown.why || reviewedSays(workItem);
+  inspectionWhy.textContent = shown.why;
   inspectionSays.textContent = chainSays(workItem, stageAhead(workItem, held.machine));
 }
 
@@ -1524,11 +1525,12 @@ function showBack(workItem: WorkItem): void {
   }
   const shown = backShown(backAsked);
   if (shown === BACK_READING && back.dataset.workItem === String(workItem.id) && back.childElementCount > 0) return;
-  const drawn = JSON.stringify([workItem.id, shown, workItem.inspection ?? null]);
+  const untaken = untakenSays(workItem);
+  const drawn = JSON.stringify([workItem.id, shown, workItem.inspection ?? null, untaken]);
   if (drawn === backDrawn) return;
   backDrawn = drawn;
   back.dataset.workItem = String(workItem.id);
-  back.replaceChildren(...backParts(shown, workItem.inspection));
+  back.replaceChildren(...backParts(shown, workItem.inspection, untaken));
 }
 
 /** Lets the back's answers go and empties its place, as when a pane comes in front or the view is left. */

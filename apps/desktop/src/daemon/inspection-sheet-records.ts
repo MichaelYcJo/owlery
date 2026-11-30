@@ -1,6 +1,8 @@
 // What a work item's committed records say for its inspection sheet, read
 // at the branch's head commit: the inspection's record, each round with its
-// findings, the commit that lapsed a lapsed inspection, and the refused calls. The
+// findings, the commit that lapsed a lapsed inspection, and the refused calls;
+// and the commits those records name, which the work item's commits mark
+// (`commitMarks`). The
 // worktree gives one thing, the place of the work item's directory, which
 // `decision-record.ts#workItemDirectory` finds, as `inspection-state.ts` finds it.
 // Every record under that directory is then read as the head commit holds
@@ -13,13 +15,13 @@
 // It stores nothing, and gives each string whole: the daemon cuts them where
 // it sends them.
 import { basename, join, relative } from "node:path";
-import type { BackFinding, BackRound, Inspection, InspectionRecord, BackRecords } from "../shared/protocol";
+import type { BackFinding, BackRound, CommitMark, Inspection, InspectionRecord, BackRecords } from "../shared/protocol";
 import { CLOSING_RECORDS, REFUSALS_FILE, ROUNDS_FOLDER, readRefusals, roundNumber } from "./chain";
-import { lastRun } from "./chain-records";
+import { lastRun, lastVerdict } from "./chain-records";
 import { declaredBranch } from "./decision-record";
 import { type Finding, readRoundRecord } from "./round-record";
 import { GATE_FILE, INSPECTION_FILE, readInspection } from "./inspection-records";
-import { commitNamed, fileAt, filesAt, firstCommitOutside, holdsCommit } from "./worktrees";
+import { commitNamed, commitsNamed, fileAt, filesAt, firstCommitOutside, holdsCommit } from "./worktrees";
 
 /** What a work item holds for the back where its worktree holds no directory of its own, or two: no record and no round, read at the head. */
 export function noBackRecords(head: string): BackRecords {
@@ -133,4 +135,40 @@ export async function backRecords(worktree: string, directory: string, head: str
     refusals: refused.refusals,
     unreadRefusals: refused.unread,
   };
+}
+
+/**
+ * The commits the records of the work item's directory, a folder of the
+ * worktree, name at the commit `head`, given the inspection the daemon read
+ * at that head, which the work item's commits mark: each round record's
+ * `target:` commit, the lowest round first, where its reader gives a target;
+ * the commit the newest run block of `trail/gate.md` names, where the reader
+ * refuses no line of it (`chain-records.ts#lastRun`); the commit the newest
+ * verdict block of `inspection.md` names, with its word, where the reader
+ * refuses no line of it (`chain-records.ts#lastVerdict`); and, where the
+ * inspection lapsed, the commit that lapsed it, the one the sheet names
+ * (`lapsedByOf`). Every name a record writes is resolved to a whole commit in
+ * one git process (`worktrees.ts#commitsNamed`), and a name that resolves to
+ * none gives no mark. It throws what git throws.
+ */
+export async function commitMarks(worktree: string, directory: string, head: string, inspection: Inspection | null): Promise<CommitMark[]> {
+  const place = relative(worktree, directory);
+  const [rounds, gate, verdict, lapsedBy] = await Promise.all([
+    roundFiles(worktree, head, gitPath(place, ROUNDS_FOLDER)).then((files) => Promise.all(files.map(async ({ round, path }) => ({ round, name: readRoundRecord((await fileAt(worktree, head, path)) ?? "").target?.commit ?? "" })))),
+    fileAt(worktree, head, gitPath(place, GATE_FILE)).then((text) => (text === null ? null : lastRun(text))),
+    fileAt(worktree, head, gitPath(place, INSPECTION_FILE)).then((text) => (text === null ? null : lastVerdict(text))),
+    lapsedByOf(worktree, place, head, inspection),
+  ]);
+  const named = await commitsNamed(worktree, [...rounds.map(({ name }) => name), gate ?? "", verdict?.commit ?? ""]);
+  const whole = (name: string): string | null => named.get(name) ?? null;
+  const marks: CommitMark[] = rounds.flatMap(({ round, name }): CommitMark[] => {
+    const commit = whole(name);
+    return commit === null ? [] : [{ commit, by: "round", round }];
+  });
+  const gated = gate === null ? null : whole(gate);
+  if (gated !== null) marks.push({ commit: gated, by: "gate" });
+  const judged = verdict === null ? null : whole(verdict.commit);
+  if (verdict !== null && judged !== null) marks.push({ commit: judged, by: "verdict", is: verdict.is });
+  if (lapsedBy !== null) marks.push({ commit: lapsedBy.commit, by: "lapse" });
+  return marks;
 }
