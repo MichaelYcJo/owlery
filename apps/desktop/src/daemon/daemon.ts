@@ -48,6 +48,10 @@ import {
   convergenceDecided,
   convergenceOf,
   convergencePrompt,
+  type Fold,
+  foldDecided,
+  foldOf,
+  foldPrompt,
   earlierRunSays,
   endedWith,
   gateBefore,
@@ -126,7 +130,7 @@ import { earlierRecordsSays, earlierRootOf, migrateRecords, planMigration } from
 import { type Held, RepositoryStore, setAsideNotice, type StoredRepository, type StoredWorkItem } from "./repositories";
 import { writeRecordFile } from "./record-writer";
 import { SessionLogWatch } from "./session-log";
-import { type InTurn, type Place, buildStage, commitRecords, declaredDirectory, fixPassStage, frameStage, gateOwed, recordBuild, recordFixPass, recordFrame, recordGate, recordIssue, recordNoBatch, recordRound, recordRouteJudgment, recordVerdict, roundStage, routeStage, inspectionStage } from "./stage-records";
+import { type InTurn, type Place, buildStage, commitRecords, declaredDirectory, fixPassStage, frameStage, gateOwed, recordBuild, recordFixPass, recordFrame, recordGate, recordIssue, recordNoBatch, recordRound, recordRouteJudgment, recordVerdict, reframeStage, roundStage, routeStage, inspectionStage } from "./stage-records";
 import { repositoryFileText } from "./repository-file";
 import { grantOf, verdictOn } from "./role-grants";
 import type { Verdict } from "./inspection-records";
@@ -5189,8 +5193,11 @@ export class Daemon {
    * the chain with its reason.
    * Before a fix pass it reads what the chain owes first
    * (`chain.ts#gateBefore`): the orchestrator's judgment of whether the
-   * rounds are converging, whose `no` stops the chain, or a stop at the
-   * ceiling of its rounds. A stage whose answer asks questions is followed
+   * rounds are converging, whose `no` stops the chain; on a framed work item
+   * the orchestrator's fold of whether the round's open findings change the
+   * design (`runFold`), and where it folded findings the framer's reframe
+   * of the design for them (`runReframe`), each before the fix pass; or a
+   * stop at the ceiling of its rounds. A stage whose answer asks questions is followed
    * by the orchestrator's judgment on them, which decides each or parks the
    * work item. Whatever stops a stage, and whatever the reads between
    * two stages throw, leaves the chain `stopped` with a sentence that says
@@ -5298,12 +5305,18 @@ export class Daemon {
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "round", step.round, "proofer", asks);
         } else {
           const stages = this.store.workItem(workItemId)?.item.chain?.stages ?? [];
-          const gate = gateBefore(step, stages, ceiling, { judged: judged === step.round, first });
+          const gate = gateBefore(step, stages, ceiling, { judged: judged === step.round, first }, standing);
           if (gate === "ceiling") return rest("stopped", ceilingSays(step.round, ceiling));
           if (gate === "judgment") {
             if (!(await this.runConvergence(held, directory, standing, step.round))) return rest("stopped", notConvergingSays(step.round));
             // The judgment's commit moved the branch's head, so the fix pass starts from the records as they now stand.
             judged = step.round;
+          } else if (gate === "fold") await this.runFold(held, directory, standing, step.round, step.open);
+          else if (gate === "reframe") {
+            // The gate owes the reframe only where the record holds a fold of the round that folded findings.
+            const fold = standing.folds.find((each) => each.round === step.round);
+            if (fold === undefined) throw new ChainStop(`the record of decisions holds no fold of round ${String(step.round)} to reframe for`);
+            await this.runReframe(held, directory, standing, fold);
           } else {
             const asks = await this.runFixPass(held, directory, standing, step, passedBefore(stages, step.round));
             if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "fix-pass", step.round, "crafter", asks);
@@ -5600,6 +5613,44 @@ export class Daemon {
   }
 
   /**
+   * Asks the orchestrator whether the open findings of a round change the
+   * design, before the fix pass on its record, on a work item whose routing
+   * names a framer and whose head holds the design (`chain.ts#foldPrompt`).
+   * Its answer's one `fold:` block is the fold (`chain.ts#foldOf`): the
+   * daemon records it as a decision of the kind `fold` made by
+   * `orchestrator`, in the sentence `chain.ts#foldDecided` gives, which the
+   * gate reads back (`chain.ts#foldsOf`), and commits the record of
+   * decisions. An answer that holds no such block, or more than one, or
+   * that folds a finding the round does not leave open, fails the stage, and
+   * nothing is recorded. The stage is stored as a `judgment` of the round.
+   */
+  private async runFold({ item }: Held, directory: string, standing: Standing, round: number, open: readonly number[]): Promise<void> {
+    const record = join(directory, RECORD_FILE);
+    const prompt = foldPrompt({ round, worktree: item.worktree, directory: standing.directory, open, decisions: existsSync(record) });
+    await this.runStage(item.id, "judgment", round, ORCHESTRATOR, item.worktree, prompt, async (answer, refused) => {
+      const { findings, grounds } = foldOf(answer, open);
+      if (this.decided(item.id, { kind: "fold", says: foldDecided(round, findings), grounds, by: ORCHESTRATOR.role }) === undefined) throw new ChainStop("its fold was not written into the work item's record of decisions");
+      await this.chainCommit(item, directory, [record], `chore: record the orchestrator's judgment after round ${String(round)}`, { refused });
+    });
+  }
+
+  /**
+   * Runs the reframe after a round: a framer session listed as a frame
+   * stage of that round, whose prompt names the findings the fold folded and
+   * its grounds (`stage-records.ts#reframeStage`). Once the session has
+   * ended, the daemon reads the frame's three files and commits them
+   * (`stage-records.ts#recordFrame`) only where the design holds the
+   * `Reframed` line of that round under its mark, and where a check does not
+   * hold it commits nothing and the stage fails with a sentence that says
+   * which, the files left as the next reframe's draft.
+   */
+  private async runReframe({ item }: Held, directory: string, standing: Standing, fold: Fold): Promise<void> {
+    const place = this.placeOf(item, directory);
+    const prompt = await reframeStage(place, standing, fold);
+    await this.runStage(item.id, "frame", fold.round, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused) => recordFrame(place, standing, refused, this.turnOf(item), fold.round));
+  }
+
+  /**
    * Asks the orchestrator to rule on the questions a stage's answer asked
    * (`chain.ts#rulingPrompt`), after that stage's record is committed. Its
    * answer holds one `rules:` block for each question: the daemon records
@@ -5612,8 +5663,8 @@ export class Daemon {
    * round 0, since no round has run. The question of an inspector's `undecided`
    * verdict is ruled on here as a round's and a fix pass's are. An answer that does not rule on each question once fails
    * the stage, and nothing is recorded. The stage is stored as a `ruling`,
-   * so `chain.ts#gateBefore` reads a stored `judgment` as the judgment of
-   * convergence alone.
+   * so `chain.ts#gateBefore` reads a stored `judgment` as the orchestrator's
+   * judgment of convergence or fold after the round alone.
    */
   private async runRuling({ item }: Held, directory: string, inside: string, asked: "build" | "round" | "fix-pass" | "inspection", round: number, by: "proofer" | "crafter" | "inspector", asks: Ask[], subject = asked === "build" ? `chore: record the orchestrator's judgment during the build of phase ${String(round)}` : `chore: record the orchestrator's judgment after round ${String(round)}`): Promise<void> {
     const record = join(directory, RECORD_FILE);
