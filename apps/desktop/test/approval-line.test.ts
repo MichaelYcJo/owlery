@@ -414,6 +414,51 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     expect([inInbox.line, inInbox.preview, inInbox.previewWords]).toEqual([["lapsed", words], ["lapsed", words], words]);
   });
 
+  /** Each row of the commits under a part of the page that carries two marks or more, by its hash: the width its subject is drawn at, the width of the subject's first word in the subject's face, and each two of its parts that overlap and each part that runs past the row, by its class or a mark's words. */
+  const commitRowsLaidOut = (detail: string): Promise<{ hash: string; subject: number; firstWord: number; over: string[] }[]> =>
+    app.evaluate(`[...document.querySelectorAll(${JSON.stringify(`${detail} section.commits .commit`)})].filter((row) => row.querySelectorAll(".commit-mark").length >= 2).map((row) => {
+      const subject = row.querySelector(".subject");
+      const probe = document.createElement("span");
+      probe.textContent = subject.textContent.split(" ")[0];
+      probe.style.cssText = "position: absolute; white-space: nowrap; font: " + getComputedStyle(subject).font;
+      document.body.append(probe);
+      const firstWord = probe.getBoundingClientRect().width;
+      probe.remove();
+      const box = row.getBoundingClientRect();
+      const parts = [...row.querySelectorAll(".hash, .subject, .commit-mark, .counts, .age")].map((part) => [part.classList.contains("commit-mark") ? part.textContent : part.classList[0], part.getBoundingClientRect()]);
+      const over = [];
+      for (const [name, rect] of parts) if (rect.left < box.left - 0.5 || rect.right > box.right + 0.5) over.push(name + " past the row");
+      for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
+        const [a, ra] = parts[i];
+        const [b, rb] = parts[j];
+        if (ra.left < rb.right - 0.5 && rb.left < ra.right - 0.5 && ra.top < rb.bottom - 0.5 && rb.top < ra.bottom - 0.5) over.push(a + " over " + b);
+      }
+      return { hash: row.querySelector(".hash").textContent, subject: subject.getBoundingClientRect().width, firstWord, over };
+    })`);
+
+  it("draws, on the row of a commit with two marks, the commit's subject at least as wide as its first word beside its marks, each mark whole, and no part of the row over another or past the row, in every theme and in each appearance, in the view and in the preview (#426)", async () => {
+    const found: string[] = [];
+    for (const where of ["view", "preview"] as const) {
+      if (where === "view") await openView(gamma);
+      else await preview(gamma);
+      for (const theme of THEMES) {
+        for (const appearance of APPEARANCES) {
+          await choose("theme", theme);
+          await choose("appearance", appearance);
+          await app.until(`document.documentElement.dataset.theme === ${JSON.stringify(theme)} && document.documentElement.dataset.appearance === ${JSON.stringify(appearance)}`, `the window in ${theme}, ${appearance}`);
+          const rows = await commitRowsLaidOut(WHERE[where].detail);
+          // The cleared commit carries the gate's mark and the verdict's, so a row of two marks stands in each.
+          expect(rows.length).toBeGreaterThan(0);
+          for (const row of rows) {
+            if (!(row.subject >= row.firstWord - 0.5)) found.push(`${where}, ${theme} ${appearance}: ${row.hash}'s subject is ${String(Math.round(row.subject))} wide, its first word ${String(Math.round(row.firstWord))}`);
+            found.push(...row.over.map((line) => `${where}, ${theme} ${appearance}: ${row.hash}: ${line}`));
+          }
+        }
+      }
+    }
+    expect(found).toEqual([]);
+  });
+
   it("says at the view's foot the sentence of the chain the daemon holds for the work item, under the inspection's words, and holds nothing to press there", async () => {
     const stored = second.item("Stored");
     expect(stored?.chain).toMatchObject({ state: "stopped", says: STORED_SAYS });
