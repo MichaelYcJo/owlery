@@ -163,8 +163,8 @@ export const LISTING_LIMIT_MS = 120_000;
  * and gives the code it exited with and what it printed, the last
  * `GATE_OUTPUT_CHARS` characters of it. It ends the command's process group
  * once `limitMs` has passed, `LISTING_LIMIT_MS` where none is named, and once
- * `ended` is aborted, and gives null as the code then and wherever a signal
- * ended it; it starts nothing where `ended` was aborted before the call. A
+ * `ended` is aborted, and gives the null code a signal's end gives then; it
+ * starts nothing where `ended` was aborted before the call. A
  * command that did not start gives 127, the code a shell gives a command it
  * does not find, with the system's words.
  */
@@ -178,5 +178,5 @@ export async function runListing(options: { command: string; paths: readonly str
   clearTimeout(limit);
   options.ended?.removeEventListener("abort", stop);
   if (end.error !== null) return { exitCode: 127, output: `the command did not start: ${end.error}` };
-  return { exitCode: end.signal === null ? end.exitCode : null, output: end.output };
+  return { exitCode: end.exitCode, output: end.output };
 }
