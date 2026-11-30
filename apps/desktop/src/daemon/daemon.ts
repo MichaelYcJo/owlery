@@ -713,7 +713,7 @@ export class Daemon {
   // What the daemon measured of the agents' memory, where it was given a reader, and the timer of its readings.
   private readonly memory: AgentMemoryStore | undefined;
   private measureTimer: NodeJS.Timeout | undefined;
-  /** The measures of worktrees, one at a time: each waits for the one before it. */
+  /** The measures of worktrees, one at a time: each waits for the one before it, and the close waits for the last. */
   private measuring: Promise<void> = Promise.resolve();
   // When the daemon first read each block of each work item's record in its state. The record holds no clock.
   private readonly times: RecordTimes;
@@ -729,7 +729,7 @@ export class Daemon {
   private holdsDisplay = false;
   // The fetches of the bases work items start from: a form's and a creation's of one branch are one fetch.
   private readonly fetches: BaseFetches;
-  // What takes or gives up a folder or a branch runs one after another: a creation, which takes a folder and checks out the branch a person picked, or makes the local branch of a remote's branch they picked, a rename that renames or makes a branch, the branch a read gives a work item with no branch yet (`branchUp`), and a delete. So two creations of one title never pick the same folder, two creations never check out one branch, a rename never takes the name of the branch a creation makes, a rename and a read never both make a work item's branch, and a creation never checks out a branch a delete is removing. A repository's removal runs among them, so no creation adds a work item to the repository while the removal waits for its sessions to end. A plan and a read of a loss change nothing and do not wait behind them.
+  // What takes or gives up a folder or a branch runs one after another: a creation, which takes a folder and checks out the branch a person picked, or makes the local branch of a remote's branch they picked, a rename that renames or makes a branch, the branch a read gives a work item with no branch yet (`branchUp`), and a delete. So two creations of one title never pick the same folder, two creations never check out one branch, a rename never takes the name of the branch a creation makes, a rename and a read never both make a work item's branch, and a creation never checks out a branch a delete is removing. A repository's removal runs among them, so no creation adds a work item to the repository while the removal waits for its sessions to end. A plan and a read of a loss change nothing and do not wait behind them. Each step is queued through `queueChange`, and the close waits for the queue's tail.
   private changing: Promise<void> = Promise.resolve();
   // The new commits last read for each work item, by its id; the list itself does not store them.
   private readonly commitCounts = new Map<number, number | null>();
@@ -808,7 +808,7 @@ export class Daemon {
   private watchTimer: NodeJS.Timeout | undefined;
   // Each merge the watch asked of GitHub, by the work item's id: the head and the checks it was asked at, and why it did not go through, or null where it did. A merge is asked again only once the head or the checks change (`mergeRead`).
   private readonly mergeAsks = new Map<number, { asked: string; held: string | null }>();
-  // The watch's reads under way: one turn of reads runs at a time.
+  // The watch's reads under way: one turn of reads runs at a time, and the close waits for it.
   private watching: Promise<void> | undefined;
   private closed = false;
 
@@ -1117,13 +1117,25 @@ export class Daemon {
 
   /**
    * Closes the daemon: it ends its timers, its panes, its headless runs,
-   * its broad gates and its clients, and resolves once each has ended and
-   * the reads of git under way, of the commits and of a branch, have. It
-   * waits `commitCloseWaitMs` for the person's words being written and for
-   * the commits under way in the worktrees, then ends each commit that still
-   * runs (`commitBounds`), with its files left written, and waits for it to
-   * end. A commit whose turn comes after that starts nothing, and a word it
-   * left is found in the tree by the next daemon.
+   * its broad gates and its clients, and resolves once each of those has
+   * ended and so has every git and `gh` it started in the background: the
+   * reads of the commits and of a branch, the watch's turn under way, whose
+   * calls of `gh` it ends (`github.ts#runProcess`), the fetches of a base,
+   * which it ends (`worktrees.ts#BaseFetches`), the steps of the queue that
+   * takes a folder or a branch (`queueChange`), a creation's read of its
+   * issue among them (`pickedIssue`), and the measures of a worktree, whose
+   * `du` it ends (`machine.ts#MachineReader`). A turn of the watch, a fetch,
+   * a step of the queue or a measure whose turn comes after the close starts
+   * nothing. It waits `commitCloseWaitMs` for the person's words being
+   * written and for the commits under way in the worktrees, then ends each
+   * commit that still runs (`commitBounds`), the watch's calls of `gh`, a
+   * creation's read of its issue and a measure's `du`, with a commit's
+   * files left written, and waits for each to end. A creation's checkout
+   * takes no signal, so a `post-checkout` hook of the repository runs to its
+   * own end before the close resolves. A commit whose turn comes
+   * after that starts nothing, and a word it left is found in the tree by
+   * the next daemon. A pane's process is the person's: the close signals it
+   * and does not wait for it. A second close resolves as the first does.
    */
   async close(): Promise<void> {
     this.closed = true;
@@ -1155,7 +1167,8 @@ export class Daemon {
       const stopping = this.stopGate(id, "daemon", "the daemon closed");
       if (stopping !== undefined) stops.push(stopping);
     }
-    this.fetches.close();
+    // The fetches under way are ended now, and the close waits for their git to exit.
+    const fetched = this.fetches.close();
     this.hold?.release();
     this.hold = undefined;
     for (const client of this.clients.keys()) client.terminate();
@@ -1167,9 +1180,24 @@ export class Daemon {
     clearTimeout(waitTimer);
     this.ending.abort();
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped.
-    // A read of git under way, of the commits or of one branch, is waited for too, so the close leaves no git at work in a worktree; what it throws is the next read's to say.
-    const reads = [this.readingCommits, ...this.branchReads].map((read) => read?.catch(() => undefined));
-    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads]);
+    // A read of git under way, of the commits or of one branch, and the watch's turn, whose calls of gh the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
+    const reads = [this.readingCommits, ...this.branchReads, this.watching].map((read) => read?.catch(() => undefined));
+    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched]);
+    // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
+    await this.changing;
+    await this.measuring;
+  }
+
+  /**
+   * Queues a step on `this.changing`, behind every step queued before it,
+   * and gives the promise of its end. A step that rejects holds back nothing
+   * queued after it. A step whose turn comes after the daemon's close starts
+   * nothing, and its promise resolves.
+   */
+  private queueChange(step: () => Promise<void>): Promise<void> {
+    const queued = this.changing.then(() => (this.closed ? undefined : step()));
+    this.changing = queued.catch(() => undefined);
+    return queued;
   }
 
   private accept(socket: WebSocket): void {
@@ -1375,7 +1403,7 @@ export class Daemon {
             this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
           }
         };
-        this.changing = this.changing.then(create);
+        void this.queueChange(create);
         return;
       }
       case "listIssues": {
@@ -1617,7 +1645,7 @@ export class Daemon {
             }
           }
         };
-        this.changing = this.changing.then(remove);
+        void this.queueChange(remove);
         return;
       }
       case "planRecords": {
@@ -1661,7 +1689,7 @@ export class Daemon {
           }
         };
         // A setup commits in the main checkout, so it waits behind the creations, the renames of a branch and the deletes.
-        this.changing = this.changing.then(setUp);
+        void this.queueChange(setUp);
         return;
       }
       case "addGroup": {
@@ -1763,7 +1791,7 @@ export class Daemon {
             this.send(socket, { type: "done", requestId: message.requestId });
             this.broadcastInbox();
             // The answers left the record with no open question, so a chain they parked runs the step it owes. Its start waits where `startChain`'s does.
-            if (this.store.workItem(workItemId)?.item.chain?.state === "parked") this.changing = this.changing.then(() => this.resumeChain(workItemId));
+            if (this.store.workItem(workItemId)?.item.chain?.state === "parked") void this.queueChange(() => this.resumeChain(workItemId));
           } catch (error) {
             this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
           }
@@ -1867,7 +1895,7 @@ export class Daemon {
           }
         };
         // A rename that takes a branch waits behind the creations and the other renames. One of the name alone takes none, and runs at once.
-        if (message.branch === true) this.changing = this.changing.then(rename);
+        if (message.branch === true) void this.queueChange(rename);
         else void rename();
         return;
       }
@@ -1922,7 +1950,7 @@ export class Daemon {
             this.flushTimes();
           }
           this.broadcastInbox();
-          if (held) void this.readBranch(held).then((moved) => { if (moved) this.broadcastInbox(); });
+          if (held) this.readBranchNow(held.item.id);
         } catch (error) {
           this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
         }
@@ -1963,7 +1991,7 @@ export class Daemon {
           }
         };
         // A delete gives up a branch, so it waits behind the creations, the renames of a branch and the other deletes.
-        this.changing = this.changing.then(remove);
+        void this.queueChange(remove);
         return;
       }
       case "runSetup": {
@@ -1994,7 +2022,7 @@ export class Daemon {
           }
         };
         // It copies into a worktree, so it waits behind the creations and the deletes, and no delete removes the folder meanwhile.
-        this.changing = this.changing.then(run);
+        void this.queueChange(run);
         return;
       }
       case "attach": {
@@ -2741,9 +2769,13 @@ export class Daemon {
     return repositoryOf(folder);
   }
 
-  /** The issue a creation names, read again with its body and its comments through the person's `gh` in the repository's main checkout (`issues.ts#readPickedIssue`). */
+  /**
+   * The issue a creation names, read again with its body and its comments through the person's `gh` in the repository's main
+   * checkout (`issues.ts#readPickedIssue`). The daemon's close ends the read, which comes before the creation makes anything,
+   * so a creation the close ended leaves nothing made (`close`).
+   */
   private async pickedIssue(folder: string, number: number): Promise<PickedIssue> {
-    return readPickedIssue(this.githubCli(await this.commandEnvironment(), await this.issuesRepository(folder), "read the issue"), number);
+    return readPickedIssue({ ...this.githubCli(await this.commandEnvironment(), await this.issuesRepository(folder), "read the issue"), ended: this.ending.signal }, number);
   }
 
   /**
@@ -3439,7 +3471,8 @@ export class Daemon {
    * work item has no size, and keeps the size with the work item and tells
    * every client the machine. A measure that gives none keeps none, and the
    * next daemon measures the worktree again. A daemon that closed measures
-   * and keeps nothing. The store holds the size whether or not its file was
+   * and keeps nothing, and its close ends a measure under way through the
+   * signal `sizeOf` is given. The store holds the size whether or not its file was
    * written: a measure has no request to answer with the error.
    */
   private measureWorktree(workItemId: number): void {
@@ -3449,7 +3482,8 @@ export class Daemon {
       .then(async () => {
         const held = this.store.workItem(workItemId);
         if (this.closed || !held || held.item.worktreeSize !== null) return;
-        const kilobytes = await machine.sizeOf(held.item.worktree);
+        // The close ends the measure's `du`, which then gives no size.
+        const kilobytes = await machine.sizeOf(held.item.worktree, this.ending.signal);
         if (this.closed || kilobytes === null) return;
         try {
           this.store.setWorkItem(workItemId, { worktreeSize: { kilobytes, measuredAt: (this.options.now ?? Date.now)() } });
@@ -4102,7 +4136,7 @@ export class Daemon {
       // The lists wait for the read of the branch: until it ends, the reading holds the old head's route, which they would show over the person's answer.
       this.readBranchNow(id);
       // A chain in any other state than `rested` at the end of its route, or one whose pull request merged, is left as it stands (`resumeChain`).
-      if (!inChain) this.changing = this.changing.then(() => this.resumeChain(id, "rested"));
+      if (!inChain) void this.queueChange(() => this.resumeChain(id, "rested"));
     }
     return committed;
   }
@@ -4702,10 +4736,12 @@ export class Daemon {
    * chain commits in the worktree and finds its records by the branch's
    * name, so its start waits behind the creations, the renames of a branch
    * and the deletes, and the chain itself does not hold them back.
-   * `byPerson` says that a person's word made the start (`beginChain`).
+   * `byPerson` says that a person's word made the start (`beginChain`). A
+   * start whose turn comes after the daemon's close starts nothing
+   * (`queueChange`).
    */
   startChain(workItemId: number, byPerson: boolean): Promise<void> {
-    const started = this.changing.then(async () => {
+    return this.queueChange(async () => {
       // Nothing runs in a work item the daemon does not list, nor in an archived one, nor in one being deleted.
       const gone = this.whyNoRun(workItemId);
       if (gone !== null) throw new Error(gone);
@@ -4714,9 +4750,6 @@ export class Daemon {
       await this.beginChain(workItemId, held.item.worktree, byPerson);
       this.broadcastInbox();
     });
-    // A start that was refused holds back nothing that waits behind it.
-    this.changing = started.catch(() => undefined);
-    return started;
   }
 
   /**
@@ -4758,7 +4791,7 @@ export class Daemon {
    * sentence that says why. Nothing else of the work item is stopped.
    */
   private judgeRoute(workItemId: number): void {
-    const judging = this.changing.then(async () => {
+    void this.queueChange(async () => {
       try {
         const gone = this.whyNoRun(workItemId);
         if (gone !== null) throw new Error(gone);
@@ -4771,7 +4804,6 @@ export class Daemon {
       }
       this.broadcastInbox();
     });
-    this.changing = judging.catch(() => undefined);
   }
 
   /**
@@ -5783,6 +5815,11 @@ export class Daemon {
     return { gh: typeof found === "string" ? [found] : found, env: ghEnvironment(env), cwd: worktree, limitMs: this.options.githubLimitMs ?? GITHUB_LIMIT_MS };
   }
 
+  /** The person's `gh` in a work item's worktree as the watch asks it (`githubCli`), whose calls the daemon's close ends (`close`). */
+  private watchCli(env: Record<string, string>, worktree: string): GitHubCli {
+    return { ...this.githubCli(env, worktree, "read the pull request"), ended: this.ending.signal };
+  }
+
   /** The file a pull request's body is written to for `gh`, readable by the user alone, with what removes it: in the run folder, or in a folder of its own in the system's temporary folder for a daemon given no run folder. */
   private pullRequestBodyFile(workItemId: number): { file: string; remove: () => void } {
     const { runDir } = this.options;
@@ -6226,7 +6263,7 @@ export class Daemon {
     let read: PullRequest;
     let wait: number;
     try {
-      const cli = this.githubCli(await this.commandEnvironment(), item.worktree, "read the pull request");
+      const cli = this.watchCli(await this.commandEnvironment(), item.worktree);
       const viewed = await viewPullRequest(cli, before.url);
       // Why the merge was held is read again at each read, and stands only where this read gives it again. Whether the inspection succeeded is the merge's to read, and is not stored.
       const { held: _, ...kept } = before;
@@ -6322,7 +6359,7 @@ export class Daemon {
     let found: PullRequest | null = null;
     try {
       if (item.branch === null) return false;
-      const cli = this.githubCli(await this.commandEnvironment(), item.worktree, "read the pull request");
+      const cli = this.watchCli(await this.commandEnvironment(), item.worktree);
       const listed = await openPullRequests(cli, item.branch);
       const [only] = listed;
       if (listed.length === 1 && only !== undefined) {
@@ -6483,7 +6520,7 @@ export class Daemon {
         console.error(`the branch of work item ${String(workItemId)} was not made: ${error instanceof Error ? error.message : String(error)}`);
       }
     };
-    this.changing = this.changing.then(up);
+    void this.queueChange(up);
   }
 
   /** The inspection a head of the work item's branch holds, its sentence cut at `STATE_TEXT_CHARS`, since a sentence that quotes a line the reader refuses can be long. Null where it holds none and where git could not say, which the log then says. */
@@ -6541,9 +6578,10 @@ export class Daemon {
    * Reads the work item's branch now, after the read of every branch that is
    * under way, and tells every client where it moved: a chain that rested or
    * stopped has committed the records of its stages, and the inspection they hold
-   * is read without a wait of one interval. A read that began before the
+   * is read without a wait of one interval, and a work item restored from its
+   * archive was read by no read meanwhile. A read that began before the
    * chain's last commit ends first, so it does not put an earlier head's
-   * reading back over this one.
+   * reading back over this one. The daemon's close waits for the read.
    */
   private readBranchNow(workItemId: number): void {
     const under = this.readingCommits ?? Promise.resolve();

@@ -165,6 +165,14 @@ describe("the reading of the machine", () => {
     expect(readMachine({}, probes(absent).given).read(at).performanceCores).toBe(8);
   });
 
+  it("reads a folder's size with one `du`, handing it the signal the size is read with, so the daemon's close ends a `du` under way", async () => {
+    const given: (AbortSignal | undefined)[] = [];
+    const ended = new AbortController();
+    const reader = readMachine({}, probes(() => "4\n", { du: (at, signal) => (given.push(signal), Promise.resolve(`12\t${at}\n`)) }).given);
+    expect(await reader.sizeOf("/r/worktree", ended.signal)).toBe(12);
+    expect(given).toEqual([ended.signal]);
+  });
+
   it("reads the memory, the cores and the performance cores once, and the load and the disk at each read", () => {
     const at = folder();
     const { given, calls } = probes(() => "4\n");

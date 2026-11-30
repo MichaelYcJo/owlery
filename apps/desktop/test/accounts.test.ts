@@ -13,6 +13,7 @@ import { AccountStore } from "../src/daemon/accounts";
 import { Daemon, type DaemonOptions, REFRESH_PROMPT } from "../src/daemon/daemon";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { type Account, accountFor, type HeadlessInfo, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID } from "../src/shared/protocol";
+import { removeFolder } from "./remove-folder";
 import { temporaryRepository } from "./repositories";
 import { standInFrom } from "./stand-ins";
 
@@ -27,7 +28,7 @@ afterEach(async () => {
 /** A temporary folder, by its real path, removed after the case. */
 function folder(prefix = "owlery-accounts-"): string {
   const made = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
-  cleanups.push(() => rmSync(made, { recursive: true, force: true }));
+  cleanups.push(() => removeFolder(made));
   return made;
 }
 

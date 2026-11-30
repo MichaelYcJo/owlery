@@ -11,8 +11,8 @@ describe("endWithHelpers", () => {
   it("waits for the helpers the main process had before the signal, kills each one still running at the bound with the main process, answers them all, and leaves none running", async () => {
     const folder = mkdtempSync(join(tmpdir(), "owlery-helpers-"));
     const noted = join(folder, "helper");
-    // A main process that ignores the request to end, and a helper of it that is never asked to end: as an app's helpers are, which end with their main process.
-    const main = spawn("sh", ["-c", `sleep 60 & echo $! > '${noted}'; trap "" TERM; wait`], { stdio: "ignore" });
+    // A main process that ignores the request to end, and a helper of it that is never asked to end: as an app's helpers are, which end with their main process. The shell replaces itself with a `sleep` that ignores the request, so only the kill ends it: a shell that rested on `wait` could see that builtin return and exit 0 on its own (#477).
+    const main = spawn("sh", ["-c", `sleep 60 & echo $! > '${noted}'; trap "" TERM; exec sleep 60`], { stdio: "ignore" });
     let helper: number | undefined;
     try {
       const deadline = Date.now() + 5_000;

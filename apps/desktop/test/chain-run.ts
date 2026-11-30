@@ -26,6 +26,7 @@ import { MARKER } from "../src/daemon/records-place";
 import { gateText, inspectionText } from "../src/daemon/inspection-records";
 import { createWorktree } from "../src/daemon/worktrees";
 import type { Chain, ClientMessage, LedgerEntry, RoleStage, ServerMessage, WorkItem } from "../src/shared/protocol";
+import { removeFolder } from "./remove-folder";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -164,7 +165,8 @@ export function heldGit(cleanups: Cleanups, base: string, when: string): { relea
  * What the stand-in for `gh` answers one kind of call with: what it prints on
  * each stream and its exit code, after `seconds` where given, or that it
  * never exits, and with `stubborn` that it also ignores the signal to end.
- * With `held`, the next call of the kind notes its call, then waits until
+ * With `held`, the next call of the kind notes its call and its process id
+ * (`GhStandIn#heldBy`), then waits until
  * the case's `release` of that kind, and then answers as the kind's answer
  * says at that moment. A release lets one held call go.
  */
@@ -195,6 +197,8 @@ export interface GhStandIn {
   answer: (call: (typeof GH_CALLS)[number], answer: GhAnswer) => void;
   /** Lets the call of the kind that a `held` answer holds go on, or the next one to be held where none is held yet. */
   release: (call: (typeof GH_CALLS)[number]) => void;
+  /** The process id of the call of this number, counted from 1 as `calls` lists them, where a `held` answer held it, and null where none held it. */
+  heldBy: (call: number) => number | null;
 }
 
 /** The address the stand-in for `gh` gives the pull request it opens or views where the case set no answer. */
@@ -238,8 +242,8 @@ function writeGhStandIn(folder: string): void {
       'n=$(($(cat "$d/count" 2>/dev/null || echo 0) + 1))',
       'printf \'%s\\n\' "$@" > "$d/call-$n"',
       'printf \'%s %s\' "$GH_PROMPT_DISABLED" "$NO_COLOR" > "$d/env-$n"',
-      // One call takes a held answer, before the count lets the case see the call.
-      'if [ -e "$a.held" ]; then mv "$a.held" "$d/held-$n"; fi',
+      // One call takes a held answer, and notes its process id, before the count lets the case see the call.
+      'if [ -e "$a.held" ]; then rm "$a.held"; echo $$ > "$d/held-$n"; fi',
       'echo "$n" > "$d/count"',
       'rmdir "$d/lock"',
       'prev=""',
@@ -295,6 +299,10 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
       }
     },
     release: (call) => writeFileSync(join(folder, `released-${call}`), ""),
+    heldBy: (call) => {
+      const held = join(folder, `held-${String(call)}`);
+      return existsSync(held) ? Number(readFileSync(held, "utf8").trim()) : null;
+    },
   };
 }
 
@@ -370,7 +378,7 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
   let built: StandingWorld;
   if (from === undefined) {
     built = await standingWorld(titles, building);
-    cleanups.push(() => rmSync(built.base, { recursive: true, force: true }));
+    cleanups.push(() => removeFolder(built.base));
   } else {
     const given = Object.entries(building).filter(([, value]) => value !== undefined);
     if (given.length > 0) throw new Error(`A case that takes a copy of a world gives none of the world's build, and this one gives ${given.map(([key]) => key).join(", ")}.`);
@@ -378,7 +386,7 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
     if (JSON.stringify(built.workItems.map(({ title }) => title)) !== JSON.stringify(titles)) throw new Error(`The world holds the work items ${JSON.stringify(built.workItems.map(({ title }) => title))}, and the case names ${JSON.stringify(titles)}.`);
   }
   const { runDir, workItems, remote } = built;
-  const made = { ...built.made, remove: () => rmSync(built.base, { recursive: true, force: true }) };
+  const made = { ...built.made, remove: () => removeFolder(built.base) };
   const gh = ghStandInAt(built.gh, cleanups);
   const start = async (more: Partial<DaemonOptions> = {}) => {
     const d = new Daemon({
@@ -465,7 +473,7 @@ export async function standingWorld(titles: string[], options: BuildOptions = {}
     writeGhStandIn(gh);
     return { base: made.base, made, runDir, workItems, remote, gh };
   } catch (error) {
-    if (base !== undefined) rmSync(base, { recursive: true, force: true });
+    if (base !== undefined) removeFolder(base);
     throw error;
   }
 }
@@ -534,11 +542,11 @@ export async function stageWorld(stage: Stage, titles = ["Cleared work"], buildi
       const subject = git(worktree, "log", "-1", "--format=%s").trim();
       if (subject !== STAGE_SUBJECTS[stage] || git(worktree, "status", "--porcelain") !== "") throw new Error(`The world's work item ${String(id)} stands at the commit "${subject}" with the changes ${JSON.stringify(git(worktree, "status", "--porcelain"))}, and a world at the stage ${stage} stands at "${STAGE_SUBJECTS[stage]}" with none.`);
     }
-    for (const name of readdirSync(built.runDir)) rmSync(join(built.runDir, name), { recursive: true, force: true });
+    for (const name of readdirSync(built.runDir)) removeFolder(join(built.runDir, name));
     for (const [name, bytes] of kept) writeFileSync(join(built.runDir, name), bytes);
     return built;
   } catch (error) {
-    rmSync(built.base, { recursive: true, force: true });
+    removeFolder(built.base);
     throw error;
   }
 }

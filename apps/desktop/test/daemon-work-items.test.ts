@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
@@ -421,12 +421,17 @@ describe("work items", () => {
     expect(statSync(join(runDir, "repositories.json")).mode & 0o777).toBe(0o600);
 
     const { url } = await daemon({ runDir, worktreesRoot: root });
-    const ready = await (await client(url)).message("ready");
-    // The daemon that starts holds no count, and reads each before it answers its first hello.
-    expect(ready.workItems).toEqual([{ ...workItem, aheadOfBase: 2, newCommits: 2, commits: [expect.objectContaining({ subject: "two" }), expect.objectContaining({ subject: "one" })] }]);
-    expect(ready.workItems[0]).toMatchObject({ repoName: "project", baseBranch: "main" });
+    const second = await client(url);
+    const ready = await second.message("ready");
+    const read = { aheadOfBase: 2, newCommits: 2, commits: [expect.objectContaining({ subject: "two" }), expect.objectContaining({ subject: "one" })] };
+    // The daemon that starts holds no count, and reads each before it answers its first hello. A read of the two commits, the first daemon's or this one's, finds them in a worktree with no branch and queues the making of its branch (`Daemon#branchUp`), which can end before this `ready` or after it, so the branch is not read here.
+    expect(ready.workItems.map(({ aheadOfBase, newCommits, commits }) => ({ aheadOfBase, newCommits, commits }))).toEqual([read]);
+    expect(ready.workItems[0]).toMatchObject({ id: workItem.id, repoName: "project", baseBranch: "main" });
     // Sessions do not outlive the daemon.
     expect(ready.sessions).toEqual([]);
+    // Either order comes to the work item on the branch made at the two commits, which a message lists once it is made.
+    const listed = (): unknown => second.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems : [])).find((item) => item.branch === "owlery/outlives-the-daemon");
+    expect(await second.until(listed)).toEqual({ ...workItem, branch: "owlery/outlives-the-daemon", ownsBranch: true, ...read });
   });
 
   it("starts a pane in the worktree of the work item the start message names", async () => {
@@ -563,9 +568,11 @@ describe("a work item made from an issue", () => {
    * each call's arguments and answers `issue list`, the search among it, and
    * `issue view` from the files `answer` writes, a read of one number from
    * the file `view-<number>` names where one stands, `[]` and nothing where
-   * none stands, and exits 97 for every other call.
+   * none stands, and exits 97 for every other call. A call whose answer is
+   * `hold` notes its process id in `held` and then stands for a minute, a
+   * `sleep` in its place, until a signal ends it.
    */
-  function issueGh(base: string): { gh: [string]; calls: () => string[]; answer: (call: "list" | "search" | "view" | `view-${number}`, answer: { out?: string; err?: string; exit?: number }) => void } {
+  function issueGh(base: string): { gh: [string]; calls: () => string[]; held: () => number[]; answer: (call: "list" | "search" | "view" | `view-${number}`, answer: { out?: string; err?: string; exit?: number; hold?: true }) => void } {
     const folder = join(base, "gh-issues");
     mkdirSync(folder);
     standIn(
@@ -577,6 +584,7 @@ describe("a work item made from an issue", () => {
         'k=$2; case "$*" in *" --search "*) k=search ;; esac',
         // A read of one number is answered from its own file where one stands, so two issues can be read apart.
         'if [ "$2" = view ] && [ -e "$d/view-$3.out" ]; then k="view-$3"; fi',
+        'if [ -e "$d/$k.hold" ]; then echo $$ >> "$d/held"; exec sleep 60; fi',
         'if [ -e "$d/$k.err" ]; then cat "$d/$k.err" >&2; fi',
         'if [ -e "$d/$k.out" ]; then cat "$d/$k.out"; elif [ "$2" = list ]; then echo "[]"; fi',
         'exit "$(cat "$d/$k.exit" 2>/dev/null || echo 0)"',
@@ -585,8 +593,9 @@ describe("a work item made from an issue", () => {
     return {
       gh: [join(folder, "gh")],
       calls: () => (existsSync(join(folder, "calls")) ? readFileSync(join(folder, "calls"), "utf8").split("\n").filter((line) => line !== "") : []),
+      held: () => (existsSync(join(folder, "held")) ? readFileSync(join(folder, "held"), "utf8").split("\n").filter((line) => line !== "").map(Number) : []),
       answer: (call, answer) => {
-        for (const end of ["out", "err", "exit"] as const) {
+        for (const end of ["out", "err", "exit", "hold"] as const) {
           const value = answer[end];
           if (value === undefined) rmSync(join(folder, `${call}.${end}`), { force: true });
           else writeFileSync(join(folder, `${call}.${end}`), String(value));
@@ -646,6 +655,20 @@ describe("a work item made from an issue", () => {
     expect((await later.message("ready")).workItems.map((item) => item.issue)).toEqual([{ number: 7, title: "Start from an issue", url: URL }]);
     // The list's two calls run at once, so they are noted in either order, before the reads.
     expect([...gh.calls().slice(0, 2).sort(), ...gh.calls().slice(2)]).toEqual(["issue list --state open --assignee @me --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue list --state open --limit 100 --json number,title,url,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt", "issue view 7 --json number,title,url,state,labels,assignees,updatedAt,body,author,createdAt,comments"]);
+  });
+
+  it("ends at its close a creation's read of its issue under way, through the close's signal, makes no work item and leaves the read's gh running nowhere", async () => {
+    const { repo, gh, d, c } = await picking();
+    // The read of the issue stands until a signal ends it, as a gh that waits on the network does.
+    gh.answer("view", { out: JSON.stringify(VIEWED), hold: true });
+    c.send(create(repo, 1));
+    await vi.waitFor(() => expect(gh.held()).toHaveLength(1), { timeout: 10_000, interval: 20 });
+    const before = Date.now();
+    await d.close();
+    // The close ends the read once its wait for the words and the commits is over, well inside the 5 s the app gives a daemon to stop, and not at gh's own limit.
+    expect(Date.now() - before).toBeLessThan(5000);
+    expect(gh.held().map(runs)).toEqual([false]);
+    expect(git(repo, "worktree", "list", "--porcelain").match(/^worktree /gmu)).toHaveLength(1);
   });
 
   it("searches the open issues for the words a client sends and answers with those words and the issues, says gh's failure, refuses words that are blank or no text before gh runs, and through a search, a read and a creation calls gh for issue list and issue view alone (#397)", async () => {
@@ -1680,18 +1703,29 @@ describe("the fetch of a base", () => {
     // The limit is past the three waits and the time each attempt is allowed, twice its wait.
   }, 60_000);
 
-  it("leaves no fetch under way once the daemon has closed", async () => {
+  it("leaves no fetch under way once the daemon has closed, and resolves its close once the fetch's git has exited", async () => {
     const made = clone();
-    const standIn = unansweringOrigin(made);
-    cleanups.push(standIn.stop);
+    const remote = unansweringOrigin(made);
+    cleanups.push(remote.stop);
+    // A git before the real one on the path, whose fetch takes 300 ms after the signal to exit and notes its exit, so a close that did not wait for it resolves before the note.
+    const bin = join(made.base, "slow-bin");
+    const exited = join(made.base, "fetch-exited");
+    const path = process.env.PATH ?? "";
+    mkdirSync(bin);
+    standIn(join(bin, "git"), `if [ "$1" = fetch ]; then trap 'sleep 0.3; touch '"'"'${exited}'"'"'; exit 1' TERM; PATH='${path}' git "$@" & wait; exit; fi\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
     const { daemon: d, url } = await daemon({ worktreesRoot: made.root, baseFetchMs: 60_000 });
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "fetchBase", requestId: 1, repo: made.repo, base: "origin/main" });
-    await c.until(() => (standIn.started().length === 1 ? true : undefined));
-    expect(standIn.started().every(runs)).toBe(true);
+    await c.until(() => (remote.started().length === 1 ? true : undefined));
+    expect(remote.started().every(runs)).toBe(true);
     await d.close();
-    expect(await ended(standIn.started())).toBe(true);
+    expect(existsSync(exited)).toBe(true);
+    expect(await ended(remote.started())).toBe(true);
   });
 
   it("asks no remote for a plan", async () => {
@@ -3059,6 +3093,28 @@ describe("what a person sets on a work item", () => {
     const later = await daemon({ runDir, worktreesRoot: made.root });
     const ready = await (await client(later.url)).message("ready");
     expect([ready.workItems, ready.archived.map((w) => [w.id, w.archivedAt])]).toEqual([[], [[workItem.id, 77]]]);
+  });
+
+  it("waits at its close for the read of the branch a restore asks for", async () => {
+    const made = repository();
+    // The reads of the counts come once, at the hello, so the read of the branches the case holds is the restore's.
+    const { daemon: d, c, url, workItem } = await withWorkItem(made, { commitPollMs: 600_000, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }) });
+    await allExited(url);
+    c.send({ type: "archiveWorkItem", requestId: 1, id: workItem.id, running: NONE_RUNNING });
+    await c.message("done", (m) => m.requestId === 1);
+    const held = heldGit(made.base, READ_OF_THE_BRANCHES);
+    c.send({ type: "restoreWorkItem", requestId: 2, id: workItem.id });
+    await c.message("done", (m) => m.requestId === 2);
+    await c.until(() => (held.waiting() ? true : undefined));
+    let closed = false;
+    const closing = d.close().then(() => {
+      closed = true;
+    });
+    // A wait that measures time on purpose: a close that did not wait for the read would resolve within it.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(closed).toBe(false);
+    held.release();
+    await closing;
   });
 
   it("answers an archive and a restore that name no work item it holds, and an archive that names no running sessions, with an error, and archives nothing", async () => {

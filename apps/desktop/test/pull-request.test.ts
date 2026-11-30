@@ -5,7 +5,7 @@
 // inspection, and the inspection section and the back's section replaced in a body a
 // person may have edited. Each case runs on a temporary repository, and none
 // reaches a remote.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain";
@@ -215,6 +215,24 @@ describe("a call of gh past its time limit", () => {
     // The limit's timer, and the kill's timer 2 seconds after the signal.
     expect(Date.now() - began).toBeGreaterThanOrEqual(leastSpan(1500, 2000));
     expect(Date.now() - began).toBeLessThan(10_000);
+  });
+
+  it("is ended by the signal its caller gives as by its limit, and a call whose turn comes after the signal fired starts no process", async () => {
+    const made = repository();
+    const started = join(made.base, "started");
+    const gh = join(made.base, "gh");
+    standIn(gh, `echo $$ >> '${started}'\nexec sleep 30`);
+    const ending = new AbortController();
+    const cli = { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 60_000, ended: ending.signal };
+    const call = refusal(openPullRequests(cli, "feature"));
+    const end = Date.now() + 5000;
+    while (!existsSync(started) && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    const [pid] = readFileSync(started, "utf8").trim().split("\n").map(Number);
+    ending.abort();
+    expect(await call).toBe("the signal SIGTERM ended gh pr list");
+    expect(runs(pid!)).toBe(false);
+    expect(await refusal(openPullRequests(cli, "feature"))).toBe("gh pr list did not start: it was ended before it started");
+    expect(readFileSync(started, "utf8").trim().split("\n")).toHaveLength(1);
   });
 });
 
