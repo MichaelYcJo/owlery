@@ -25,10 +25,11 @@ not an answer somebody gave, so the pull request's check reads its branch as
 undeclared. Silence would make a corrupt file into the standing waiver
 `docs/running/the-review-and-parity-arms.md` refuses to build.
 
-Three of the rows are exceptions and none of them is a loophole. Nothing decides
-a commit on `Implementation`, `Planning` or `Automation` -- see `parse()` for
-why an absent or unreadable answer in any of them reads as unanswered instead
-of taking the whole declaration down with it.
+The rows `Implementation`, `Planning`, `Automation`, `Inspection` and `Merge`
+are exceptions and none of them is a loophole. No answer in them decides
+whether a branch is declared -- see `parse()` for why an absent or unreadable
+answer in any of them reads as unanswered instead of taking the whole
+declaration down with it.
 """
 
 import os
@@ -92,6 +93,23 @@ AUTOMATION = "Automation"
 AUTOMATION_YES = "yes"
 AUTOMATION_NO = "no"
 AUTOMATION_ANSWERS = (AUTOMATION_YES, AUTOMATION_NO)
+
+# The two rows of a route beside `Review` and `Destination`, in the table
+# `docs/iadd.md` *A work item's route* gives. `Inspection` says whether the
+# route takes an inspector, which `chain_check.py` reads for the title of a
+# pull request that holds no inspection, and `Merge` says who merges the pull
+# request the route opens, which Owlery's daemon reads. Every routing written
+# before them took an inspector and left the merge to the person, so `None`,
+# absent or unreadable, reads as `INSPECTOR` and `BY_PERSON`.
+INSPECTION = "Inspection"
+INSPECTOR = "the inspector"
+NO_INSPECTION = "none"
+INSPECTION_ANSWERS = (INSPECTOR, NO_INSPECTION)
+
+MERGE = "Merge"
+BY_PERSON = "the person"
+BY_OWLERY = "Owlery"
+MERGE_ANSWERS = (BY_PERSON, BY_OWLERY)
 
 FILENAME = "routing.md"
 
@@ -184,9 +202,10 @@ def parse(text):
     `templates/records/sdd-routing.md` is the only spelling a
     session should copy, and a test parses that file so it cannot drift.
 
-    The two optional rows are read independently of each other. One answered
-    and one absent is a common state -- a session that framed the work itself
-    and spawned `crafter` to build it -- so neither may stand in for the other.
+    `Implementation` and `Planning` are read independently of each other.
+    One answered and one absent is a common state -- a session that framed
+    the work itself and spawned `crafter` to build it -- so neither may stand
+    in for the other.
 
     `Automation` is the fifth row and it is read on the same looser terms, for
     the same reason one step further along: no script decides anything on it,
@@ -194,6 +213,13 @@ def parse(text):
     turn every declaration committed without it into "not a declaration",
     and the pull request's check would read every branch that already
     answered as undeclared.
+
+    `Inspection` and `Merge` are read on the same terms, for the same reason:
+    every routing written before them holds neither. A wrong answer in
+    `Inspection` changes no outcome of the check, only the words of the title
+    of a pull request that fails for want of an inspection, and `Merge` is the
+    daemon's to read. `Merge` under `stop before the pull request` is unanswered too,
+    since a merge needs a pull request the route never opens.
 
     **What it reads is `table_rows`', which skips a row a renderer does not
     show**: a table wholly inside a fenced block, or inside a comment
@@ -220,6 +246,8 @@ def parse(text):
     implementation = found.get(IMPLEMENTATION)
     planning = found.get(PLANNING)
     automation = found.get(AUTOMATION)
+    inspection = found.get(INSPECTION)
+    merge = found.get(MERGE) if destination == OPEN_PR else None
     if review not in REVIEW_ANSWERS:
         return None
     if destination not in DESTINATION_ANSWERS:
@@ -245,6 +273,9 @@ def parse(text):
         # nobody read are not the same fact, which is the whole reason the
         # unchecked half is a VALUE rather than an absence.
         "automation": automation if automation in AUTOMATION_ANSWERS else None,
+        # `None` reads as `INSPECTOR` and as `BY_PERSON`, for every reader.
+        "inspection": inspection if inspection in INSPECTION_ANSWERS else None,
+        "merge": merge if merge in MERGE_ANSWERS else None,
     }
 
 

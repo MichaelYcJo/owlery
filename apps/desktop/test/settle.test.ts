@@ -172,6 +172,16 @@ describe("the directories a settle keeps", () => {
     expect(got.out).not.toContain("kept agentory/threads/");
   });
 
+  it("keeps a directory whose batch waits, an open question of the batch being an open row, and keeps none for a batch that held no question or whose questions are answered", () => {
+    const repo = repository();
+    const asked = ["question: 1", "asks: Which route does this work item take?", "grounds: The person left the route to the orchestrator.", "asked: batch", "sets: route", "option: `Whole Owl Chain`", "option: `Inspection only`", "default: `Whole Owl Chain`"];
+    write(repo, "agentory/threads/1-a/decisions.md", record([...asked, "state: open"]));
+    write(repo, "agentory/threads/2-b/decisions.md", record(["batch: none", 'grounds: The person chose the route in the "New work item" form, and the route runs no design stage.']));
+    write(repo, "agentory/threads/3-c/decisions.md", record([...asked, "state: answered", "answer: Inspection only"]));
+    const reading = readSettle(repo);
+    expect([reading.kept, reading.notices]).toEqual([[{ directory: "agentory/threads/1-a", rows: [{ line: 3, why: "question 1 is open; asks: Which route does this work item take?" }] }], []]);
+  });
+
   it("keeps no directory whose decisions are decided, applied or carried and whose questions are answered, nor one without a record", () => {
     const repo = repository();
     write(

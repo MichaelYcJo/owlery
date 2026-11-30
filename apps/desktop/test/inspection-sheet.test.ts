@@ -180,6 +180,33 @@ describe("the inspection sheet, composed", () => {
     expect(back.after.map(({ name }) => name)).toEqual(["Broad gate", "Inspector", "Ruling after round 2"]);
   });
 
+  it("names the orchestrator's judgment of the route apart from a judgment of convergence, sets it among the stages after the rounds, which no round's part holds, and counts its cost", () => {
+    const back = composeBack(records([]), [entry({ kind: "route", round: 0 }), entry({ kind: "gate", round: 0 }), entry({ kind: "inspection", round: 0 })], 0);
+    expect(back.rounds).toEqual([]);
+    expect(back.after.map(({ name, cost }) => [name, cost === null])).toEqual([["The orchestrator's judgment of the route", false], ["Broad gate", true], ["Inspector", false]]);
+  });
+
+  it("names the frame stage \"Framer\" and sets its line before the rounds, which no round's part holds, and counts its cost in the chain's sum (scenario 8 of #52)", () => {
+    const back = composeBack(records([round(1, [])]), [entry({ kind: "frame", round: 0 }), entry({ kind: "round", round: 1 })], 0);
+    expect(back.before.map(({ name, cost }) => [name, cost === null])).toEqual([["Framer", false]]);
+    expect(back.rounds.map(({ stages }) => stages.map(({ name }) => name))).toEqual([["Round 1"]]);
+    expect(back.after).toEqual([]);
+    expect(composeBack(records([]), [], 0).before).toEqual([]);
+  });
+
+  it("names a build stage's line by the phase it builds, \"Build of phase 2\", and counts its cost (scenario 13 of #54)", () => {
+    const back = composeBack(records([]), [entry({ kind: "build", round: 2 })], 0);
+    expect([...back.before, ...back.after].map(({ name, cost }) => [name, cost === null])).toEqual([["Build of phase 2", false]]);
+    expect(back.rounds).toEqual([]);
+  });
+
+  it("sets each phase's build and a ruling during the build before the rounds, beside the frame, in the order their stages ended, and no round's part holds a ruling of round 0 (Scope item 12 of #54)", () => {
+    const back = composeBack(records([round(1, [])]), [entry({ kind: "frame", round: 0 }), entry({ kind: "build", round: 1 }), entry({ kind: "ruling", round: 0 }), entry({ kind: "build", round: 1 }), entry({ kind: "build", round: 2 }), entry({ kind: "round", round: 1 })], 0);
+    expect(back.before.map(({ name, cost }) => [name, cost === null])).toEqual([["Framer", false], ["Build of phase 1", false], ["Ruling during the build", false], ["Build of phase 1", false], ["Build of phase 2", false]]);
+    expect(back.rounds.map(({ round: number, stages }) => [number, stages.map(({ name }) => name)])).toEqual([[1, ["Round 1"]]]);
+    expect(back.after).toEqual([]);
+  });
+
   it("composes the back of a work item with no inspection: no record, the rounds recorded and the stages entered so far, a round entered and not recorded among them, and their sum", () => {
     const back = composeBack(records([round(1, [finding(1)])], { record: null }), [entry({ kind: "round", round: 1 }), entry({ kind: "fix-pass", round: 1 }), entry({ kind: "round", round: 2 }, { state: "failed", usage: usage(0.1) })], 0);
     expect(back.record).toEqual([]);

@@ -12,7 +12,10 @@
 // changes none of them; a repository's new group, and a work item's
 // move into it and out of it; and a removal that deletes a repository's work
 // items from disk, and one that is refused after its first delete; a
-// repository's removal that leaves everything on disk; the menu of a work
+// repository's removal that leaves everything on disk; the change of a work
+// item's route from its menu's "Route…", which the daemon stores, cannot
+// commit while a hook of the repository refuses it, and commits once a
+// commit on the branch moves its head; the menu of a work
 // item with no branch yet, which offers no branch to copy; and last a
 // delete that leaves a search and a chosen state no repository, which the
 // sidebar says above the button of a repository it hides, and the press
@@ -29,10 +32,12 @@ import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { readDiscovery } from "../src/daemon/discovery";
+import { MARKER } from "../src/daemon/records-place";
+import { ROUTE_OPTIONS } from "../src/shared/protocol";
 import { installedApps } from "../src/main/openers";
 import { SUBMENU_LEAVE_MS } from "../src/renderer/menu";
 import { NEW_WORK_ITEM_SAYS, REGISTER_ONLY_SAYS, deleteSays, rowButtons } from "../src/renderer/view";
-import { BuiltApp, atRestAfterFailure, formPlanOf } from "./built-app";
+import { BuiltApp, STOP_MS, atRestAfterFailure, formPlanOf } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { slugFor } from "../src/daemon/worktrees";
 import { commitFile, git, temporaryClone, temporaryRepository } from "./repositories";
@@ -48,6 +53,8 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
   let fourth: ReturnType<typeof temporaryRepository>;
   /** A fifth repository, whose work item has no branch yet. */
   let fifth: ReturnType<typeof temporaryRepository>;
+  /** A repository on the Owl Chain, whose work item's route the person changes from its menu. */
+  let routed: ReturnType<typeof temporaryRepository>;
   /** Two repositories the last case registers, each with one work item: its search leaves the work item of `lone`, and no other. */
   let kept: ReturnType<typeof temporaryRepository>;
   let lone: ReturnType<typeof temporaryRepository>;
@@ -66,7 +73,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
   /** The item of a menu that opens the submenu. */
   const OPENER = `[role="menuitem"][aria-haspopup="menu"]`;
   /** The items a work item's menu holds. */
-  const items = (pin = "Pin", mute = "Mute notifications", moves: string[] = []): string[] => ["Rename", "Open in", "Copy path", "Copy branch name", pin, mute, ...moves, "Archive", "Delete"];
+  const items = (pin = "Pin", mute = "Mute notifications", moves: string[] = []): string[] => ["Rename", "Route…", "Open in", "Copy path", "Copy branch name", pin, mute, ...moves, "Archive", "Delete"];
   /** The items the menu of an archived work item holds. */
   const archivedItems = (): string[] => ["Restore", "Open in", "Copy path", "Copy branch name", "Delete"];
   /** The items a repository's menu holds. */
@@ -262,6 +269,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     third = temporaryRepository("third");
     fourth = temporaryRepository("fourth");
     fifth = temporaryRepository("fifth");
+    routed = temporaryRepository("routed");
     kept = temporaryRepository("kept");
     lone = temporaryRepository("lone");
     aside = temporaryRepository("aside");
@@ -282,10 +290,11 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     third?.remove();
     fourth?.remove();
     fifth?.remove();
+    routed?.remove();
     kept?.remove();
     lone?.remove();
     aside?.remove();
-  }, 30_000);
+  }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
   afterEach(atRestAfterFailure(() => app));
@@ -301,7 +310,10 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect(await submenuStands()).toBe(false);
     expect(await itemInFocus()).toBe("Rename");
     await press("ArrowDown", 40);
+    expect(await itemInFocus()).toBe("Route…");
+    await press("ArrowDown", 40);
     expect(await itemInFocus()).toBe("Open in");
+    await press("ArrowUp", 38);
     await press("ArrowUp", 38);
     await press("ArrowUp", 38);
     expect(await itemInFocus()).toBe("Rename");
@@ -386,6 +398,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     await app.evaluate(`document.querySelector('${line(SIDEBAR, 1)}').focus()`);
     await press("F10", 121, true);
     await menuShown();
+    await press("ArrowDown", 40);
     await press("ArrowDown", 40);
     expect(await itemInFocus()).toBe("Open in");
     await press("ArrowRight", 39);
@@ -513,6 +526,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
       await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
       await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
       await menuShown();
+      await press("ArrowDown", 40);
       await press("ArrowDown", 40);
       await press("ArrowRight", 39);
       await submenuShown();
@@ -1248,11 +1262,114 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect([existsSync(join(clone.root, "project", "first-item", "README.md")), existsSync(join(clone.root, "project", "second-item", "README.md"))]).toEqual([true, true]);
   });
 
+  it("changes a work item's route from Route… of its menu: the dialog says a repository is not on the Owl Chain and shows a refused plan, each with no field and Change off; on the Owl Chain it opens with the form's fields, a refusal stands in it, and Change with grounds closes it; the view says the change was not committed while a hook of the repository refuses commits, and once a commit on the branch moves its head the daemon declares the work item's directory with the new route and the grounds, and the view's route is the change (scenario 6)", { timeout: 90_000 }, async () => {
+    // The base holds the records place, so the work item's directory can be declared in its worktree.
+    mkdirSync(join(routed.repo, "agentory"));
+    writeFileSync(join(routed.repo, "agentory", "README.md"), `${MARKER}\n`);
+    git(routed.repo, "add", "agentory");
+    git(routed.repo, "commit", "--quiet", "-m", "chore: the records place");
+    const name = "Routed item";
+    const id = await create(name, routed.repo);
+    type Stored = { title: string; worktree: string; route?: unknown; routeChange: unknown };
+    const stored = (): Stored | undefined => (JSON.parse(readFileSync(join(app.userData, "run", "repositories.json"), "utf8")) as { repositories: { workItems: Stored[] }[] }).repositories.flatMap((each) => each.workItems).find((item) => item.title === name);
+    // The repository was on no Owl Chain at the creation, so the form offered no route and the work item stores none.
+    expect(stored()?.route ?? null).toBeNull();
+    const worktree = stored()?.worktree ?? "";
+    /** What the view's fact "Route" says, and null where the view holds no such fact. */
+    const routeFact = (): Promise<string | null> => value(`[...document.querySelectorAll("#view-fact-list dt")].find((term) => term.textContent === "Route")?.nextElementSibling?.textContent ?? null`);
+    expect(await routeFact()).toBeNull();
+    const options = (menu: string): Promise<string[]> => value(`[...document.getElementById(${JSON.stringify(menu)}).options].map((option) => option.value + " | " + option.label)`);
+    /** Opens the route dialog from "Route…" of the work item's menu in the sidebar. */
+    const openRoute = async (): Promise<void> => {
+      await rightPress(line(SIDEBAR, id));
+      await menuShown();
+      expect(await menuItems()).toEqual(items());
+      await pressItem("Route…");
+      await menuGone();
+      await dialogOpen("route-dialog");
+    };
+    /** Whether the route dialog's fields stand, what it says in their place, and whether Change is off. */
+    const dialogParts = (): Promise<[boolean, string, boolean]> => value(`[!document.getElementById("route-fields").hidden, document.getElementById("route-says").hidden ? "" : document.getElementById("route-says").textContent, document.getElementById("route-submit").disabled]`);
+    await openRoute();
+    await app.until(`!document.getElementById("route-says").hidden`, "the route dialog's sentence, once the plan of the work item's repository answered");
+    expect(await dialogParts()).toEqual([false, "This repository is not on the Owl Chain, so its work items have no route.", true]);
+    await app.click("#route-cancel");
+    await dialogClosed("route-dialog");
+    // With the repository's folder moved away, the daemon refuses the plan, and the dialog shows the refusal.
+    renameSync(routed.repo, `${routed.repo}-moved-away`);
+    try {
+      await openRoute();
+      await app.until(`document.getElementById("route-error").textContent !== ""`, "the refusal of the plan in the route dialog");
+      expect(await dialogParts()).toEqual([false, "", true]);
+      await app.click("#route-cancel");
+      await dialogClosed("route-dialog");
+    } finally {
+      renameSync(`${routed.repo}-moved-away`, routed.repo);
+    }
+    // Owlery's workflow stands in the repository's main checkout, committed or not, so it is on the Owl Chain.
+    mkdirSync(join(routed.repo, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(routed.repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");
+    await openRoute();
+    await app.until(`!document.getElementById("route-fields").hidden`, "the route dialog's fields, once the plan of the work item's repository answered");
+    expect(await dialogParts()).toEqual([true, "", false]);
+    expect(await value<string[]>(`["route-head", "route-route-hint", "route-destination-hint", "route-cancel", "route-submit"].map((id) => document.getElementById(id).textContent)`)).toEqual([
+      `Route ${name}`,
+      "Review rounds, the broad gate, and an inspection by an agent that built none of the work.",
+      "Owlery opens the pull request once the inspection is cleared.",
+      "Cancel",
+      "Change",
+    ]);
+    // The field Why, with what Owlery does of its words under it, and the keyboard in it.
+    expect(await value<[string, string, boolean]>(`(() => { const why = document.getElementById("route-why"); const label = why.closest("label"); return [label.firstChild.textContent.trim(), label.nextElementSibling.textContent, document.activeElement === why]; })()`)).toEqual(["Why", "Owlery writes this into routing.md with the change.", true]);
+    expect(await value<string[]>(`[document.getElementById("route-route").value, document.getElementById("route-destination").value]`)).toEqual(["whole", "pull-request"]);
+    expect(await options("route-route")).toEqual(["whole | Whole Owl Chain", "left | Leave it to the orchestrator", "inspection | Inspection only", "review | Review only", "direct | Direct, no records"]);
+    // The base is the repository's main, its default branch, which the person merges, so no merge is offered.
+    expect(await options("route-destination")).toEqual(["pull-request | Open the pull request", "stop | Stop at the branch"]);
+    // The daemon refuses a change with no grounds, and the refusal stands in the dialog.
+    await app.click("#route-submit");
+    await says("route-error", "Say why the route changes.");
+    expect(await value<boolean>(`document.getElementById("route-dialog").open`)).toBe(true);
+    // A hook of the repository refuses every commit, as a person's hook can.
+    const hooks = join(routed.base, "hooks");
+    mkdirSync(hooks);
+    writeFileSync(join(hooks, "pre-commit"), "#!/bin/sh\necho 'commits are held for the release' >&2\nexit 1\n", { mode: 0o755 });
+    git(routed.repo, "config", "core.hooksPath", hooks);
+    const grounds = "The diff is one file of copy.";
+    try {
+      await value(`void (() => { const menu = document.getElementById("route-route"); menu.value = "inspection"; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+      expect(await value<string>(`document.getElementById("route-route-hint").textContent`)).toBe(ROUTE_OPTIONS.find((option) => option.value === "inspection")?.hint);
+      await typeOver("route-why", grounds);
+      await app.click("#route-submit");
+      await dialogClosed("route-dialog");
+      // The view says the change was not committed, with git's words, while the route it shows is the person's answer the daemon stores.
+      const owed = `(document.querySelector("#view-detail .word-owed.route-owed.failed")?.textContent ?? "")`;
+      await app.until(`${owed}.startsWith("Your change of the route was not committed: ") && ${owed}.includes("commits are held for the release") && ${owed}.endsWith(" Owlery tries again.")`, "the sentence of the change whose commit the hook refused");
+      expect(await routeFact()).toBe("Inspection only");
+      expect(stored()?.route).toMatchObject({ route: "inspection", destination: "pull-request" });
+      expect(stored()?.routeChange).toMatchObject({ grounds });
+      // The failed declaration left nothing in the worktree.
+      expect(git(worktree, "status", "--porcelain")).toBe("");
+    } finally {
+      git(routed.repo, "config", "--unset", "core.hooksPath");
+    }
+    // The person commits on the branch, and the pass tries the change again on the head that moved.
+    const moved = commitFile(worktree, "notes.txt");
+    await app.until(`!document.querySelector("#view-detail .route-owed")`, "the view with no change of the route left to commit", 45_000);
+    expect(git(worktree, "log", "--format=%s", `${moved}~1..HEAD`).trim().split("\n")).toEqual(["chore: declare the work item's routing", "add notes.txt"]);
+    const [routing = ""] = git(worktree, "show", "--name-only", "--format=", "HEAD").trim().split("\n");
+    expect(routing).toMatch(/^agentory\/threads\/\d+-routed-item\/routing\.md$/);
+    const written = readFileSync(join(worktree, routing), "utf8");
+    expect(written).toContain("in the work item's view of Owlery's window");
+    expect(written).toContain(`Grounds: ${grounds}`);
+    expect(stored()?.routeChange).toBeNull();
+    expect(await routeFact()).toBe("Inspection only");
+  });
+
   it("holds no Copy branch name in the menu of a work item with no branch yet", async () => {
     const id = await create("No branch here", fifth.repo, true);
     await rightPress(line(SIDEBAR, id));
     await menuShown();
-    expect(await menuItems()).toEqual(["Rename", "Open in", "Copy path", "Pin", "Mute notifications", "Archive", "Delete"]);
+    expect(await menuItems()).toEqual(["Rename", "Route…", "Open in", "Copy path", "Pin", "Mute notifications", "Archive", "Delete"]);
     await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
     await menuGone();
