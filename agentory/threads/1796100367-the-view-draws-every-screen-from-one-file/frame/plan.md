@@ -86,7 +86,7 @@ The broad gate, `node scripts/gate.mjs`, is `unverified` by the build and the or
 | 10 | H2 | *Scope* items 4 and 8 | `types`, `unit`, `app`, `size`. For "the same cases": `cases`. For "no drawn view changes": `shots`, compared with the base's. | `b1945d7c` |
 | 11 | nothing | *Scope* items 6 and 8 for `terminal-basics.test.ts`; H4 for that file | `types`, `unit`, `app`, `size`, `targets`. For "the same cases": `cases`. | `4adb6c46` |
 | 12 | nothing | *Scope* items 6 and 8 for `work-item-menu.test.ts`; H4 for that file | `types`, `unit`, `app`, `size`, `targets`. For "the same cases": `cases`. | `546e82b6` |
-| 13 | nothing | *Scope* items 7 and 8 for `screenshots.test.ts` and the `screenshots` entry of `Check inputs`; H4 | `types`, `unit`, `app`, `size` with its two commands of phase 13, `targets`. For "the same cases": `cases`. For "the case of the built app's screenshots still runs" and "no drawn view changes": `shots`, compared with the base's. | |
+| 13 | nothing | *Scope* items 7 and 8 for `screenshots.test.ts` and the `screenshots` entry of `Check inputs`; H4 | `types`, `unit`, `app`, `size` with its two commands of phase 13, `targets`. For "the same cases": `cases`. For "the case of the built app's screenshots still runs" and "no drawn view changes": `shots`, compared with the base's. | `bc56728e` |
 
 ## Overlap with the release
 
