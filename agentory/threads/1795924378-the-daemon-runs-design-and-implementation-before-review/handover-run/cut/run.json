@@ -1,0 +1,101 @@
+{
+  "command": "OWLERY_ROLE_KEEP=<folder> pnpm run role:run:cut",
+  "date": "2026-12-01T03:16:03.550Z",
+  "commit": "687b0ab2edb44104dcdfaac6e66a0506d0ba7cc0",
+  "claudeCode": "2.1.333 (Claude Code)",
+  "workItem": "1796094963-farewell-and-greetings",
+  "stage": {
+    "kind": "build",
+    "round": 1,
+    "startedAt": "2026-12-01T03:16:03.706Z",
+    "workedMsBeforeKill": 30372,
+    "heldPidMsBeforeKill": 30026
+  },
+  "beforeKill": {
+    "cliRuns": true,
+    "state": "Ss",
+    "groupProcesses": 1
+  },
+  "afterKill": [
+    {
+      "afterMs": 1000,
+      "cliRuns": true,
+      "state": "Ss",
+      "groupProcesses": 1
+    },
+    {
+      "afterMs": 3000,
+      "cliRuns": true,
+      "state": "Ss",
+      "groupProcesses": 1
+    },
+    {
+      "afterMs": 5000,
+      "cliRuns": true,
+      "state": "Ss",
+      "groupProcesses": 1
+    },
+    {
+      "afterMs": 10000,
+      "cliRuns": true,
+      "state": "Ss",
+      "groupProcesses": 1
+    },
+    {
+      "afterMs": 20000,
+      "cliRuns": true,
+      "state": "Ss",
+      "groupProcesses": 1
+    }
+  ],
+  "outlivedDaemonAt5s": true,
+  "conversation": {
+    "session": "a1699a24-9d10-439f-9146-5e5f40afa759",
+    "lastLineMsAfterKill": 22348,
+    "tokens": {
+      "input": 24,
+      "output": 4192,
+      "cacheRead": 479732,
+      "cacheWrite": 47322
+    }
+  },
+  "restart": {
+    "msAfterKill": 20048,
+    "groupProcessesAtRestart": 1,
+    "cutEntry": {
+      "state": "failed",
+      "stopped": "daemon",
+      "endedMsAfterStart": 52972,
+      "usage": null,
+      "model": null,
+      "session": null
+    },
+    "enteredMsAfterRestart": 3009,
+    "signalled": true,
+    "groupProcessesAfterResume": 0,
+    "sessionsAskedAfter": [
+      {
+        "role": "crafter",
+        "stage": "build"
+      }
+    ],
+    "chain": {
+      "state": "stopped",
+      "says": "The build of phase 1 failed: the cut run starts no session after the daemon's end.",
+      "stages": [
+        {
+          "kind": "build",
+          "round": 1,
+          "state": "failed",
+          "holdsPid": false
+        },
+        {
+          "kind": "build",
+          "round": 1,
+          "state": "failed",
+          "holdsPid": false
+        }
+      ]
+    }
+  }
+}
