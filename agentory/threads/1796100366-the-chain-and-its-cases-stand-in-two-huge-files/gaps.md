@@ -5,6 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | Phase 1: the cases of `test/role-session.test.ts`, a built-app file that reads `chain.ts` through its imports. Each case skips unless `OWLERY_ROLE_RUN` or `OWLERY_ROLE_REFUSAL` names a run of a real `claude` on the owner's login. `OWLERY_BACKGROUND=1 pnpm run test:app` at `aeec0b71` collected the file, so its imports of the moved modules resolved, and ran none of its cases. Each line of the chain those cases reach moved unchanged (S4). | the orchestrator, by `pnpm run role:run` in `apps/desktop`, a run that starts an agent, where it judges that run worth its cost (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*) |
+| Phase 2: the cases of `test/role-session.test.ts`, as in phase 1's row. `OWLERY_BACKGROUND=1 pnpm run test:app` at `0a04142a` collected the file, so its imports of the modules phase 2 wrote resolved, and ran none of its cases. Each line of the chain those cases reach moved unchanged (S4). | the orchestrator, by `pnpm run role:run` in `apps/desktop`, a run that starts an agent, where it judges that run worth its cost (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*) |
 
 ## Not done
 
