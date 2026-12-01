@@ -100,7 +100,7 @@ describe("a screenshot's link", () => {
 
   it("reads every link of a body as the check's Python reads it: the white space Python's `\\s` holds and JavaScript's does not ends a path, U+FEFF stands in one, a `%` with no two hexadecimal digits stays as written, a path that is no UTF-8 names no file, and a byte order mark the path opens with is kept", () => {
     const at = (path: string, alt = "a", commit = HEAD): string => `![${alt}](../blob/${commit}/${path}?raw=true)`;
-    // Each character either `\s` holds, and some neither holds, inside a path.
+    // Characters each `\s` holds that the other does not, some both hold and some neither holds, inside a path.
     const characters = [0x9, 0xa, 0xb, 0xc, 0xd, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21, 0x7f, 0x85, 0xa0, 0x1680, 0x180e, 0x2000, 0x2005, 0x200a, 0x200b, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff];
     const texts = [
       ...characters.map((code) => at(`x${String.fromCodePoint(code)}y.png`)),
@@ -209,7 +209,7 @@ describe("the section of the screenshots' links in a body", () => {
     expect(pullRequestBody(plain, back)).not.toContain(SHOTS_OPEN);
   });
 
-  it("gives no link of the section to the body's limit: the parts below it and the rounds' findings give way, and every link stays (S10)", async () => {
+  it("gives no link of the section to the body's limit, in a new body and in one it rewrites: the parts below it give way, and every link stays (S10)", async () => {
     const { repo, head: at } = cleared([BOARD, VIEW]);
     const records = await bodyRecords(repo, at, DIRECTORY);
     const back = composeBack(await backRecords(repo, join(repo, DIRECTORY), at, null), [], 0);

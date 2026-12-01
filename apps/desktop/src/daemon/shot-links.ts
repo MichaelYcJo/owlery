@@ -10,9 +10,8 @@
 // carries its screenshots* states the rule.
 //
 // A link is the form the pull request check counts
-// (`pr-check/lib/shots.py#LINK`), and the count reads a body as that check
-// reads it, so the daemon passes no body the check refuses and refuses none
-// it passes. A text that names a shot in another form, a short commit or an
+// (`pr-check/lib/shots.py#LINK`), and the count reads the links of a body as
+// that check reads them, so the two find the same links in one body. A text that names a shot in another form, a short commit or an
 // address among them, is no link: what its writer meant is a reader's
 // judgment, and the count names the file.
 import { git } from "./worktree-git";
@@ -81,7 +80,7 @@ function decodedPath(raw: string): string | null {
   }
 }
 
-/** One link to the file at `path`, from the repository's top, at `commit`, with the part of the path below the work item's `screenshots/` as its alt text, cut of `[`, `]` and line endings. */
+/** One link to the file at `path`, from the repository's top, at `commit`, with the alt text given, cut of `[`, `]` and line endings. */
 export function shotLink(commit: string, path: string, alt: string): string {
   return `![${alt.replace(/[[\]\r\n]/gu, "")}](../blob/${commit}/${linkPath(path)}?raw=true)`;
 }
