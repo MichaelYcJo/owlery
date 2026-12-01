@@ -995,7 +995,7 @@
             <p id="work-item-issues-foot"></p>
           </div>
         </div>
-        <!-- "Name", "Branch" and "Open" are hidden with two issues or more picked, and "Name" and "Branch" with one issue picked and "Nothing: Owlery builds it" chosen in "Open" (./view.ts, pickedForm). -->
+        <!-- "Name", "Branch" and "Open" are hidden with two issues or more picked, and "Name" and "Branch" with one issue picked and "Nothing: Owlery builds it" chosen in "Open" (./view/form.ts, pickedForm). -->
         <label id="work-item-title-field">
           Name
           <span class="row"><input id="work-item-title" autocomplete="off" /></span>
@@ -1021,9 +1021,9 @@
             <select id="work-item-kind"></select>
           </span>
         </label>
-        <!-- What the hand-over of one issue does, while "Nothing: Owlery builds it" is chosen (./view.ts, HAND_OVER_OPTION). -->
+        <!-- What the hand-over of one issue does, while "Nothing: Owlery builds it" is chosen (./view/form.ts, HAND_OVER_OPTION). -->
         <p id="work-item-kind-hint" class="field-hint" aria-live="polite" hidden></p>
-        <!-- The route and where its run ends (./view.ts, routeFields). Hidden where the form registers a repository alone, and where the daemon's plan says the repository is not on the owl chain. -->
+        <!-- The route and where its run ends (./view/route.ts, routeFields). Hidden where the form registers a repository alone, and where the daemon's plan says the repository is not on the owl chain. -->
         <div id="work-item-route-fields" hidden>
           <label>
             Route
@@ -1143,7 +1143,7 @@
     <dialog id="route-dialog">
       <form id="route-form">
         <h2 id="route-head" class="head"></h2>
-        <!-- Said in place of the fields where the plan says the repository is not on the Owl Chain (./view.ts, routeDialog). -->
+        <!-- Said in place of the fields where the plan says the repository is not on the Owl Chain (./view/route.ts, routeDialog). -->
         <p id="route-says" class="says" hidden></p>
         <!-- The form's two fields for the work item's repository and stored base, and the grounds. Hidden until the plan of the repository answers, and where it says the repository is not on the Owl Chain. -->
         <div id="route-fields" hidden>

@@ -1,11 +1,11 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { ahead, chainList, commitLines, fileLines, GATE_OUTPUT_SHOWS, gateLine, headlessKey, headlessLines, lineCounts, viewFacts, withHeadless, withoutHeadless } from "../src/renderer/view/facts";
+import { ahead, chainList, commitLines, fileLines, GATE_OUTPUT_SHOWS, gateLine, headlessKey, headlessLines, lineCounts, RUN_SETUP_SAYS, setupSection, viewFacts, withHeadless, withoutHeadless } from "../src/renderer/view/facts";
 import { litBy } from "../src/renderer/view/inspection";
-import { workItemEntries } from "../src/renderer/view/line";
+import { setupMark, workItemEntries } from "../src/renderer/view/line";
 import { GATE_HEAD } from "../src/renderer/view/stages";
 import { type Chain, type ChainStage, type CommitMark, type GateRun, type HeadlessInfo, type Inspection, ROUTE_OPTIONS, type WorkItem } from "../src/shared/protocol";
-import { commit, headless, HOUR, KINDS, LOGIN, MINUTE, NOW, SEARCH, session } from "./view-fixtures";
+import { commit, headless, HOUR, KINDS, LOGIN, MINUTE, NOW, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
 
 describe("withHeadless", () => {
   it("adds a headless session the window did not hold, after the others", () => {
@@ -400,5 +400,39 @@ describe("viewFacts", () => {
     expect(viewFacts(entry!, KINDS, NOW)[0]).toEqual({ label: "Issue", value: "#50 A work item cannot start from a GitHub issue", link: { url: "https://github.com/owner/project/issues/50", says: "Open issue #50 on GitHub" } });
     const [none] = workItemEntries([{ ...item, issue: null }], [], KINDS);
     expect(viewFacts(none!, KINDS, NOW).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Worktree"]);
+  });
+});
+
+describe("setupSection", () => {
+  it("says the command has run, and for how long, while it runs, and offers no run again", () => {
+    expect(setupSection({ ...LOGIN, setup: RUNNING_SETUP }, 1000 + 3 * 60_000)).toEqual({ says: "The command has run for 3 min.", command: "pnpm install", copied: [".env", "node_modules/"], more: "", failed: [], runAgain: false });
+  });
+
+  it("names the command the record holds, which a run again carries, and none where the record names none", () => {
+    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, state: "failed", exitCode: 3, endedAt: 2000 } }, 9000)).toMatchObject({ command: "pnpm install", runAgain: true });
+    // A command the file held in place of the one shown did not run, and is the one the section names now.
+    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: "make\n", paneId: null, state: "failed", failure: ".worktreesetup changed after the setup was shown, so no command ran.", endedAt: 2000 } }, 9000)).toMatchObject({ says: ".worktreesetup changed after the setup was shown, so no command ran.", command: "make" });
+    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: null, state: "succeeded", endedAt: 2000 } }, 9000)).toMatchObject({ command: "" });
+    expect(RUN_SETUP_SAYS).toBe("Copy what is missing from the main checkout and run the command this section names in a new pane. Where .worktreesetup holds another command now, none runs, and the section names the new one.");
+  });
+
+  it("says how the command ended, and offers to run the setup again", () => {
+    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, state: "succeeded", exitCode: 0, endedAt: 2000 } }, 9000)).toMatchObject({ says: "The command ended with code 0.", runAgain: true });
+    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, state: "failed", exitCode: 3, endedAt: 2000 } }, 9000)).toMatchObject({ says: "The command ended with code 3.", runAgain: true });
+    // Where the daemon says why, that sentence stands in place of the code.
+    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, state: "failed", exitCode: 0, failure: "The setup pane ended before its command did.", endedAt: 2000 } }, 9000)).toMatchObject({ says: "The setup pane ended before its command did.", runAgain: true });
+    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: null, state: "succeeded", endedAt: 2000 } }, 9000)).toMatchObject({ says: "No command runs: .worktreesetup names none.", runAgain: true });
+  });
+
+  it("lists the paths that were not copied with why, and says how many copied paths the list leaves out", () => {
+    const setup = { ...RUNNING_SETUP, copied: ["a.log", "b.log"], copiedCount: 7, failedCopies: [{ path: ".env.secret", why: "EACCES: permission denied" }], state: "failed" as const, exitCode: 0, endedAt: 2000 };
+    expect(setupSection({ ...LOGIN, setup }, 9000)).toEqual({ says: "The command ended with code 0.", command: "pnpm install", copied: ["a.log", "b.log"], more: "and 5 more", failed: [{ path: ".env.secret", why: "EACCES: permission denied" }], runAgain: true });
+  });
+
+  it("is nothing for a work item whose repository named no setup, and for one a daemon of an earlier build sent without the field", () => {
+    expect(setupSection(LOGIN, 9000)).toBeNull();
+    const { setup: _, ...earlier } = LOGIN;
+    expect(setupSection(earlier as WorkItem, 9000)).toBeNull();
+    expect(setupMark(earlier as WorkItem)).toBe("");
   });
 });

@@ -36,7 +36,7 @@ import { MARKER } from "../src/daemon/records-place";
 import { ROUTE_OPTIONS } from "../src/shared/protocol";
 import { installedApps } from "../src/main/openers";
 import { SUBMENU_LEAVE_MS } from "../src/renderer/menu";
-import { NEW_WORK_ITEM_SAYS, REGISTER_ONLY_SAYS, rowButtons } from "../src/renderer/view";
+import { NEW_WORK_ITEM_SAYS, REGISTER_ONLY_SAYS, rowButtons } from "../src/renderer/view/form";
 import { deleteSays } from "../src/renderer/view/removal";
 import { BuiltApp, STOP_MS, atRestAfterFailure, formPlanOf } from "./built-app";
 import { RECEIVER } from "./korean-pane";

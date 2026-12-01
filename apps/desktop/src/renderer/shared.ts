@@ -1,17 +1,16 @@
 // What the window's parts share: the daemon's lists as the window holds them,
 // the window's own state, the connection to the daemon, and the pieces every
 // part draws with. Each part, a module of its own, draws what the functions
-// of ./view return.
+// of the modules of ./view/ return.
 import type { InstalledApp } from "../shared/ipc";
 import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
 import type { StageModels } from "../shared/stage-models";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { RUN_SETUP_SAYS, setupSection } from "./view";
 import { type HeldAccounts } from "./view/accounts";
 import { APPROVAL_HEAD, approvalPlaces, approvalRoute, placeStarted, placeWords } from "./view/approval-line";
 import { answerWaits } from "./view/connection";
 import { decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
-import { type HeadlessMark, commitLines, fileLines, type CommitLine } from "./view/facts";
+import { type CommitLine, commitLines, fileLines, type HeadlessMark, RUN_SETUP_SAYS, setupSection } from "./view/facts";
 import { codeParts, litBy, markedBy, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts, untakenSays } from "./view/inspection";
 import { inspectionShown } from "./view/inspection-words";
 import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, tookUnmerged, workItemEntries, type Entry } from "./view/line";

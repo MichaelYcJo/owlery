@@ -180,7 +180,7 @@ export async function listIssues(cli: GitHubCli): Promise<{ issues: ListedIssue[
  * parentheses before its own `repo:` and `state:open`, and words such as
  * `x ) OR ( y` reach past both, so each issue whose state `gh` does not give
  * as open is left out here, and the window holds each issue to the listed
- * issues' repository (../renderer/view, `issueRows`).
+ * issues' repository (../renderer/view/issue-field, `issueRows`).
  */
 export async function searchIssues(cli: GitHubCli, words: string): Promise<{ issues: ListedIssue[]; cut: boolean }> {
   const text = await issue(cli, "list", ["--state", "open", "--search", words, "--limit", String(ISSUES_LISTED), "--json", `${LIST_FIELDS},state`], "search the issues", "type the words again");

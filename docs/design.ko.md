@@ -493,7 +493,7 @@ check: apps/desktop/test/themes.test.ts
 | 작업의 이슈 | 줄의 첫 행에서 제목이 차지하는 자리의 끝, 줄의 표시와 나이 앞에 이슈 번호를 `#50`처럼 `--font-fact`와 `--ink-faint`로 쓰고, 제목이 잘려도 번호는 가려지지 않습니다. 작업 화면의 사실 목록에는 "Issue" 행으로 번호와 제목을 씁니다. 둘 중 어느 것을 눌러도 GitHub의 이슈가 열리고, 줄의 번호를 누르면 어떤 줄도 골라지지 않습니다. 줄의 메뉴에는 "Open issue #50 on GitHub"이 있습니다. 이슈가 없는 작업은 이 중 아무것도 보이지 않습니다. | 번호에 밑줄 | — | 골라진 줄에서는 번호가 `--ink-muted` | 작업 화면의 행에 고리 | — |
 
 앱은 데몬이 기록에 적힌 것을 보내 주는 작업마다 승인 줄을 그립니다. 다만 사람이 고른 직접 경로, 곧 기록을 만들지 않는 경로의 작업에는 그리지 않습니다. orchestrator가 직접으로 판단한 경로는 기록을 지키고, 그 줄에는 crafter의 자리가 있습니다. 브랜치의 head 커밋에서 검수가 합격했으면 빛이 든 표식을 그리고, 검수 뒤에 들어온 커밋이 검수의 효력을 잃게 했으면 갈라진 표식을 그리며, 둘 다 위의 형태를 따릅니다.
-check: apps/desktop/test/view.test.ts apps/desktop/test/approval-line.test.ts
+check: apps/desktop/test/view-approval-line.test.ts apps/desktop/test/view-inspection.test.ts apps/desktop/test/approval-line.test.ts
 
 ## 창의 문구가 가진 말투
 

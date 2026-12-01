@@ -493,7 +493,7 @@ Each part's form is the same in every theme, drawn with the theme's tokens. A gr
 | The issue of a work item | The issue's number, as `#50`, in `--font-fact` and `--ink-faint` after the title in the first row of its line, at the end of the room the title takes and before the line's marks and its age, which the title's cut never hides, and in a view's facts as the row "Issue", with the number and the title. A press on either opens the issue on GitHub, and a press on the line's number selects no line. The line's menu holds "Open issue #50 on GitHub". A work item with no issue shows none of them. | The number underlined | — | The number in `--ink-muted` on a selected line | The ring, on the view's row | — |
 
 The app draws the approval line for every work item whose daemon sends what its records say, but for a work item on the direct route the person chose, which makes no records. A route the orchestrator judged direct keeps its records, and its line holds the crafter's place. It lights the inspection's mark where the inspection is cleared at the branch's head commit, and draws the mark parted where a commit after the inspection lapsed it, each in the form above.
-check: apps/desktop/test/view.test.ts apps/desktop/test/approval-line.test.ts
+check: apps/desktop/test/view-approval-line.test.ts apps/desktop/test/view-inspection.test.ts apps/desktop/test/approval-line.test.ts
 
 ## The voice of the window's words
 

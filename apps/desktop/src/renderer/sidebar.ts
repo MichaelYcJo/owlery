@@ -5,8 +5,8 @@
 import type { WorkItem } from "../shared/protocol";
 import { REFRESH_SAYS, REFRESHING_SAYS } from "./refresh";
 import { byId, changedSince, changes, CHEVRON, DOTS, entries, held, icon, lineMarkIcons, marked, narrowed, part, PLUS, stateIcon, titleClass } from "./shared";
-import { NEW_WORK_ITEM_SAYS, rowButtons } from "./view";
 import { daemonStatus, noticeWithout, statusNotice } from "./view/connection";
+import { NEW_WORK_ITEM_SAYS, rowButtons } from "./view/form";
 import { lineSince } from "./view/line";
 import { emptySidebar, filterChoices, filterMark, hiddenRepositories, matchCount, SHOW_EVERY_WORK_ITEM, sidebarTree, type StateFilter } from "./view/lists";
 import { questionsCount } from "./view/questions";

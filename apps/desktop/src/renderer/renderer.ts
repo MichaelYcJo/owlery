@@ -16,7 +16,7 @@
 // in an app started in the background, the page itself, is ./notifier. Why a
 // daemon message's draw waits while the mouse's main button is held is ./press. The sidebar, the list with its preview, a
 // work item's view and the summary are a module each, and what each says and
-// decides is a function of ./view.
+// decides is a function of a module of ./view/.
 import type { DaemonEnd, OwleryApi } from "../shared/ipc";
 import { generateName } from "../shared/names";
 import { type AgentState, type ClientMessage, type DestinationChoice, type HeadlessInfo, PERSON_MERGES_DEFAULT, type Repository, ROUTE_OPTIONS, type RouteName, type ServerMessage, type SessionInfo, type WorkItem, type WorkItemLoss } from "../shared/protocol";
@@ -34,38 +34,10 @@ import { initSummary, pressMain, redrawSummary, showSummary } from "./summary";
 import { initQuestionScreen, redrawQuestionScreen, showQuestionScreen, takeBatchAnswers } from "./question-screen";
 import { askedSignIn, closeSignIn, showSignIn, SIGN_IN_SIZE, signInRefused, takeSignInStarted, writeSignIn } from "./sign-in-pane";
 import { initTheme } from "./theme";
-import {
-  agentKind,
-  asksFetch,
-  routeDialog,
-  routeFields,
-  routeOf,
-  routeOpening,
-  BASE_ANSWER_MS,
-  baseKey,
-  baseMenu,
-  baseSays,
-  branchMenu,
-  lateSays,
-  PLAN_AWAITED,
-  planAnswer,
-  HAND_OVER_OPTION,
-  pickedForm,
-  planLine,
-  REGISTER_ONLY_SAYS,
-  registerFields,
-  shownSetup,
-  workItemFields,
-  unanswered,
-  type BaseAnswer,
-  type BaseChoice,
-  type BranchChoice,
-  type BranchOption,
-  type FormPlan,
-} from "./view";
 import { accountChoices, accountRemoval, accountRows, REFRESH_SAYS, heldAccounts, offersAccounts } from "./view/accounts";
 import { daemonLists, daemonNotice, refusalSays } from "./view/connection";
 import { decisionLines } from "./view/decisions";
+import { agentKind, asksFetch, BASE_ANSWER_MS, baseKey, baseMenu, baseSays, branchMenu, lateSays, PLAN_AWAITED, planAnswer, HAND_OVER_OPTION, pickedForm, planLine, REGISTER_ONLY_SAYS, registerFields, shownSetup, workItemFields, unanswered, type BaseAnswer, type BaseChoice, type BranchChoice, type BranchOption, type FormPlan } from "./view/form";
 import { commandKey, hiddenRepositories, inboxKey, type StateFilter } from "./view/lists";
 import { menuKey, menuTarget, repositoryMenu, workItemMenu, type MenuAction } from "./view/menus";
 import { batchNotifications, chainNotifications, notificationFor, parkNotifications, lapseNotifications, pullRequestNotifications, notificationOpens } from "./view/notifications";
@@ -73,6 +45,7 @@ import { type PlanAnswered } from "./view/plan";
 import { lacksRecords, recordsDialog, registered, type RecordsPlanned } from "./view/records";
 import { archivalOf, daemonEnding, deleteChoice, deleteSays, deletionOf, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections, type LossRow, type Removal, type SessionsNamed } from "./view/removal";
 import { recordsOf } from "./view/repository";
+import { routeDialog, routeFields, routeOf, routeOpening } from "./view/route";
 import { mergesHint, mergesText, renameChoice, settingsBases, settingsFields, type RenamePlanned } from "./view/settings";
 import { changedSet, changedSetAfter } from "./view/summary";
 import { issueField } from "./issue-field";
@@ -190,7 +163,7 @@ const renamePlanPlace = byId("rename-plan");
 const renameError = byId("rename-error");
 const renameButton = byId<HTMLButtonElement>("rename-submit");
 const registerOnly = byId<HTMLInputElement>("work-item-register-only");
-// The form's "Issue" field (./issue-field): a pick of one issue fills the name, chooses "Nothing: Owlery builds it" in "Open", under which the name and the branch are hidden, and the place under the name says that the creation makes the branch with the issue's record. Two issues or more hide the name, the branch and the kind of pane (./view, `pickedForm`).
+// The form's "Issue" field (./issue-field): a pick of one issue fills the name, chooses "Nothing: Owlery builds it" in "Open", under which the name and the branch are hidden, and the place under the name says that the creation makes the branch with the issue's record. Two issues or more hide the name, the branch and the kind of pane (./view/form, `pickedForm`).
 const issues = issueField({
   repo: () => repoField.value,
   recordsLacking: () => {
@@ -892,7 +865,7 @@ let routePlanRequest: number | undefined;
 let routeDialogChoice: RouteName = "whole";
 let routeDialogDestinationChoice: DestinationChoice | null = "pull-request";
 
-/** The route dialog as it stands now (./view, `routeDialog`): from the plan it holds, the work item's repository and stored base, and the person's choices. */
+/** The route dialog as it stands now (./view/route, `routeDialog`): from the plan it holds, the work item's repository and stored base, and the person's choices. */
 function routeDialogNow(): ReturnType<typeof routeDialog> {
   return routeDialog(routePlan, routing?.repo ?? "", routeDialogChoice, routeDialogDestinationChoice, routing?.base ?? null);
 }
@@ -913,7 +886,7 @@ function showRouteDialog(): void {
   ROUTE.button.disabled = !fields.shown || waiting(ROUTE);
 }
 
-/** Opens the dialog that changes a work item's route, on the route the work item carries (./view, `routeOpening`), and asks the daemon for the plan of its repository, which says whether the repository is on the Owl Chain and which bases a merge is offered into. */
+/** Opens the dialog that changes a work item's route, on the route the work item carries (./view/route, `routeOpening`), and asks the daemon for the plan of its repository, which says whether the repository is on the Owl Chain and which bases a merge is offered into. */
 function openRoute(workItemId: number): void {
   const workItem = held.workItems.find((listed) => listed.id === workItemId);
   const repository = workItem && repositoryOf(workItem.repoId);
@@ -1771,7 +1744,7 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
   }
 }
 
-/** What the form shows for the issues it holds picked, the choice "Open" holds and the route "Route" holds where it stands (./view, `pickedForm`). With "Register the repository only" taken, no issue counts. */
+/** What the form shows for the issues it holds picked, the choice "Open" holds and the route "Route" holds where it stands (./view/form, `pickedForm`). With "Register the repository only" taken, no issue counts. */
 function formPick(): ReturnType<typeof pickedForm> {
   const fields = formRoute();
   return pickedForm(registerOnly.checked ? 0 : issues.picked().length, kindField.value, fields.shown ? fields.route : null);
@@ -1897,7 +1870,7 @@ function showPlan(): void {
   showRoute();
 }
 
-/** The form's "Route" and "When it is done" as they stand now (./view, `routeFields`): from the person's choices, the plan of the repository field's text and the base the menu holds. */
+/** The form's "Route" and "When it is done" as they stand now (./view/route, `routeFields`): from the person's choices, the plan of the repository field's text and the base the menu holds. */
 function formRoute(): ReturnType<typeof routeFields> {
   return routeFields(formPlan, repoField.value, registerOnly.checked, routeChoice, destinationChoice, baseMenu(formPlan, baseChoice, repoField.value).value);
 }
@@ -2418,7 +2391,7 @@ baseField.addEventListener("change", () => {
 });
 routeField.addEventListener("change", () => {
   routeChoice = routeField.value as RouteName;
-  // The direct route takes no issue, so "Open" offers no hand-over under it (./view, `pickedForm`), and the name and the branch stand again.
+  // The direct route takes no issue, so "Open" offers no hand-over under it (./view/form, `pickedForm`), and the name and the branch stand again.
   showFormMode();
 });
 kindField.addEventListener("change", () => showFormMode());

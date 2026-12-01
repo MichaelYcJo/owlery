@@ -1,7 +1,7 @@
 // A view's facts, apart from the page that draws them: a work item's
-// commits, its files and its pull request, the facts of the right column, and
-// the list of the daemon's chain at the view's foot with a gate's output. Like
-// every module of this folder, it draws nothing.
+// commits, its files, its setup and its pull request, the facts of the right
+// column, and the list of the daemon's chain at the view's foot with a gate's
+// output. Like every module of this folder, it draws nothing.
 import { joined } from "../../shared/inspection-sheet";
 import { type ChainStage, type CommitMark, type FileChange, type HeadlessInfo, type HeadlessState, JUDGED_LABEL, type PaneKindInfo, type PullRequest, type PullRequestCheck, ROUTE_OPTIONS, type RouteName, type WorkItem, type WorkItemRoute } from "../../shared/protocol";
 import { type Entry, machineWaits } from "./line";
@@ -348,3 +348,40 @@ export function chainList(held: readonly HeadlessInfo[], workItem: WorkItem, rea
 export function headlessKey(workItemId: number, lines: readonly HeadlessLine[], gate: GateLine | null = null): string {
   return JSON.stringify([workItemId, lines, gate]);
 }
+
+/** What the "Setup" section of the preview and a view says of a work item's setup. */
+export interface SetupSection {
+  /** How the command ended, or that it runs and for how long. */
+  says: string;
+  /** The command the setup's record holds, without the white space at its ends, which "Run setup again" carries, or nothing where it names none. */
+  command: string;
+  /** The paths copied from the main checkout, as the daemon listed them. */
+  copied: string[];
+  /** How many more paths were copied than are listed, as "and 5 more", or nothing. */
+  more: string;
+  /** The paths that were not copied, each with why. */
+  failed: { path: string; why: string }[];
+  /** Whether the view offers "Run setup again": while no setup pane's process is alive, which is while the setup does not run. */
+  runAgain: boolean;
+}
+
+/**
+ * The "Setup" section of a work item, or nothing where its repository named
+ * no setup or a daemon of an earlier build sent none. Its sentence is the
+ * daemon's own where the daemon said why the setup failed, and otherwise
+ * says how long the command has run, that no command was named, or the code
+ * the command ended with. It names the command the record holds, the one a
+ * run again carries.
+ */
+export function setupSection(workItem: WorkItem, now: number): SetupSection | null {
+  const setup = workItem.setup ?? null;
+  if (setup === null) return null;
+  const running = setup.state === "running";
+  const ended = setup.command === null ? "No command runs: .worktreesetup names none." : setup.exitCode === null ? "The command ended." : `The command ended with code ${setup.exitCode}.`;
+  const says = running ? `The command has run for ${ageOf(setup.startedAt, now)}.` : (setup.failure ?? ended);
+  const more = setup.copiedCount - setup.copied.length;
+  return { says, command: setup.command?.trim() ?? "", copied: [...setup.copied], more: more > 0 ? `and ${more} more` : "", failed: setup.failedCopies.map(({ path, why }) => ({ path, why })), runAgain: !running };
+}
+
+/** The tooltip of "Run setup again", which runs the command the section names and no other. */
+export const RUN_SETUP_SAYS = "Copy what is missing from the main checkout and run the command this section names in a new pane. Where .worktreesetup holds another command now, none runs, and the section names the new one.";
