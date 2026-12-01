@@ -8,9 +8,9 @@
  * the environment. The app then takes neither the system's focus nor, on
  * macOS, a place in the Dock, and its window opens without the keyboard,
  * lets the system's pointer through and draws nothing on the screen
- * (`showInBackground`). Its page keeps drawing while the displays are off,
- * a closed lid among them (`appendDrawingSwitches`, `blockSuspension`). Its
- * page raises no notification of the system's, and keeps each one it would
+ * (`showInBackground`). It sets what is to keep its page drawing while the
+ * displays are off, a closed lid among them (`appendDrawingSwitches`,
+ * `blockSuspension`). Its page raises no notification of the system's, and keeps each one it would
  * have raised (src/renderer/notifier.ts). Absent, empty or any other value,
  * the app starts as it ships.
  */
@@ -36,8 +36,8 @@ export function startsInBackground(env: NodeJS.ProcessEnv): boolean {
  * background turns background throttling off at each load of its page
  * (main.ts, #164), and the app starts with Chromium's switches against
  * backgrounding and timer throttling and held from suspension
- * (`appendDrawingSwitches`, `blockSuspension`), so the page keeps drawing
- * with the displays off, a closed lid among them (#496).
+ * (`appendDrawingSwitches`, `blockSuspension`), so that the page keeps
+ * drawing with the displays off, a closed lid among them (#496).
  */
 export function showInBackground(win: { setIgnoreMouseEvents(ignore: boolean): void; setOpacity(opacity: number): void; showInactive(): void }): void {
   win.setIgnoreMouseEvents(true);
@@ -50,9 +50,9 @@ export function showInBackground(win: { setIgnoreMouseEvents(ignore: boolean): v
  * page drawing while the system counts its window as unseen: no
  * backgrounding of a hidden renderer or of an occluded window's, and no
  * throttling of its timers. With the lid closed macOS turns the display off
- * whatever an assertion asks, and the page of a start in the background drew
- * no frame then, though its throttling was off (#496). A person's start
- * appends none and draws as the app ships. Called before the app is ready,
+ * whatever an assertion asks, and the built-app cases, each a start in the
+ * background, timed out then, though its throttling was off (#496). A
+ * person's start appends none and draws as the app ships. Called before the app is ready,
  * where Chromium still reads its command line.
  */
 export function appendDrawingSwitches(background: boolean, commandLine: { appendSwitch(name: string): void }): void {

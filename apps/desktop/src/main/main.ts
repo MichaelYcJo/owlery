@@ -84,7 +84,7 @@ app.on("before-quit", () => {
 });
 // Set before the app is ready, so the start does not make it the front app. On macOS the app then has no Dock icon and no menu bar.
 if (background && process.platform === "darwin") app.setActivationPolicy("accessory");
-// Set before the app is ready, where Chromium still reads them: in the background the page keeps drawing while the displays are off (./background, `appendDrawingSwitches`).
+// Set before the app is ready, where Chromium still reads them: in the background they are to keep the page drawing while the displays are off (./background, `appendDrawingSwitches`).
 appendDrawingSwitches(background, app.commandLine);
 
 // What ./openers reads the Mac through: the bundles on its disk, `open` run with arguments and no shell, and Finder.
