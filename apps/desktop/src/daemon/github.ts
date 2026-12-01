@@ -3,8 +3,9 @@
 // person's `gh` that list, open, edit, read and merge a pull request and read
 // the repository's default branch and merge method, the body composed from
 // the records the branch's head commit holds, which opens with the inspection
-// section and the inspection sheet, and the pull request's checks read into
-// three states.
+// section and the inspection sheet, followed by the section of the
+// screenshots' links where the work item committed screenshots
+// (`shot-links.ts`), and the pull request's checks read into three states.
 // This module reads no stored state and writes none: `daemon-pull-request.ts#PullRequestSubject.runPullRequest`
 // and `daemon-pull-request.ts#PullRequestSubject.readPullRequest` store what it gives, and the daemon arranges
 // when the watch reads. Owlery reads and stores no token, and calls `gh` for
@@ -28,6 +29,7 @@ import { readDecisionRecord } from "./decision-record";
 import { gfmLines } from "./record-blocks";
 import { readGate, readInspection } from "./inspection-records";
 import { GATE_KILL_AFTER_MS } from "./gate";
+import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, fileAt, remoteOf } from "./worktrees";
 
 /** How long one call of `gh`, and the push, may run before the daemon ends it, where the options name no time. */
@@ -60,8 +62,8 @@ export const BACK_OPEN = "<!-- owlery:back -->";
 /** The line that closes the body's section of the inspection sheet. */
 export const BACK_CLOSE = "<!-- /owlery:back -->";
 
-/** Every marker line Owlery writes into a body. */
-const MARKERS: readonly string[] = [SECTION_OPEN, SECTION_CLOSE, BACK_OPEN, BACK_CLOSE];
+/** Every marker line Owlery writes into a body, the two of the screenshots' links (`shot-links.ts#SHOTS_OPEN`) among them. */
+const MARKERS: readonly string[] = [SECTION_OPEN, SECTION_CLOSE, BACK_OPEN, BACK_CLOSE, SHOTS_OPEN, SHOTS_CLOSE];
 
 /**
  * Which marker a line is, or null: a line is a marker line where it is one
@@ -468,6 +470,8 @@ export interface BodyRecords {
   heavy: { decided: string; heavy: string; grounds: string }[];
   /** Each step of `decisions.md` that stands `left`: what it does, how the person takes it, and why. */
   steps: { does: string; how: string; grounds: string }[];
+  /** The section of the screenshots' links, each file under the work item's `screenshots/` linked at the head commit (`shot-links.ts#shotsSection`), or null where the work item committed none. */
+  shots: string | null;
 }
 
 /** A path under the work item's directory, from the repository's top, with `/` between its parts. */
@@ -499,6 +503,7 @@ export async function bodyRecords(worktree: string, head: string, directory: str
     decisions: (record?.decisions ?? []).map(({ decided, grounds, state }) => ({ decided, grounds, state: state.is })),
     heavy: (record?.decisions ?? []).flatMap(({ decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ decided, heavy, grounds }] : [])),
     steps: (record?.steps ?? []).flatMap(({ does, how, grounds, state }) => (state === "left" ? [{ does, how, grounds }] : [])),
+    shots: shotsSection(directory, head, [...(await shotFiles(worktree, head, directory)).keys()]),
   };
 }
 
@@ -594,18 +599,21 @@ export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">):
 /**
  * A new pull request's body: Read before merging where a heavy decision or
  * a step stands (`readFirstSection`), the inspection section, the back's section
- * (`backSection`), then, each under its own heading and each only where its
- * record stands, the changelog whole, the newest run of the broad gate and
- * each decision made without asking. Where the body would pass `limit`
- * UTF-16 code units, the parts below the back's section are replaced, the
- * last first, by a line under the part's heading that names its record, and
- * then each round's list of findings gives way, the last round first, until
- * the body fits. The back's table of the stages and its sums stay, since no
- * committed record holds a cost. A part whose text holds a marker line
- * (`markerOf`) of either section is replaced so whatever the body's length,
- * since neither the replacing of a section nor the check reads a fence when
- * it counts marker lines: the body holds each marker once. Read before
- * merging and the inspection section are never cut.
+ * (`backSection`), the section of the screenshots' links where the work
+ * item committed screenshots, then, each under its own heading and each only
+ * where its record stands, the changelog whole, the newest run of the broad
+ * gate and each decision made without asking. Where the body would pass
+ * `limit` UTF-16 code units, the parts below the section of the links are
+ * replaced, the last first, by a line under the part's heading that names
+ * its record, and then each round's list of findings gives way, the last
+ * round first, until the body fits. The back's table of the stages and its
+ * sums stay, since no committed record holds a cost. A part whose text holds
+ * a marker line (`markerOf`) of any of Owlery's sections is replaced so
+ * whatever the body's length, since neither the replacing of a section nor
+ * the check reads a fence when it counts marker lines: the body holds each
+ * marker once. Read before merging, the inspection section and the links are
+ * never cut, since a body that lacks a link is refused
+ * (`shot-links.ts#refuseUnlinked`).
  */
 export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_LIMIT): string {
   const held = (heading: string, path: string): string => `${heading}\n\n\`${under(records.directory, path)}\` holds this part.`;
@@ -620,7 +628,7 @@ export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_L
   const texts = parts.map(({ whole, held: line }) => (marked(whole) ? line : whole));
   let given = 0;
   const first = readFirstSection(records);
-  const body = (): string => `${[...(first === null ? [] : [first]), inspectionSection(records), backSection(back, records.directory, given), ...texts].join("\n\n")}\n`;
+  const body = (): string => `${[...(first === null ? [] : [first]), inspectionSection(records), backSection(back, records.directory, given), ...(records.shots === null ? [] : [records.shots]), ...texts].join("\n\n")}\n`;
   for (let index = parts.length - 1; index >= 0 && body().length > limit; index -= 1) texts[index] = parts[index]?.held ?? "";
   while (given < listedRounds(back) && body().length > limit) given += 1;
   return body();
@@ -635,28 +643,34 @@ interface Section {
 
 const INSPECTION: Section = { open: SECTION_OPEN, close: SECTION_CLOSE, named: "inspection section" };
 const BACK: Section = { open: BACK_OPEN, close: BACK_CLOSE, named: "section of the inspection sheet" };
+const SHOTS: Section = { open: SHOTS_OPEN, close: SHOTS_CLOSE, named: "section of the screenshots' links" };
 
 /**
  * A body with one of its sections replaced: the lines from the section's
  * opening marker to its closing marker, each read as `markerOf` reads a line,
  * give way to the section, and no other line changes. The section's lines end
  * as the body's first line does. Where the body holds neither marker, the
- * section is put after the line `after` names, with a blank line on each
- * side, or before the body's first line where `after` names none. It throws,
- * with the second half of a sentence, where the body holds more than one
- * opening or closing marker of the section, or no closing marker after its
- * opening one.
+ * section is put after the line of the first marker of `after` that the
+ * body holds, with a blank line on each side, or before the body's first
+ * line where it holds none of them. A null section takes the lines out, with
+ * the blank line after them where the body's start or a blank line stands
+ * before them, or the blank line before them where they end the body, and
+ * leaves a body that holds neither marker as it is. It throws, with the
+ * second half of a sentence, where the body holds more than one opening or
+ * closing marker of the section, or no closing marker after its opening one.
  */
-function withSection(body: string, section: string, which: Section, after: string | null): string {
+function withSection(body: string, section: string | null, which: Section, after: readonly string[]): string {
   const pieces = body.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/gu) ?? [];
   const ending = (piece: string): string => /(?:\r\n|\r|\n)$/u.exec(piece)?.[0] ?? "";
   const eol = pieces.map(ending).find((end) => end !== "") ?? "\n";
-  const text = section.split("\n").join(eol);
+  const text = section?.split("\n").join(eol) ?? null;
   const markers = pieces.map((piece) => markerOf(piece.replace(/(?:\r\n|\r|\n)$/u, "")));
   const opens = markers.flatMap((marker, index) => (marker === which.open ? [index] : []));
   const closes = markers.flatMap((marker, index) => (marker === which.close ? [index] : []));
   if (opens.length === 0 && closes.length === 0) {
-    const at = after === null ? -1 : markers.indexOf(after);
+    if (text === null) return body;
+    const found = after.find((marker) => markers.includes(marker));
+    const at = found === undefined ? -1 : markers.indexOf(found);
     if (at === -1) return body === "" ? `${text}${eol}` : `${text}${eol}${eol}${body}`;
     const before = `${pieces.slice(0, at + 1).join("")}${ending(pieces[at] ?? "") === "" ? eol : ""}`;
     const rest = pieces.slice(at + 1).join("");
@@ -672,7 +686,14 @@ function withSection(body: string, section: string, which: Section, after: strin
   const [open] = opens;
   const [close] = closes;
   if (open === undefined || close === undefined || close < open) throw new Error(`the body holds no \`${which.close}\` line after its \`${which.open}\` line, so Owlery cannot tell where its ${which.named} ends`);
-  return [...pieces.slice(0, open), `${text}${ending(pieces[close] ?? "")}`, ...pieces.slice(close + 1)].join("");
+  if (text !== null) return [...pieces.slice(0, open), `${text}${ending(pieces[close] ?? "")}`, ...pieces.slice(close + 1)].join("");
+  // The blank line that set the section apart goes with it: the one after it, or the one before it where it ends the body.
+  const blank = (index: number): boolean => pieces[index] !== undefined && pieces[index] === ending(pieces[index]);
+  let from = open;
+  let to = close + 1;
+  if (blank(to) && (from === 0 || blank(from - 1))) to += 1;
+  else if (to >= pieces.length && blank(from - 1)) from -= 1;
+  return [...pieces.slice(0, from), ...pieces.slice(to)].join("");
 }
 
 /**
@@ -681,7 +702,7 @@ function withSection(body: string, section: string, which: Section, after: strin
  * line.
  */
 export function withInspectionSection(body: string, section: string): string {
-  return withSection(body, section, INSPECTION, null);
+  return withSection(body, section, INSPECTION, []);
 }
 
 /**
@@ -695,12 +716,25 @@ export function withInspectionSection(body: string, section: string): string {
  */
 export function withBackSection(body: string, back: Back, directory: string, limit = BODY_LIMIT): string {
   let given = 0;
-  let text = withSection(body, backSection(back, directory, given), BACK, SECTION_CLOSE);
+  let text = withSection(body, backSection(back, directory, given), BACK, [SECTION_CLOSE]);
   while (given < listedRounds(back) && text.length > limit) {
     given += 1;
-    text = withSection(body, backSection(back, directory, given), BACK, SECTION_CLOSE);
+    text = withSection(body, backSection(back, directory, given), BACK, [SECTION_CLOSE]);
   }
   return text;
+}
+
+/**
+ * A body with its section of the screenshots' links replaced by the section
+ * given (`withSection`), or taken out where the section is null because the
+ * work item's `screenshots/` holds no file any longer. Where the body holds
+ * no marker line of the links, the section is put after the back's section,
+ * or after the inspection section where the body holds no back's, or before
+ * the body's first line where it holds neither. No other line changes, and
+ * no link gives way to the body's limit.
+ */
+export function withShotsSection(body: string, section: string | null): string {
+  return withSection(body, section, SHOTS, [BACK_CLOSE, SECTION_CLOSE]);
 }
 
 // ---------------------------------------------------------------------------
