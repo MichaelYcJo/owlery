@@ -1,0 +1,248 @@
+// layer: logic
+// What a work item's chain reads of a stage's answer: a round's answer and
+// the references it makes, the record a fix pass left, the questions an
+// answer asks and the steps it leaves, and the record of the calls a role's
+// rule refused. Each case calls the reader with the text it is given.
+import { describe, expect, it } from "vitest";
+import { ChainStop } from "../src/daemon/chain/says";
+import { asksOf, leftStepsOf, fixPassRecord, readRefusals, refusalsText, roundRecordOf } from "../src/daemon/chain/answers";
+import { A, B, HEADING, NAME, askBlock, closeBlock, closedRecord, leavesBlock, round, roundRecord } from "./chain-run";
+
+const HEAD = "c".repeat(40);
+
+describe("a round's answer", () => {
+  const TARGET = `${A} against main`;
+  const given = { round: 1, workItem: NAME, target: TARGET, earlier: [] };
+  const refused = (answer: string, more: Partial<Parameters<typeof roundRecordOf>[1]> = {}): string => {
+    try {
+      roundRecordOf(answer, { ...given, ...more });
+    } catch (error) {
+      expect(error).toBeInstanceOf(ChainStop);
+      return (error as Error).message;
+    }
+    return "taken";
+  };
+
+  it("is taken from its first line that opens the record to its end, unchanged, whatever the answer says before it", () => {
+    const record = roundRecord(HEADING(1), TARGET, [1, 2]);
+    expect(roundRecordOf(record, given)).toBe(record);
+    expect(roundRecordOf(`I read the branch.\n\nThe record follows.\n${record}`, given)).toBe(record);
+    // The text is the proofer's: a record with no line end at its end is taken with none.
+    expect(roundRecordOf(record.trimEnd(), given)).toBe(record.trimEnd());
+  });
+
+  it("is refused where it holds no record, and where the record's heading names another round or another directory", () => {
+    expect(refused("I found nothing to say.")).toBe(`its answer holds no round record: no line of it reads \`${HEADING(1)}\``);
+    expect(refused(roundRecord(HEADING(2), TARGET))).toBe(`its record is headed \`${HEADING(2)}\`, and the round was given \`${HEADING(1)}\``);
+    expect(refused(roundRecord("# Review round 1: another-work-item", TARGET))).toBe(`its record is headed \`# Review round 1: another-work-item\`, and the round was given \`${HEADING(1)}\``);
+  });
+
+  it("is refused where the reader refuses a line of it, with the line and the reader's reason", () => {
+    const record = roundRecord(HEADING(1), TARGET, [1]).replace("severity: must", "severity: must\nseverity: should");
+    expect(refused(record)).toMatch(/^the reader refuses line 13 of its record: .*a second `severity:` line: a finding block holds one$/u);
+    expect(refused(`${HEADING(1)}\n\nNo block stands here.\n`)).toMatch(/^the reader refuses its record: no round block: /u);
+  });
+
+  it("is refused where its target line is another than the one the prompt gave", () => {
+    expect(refused(roundRecord(HEADING(1), `${B} against main`))).toBe(`its record's target line reads \`${B} against main\`, and the round was given \`${TARGET}\``);
+    // The commit shortened is another text than the prompt's.
+    expect(refused(roundRecord(HEADING(1), `${A.slice(0, 7)} against main`))).toContain("and the round was given");
+  });
+
+  it("is refused where a finding of it holds a close block", () => {
+    expect(refused(closedRecord(1, TARGET, { 1: null, 2: `fixed ${B}` }))).toBe("its record holds a close block under finding 2, and a round writes none: the fix pass closes a finding");
+  });
+
+  it("is refused in a verifying round where it names no line for a fixed or a rejected finding of the record before it, and taken where a confirms, a reopens or a regression line names each", () => {
+    const before = round(1, closedRecord(1, TARGET, { 1: `fixed ${B}`, 2: "rejected", 3: "deferred #4" }));
+    const target = `${HEAD}, fixes ${A}..${HEAD}`;
+    const verifying = { round: 2, target, earlier: [before] };
+    expect(refused(roundRecord(HEADING(2), target), verifying)).toBe("its record names no `confirms:`, `reopens:` or `regression:` line for findings 1 and 2 of round 1, which the fix pass closed");
+    expect(refused(roundRecord(HEADING(2), target, [], ["round-1#1"]), verifying)).toBe("its record names no `confirms:`, `reopens:` or `regression:` line for finding 2 of round 1, which the fix pass closed");
+    // A reference to an earlier round's finding of the same number names nothing of the record before this one.
+    const third = { round: 3, target, earlier: [round(1, closedRecord(1, TARGET, { 1: "deferred #4", 2: "deferred #4" })), { ...before, round: 2 }] };
+    expect(refused(roundRecord(HEADING(3), target, [], ["round-2#1", "round-1#2"]), third)).toBe("its record names no `confirms:`, `reopens:` or `regression:` line for finding 2 of round 2, which the fix pass closed");
+    expect(refused(roundRecord(HEADING(2), target, [], ["round-1#1", "round-1#2"]), verifying)).toBe("taken");
+    const reopening = roundRecord(HEADING(2), target, [1, 2], ["round-1#1"]).replace("evidence: read `feature.txt:2`", "evidence: read `feature.txt:2`\nreopens: round-1#2");
+    expect(refused(reopening, verifying)).toBe("taken");
+    const regressing = roundRecord(HEADING(2), target, [1], ["round-1#2"]).replace("evidence: read `feature.txt:1`", "evidence: read `feature.txt:1`\nregression: round-1#1");
+    expect(refused(regressing, verifying)).toBe("taken");
+  });
+});
+
+describe("a reference a round's answer makes", () => {
+  const TARGET = `${A} against main`;
+  const refused = (answer: string, given: Parameters<typeof roundRecordOf>[1]): string => {
+    try {
+      roundRecordOf(answer, given);
+    } catch (error) {
+      expect(error).toBeInstanceOf(ChainStop);
+      return (error as Error).message;
+    }
+    return "taken";
+  };
+  const first = round(1, closedRecord(1, TARGET, { 1: `fixed ${B}`, 2: "deferred #4" }));
+  const target = `${HEAD}, fixes ${A}..${HEAD}`;
+  const verifying = { round: 2, workItem: NAME, target, earlier: [first] };
+
+  it("is refused in the first record, which names no earlier round: on a confirms, a reopens and a regression line alike, with the line", () => {
+    const given = { round: 1, workItem: NAME, target: TARGET, earlier: [] };
+    expect(refused(roundRecord(HEADING(1), TARGET, [], ["round-1#1"]), given)).toBe("its record names `round-1#1` at line 12, and the first record names no earlier round: what it confirms is prose");
+    const reopening = roundRecord(HEADING(1), TARGET, [1]).replace("evidence: read `feature.txt:1`", "evidence: read `feature.txt:1`\nreopens: round-1#1");
+    expect(refused(reopening, given)).toBe("its record names `round-1#1` at line 15, and the first record names no earlier round: what it confirms is prose");
+    const regressing = roundRecord(HEADING(1), TARGET, [1]).replace("evidence: read `feature.txt:1`", "evidence: read `feature.txt:1`\nregression: round-2");
+    expect(refused(regressing, given)).toBe("its record names `round-2` at line 15, and the first record names no earlier round: what it confirms is prose");
+  });
+
+  it("is refused where it names a round that is no earlier record of the work item: the round itself, a later one, and a number no record holds", () => {
+    expect(refused(roundRecord(HEADING(2), target, [], ["round-1#1", "round-2#1"]), verifying)).toBe("its record names `round-2#1` at line 17, which is not an earlier record of this work item");
+    expect(refused(roundRecord(HEADING(2), target, [], ["round-3#2", "round-1#1"]), verifying)).toBe("its record names `round-3#2` at line 12, which is not an earlier record of this work item");
+    // Round 2 was never written: the records before round 4 are those of rounds 1 and 3.
+    const fourth = { round: 4, workItem: NAME, target, earlier: [first, { ...first, round: 3 }] };
+    expect(refused(roundRecord(HEADING(4), target, [], ["round-3#1", "round-2#1"]), fourth)).toBe("its record names `round-2#1` at line 17, which is not an earlier record of this work item");
+    expect(refused(roundRecord(HEADING(4), target, [], ["round-3#1", "round-1#2"]), fourth)).toBe("taken");
+  });
+
+  it("is refused where the record it names holds no finding of that number, and taken where a regression line names a record alone", () => {
+    expect(refused(roundRecord(HEADING(2), target, [], ["round-1#1", "round-1#9"]), verifying)).toBe("its record names `round-1#9` at line 17, and round-1.md holds no finding 9");
+    const regressing = roundRecord(HEADING(2), target, [1], ["round-1#1"]).replace("evidence: read `feature.txt:1`", "evidence: read `feature.txt:1`\nregression: round-1");
+    expect(refused(regressing, verifying)).toBe("taken");
+    expect(refused(regressing.replace("regression: round-1", "regression: round-1#3"), verifying)).toBe("its record names `round-1#3` at line 15, and round-1.md holds no finding 3");
+  });
+});
+
+describe("the record a fix pass left", () => {
+  const committed = roundRecord(HEADING(1), `${A} against main`, [1, 2]);
+  const closing = (text: string, finding: number, verdict: string): string => text.replace(`finding ${String(finding)} leaves a sentence with no end.\n`, `finding ${String(finding)} leaves a sentence with no end.\n${closeBlock(verdict)}`);
+  const refused = (before: string, after: string): string => {
+    try {
+      fixPassRecord(before, after);
+    } catch (error) {
+      expect(error).toBeInstanceOf(ChainStop);
+      return (error as Error).message;
+    }
+    return "held";
+  };
+
+  it("holds where it differs from the committed record by close blocks alone, and names each block's finding and the findings still open", () => {
+    const one = fixPassRecord(committed, closing(committed, 1, `fixed ${B}`));
+    expect(one.closes.map(({ finding, located, close }) => [finding, located, close.verdict, close.commit, close.located])).toEqual([[1, ["feature.txt"], "fixed", B, []]]);
+    expect(one.open).toEqual([2]);
+    const both = fixPassRecord(committed, closing(closing(committed, 1, `fixed ${B}`), 2, "rejected"));
+    expect(both.closes.map(({ finding, close }) => [finding, close.verdict])).toEqual([[1, "fixed"], [2, "rejected"]]);
+    expect(both.open).toEqual([]);
+    expect(fixPassRecord(committed, committed)).toEqual({ closes: [], open: [1, 2] });
+    // A second pass on the record appends under the finding the first left open, and the first pass's block is no part of what it wrote.
+    const first = closing(committed, 1, `fixed ${B}`);
+    expect(fixPassRecord(first, closing(first, 2, "deferred #7")).closes.map(({ finding }) => finding)).toEqual([2]);
+    // A close block's own location stands beside its finding's.
+    const elsewhere = committed.replace("finding 2 leaves a sentence with no end.\n", `finding 2 leaves a sentence with no end.\n\n\`\`\`iadd\nverdict: fixed ${B}\nlocation: \`docs/greeting.md\`, \`src/greet.ts:4\`\nanswer: The greeting's document said otherwise.\n\`\`\`\n`);
+    expect(fixPassRecord(committed, elsewhere).closes.map(({ finding, located, close }) => [finding, located, close.located])).toEqual([[2, ["feature.txt"], ["docs/greeting.md", "src/greet.ts"]]]);
+  });
+
+  it("holds whatever blank lines stand around an appended block, and with a block appended at the end of a record that ends with no line end", () => {
+    const tight = committed.replace("finding 1 leaves a sentence with no end.\n\n", `finding 1 leaves a sentence with no end.\n\`\`\`iadd\nverdict: fixed ${B}\n\`\`\`\n\n`);
+    expect(refused(committed, tight)).toBe("held");
+    const wide = committed.replace("finding 1 leaves a sentence with no end.\n", `finding 1 leaves a sentence with no end.\n\n\n\`\`\`iadd\nverdict: fixed ${B}\n\`\`\`\n\n`);
+    expect(refused(committed, wide)).toBe("held");
+    const bare = committed.trimEnd();
+    expect(refused(bare, `${bare}\n\n\`\`\`iadd\nverdict: rejected\nanswer: It holds.\n\`\`\`\n`)).toBe("held");
+  });
+
+  it("is refused where the pass changed a line of the proofer's, removed one or added one outside a close block", () => {
+    const closed = closing(committed, 1, `fixed ${B}`);
+    expect(refused(committed, closed.replace("severity: must", "severity: should"))).toBe("the round record it left differs from the committed one at line 12 by more than a close block");
+    expect(refused(committed, closed.replace("Why it matters: finding 2 leaves a sentence with no end.\n", ""))).toMatch(/^the round record it left lacks line \d+ of the committed one$/u);
+    expect(refused(committed, `${closed}\nThe finding was wrong from the start.\n`)).toMatch(/^the round record it left differs from the committed one at line \d+ by more than a close block$/u);
+    // A blank line added away from every close block is a change of the proofer's text.
+    expect(refused(committed, closed.replace("## Findings\n", "## Findings\n\n"))).toBe("the round record it left differs from the committed one at line 9 by more than a close block");
+    // A close block the committed record already held is the earlier pass's, and this pass changes none of it.
+    expect(refused(closed, closed.replace(`verdict: fixed ${B}`, "verdict: rejected"))).toMatch(/differs from the committed one at line \d+ by more than a close block$/u);
+  });
+
+  it("is refused where the reader refuses a line of it", () => {
+    expect(refused(committed, committed.replace("finding 1 leaves a sentence with no end.\n", "finding 1 leaves a sentence with no end.\n\n```iadd\nverdict: done\n```\n"))).toMatch(/^the reader refuses line 20 of the round record it left: .*a verdict is `fixed <commit>`, `rejected` or `deferred <home>`$/u);
+  });
+});
+
+describe("the questions a stage's answer asks", () => {
+  const BASE = askBlock({ asks: "Which base does the fix start from?", grounds: "No document names the base of a hotfix.", options: [["main", "The release's fixes are not in it."], ["release", ""]], default: "main" });
+  const FREE = askBlock({ asks: "May the pass change the protocol?", grounds: "The frame names no such change." });
+
+  it("are its asks blocks, in its order, each with its grounds, its options and its default, and none where it holds no such block", () => {
+    expect(asksOf(`The pass met two questions.\n\n${BASE}\nAnd one more.\n\n${FREE}`)).toEqual([
+      { asks: "Which base does the fix start from?", grounds: "No document names the base of a hotfix.", options: [{ label: "main", implies: "The release's fixes are not in it." }, { label: "release", implies: "" }], default: "main" },
+      { asks: "May the pass change the protocol?", grounds: "The frame names no such change.", options: [], default: null },
+    ]);
+    expect(asksOf("The fix pass is done. May it also change the protocol?")).toEqual([]);
+    expect(asksOf("")).toEqual([]);
+  });
+
+  it("leave each action that leaves the machine as a step: what it does, how and why, in the answer's order, and none where the answer holds no such block; and stop the stage where the reader refuses one (#55, scenario 10)", () => {
+    const publish = leavesBlock("Publish the page.", "`pnpm run deploy` after the merge.", "A publication leaves the machine.");
+    const notes = leavesBlock("Write the release notes on GitHub.", "Paste `changelog.md` into the release.", "A write to an outside service.");
+    expect(leftStepsOf(`The build is done.\n\n${publish}\nAnd:\n\n${notes}\n${FREE}`)).toEqual([
+      { does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine." },
+      { does: "Write the release notes on GitHub.", how: "Paste `changelog.md` into the release.", grounds: "A write to an outside service." },
+    ]);
+    expect(leftStepsOf("The build is done.")).toEqual([]);
+    expect(() => leftStepsOf("```iadd\nleaves: Publish.\ngrounds: It leaves.\n```\n")).toThrow(new ChainStop("the reader refuses line 1 of its answer's step: the leaves block holds no `how:` line, and it holds one"));
+  });
+
+  it("are read past what else an answer holds: a block of another kind, a comment's line and a fence that never closes are no question and stop nothing", () => {
+    const answer = `<!-- a note -->\n\nI appended this block:\n\n${closeBlock("rejected")}\n${FREE}\n\`\`\`\nan open fence\n`;
+    expect(asksOf(answer).map(({ asks }) => asks)).toEqual(["May the pass change the protocol?"]);
+  });
+
+  it("stop the stage where the reader refuses an asks block, with the line and the reader's reason", () => {
+    const refused = (text: string): string => {
+      try {
+        asksOf(text);
+      } catch (error) {
+        expect(error).toBeInstanceOf(ChainStop);
+        return (error as Error).message;
+      }
+      return "taken";
+    };
+    expect(refused("Prose.\n\n```iadd\nasks: May it?\n```\n")).toBe("the reader refuses line 3 of its answer's question: the question block holds no `grounds:` line, and it holds one");
+    expect(refused("```iadd\nasks: May it?\ngrounds: None.\noption: `a` One.\noption: `a` Two.\n```\n")).toBe("the reader refuses line 1 of its answer's question: two `option:` lines hold the label `a`: a question block holds each label once");
+    expect(refused("```iadd\nasks: May it?\ngrounds: None.\noption: `a` One.\ndefault: `b`\n```\n")).toBe("the reader refuses line 1 of its answer's question: `default:` names `b`, and no `option:` line of the block holds that label");
+    expect(refused("```iadd\nasks:\ngrounds: None.\n```\n")).toContain("the reader refuses line 2 of its answer's question: `asks:` does not read whole");
+  });
+
+  it("are a proofer's only above its record: a record that holds an asks block is one the record's reader refuses", () => {
+    const record = roundRecord(HEADING(1), `${HEAD} against main`, [1]);
+    const given = { round: 1, workItem: NAME, target: `${HEAD} against main`, earlier: [] };
+    expect(roundRecordOf(`${FREE}\n${record}`, given)).toBe(record);
+    expect(() => roundRecordOf(`${record}\n${FREE}`, given)).toThrow(/^the reader refuses line 20 of its record: .*`asks: May the pass change the protocol\?` opens no `iadd` block this record holds/u);
+  });
+});
+
+describe("the record of the calls a role's rule refused", () => {
+  const HEAD_LINES = [`# Refused calls: ${NAME}`, "", "| Stage | Role | Tool | What the call does | Rule |", "|---|---|---|---|---|"];
+
+  it("opens with a heading and one table, and holds one row for each call: the stage, the role, the tool, what the call does and the rule", () => {
+    const text = refusalsText(null, NAME, { kind: "round", round: 2, role: "proofer", calls: [{ tool: "Write", action: "write", rule: "no-write" }, { tool: "Bash", action: "run", rule: "no-command" }] });
+    expect(text.split("\n")).toEqual([...HEAD_LINES, "| round 2 | proofer | Write | writes a file | no-write |", "| round 2 | proofer | Bash | runs a command | no-command |", ""]);
+  });
+
+  it("adds the rows of a later stage below the ones the file holds, whether or not the file ends with a line end, and names a fix pass, a judgment and a ruling by their rounds", () => {
+    const first = refusalsText(null, NAME, { kind: "fix-pass", round: 1, role: "crafter", calls: [{ tool: "Write", action: "write", rule: "outside-worktree" }] });
+    const second = refusalsText(first, NAME, { kind: "judgment", round: 2, role: "orchestrator", calls: [{ tool: "WebFetch", action: "other", rule: "other" }, { tool: "Read", action: "read", rule: "other" }] });
+    const rows = ["| fix pass 1 | crafter | Write | writes a file | outside-worktree |", "| judgment 2 | orchestrator | WebFetch | something else | other |", "| judgment 2 | orchestrator | Read | reads a file | other |"];
+    expect(second.split("\n")).toEqual([...HEAD_LINES, ...rows, ""]);
+    expect(refusalsText(first.trimEnd(), NAME, { kind: "judgment", round: 2, role: "orchestrator", calls: [{ tool: "WebFetch", action: "other", rule: "other" }, { tool: "Read", action: "read", rule: "other" }] })).toBe(second);
+    expect(refusalsText(second, NAME, { kind: "ruling", round: 2, role: "orchestrator", calls: [{ tool: "Bash", action: "run", rule: "no-command" }] }).split("\n")).toEqual([...HEAD_LINES, ...rows, "| ruling 2 | orchestrator | Bash | runs a command | no-command |", ""]);
+  });
+
+  it("names a build stage's row by the phase it builds, `build 2`, and reads that row back as the stage of kind `build` and round 2 (Scope item 1 of #54)", () => {
+    const text = refusalsText(null, NAME, { kind: "build", round: 2, role: "crafter", calls: [{ tool: "Write", action: "write", rule: "outside-worktree" }] });
+    expect(text.split("\n")).toEqual([...HEAD_LINES, "| build 2 | crafter | Write | writes a file | outside-worktree |", ""]);
+    expect(readRefusals(text)).toEqual({ refusals: [{ kind: "build", round: 2, rule: "outside-worktree" }], unread: 0 });
+  });
+
+  it("writes a tool's name on one line of one cell, 100 characters of it at most", () => {
+    const text = refusalsText(null, NAME, { kind: "round", round: 1, role: "proofer", calls: [{ tool: " mcp|a\nb\t c ", action: "other", rule: "other" }, { tool: "x".repeat(101), action: "other", rule: "other" }] });
+    expect(text.split("\n").slice(4)).toEqual(["| round 1 | proofer | mcp/a b c | something else | other |", `| round 1 | proofer | ${"x".repeat(100)} | something else | other |`, ""]);
+  });
+});
