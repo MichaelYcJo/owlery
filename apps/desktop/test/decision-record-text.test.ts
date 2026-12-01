@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { owedWords, readDecisionRecord, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { routeRows, routeUnread } from "../src/daemon/routing-declaration";
 import { judgedRoutingText, routeQuestion, routingText } from "../src/daemon/chain";
-import { batchAtFrame } from "../src/daemon/stage-records";
+import { batchAtFrame } from "../src/daemon/stages-before-build";
 import { ANSWERED, DEFAULT, F, HEAD, LOOK, LOOK_DOES, LOOK_GROUNDS, LOOK_HOW, PUSH, RECORD, ROUTE, SCOPE, TAKEN, TOKEN, block, lineOf, openerOf } from "./record-texts";
 
 describe("the reader of a work item's record", () => {
