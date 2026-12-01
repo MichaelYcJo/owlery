@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| the broad gate, `node scripts/gate.mjs`: the whole suite, the lint and the typecheck over the work item's tree | the orchestrator, at its broad run after the review rounds settle (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*, AgenticSeal 0.45.0) |
+| closed the broad gate, `node scripts/gate.mjs`: the whole suite, the lint and the typecheck over the work item's tree | the orchestrator's broad run, `agentic gate --base origin/release/v0.3.2` at `ec345dc6`, which passed (`trail/gate.md`) |
 | whether the pull request the daemon's stage opens on GitHub for a work item that committed screenshots shows each of them (`frame/questions.md` Q2): the stage pushes and opens a pull request, an act that leaves the machine, so phase 2 ran the stage against a stand-in for `gh` and the built chain command's `body` on #537's head | a person, at the first such pull request the daemon opens, as `frame/questions.md` Q2 states |
 
 ## Not done
