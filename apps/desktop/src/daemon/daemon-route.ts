@@ -256,7 +256,7 @@ export class RouteSubject {
    * merge granted in the stored route where the choice is the merge and not
    * granted where it is not, since the merge reads the stored answer alone,
    * and the stored route where no directory stands; and a merge into a base `mergesInto`
-   * refuses, read from the work item's stored base (`daemon.ts#Daemon.mergeBase`). The
+   * refuses, read from the work item's stored base (`daemon-repositories.ts#RepositoriesSubject.mergeBase`). The
    * grounds are kept trimmed and cut at the length the lists carry.
    */
   private async changeRoute(message: { workItemId: unknown; route: unknown; grounds: unknown }): Promise<Held> {
@@ -348,14 +348,14 @@ export class RouteSubject {
    * The commit of `commitRouteChange`, in the worktree's turn. It does
    * nothing, and the change stays stored, where none is owed, where the
    * daemon's close began, and where nothing runs in the work item
-   * (`daemon.ts#Daemon.whyNoRun`). Where the work item's pull request merged before the try,
+   * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`). Where the work item's pull request merged before the try,
    * which a change stored before the merge meets, no step of the route is
    * left to run, as `changeRoute` refuses at the message: it commits nothing,
    * drops the change and starts no chain. A merge the watch stores while the
    * try's commit runs leaves that commit standing, and `daemon.ts#Daemon.resumeChain` starts
    * no chain on it. It commits nothing, and the change waits for what runs,
-   * where a session of the work item works (`daemon.ts#Daemon.works`), where a pane's stage
-   * or a gate of the worktree stands (`daemon.ts#Daemon.paneStageOf`), and, where `inChain`
+   * where a session of the work item works (`daemon-work-items.ts#WorkItemsSubject.works`), where a pane's stage
+   * or a gate of the worktree stands (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`), and, where `inChain`
    * is false, where the work item's chain runs. It writes nothing, and the
    * change waits as a failed try with the reason (`routeOwedOf`), where git
    * gives a reason the worktree takes no commit (`worktrees.ts#whyNoCommit`),

@@ -6,11 +6,14 @@
 import type { WebSocket } from "ws";
 import type { ClientMessage } from "../shared/protocol";
 import type { AccountsSubject } from "./daemon-accounts";
+import type { CreationSubject } from "./daemon-creation";
 import type { MachineSubject } from "./daemon-machine";
 import type { PanesSubject } from "./daemon-panes";
+import type { RepositoriesSubject } from "./daemon-repositories";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
 import type { RouteSubject } from "./daemon-route";
 import type { WordSubject } from "./daemon-word";
+import type { WorkItemsSubject } from "./daemon-work-items";
 
 /** A kind of message a client sends. */
 export type MessageKind = ClientMessage["type"];
@@ -33,10 +36,13 @@ export interface Subjects {
   roleSessions: RoleSessionsSubject;
   word: WordSubject;
   route: RouteSubject;
+  repositories: RepositoriesSubject;
+  workItems: WorkItemsSubject;
+  creation: CreationSubject;
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, roleSessions, word, route }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, roleSessions, word, route, repositories, workItems, creation }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -67,6 +73,25 @@ export function handlerTable({ machine, accounts, panes, roleSessions, word, rou
     answerBatch: (socket, message) => word.answerBatchAtRequest(socket, message),
     changeRoute: (socket, message) => route.changeRouteAtRequest(socket, message),
     setStageModel: (socket, message) => route.setStageModel(socket, message),
+    addRepository: (socket, message) => repositories.addRepository(socket, message),
+    setRepository: (socket, message) => repositories.setRepository(socket, message),
+    removeRepository: (socket, message) => repositories.removeRepository(socket, message),
+    planRecords: (socket, message) => repositories.planRecords(socket, message),
+    setUpRecords: (socket, message) => repositories.setUpRecords(socket, message),
+    addGroup: (socket, message) => repositories.addGroup(socket, message),
+    createWorkItem: (socket, message) => creation.createWorkItem(socket, message),
+    listIssues: (socket, message) => creation.listIssues(socket, message),
+    readIssue: (socket, message) => creation.readIssue(socket, message),
+    searchIssues: (socket, message) => creation.searchIssues(socket, message),
+    planWorkItem: (socket, message) => creation.planWorkItem(socket, message),
+    fetchBase: (socket, message) => creation.fetchBase(socket, message),
+    setWorkItem: (socket, message) => workItems.setWorkItem(socket, message),
+    planRename: (socket, message) => workItems.planRename(socket, message),
+    renameWorkItem: (socket, message) => workItems.renameWorkItem(socket, message),
+    archiveWorkItem: (socket, message) => workItems.archiveWorkItem(socket, message),
+    restoreWorkItem: (socket, message) => workItems.restoreWorkItem(socket, message),
+    readLoss: (socket, message) => workItems.readLoss(socket, message),
+    deleteWorkItem: (socket, message) => workItems.deleteWorkItem(socket, message),
   };
 }
 

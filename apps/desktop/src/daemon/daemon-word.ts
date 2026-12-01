@@ -567,7 +567,7 @@ export class WordSubject {
    * the try ends there: the file stands written, the log says nothing, and
    * the next daemon finds the word in the tree. After any other try it reads what is owed again,
    * and every client is sent the lists where `wordOwed` changed. A work item
-   * nothing runs in (`daemon.ts#Daemon.whyNoRun`) is not tried. `Daemon#decided` and
+   * nothing runs in (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`) is not tried. `Daemon#decided` and
    * `daemon-record.ts#RecordSubject.leftStep` write no word of the person's: the stage that calls them
    * commits the record with its own commit.
    */
@@ -637,7 +637,7 @@ export class WordSubject {
   /**
    * One turn of the pass over the owed words. It runs no git itself. For
    * each work item that is not archived, owes a word and has something to
-   * run in (`daemon.ts#Daemon.whyNoRun`), and whose try is neither queued nor under way, it
+   * run in (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), and whose try is neither queued nor under way, it
    * has the words tried (`tryWord`) where no chain of it runs and no
    * session of it works, and where no try has failed, the turn before found
    * them waiting for a session, the wait after the last failure is over, or
@@ -646,7 +646,7 @@ export class WordSubject {
    * person's change of the route in its view tried (`daemon-route.ts#RouteSubject.tryRoute`) where one
    * is owed and no try of it runs, so a word written after the change is
    * committed after it: where no chain of it runs, no session of it works,
-   * and no pane's stage or gate of its worktree stands (`daemon.ts#Daemon.paneStageOf`), and
+   * and no pane's stage or gate of its worktree stands (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`), and
    * where no try has failed, the last try or the turn before found it
    * waiting for one of those, the wait after the last failure is over, or
    * the routing's text or the branch's head is another than at that

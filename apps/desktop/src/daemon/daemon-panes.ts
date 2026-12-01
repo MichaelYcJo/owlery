@@ -435,7 +435,7 @@ export class PanesSubject {
     this.checkIdle();
   }
 
-  /** The worktree of the work item a request names; where it has none to run in (`whyNoRun`), the request is answered with an error. */
+  /** The worktree of the work item a request names; where it has none to run in (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), the request is answered with an error. */
   private worktreeFor(socket: WebSocket, requestId: number, workItemId: number): string | undefined {
     const why = this.whyNoRun(workItemId);
     if (why !== null) {

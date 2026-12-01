@@ -351,7 +351,7 @@ export const INSPECTION_CHECK = "inspection";
  * none, the pull request as `gh pr view` just gave it, `inspected` among it,
  * the branch's head the daemon read, the inspection the daemon reads at that
  * head, the patterns of the branches the person merges
- * (`Daemon#personMergesOf`) and what `github.ts#repositoryFacts` gave, or
+ * (`daemon-repositories.ts#RepositoriesSubject.personMergesOf`) and what `github.ts#repositoryFacts` gave, or
  * null where it gave nothing. Where the routing delegates no merge or the
  * pull request is not open, nothing was asked of Owlery and `why` is null,
  * so an edit of `routing.md` can take the merge away. Otherwise it owes the
@@ -1202,7 +1202,7 @@ export function routeQuestions(): { ask: { questions: RouteQuestion[] }; apart: 
  * it holds the `Models` row before the `Branch` row, as
  * `decision-record.ts#modelsValue` writes its value. Where `handedOver`
  * says the person handed the work over in the "New work item" form, with
- * no pane (`Daemon#handOver`), it holds `Planning` `framer` and
+ * no pane (`daemon-creation.ts#CreationSubject.handOver`), it holds `Planning` `framer` and
  * `Implementation` `crafter`, whether or not an answer is given, and *Why
  * this way* says the work was handed over on `date` in place of the
  * sentence that names the person's own session; every other routing holds
