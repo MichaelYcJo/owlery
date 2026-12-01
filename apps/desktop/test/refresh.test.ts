@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { ClientMessage } from "../src/shared/protocol";
 import { NO_ANSWER_SAYS, REFRESH_ANSWER_MS, refresher } from "../src/renderer/refresh";
-import { daemonNotice } from "../src/renderer/view";
+import { daemonNotice } from "../src/renderer/view/connection";
 
 /** A stand-in for the window around the refresh: what it sent, the forms it drew the button in, what it told the status line, and each wait it was asked for, which runs only when the case runs it. `notice` is the notice of a daemon of another build the window holds. */
 function windowLike(ready = true, notice = "") {

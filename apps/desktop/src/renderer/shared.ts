@@ -6,14 +6,17 @@ import type { InstalledApp } from "../shared/ipc";
 import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
 import type { StageModels } from "../shared/stage-models";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { type HeldAccounts, answerWaits, changesOf, matchWorkItems, RUN_SETUP_SAYS, SETUP_HEAD, setupSection, type Change, type ChangedSet, type StateFilter } from "./view";
+import { type HeldAccounts, matchWorkItems, RUN_SETUP_SAYS, setupSection, type StateFilter } from "./view";
 import { APPROVAL_HEAD, approvalPlaces, approvalRoute, placeStarted, placeWords } from "./view/approval-line";
+import { answerWaits } from "./view/connection";
 import { decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
 import { type HeadlessMark, commitLines, fileLines, type CommitLine } from "./view/facts";
 import { codeParts, litBy, markedBy, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts, untakenSays } from "./view/inspection";
 import { inspectionShown } from "./view/inspection-words";
 import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, tookUnmerged, workItemEntries, type Entry } from "./view/line";
 import { type Role } from "./view/stages";
+import { changesOf, type Change, type ChangedSet } from "./view/summary";
+import { SETUP_HEAD } from "./view/words";
 
 export const held = {
   /** True from the daemon's `ready` on. No screen is shown before it. */
@@ -28,11 +31,11 @@ export const held = {
   archived: [] as WorkItem[],
   /** The editors and the terminals the main process found installed, asked for once at load. A menu offers to open a folder in each. */
   apps: [] as InstalledApp[],
-  /** What the status line says of the daemon in place of its state, or nothing: that the daemon is of another build, as the main process answered when this page asked for the daemon (./view, `daemonNotice`). A notice of the window's own stands before it. */
+  /** What the status line says of the daemon in place of its state, or nothing: that the daemon is of another build, as the main process answered when this page asked for the daemon (./view/connection, `daemonNotice`). A notice of the window's own stands before it. */
   daemonNotice: "",
-  /** What the daemon said, in the last `ready`, of a `repositories.json` it could not read at its start and where it kept the file, or null where it said nothing: the status line says it after the window's own notice and the daemon's, and before the agent's (./view, `statusNotice`). */
+  /** What the daemon said, in the last `ready`, of a `repositories.json` it could not read at its start and where it kept the file, or null where it said nothing: the status line says it after the window's own notice and the daemon's, and before the agent's (./view/connection, `statusNotice`). */
   storeNotice: null as string | null,
-  /** What the daemon's adapter said a person should know of its agent, as `ready` and each `agentNotice` since said it, or null where it said nothing: the status line says it after the window's own notice, the daemon's and the store's (./view, `statusNotice`). */
+  /** What the daemon's adapter said a person should know of its agent, as `ready` and each `agentNotice` since said it, or null where it said nothing: the status line says it after the window's own notice, the daemon's and the store's (./view/connection, `statusNotice`). */
   agentNotice: null as string | null,
   /** The headless sessions as the daemon listed them at `ready`, each replaced whole at every `headless` since, and taken out at the `headlessDropped` that names it. */
   headless: [] as HeadlessInfo[],
@@ -48,7 +51,7 @@ export const held = {
   stageModels: null as StageModels | null,
   /** What each heavy command of each repository took, as the daemon last answered the Machine dialog's `readHeavyRuns`, or none before it answered (./view, `heavyRanRows`). */
   heavyRan: [] as HeavyRan[],
-  /** The work items the summary lists, worked out at `ready` from that look and the lists of the load, and held until the next load: the ids of the ones that changed since the look, and the ones `ready` carried without an inspection reading, which join where their inspection was then given or lapsed since the look (./view, `changedSet` and `changedSetAfter`). What each says is worked out again from the lists the window holds (`changes`). */
+  /** The work items the summary lists, worked out at `ready` from that look and the lists of the load, and held until the next load: the ids of the ones that changed since the look, and the ones `ready` carried without an inspection reading, which join where their inspection was then given or lapsed since the look (./view/summary, `changedSet` and `changedSetAfter`). What each says is worked out again from the lists the window holds (`changes`). */
   changed: { ids: [], unread: [] } as ChangedSet,
   /** The work item whose view is on screen, or nothing while another screen is. It is kept nowhere else, so a reload opens on the summary or on the inbox. */
   viewing: undefined as number | undefined,
@@ -79,7 +82,7 @@ export function whenUnanswered(take: typeof unanswered): void {
   unanswered = take;
 }
 
-/** The waits on the daemon's answers (./view, `answerWaits`): `send` tells them of each request, and ./renderer of the daemon's `ready` and of each message the daemon sends. */
+/** The waits on the daemon's answers (./view/connection, `answerWaits`): `send` tells them of each request, and ./renderer of the daemon's `ready` and of each message the daemon sends. */
 export const waits = answerWaits({
   after(ms, run) {
     const timer = setTimeout(run, ms);
@@ -113,7 +116,7 @@ export function narrowed(): Entry[] {
   return matchWorkItems(entries(), held.query, held.filter);
 }
 
-/** The changes the summary draws now: each work item of the changed set, as the lists the window holds give it, against the look of the hello (./view, `changesOf`). None where no look is recorded. */
+/** The changes the summary draws now: each work item of the changed set, as the lists the window holds give it, against the look of the hello (./view/summary, `changesOf`). None where no look is recorded. */
 export function changes(): Change[] {
   return held.lastLook ? changesOf(held.lastLook, held.changed.ids, held.workItems, held.sessions, held.paneKinds) : [];
 }

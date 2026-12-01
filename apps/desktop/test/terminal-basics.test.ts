@@ -353,7 +353,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await working();
     const second = await openPane("Claude Code");
     await working();
-    // Two panes of one kind, so each tab's label carries its place and differs from the kind's label (src/renderer/view.ts, `tabLabel`).
+    // Two panes of one kind, so each tab's label carries its place and differs from the kind's label (src/renderer/view/words.ts, `tabLabel`).
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell", "Claude Code 1", "Claude Code 2"]);
     expect(await app.evaluate<string>(TAB_IN_FRONT)).toBe("Claude Code 2");
     await command("W");

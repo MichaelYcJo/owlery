@@ -1,8 +1,9 @@
 // What several parts of the window read of a work item: its questions and
 // the ones it is parked with, its chain and the stage that chain runs, its
-// pull request, the work item as the look holds it, and the mark of the issue
-// it was picked from, each as a daemon of an earlier build sends it too. Like
-// every module of this folder, it draws nothing.
+// pull request, the work item as the look holds it, the mark of the issue it
+// was picked from, and the name of its repository, each as a daemon of an
+// earlier build sends it too. Like every module of this folder, it draws
+// nothing.
 import { inBatch } from "../../shared/batch";
 import { type Chain, type ChainStage, type Look, type PullRequest, type Question, type WorkItem, type WorkItemIssue } from "../../shared/protocol";
 
@@ -68,4 +69,9 @@ export function issueMark(workItem: Pick<WorkItem, "issue">): { text: string; ur
   if (!issue) return null;
   const text = `#${String(issue.number)}`;
   return { text, url: issue.url, says: `Open issue ${text} on GitHub` };
+}
+
+/** The name of a work item's repository: the one the daemon sends, or the last part of the repository's folder for a daemon of an earlier build, which sends none. */
+export function repoNameOf(workItem: WorkItem): string {
+  return (workItem.repoName as string | undefined) ?? workItem.repo.split("/").filter(Boolean).at(-1) ?? workItem.repo;
 }

@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import { decisionLines, decisionMark } from "../src/renderer/view/decisions";
 import { DIRECT_LINE, inspectionShown, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
 import { branchPlace, choiceNote, gainedSince, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineBadge, lineMarks, lineSession, lineSince, lineText, setupMark, stateHeading, stateSays, stateWithAge, tookUnmerged, workItemEntries } from "../src/renderer/view/line";
-import { chainNotifications, changesSince, matchWorkItems, notificationFor, pullRequestNotifications, stageAhead } from "../src/renderer/view";
+import { matchWorkItems, stageAhead } from "../src/renderer/view";
 import { chainSays, headlessLines, pullRequestFacts } from "../src/renderer/view/facts";
 import { untakenSays } from "../src/renderer/view/inspection";
+import { chainNotifications, notificationFor, pullRequestNotifications } from "../src/renderer/view/notifications";
+import { changesSince } from "../src/renderer/view/summary";
 import { type AskedQuestion, type Chain, type ChainStage, type CommitInfo, type Decision, type Inspection, type Look, type Machine, type PullRequest, type Question, type SessionInfo, type TakenWork, type WorkItem } from "../src/shared/protocol";
 import { commit, headless, HOUR, KINDS, LOGIN, MACHINE, MINUTE, NOW, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
 

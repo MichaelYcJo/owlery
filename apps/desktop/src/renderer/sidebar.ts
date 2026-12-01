@@ -5,8 +5,11 @@
 import type { WorkItem } from "../shared/protocol";
 import { REFRESH_SAYS, REFRESHING_SAYS } from "./refresh";
 import { byId, changedSince, changes, CHEVRON, DOTS, entries, held, icon, lineMarkIcons, marked, narrowed, part, PLUS, stateIcon, titleClass } from "./shared";
-import { bellSays, checkButton, daemonStatus, earlierButton, emptySidebar, filterChoices, filterMark, hiddenRepositories, matchCount, NEW_WORK_ITEM_SAYS, noticeWithout, questionsCount, rowButtons, SHOW_EVERY_WORK_ITEM, sidebarTree, statusNotice, summaryCount, type StateFilter } from "./view";
+import { checkButton, earlierButton, emptySidebar, filterChoices, filterMark, hiddenRepositories, matchCount, NEW_WORK_ITEM_SAYS, rowButtons, SHOW_EVERY_WORK_ITEM, sidebarTree, type StateFilter } from "./view";
+import { daemonStatus, noticeWithout, statusNotice } from "./view/connection";
 import { lineSince } from "./view/line";
+import { questionsCount } from "./view/questions";
+import { bellSays, summaryCount } from "./view/summary";
 import { ageOf } from "./view/words";
 
 /** The screen in front, or null before the daemon's `ready`. The sidebar's navigation opens four of them, and marks none while a work item's view or a repository's archived work items are in front. */

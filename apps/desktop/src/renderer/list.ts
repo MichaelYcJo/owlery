@@ -18,7 +18,6 @@ import {
   matchWorkItems,
   moveSelection,
   pinnedFirst,
-  repoNameOf,
   selectedLine,
   type StateFilter,
 } from "./view";
@@ -28,7 +27,7 @@ import { untakenSays } from "./view/inspection";
 import { inspectionShown } from "./view/inspection-words";
 import { branchPlace, gainedSince, inboxGroups, inboxSummary, lineBadge, lineSince, lineText, setupMark, workItemEntries, type Entry } from "./view/line";
 import { ageOf } from "./view/words";
-import { issueMark } from "./view/work-item";
+import { issueMark, repoNameOf } from "./view/work-item";
 
 export interface ListScreen {
   /** Draws the head, the lines the search and the filter leave, and the preview. */

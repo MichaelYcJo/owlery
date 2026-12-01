@@ -1,9 +1,10 @@
 // The summary screen: what changed since the person last looked, in one
 // sentence and one line per changed work item, with no terminal on it.
 import { byId, changes, held, part, markPlace, stateIcon } from "./shared";
-import { lastHere, summaryControls, summaryHead } from "./view";
+import { lastHere } from "./view";
 import { untakenSays } from "./view/inspection";
 import { lineSince } from "./view/line";
+import { summaryControls, summaryHead } from "./view/summary";
 import { ageOf } from "./view/words";
 
 export interface SummaryActions {

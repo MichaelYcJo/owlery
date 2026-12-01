@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { backKey, backShown, codeParts, DIRECT_ROUTE_LINE, hasBack, markedBy, noStageSays, opensToBack, recordCutSays, REVIEW_ROUTE_LINE, stageFacts, untakenSays } from "../src/renderer/view/inspection";
 import { DIRECT_LINE, inspectionShown, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
 import { inboxGroups, inboxLine, lineSince, lineText, workItemEntries } from "../src/renderer/view/line";
-import { lapseNotifications } from "../src/renderer/view";
+import { lapseNotifications } from "../src/renderer/view/notifications";
 import { composeBack, type StageLine } from "../src/shared/inspection-sheet";
 import { type BackRecords, type Chain, type ChainStage, type Inspection, type LedgerEntry, type Question, type Recorded, type WorkItem } from "../src/shared/protocol";
 import { KINDS, LOGIN, SEARCH, session } from "./view-fixtures";

@@ -20,9 +20,6 @@ import type { StageLine } from "../shared/inspection-sheet";
 import { backParts, byId, detail, drawMark, entries, headlessIcon, held, part, type RecordShown, request, row, markPlace, send, showState, stageKey, stateClass } from "./shared";
 import { tell } from "./sidebar";
 import {
-  answersFor,
-  askedSection,
-  batchSection,
   CARD_LEAVE_MS,
   CARD_SHOW_MS,
   cardStaysAt,
@@ -52,7 +49,6 @@ import {
   pathTarget,
   recentKept,
   replayStep,
-  repoNameOf,
   screenMoves,
   sideBySideTitle,
   stageAhead,
@@ -60,7 +56,6 @@ import {
   type ScreenTurns,
   screenTurns,
   stageOf,
-  tabLabel,
   tabMenu,
   tabSays,
   tellsSize,
@@ -73,7 +68,10 @@ import { chainList, chainSays, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput
 import { BACK_READING, BACK_TAB, backKey, backShown, hasBack, noStageSays, opensToBack, untakenSays } from "./view/inspection";
 import { inspectionShown } from "./view/inspection-words";
 import { branchPlace, lineSince, stateWithAge } from "./view/line";
+import { answersFor, askedSection, batchSection } from "./view/questions";
 import { GATE_HEAD, type Role } from "./view/stages";
+import { tabLabel } from "./view/words";
+import { repoNameOf } from "./view/work-item";
 
 /** A terminal screen: one terminal with its element under the stage. It holds a pane while that pane is on the stage, and is free otherwise. */
 interface Screen {
@@ -103,7 +101,7 @@ let front: number | undefined;
 const recent = new Map<number, number[]>();
 // Whether "Side by side" is pressed: the window's own state, one for every view, off at each load.
 let sideBySide = false;
-// The key of the section of questions as it is drawn (./view, `askedSection`). The section is drawn again only where the key differs, so what a person chose and typed in it stays through the lists the daemon sends meanwhile.
+// The key of the section of questions as it is drawn (./view/questions, `askedSection`). The section is drawn again only where the key differs, so what a person chose and typed in it stays through the lists the daemon sends meanwhile.
 let questionsDrawn: string | undefined;
 // The key of the lines of the list of the daemon's chain as they are drawn (./view/facts, `headlessKey`). They are drawn again only where the key differs, so a button the keyboard is on stays through the lists the daemon sends meanwhile.
 let chainDrawn: string | undefined;
@@ -1143,7 +1141,7 @@ function showQuestions(workItem: WorkItem): void {
 
 /**
  * Draws the section that lists the questions of the batch of the view's
- * work item (./view, `batchSection`): while one stands open, the open ones
+ * work item (./view/questions, `batchSection`): while one stands open, the open ones
  * without fields, with the edge of what needs the person and "Answer the
  * questions" where its request is ready, which opens the question screen at
  * that request; afterwards each question with its answer, until the look
@@ -1363,7 +1361,7 @@ function openPaneName(session: SessionInfo): void {
 /**
  * Sends the name the dialog holds, which the daemon trims. An empty name
  * takes the pane's name off, and so does the label the pane's kind gives it
- * among its tabs (./view, `tabLabel` of the pane with no name), which the
+ * among its tabs (./view/words, `tabLabel` of the pane with no name), which the
  * field holds at the opening of a pane with no name: a Save of the
  * untouched field would otherwise keep that label as a name, and the number
  * in it would stay when a pane before it closes. One request per answer:

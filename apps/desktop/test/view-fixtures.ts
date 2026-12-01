@@ -1,7 +1,7 @@
 // The work items, panes, sessions, times and machine that several of the
 // test files of the modules of src/renderer/view/ build their cases on. It
 // is no test file.
-import { type CommitInfo, type HeadlessInfo, type Machine, type PaneKindInfo, type SessionInfo, type WorkItem, type WorktreeSetup } from "../src/shared/protocol";
+import { type CommitInfo, type HeadlessInfo, type Machine, type PaneKindInfo, type Repository, type SessionInfo, type WorkItem, type WorktreeSetup } from "../src/shared/protocol";
 
 export const LOGIN: WorkItem = {
   id: 1,
@@ -66,3 +66,5 @@ export const NOW = 1_000_000_000_000;
 export function commit(hash: string, subject: string, fields: Partial<CommitInfo> = {}): CommitInfo {
   return { hash, subject, at: NOW - 5 * MINUTE, added: 1, removed: 0, ...fields };
 }
+
+export const PROJECT: Repository = { id: 1, folder: "/r/project", name: "project", customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: { root: null, check: null, broadGate: null }, chain: { owl: false } };

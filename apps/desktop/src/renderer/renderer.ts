@@ -49,13 +49,8 @@ import {
   baseMenu,
   baseSays,
   branchMenu,
-  changedSet,
-  changedSetAfter,
   commandKey,
   daemonEnding,
-  daemonLists,
-  daemonNotice,
-  refusalSays,
   deleteChoice,
   deleteSays,
   deletionOf,
@@ -66,13 +61,6 @@ import {
   lossSections,
   menuKey,
   menuTarget,
-  batchNotifications,
-  chainNotifications,
-  notificationFor,
-  parkNotifications,
-  lapseNotifications,
-  pullRequestNotifications,
-  notificationOpens,
   PLAN_AWAITED,
   planAnswer,
   HAND_OVER_OPTION,
@@ -116,7 +104,10 @@ import {
   type SessionsNamed,
   type StateFilter,
 } from "./view";
+import { daemonLists, daemonNotice, refusalSays } from "./view/connection";
 import { decisionLines } from "./view/decisions";
+import { batchNotifications, chainNotifications, notificationFor, parkNotifications, lapseNotifications, pullRequestNotifications, notificationOpens } from "./view/notifications";
+import { changedSet, changedSetAfter } from "./view/summary";
 import { issueField } from "./issue-field";
 import { closeFront, detachUnshown, dropClosed, dropHeadless, enterView, findable, finding, initView, leaveView, onStage, openFind, requestRefused, showPaneButtons, showScrollback, showTerminalColours, showView, startSize, stepFind, takeAccountChange, takeAnswers, takeBackRefusal, takeGateOutput, takeHeadless, takeLedger, takePaneName, takeBackRecords, takeRecordFile, takeStarted, write } from "./work-item-view";
 
@@ -149,7 +140,7 @@ const refreshing = refresher({
   daemonNotice: () => held.daemonNotice,
 });
 
-// A request a daemon of an earlier build has not answered within its wait ends as the daemon's own refusal would end it, in the place where that request's refusal is shown (./view, `answerWaits`).
+// A request a daemon of an earlier build has not answered within its wait ends as the daemon's own refusal would end it, in the place where that request's refusal is shown (./view/connection, `answerWaits`).
 whenUnanswered(onMessage);
 
 // The Command key's place is the Control key's where the keyboard has none.
@@ -1717,7 +1708,7 @@ function takeRepositories(message: { repositories?: Repository[]; archived?: Wor
  * Answers a person's click on the notification of a session: the window asks
  * the main process to bring it forward, and puts the session's work item's
  * view in front, with the session's pane in front of it, as the lists stand
- * at the click (./view, `notificationOpens`). Where the click opens no view
+ * at the click (./view/notifications, `notificationOpens`). Where the click opens no view
  * the screen in front stays. The "New work item" form stays open over it.
  */
 function onNotificationClick(session: Pick<SessionInfo, "id" | "workItemId">): void {
@@ -1974,7 +1965,7 @@ function showBase(): void {
     baseAnswers.set(baseKey(repoField.value, base), asked);
     basesAsked.add(asked.requestId);
     send({ type: "fetchBase", requestId: asked.requestId, repo: repoField.value.trim(), base });
-    // Where no answer came by the daemon's own limit for a fetch and two seconds more, the form stops saying that it fetches. An answer that comes later is shown. A daemon of a build before the fetch ignores the message, and the window's wait (./view, `answerWaits`) ends that request first, with a refusal shown under the menu.
+    // Where no answer came by the daemon's own limit for a fetch and two seconds more, the form stops saying that it fetches. An answer that comes later is shown. A daemon of a build before the fetch ignores the message, and the window's wait (./view/connection, `answerWaits`) ends that request first, with a refusal shown under the menu.
     const timer = setTimeout(() => {
       baseTimers.delete(timer);
       asked.answer = unanswered(asked.answer);
@@ -2076,13 +2067,13 @@ function registerRepository(): void {
 }
 
 function onMessage(message: ServerMessage): void {
-  // An answer that names a request ends that request's wait (./view, `answerWaits`).
+  // An answer that names a request ends that request's wait (./view/connection, `answerWaits`).
   waits.answered(message);
   switch (message.type) {
     case "ready": {
       // The states as the window finds them, so no notification. Nothing is attached and nothing started.
       held.ready = true;
-      // A daemon of a build before `answersUnknown` leaves a request it does not know unanswered, so each request sent to it from now on but a creation has a wait (./view, `answerWaits`).
+      // A daemon of a build before `answersUnknown` leaves a request it does not know unanswered, so each request sent to it from now on but a creation has a wait (./view/connection, `answerWaits`).
       waits.ready(message);
       held.paneKinds = message.paneKinds;
       held.sessions = message.sessions;
@@ -2282,7 +2273,7 @@ function onMessage(message: ServerMessage): void {
       dropHeadless(message.id);
       return;
     case "error": {
-      // Nothing was created or started. Where the daemon does not know the request, each place below shows the window's sentence, which names "Restart Daemon…", in place of the daemon's (./view, `refusalSays`).
+      // Nothing was created or started. Where the daemon does not know the request, each place below shows the window's sentence, which names "Restart Daemon…", in place of the daemon's (./view/connection, `refusalSays`).
       const said = refusalSays(message);
       requestRefused(message.requestId);
       // The refusal of a list, a search or a read of issues is the "Issue" field's to show, under it, with its own sentence for a daemon that lists or searches none.
