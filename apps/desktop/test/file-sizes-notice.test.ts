@@ -152,7 +152,7 @@ describe("the files a change grew", () => {
     for (const line of named) expect(printed[printed.indexOf(line) + 1], line).toMatch(/^::notice file=apps\/desktop\/[^:]+::apps\/desktop\//u);
     git(copy.repo, "reset", "--quiet", "--hard");
     git(copy.repo, "clean", "--quiet", "--force");
-    expect(notice(copy.repo, ["--grew", "HEAD"], { GITHUB_ACTIONS: "true" }).stdout).toBe(`No file under ${FOLDERS.join(" or ")} grew past the guide of ${GUIDE} lines since the merge base with HEAD.\n`);
+    expect(notice(copy.repo, ["--grew", "HEAD"], { GITHUB_ACTIONS: "true" })).toEqual({ status: 0, stdout: `No file under ${FOLDERS.join(" or ")} grew past the guide of ${GUIDE} lines since the merge base with HEAD.\n`, stderr: "" });
   });
 });
 
