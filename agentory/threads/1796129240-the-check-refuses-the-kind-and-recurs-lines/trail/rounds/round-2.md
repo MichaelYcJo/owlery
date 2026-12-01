@@ -53,6 +53,12 @@ The second *Done when* item's run on the real path needs GitHub's runner over th
 
 The other reading the orchestrator may take: the framer folds phase 2's *Verified by* so that the second item's run on the real path is `apps/desktop/test/records-place-workflow.test.ts`, the case that reads the workflow file in the tree. That fits `agents/framer.md`'s "Where a promise is what a file of the tree states, its run on the real path is a case that reads that file in the tree", and the judgment at `frame/plan.md:66` already reads the item as naming the pin and the change, not a run. `gaps.md:8` is then closed by that case's run at `75fa2e3d`, and the run on GitHub becomes an after-merge read in the orchestrator's report, recorded nowhere a party acts on. Either reading ends with no row open that no party can close before the inspection.
 
+```iadd
+verdict: fixed 1c65e246
+location: `agentory/threads/1796129240-the-check-refuses-the-kind-and-recurs-lines/frame/plan.md`, `agentory/threads/1796129240-the-check-refuses-the-kind-and-recurs-lines/frame/design.md`, `agentory/threads/1796129240-the-check-refuses-the-kind-and-recurs-lines/gaps.md`, `agentory/threads/1796129240-the-check-refuses-the-kind-and-recurs-lines/pr.md`
+answer: The orchestrator took the finding's other reading: the second *Done when* item's run on the real path is `apps/desktop/test/records-place-workflow.test.ts`, which phase 2 ran at `75fa2e3d` and which exited 0. The framer folded that into `frame/design.md` and `frame/plan.md` in `885a9121`, and the orchestrator rewrote the judgment row of `frame/plan.md` and the quote in `pr.md` in `42246823`. This commit, `1c65e246`, brings `gaps.md` `## Not verified` to it: both rows are removed and the section reads "nothing". The row on phase 1's check over the work item's own rounds is answered by the orchestrator's run of `python3 -I pr-check/skills/code-review/scripts/chain_check.py --baseline origin/release/v0.3.2` at `3ec6936a`, exit 0, which refused no round's `kind:` or `recurs:` line (`frame/plan.md` *Judgments of the run*, the newest row). The row on the second item's run on GitHub no longer stands as a run this work item owes. The finding's `evidence:` command, `git grep -n -F "GitHub's runner" HEAD -- <the work item> ':(exclude)<the work item>/trail/'`, was run again at this head and prints one place, `frame/design.md:78`, H2's *Read by*, which names GitHub's runner as a reader and gives the run to nobody, so it stands. No place gives the run to a party any more.
+```
+
 ## Confirmations
 
 ```iadd
