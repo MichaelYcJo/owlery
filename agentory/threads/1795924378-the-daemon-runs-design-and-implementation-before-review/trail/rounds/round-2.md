@@ -62,6 +62,11 @@ Precondition: `from` and `to` name commits of the worktree's repository. `--cc` 
 
 `test/worktrees.test.ts`, a `process` file, gains three calls of `ignoredSent`: a branch whose head commit adds `.env` with `--force`, a merge commit that adds it while resolving, and a link made a file. Each is shown red against the read at the target, and the first against the `${to}~1` mutant.
 
+```iadd
+verdict: fixed 3f114571
+answer: As the paste-ready read: `ignoredSent` reads `git log --format= --name-only --no-renames --diff-filter=d --cc -z` over `from..to`, so it reads a merge commit's own paths as `--cc` gives them and a change of a path's type, and the docstring says so. `test/worktrees.test.ts` gains a group of four cases: a head commit that adds `.env` with `--force`, a merge commit that adds it while resolving, a link made a file, and a merge of a base that tracks `.env`, which names nothing. Executed: the merge case and the link case failed against the read at the target, each with `[]` for `[".env"]`. The head case passes at the target, since that read already reads every commit; `agentic mutate` showed it red against `${to}~1`. It also showed the merge case red without `--cc`, the link case red with `--diff-filter=AM`, and the base-merge case red with `-m` in place of `--cc`. The evidence line's search, run again after the fix, prints `frame/design.md:77`, whose "adds or changes" is the framer's line; the hand-back gives the orchestrator the sentence to fold. It also prints lines of `trail/rounds/round-1.md` and of this record, which are records of their rounds and stand. `changelog.md:18` says "a commit of the branch carries", which the fix makes true, and stands. Executed after the fix: `test/worktrees.test.ts` 133 cases passed, `test/chain-pull-request.test.ts` 27.
+```
+
 ### 2. Owlery merges at the old head while the commit of the person's "Mark taken" is still being made
 
 ```iadd
@@ -89,6 +94,12 @@ owed = mergeOwed({ merge: rows.merge, destination: rows.destination, chosen, cho
 ```
 
 Precondition: `head` is `branchHead(repository.folder, item.branch)`, a commit the worktree's object store holds. A record at the head that `readDecisionRecord` refuses throws inside the existing `try`, which logs it and merges nothing. The docstrings of `mergeRead` and `unreadOf` say that the steps are read in the worktree and at the head. The case at `chain-pull-request.test.ts:491` loses the draft and the `list` answer at `:515-519` and still expects the merge at the pushed head alone. Probe (b) shows it red against the target.
+
+```iadd
+verdict: fixed 5820b679
+location: `agentory/threads/1795924378-the-daemon-runs-design-and-implementation-before-review/changelog.md`
+answer: Written in my own words, since the paste-ready read fails against the case the finding names. That case writes the step uncommitted, so the record at the head holds no step, and the larger of the two counts is still 0. `mergeRead` now reads the record at the head beside the inspection. Beside `unreadOf`'s steps it counts as left each step that the worktree's record holds `taken` and the record at the head does not (`decision-record.ts#owedWords`, its `taken`): a mark whose commit is still owed, whether the head holds the step `left` or not at all. The docstring says so; `unreadOf`'s still describes what `unreadOf` reads. The case at `chain-pull-request.test.ts:491` loses the draft and the `list` answer. It holds the "took step" commit open with `test/chain-run.ts#heldGit`, which holds `git commit` under that subject as a slow pre-commit hook holds it. It then asserts that two reads of the pull request after the mark leave the head at the pushed head, the hold at `heavyUnreadSays`, and no merge. Once the commit goes, the chain runs the inspection and the pull request stage and merges at the new head. Executed: red against the target at `:524`, where `gh pr merge … --squash --match-head-commit <the pushed head>` was called; `agentic mutate` of `steps: unread.steps + marked` to `steps: unread.steps` red at `:524`. `changelog.md` adds "Until that commit is made, the step still holds the merge." While that commit is held, the line's mark already counts no step, since the view reads the worktree's record, and the pull request's hold still says "taken its steps"; the hand-back names it. Executed after the fix: `test/chain-pull-request.test.ts` 27 cases passed.
+```
 
 ### 3. A setup command that never ends holds a hand-over's chain with no end, under a sentence that names a pane the person never opened
 
@@ -124,6 +135,12 @@ if (this.works(workItemId) || settingUp) {
 
 Precondition: none beyond the store's; a setup that runs names its command, since `beginSetup` returns `running` only with one (`worktree-setup.ts:375`). The case at `chain-handover.test.ts:525` expects `setupRunsSays` with its command in place of `paneWorksSays`, and is shown red against the target. The changelog's bullet at `:10` quotes the new sentence for the setup. *The words* of `frame/design.md` gains its row, which is the orchestrator's fold. Whether the wait also takes a bound that stops the chain with a notification is the framer's to weigh against *Done when*; the sentence alone makes the wait one the person can end.
 
+```iadd
+verdict: fixed 58a97daa
+location: `apps/desktop/test/chain.test.ts`, `agentory/threads/1795924378-the-daemon-runs-design-and-implementation-before-review/gaps.md`
+answer: By the orchestrator's ruling on the wait: it takes no bound. A setup command that never ends keeps the chain waiting, and the person ends the wait by ending the command. Written in my own words, since the paste-ready `setupRunsSays` is a name the frame holds nowhere (`skills/implement/fix-pass.md` *A fix that needs a unit the frame does not name waits for the fold*): `052c79dc` built it, and `58a97daa` moved its sentence into `chain.ts#paneWorksSays`, which *Scope* item 6 names, as an optional parameter. Given the setup command, it says "The chain waits for the worktree's setup command to end, for as long as it runs, before the next stage; end the command to go on: <command>", which names the command and no pane. `runChain` gives it the command where the setup runs and no session works, and the pane's sentence otherwise; its docstring says the wait has no bound. `changelog.md:10` quotes the new sentence and says the wait has no limit. `gaps.md` *Not done* states the limit. The case at `chain-handover.test.ts:525` expects `paneWorksSays(command)`. Executed: red against the target at `:538`, where the chain said the pane's sentence. `chain.test.ts` pins both sentences. `agentic mutate`: the line's choice made `paneWorksSays()` red at `chain-handover.test.ts:538`; the setup sentence cut to "to end before the next stage: <command>" red at `chain.test.ts:1913`; `paneWorksSays(setup?.command ?? null)`, which names the setup while a session works too, survived, since no case holds a session that works while the setup runs. The precedence between the two is no promise of the frame or of this finding. *The words* row is the orchestrator's fold, and the hand-back carries it. Executed after `58a97daa`: `test/chain-handover.test.ts` 32 cases and `test/chain.test.ts` 209 passed. `613f1c23` adds the case at `chain-handover.test.ts:547`, where a session works while the setup also runs and the line reads `paneWorksSays()`; `agentic mutate` showed it red at `:569` under `paneWorksSays(setup?.command ?? null)`, which then gave the setup's sentence, and the file passed whole with 33 cases.
+```
+
 ### 4. Two rows of `gaps.md` *Not verified* left the memo without the word `closed`
 
 ```iadd
@@ -140,6 +157,11 @@ Why it matters: `skills/implement/SKILL.md` *4. The closing memo* says an item i
 ```
 
 The two rows go back into `## Not verified` where they stood, before the rows of the fix pass of round 1.
+
+```iadd
+verdict: fixed 199269cf
+answer: As the paste-ready fix: the two rows stand again in `## Not verified`, each opening with `closed`, after the Phase 5 row of the real orchestrator's answers and before the Phase 6 rows. Read: `trail/rounds/round-1.md:246`, among its confirmations, holds the first row's grounds, that a removal sends no content the base does not hold. Executed: `agentic unverified` over `gaps.md` exited 0. The same commit adds the two rows of what this fix pass left to the broad gate.
+```
 
 ## Confirmations
 
