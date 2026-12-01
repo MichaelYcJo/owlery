@@ -8,6 +8,7 @@ This file holds the rules for how work runs in this repository that every sessio
 - What the orchestrator asks the owner and when, what it decides without asking, and how heavy commands take their turn on the machine: [docs/architecture.md *Code runs the order, the orchestrator judges*](docs/architecture.md#code-runs-the-order-the-orchestrator-judges), and `Heavy commands` in `agentory/config.json`.
 - How an agent starts the app: [docs/architecture.md *Measure before building*](docs/architecture.md#measure-before-building).
 - How a case of the desktop app's suite is written, and which runs of the suite a work item takes, the built-app files' among them: [docs/testing.md](docs/testing.md).
+- Where a new subject's code stands, and how many lines a file under `apps/desktop/src` and `apps/desktop/test` holds: [docs/architecture.md *Overall layout*](docs/architecture.md#overall-layout), and the counts, the folders and the list of exceptions in `scripts/file-sizes.mjs`.
 - What Owlery spends in memory: [docs/architecture.md *Memory design*](docs/architecture.md#memory-design).
 - The name, the icon and how a brand name is searched: [docs/name.md](docs/name.md).
 
@@ -25,3 +26,7 @@ This file holds the rules for how work runs in this repository that every sessio
 - **A comparison with another product inventories every surface a person touches, read from that product's code, with the job the person is doing at each.**
 - **A flow a person uses is thought through against the tools that person uses every day before it is framed.** A gap a person reports is filed as an issue, and never answered with a workaround.
 - **A defect or cost that a work item's run shows in the method is filed as an Owlery issue for its daemon, beside any AgenticSeal issue.** AgenticSeal is the plugin this repository runs until Owlery's daemon runs its work, so a lesson filed only there is lost when the plugin is dropped. The owner set this on 2026-11-29 ("AgenticSeal이아니라 owlery에서 개발할때도 이런 이슈가반복되지않게 써야한다는거 잊지마 AgenticSeal도 여기서 쓸만한 데몬이 나올때까지만 쓰는 임시 플러그인이니까").
+
+## Review
+
+- **Each proofer's spawn prompt names `node scripts/file-sizes-notice.mjs --grew <base>`, with the remote-tracking branch the work item merges into as `<base>`, and asks the proofer to judge each file the command names.** The command names each file under the folders of `scripts/file-sizes.mjs` past its guide that the work item's change grew, and decides nothing, because whether such a file still holds one subject is meaning ([docs/architecture.md *Overall layout*](docs/architecture.md#overall-layout)). For each file it names, the proofer writes in its round record one line of why the file still holds one subject, or a finding to split it where it holds two. The broad gate prints the same lines only after the rounds settle, and `check` only on the pull request, so neither reaches a round.
