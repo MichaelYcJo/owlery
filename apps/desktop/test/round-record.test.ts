@@ -269,7 +269,7 @@ describe("the reader of a round record", () => {
     ]);
   });
 
-  it("reads a finding that names its kind and the earlier finding whose unit it stands in, as an AgenticSeal session writes it, with no line refused (#546)", () => {
+  it("reads a finding that names its kind and the earlier finding whose unit it stands in, as an AgenticSeal 0.45.0 session writes it, with no line refused (#546)", () => {
     const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", block("severity: must", "kind: unforeseen defect", "location: `src/a.ts:12`", "evidence: read `src/a.ts:12`", "recurs: round-1#2"), CLOSE));
     expect(got.refusals).toEqual([]);
     expect(got.findings.map(({ number, severity, located, regression, reopens, close }) => [number, severity, located, regression, reopens, close?.verdict])).toEqual([[1, "must", ["src/a.ts"], null, null, "fixed"]]);

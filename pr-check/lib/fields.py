@@ -158,7 +158,7 @@ class Kind:
 # on which value it holds. A finding's `recurs:` names the earlier finding
 # whose unit it stands in, may be left out, and may stand beside either
 # reference of the pair: it closes nothing, so `chain_check.py#channel`
-# reads only its shape.
+# does not read it, and this reader takes its shape alone.
 ORIGINAL_SPEC = Spec(
     rf"(?P<commit>{COMMIT})",
     AT_MOST_ONE,

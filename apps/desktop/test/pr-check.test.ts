@@ -297,7 +297,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     return made;
   };
 
-  it("passes, as a ready pull request, the records of a chain whose findings name their kind and, in the later round, the earlier finding whose unit it stands in, as an AgenticSeal session writes them (#546)", async () => {
+  it("passes, as a ready pull request, the records of a chain whose findings name their kind and, in the later round, the earlier finding whose unit it stands in, as an AgenticSeal 0.45.0 session writes them (#546)", async () => {
     const made = await deferredTwice(
       ["severity: should", "kind: unforeseen defect", "location: `x`", "evidence: read `x`"],
       ["severity: should", "kind: frame gap", "location: `x`", "recurs: round-1#1"],

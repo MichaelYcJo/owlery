@@ -100,9 +100,9 @@ const FIXTURES: { name: string; text: string; blocks: number; refusals: number[]
   { name: "a fence run after a tag left open and a comment's closer", text: `prose <span\nmore -->\n${F}a\`b\n`, blocks: 0, refusals: [3], notices: [] },
 ];
 
-/** The six values a finding's `kind:` line takes, each as AgenticSeal's reader spells it. */
+/** The six values a finding's `kind:` line takes, each as AgenticSeal 0.45.0's reader spells it. */
 const FINDING_KINDS = ["promise not shown", "handover mismatch", "decision changed", "frame gap", "unforeseen defect", "acted-on record"];
-/** What both readers say of a `kind:` line whose value is none of the six, and of a `recurs:` line of another shape: AgenticSeal's sentences. */
+/** What both readers say of a `kind:` line whose value is none of the six, and of a `recurs:` line of another shape: AgenticSeal 0.45.0's sentences. */
 const KIND_SAYS = "a kind is one of `promise not shown`, `handover mismatch`, `decision changed`, `frame gap`, `unforeseen defect` or `acted-on record`, written exactly so";
 const RECURS_SAYS = "it names the earlier finding whose unit this one stands in, so the reference is `round-<N>#<n>`";
 
