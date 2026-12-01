@@ -16,7 +16,13 @@ describe("a wait on what the window shows that never came", () => {
   }, STOP_MS);
 
   it("ends its failure with the page's visibility state and whether the page drew a frame within the bound", async () => {
-    // The display is on in the runs this case is given, so the page draws.
-    await expect((app as BuiltApp).until("false", "a state that never holds", 300)).rejects.toThrow(/^the window never showed a state that never holds; the page was visible and drew a frame within \d+ ms$/);
+    const started = app as BuiltApp;
+    const failed = await started.until("false", "a state that never holds", 300).then(
+      () => "",
+      (error: Error) => error.message,
+    );
+    // The page's state as the page answers it after the wait: visible with the display on, and whatever a start in the background answers with the displays off. A started app's page draws in either, or no wait of the layer comes.
+    const visibility = await started.evaluate<string>("document.visibilityState");
+    expect(failed).toMatch(new RegExp(`^the window never showed a state that never holds; the page was ${visibility} and drew a frame within \\d+ ms$`));
   });
 });
