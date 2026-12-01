@@ -64,7 +64,7 @@ Review round 1 found that the comparisons above and in `trail/phases/phase-10.md
 
 - phase 10's real run against phase 1's first run at the base `48832636`: 19 pairs, every dark view before `tabs` but `questions`, which is the same to the byte, and `took`, which phase 10 opened;
 - phase 13's real run against the real run at the merge base `50a04be6`: 20 pairs, the same views with `took` among them;
-- phase 13's runs through the stand-in: the 56 pairs the list above does not name, and light `issues-found`.
+- phase 13's runs through the stand-in: the 56 pairs the paragraph above does not name, light `issues-found` among them.
 
 The script `sheets.cjs` in the scratch directory of round 1's fix pass cropped each pair to each group of rows that differ, with a few rows and columns around it. It stacked the base's crop, the head's crop, and the head's crop again with each differing pixel painted, and its manifest names the pair and the rows of each crop. The fix pass read every crop, 268 of them over 15 sheets. Light `issues-found` differs over the whole height, so its two shots were opened whole. No pair shows a change of what is drawn. Each crop differs in one of five ways, and in nothing else:
 
