@@ -35,6 +35,7 @@ import {
   FRAME_FILES,
   FRAME_FOLDER,
   FRAME_SUBJECT,
+  type Fold,
   GATE_SUBJECT,
   type OrchestratorRoute,
   REFUSALS_FILE,
@@ -53,6 +54,7 @@ import {
   fixPassSubject,
   type HeavyRuns,
   fixedCommitsHeld,
+  frameFoot,
   framePrompt,
   inFolder,
   issueRecordPath,
@@ -60,6 +62,8 @@ import {
   lookStep,
   modelQuestions,
   refusalsText,
+  reframePrompt,
+  reframeSubject,
   roundFile,
   roundPrompt,
   roundRecordOf,
@@ -88,7 +92,12 @@ export interface Place {
   branch: string;
   directory: string;
   bounds?: CommitBounds;
+  /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person and the mark of its edit of an ignored `.env` file (`Daemon#runStage`). */
+  left?: RecordChange | null;
 }
+
+/** A change of the text of a work item's record of decisions. */
+export type RecordChange = (text: string) => string;
 
 /**
  * Runs what writes or commits in a worktree in its turn. The daemon gives its
@@ -219,7 +228,8 @@ const AT_ONCE: InTurn = (act) => act();
 
 /**
  * Makes one commit of a chain in a work item's worktree: it runs `write`,
- * appends one row to `trail/refusals.md` for each call the stage's role's
+ * applies the place's `left` to the record of decisions, written into the
+ * file only where it changes it, appends one row to `trail/refusals.md` for each call the stage's role's
  * rule refused (`chain.ts#refusalsText`), then commits the files given, each
  * a file of the work item's directory, with the work item's record of
  * decisions and its refusals where each stands, together and nothing else
@@ -236,6 +246,10 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     const refusals = join(directory, REFUSALS_FILE);
     try {
       stage.write?.();
+      if (place.left) {
+        const changed = changedRecord(directory, place.left);
+        if (changed.after !== changed.before) writeRecordFile(worktree, record, changed.after);
+      }
       if (stage.refused !== undefined && stage.refused.calls.length > 0) writeRecordFile(worktree, refusals, refusalsText(repositoryFileText(refusals), basename(directory), stage.refused));
     } catch (error) {
       throw new ChainStop(error instanceof Error ? error.message : String(error));
@@ -431,7 +445,9 @@ function newDirectory(worktree: string, root: string, branch: string, now: numbe
  * branch, it makes one, `<root>/threads/<seconds>-<slug>/` as
  * `declaredDirectory` names one, with a `routing.md` (`chain.ts#routingText`)
  * of the person's answer on the route where `route` gives one, and of the
- * issue, beside the `issue.md` (`issue-record.ts#issueRecordText`). Where one
+ * issue, with the framer and the crafter in its rows where `handedOver`
+ * says a hand-over made the work item, beside the `issue.md`
+ * (`issue-record.ts#issueRecordText`). Where one
  * names it, as for a branch the person picked, it writes `issue.md` there,
  * and the routing that stands there holds the route. Where that routing, the
  * one written or the one that stands, holds no `route` block that leaves the
@@ -453,7 +469,7 @@ function newDirectory(worktree: string, root: string, branch: string, now: numbe
  * among them: the files then stand written and not committed, and the
  * caller removes the worktree.
  */
-export async function recordIssue(worktree: string, branch: string, issue: PickedIssue, now: number, bounds: CommitBounds = {}, route: RouteAnswer | null = null): Promise<string> {
+export async function recordIssue(worktree: string, branch: string, issue: PickedIssue, now: number, bounds: CommitBounds = {}, route: RouteAnswer | null = null, handedOver = false): Promise<string> {
   const root = rootOf(worktree);
   if (root === null) throw new ChainStop("the worktree holds no place for work records");
   const directories = workItemDirectories(worktree, branch);
@@ -463,7 +479,7 @@ export async function recordIssue(worktree: string, branch: string, issue: Picke
   const directory = found ?? made?.directory ?? "";
   const record = join(directory, ISSUE_FILE);
   if (existsSync(record)) throw new ChainStop(`${relative(worktree, record)} stands already, so the work item carries an issue, and it takes no second one`);
-  const files: [string, string][] = [...(made === null ? [] : [[join(directory, ROUTING_FILE), routingText(made.name, branch, dayOf(now), null, route, issue.number)] as [string, string]]), [record, issueRecordText(issue, now)]];
+  const files: [string, string][] = [...(made === null ? [] : [[join(directory, ROUTING_FILE), routingText(made.name, branch, dayOf(now), null, route, issue.number, new Map(), null, handedOver)] as [string, string]]), [record, issueRecordText(issue, now)]];
   const written = files.map(([file]) => file);
   try {
     for (const [file, text] of files) writeRecordFile(worktree, file, text);
@@ -674,16 +690,23 @@ export async function frameStage(place: Place, standing: Standing, others: reado
  * The framer's mark at the foot of a design, as the pull request check reads
  * it (`chain_check.py#frame_foot`): the last line that is not empty and no
  * `Reframed` line, read as `Framed <date> by <who>, before the build.`, with
- * who made it, or null where that line is no mark.
+ * who made it, or null where that line is no mark (`chain.ts#frameFoot`).
  */
 export function frameMarkOf(text: string): { when: string; who: string } | null {
-  for (const line of text.split(/\r\n|\r|\n/u).reverse()) {
-    const read = line.trim();
-    if (read === "" || /^Reframed\s+(.+?)\s+by\s+(.+?),\s+after round\s+(.+?)\.$/u.test(read)) continue;
-    const mark = /^Framed\s+(.+?)\s+by\s+(.+?),\s+before the build\.$/u.exec(read);
-    return mark === null ? null : { when: (mark[1] ?? "").trim(), who: (mark[2] ?? "").trim() };
-  }
-  return null;
+  return frameFoot(text).mark;
+}
+
+/**
+ * The reframe stage's prompt after a round (`chain.ts#reframePrompt`), for
+ * the fold given, which folded findings of that round's record into the
+ * frame. It throws a `ChainStop` before the prompt is built, so no session
+ * starts, where the frame's commit would refuse the worktree as it stands
+ * (`outsideFrame`).
+ */
+export async function reframeStage(place: Place, standing: Standing, fold: Fold): Promise<StagePrompt> {
+  const outside = outsideFrame(await uncommittedPaths(place.worktree), place, frameFolder(standing));
+  if (outside !== null) throw new ChainStop(outside);
+  return reframePrompt({ round: fold.round, worktree: place.worktree, directory: standing.directory, findings: fold.findings, grounds: fold.grounds });
 }
 
 /**
@@ -708,9 +731,13 @@ export function frameMarkOf(text: string): { when: string; who: string } | null 
  * (`chain.ts#modelQuestions`), which names the routing, and where the
  * record cannot be read, it throws a `ChainStop` whose
  * sentence says which, and the files stay in the worktree as the next
- * frame stage's draft.
+ * frame stage's draft. Where `after` names a round, the frame is the reframe
+ * after that round, which the orchestrator's fold asked for: it is committed
+ * under `chain.ts#reframeSubject` only where the design holds a
+ * `Reframed <date> by framer, after round <after>.` line under its mark
+ * (`chain.ts#frameFoot`), and otherwise refused as the checks above are.
  */
-export async function recordFrame(place: Place, standing: Standing, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<void> {
+export async function recordFrame(place: Place, standing: Standing, refused?: StageRefusals, inTurn: InTurn = AT_ONCE, after: number | null = null): Promise<void> {
   const { worktree } = place;
   const frame = frameFolder(standing);
   const head = await worktreeHead(worktree);
@@ -730,6 +757,10 @@ export async function recordFrame(place: Place, standing: Standing, refused?: St
   const mark = frameMarkOf(texts[0] ?? "");
   if (mark === null) throw new ChainStop(`${frame}/${DESIGN_FILE} does not end with the framer's mark, \`Framed <date> by framer, before the build.\``);
   if (mark.who !== "framer") throw new ChainStop(`${frame}/${DESIGN_FILE}'s mark names ${mark.who}, and the routing names the framer as the work item's planner`);
+  // A reframe that left no line of its round would be owed again at the next step (`chain.ts#gateBefore`), so it is not committed.
+  if (after !== null && !frameFoot(texts[0] ?? "").reframes.some(({ who, round }) => who === "framer" && round === String(after))) {
+    throw new ChainStop(`${frame}/${DESIGN_FILE} holds no \`Reframed <date> by framer, after round ${String(after)}.\` line under the framer's mark, so the reframe after round ${String(after)} is not committed`);
+  }
   const loose = await uncommittedPaths(worktree);
   const outside = outsideFrame(loose, place, frame);
   if (outside !== null) throw new ChainStop(outside);
@@ -750,7 +781,7 @@ export async function recordFrame(place: Place, standing: Standing, refused?: St
       throw new Error(`${frame}/${FRAME_FILES[2] ?? ""} does not give the batch its questions: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
-  await commitRecords(place, [first, ...more], FRAME_SUBJECT, { refused, ...(handedOver ? { write: () => void writeRecord(worktree, place.directory, batch) } : {}) }, inTurn);
+  await commitRecords(place, [first, ...more], after === null ? FRAME_SUBJECT : reframeSubject(after), { refused, ...(handedOver ? { write: () => void writeRecord(worktree, place.directory, batch) } : {}) }, inTurn);
 }
 
 // ---------------------------------------------------------------------------
@@ -960,10 +991,13 @@ export async function fixPassCommitted(place: Place, standing: Standing, step: E
   return (await fileAt(place.worktree, standing.head, relative(place.worktree, file))) ?? "";
 }
 
-/** A fix pass's prompt (`chain.ts#fixPassPrompt`), with the heavy runs it owes read against the chain's base (`heavyRunsOf`), and the round record the pass's record is read against (`fixPassCommitted`). */
+/** A fix pass's prompt (`chain.ts#fixPassPrompt`), with each path of the worktree no commit holds but the record of decisions, which a fix pass the daemon's end cut left (`worktrees.ts#uncommittedPaths`), the heavy runs it owes read against the chain's base (`heavyRunsOf`), and the round record the pass's record is read against (`fixPassCommitted`). */
 export async function fixPassStage(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, base: ChainBase, lists: Lists): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await fixPassCommitted(place, standing, step);
-  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, reversals: step.reversals, runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
+  const record = relative(place.worktree, join(place.directory, RECORD_FILE));
+  const drafts = (await uncommittedPaths(place.worktree)).filter((path) => path !== record).sort();
+  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, reversals: step.reversals, drafts, runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 
 /**
@@ -1110,16 +1144,14 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
  * nor the base the branch left holds, so of none of the base's commits,
  * whether a merge, a fast-forward or a rebase put it on the branch.
  *
- * `before` is handed the verdict the section will stand as, before the
- * commit: the daemon parks an `undecided` verdict's question there, and what
- * it throws stops the write. It gives that verdict.
+ * It gives the verdict the section stands as.
  */
 export async function recordVerdict(
   place: Place,
   standing: Standing,
   step: Extract<Step, { is: "inspection" }>,
   base: ChainBase,
-  given: { answer: string; target: string; inspectedBy: string | null; model: string | null; version: string; refused?: StageRefusals; before?: (verdict: Verdict) => void },
+  given: { answer: string; target: string; inspectedBy: string | null; model: string | null; version: string; refused?: StageRefusals },
   inTurn: InTurn = AT_ONCE,
 ): Promise<Verdict> {
   const { worktree, directory } = place;
@@ -1148,7 +1180,6 @@ export async function recordVerdict(
   }
   const newest = readInspection(written).verdicts.at(-1);
   if (newest === undefined) throw new ChainStop("the section appended to the inspection holds no verdict");
-  given.before?.(newest);
   await commitRecords(place, [file], VERDICT_SUBJECT, { write: () => writeRecordFile(worktree, file, written), refused: given.refused }, inTurn);
   return newest;
 }

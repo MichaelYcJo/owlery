@@ -3,7 +3,7 @@
 // rounds settle. Every session runs on the fake adapter, on a temporary
 // repository, and no case starts an agent.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -174,7 +174,8 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     const a = workItems[0]!;
     expect((await c.asked({ type: "stopGate", requestId: 9, workItemId: a.id })) as unknown).toEqual({ type: "error", requestId: 9, message: "No broad gate of work item 1 is running." });
     expect(await c.startChain(a.id)).toBe("done");
-    expect(await gateRuns(c, a.id)).toEqual(gateStage({ state: "working", endedAt: null, gate: { command: SLEEPS, exitCode: null, output: false } }));
+    // A working gate holds the id of the shell that leads its command's process group (#55, Scope item 8).
+    expect(await gateRuns(c, a.id)).toEqual(gateStage({ state: "working", endedAt: null, gate: { command: SLEEPS, exitCode: null, output: false }, pid: expect.any(Number) as number }));
     expect(c.workItem(a.id)?.chain).toMatchObject({ state: "running", says: "The broad gate is running." });
     const pids = await pidsIn(out);
     expect(await output(c, a.id, 2)).toBe("Owlery keeps no output of a broad gate of work item 1.");
@@ -242,7 +243,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
       await c.until(() => (held.waiting() ? true : undefined));
       held.release();
       await c.until(() => (c.workItem(b.id)?.machineWait === null ? true : undefined));
-      expect(c.workItem(b.id)?.chain?.stages.at(-1)).toEqual(gateStage({ state: "working", endedAt: null, gate: { command: WAITS_ON_A_FILE, exitCode: null, output: false } }));
+      expect(c.workItem(b.id)?.chain?.stages.at(-1)).toEqual(gateStage({ state: "working", endedAt: null, gate: { command: WAITS_ON_A_FILE, exitCode: null, output: false }, pid: expect.any(Number) as number }));
       writeFileSync(mark(out, b.worktree, "go"), "");
       for (const item of [a, b]) {
         expect(kinds(await c.chain(item.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
@@ -535,7 +536,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     expect(started.map(({ role }) => role?.role)).toEqual(["inspector"]);
   });
 
-  it("ends a running command where the daemon closes: the close does not wait for the command's own end, the shell and the process it started have exited, nothing is committed or kept, the run's entry of the ledger says the daemon stopped it, and the next daemon reads the chain as stopped while the broad gate ran", async () => {
+  it("ends a running command where the daemon closes: the close does not wait for the command's own end, the shell and the process it started have exited, nothing is committed or kept, the run's entry of the ledger says the daemon stopped it, the stored stage holds the shell's process id, and the next daemon reads the chain as stopped while the broad gate ran and runs the broad gate again with no second entry of the cut run (#55, Scope item 8)", async () => {
     const out = outside();
     const stood = await standing(cleanups, ["Cleared work"], { gate: SLEEPS, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
     const a = stood.workItems[0]!;
@@ -546,13 +547,25 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     await stood.d.close();
     expect(Date.now() - before).toBeLessThan(5_000);
     expect(await untilGone(pids, 5_000)).toEqual([]);
-    expect((JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { chain: Chain }[] }[] }).repositories[0]?.workItems[0]?.chain).toMatchObject({ state: "running", says: "The broad gate is running.", stages: [{ kind: "round" }, { kind: "gate", state: "working" }] });
-    const entries = readFileSync(join(stood.runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { stage: unknown; state: string; stopped: string | null });
+    expect((JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { chain: Chain }[] }[] }).repositories[0]?.workItems[0]?.chain).toMatchObject({ state: "running", says: "The broad gate is running.", stages: [{ kind: "round" }, { kind: "gate", state: "working", pid: pids[1] }] });
+    const ledger = (): { stage: unknown; state: string; stopped: string | null }[] => readFileSync(join(stood.runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { stage: unknown; state: string; stopped: string | null });
+    const entries = ledger();
     expect(entries.at(-1)).toMatchObject({ stage: { role: null, stage: "gate" }, state: "failed", stopped: "daemon" });
     expect(existsSync(join(stood.runDir, "gate-output"))).toBe(false);
     expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
+    rmSync(out, { recursive: true, force: true });
+    mkdirSync(out);
     const later = await client(await stood.start(), cleanups);
-    expect((await later.message("ready")).workItems[0]?.chain).toMatchObject({ state: "stopped", says: "The daemon ended while the broad gate ran.", stages: [{ kind: "round" }, { kind: "gate", state: "failed", failure: "the daemon ended while the stage ran", gate: { command: SLEEPS, exitCode: null, output: false } }] });
+    await later.message("ready");
+    // The next daemon reads the cut run as failed with the daemon's end, and starts the chain again, whose records owe the broad gate.
+    const again = await later.until(() => {
+      const chain = later.workItem(a.id)?.chain;
+      return chain?.stages.length === 3 && chain.stages[2]?.state === "working" ? chain : undefined;
+    });
+    expect(again).toMatchObject({ state: "running", says: "The broad gate is running.", stages: [{ kind: "round" }, { kind: "gate", state: "failed", failure: "the daemon ended while the stage ran", gate: { command: SLEEPS, exitCode: null, output: false } }, { kind: "gate", state: "working" }] });
+    expect(again.stages[1]).not.toHaveProperty("pid");
+    await pidsIn(out);
+    expect(ledger()).toEqual(entries);
   });
 
   it("ends a running command where the work item is archived, with what ended it in the chain's sentence, and removes what a work item's gate printed where the work item is deleted", async () => {

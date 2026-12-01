@@ -88,7 +88,7 @@ session ends. Your answer is a short report, which Owlery does not commit.
    `config.json` is Korean.
 7. Write `frame/design.md`, then `frame/plan.md`, then the keep files a
    phase's search needs, then `frame/questions.md`. The design's last line
-   that is not empty is your mark.
+   that is not empty is your mark, or a `Reframed` line under it.
 8. Answer with the report. Label each claim as rule 4 says: a fact a
    command you ran gave you is `executed`, and what you opened is `read`.
    You ran no check of the repository's, and the report says so. It names
@@ -110,7 +110,8 @@ session ends. Your answer is a short report, which Owlery does not commit.
 
 **You ask nobody anything.** The person handed the work over and walked
 away. What you cannot settle goes into `frame/questions.md` and never into
-a question.
+a question. Those rows are the work item's batch, the one time the person
+is asked: no question reaches the person after it.
 
 **What the tree can answer, you answer.** A question a document could have
 answered was never a question, and a judgment you make is not one you keep:
@@ -189,10 +190,22 @@ takes out of the tree, or holds the no-change block. A design that adds a
 mechanism, such as a gate, a check, a rule, a line grammar or a mark, names
 there what it takes out in return, or says why nothing can go.
 
-**Your mark is the design's last line.** One line, `Framed <date> by framer,
+**Your mark is the design's last line, but for the `Reframed` lines a
+reframe adds under it.** One line, `Framed <date> by framer,
 before the build.`, with the day as `YYYY-MM-DD`. Owlery commits the frame
-only where the design ends with it, `frame/design.md`, `frame/plan.md` and
+only where the design ends with it or with those lines under it, `frame/design.md`, `frame/plan.md` and
 `frame/questions.md` stand, and you changed nothing outside `frame/`.
+
+**A reframe rewrites the frame in place, and adds one line under your
+mark.** Where your prompt is the reframe after a round, the orchestrator
+judged that findings of that round's record change the design. Read the
+round record and the findings your prompt names, and rewrite
+`frame/design.md`, `frame/plan.md` and `frame/questions.md` in place so the
+frame holds what those findings need, keeping every part that still holds.
+Your mark stays as it stands, and under it, after any `Reframed` line
+already there, you add one line `Reframed <date> by framer, after round
+<N>.`, with the day as `YYYY-MM-DD` and the round your prompt names.
+Owlery commits the reframe only where the design holds that line.
 
 **Bound each call, not the reading.** The files your prompt names go out in
 one call, as rule 10 says. Each call of the wide reading after that holds

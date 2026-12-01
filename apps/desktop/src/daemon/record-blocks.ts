@@ -436,16 +436,21 @@ export function builders(block: Block): string[] {
 /** The broad gate's run, as `pr-check/lib/fields.py#RUN_BLOCK` spells it. */
 export const RUN_BLOCK = kind("run", [["run:", spec(`(?<commit>${COMMIT}) against (?<base>${COMMIT})`, "one", "a run is `<tree> against <base commit>`, each a commit's SHA")]]);
 
-/** A decision made for a work item without asking the person. */
+/** A decision made for a work item without asking the person, with at most one `heavy:` line, why the decision is costly to undo. */
 export const DECISION_BLOCK = kind(
   "decision",
   [
     [
       "decision:",
-      spec(`(?<id>${ID}) (?<kind>route|default|scope|answered)`, "one", `it is \`<id> <kind>\`: the id ${ID_SAYS}, the kind one of \`route\`, \`default\`, \`scope\` and \`answered\``),
+      spec(
+        `(?<id>${ID}) (?<kind>route|default|scope|answered|chosen|fold|local)`,
+        "one",
+        `it is \`<id> <kind>\`: the id ${ID_SAYS}, the kind one of \`route\`, \`default\`, \`scope\`, \`answered\`, \`chosen\`, \`fold\` and \`local\``,
+      ),
     ],
     ["decided:", spec(TEXT, "one", TEXT_SAYS)],
     ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+    ["heavy:", spec(TEXT, "at most one", TEXT_SAYS)],
     ["by:", spec(TEXT, "at most one", TEXT_SAYS)],
     [
       "state:",
@@ -566,7 +571,7 @@ export const ROUTE_BLOCK = kind(
 // The kinds a stage's answer holds. Each is read in an answer and written to
 // no record, so the pull request check spells none of them.
 
-/** A question a stage of a chain asks in its answer: the daemon has it decided from the code and the policy, or parks the work item with it. */
+/** A question a stage of a chain asks in its answer: the daemon has the orchestrator decide it from the code and the policy, or leave it as a step for the person where its answer is an action that leaves the machine. */
 export const ASK_BLOCK = kind(
   "question",
   [
@@ -584,6 +589,23 @@ export const CONVERGENCE_BLOCK = kind("judgment", [
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
+/** The orchestrator's fold before a fix pass on a framed work item: whether the round's open findings change the design, `yes` with the findings it folds into the frame by their numbers, or `no` with none. */
+export const FOLD_BLOCK = kind(
+  "fold",
+  [
+    ["fold:", spec("(?<fold>yes|no)", "one", "it is `yes` or `no`")],
+    ["findings:", spec(`${ID}(?:, ${ID})*`, "at most one", `it names each finding by its number, ${ID_SAYS}, joined by \`, \``)],
+    ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+  ],
+  (block) => {
+    const yes = field(block, "fold:")?.groups.fold === "yes";
+    const named = field(block, "findings:") !== undefined;
+    if (yes && !named) return "the fold block answers `yes` and names no finding: a fold names the findings it folds into the frame";
+    if (!yes && named) return "the fold block answers `no` and names findings: a fold of no finding names none";
+    return null;
+  },
+);
+
 /** The orchestrator's judgment of a route the person left to it, with at most one `look:` line, what the person looks at under a judgment of direct. The route's name is any text here, and a `look:` line stands under any route, so the reader of the answer (`chain.ts#routeJudgmentOf`) names the value it refuses and the route a look stands under. */
 export const ROUTE_ANSWER_BLOCK = kind("route", [
   ["route:", spec(TEXT, "one", TEXT_SAYS)],
@@ -598,22 +620,48 @@ export const RECOMMEND_ANSWER_BLOCK = kind("recommend", [
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
-/** The orchestrator's ruling on one question of a stage: a decision of one of three kinds, or a park. */
+/**
+ * The orchestrator's ruling on one question of a stage: a decision of one of
+ * four kinds, with what was decided and at most one `heavy:` line, why it is
+ * costly to undo, or a step left for the person, with what it does and how
+ * the person takes it. Any other word is refused, the park an orchestrator
+ * of an earlier bundle answers among them.
+ */
 export const RULING_BLOCK = kind(
   "ruling",
   [
-    ["rules:", spec(`(?<question>${ID}) (?<ruling>default|scope|answered|park)`, "one", `it is \`<question> <ruling>\`: the question's number, ${ID_SAYS}, and one of \`default\`, \`scope\`, \`answered\` and \`park\``)],
+    [
+      "rules:",
+      spec(`(?<question>${ID}) (?<ruling>default|scope|answered|chosen|step)`, "one", `it is \`<question> <ruling>\`: the question's number, ${ID_SAYS}, and one of \`default\`, \`scope\`, \`answered\`, \`chosen\` and \`step\``),
+    ],
     ["decided:", spec(TEXT, "at most one", TEXT_SAYS)],
+    ["does:", spec(TEXT, "at most one", TEXT_SAYS)],
+    ["how:", spec(TEXT, "at most one", TEXT_SAYS)],
+    ["heavy:", spec(TEXT, "at most one", TEXT_SAYS)],
     ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
   ],
   (block) => {
-    const parks = field(block, "rules:")?.groups.ruling === "park";
-    const decided = field(block, "decided:");
-    if (parks && decided !== undefined) return "the ruling block parks its question and holds a `decided:` line: a park decides nothing";
-    if (!parks && decided === undefined) return "the ruling block holds no `decided:` line, and every ruling but `park` says what was decided";
+    const ruling = field(block, "rules:")?.groups.ruling;
+    const has = (key: string): boolean => block.fields.has(key);
+    if (ruling === "step") {
+      if (has("decided:")) return "the ruling block leaves a step and holds a `decided:` line: a step is left for the person, who decides it";
+      if (has("heavy:")) return "the ruling block leaves a step and holds a `heavy:` line: a step holds the merge until the person takes it, and weighs nothing more";
+      const lacks = ["does:", "how:"].find((key) => !has(key));
+      return lacks === undefined ? null : `the ruling block leaves a step and holds no \`${lacks}\` line: a step says what it does and how the person takes it`;
+    }
+    const stepLine = ["does:", "how:"].find(has);
+    if (stepLine !== undefined) return `the ruling block holds a \`${stepLine}\` line and leaves no step: only a step says what it does and how`;
+    if (!has("decided:")) return "the ruling block holds no `decided:` line, and every ruling but `step` says what was decided";
     return null;
   },
 );
+
+/** An action that leaves the machine, which a stage's answer prepares and leaves for the person: what the action is, `how:` the command or the instructions that take it, and `grounds:`. The daemon writes each as a step of the work item's record (`decision-record.ts#withStep`). */
+export const LEAVES_BLOCK = kind("leaves", [
+  ["leaves:", spec(TEXT, "one", TEXT_SAYS)],
+  ["how:", spec(TEXT, "one", TEXT_SAYS)],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+]);
 
 /**
  * The issue a work item was picked from, as `issue.md` of its directory holds

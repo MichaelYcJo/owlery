@@ -209,6 +209,7 @@ import {
   issueAddress,
   issueKey,
   issuePick,
+  HAND_OVER_OPTION,
   pickedForm,
   issueListFoot,
   issueListHead,
@@ -1341,6 +1342,16 @@ describe("the decisions made without asking", () => {
     expect(decisionMark({ ...LOGIN, decisions: [decision(1)] }, null)).toEqual({ text: "1 decided", title: "1 decision without asking" });
   });
 
+  it("puts first on a line how many heavy decisions the person has not read, before the steps and the decided count, which counts them no more; a heavy decision the look holds, or one that no longer stands as made, is in no count (#55, Scope item 10, scenario 9)", () => {
+    const HEAVY = { kind: "chosen", heavy: "A record format that a later build reads." } as const;
+    expect(decisionMark({ ...LOGIN, decisions: [decision(1, HEAVY)] }, null)).toEqual({ text: "1 heavy", title: "1 heavy decision" });
+    expect(decisionMark({ ...LOGIN, steps: [step(5)], decisions: [decision(1, HEAVY), decision(2, HEAVY), decision(3)] }, null)).toEqual({ text: "2 heavy, 1 step for you, 1 decided", title: "2 heavy decisions, 1 step for you, 1 decision without asking" });
+    const seen: Look = { at: 1000, sessions: [], workItems: [{ ...LOGIN, decisions: [decision(1, HEAVY)] }] };
+    expect(decisionMark({ ...LOGIN, decisions: [decision(1, HEAVY), decision(2, { ...HEAVY, ...REVERSAL })] }, seen)).toEqual({ text: "1 reversed", title: "1 reversed" });
+    // A daemon of an earlier build sends no weight, which reads as none.
+    expect(decisionMark({ ...LOGIN, decisions: [decision(1, { heavy: undefined })] }, null)).toEqual({ text: "1 decided", title: "1 decision without asking" });
+  });
+
   it("lists every step left for the person under its head, in the record's order: what it asks, how, the grounds, and whether it is taken", () => {
     expect(STEPS_HEAD).toBe("Steps for you");
     expect(stepLines({ ...LOGIN, steps: [step(4), step(9, { state: "taken", how: "Read the footer." })] })).toEqual([
@@ -1368,17 +1379,34 @@ describe("the decisions made without asking", () => {
       decision(4, { kind: "answered", says: "The base is main.", grounds: "agentory/config.json names no other.", since: NOW }),
       decision(5, { ...REVERSAL, state: "applied", landed: "abc1234", since: null }),
       decision(6, { ...REVERSAL, state: "carried", landed: "#53", since: NOW - 2 * MINUTE }),
+      decision(7, { kind: "fold", says: "Round 1's open findings change no design.", grounds: "Each is a fix in the code.", by: "orchestrator", since: NOW }),
     ];
-    const DEFAULT = { kind: "Default taken", says: "Start from main.", grounds: "Grounds: frame/questions.md Q1 states main as its default.", by: "" };
+    const DEFAULT = { kind: "Default taken", says: "Start from main.", grounds: "Grounds: frame/questions.md Q1 states main as its default.", by: "", heavy: "" };
     expect(decisionLines({ ...LOGIN, decisions }, NOW)).toEqual([
+      { id: 7, kind: "Fold judged", says: "Round 1's open findings change no design.", grounds: "Grounds: Each is a fix in the code.", by: "Decided by orchestrator", heavy: "", age: "less than a minute", reversed: null },
       { id: 6, ...DEFAULT, age: "2 min", reversed: { head: "Carried to #53", message: "기본값 말고 main에서 시작해 주세요" } },
       { id: 5, ...DEFAULT, age: "", reversed: { head: "Applied in abc1234", message: "기본값 말고 main에서 시작해 주세요" } },
-      { id: 4, kind: "Answered from the tree", says: "The base is main.", grounds: "Grounds: agentory/config.json names no other.", by: "", age: "less than a minute", reversed: null },
-      { id: 3, kind: "Scope chosen", says: "Leave the phone's screen out.", grounds: "Grounds: docs/roadmap.md, Milestones, row 3.", by: "Decided by orchestrator", age: "5 min", reversed: null },
+      { id: 4, kind: "Answered from the tree", says: "The base is main.", grounds: "Grounds: agentory/config.json names no other.", by: "", heavy: "", age: "less than a minute", reversed: null },
+      { id: 3, kind: "Scope chosen", says: "Leave the phone's screen out.", grounds: "Grounds: docs/roadmap.md, Milestones, row 3.", by: "Decided by orchestrator", heavy: "", age: "5 min", reversed: null },
       { id: 2, ...DEFAULT, age: "3 min", reversed: { head: "Reversed", message: "기본값 말고 main에서 시작해 주세요" } },
-      { id: 1, kind: "Route", says: "Build it with no framer.", grounds: "Grounds: The issue names one file.", by: "", age: "3 h", reversed: null },
+      { id: 1, kind: "Route", says: "Build it with no framer.", grounds: "Grounds: The issue names one file.", by: "", heavy: "", age: "3 h", reversed: null },
     ]);
     expect(decisionLines(LOGIN, NOW)).toEqual([]);
+  });
+
+  it("lists the heavy decisions first, the last of the record first among them, each with Heavy: and why it is costly to undo, and names the kinds chosen and local in words (#55, Scope item 10, scenario 9)", () => {
+    const decisions = [
+      decision(1, { kind: "chosen", says: "Keep the key optional.", heavy: "A record format.", since: NOW }),
+      decision(2, { kind: "scope", says: "Leave the phone out.", since: NOW }),
+      decision(3, { kind: "local", says: "The build of phase 1 made `.env` on the machine; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", since: NOW }),
+      decision(4, { kind: "chosen", says: "Start from main.", since: NOW }),
+    ];
+    expect(decisionLines({ ...LOGIN, decisions }, NOW).map(({ id, kind, heavy }) => [id, kind, heavy])).toEqual([
+      [3, "Changed on the machine", "Heavy: An edit of `.env` is marked heavy by the owner's rule of 2026-11-29."],
+      [1, "Chosen, easiest to undo", "Heavy: A record format."],
+      [4, "Chosen, easiest to undo", ""],
+      [2, "Scope chosen", ""],
+    ]);
   });
 
   it("names each line of the record that was not read, by its number and the reader's reason, in the order given, and none where the record was read whole", () => {
@@ -5948,9 +5976,20 @@ describe("the Issue field of the New work item form", () => {
     expect(added.map(({ number }) => number)).toEqual([41, 43]);
     expect(issuePick(added, login, true).map(({ number }) => number)).toEqual([41, 43]);
     expect(issuePick(added, history, false).map(({ number }) => number)).toEqual([43]);
-    expect(pickedForm(0)).toEqual({ several: false, create: "Create" });
-    expect(pickedForm(1)).toEqual({ several: false, create: "Create" });
-    expect(pickedForm(2)).toEqual({ several: true, create: "Create 2 work items" });
+    expect(pickedForm(0)).toEqual({ several: false, offers: false, handsOver: false, create: "Create" });
+    expect(pickedForm(1)).toEqual({ several: false, offers: true, handsOver: false, create: "Create" });
+    expect(pickedForm(2)).toEqual({ several: true, offers: false, handsOver: true, create: "Create 2 work items" });
+  });
+
+  it("offers in Open, with one issue picked, the hand-over that opens no pane, under which Name and Branch are hidden as for two issues; not with no issue, not with two, where Open is hidden, and not on the direct route, which the daemon refuses an issue on (#55, Scope item 1, scenario 2)", () => {
+    expect(HAND_OVER_OPTION).toEqual({ value: "nothing", label: "Nothing: Owlery builds it", hint: "Owlery designs, builds and reviews the work while you are away, and asks its questions once." });
+    const { value } = HAND_OVER_OPTION;
+    expect(pickedForm(1, value)).toEqual({ several: false, offers: true, handsOver: true, create: "Create" });
+    expect(pickedForm(1, value, "whole")).toEqual({ several: false, offers: true, handsOver: true, create: "Create" });
+    expect(pickedForm(1, "claude", "whole")).toEqual({ several: false, offers: true, handsOver: false, create: "Create" });
+    expect(pickedForm(1, value, "direct")).toEqual({ several: false, offers: false, handsOver: false, create: "Create" });
+    expect(pickedForm(0, value)).toEqual({ several: false, offers: false, handsOver: false, create: "Create" });
+    expect(pickedForm(2, "claude", "direct")).toEqual({ several: true, offers: false, handsOver: true, create: "Create 2 work items" });
   });
 
   it("heads the list with the repository its issues' addresses name, and says under a cut list with nothing typed how many it holds and that words search them all, or a number reaches another", () => {

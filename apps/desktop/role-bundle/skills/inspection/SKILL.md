@@ -201,8 +201,10 @@ reviewed.
   grounds. A fix pass that `owed` handed on the person's word follows no
   judgment, since the person's word is the answer.
 - For each question a stage asks, rule by *A question is first decided from
-  the code and the policy* and *Only what a person alone can give parks a
-  work item*. A question you cannot decide goes to the person in the pane.
+  the code and the policy*. A question only the person can answer, a
+  permission, a credential, an approval, a choice of what the product
+  should be that no document makes, or a value somebody has to be
+  accountable for, goes to the person in the pane.
 
 ## A run under `Automation` `yes`
 
@@ -212,9 +214,9 @@ write the question with that default as a row of the work item's
 `frame/questions.md`. The bundle's hook holds this: it refuses a call of
 the tool `AskUserQuestion` in such a run. It lets a call through where one
 of its questions opens with the words `No default can be taken: ` and the
-reason after them. Use that form only for what *Only what a person alone
-can give parks a work item* names, and write the reason as a sentence the
-person can check.
+reason after them. Use that form only for a question only the person can
+answer, as the rule of a stage's question above names it, and write the
+reason as a sentence the person can check.
 
 **The step `ceiling` is no question, and takes no default.** Under
 `Automation` `yes` the run stops there as well, and waits for the person's

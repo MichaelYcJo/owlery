@@ -464,6 +464,10 @@ export interface BodyRecords {
   gate: string[] | null;
   /** Each decision of `decisions.md`: what was decided, its grounds and its state. */
   decisions: { decided: string; grounds: string; state: string }[];
+  /** Each decision of `decisions.md` that stands `decided` and holds a `heavy:` line: what was decided, why it is costly to undo, and its grounds. */
+  heavy: { decided: string; heavy: string; grounds: string }[];
+  /** Each step of `decisions.md` that stands `left`: what it does, how the person takes it, and why. */
+  steps: { does: string; how: string; grounds: string }[];
 }
 
 /** A path under the work item's directory, from the repository's top, with `/` between its parts. */
@@ -486,12 +490,15 @@ export async function bodyRecords(worktree: string, head: string, directory: str
   const gateText = (await at("trail/gate.md")) ?? "";
   const run = readGate(gateText).runs.at(-1);
   const decisionText = await at("decisions.md");
+  const record = decisionText === null ? null : readDecisionRecord(decisionText);
   return {
     directory,
     block: gfmLines(inspection).slice(verdict.line - 1, verdict.end),
     changelog: await at("changelog.md"),
     gate: run === undefined ? null : gfmLines(gateText).slice(run.line - 1, run.end),
-    decisions: decisionText === null ? [] : readDecisionRecord(decisionText).decisions.map(({ decided, grounds, state }) => ({ decided, grounds, state: state.is })),
+    decisions: (record?.decisions ?? []).map(({ decided, grounds, state }) => ({ decided, grounds, state: state.is })),
+    heavy: (record?.decisions ?? []).flatMap(({ decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ decided, heavy, grounds }] : [])),
+    steps: (record?.steps ?? []).flatMap(({ does, how, grounds, state }) => (state === "left" ? [{ does, how, grounds }] : [])),
   };
 }
 
@@ -534,9 +541,11 @@ function listedRounds(back: Back): number {
  * The back's section of a body, as Markdown between its two marker lines:
  * the head's sentences, each round under its title with one line for each
  * finding, the sentence of a round with none and the lines of its record not
- * read, one table of every stage the ledger holds, the rounds' stages first,
- * and no line of a stage the records alone name, which ran outside the
- * daemon and has no cost, then the
+ * read, one table of every stage the ledger holds, the frame's, each phase's
+ * build's and a ruling during the build's first, as the window's sheet
+ * stands them before the rounds, then the rounds' stages and those after
+ * them, and no line of a stage the records alone name, which ran outside
+ * the daemon and has no cost, then the
  * sums with the sentence on a converted cost, the sessions outside the
  * chain, the refused calls and the lines not read. It holds no inspection
  * and no inspection's record, which the inspection section above it carries. The last `held`
@@ -555,7 +564,7 @@ export function backSection(back: Back, directory: string, held = 0): string {
     if (round.says !== null) blocks.push(round.says);
     if (round.unread !== null) blocks.push(round.unread);
   }
-  const stages = [...back.rounds.flatMap((round) => round.stages), ...back.after].filter((line) => !line.outside);
+  const stages = [...back.before, ...back.rounds.flatMap((round) => round.stages), ...back.after].filter((line) => !line.outside);
   if (stages.length > 0) blocks.push([tableRow(STAGE_COLUMNS), `|${STAGE_COLUMNS.map(() => "---").join("|")}|`, ...stages.map(stageRow)].join("\n"));
   const sums = [...back.sums, ...(back.converted === null ? [] : [back.converted])];
   if (sums.length > 0) blocks.push(sums.join(" "));
@@ -566,7 +575,25 @@ export function backSection(back: Back, directory: string, held = 0): string {
 }
 
 /**
- * A new pull request's body: the inspection section, the back's section
+ * What a person reads before a merge, above a new body's inspection section
+ * and outside both of Owlery's pairs of markers: each heavy decision that
+ * stands decided, with why it is costly to undo and its grounds, then each
+ * step left for the person, with how they take it and why, under
+ * `## Read before merging`. Null where neither stands. Every line it writes
+ * opens with `#` or `-`, is two spaces and a word, or is empty, so none is a
+ * marker line.
+ */
+export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">): string | null {
+  if (records.heavy.length === 0 && records.steps.length === 0) return null;
+  const parts = ["## Read before merging"];
+  if (records.heavy.length > 0) parts.push("### Heavy decisions", records.heavy.map(({ decided, heavy, grounds }) => `- ${decided}\n  Heavy: ${heavy}\n  Grounds: ${grounds}`).join("\n"));
+  if (records.steps.length > 0) parts.push("### Steps left for you", records.steps.map(({ does, how, grounds }) => `- ${does}\n  How: ${how}\n  Grounds: ${grounds}`).join("\n"));
+  return parts.join("\n\n");
+}
+
+/**
+ * A new pull request's body: Read before merging where a heavy decision or
+ * a step stands (`readFirstSection`), the inspection section, the back's section
  * (`backSection`), then, each under its own heading and each only where its
  * record stands, the changelog whole, the newest run of the broad gate and
  * each decision made without asking. Where the body would pass `limit`
@@ -577,8 +604,8 @@ export function backSection(back: Back, directory: string, held = 0): string {
  * committed record holds a cost. A part whose text holds a marker line
  * (`markerOf`) of either section is replaced so whatever the body's length,
  * since neither the replacing of a section nor the check reads a fence when
- * it counts marker lines: the body holds each marker once. The inspection section
- * is never cut.
+ * it counts marker lines: the body holds each marker once. Read before
+ * merging and the inspection section are never cut.
  */
 export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_LIMIT): string {
   const held = (heading: string, path: string): string => `${heading}\n\n\`${under(records.directory, path)}\` holds this part.`;
@@ -592,7 +619,8 @@ export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_L
   const marked = (text: string): boolean => gfmLines(text).some((line) => markerOf(line) !== null);
   const texts = parts.map(({ whole, held: line }) => (marked(whole) ? line : whole));
   let given = 0;
-  const body = (): string => `${[inspectionSection(records), backSection(back, records.directory, given), ...texts].join("\n\n")}\n`;
+  const first = readFirstSection(records);
+  const body = (): string => `${[...(first === null ? [] : [first]), inspectionSection(records), backSection(back, records.directory, given), ...texts].join("\n\n")}\n`;
   for (let index = parts.length - 1; index >= 0 && body().length > limit; index -= 1) texts[index] = parts[index]?.held ?? "";
   while (given < listedRounds(back) && body().length > limit) given += 1;
   return body();

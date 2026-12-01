@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BaseFetches, type BranchAsk, type BranchRead, COMMIT_END_GRACE_MS, baseDistance, branchChanges, branchCommits, branchHead, branchName, commitNamed, commitPaths, commitsNamed, createWorktree, diffBetween, fetchBase, fileAt, filesAt, headStands, holdsCommit, mainCheckout, makeBranch, newCommits, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceCleared, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, repositoryOfSync, slugFor, standsAt, takenWork, trailerValues, uncommittedPaths, whyNoCommit, worktreeHead, worktreesRoot } from "../src/daemon/worktrees";
+import { BaseFetches, type BranchAsk, type BranchRead, COMMIT_END_GRACE_MS, baseDistance, branchChanges, branchCommits, branchHead, branchName, commitNamed, commitPaths, commitsNamed, createWorktree, diffBetween, fetchBase, fileAt, filesAt, headStands, holdsCommit, ignoredSent, mainCheckout, makeBranch, newCommits, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceCleared, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, repositoryOfSync, slugFor, standsAt, takenWork, trailerValues, uncommittedPaths, whyNoCommit, worktreeHead, worktreesRoot } from "../src/daemon/worktrees";
 import { generateName } from "../src/shared/names";
 import { branchedWorktree, commitFile, git, lingeringOrigin, runs, temporaryClone, temporaryRepository, traced, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -2087,6 +2087,67 @@ describe("what a chain reads of a worktree", () => {
     expect(await fileAt(repo, "HEAD", "rounds/round-1.md")).toBe("changed in a later commit\n");
     expect(await filesAt(repo, held, "rounds")).toEqual(["rounds/deeper", "rounds/round-1.md", "rounds/round-2.md"]);
     expect([await filesAt(repo, held, "rounds/"), await filesAt(repo, held, "no-such-folder")]).toEqual([["rounds/deeper", "rounds/round-1.md", "rounds/round-2.md"], []]);
+  });
+});
+
+describe("the ignored paths a push of a branch sends (#55, Scope item 12)", () => {
+  /** A repository whose `main` ignores `.env`, on a branch `work` made from it. */
+  function ignoring(): string {
+    const { repo } = repository();
+    writeFileSync(join(repo, ".gitignore"), ".env\n");
+    git(repo, "add", ".gitignore");
+    git(repo, "commit", "--quiet", "-m", "ignore .env");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    return repo;
+  }
+
+  it("names an ignored file the branch's head commit itself adds with --force", async () => {
+    const repo = ignoring();
+    commitFile(repo, "a.txt");
+    writeFileSync(join(repo, ".env"), "TOKEN=secret\n");
+    git(repo, "add", "--force", ".env");
+    git(repo, "commit", "--quiet", "-m", "keep the token");
+    expect(await ignoredSent(repo, "main", "work")).toEqual([".env"]);
+  });
+
+  it("names an ignored file that a merge commit adds while resolving it, which no other commit of the branch carries", async () => {
+    const repo = ignoring();
+    git(repo, "checkout", "--quiet", "-b", "side");
+    commitFile(repo, "b.txt");
+    git(repo, "checkout", "--quiet", "work");
+    commitFile(repo, "a.txt");
+    git(repo, "merge", "--quiet", "--no-ff", "--no-commit", "side");
+    writeFileSync(join(repo, ".env"), "TOKEN=secret\n");
+    git(repo, "add", "--force", ".env");
+    git(repo, "commit", "--quiet", "-m", "merge side");
+    expect(await ignoredSent(repo, "main", "work")).toEqual([".env"]);
+  });
+
+  it("names an ignored path that a commit turns from a link into a file", async () => {
+    const { repo } = repository();
+    writeFileSync(join(repo, ".gitignore"), ".env\n");
+    writeFileSync(join(repo, ".env.example"), "TOKEN=\n");
+    symlinkSync(".env.example", join(repo, ".env"));
+    git(repo, "add", "--force", ".gitignore", ".env.example", ".env");
+    git(repo, "commit", "--quiet", "-m", "link .env");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    rmSync(join(repo, ".env"));
+    writeFileSync(join(repo, ".env"), "TOKEN=secret\n");
+    git(repo, "add", "--force", ".env");
+    git(repo, "commit", "--quiet", "-m", "make .env a file");
+    expect(await ignoredSent(repo, "main", "work")).toEqual([".env"]);
+  });
+
+  it("names no ignored file that a merge of the base only takes from the base, which the base already holds", async () => {
+    const repo = ignoring();
+    commitFile(repo, "a.txt");
+    git(repo, "checkout", "--quiet", "main");
+    writeFileSync(join(repo, ".env"), "PUBLIC=1\n");
+    git(repo, "add", "--force", ".env");
+    git(repo, "commit", "--quiet", "-m", "track .env");
+    git(repo, "checkout", "--quiet", "work");
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge main", "main");
+    expect(await ignoredSent(repo, "main", "work")).toEqual([]);
   });
 });
 

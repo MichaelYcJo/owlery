@@ -194,6 +194,17 @@ describe("the inspection sheet, composed", () => {
     expect(composeBack(records([]), [], 0).before).toEqual([]);
   });
 
+  it("names a frame stage of a round above 0 \"Reframe after round 1\" and sets its line among that round's stages, after the fold that asked for it and before the fix pass, and keeps the frame of round 0 before the rounds (#55, Scope item 7, scenario 6)", () => {
+    const entries = [entry({ kind: "frame", round: 0 }), entry({ kind: "round", round: 1 }), entry({ kind: "judgment", round: 1 }), entry({ kind: "frame", round: 1 }), entry({ kind: "fix-pass", round: 1 }), entry({ kind: "round", round: 2 })];
+    const back = composeBack(records([round(1, [finding(1)]), round(2, [])]), entries, 0);
+    expect(back.before.map(({ name }) => name)).toEqual(["Framer"]);
+    expect(back.rounds.map(({ round: number, stages }) => [number, stages.map(({ name, cost }) => [name, cost === null])])).toEqual([
+      [1, [["Round 1", false], ["Judgment after round 1", false], ["Reframe after round 1", false], ["Fix pass on round 1", false]]],
+      [2, [["Round 2", false]]],
+    ]);
+    expect(back.after).toEqual([]);
+  });
+
   it("names a build stage's line by the phase it builds, \"Build of phase 2\", and counts its cost (scenario 13 of #54)", () => {
     const back = composeBack(records([]), [entry({ kind: "build", round: 2 })], 0);
     expect([...back.before, ...back.after].map(({ name, cost }) => [name, cost === null])).toEqual([["Build of phase 2", false]]);
@@ -277,13 +288,13 @@ describe("the inspection sheet, composed", () => {
       expect(outside.sums).toEqual([OUTSIDE_DAEMON]);
     });
 
-    it("matches an entry of a stage whose record holds every run of its kind whatever its round, as a frame stage of round 2 after a reframe, and leaves a stage the ledger alone names with no record", () => {
+    it("matches an entry of a stage whose record holds every run of its kind whatever its round, as a frame stage of round 2 after a reframe, which stands among round 2's stages, and leaves a stage the ledger alone names with no record", () => {
       const back = composeBack(records([], { left: [LEFT[0]!] }), [ran("frame", 0), ran("frame", 2), ran("build", 1)], 0);
       expect(back.before.map(({ name, record, outside }) => [name, record, outside])).toEqual([
         ["Framer", LEFT[0]?.paths, false],
-        ["Framer", LEFT[0]?.paths, false],
         ["Build of phase 1", [], false],
       ]);
+      expect(back.rounds.map(({ round, stages }) => [round, stages.map(({ name, record, outside }) => [name, record, outside])])).toEqual([[2, [["Reframe after round 2", LEFT[0]?.paths, false]]]]);
     });
   });
 

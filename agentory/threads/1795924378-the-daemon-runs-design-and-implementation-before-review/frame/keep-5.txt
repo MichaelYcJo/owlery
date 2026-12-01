@@ -1,0 +1,4 @@
+apps/desktop/src/daemon/daemon.ts:              const open = questions.filter((question) => question.asked === "park" && question.state.is === "open");
+apps/desktop/src/daemon/decision-record.ts:    asked: inBatch(block) ? "batch" : "park",
+apps/desktop/src/daemon/decision-record.ts:  asked: "batch" | "park";
+apps/desktop/src/shared/protocol.ts:  asked?: "batch" | "park";

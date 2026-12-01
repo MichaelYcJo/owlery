@@ -26,7 +26,7 @@ import { ghStandIn, heldGit, PULL_REQUEST_URL } from "./chain-run";
 import { BUNDLE } from "./chain-command-run";
 import { chainCommand } from "../src/daemon/chain-command";
 import { VIEW_FIELDS } from "../src/daemon/github";
-import { NO_MARKS, cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver } from "./daemon-run";
+import { NO_MARKS, cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand } from "./daemon-run";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
 import { untilGone } from "./built-app";
@@ -102,7 +102,7 @@ describe("the commit of a person's word", () => {
     const directory = withDirectory(a, "1795330500-reversed");
     const record = "agentory/threads/1795330500-reversed/decisions.md";
     d.decided(a.id, DEFAULT);
-    d.park(a.id, { by: "inspector", questions: [{ asks: "May the session push?", grounds: "A push needs the person's approval." }] });
+    await parkedByHand(c, a.id, directory, { by: "inspector", questions: [{ asks: "May the session push?", grounds: "A push needs the person's approval." }] });
     writeFileSync(join(a.worktree, "staged.txt"), "staged\n");
     git(a.worktree, "add", "staged.txt");
     writeFileSync(join(a.worktree, "README.md"), "changed and not staged\n");
@@ -265,7 +265,7 @@ describe("the commit of a person's word", () => {
     const a = workItems[0]!;
     const directory = withDirectory(a);
     d.decided(a.id, DEFAULT);
-    d.park(a.id, { by: "inspector", questions: [{ asks: "May the session push?", grounds: "A push needs the person's approval." }] });
+    await parkedByHand(c, a.id, directory, { by: "inspector", questions: [{ asks: "May the session push?", grounds: "A push needs the person's approval." }] });
     git(a.worktree, "checkout", "--quiet", "-b", "theirs");
     writeFileSync(join(a.worktree, "README.md"), "theirs\n");
     git(a.worktree, "commit", "--quiet", "-am", "theirs");
@@ -446,7 +446,7 @@ describe("the commit of a person's word", () => {
     const a = workItems[0]!;
     const directory = withDirectory(a);
     d.decided(a.id, DEFAULT);
-    d.park(a.id, { by: "inspector", questions: [{ asks: "May the session push?", grounds: "A push needs the person's approval." }] });
+    await parkedByHand(c, a.id, directory, { by: "inspector", questions: [{ asks: "May the session push?", grounds: "A push needs the person's approval." }] });
     const pane = await workingPane(d, c, 1, a.id);
     await reversal(c, 2, a.id, 1);
     c.send({ type: "answerQuestions", requestId: 3, workItemId: a.id, answers: [{ questionId: 2, answer: "Yes, push." }] });
@@ -732,11 +732,10 @@ describe("the commit of a person's word", () => {
   it("commits nothing for the blocks a stage wrote: a record no commit holds, with a decision that stands `decided` and a question that stands `open`, is read at each interval, git is never asked for its committed text, no `git add` runs, no commit is made and `wordOwed` is null", async () => {
     const { d, c, made, workItems } = await withWorkItems(["A stage's blocks"], { ...QUICK, commitPollMs: 30 });
     const a = workItems[0]!;
-    withDirectory(a);
+    const directory = withDirectory(a);
     const watched = watchedGit(made.base);
     d.decided(a.id, DEFAULT);
-    d.park(a.id, { by: "inspector", questions: [{ asks: "May the session push?", grounds: "A push needs the person's approval." }] });
-    await c.message("inbox", (m) => inboxItem(m, a.id)?.questions.length === 1);
+    await parkedByHand(c, a.id, directory, { by: "inspector", questions: [{ asks: "May the session push?", grounds: "A push needs the person's approval." }] });
     // A wait that measures time on purpose: each interval within it reads the records, and each turn of the pass would try a word owed.
     await new Promise((resolve) => setTimeout(resolve, 20 * QUICK.wordPassMs));
     expect(watched.noted().filter((line) => line.includes(RECORD))).toEqual([]);

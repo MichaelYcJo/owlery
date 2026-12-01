@@ -467,17 +467,19 @@ function lookedAt(workItem: WorkItem, look: Look | null): WorkItem | undefined {
 
 /**
  * The mark a work item's line carries for the steps left for the person and
- * the decisions made for it in place of asking: first how many steps of its
- * record stand `left`, "1 step for you", then how many decisions the person
+ * the decisions made for it in place of asking: first how many heavy
+ * decisions the person has not seen, "1 heavy", then how many steps of its
+ * record stand `left`, "1 step for you", then how many other decisions the person
  * has not seen, and how many reversals wait for a stage, with the words of
  * `wordOwedMark` after them. `text` is what the line shows, each a count with
- * words after it as the window counts, "1 step for you, 2 decided, 1
- * reversed", and `title` is what it says to a pointer, "1 step for you, 2
+ * words after it as the window counts, "1 heavy, 1 step for you, 2 decided, 1
+ * reversed", and `title` is what it says to a pointer, "1 heavy decision, 1 step for you, 2
  * decisions without asking, 1 reversed": on a crowded line the shown words
  * are cut from their end. A step `taken` is in no count. A decision the person has not seen is one that
  * stands as made, its state `decided`, and that the look does not hold for
  * the work item, told by its id; where no look is recorded the person has
- * seen none. A reversal waits while its decision's state is `reversed`,
+ * seen none. A heavy decision is one whose record holds a `heavy:` line, and
+ * a decision a daemon of an earlier build sent holds none. A reversal waits while its decision's state is `reversed`,
  * whatever the look holds. A decision that is `applied` or `carried` is in
  * neither count. No count where all are zero, and none for a work item
  * whose pull request merged, whose view still lists every decision; `text`
@@ -490,14 +492,16 @@ export function decisionMark(workItem: WorkItem, look: Look | null): { text: str
   if (mergedWorkItem(workItem)) return { text: owed, title: owed };
   const before = lookedAt(workItem, look);
   const seen = new Set(before ? decisionsOf(before).map((decision) => decision.id) : []);
-  const unseen = decisionsOf(workItem).filter((decision) => decision.state === "decided" && !seen.has(decision.id)).length;
+  const unread = decisionsOf(workItem).filter((decision) => decision.state === "decided" && !seen.has(decision.id));
+  const weighed = unread.filter((decision) => (decision.heavy ?? null) !== null).length;
+  const unseen = unread.length - weighed;
   const reversed = decisionsOf(workItem).filter((decision) => decision.state === "reversed").length;
   const waits = reversed === 0 ? "" : `${reversed} reversed`;
   const left = stepsOf(workItem).filter((step) => step.state === "left").length;
   const steps = left === 0 ? "" : `${left} ${left === 1 ? "step" : "steps"} for you`;
   return {
-    text: joined(steps, unseen === 0 ? "" : `${unseen} decided`, waits),
-    title: joined(steps, unseen === 0 ? "" : `${unseen} ${unseen === 1 ? "decision" : "decisions"} without asking`, waits),
+    text: joined(weighed === 0 ? "" : `${weighed} heavy`, steps, unseen === 0 ? "" : `${unseen} decided`, waits),
+    title: joined(weighed === 0 ? "" : `${weighed} heavy ${weighed === 1 ? "decision" : "decisions"}`, steps, unseen === 0 ? "" : `${unseen} ${unseen === 1 ? "decision" : "decisions"} without asking`, waits),
   };
 }
 
@@ -531,7 +535,7 @@ export function stepLines(workItem: WorkItem): StepLine[] {
 export const DECISIONS_HEAD = "Decided without asking";
 
 /** Each kind of decision as its line says it. */
-const DECISION_KIND: Record<DecisionKind, string> = { route: "Route", default: "Default taken", scope: "Scope chosen", answered: "Answered from the tree" };
+const DECISION_KIND: Record<DecisionKind, string> = { route: "Route", default: "Default taken", scope: "Scope chosen", answered: "Answered from the tree", chosen: "Chosen, easiest to undo", fold: "Fold judged", local: "Changed on the machine" };
 
 export interface DecisionLine {
   id: number;
@@ -543,20 +547,25 @@ export interface DecisionLine {
   grounds: string;
   /** Who decided, after "Decided by ", or empty where the record does not say. */
   by: string;
+  /** Why the decision is costly to undo, after "Heavy: ", or empty where its record holds no `heavy:` line. */
+  heavy: string;
   /** How long the decision has been in its state, in the words of an age: since the daemon first read it as made, or as reversed, applied or carried. Empty where the daemon sent no time. */
   age: string;
   /** For a decision that no longer stands as made: that a person reversed it, that a commit took the reversal in or that it was carried to another home, and the message the person gave. Null while it stands. A work item's view offers "Reverse" on a line that stands. */
   reversed: { head: string; message: string } | null;
 }
 
-/** The lines of the decisions made for a work item in place of asking, every one of them, whatever its state, the last of the record first. */
+/** The lines of the decisions made for a work item in place of asking, every one of them, whatever its state: the heavy ones first, then the others, each group the last of the record first. */
 export function decisionLines(workItem: WorkItem, now: number): DecisionLine[] {
-  return [...decisionsOf(workItem)].reverse().map(({ id, kind, says, grounds, by, state, reversal, landed, since }) => ({
+  const latest = [...decisionsOf(workItem)].reverse();
+  const weighs = (decision: Decision): boolean => (decision.heavy ?? null) !== null;
+  return [...latest.filter(weighs), ...latest.filter((decision) => !weighs(decision))].map(({ id, kind, says, grounds, heavy, by, state, reversal, landed, since }) => ({
     id,
     kind: DECISION_KIND[kind] ?? kind,
     says,
     grounds: `Grounds: ${grounds}`,
     by: by ? `Decided by ${by}` : "",
+    heavy: heavy ? `Heavy: ${heavy}` : "",
     age: since === null ? "" : ageOf(since, now),
     reversed: state === "decided" ? null : { head: state === "applied" ? `Applied in ${landed ?? ""}` : state === "carried" ? `Carried to ${landed ?? ""}` : "Reversed", message: reversal ?? "" },
   }));
@@ -4213,9 +4222,24 @@ export function issuePick(picked: readonly IssueRow[], row: IssueRow, add: boole
   return picked.some(({ number }) => number === row.number) ? [...picked] : [...picked, row];
 }
 
-/** What the "New work item" form shows for `count` issues picked: with two or more, `several`, under which "Name", "Branch" and "Open" are hidden, since each work item takes its issue's title and a branch Owlery makes from it and the creation opens no pane, and the words of its main button. */
-export function pickedForm(count: number): { several: boolean; create: string } {
-  return count > 1 ? { several: true, create: `Create ${String(count)} work items` } : { several: false, create: "Create" };
+/** The option of the form's "Open" that hands one issue over with no pane, its value, which names no kind of pane, its words, and the hint under the field while it is chosen. */
+export const HAND_OVER_OPTION = { value: "nothing", label: "Nothing: Owlery builds it", hint: "Owlery designs, builds and reviews the work while you are away, and asks its questions once." } as const;
+
+/**
+ * What the "New work item" form shows for `count` issues picked, with `open`
+ * the value "Open" holds and `route` the route "Route" holds, null where the
+ * field does not stand: with two or more, `several`, under which "Open" is
+ * hidden; with exactly one, on any route but direct, which the daemon refuses
+ * an issue on, `offers`, under which "Open" offers `HAND_OVER_OPTION`; and
+ * `handsOver` with two or more, or with one where "Open" holds that option,
+ * under which "Name" and "Branch" are hidden, since each work item takes its
+ * issue's title and a branch Owlery makes from it and the creation opens no
+ * pane. It also gives the words of the form's main button.
+ */
+export function pickedForm(count: number, open: string | null = null, route: RouteName | null = null): { several: boolean; offers: boolean; handsOver: boolean; create: string } {
+  if (count > 1) return { several: true, offers: false, handsOver: true, create: `Create ${String(count)} work items` };
+  const offers = count === 1 && route !== "direct";
+  return { several: false, offers, handsOver: offers && open === HAND_OVER_OPTION.value, create: "Create" };
 }
 
 /** The row highlighted once the text typed changed: the first, where something is typed and a row matches, so Return picks it, and none for an empty field, where ↓ highlights the first. */

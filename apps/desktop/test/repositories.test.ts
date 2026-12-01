@@ -273,6 +273,11 @@ describe("RepositoryStore", () => {
     expect(store.setWorkItem(item.id, { chain })).toBe(true);
     expect(store.setWorkItem(item.id, { chain })).toBe(false);
     expect(new RepositoryStore(dir).workItem(item.id)?.item).toEqual({ id: 1, ...OWN, createdAt: 1, ...UNSET, chain: { ...chain, stages: [{ ...stage, headlessId: null }] } });
+    // A chain that rests on its request's hold keeps that in the file (#55, Scope item 4).
+    const held: Chain = { ...chain, says: "The work item waits for its request's answers: Second work.", waits: "request" };
+    expect(store.setWorkItem(item.id, { chain: held })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.chain).toEqual({ ...held, stages: [{ ...stage, headlessId: null }] });
+    expect(store.setWorkItem(item.id, { chain })).toBe(true);
     const { chain: _none, ...before } = { id: 1, ...OWN, createdAt: 1, ...UNSET };
     const file = (workItem: object): string => JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [workItem] }] });
     writeFileSync(join(dir, "repositories.json"), file(before));
@@ -298,6 +303,28 @@ describe("RepositoryStore", () => {
     // A file whose chain is none of a chain's states is refused, and its store starts with no repository, as a file whose setup is none is.
     writeFileSync(join(dir, "repositories.json"), file({ ...before, chain: { ...chain, state: "reviewing" } }));
     expect(new RepositoryStore(dir).repositories()).toEqual([]);
+  });
+
+  it("names the work items whose chain the load read running, and no other, and keeps the process id of a working stage, which a stage stored with none or with no whole positive number holds none of (#55, Scope item 8, scenario 7)", () => {
+    const dir = runDir();
+    const working = { kind: "build", round: 1, state: "working", failure: null, startedAt: 1, endedAt: null, headlessId: 4, refusals: 0, gate: null } as const;
+    const ended = { ...working, kind: "frame", round: 0, state: "finished", endedAt: 2 } as const;
+    const item = (id: number, chain: object | null): object => ({ id, ...OWN, createdAt: 1, ...UNSET, chain });
+    const chains = [item(1, { state: "running", says: "The build of phase 1 is running.", since: 1, stages: [ended, { ...working, pid: 4321 }] }), item(2, { state: "stopped", says: "The chain stopped.", since: 1, stages: [ended] }), item(3, { state: "parked", says: "The work item waits.", since: 1, stages: [ended] }), item(4, null), item(5, { state: "running", says: "The build of phase 1 is running.", since: 1, stages: [{ ...working, pid: 0 }] }), item(6, { state: "running", says: "Owlery is reading the work item's records.", since: 1, stages: [ended] })];
+    writeFileSync(join(dir, "repositories.json"), JSON.stringify({ nextWorkItemId: 7, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: chains }] }));
+    const store = new RepositoryStore(dir, () => 7);
+    expect(store.cutAtLoad()).toEqual([1, 5, 6]);
+    expect(store.workItem(1)?.item.chain?.stages[1]).toEqual({ ...working, state: "failed", failure: "the daemon ended while the stage ran", headlessId: null, pid: 4321 });
+    expect(store.workItem(5)?.item.chain?.stages[0]).toEqual({ ...working, state: "failed", failure: "the daemon ended while the stage ran", headlessId: null });
+    for (const pid of [-3, 1.5, "4321", null]) {
+      writeFileSync(join(dir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [item(1, { state: "running", says: "The build of phase 1 is running.", since: 1, stages: [{ ...working, pid }] })] }] }));
+      expect(new RepositoryStore(dir).workItem(1)?.item.chain?.stages[0], JSON.stringify(pid)).not.toHaveProperty("pid");
+    }
+    // A store the daemon writes and reads again names no work item it did not read running at its load.
+    expect(store.setWorkItem(1, { chain: { state: "running", says: "The build of phase 1 is running.", since: 8, stages: [{ ...working, pid: 4321 }] } })).toBe(true);
+    expect(store.cutAtLoad()).toEqual([1, 5, 6]);
+    expect(new RepositoryStore(runDir()).cutAtLoad()).toEqual([]);
+    expect(new RepositoryStore(undefined).cutAtLoad()).toEqual([]);
   });
 
   it("keeps a work item's pull request: a second store reads it with only a pull request's fields, reads a work item a build before the pull request wrote with none, and refuses a file whose pull request is none", () => {

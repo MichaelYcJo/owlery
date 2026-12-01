@@ -76,6 +76,7 @@ import {
   notificationOpens,
   PLAN_AWAITED,
   planAnswer,
+  HAND_OVER_OPTION,
   pickedForm,
   planLine,
   REGISTER_ONLY_SAYS,
@@ -215,6 +216,7 @@ const baseStatePlace = byId("work-item-base-state");
 const branchFieldPlace = byId("work-item-branch-field");
 const branchField = byId<HTMLSelectElement>("work-item-branch-menu");
 const kindField = byId<HTMLSelectElement>("work-item-kind");
+const kindHint = byId("work-item-kind-hint");
 const routeFieldsPlace = byId("work-item-route-fields");
 const routeField = byId<HTMLSelectElement>("work-item-route");
 const routeHint = byId("work-item-route-hint");
@@ -230,7 +232,7 @@ const renamePlanPlace = byId("rename-plan");
 const renameError = byId("rename-error");
 const renameButton = byId<HTMLButtonElement>("rename-submit");
 const registerOnly = byId<HTMLInputElement>("work-item-register-only");
-// The form's "Issue" field (./issue-field): a pick of one issue fills the name, and the place under the name says that the creation makes the branch with the issue's record. Two issues or more hide the name, the branch and the kind of pane (./view, `pickedForm`).
+// The form's "Issue" field (./issue-field): a pick of one issue fills the name, chooses "Nothing: Owlery builds it" in "Open", under which the name and the branch are hidden, and the place under the name says that the creation makes the branch with the issue's record. Two issues or more hide the name, the branch and the kind of pane (./view, `pickedForm`).
 const issues = issueField({
   repo: () => repoField.value,
   recordsLacking: () => {
@@ -244,7 +246,8 @@ const issues = issueField({
       titleField.value = row.title;
       askPlanSoon();
     }
-    showFormMode();
+    // One issue picked is handed over unless the person picks a pane (frame/questions.md Q1 of #55, its default).
+    showFormMode(rows.length === 1);
   },
 });
 const settingsDialog = byId<HTMLDialogElement>("settings-dialog");
@@ -1810,14 +1813,40 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
   }
 }
 
-/** Draws the form as its choice "Register the repository only" has it: with the choice taken, the name, the base and the kind of pane are off, the form shows no plan, and its button reads "Register". */
-function showFormMode(): void {
+/** What the form shows for the issues it holds picked, the choice "Open" holds and the route "Route" holds where it stands (./view, `pickedForm`). With "Register the repository only" taken, no issue counts. */
+function formPick(): ReturnType<typeof pickedForm> {
+  const fields = formRoute();
+  return pickedForm(registerOnly.checked ? 0 : issues.picked().length, kindField.value, fields.shown ? fields.route : null);
+}
+
+/**
+ * Draws the form's "Open": the kinds of pane, and `HAND_OVER_OPTION` after
+ * them where the form offers it (`formPick`), with its hint under the field
+ * while it is chosen with one issue picked. `choose` chooses it where it is
+ * offered, as a pick of one issue does; otherwise the field keeps its choice
+ * where it still offers it, and gives way to the kind of pane the form
+ * prefers where it does not.
+ */
+function showOpen(choose: boolean): ReturnType<typeof pickedForm> {
+  const was = kindField.value;
+  const { offers } = formPick();
+  const preferred = agentKind(held.paneKinds) ?? held.paneKinds[0]?.kind ?? "";
+  kindField.replaceChildren(...held.paneKinds.map(({ kind, label }) => new Option(label, kind)), ...(offers ? [new Option(HAND_OVER_OPTION.label, HAND_OVER_OPTION.value)] : []));
+  kindField.value = choose && offers ? HAND_OVER_OPTION.value : [...kindField.options].some((option) => option.value === was) ? was : preferred;
+  const form = formPick();
+  kindHint.textContent = form.handsOver && !form.several ? HAND_OVER_OPTION.hint : "";
+  kindHint.hidden = kindHint.textContent === "";
+  return form;
+}
+
+/** Draws the form as its choice "Register the repository only", its issues picked and its choice in "Open" have it: with the registration taken, the name, the base and the kind of pane are off, the form shows no plan, and its button reads "Register"; with the issues handed over, the name is hidden, and with two or more, "Open" too. `choose` chooses the hand-over in "Open", as a pick of one issue does (`showOpen`). */
+function showFormMode(choose = false): void {
   const only = registerOnly.checked;
   titleField.disabled = only;
   kindField.disabled = only;
   issues.disable(only);
-  const form = pickedForm(only ? 0 : issues.picked().length);
-  titleFieldPlace.hidden = form.several;
+  const form = showOpen(choose);
+  titleFieldPlace.hidden = form.handsOver;
   kindFieldPlace.hidden = form.several;
   createButton.textContent = only ? "Register" : form.create;
   showPlan();
@@ -1902,7 +1931,7 @@ function showPlan(): void {
       option.disabled = disabled;
       return option;
     });
-  branchFieldPlace.hidden = !branches.shown || pickedForm(picked).several;
+  branchFieldPlace.hidden = !branches.shown || formPick().handsOver;
   branchField.replaceChildren(new Option("No branch yet", ""), ...optionGroup("Local", offered(branches.local)), ...optionGroup("Remote", offered(branches.remote)));
   branchField.disabled = branches.local.length === 0 && branches.remote.length === 0;
   branchField.value = branches.value;
@@ -2004,8 +2033,9 @@ function takePlan(requestId: number, answered: PlanAnswered): boolean {
 
 function createWorkItem(): void {
   const picked = issues.picked().map(({ number }) => number);
-  // Two issues or more take their names and branches from their issues, so no branch picked under the hidden menu goes with them.
-  const branch = pickedForm(picked.length).several ? null : branchMenu(formPlan, branchChoice, repoField.value).value || null;
+  const form = formPick();
+  // Issues handed over take their names and branches from their issues, so no branch picked under the hidden menu goes with them.
+  const branch = form.handsOver ? null : branchMenu(formPlan, branchChoice, repoField.value).value || null;
   const fields = workItemFields(repoField.value, titleField.value, formName, baseMenu(formPlan, baseChoice, repoField.value).value, branch, picked);
   if ("error" in fields) {
     formError.textContent = fields.error;
@@ -2017,7 +2047,8 @@ function createWorkItem(): void {
     formError.textContent = PLAN_AWAITED;
     return;
   }
-  const kind = held.paneKinds.find((offered) => offered.kind === kindField.value);
+  // A hand-over opens no pane, and the creation still names a kind of pane, which the daemon does not read for it.
+  const kind = held.paneKinds.find((offered) => offered.kind === kindField.value) ?? (form.handsOver ? held.paneKinds[0] : undefined);
   if (!kind) return;
   const requestId = request();
   formRequest = requestId;
@@ -2028,7 +2059,7 @@ function createWorkItem(): void {
   // One creation per answer: the button stays off until the daemon answers.
   createButton.disabled = true;
   const route = routeOf(formRoute());
-  send({ type: "createWorkItem", requestId, ...fields, kind: kind.kind, ...startSize(), setupCommand: shown.setupCommand, ...(route === undefined ? {} : { route }) });
+  send({ type: "createWorkItem", requestId, ...fields, kind: kind.kind, ...startSize(), setupCommand: shown.setupCommand, ...(route === undefined ? {} : { route }), ...(form.handsOver ? { handOver: true as const } : {}) });
 }
 
 /** Registers the repository of the form's folder, with no work item: the daemon's answer closes the form, and its refusal is shown in it, as a creation's is. */
@@ -2195,7 +2226,7 @@ function onMessage(message: ServerMessage): void {
       tell("");
       // A refresh's `done` follows the `inbox` that answers it, which the window has drawn by now.
       if (refreshing.answered(message.requestId)) return;
-      // A creation of several issues is answered with `done`, after the lists that hold its work items, and opens no pane, so the form closes on the inbox.
+      // A hand-over, of one issue or several, is answered with `done`, after the lists that hold its work items, and opens no pane, so the form closes on the inbox.
       if (message.requestId === formRequest) {
         formRequest = undefined;
         tell(createdSays);
@@ -2429,8 +2460,10 @@ baseField.addEventListener("change", () => {
 });
 routeField.addEventListener("change", () => {
   routeChoice = routeField.value as RouteName;
-  showRoute();
+  // The direct route takes no issue, so "Open" offers no hand-over under it (./view, `pickedForm`), and the name and the branch stand again.
+  showFormMode();
 });
+kindField.addEventListener("change", () => showFormMode());
 destinationField.addEventListener("change", () => {
   destinationChoice = destinationField.value as DestinationChoice;
   showRoute();
@@ -2473,7 +2506,7 @@ workItemForm.addEventListener("submit", (event) => {
   else createWorkItem();
 });
 registerOnly.closest("label")?.setAttribute("title", REGISTER_ONLY_SAYS);
-registerOnly.addEventListener("change", showFormMode);
+registerOnly.addEventListener("change", () => showFormMode());
 byId("settings-cancel").addEventListener("click", () => settingsDialog.close());
 byId<HTMLFormElement>("settings-form").addEventListener("submit", (event) => {
   event.preventDefault();

@@ -270,7 +270,7 @@ describe("the release's decisions made without asking", () => {
     );
     commit(repo, "chore: frame the second work item");
     write(repo, "agentory/threads/3-c/routing.md", "# Routing: 3-c\n");
-    write(repo, "agentory/threads/3-c/decisions.md", record(["decision: 1 default", "decided: No push.", "grounds: None asked.", "state: carried #20", "reversal: Push it."]));
+    write(repo, "agentory/threads/3-c/decisions.md", record(["decision: 1 default", "decided: No push.", "grounds: None asked.", "state: carried #20", "reversal: Push it."], ["decision: 2 fold", "decided: Round 1's open findings change no design.", "grounds: Each is a fix in the code.", "by: orchestrator", "state: decided"]));
     commit(repo, "feat: the third work item (#12)");
     return { repo, before };
   }
@@ -281,7 +281,7 @@ describe("the release's decisions made without asking", () => {
     expect(reading.since).toBe("v0.0.1");
     expect(reading.release.map((item) => [item.id, item.pullRequest, item.decisions.map((decision) => decision.id)])).toEqual([
       ["2-b", null, [1, 2]],
-      ["3-c", 12, [1]],
+      ["3-c", 12, [1, 2]],
     ]);
     // The work item of the earlier release is kept for its reversal and is not listed again.
     expect(reading.kept.map((kept) => kept.directory)).toEqual(["agentory/threads/1-a", "agentory/threads/2-b"]);
@@ -289,6 +289,7 @@ describe("the release's decisions made without asking", () => {
       [
         "- `route`: 1 decision, 0 reversed by the person",
         "- `default`: 2 decisions, 2 reversed by the person",
+        "- `fold`: 1 decision, 0 reversed by the person",
         "",
         "### 2-b",
         "",
@@ -305,6 +306,10 @@ describe("the release's decisions made without asking", () => {
         "- Decision 1, `default`: No push.",
         "  - Grounds: None asked.",
         "  - State: `carried #20`: Push it.",
+        "- Decision 2, `fold`: Round 1's open findings change no design.",
+        "  - Grounds: Each is a fix in the code.",
+        "  - By: orchestrator",
+        "  - State: `decided`",
         "",
       ].join("\n"),
     );

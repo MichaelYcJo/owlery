@@ -506,7 +506,8 @@ export function detail(entry: Entry, gained: number, { reverse, take, runSetup, 
         head.append(button);
       }
       // What was decided, its grounds and a person's message are plain text, never markup.
-      const element = item(line.reversed ? "decision reversed" : "decision", head, part("what", line.says), part("grounds", line.grounds));
+      // A heavy decision says why it is costly to undo under what was decided, and stands first in the list.
+      const element = item(line.reversed ? "decision reversed" : line.heavy ? "decision heavy" : "decision", head, part("what", line.says), ...(line.heavy ? [part("heavy", line.heavy)] : []), part("grounds", line.grounds));
       if (line.reversed) element.append(part("reversal", line.reversed.head), part("message", line.reversed.message));
       return element;
     });
