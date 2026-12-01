@@ -1,0 +1,55 @@
+# Phase 6: 1796100367-the-view-draws-every-screen-from-one-file
+
+## What this phase found
+
+### The frame, judged before the build
+
+The frame holds for this phase. Each unit of "The stage" and "A pane" reads, inside `view.ts`, only units of the two subjects, so no unit moved down into a module several subjects read. No unit left in `view.ts` reads a unit of the two subjects. *Scope* item 8 writes each `check:` line at phase 7, so the lines that name `view.test.ts` for a rule whose cases this phase moved still name that file, which still stands.
+
+The framer's cut of the base at `39d33ea2` put the first 131 lines of `view.ts` in a range of their own, which names no subject of the table of `frame/design.md` *Scope*. The table decided each unit of that range:
+
+- `COLOUR_WORDS`, `NO_COLOUR` and `tabSays` say a tab's colour and what a tab says to a pointer, and `tabMenu` reads the first two. They stand in "The stage", whose row names a view's tabs and a tab's menu.
+- `PaneChoice` and `paneChoices` give the buttons of a view's pane bar, which stands with the tabs and adds one. They stand in "The stage" too.
+- `agentKind` gives the kind of pane the "New work item" form starts on, and `renderer.ts` reads it for the form alone. It stays in `view.ts` for "The form", which phase 7 moves.
+- `SetupSection`, `setupSection` and `RUN_SETUP_SAYS` stay in `view.ts`, with their group "setupSection" in `view.test.ts`. They give the "Setup" section of the list's preview and of a view, which `shared.ts` draws. No row of the table names that section, and neither "The stage" nor "A pane" holds it. *Scope* item 1 removes `view.ts` at phase 7, so the phase that moves "The form" places these three units. "A view's facts" (`facts.ts`) is the nearest row, since the section is a part of the view that shows a fact of the work item. The orchestrator reads this, as a gap of the frame for phase 7.
+
+### Decisions of the build
+
+- **The modules' names.** The row "The names of the modules of *Scope* items 1, 3 and 4 other than H1's" of `frame/plan.md` *Alternatives considered* leaves them to the build. "The stage" stands in `apps/desktop/src/renderer/view/stage.ts`, and "A pane" in `apps/desktop/src/renderer/view/pane.ts`. Their cases stand in `apps/desktop/test/view-stage.test.ts` and `apps/desktop/test/view-pane.test.ts`, by H2.
+- **Which units each subject took.**
+  - `stage.ts` holds the units above, then `tabMenu`, `paneInFront`, `paneCap`, `paneScrollback`, `sideBySideTitle`, `stageGrid`, `stageOf`, `recentKept`, `tellsSize`, `ScreenAndPane`, `screenMoves`, `replayStep`, `TerminalWrites`, `ScreenTurns` and `screenTurns`. `paneScrollback`, `tellsSize` and `replayStep` stood in the framer's range of the stage, and each says what a screen of the pool does with its pane's terminal, which the row's "a screen's turns" names.
+  - `pane.ts` holds `FIND_LIMIT`, `FindBar`, `findQuery`, `findCount`, `closeAsks`, `closeSays`, `droppedText`, `PasteAct`, `pasteAct`, `PaneKeyAct`, `PANE_KEY_BYTES`, `paneKey`, `PaneMenuAct`, `PaneMenuItem`, `paneMenu`, `PathCandidate`, `pathCandidates`, `LinkTarget`, `LinkAct`, `FileOpener`, `fileOpener`, `webTarget`, `pathTarget`, `LinkRow`, `LINK_ROWS`, `linkRows`, `linkClick`, `LinkCard`, `CARD_SHOW_MS`, `CARD_LEAVE_MS`, `linkCard` and `cardStaysAt`, all of them in the framer's range of a pane. `closeAsks` and `closeSays` say whether a close of panes asks first and what its dialog says. A pane's menu and a tab's menu both close through them, and they stand with the pane, as the framer's cut put them.
+- **The imports of the folder.** `stage.ts` imports `menus.ts`, for `MenuEntry`, `MenuItem` and `MenuRowItem`, which phase 4 left in "The menus" for `tabMenu` to import. `pane.ts` imports no module of the folder. So subjects' modules import each other in one direction, and no module of the folder imports `view.ts` (H2). A depth-first walk of the folder's imports, run by a script over each module's `from "./…"` lines, found no circle. `grep -nE '\b(document|window)\.[A-Za-z_]'` over `src/renderer/view/*.ts` printed nothing and exited 1. `view.ts` imports neither new module.
+- **No unit gained `export`.** Every unit read from another module was already exported in `view.ts`. `LinkRow`, `LINK_ROWS` and `linkRows` are read only inside `pane.ts`, and stay unexported. The mover printed an empty list of exports.
+- **Which groups of `view.test.ts` moved.**
+  - `view-stage.test.ts` holds "tabSays", "paneChoices", "tabMenu", "paneInFront", "stageOf", "stageGrid", "paneCap", "recentKept", "tellsSize", "screenMoves", "replayStep" and "screenTurns".
+  - `view-pane.test.ts` holds "closeAsks", "closeSays", "droppedText", "pasteAct", "paneKey", "paneMenu", "findQuery and findCount (scenario A3)", "pathCandidates", "webTarget and pathTarget", "fileOpener", "linkClick and linkCard" and "cardStaysAt".
+  - The group "tabLabel" moved to the end of `view-words.test.ts`. Phase 3 moved `tabLabel` into `words.ts` and left its group, which names a view's tab. H2 puts the cases of `words.ts` in that file, as phase 4 did for "lastHere". The file gained the imports of `KINDS`, `session` and `PaneKindInfo`. The mover wrote the import of `src/shared/protocol.ts` after that of the fixtures, and a hand edit put it before, in the order the other test files of the folder keep.
+  - `view-accounts.test.ts` now imports `paneMenu` from `pane.ts`, and `view-menus.test.ts` imports `tabMenu` from `stage.ts`.
+  - No fixture moved. Every fixture the moved groups read already stood in `apps/desktop/test/view-fixtures.ts`.
+- **A citation inside a moved unit, written from the unit's new folder** (*Scope* item 8). The comments of `FIND_LIMIT` and `findCount` cite "(./work-item-view, `searchOf`)" and "(./work-item-view, `find`)", and the comment of `tabMenu` cites "(./work-item-view, `closePanes`)". From the folder `view/` each now reads `../work-item-view`. `pane.ts` and `stage.ts` import no file of `src/renderer/` outside the folder, so there is no import of `work-item-view.ts` to copy. `../work-item-view` is the path an import of that file from the folder would spell, as `../../shared/protocol` is in `settings.ts`. The class was listed with `grep -n -E '(\(|\s)\.\.?/[a-z]'` over `view.ts` and `view/*.ts`, imports aside. It prints these three and the two of `view.ts` at `createWorkItem` and `readIssue`, which phase 7 writes.
+- **What names a moved unit followed it** (*Scope* item 8). Every import of a moved unit was re-pointed: in `app-settings.ts` and `work-item-view.ts` of `src/renderer/`; in `terminal-basics.test.ts`, `view-accounts.test.ts`, `view-menus.test.ts` and `view-words.test.ts`; and in `view.ts` and `view.test.ts`. Twenty-four citations in comments named a moved unit by the view module's path, and each now names the module that holds it:
+  - nineteen lines of `work-item-view.ts`, for `LinkAct`, `linkClick`, `linkCard`, `pathCandidates`, `paneMenu`, `FIND_LIMIT`, `findQuery`, `pasteAct`, `droppedText`, `paneKey`, `closeAsks`, `closeSays` and `cardStaysAt` (`./view/pane`), and for `screenTurns` three times, `paneScrollback`, `recentKept` with `stageOf`, and `tabMenu` (`./view/stage`);
+  - one in `app-settings.ts`, for `fileOpener`;
+  - one in the page's style in `index.html`, for `stageGrid`, now `./view/stage.ts`;
+  - three in the bodies of cases and helpers of `terminal-basics.test.ts`, for `screenTurns`, now `src/renderer/view/stage.ts`.
+
+  The method that listed them reads every spelling of the view module's path in `apps/` and `docs/`, 93 files that `git grep -l` printed. Phase 5's script reads each spelling to the end of its citation for a name in backticks. A second script, written for this phase, prints each line that spells the path where a moved unit's name stands on it or within two lines of it. It found two citations the first missed, where the name stands before the path: "Its items are `paneMenu`'s (./view)" and "`FIND_LIMIT` (./view)" in `work-item-view.ts`. After the edits both scripts print nothing. A citation whose unit's name stands more than two lines before the path is not reached by either.
+
+### How the move was shown to hold
+
+The phase renames and moves units and adds no behaviour. So it adds no case and owes no `agentic mutate` run (`skills/verify/SKILL.md` *The narrow command still has to be able to fail*, the row "Names or places only").
+
+- A script compared each top-level unit of `stage.ts`, `pane.ts`, `view-stage.test.ts`, `view-pane.test.ts` and `view-words.test.ts` with `view.ts`, `view.test.ts` and `view-words.test.ts` at `5b5fd219`. 76 of the 79 units stand there verbatim. The other three are `FIND_LIMIT`, `findCount` and `tabMenu`, whose changed citations are above. With those three citations spelled as at `5b5fd219`, the script found every unit of `stage.ts` and `pane.ts` verbatim. In the diff `5b5fd219..f0cb40d3`, the lines that do not stand verbatim on the other side number 173. Each is an import, a head comment, a layer line, one blank line of `view-words.test.ts`, or one of the twenty-seven citations above.
+- `tsc --noEmit --noUnusedLocals` printed the same nine errors as at phases 1 to 5, none in a file this phase changed. So no import this phase wrote names a unit that its file does not use.
+- The runs of the *Verified by* cell, at `f0cb40d3`:
+  - `types` exited 0.
+  - `unit` ran the six files of the layer `logic` that `node apps/desktop/scripts/tests-reading.mjs` printed for the changed paths: `view-accounts.test.ts`, `view-menus.test.ts`, `view-pane.test.ts`, `view-stage.test.ts`, `view-words.test.ts` and `view.test.ts`. It exited 0 with 313 cases passed. The 265 cases that `view.test.ts` held at `5b5fd219` stand as 92 there, 124 in `view-pane.test.ts`, 42 in `view-stage.test.ts` and 7 in `view-words.test.ts`, which now holds 13.
+  - The tree-wide files of the layer `process` that read every test file, `test/layers.test.ts` and `test/tests-reading.test.ts`, ran under the same command and exited 0 with 8 cases passed.
+  - The listing `cases` holds 1,392 entries, and `diff` with the listing phase 5 took at `5f1b0c27` exits 0. That listing stands for the commit before this phase, since `5f1b0c27` and `5b5fd219` differ in the work item's records alone (`git diff --quiet 5f1b0c27 5b5fd219 -- apps docs` exits 0).
+  - `app` ran once on the bundle of `f0cb40d3` and exited 0. 18 files passed and 2 were skipped, with 292 cases passed and 11 skipped, the counts that phases 1 to 5 gave.
+- `size`: the files the phase added are `stage.ts` (304 lines), `pane.ts` (334), `view-stage.test.ts` (444) and `view-pane.test.ts` (452). None passes 800. `view.ts` stands at 669 lines and `view.test.ts` at 883.
+
+### Keep files
+
+No line of `frame/keep-7.txt` changed: no kept line stands in a group or unit this phase moved. Phase 7's search, run at `f0cb40d3` and compared with the keep file, prints no line that opens with `>`. The 90 lines that open with `<` are 66 `check:` lines, 9 imports, and citations and head comments that name units still in `view.ts` or the module as a whole. None of them names a unit this phase moved.
