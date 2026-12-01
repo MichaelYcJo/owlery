@@ -100,11 +100,18 @@ const FIXTURES: { name: string; text: string; blocks: number; refusals: number[]
   { name: "a fence run after a tag left open and a comment's closer", text: `prose <span\nmore -->\n${F}a\`b\n`, blocks: 0, refusals: [3], notices: [] },
 ];
 
+/** The six values a finding's `kind:` line takes, each as AgenticSeal's reader spells it. */
+const FINDING_KINDS = ["promise not shown", "handover mismatch", "decision changed", "frame gap", "unforeseen defect", "acted-on record"];
+/** What both readers say of a `kind:` line whose value is none of the six, and of a `recurs:` line of another shape: AgenticSeal's sentences. */
+const KIND_SAYS = "a kind is one of `promise not shown`, `handover mismatch`, `decision changed`, `frame gap`, `unforeseen defect` or `acted-on record`, written exactly so";
+const RECURS_SAYS = "it names the earlier finding whose unit this one stands in, so the reference is `round-<N>#<n>`";
+
 /**
  * Each fixture of a round record's four kinds with what both readers return
- * of it, as `FIXTURES` gives it for the verdict kind and the run kind.
+ * of it, as `FIXTURES` gives it for the verdict kind and the run kind, and
+ * where `why` is given, the sentence of each refusal.
  */
-const ROUND_FIXTURES: { name: string; text: string; blocks: number; refusals: number[]; notices: number[] }[] = [
+const ROUND_FIXTURES: { name: string; text: string; blocks: number; refusals: number[]; notices: number[]; why?: string[] }[] = [
   { name: "a round block that names a base", text: fenced("target: 0123abc against release/v0.0.2"), blocks: 1, refusals: [], notices: [] },
   { name: "a round block of a verifying round, with its original", text: fenced("target: 0123abc, fixes 89abcde..0123abc", "original: 89abcde"), blocks: 1, refusals: [], notices: [] },
   { name: "a target with neither a base nor a range", text: fenced("target: 0123abc"), blocks: 0, refusals: [2], notices: [] },
@@ -130,6 +137,35 @@ const ROUND_FIXTURES: { name: string; text: string; blocks: number; refusals: nu
   { name: "a location that holds a no-break space", text: fenced("severity: must", "location: `src/a\u00a0b.ts`"), blocks: 0, refusals: [3], notices: [] },
   { name: "two locations joined by a comma alone", text: fenced("severity: must", "location: `a.ts`,`b.ts`"), blocks: 0, refusals: [3], notices: [] },
   { name: "a round numbered from zero", text: fenced("severity: must", "location: `a.ts`", "regression: round-0#1"), blocks: 0, refusals: [4], notices: [] },
+  {
+    name: "a finding block with every key, a regression among them, and a recurrence beside it",
+    text: fenced("severity: must", "kind: unforeseen defect", "location: `a.ts:1`", "evidence: read `a.ts:1`", "regression: round-1#2", "recurs: round-1#1"),
+    blocks: 1,
+    refusals: [],
+    notices: [],
+  },
+  { name: "a finding block for each kind", text: FINDING_KINDS.map((each) => fenced("severity: should", `kind: ${each}`, "location: `a.ts`")).join("\n"), blocks: 6, refusals: [], notices: [] },
+  { name: "a recurrence beside a reopening", text: fenced("severity: should", "location: `a.ts:1`", "reopens: round-1#1", "recurs: round-2#3"), blocks: 1, refusals: [], notices: [] },
+  { name: "a kind of none of the six values", text: fenced("severity: must", "kind: defect", "location: `a.ts`"), blocks: 0, refusals: [3], notices: [], why: [`\`kind: defect\` does not read whole as \`kind: <value>\`: ${KIND_SAYS}`] },
+  {
+    name: "a kind spelt in capitals, and one with a space after it",
+    text: `${fenced("severity: must", "kind: Frame gap", "location: `a.ts`")}\n${fenced("severity: must", "kind: frame gap ", "location: `a.ts`")}`,
+    blocks: 0,
+    refusals: [3, 9],
+    notices: [],
+    why: [`\`kind: Frame gap\` does not read whole as \`kind: <value>\`: ${KIND_SAYS}`, `\`kind: frame gap \` does not read whole as \`kind: <value>\`: ${KIND_SAYS}`],
+  },
+  { name: "a second kind", text: fenced("severity: must", "kind: frame gap", "kind: frame gap", "location: `a.ts`"), blocks: 0, refusals: [4], notices: [], why: ["a second `kind:` line: a finding block holds one"] },
+  { name: "a second recurrence", text: fenced("severity: must", "location: `a.ts`", "recurs: round-1#1", "recurs: round-1#2"), blocks: 0, refusals: [5], notices: [], why: ["a second `recurs:` line: a finding block holds one"] },
+  { name: "a recurrence that names a round alone", text: fenced("severity: must", "location: `a.ts`", "recurs: round-1"), blocks: 0, refusals: [4], notices: [], why: [`\`recurs: round-1\` does not read whole as \`recurs: <value>\`: ${RECURS_SAYS}`] },
+  {
+    name: "a line of a key a finding block does not take",
+    text: fenced("severity: must", "location: `a.ts`", "confirms: round-1#1"),
+    blocks: 0,
+    refusals: [4],
+    notices: [],
+    why: ["`confirms: round-1#1` is no field of a finding block, which takes `severity:`, `kind:`, `location:`, `evidence:`, `regression:`, `reopens:` and `recurs:`, each written `<key>: <value>`"],
+  },
   { name: "a close block that reads fixed, with its answer and a location", text: fenced("verdict: fixed 0123abc", "answer: The guard moved above the read.", "location: `src/c.ts`"), blocks: 1, refusals: [], notices: [] },
   { name: "a close block that reads rejected, and one deferred to an issue", text: `${fenced("verdict: rejected", "answer:")}\n${fenced("verdict: deferred #42")}`, blocks: 2, refusals: [], notices: [] },
   { name: "a deferral whose home is several words", text: fenced("verdict: deferred the frame, at its next fold"), blocks: 1, refusals: [], notices: [] },
@@ -224,6 +260,7 @@ describe("the reader of an iadd block", () => {
         refusals: fixture.refusals,
         notices: fixture.notices,
       });
+      if (fixture.why !== undefined) expect(own.refusals.map(([, why]) => why), fixture.name).toEqual(fixture.why);
     }
   });
 

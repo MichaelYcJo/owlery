@@ -105,6 +105,7 @@ const FIXTURES: { name: string; text: string }[] = [
   { name: "a finding heading inside a fence of tildes", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", "### 2. Quoted", "~~~", CLOSE) },
   { name: "a close deferred to an issue, one rejected, and a regression that names a round alone", text: record(ROUND, "## Findings", "### 3. A symptom", FINDING, block("verdict: deferred #42"), "### 7. Another", block("severity: should", "location: `a.ts`", "regression: round-2"), block("verdict: rejected", "answer:")) },
   { name: "a confirmation above the findings section and one below it", text: record(block("confirms: round-1#1"), ROUND, "## Findings", "## Confirmations", block("confirms: round-3#12")) },
+  { name: "a finding that names its kind and the earlier finding whose unit it stands in", text: record(ROUND, "## Findings", "### 1. A symptom", block("severity: must", "kind: frame gap", "location: `a.ts`", "reopens: round-1#1", "recurs: round-1#2"), CLOSE) },
   { name: "a round block below the findings section's end", text: record("## Findings", "### 1. A symptom", FINDING, "## Probes", ROUND) },
 ];
 
@@ -266,6 +267,12 @@ describe("the reader of a round record", () => {
       [3, null, "deferred", null, "the frame, at its next fold"],
       [7, { round: 2, finding: null, line: 18 }, "rejected", null, null],
     ]);
+  });
+
+  it("reads a finding that names its kind and the earlier finding whose unit it stands in, as an AgenticSeal session writes it, with no line refused (#546)", () => {
+    const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", block("severity: must", "kind: unforeseen defect", "location: `src/a.ts:12`", "evidence: read `src/a.ts:12`", "recurs: round-1#2"), CLOSE));
+    expect(got.refusals).toEqual([]);
+    expect(got.findings.map(({ number, severity, located, regression, reopens, close }) => [number, severity, located, regression, reopens, close?.verdict])).toEqual([[1, "must", ["src/a.ts"], null, null, "fixed"]]);
   });
 
   it("names a line of a block that is no field of its kind at its line, led by its finding's heading, and returns the findings around that finding", () => {
