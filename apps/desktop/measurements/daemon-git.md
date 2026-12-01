@@ -1,4 +1,4 @@
-# The daemon's git processes, before issue #377 and after it
+# The daemon's git processes, before issues #377 and #570 and after each
 
 **On 2026-11-29 one whole chain on the fake adapter started 179 and 178 git processes before issue #377 and 148 and 145 after it.** One read of the branches of twenty work items of one repository started 80 processes with the commands the daemon ran before the work, and one with the read the work added. The four daemon test files and `chain-command.test.ts`, each traced alone, started 16,772 top-level git processes before the work and 13,311 after it. The times of the test files alone, and the whole runs before and after the work, stand in [suite-times.md](suite-times.md).
 
@@ -69,3 +69,31 @@ Each file alone, top-level processes. The cases are the file's cases that passed
 | `chain-command.test.ts`, after | 28 | 3,351 | 3,348 | 7.7 s | 183 | 33 | 1,063 | 25 | 387 |
 
 The work added one case to `daemon-inbox.test.ts` and two to `chain-command.test.ts`. The one of `daemon-inbox.test.ts`, and the one of `chain-command.test.ts` that holds each question about the base asked once, count git processes. The other of `chain-command.test.ts` holds that a worktree on a branch with no commit is read with the commands of before. A read of a repository's branches is now one `for-each-ref`, where it was a `rev-parse`, a `for-each-ref` of the base and two `rev-list` for each work item, and `for-each-ref` grew in `daemon-work-items.test.ts` and `daemon-word.test.ts`. In `daemon-work-items.test.ts` 129 such reads ran, of which 19 exited 128, and each of those 19 was followed by the fallback's `for-each-ref` of the refs alone. In `daemon-word.test.ts` 84 ran, and 1 exited 128. In `chain-command.test.ts` `rev-parse --verify --quiet main^{commit}` fell from 387 to 167 and `merge-base <base> <head>` from 418 to 181, while `merge-base --is-ancestor` went from 198 to 206. Its `symbolic-ref` fell from 495 to 25: 19 `symbolic-ref --quiet --short HEAD` of `chain-command.ts#ask` and `#turnPlace`, which keep their read, and the 6 of the case of a branch with no commit, where `owed`, `start` and `migrate` each read the branch and the ref `HEAD` names with the commands of before.
+
+## The read of the build's commits, issue #570
+
+**On 2026-12-01 a read of the branches where every head stayed started one git process before issue #570 and one after it, and a read where every head moved started one `git log` more for each work item after it.** That `log` reads the paths of every commit after the base, so the daemon can count the commits that are not the records' alone (`branch-since-base.ts#buildCommits`). It runs only where the head moved, and only for a work item whose worktree holds its directory.
+
+| | |
+|---|---|
+| Date | 2026-12-01 |
+| Machine | the owner's MacBook Pro (`MacBookPro18,1`), Apple M1 Pro, 10 cores, 16 GB |
+| Git | the git `xcrun -f git` names, `/Applications/Xcode.app/Contents/Developer/usr/bin/git`, `git version 2.54.0 (Apple Git-157)`, first on `PATH` by the suite's launcher |
+| Before | `9a244f98`, the commit the work item's phase 2 started from, whose daemon sends no count of the build's commits |
+| After | `1028b433`, the commit that closed the build of phase 2's code |
+| Each run | in a `git clone --no-local` of the work item's worktree at that commit, whose two `node_modules` folders are links to the worktree's, with the launcher, `node scripts/test-in-electron.mjs test/<probe>` from `apps/desktop`. The runs were one after the other, and each took the launcher's turn on the machine, so no other run of the suite ran beside it. Other work on the machine did: the 1-minute load average stood at 21.98 before the run at `9a244f98` and 26.80 after it, and at 23.97 before the run at `1028b433` and 15.33 after it |
+
+**The probe** is a test file of the `pty` layer that is not committed. It builds a repository whose `main` holds a records root, and 1 or 20 work items whose branches each hold a commit of their routing under their own directory, after 1 or 499 commits of code that `git fast-import` made, so each branch holds 2 or 500 commits after its base. It starts a daemon on them with no interval, waits until it has read every branch, and sends `readLists` six times where no head moved, then six times with an empty commit made in every worktree before each. It counts the git processes of each `readLists` with `apps/desktop/test/repositories.ts#traced`, and times each from the send to the `done`. The first of each six is not timed. The client reads its messages every 20 ms (`apps/desktop/test/daemon-run.ts#client`), so each time is the daemon's read rounded up to that step.
+
+| Work items | Commits | Heads | Before: processes | Before: one read, median and range | After: processes | After: one read, median and range |
+|---|---|---|---|---|---|---|
+| 1 | 2 | stayed | 1 | 21.9 ms, 21.0 to 22.0 | 1 | 20.6 ms, 20.1 to 21.1 |
+| 1 | 2 | moved | 9 | 40.9 ms, 40.4 to 61.3 | 10 | 61.4 ms, 39.9 to 90.0 |
+| 1 | 500 | stayed | 1 | 21.2 ms, 20.0 to 21.3 | 1 | 21.7 ms, 19.8 to 41.8 |
+| 1 | 500 | moved | 9 | 60.6 ms, 41.4 to 62.8 | 10 | 41.1 ms, 39.3 to 61.4 |
+| 20 | 2 | stayed | 1 | 42.7 ms, 39.7 to 44.8 | 1 | 40.6 ms, 40.3 to 44.6 |
+| 20 | 2 | moved | 161 | 595.8 ms, 456.2 to 755.4 | 181 | 397.1 ms, 378.1 to 555.3 |
+| 20 | 500 | stayed | 1 | 42.4 ms, 41.1 to 46.0 | 1 | 94.7 ms, 68.4 to 184.1 |
+| 20 | 500 | moved | 161 | 871.4 ms, 593.6 to 2,778.2 | 181 | 454.4 ms, 424.7 to 496.9 |
+
+Where the heads stayed, each read was the one `for-each-ref` with its `ahead-behind` atoms, before and after. Where they moved, each work item's read was a `log` of the listed commits, a `log` of the work it took, a `diff`, four `show` and an `ls-tree` before, and the same with the count's `log -z --no-renames --name-only --diff-merges=first-parent` after. At the last read the daemon sent `newCommits` 8 and `buildCommits` 7 for a branch of 2 commits that six empty commits had moved, and 506 and 505 for one of 500: the routing's commit alone is the records'. The times do not separate the two builds: the load stood between 15 and 27, the same read differed by up to four times from one run to the next, and the two runs' medians cross in both directions. The process counts are what this measurement holds. A time that weighs the `log` of 500 commits against the read wants a run at a load near the 2 to 4 of the measurement of issue #377, timed more finely than the client's step.
