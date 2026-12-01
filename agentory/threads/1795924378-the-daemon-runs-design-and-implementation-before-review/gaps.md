@@ -32,6 +32,8 @@
 | The fix pass of round 2: the repository's typecheck, `pnpm run typecheck`. `tsc --noEmit -p tsconfig.json` in `apps/desktop` passed on the tree of each of the pass's commits that changed code | the orchestrator's broad gate, `node scripts/gate.mjs` |
 | The fix pass of round 3: each test file outside its runs that reads `src/daemon/daemon.ts` or `test/chain-handover.test.ts`; at `4244d960`, `node apps/desktop/scripts/tests-reading.mjs` over those two paths listed 26 files, and the pass ran `test/chain-handover.test.ts`, `test/chain.test.ts` and `test/chain-pull-request.test.ts` whole | the orchestrator's broad gate, `node scripts/gate.mjs` |
 | The fix pass of round 3: the repository's typecheck, `pnpm run typecheck`, which the pass did not run | the orchestrator's broad gate, `node scripts/gate.mjs` |
+| The fix pass of round 4: each test file outside its runs that reads `src/daemon/daemon.ts` or `test/chain-handover.test.ts`; at `ba7c90c4`, `node apps/desktop/scripts/tests-reading.mjs` over those two paths listed 26 files, and the pass ran `test/chain-handover.test.ts`, `test/chain.test.ts` and `test/daemon.test.ts` whole, and `test/role-session.test.ts`, whose cases a real `claude` gates, all skipped | the orchestrator's broad gate, `node scripts/gate.mjs` |
+| The fix pass of round 4: the repository's typecheck, `pnpm run typecheck`, which the pass did not run | the orchestrator's broad gate, `node scripts/gate.mjs` |
 
 ## Not done
 
