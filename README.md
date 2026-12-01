@@ -16,7 +16,22 @@ An owlery is a place where owls live. The owls are the agents. Owlery's emblem i
 
 ## Install
 
-Owlery is not published yet. It is being prepared for its first public release, and until then it has no installer to download: it runs from a checkout of the repository, as [Run it](#run-it) says.
+**Owlery is an unfinished preview.** Milestone 3's hand-over of an issue is built and tested, but it has not yet been run end to end on a real issue, and parts of the app will change before the first public release. Use it on a repository where a failed run costs nothing, and file what breaks as an issue.
+
+Owlery runs on a Mac with Apple silicon, an M1 chip or later, and macOS 13 Ventura or later. It does not open on an Intel Mac or on an earlier macOS.
+
+1. Download `Owlery-arm64.dmg` from the newest release: <https://github.com/MichaelYcJo/owlery/releases/latest/download/Owlery-arm64.dmg>. Each release's download is on the [releases page](https://github.com/MichaelYcJo/owlery/releases).
+2. Open the `.dmg` and drag Owlery into Applications.
+3. Open Owlery from Applications.
+
+Until a build is signed with Apple's Developer ID certificate, macOS refuses its first open. The alert says that Apple could not check the app for malicious software, and it offers no button that opens the app. Its wording differs between versions of macOS. To open the app:
+
+4. Open System Settings, click Privacy & Security, and scroll down.
+5. Click "Open Anyway" beside the line about Owlery, and confirm with "Open".
+
+Owlery opens on the inbox. It runs your own `claude`, `git` and `gh` through your login shell, so each has to be installed and on the `PATH` your login shell sets.
+
+**Owlery does not update itself yet.** To install a newer version, first choose "Quit Owlery Completely…" from the Owlery menu. That ends Owlery's background process and the sessions it holds. Then download the newer `.dmg` and replace the app in Applications.
 
 ## Run it
 
