@@ -1,0 +1,21 @@
+apps/desktop/test/chain-records.test.ts:    expect(lastVerdict(verdict("abc1234", "withheld reason: The suite failed at `view.test.ts`."))).toEqual({ is: "withheld", commit: "abc1234", says: "The suite failed at `view.test.ts`." });
+apps/desktop/test/chain.test.ts:        { name: "screenshots", command: "pnpm run screenshots", input: ["src/renderer/", "docs/design.md"], changed: ["src/renderer/view.ts"], refused: null, files: shots },
+apps/desktop/test/chain.test.ts:      "The test files that read the paths changed outside the work item's directory since then, as `node list.mjs` lists them: `test/view.test.ts`. List the paths your own change touches with the same command before you hand back.",
+apps/desktop/test/chain.test.ts:      `- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`, \`docs/design.md\`: its input changed in \`src/renderer/view.ts\`. The work item commits \`${shots[0] ?? ""}\`, \`${shots[1] ?? ""}\` of it.`,
+apps/desktop/test/chain.test.ts:      expect(listed).toContain(`\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`: its input changed in \`src/renderer/view.ts\`. The work item commits \`${shots[0] ?? ""}\`, \`${shots[1] ?? ""}\` of it.\n`);
+apps/desktop/test/chain.test.ts:      expect(merged).toContain("\n- `install` (`pnpm install`), whose input is every path outside the work item's directory, since `install` of `Check inputs` holds no list of git pathspecs, each a text that is not white space alone: its input changed in `src/renderer/view.ts`. ");
+apps/desktop/test/chain.test.ts:      expect(merged).toContain(`\nHeavy runs since \`${commits.phase2.slice(0, 8)}\`, where the build of phase 2 was recorded:\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`: its input changed in \`src/renderer/view.ts\`. The work item commits no file of it in \`${DIRECTORY}/screenshots/\`.\n`);
+apps/desktop/test/chain.test.ts:      expect(pane).toContain(`\nHeavy runs since \`${commits.base.slice(0, 8)}\`, where the branch left its base:\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`: its input changed in \`src/renderer/view.ts\`. `);
+apps/desktop/test/chain.test.ts:      expect(readFileSync(args, "utf8")).toBe("src/my part.ts\nsrc/renderer/view.ts\n");
+apps/desktop/test/chain.test.ts:      tests: { command: "node list.mjs", asked: 2, files: ["test/view.test.ts"], failed: null },
+apps/desktop/test/chain.test.ts:      write(worktree, "src/renderer/view.ts", "export const view = 1;\n");
+apps/desktop/test/chain.test.ts:      write(worktree, "src/renderer/view.ts", "export {};\n");
+apps/desktop/test/chain.test.ts:      write(worktree, "src/renderer/view.ts", "export {};\n");
+apps/desktop/test/chain.test.ts:     * `src/renderer/view.ts` after the branch left it. It gives the merge.
+apps/desktop/test/chain.test.ts:     * `src/renderer/view.ts`. It gives each commit by its name.
+apps/desktop/test/daemon-inbox.test.ts:  const ROUTE = { kind: "route", says: "Build it with no framer.", grounds: "The issue names one file, apps/desktop/src/renderer/view.ts." } as const;
+apps/desktop/test/pane-chain.test.ts:    const printed = execFileSync(runner, ["test", "--", "test/a view.test.ts", "it's"], { encoding: "utf8", env });
+apps/desktop/test/pane-chain.test.ts:    expect(JSON.parse(printed)).toEqual({ args: ["run", "test", "--", "test/a view.test.ts", "it's"], asNode: "1", runDir: dir });
+apps/desktop/test/view.test.ts:    const read = { workItemId: 1, startedAt: 5000, text: "FAIL test/view.test.ts\n1 failed\n", cut: false };
+apps/desktop/test/view.test.ts:    expect(gateLine(failed, read)?.printed).toEqual({ text: "FAIL test/view.test.ts\n1 failed\n", note: "" });
+apps/desktop/test/view.test.ts:    expect(gateLine(failed, { ...read, cut: true })?.printed).toEqual({ text: "FAIL test/view.test.ts\n1 failed\n", note: "Owlery kept the end of the output alone." });
