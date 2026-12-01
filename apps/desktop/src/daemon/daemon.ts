@@ -1,13 +1,11 @@
 import { execFile } from "node:child_process";
 import { timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { type ModelChoice } from "../shared/stage-models";
-import { type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type CommitMark, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type LedgerEntry, type PaneKind, type PaneKindInfo, type PullRequest, type Repository, type RoleStage, type Inspection, type TakenWork, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, UNAUTHORIZED, type WorkItem, type WorkItemRoute, ROLE_STAGES } from "../shared/protocol";
-import { composeBack } from "../shared/inspection-sheet";
+import { type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type CommitMark, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type LedgerEntry, type PaneKind, type PaneKindInfo, type Repository, type RoleStage, type Inspection, type TakenWork, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, UNAUTHORIZED, type WorkItem, type WorkItemRoute, ROLE_STAGES } from "../shared/protocol";
 import type { RoleAdapter } from "./adapters/adapter";
 import {
   type Ask,
@@ -19,7 +17,6 @@ import {
   GATE_AGAIN_SAYS,
   GATE_STOPPED_BEFORE_START,
   GATE_WAITS_SAYS,
-  OPEN_PULL_REQUEST,
   ORCHESTRATOR,
   PARKED_SAYS,
   READING_SAYS,
@@ -27,8 +24,6 @@ import {
   ROUNDS_CEILING,
   INSPECTOR,
   INSPECTION_RULING_SUBJECT,
-  ROUTING_TRAILER,
-  EARLIER_ROUTING_TRAILER,
   UNDECIDED_CEILING,
   type StagePrompt,
   type StageRefusals,
@@ -60,19 +55,14 @@ import {
   inFolder,
   leftOpen,
   leftOpenAgain,
-  mergeOwed,
   notConvergingSays,
   notResumedSays,
   notRestartedSays,
   passedBefore,
   heavyUnreadSays,
-  ignoredSentSays,
   leftStepsOf,
   undecidedCeilingSays,
   promptText,
-  pullRequestCarriesSays,
-  pullRequestOpenSays,
-  pullRequestOwed,
   recordedBase,
   roundBase,
   rulingPrompt,
@@ -96,15 +86,13 @@ import {
   stoppedSays,
   twiceFailedWhy,
   undecidedAsk,
-  takenWorkSays,
   whyNoBase,
   whyTookUnmerged,
   withheldSays,
 } from "./chain";
 import { type BatchItem, type RequestBatch, holdsBatch, openInBatch, requestBatch } from "../shared/batch";
-import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, owedWords, readDecisionRecord, routeRows, withDecision, withStep, workItemDirectories, workItemDirectory, ModelsRowRefusal } from "./decision-record";
-import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, gateEnvironment, loginPath, outputCut, runListing, startGate } from "./gate";
-import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
+import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, readDecisionRecord, withDecision, withStep, workItemDirectories, workItemDirectory, ModelsRowRefusal } from "./decision-record";
+import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateProcess, outputCut, runListing, startGate } from "./gate";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { StageModelsStore } from "./stage-models";
 import { type Workflow, loadWorkflow } from "./workflow";
@@ -126,6 +114,9 @@ import { RouteSubject } from "./daemon-route";
 import { RepositoriesSubject } from "./daemon-repositories";
 import { WorkItemsSubject } from "./daemon-work-items";
 import { CreationSubject } from "./daemon-creation";
+import { ReadsSubject } from "./daemon-reads";
+import { PullRequestSubject } from "./daemon-pull-request";
+import { NO_BRANCH_FOR_CHAIN, chainBranch } from "./daemon-chain-branch";
 import { cutText, joinedWithAnd } from "./daemon-text";
 import { Ledger } from "./ledger";
 import { RecordTimes } from "./record-times";
@@ -136,26 +127,17 @@ import { type InTurn, type Lists, type Place, type RecordChange, buildStage, com
 import { repositoryFileText } from "./repository-file";
 import { grantOf } from "./role-grants";
 import type { Verdict } from "./inspection-records";
-import { noBackRecords, backRecords, commitMarks } from "./inspection-sheet-records";
-import { routeAt, workItemInspection } from "./inspection-state";
+import { noBackRecords, backRecords } from "./inspection-sheet-records";
+import { workItemInspection } from "./inspection-state";
 import type { StopCounts } from "./stop-record";
 import { writeWholeFile } from "./whole-file";
-import { BaseFetches, type BaseReads, baseDistance, blobAt, branchChanges, branchCommits, branchHead, branchName, type BranchAsk, type BranchRead, type CommitBounds, commitNamed, fileAt, headCounts, ignoredEnvFiles, ignoredSent, headStands, makeBranch, newCommits, readBranches, readsAt, type Stands, standsAt, takenWork, uncommittedPaths, whyNoCommit, whyNoCommitFrom, worktreeHead } from "./worktrees";
-
-/** Why a chain does not start on a work item with no branch yet, and why one stops where it meets one: a chain's records are committed on the work item's branch. */
-const NO_BRANCH_FOR_CHAIN = "The work item has no branch yet. Owlery makes one at the first commit in its worktree, or when it is renamed.";
+import { BaseFetches, type BaseReads, blobAt, branchHead, type CommitBounds, commitNamed, fileAt, ignoredEnvFiles, newCommits, readsAt, type Stands, standsAt, uncommittedPaths, whyNoCommit, whyNoCommitFrom, worktreeHead } from "./worktrees";
 
 /** Why no chain runs for a work item whose person chose the direct route, in the "New work item" form, in a Claude Code pane or in the work item's view, where no directory of the records names its branch. */
 export const DIRECT_NO_CHAIN = "The work item's route makes no IADD records, so no chain runs for it.";
 
 /** Why no chain starts for a work item whose record holds an open question of its batch. */
 export const BATCH_WAITS = "The work item waits for the answers of its batch, on the question screen.";
-
-/** The branch a chain's stage commits on. It throws a `ChainStop` with `NO_BRANCH_FOR_CHAIN` where the work item has none, which stops the chain. */
-function chainBranch(item: Pick<StoredWorkItem, "branch">): string {
-  if (item.branch === null) throw new ChainStop(NO_BRANCH_FOR_CHAIN);
-  return item.branch;
-}
 
 /** The reads of a work item's chain's base at one head (`worktrees.ts#readsAt`), which take the commit of the stored base branch from where the worktree stands, where that read gave one. */
 function baseReads(item: Pick<StoredWorkItem, "worktree" | "baseBranch">, stands: Stands | null): BaseReads {
@@ -334,12 +316,6 @@ interface RunningGate {
   stopped: { by: "limit" | "request" | "daemon"; why: string } | null;
 }
 
-/** What a read of a repository's branches (`worktrees.ts#readBranches`) asked of one work item, and what it gave. */
-interface BranchReadOf {
-  asked: BranchAsk;
-  read: BranchRead;
-}
-
 /**
  * Owns the terminal sessions and their output, and the headless sessions and
  * their answers, and outlives the window. A
@@ -380,6 +356,10 @@ export class Daemon {
   private readonly workItems: WorkItemsSubject;
   // The creation of a work item, from issues and by hand-over among it, its plan, the fetch of its base, and the reads of the issues it picks from.
   private readonly creation: CreationSubject;
+  // The reads from outside: the read from git of each work item's new commits and of its branch, with its record, and the branch such a read gives a work item with no branch yet.
+  private readonly reads: ReadsSubject;
+  // The pull request: the chain's stage that opens it, the watch that reads it again from GitHub, and the merge Owlery makes, with the environment and the person's `gh` these run with.
+  private readonly pullRequest: PullRequestSubject;
   // The handler of each kind of message a subject answers. A kind the table holds no handler of falls to `handle`.
   private readonly handlers: Handlers;
   private readonly stageModels: StageModelsStore;
@@ -395,7 +375,7 @@ export class Daemon {
   private readonly recordsRead = new Map<number, RecordRead>();
   // The fetches of the bases work items start from: a form's and a creation's of one branch are one fetch.
   private readonly fetches: BaseFetches;
-  // What takes or gives up a folder or a branch runs one after another: a creation, which takes a folder and checks out the branch a person picked, or makes the local branch of a remote's branch they picked, a rename that renames or makes a branch, the branch a read gives a work item with no branch yet (`branchUp`), and a delete. So two creations of one title never pick the same folder, two creations never check out one branch, a rename never takes the name of the branch a creation makes, a rename and a read never both make a work item's branch, and a creation never checks out a branch a delete is removing. A repository's removal runs among them, so no creation adds a work item to the repository while the removal waits for its sessions to end. A plan and a read of a loss change nothing and do not wait behind them. Each step is queued through `queueChange`, and the close waits for the queue's tail.
+  // What takes or gives up a folder or a branch runs one after another: a creation, which takes a folder and checks out the branch a person picked, or makes the local branch of a remote's branch they picked, a rename that renames or makes a branch, the branch a read gives a work item with no branch yet (`daemon-reads.ts#ReadsSubject.branchUp`), and a delete. So two creations of one title never pick the same folder, two creations never check out one branch, a rename never takes the name of the branch a creation makes, a rename and a read never both make a work item's branch, and a creation never checks out a branch a delete is removing. A repository's removal runs among them, so no creation adds a work item to the repository while the removal waits for its sessions to end. A plan and a read of a loss change nothing and do not wait behind them. Each step is queued through `queueChange`, and the close waits for the queue's tail.
   private changing: Promise<void> = Promise.resolve();
   // The new commits last read for each work item, by its id; the list itself does not store them.
   private readonly commitCounts = new Map<number, number | null>();
@@ -413,7 +393,7 @@ export class Daemon {
   private readonly routeHeld = new Set<number>();
   // The work items a try of the pass to commit their change of the route runs for, by their ids.
   private readonly routeRunning = new Set<number>();
-  // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`marksOf`), the route read there (`inspection-state.ts#routeAt`) and the work the head took from another work item's branch (`tookOf`).
+  // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`daemon-reads.ts#ReadsSubject.marksOf`), the route read there (`inspection-state.ts#routeAt`) and the work the head took from another work item's branch (`daemon-reads.ts#ReadsSubject.tookOf`).
   private readonly branches = new Map<number, { head: string; commits: CommitInfo[] | null; changes: Changes | null; inspection: Inspection | null; marks: CommitMark[]; route: WorkItemRoute | null; reviewed: string | null; took: TakenWork | null }>();
   // The work items whose branch is being renamed, by their ids. What a read of the commits finds under the old name meanwhile is dropped.
   private readonly renaming = new Set<number>();
@@ -431,8 +411,6 @@ export class Daemon {
   private readonly chains = new Map<number, Promise<void>>();
   // The broad gates that asked for their turn on the machine and have not ended, by their work items' ids: those that wait and those whose command runs. A work item's chain runs one stage at a time, so it holds one at most.
   private readonly gates = new Map<number, RunningGate>();
-  // The `PATH` of the person's interactive login shell, asked of that shell once in the daemon's life, at the first broad gate: null where the shell printed none.
-  private gatePath: Promise<string | null> | undefined;
   // What each work item's newest broad gate printed, by the work item's id, where the daemon was given no run folder to keep it in.
   private readonly gateOutputs = new Map<number, string>();
   // Settled once the daemon closes, so a chain that waits for a stage's session waits no longer.
@@ -440,11 +418,7 @@ export class Daemon {
   private readonly closes = new Promise<void>((resolve) => {
     this.closing = resolve;
   });
-  private commitTimer: NodeJS.Timeout | undefined;
-  private commitsReadAt = 0;
-  // The read of the counts under way, which a hello that arrives meanwhile waits on, and after whose end a `readLists` that arrives meanwhile reads again.
-  private readingCommits: Promise<void> | undefined;
-  // The reads of one work item's branch under way that a chain's end asked for (`readBranchNow`), which the close waits for.
+  // The reads of one work item's branch under way that a chain's end asked for (`daemon-reads.ts#ReadsSubject.readBranchNow`), which the close waits for.
   private readonly branchReads = new Set<Promise<void>>();
   // When the watch next reads each work item's open pull request, by the work item's id, on the system's clock. A pull request with no time here is read at the watch's next turn.
   private readonly pullRequestDue = new Map<number, number>();
@@ -452,12 +426,12 @@ export class Daemon {
   private pullRequestAsks = 0;
   // What waits on the watch: each settles once the turn that starts after it was added has ended, which is the turn that reads what `readOutside` made due.
   private readonly turnWaits: (() => void)[] = [];
-  private watchTimer: NodeJS.Timeout | undefined;
-  // Each merge the watch asked of GitHub, by the work item's id: the head and the checks it was asked at, and why it did not go through, or null where it did. A merge is asked again only once the head or the checks change (`mergeRead`).
-  private readonly mergeAsks = new Map<number, { asked: string; held: string | null }>();
-  // The watch's reads under way: one turn of reads runs at a time, and the close waits for it.
-  private watching: Promise<void> | undefined;
   private closed = false;
+
+  /** The read of the counts under way (`daemon-reads.ts#ReadsSubject.readingCommits`), as the reads hold it at each read. */
+  private get readingCommits(): Promise<void> | undefined {
+    return this.reads.readingCommits;
+  }
 
   constructor(private readonly options: DaemonOptions) {
     this.store = new RepositoryStore(options.runDir, options.now);
@@ -567,7 +541,7 @@ export class Daemon {
       broadcastInbox: () => this.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
       resumeChain: (workItemId, from) => this.resumeChain(workItemId, from),
-      readBranchNow: (workItemId) => this.readBranchNow(workItemId),
+      readBranchNow: (workItemId) => this.reads.readBranchNow(workItemId),
       whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
       works: (workItemId) => this.workItems.works(workItemId),
       paneStageOf: (item) => this.workItems.paneStageOf(item),
@@ -632,7 +606,7 @@ export class Daemon {
       broadcastInbox: () => this.broadcastInbox(),
       checkIdle: () => this.checkIdle(),
       queueChange: (step) => this.queueChange(step),
-      readBranchNow: (workItemId) => this.readBranchNow(workItemId),
+      readBranchNow: (workItemId) => this.reads.readBranchNow(workItemId),
       dropGateOutput: (workItemId) => this.dropGateOutput(workItemId),
       stopGate: (workItemId, by, why) => this.stopGate(workItemId, by, why),
       commitBounds: () => this.commitBounds(),
@@ -667,10 +641,10 @@ export class Daemon {
       send: (socket, message) => this.send(socket, message),
       broadcastInbox: () => this.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
-      readBranch: (held) => this.readBranch(held),
+      readBranch: (held) => this.reads.readBranch(held),
       dropGateOutput: (workItemId) => this.dropGateOutput(workItemId),
-      commandEnvironment: () => this.commandEnvironment(),
-      githubCli: (env, worktree, does) => this.githubCli(env, worktree, does),
+      commandEnvironment: () => this.pullRequest.commandEnvironment(),
+      githubCli: (env, worktree, does) => this.pullRequest.githubCli(env, worktree, does),
       commitBounds: () => this.commitBounds(),
       judgeRoute: (workItemId) => this.judgeRoute(workItemId),
       startHandedOver: (workItemId) => this.startHandedOver(workItemId),
@@ -679,6 +653,41 @@ export class Daemon {
       personMergesOf: (folder) => this.repositories.personMergesOf(folder),
       readRecords: (repository) => this.repositories.readRecords(repository),
       workItemOf: (held) => this.workItems.workItemOf(held),
+    });
+    this.reads = new ReadsSubject(options, {
+      store: this.store,
+      clients: this.clients,
+      renaming: this.renaming,
+      commitCounts: this.commitCounts,
+      aheadCounts: this.aheadCounts,
+      branches: this.branches,
+      branchReads: this.branchReads,
+      isClosed: () => this.closed,
+      record: this.record,
+      repositories: this.repositories,
+      word: this.word,
+      broadcastInbox: () => this.broadcastInbox(),
+      queueChange: (step) => this.queueChange(step),
+    });
+    this.pullRequest = new PullRequestSubject(options, {
+      store: this.store,
+      ledger: this.ledger,
+      lastLook: this.lastLook,
+      recordsRead: this.recordsRead,
+      chains: this.chains,
+      branches: this.branches,
+      clients: this.clients,
+      pullRequestDue: this.pullRequestDue,
+      turnWaits: this.turnWaits,
+      pullRequestAsksNow: () => this.pullRequestAsks,
+      ending: this.ending,
+      isClosed: () => this.closed,
+      workItems: this.workItems,
+      word: this.word,
+      repositories: this.repositories,
+      broadcastInbox: () => this.broadcastInbox(),
+      chainSet: (workItemId, chain) => this.chainSet(workItemId, chain),
+      inspectionOf: (item, head) => this.reads.inspectionOf(item, head),
     });
     this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, workItems: this.workItems, creation: this.creation });
     // Each chain the daemon's end cut goes on from its records, through the queue of changes, so nothing starts after a close.
@@ -700,7 +709,7 @@ export class Daemon {
         // No pane outlives a daemon, so a folder whose first sign-in had not ended when the last one stopped is decided now.
         for (const { id } of this.accounts.adding()) void this.accountsSubject.endAdd(id);
         // A merge the person delegated is read whether or not a client ever connects.
-        this.scheduleWatch();
+        this.pullRequest.scheduleWatch();
         resolve((server.address() as AddressInfo).port);
       });
     });
@@ -785,9 +794,9 @@ export class Daemon {
   async close(): Promise<void> {
     this.closed = true;
     this.closing();
-    clearTimeout(this.commitTimer);
+    clearTimeout(this.reads.commitTimer);
     clearInterval(this.word.wordTimer);
-    clearTimeout(this.watchTimer);
+    clearTimeout(this.pullRequest.watchTimer);
     clearTimeout(this.idleTimer);
     this.machine.endTimers();
     this.roleSessions.queued.clear();
@@ -823,7 +832,7 @@ export class Daemon {
     this.ending.abort();
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`resumeCut`).
     // A read of git under way, of the commits or of one branch, and the watch's turn, whose calls of gh the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
-    const reads = [this.readingCommits, ...this.branchReads, this.watching].map((read) => read?.catch(() => undefined));
+    const reads = [this.readingCommits, ...this.branchReads, this.pullRequest.watching].map((read) => read?.catch(() => undefined));
     await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched]);
     // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
     await this.changing;
@@ -884,7 +893,7 @@ export class Daemon {
    * Reads again what the daemon holds from outside: the one list a client's
    * hello and a `readLists` both read, so a press reads what a window that
    * connects reads. It reads the adapter's notice where one stands, makes
-   * every watched pull request due now, and reads git (`readCommitsNow`). It
+   * every watched pull request due now, and reads git (`daemon-reads.ts#ReadsSubject.readCommitsNow`). It
    * gives that read of git, and what settles once the watch's turn that
    * reads those pull requests has ended, at once where the watch reads none.
    */
@@ -895,8 +904,8 @@ export class Daemon {
     this.pullRequestDue.clear();
     this.pullRequestAsks++;
     const pullRequests = new Promise<void>((resolve) => this.turnWaits.push(resolve));
-    this.scheduleWatch();
-    return { commits: this.readCommitsNow(), pullRequests };
+    this.pullRequest.scheduleWatch();
+    return { commits: this.reads.readCommitsNow(), pullRequests };
   }
 
   /**
@@ -1652,7 +1661,7 @@ export class Daemon {
    * and the step `reviewed`, where the rounds hold and the route takes no
    * inspection (`chain.ts#reviewedSays`). Before it rests `rested` at
    * `cleared` it runs the pull request stage where that is owed
-   * (`runPullRequest`), and rests with that stage's sentence once it ended
+   * (`daemon-pull-request.ts#PullRequestSubject.runPullRequest`), and rests with that stage's sentence once it ended
    * well. These two rests, at the end of the route, alone set `Chain.atEnd`.
    * Where the records owe the step `route`, it runs the orchestrator's
    * judgment of the route (`runRoute`) and goes on with the step the judged
@@ -1709,7 +1718,7 @@ export class Daemon {
    * the chain stays stored `running`, which the next daemon reads as stopped
    * and starts again (`resumeCut`).
    * A chain that rests or stops asks for the read of its branch
-   * (`readBranchNow`), so the inspection its stages committed reaches the window
+   * (`daemon-reads.ts#ReadsSubject.readBranchNow`), so the inspection its stages committed reaches the window
    * without a wait of one interval.
    * `byPerson` says that a person's word started the run.
    */
@@ -1794,7 +1803,7 @@ export class Daemon {
           }
         }
         // The step `cleared` owes the pull request stage where the routing sends the work to one and the stored pull request does not carry the head.
-        if (step.is === "cleared") return rest("rested", (await this.runPullRequest(held, directory, standing, step, base)) ?? clearedSays(step.round, step.at), { atEnd: true });
+        if (step.is === "cleared") return rest("rested", (await this.pullRequest.runPullRequest(held, directory, standing, step, base)) ?? clearedSays(step.round, step.at), { atEnd: true });
         if (step.is === "reviewed") return rest("rested", reviewedSays(step.round), { atEnd: true });
         // The routing names the person's own session as the builder, so the chain rests once the frame is committed.
         if (step.is === "framed") return rest("rested", framedSays());
@@ -1842,9 +1851,9 @@ export class Daemon {
       if (!this.closed) {
         this.machine.settleHold();
         this.checkIdle();
-        this.readBranchNow(workItemId);
+        this.reads.readBranchNow(workItemId);
         // The watch passes over a work item while its chain runs.
-        this.scheduleWatch();
+        this.pullRequest.scheduleWatch();
         // Where the run rested on its batch, stopped and left its request, or ended, the request's other work items may start or wait on other words.
         if (request !== null) this.startRequest(request);
       }
@@ -2398,7 +2407,7 @@ export class Daemon {
     } catch (error) {
       throw new StageStopped(gateNotRunSays(error instanceof Error ? error.message : String(error)));
     }
-    const env = await this.commandEnvironment();
+    const env = await this.pullRequest.commandEnvironment();
     // Nothing starts in a daemon that closed or in a work item that was archived, is being deleted or lost its folder while the shell was asked.
     if (this.closed) throw new ChainStop("the daemon closed");
     const gone = this.workItems.whyNoRun(item.id);
@@ -2491,131 +2500,9 @@ export class Daemon {
   }
 
   /**
-   * Runs the pull request stage at the step `cleared` where it is owed
-   * (`chain.ts#pullRequestOwed`): the `Destination` row of the work item's
-   * `routing.md` at the branch's head, and the pull request the daemon
-   * stores, decide it. Where no stage is owed it gives the sentence of the
-   * open pull request that already carries the head, and null where the
-   * routing sends the work to none or the stored one is not open; otherwise
-   * it gives the chain's sentence once the stage ended well. It is no session, so it
-   * starts through no adapter, and it is listed with the chain as its newest
-   * stage, in the form of `runGate`.
-   *
-   * The stage reads the records the head commit holds (`github.ts#bodyRecords`),
-   * composes the inspection sheet from what those records say for it and the
-   * ledger's entries of the work item as they stand then, as `readBackRecords`
-   * and `readLedger` give them to the window (`../shared/inspection-sheet`), pushes
-   * that head commit, by its id, to the branch on the remote
-   * `github.ts#pushTarget` names with the person's git and writes the
-   * branch's upstream, then asks the person's `gh` for the branch's open pull
-   * requests. Where it lists one, the stage replaces that body's inspection
-   * section and its back's section, putting the back's after the inspection
-   * section where
-   * the body holds none, and sends the body with `gh pr edit`; where it lists
-   * none, it opens one with `gh pr create`, ready, with the work item's
-   * title, its base and the body `github.ts#pullRequestBody` composes. It then reads the pull request
-   * with `gh pr view` and stores it with the work item. `gh` is the
-   * `DaemonOptions` one, or the one on the `PATH` of the broad gate's
-   * environment, and runs with that environment, no prompt and no colour.
-   * The body's file stands in the run folder, or in the system's temporary
-   * folder for a daemon given none, and is removed when the stage ends. The
-   * stage commits nothing and writes no file in the worktree, since a commit
-   * after the cleared one that is no closing record would lapse the
-   * inspection.
-   *
-   * The stage fails where no `gh` is found, where the worktree's head moved
-   * after the records were read, where a commit of the branch adds or
-   * changes a path the repository's ignore rules ignore
-   * (`worktrees.ts#ignoredSent`), with `chain.ts#ignoredSentSays` and no
-   * push, where no remote can be told
-   * (`github.ts#pushTarget`), where `inspection.md` holds no verdict block at
-   * the head, where the push, the writing of the upstream or a call of `gh` fails or passes its time
-   * limit, where an answer of `gh` does not read, where `gh` lists more than
-   * one open pull request of the branch, and where the body it lists holds
-   * the markers of either section otherwise than once each. It then throws a `StageStopped`
-   * with the chain's sentence, and the stored pull request is as it was. A
-   * daemon that closed meanwhile stores nothing.
-   */
-  private async runPullRequest(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "cleared" }>, base: ChainBase): Promise<string | null> {
-    const { item } = held;
-    const { worktree, title } = item;
-    const branch = chainBranch(item);
-    const routing = await fileAt(worktree, standing.head, relative(worktree, join(directory, ROUTING_FILE)));
-    const destination = routeRows(routing ?? "")?.destination ?? null;
-    if (!pullRequestOwed(destination, item.pullRequest, standing.head)) {
-      // An open pull request that already carries the head: the chain says that it is open.
-      return destination === OPEN_PULL_REQUEST && item.pullRequest?.state === "open" ? pullRequestOpenSays(item.pullRequest.number) : null;
-    }
-    const env = await this.commandEnvironment();
-    // Nothing starts in a daemon that closed or in a work item that was archived, is being deleted or lost its folder while the shell was asked.
-    if (this.closed) throw new ChainStop("the daemon closed");
-    const gone = this.workItems.whyNoRun(item.id);
-    if (gone !== null) throw new ChainStop(gone);
-    const before = this.store.workItem(item.id)?.item.chain;
-    if (!before) throw new ChainStop("the daemon no longer keeps the work item");
-    const now = this.options.now ?? Date.now;
-    const working: ChainStage = { kind: "pull-request", round: step.round, state: "working", failure: null, startedAt: now(), endedAt: null, headlessId: null, refusals: 0, gate: null };
-    this.chainSet(item.id, { ...before, says: runningSays("pull-request", step.round), stages: [...before.stages, working].slice(-CHAIN_STAGES_KEPT) });
-    let body: { file: string; remove: () => void } | undefined;
-    let failure: string | null = null;
-    let says = "";
-    try {
-      const cli = this.githubCli(env, worktree, "open the pull request");
-      const head = await worktreeHead(worktree);
-      if (head !== standing.head) throw new Error(`the worktree's head moved from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)} while Owlery read the records`);
-      // A file the ignore rules ignore that a commit of the branch carries, such as a `.env` added with `--force`, is never sent.
-      const sent = await ignoredSent(worktree, base.reads, head);
-      if (sent.length > 0) throw new Error(ignoredSentSays(sent.join(", ")).replace(/^The/u, "the"));
-      const target = await pushTarget(worktree, base.branch);
-      const records = await bodyRecords(worktree, head, relative(worktree, directory));
-      // The stage runs at an inspection that holds at the head, so no commit lapsed it, and the reader is handed no inspection: the body names no commit that lapsed an inspection.
-      const { entries, unread } = this.ledger.read(item.id, item.createdAt);
-      const back = composeBack(await backRecords(worktree, directory, head, null), entries, unread);
-      const named = await pullRequestTitle(worktree, title, base.commit, head);
-      await pushBranch(cli, target.remote, branch, head);
-      const listed = await openPullRequests(cli, branch);
-      if (listed.length > 1) throw new Error(`the branch has the open pull requests ${listed.map(({ number }) => `#${String(number)}`).join(", ")}, and Owlery opens or updates one`);
-      body = this.pullRequestBodyFile(item.id);
-      const [open] = listed;
-      let url: string;
-      if (open === undefined) {
-        writeFileSync(body.file, pullRequestBody(records, back), { mode: 0o600 });
-        url = await createPullRequest(cli, { branch, base: target.base, title: named, bodyFile: body.file });
-      } else {
-        let text: string;
-        try {
-          text = withBackSection(withInspectionSection(open.body, inspectionSection(records)), back, records.directory);
-        } catch (error) {
-          throw new Error((error instanceof Error ? error.message : String(error)).replace(/^the body/u, `the body of pull request #${String(open.number)}`));
-        }
-        writeFileSync(body.file, text, { mode: 0o600 });
-        await editPullRequest(cli, open.url, body.file);
-        url = open.url;
-      }
-      const { inspected: _, ...viewed } = await viewPullRequest(cli, url);
-      const pullRequest: PullRequest = { ...viewed, pushed: head, readAt: now(), failure: null };
-      if (this.closed) throw new ChainStop("the daemon closed");
-      this.store.setWorkItem(item.id, { pullRequest });
-      // GitHub lists the checks a push starts some seconds after it, so the watch reads the pull request again after the shorter wait, whatever this read gave.
-      this.pullRequestDue.set(item.id, Date.now() + (this.options.prPollMs ?? PR_POLL_MS));
-      says = open === undefined ? pullRequestOpenSays(viewed.number) : pullRequestCarriesSays(viewed.number, step.at);
-    } catch (error) {
-      if (this.closed) throw new ChainStop("the daemon closed");
-      failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
-    } finally {
-      body?.remove();
-    }
-    const ended: ChainStage = { ...working, state: failure === null ? "finished" : "failed", failure, endedAt: now() };
-    const chain = this.store.workItem(item.id)?.item.chain;
-    if (chain) this.chainSet(item.id, { ...chain, stages: chain.stages.map((stage) => (stage === working ? ended : stage)) });
-    if (failure !== null) throw new StageStopped(stoppedSays("pull-request", step.round, failure));
-    return says;
-  }
-
-  /**
    * What a crafter's stage runs the command of `Tests reading paths` with
    * (`stage-records.ts#Lists`): the command in the worktree, with the
-   * environment a broad gate's command runs with (`commandEnvironment`), and
+   * environment a broad gate's command runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`), and
    * no turn on the machine. Nothing starts once the daemon has closed: the
    * stage then fails with the daemon's close. A close during the listing
    * ends it through the close's end of the commands it started
@@ -2625,40 +2512,12 @@ export class Daemon {
    */
   private listing(): Lists {
     return async (command, paths, worktree) => {
-      const env = await this.commandEnvironment();
+      const env = await this.pullRequest.commandEnvironment();
       if (this.closed) throw new ChainStop("the daemon closed");
       const listed = await runListing({ command, paths, cwd: worktree, env, ended: this.ending.signal });
       if (this.closed) throw new ChainStop("the daemon closed");
       return listed;
     };
-  }
-
-  /** The environment a broad gate's command, the person's `gh` and the push run with: the `gateEnv` option, or a pane's with the `PATH` of the person's interactive login shell, which is asked once in the daemon's life (`gate.ts#gateEnvironment`). */
-  private async commandEnvironment(): Promise<Record<string, string>> {
-    return this.options.gateEnv ?? gateEnvironment(process.env, await (this.gatePath ??= loginPath(process.env)));
-  }
-
-  /** The person's `gh` in a folder, run with the environment given: the `gh` option, or the first `gh` on that environment's `PATH`. It throws, with the second half of a sentence that says what Owlery cannot do without it, where none stands there. */
-  private githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "list the issues" | "search the issues" | "read the issue"): GitHubCli {
-    const found = this.options.gh ?? findOnPath("gh", env.PATH);
-    if (found === null) throw new Error(`no gh stands on the PATH of the login shell, so Owlery cannot ${does}; GitHub's CLI is at https://cli.github.com`);
-    return { gh: typeof found === "string" ? [found] : found, env: ghEnvironment(env), cwd: worktree, limitMs: this.options.githubLimitMs ?? GITHUB_LIMIT_MS };
-  }
-
-  /** The person's `gh` in a work item's worktree as the watch asks it (`githubCli`), whose calls the daemon's close ends (`close`). */
-  private watchCli(env: Record<string, string>, worktree: string): GitHubCli {
-    return { ...this.githubCli(env, worktree, "read the pull request"), ended: this.ending.signal };
-  }
-
-  /** The file a pull request's body is written to for `gh`, readable by the user alone, with what removes it: in the run folder, or in a folder of its own in the system's temporary folder for a daemon given no run folder. */
-  private pullRequestBodyFile(workItemId: number): { file: string; remove: () => void } {
-    const { runDir } = this.options;
-    if (runDir !== undefined) {
-      const file = join(runDir, `pull-request-${String(workItemId)}.md`);
-      return { file, remove: () => rmSync(file, { force: true }) };
-    }
-    const folder = mkdtempSync(join(tmpdir(), "owlery-pull-request-"));
-    return { file: join(folder, "body.md"), remove: () => rmSync(folder, { recursive: true, force: true }) };
   }
 
   /**
@@ -2753,493 +2612,6 @@ export class Daemon {
     } catch {
       return null;
     }
-  }
-
-  /**
-   * Arranges the next read of the work items' new commits, an interval after
-   * the last one where none is arranged yet. The reads follow one another
-   * while a client is connected, and the hello of the next client to connect
-   * starts them again.
-   */
-  private scheduleCommitRead(): void {
-    if (this.closed || this.commitTimer !== undefined || this.readingCommits) return;
-    const interval = this.options.commitPollMs ?? 3000;
-    const wait = Math.max(0, this.commitsReadAt + interval - Date.now());
-    this.commitTimer = setTimeout(() => {
-      this.commitTimer = undefined;
-      // Nobody reads the counts while no client is connected.
-      if (this.clients.size === 0) return;
-      void this.readCommitsNow();
-    }, wait);
-  }
-
-  /**
-   * Arranges the watch's next turn, at the earliest time one of the pull
-   * requests a turn would read now is due (`watchedNow`), in place of the turn
-   * arranged before, where no turn is under way. While a client is connected
-   * the turns read every watched work item. While none is they read only the
-   * work items that owe a merge, which the person delegated in order to walk
-   * away, and a turn that comes with none of those reads nothing and arranges
-   * no other: the hello of the next client to connect starts the turns again.
-   * The daemon arranges a turn once it listens, so a merge owed is read
-   * before any client connects. A daemon that closed arranges none, and
-   * nothing the watch does holds the daemon or the Mac. What waits for the
-   * next turn (`turnWaits`) is settled once that turn has ended, and at once
-   * where no pull request is read.
-   */
-  private scheduleWatch(): void {
-    if (this.closed || this.watching) return;
-    clearTimeout(this.watchTimer);
-    this.watchTimer = undefined;
-    const watched = this.watchedNow();
-    if (watched.length === 0) {
-      for (const end of this.turnWaits.splice(0)) end();
-      return;
-    }
-    const next = Math.min(...watched.map(({ item }) => this.pullRequestDue.get(item.id) ?? 0));
-    this.watchTimer = setTimeout(() => {
-      this.watchTimer = undefined;
-      if (this.closed) return;
-      const waits = this.turnWaits.splice(0);
-      const due = this.watchedNow().filter(({ item }) => (this.pullRequestDue.get(item.id) ?? 0) <= Date.now());
-      const turn = Promise.all(due.map((held) => this.readPullRequest(held))).then((changed) => {
-        if (changed.includes(true)) this.broadcastInbox();
-      });
-      this.watching = turn.finally(() => {
-        this.watching = undefined;
-        for (const end of waits) end();
-        this.scheduleWatch();
-      });
-    }, Math.max(0, next - Date.now()));
-  }
-
-  /**
-   * Whether a work item owes Owlery a merge, as the watch reads it whether or
-   * not a client is connected: its stored route's destination is the merge,
-   * or the last read of its branch found a routing whose `Merge` row answers
-   * `Owlery` (`WorkItem.route`). Whether the merge is made is
-   * `chain.ts#mergeOwed`'s, read at each read of the pull request, which
-   * holds a routing's `Owlery` where the stored route is not the merge and
-   * says so on the pull request.
-   */
-  private owesMerge(item: Held["item"]): boolean {
-    return item.route?.destination === "merge" || this.branches.get(item.id)?.route?.destination === "merge";
-  }
-
-  /**
-   * The work items the watch reads: each that is not archived and whose
-   * chain does not run, since its pull request stage stores a newer pull
-   * request, and whose stored pull request is open, or which owes a merge
-   * (`owesMerge`), has a branch and stores no pull request, as one whose pull
-   * request a pane's session opened, whose open pull request the watch then
-   * looks for (`findPullRequest`).
-   */
-  private watched(): Held[] {
-    return this.store.workItems().filter(({ item }) => item.archivedAt === null && !this.chains.has(item.id) && (item.pullRequest?.state === "open" || (item.pullRequest === null && item.branch !== null && this.owesMerge(item))));
-  }
-
-  /** The watched work items a turn reads now: every one while a client is connected, and only those that owe a merge while none is. */
-  private watchedNow(): Held[] {
-    const watched = this.watched();
-    return this.clients.size > 0 ? watched : watched.filter(({ item }) => this.owesMerge(item));
-  }
-
-  /**
-   * Reads a work item's open pull request again from GitHub, with one call
-   * of the person's `gh` (`github.ts#viewPullRequest`), and stores what it
-   * gives with the commit the stage pushed. Where the work item owes a merge
-   * (`owesMerge`), the read then merges it where `chain.ts#mergeOwed` owes
-   * the merge (`mergeRead`), and stores why it did not where it did not. The
-   * next read is due after
-   * `prPollMs` while the checks are pending or GitHub's head is not the
-   * pushed commit, and after `prRestPollMs` otherwise. Where the call fails
-   * or its answer does not read, the stored pull request keeps what the
-   * last read gave, its `failure` holds the sentence that says why, and the
-   * next read is due after `prRestPollMs`. Where `readOutside` made every
-   * pull request due while `gh` was asked, the next read stays due now. A
-   * work item that left the watch while `gh` was asked, or whose pull
-   * request the stage replaced, keeps what it holds. A work item that stores
-   * no pull request is looked for instead (`findPullRequest`). It answers
-   * whether the stored pull request changed in more than the time of its
-   * read.
-   */
-  private async readPullRequest(held: Held): Promise<boolean> {
-    const { item } = held;
-    const before = item.pullRequest;
-    if (before === null) return this.findPullRequest(held);
-    const asks = this.pullRequestAsks;
-    const now = this.options.now ?? Date.now;
-    let read: PullRequest;
-    let wait: number;
-    try {
-      const cli = this.watchCli(await this.commandEnvironment(), item.worktree);
-      const viewed = await viewPullRequest(cli, before.url);
-      // Why the merge was held is read again at each read, and stands only where this read gives it again. Whether the inspection succeeded is the merge's to read, and is not stored.
-      const { held: _, ...kept } = before;
-      const { inspected: __, ...shown } = viewed;
-      read = { ...kept, ...shown, readAt: now(), failure: null };
-      if (this.owesMerge(item)) read = await this.mergeRead(held, read, viewed, cli);
-      wait = read.checks === "pending" || read.head !== read.pushed ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
-    } catch (error) {
-      read = { ...before, failure: (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "") };
-      wait = this.options.prRestPollMs ?? PR_REST_POLL_MS;
-    }
-    if (this.closed || !this.watched().some((held) => held.item.id === item.id && held.item.pullRequest === before)) return false;
-    // A hello or a `readLists` that came while gh was asked made the pull request due after this read began, so it stays due.
-    if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
-    this.store.setWorkItem(item.id, { pullRequest: read });
-    return JSON.stringify({ ...read, readAt: 0 }) !== JSON.stringify({ ...before, readAt: 0 });
-  }
-
-  /**
-   * Merges a pull request the watch just read (`viewed`, which `read` holds
-   * as the store keeps it) where `chain.ts#mergeOwed` owes the merge, and
-   * gives the pull request to store. It reads from git the branch's head,
-   * the work item's `routing.md` at that head and the inspection there
-   * (`inspectionOf`), and from GitHub the repository's default branch and
-   * merge method (`github.ts#repositoryFacts`), only where that routing
-   * delegates the merge, and gives `mergeOwed` the person's own answer in the
-   * form, the stored route, beside it, the heavy decisions the person has not
-   * read and the steps left (`unreadOf`), counting as left too each step the
-   * worktree's record holds taken and the record at that head does not, as
-   * while the commit of a "Mark taken" is still being made
-   * (`decision-record.ts#owedWords`), with the base the person chose, the
-   * work item's stored base as GitHub names it (`github.ts#pushTarget`),
-   * which git reads in the worktree only where the person chose the merge.
-   * Where the merge is owed it calls
-   * `gh pr merge` with the method and `--match-head-commit` at that head
-   * (`github.ts#mergePullRequest`), and reads the pull request again where
-   * the merge went through. A merge asked once at a head with the checks GitHub
-   * listed is not asked again until the head or the checks change, whether
-   * it went through or not (`mergeAsks`). The pull request given holds in
-   * `held` why the merge was not owed, or why the call did not go through,
-   * and holds none where nothing was asked of Owlery. A read of git that
-   * fails is logged, and the pull request is not merged, as where
-   * `pushTarget` names no remote.
-   */
-  private async mergeRead({ repository, item }: Held, read: PullRequest, viewed: Viewed, cli: GitHubCli): Promise<PullRequest> {
-    if (item.branch === null || viewed.state !== "open") return read;
-    let head: string | null;
-    let owed: ReturnType<typeof mergeOwed>;
-    try {
-      head = await branchHead(repository.folder, item.branch);
-      const directory = workItemDirectory(item.worktree, item.branch);
-      if (head === null || directory === null) return read;
-      const rows = routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
-      if (rows === null || rows.merge !== "Owlery") return read;
-      const chosen = item.route?.destination === "merge";
-      const [inspection, facts, chosenBase, committed] = await Promise.all([this.inspectionOf(item, head), repositoryFacts(cli).catch(() => null), chosen ? pushTarget(item.worktree, item.baseBranch).then(({ base }) => base) : null, fileAt(item.worktree, head, join(relative(item.worktree, directory), RECORD_FILE))]);
-      // A step the person marked taken that the record at the head does not hold taken still holds the merge: its commit is still owed, and owes the inspection again (`chain.ts#stepOwed`), so no merge goes out at the head before it.
-      const text = this.word.recordText({ repository, item });
-      const unread = this.unreadOf(item.id);
-      const marked = text === null ? 0 : owedWords(committed, text).taken.length;
-      owed = mergeOwed({ merge: rows.merge, destination: rows.destination, chosen, chosenBase, pullRequest: viewed, head, inspection, personMerges: this.repositories.personMergesOf(repository.folder), facts, unread: { heavy: unread.heavy, steps: unread.steps + marked } });
-    } catch (error) {
-      console.error(`the merge of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
-      return read;
-    }
-    if (!owed.owed) return owed.why === null ? read : { ...read, held: owed.why };
-    const asked = JSON.stringify([head, viewed.list, viewed.listCount]);
-    const earlier = this.mergeAsks.get(item.id);
-    if (earlier?.asked === asked) return earlier.held === null ? read : { ...read, held: earlier.held };
-    try {
-      await mergePullRequest(cli, viewed.url, owed.method, head);
-    } catch (error) {
-      const why = `Owlery's merge did not go through: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`;
-      this.mergeAsks.set(item.id, { asked, held: why });
-      return { ...read, held: why };
-    }
-    this.mergeAsks.set(item.id, { asked, held: null });
-    try {
-      const { inspected: _, ...merged } = await viewPullRequest(cli, viewed.url);
-      return { ...read, ...merged };
-    } catch {
-      // The next read of the watch reads the merged pull request.
-      return read;
-    }
-  }
-
-  /**
-   * What of a work item's record the person has still to read or take before
-   * a merge Owlery makes, as the daemon last read the record in the
-   * worktree: how many heavy decisions stand `decided` that the person's
-   * last look (`last-look.ts`) does not hold for the work item, told by
-   * their ids, and how many steps stand `left`. Where no look is recorded the
-   * person has read none.
-   */
-  private unreadOf(workItemId: number): { heavy: number; steps: number } {
-    const read = this.recordsRead.get(workItemId);
-    const looked = this.lastLook.get()?.workItems.find((each) => each.id === workItemId);
-    const seen = new Set((looked?.decisions ?? []).map((decision) => decision.id));
-    return {
-      heavy: (read?.decisions ?? []).filter((decision) => decision.state === "decided" && (decision.heavy ?? null) !== null && !seen.has(decision.id)).length,
-      steps: (read?.steps ?? []).filter((step) => step.state === "left").length,
-    };
-  }
-
-  /**
-   * Looks for the open pull request of a work item that owes a merge and
-   * stores none, as one a pane's session opened, through one `gh pr list`
-   * of its branch (`github.ts#openPullRequests`). Where it lists one, the
-   * watch reads it (`github.ts#viewPullRequest`), merges it where the merge
-   * is owed (`mergeRead`), and stores it with its head as the commit pushed.
-   * Where it lists none or more than one, or a call fails, which the log
-   * says, nothing is stored and the next look is due after `prRestPollMs`.
-   * It answers whether a pull request was stored.
-   */
-  private async findPullRequest(held: Held): Promise<boolean> {
-    const { item } = held;
-    const asks = this.pullRequestAsks;
-    const now = this.options.now ?? Date.now;
-    let found: PullRequest | null = null;
-    try {
-      if (item.branch === null) return false;
-      const cli = this.watchCli(await this.commandEnvironment(), item.worktree);
-      const listed = await openPullRequests(cli, item.branch);
-      const [only] = listed;
-      if (listed.length === 1 && only !== undefined) {
-        const viewed = await viewPullRequest(cli, only.url);
-        const { inspected: _, ...shown } = viewed;
-        found = await this.mergeRead(held, { ...shown, pushed: viewed.head, readAt: now(), failure: null }, viewed, cli);
-      }
-    } catch (error) {
-      console.error(`the pull request of work item ${String(item.id)} was not looked for: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    if (this.closed || !this.watched().some((watched) => watched.item.id === item.id && watched.item.pullRequest === null)) return false;
-    const wait = found?.checks === "pending" ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
-    if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
-    if (found === null) return false;
-    this.store.setWorkItem(item.id, { pullRequest: found });
-    return true;
-  }
-
-  /** Reads the counts now, or gives the read under way: one read runs at a time. */
-  private readCommitsNow(): Promise<void> {
-    if (this.readingCommits) return this.readingCommits;
-    this.commitsReadAt = Date.now();
-    const reading = this.readCommits().finally(() => {
-      this.readingCommits = undefined;
-      this.scheduleCommitRead();
-    });
-    this.readingCommits = reading;
-    return reading;
-  }
-
-  /**
-   * Reads from git the new commits of each work item that is not archived,
-   * from its worktree its record of decisions and questions and what its
-   * records say of its chain, and from each
-   * repository's working tree what it holds of the records place, then
-   * which words of the person's each record owes (`daemon-word.ts#WordSubject.readOwedAt`), and tells
-   * every client where a count changed, a branch's head moved, a record
-   * reads otherwise, a repository's records place is another or what a
-   * work item's owed words wait for changed. An archived
-   * work item keeps what was last read of its branch and of its record. The
-   * records are read first and without a wait, so a `ready` that goes out
-   * before git has answered still carries them.
-   */
-  private async readCommits(): Promise<void> {
-    const open = this.store.workItems().filter(({ item }) => item.archivedAt === null);
-    // Every record is read, so `some` is not what gathers the answers: it would stop at the first that changed.
-    const recorded = open.map((held) => this.record.readRecord(held));
-    this.record.flushTimes();
-    // The branches of one repository's work items are read together, by one process where git can (`worktrees.ts#readBranches`).
-    const reads = new Map<Held, BranchReadOf>();
-    const byRepository = new Map<string, { held: Held; asked: BranchAsk }[]>();
-    for (const held of open) {
-      const { baseCommit, branch, baseBranch } = held.item;
-      // What was asked is kept beside the answer, since a rename can give the work item another branch before the answer comes.
-      if (baseCommit !== null && branch !== null) byRepository.set(held.repository.folder, [...(byRepository.get(held.repository.folder) ?? []), { held, asked: { branch, baseCommit, baseBranch } }]);
-    }
-    await Promise.all(
-      [...byRepository].map(async ([repo, asks]) => {
-        const read = await readBranches(repo, asks.map(({ asked }) => asked));
-        asks.forEach(({ held, asked }, at) => reads.set(held, { asked, read: read[at]! }));
-      }),
-    );
-    const moved = [...recorded, ...(await Promise.all(open.map((held) => this.readBranch(held, reads.get(held)))))];
-    // Every repository is read, so `some` is not what gathers the answers: it would stop at the first that changed.
-    const placed = this.store.repositories().map((repository) => this.repositories.readRecords(repository));
-    const owing = await Promise.all(open.map((held) => this.word.readOwedAt(held)));
-    if (moved.includes(true) || placed.includes(true) || owing.includes(true)) this.broadcastInbox();
-  }
-
-  /**
-   * Reads one work item's new commits from git, and answers whether a count
-   * changed or its branch's head moved. How far a branch is ahead of its
-   * base branch and behind it is counted at every read, since the base moves
-   * by itself, and a base that moved while the head stayed is a change. The
-   * commits, the changed files, the inspection the head holds
-   * (`inspection-state.ts#workItemInspection`), the commits its records name, read after the inspection since the commit that lapsed it is among them (`marksOf`), the route its routing names (`inspection-state.ts#routeAt`) and the work it took from another work item's branch before its base held it (`tookOf`) are read only where the head is another
-   * commit than the one they were last read at, and so once for each branch
-   * after the daemon starts. The inspection is kept in memory alone, and the copy a
-   * look keeps of the lists is never read for it: a daemon that starts reads
-   * it again from git. A work item with no branch yet is read at the commit
-   * its worktree's `HEAD` stands at, as its branch's head would be, and its
-   * head holds no inspection, since no routing names its directory. Where that
-   * `HEAD` names a branch or holds a commit made in the worktree, the work
-   * item is then given its branch (`branchUp`). A work item with a branch is
-   * read through `worktrees.ts#readBranches`, and `given` is what a read of
-   * its repository's branches already asked and gave of it.
-   */
-  private async readBranch({ repository, item }: Held, given?: BranchReadOf): Promise<boolean> {
-    // A work item from before the base commit was recorded has nothing to count from.
-    const { baseCommit, branch } = given?.asked ?? item;
-    if (baseCommit === null) return false;
-    let changed = false;
-    const repo = repository.folder;
-    let count: number | null;
-    let head: string | null;
-    let distance: BranchRead["distance"] = null;
-    if (branch === null) {
-      // A work item with no branch yet is read at its worktree's `HEAD`, which is where its work is.
-      [count, head] = await headCounts(repo, item.worktree, baseCommit);
-    } else {
-      ({ count, head, distance } = given?.read ?? (await readBranches(repo, [{ branch, baseCommit, baseBranch: item.baseBranch }]))[0]!);
-    }
-    // A rename takes the old name away before the store holds the new one, and a read in between finds no branch. It is dropped, and the next read is of the new name.
-    if (this.renaming.has(item.id) || item.branch !== branch) return false;
-    // A `HEAD` at the base commit can still name a branch the worktree took up, so `headStands` is asked there too.
-    if (branch === null && head !== null && (await headStands(item.worktree, baseCommit)) !== null) this.branchUp(item.id);
-    if (count !== (this.commitCounts.get(item.id) ?? null)) {
-      this.commitCounts.set(item.id, count);
-      changed = true;
-    }
-    if (branch === null) distance = item.baseBranch === null || head === null ? null : await baseDistance(repo, item.baseBranch, head);
-    const known = this.aheadCounts.get(item.id) ?? null;
-    if (distance?.ahead !== known?.ahead || distance?.behind !== known?.behind) {
-      this.aheadCounts.set(item.id, distance);
-      changed = true;
-    }
-    if (head === (this.branches.get(item.id)?.head ?? null)) return changed;
-    if (head === null) {
-      // The branch is gone, and what was read of it with it.
-      this.branches.delete(item.id);
-      return true;
-    }
-    // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
-    const inspected = this.inspectionOf(item, head);
-    const [commits, changes, inspection, marks, { route, reviewed }, took] = await Promise.all([branchCommits(repo, baseCommit, head), branchChanges(repo, baseCommit, head), inspected, inspected.then((read) => this.marksOf(item, head, read)), this.routeOf(item, head), this.tookOf(item, baseCommit, head, item.baseBranch !== null && distance !== null)]);
-    this.branches.set(item.id, { head, commits, changes, inspection, marks, route, reviewed, took });
-    return true;
-  }
-
-  /**
-   * Gives a work item with no branch yet the branch its worktree holds for
-   * one (`worktrees.ts#headStands`), on `this.changing`, behind the
-   * creations, the renames of a branch and the deletes, so a rename and a
-   * read never both make one: the branch the worktree's `HEAD` names, taken
-   * up as one Owlery did not make, and otherwise a branch Owlery makes at the
-   * commit made there (`worktrees.ts#makeBranch`), named from the work item's
-   * title as `worktrees.ts#branchName` names it, with the worktree then on
-   * it. What the worktree holds is read again in that turn, and nothing is
-   * done where the daemon has closed, or the work item is gone, is archived,
-   * since git is read for no archived work item, or has a branch by then, as
-   * a rename that waited ahead of the turn gives it.
-   * Where git refuses, for a rebase under way or any other reason, nothing
-   * is stored, the log says why, and the next read tries again. Every client
-   * is told of the branch.
-   */
-  private branchUp(workItemId: number): void {
-    const up = async (): Promise<void> => {
-      try {
-        const held = this.store.workItem(workItemId);
-        if (this.closed || !held || held.item.archivedAt !== null || held.item.branch !== null) return;
-        const { worktree, title } = held.item;
-        const stands = await headStands(worktree, held.item.baseCommit);
-        if (stands === null) return;
-        const taken = "branch" in stands;
-        const branch = taken ? stands.branch : await branchName(held.repository.folder, title, worktree);
-        if (!taken) await makeBranch(worktree, branch);
-        if (this.store.setWorkItem(workItemId, { branch, ownsBranch: !taken })) this.broadcastInbox();
-      } catch (error) {
-        console.error(`the branch of work item ${String(workItemId)} was not made: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    };
-    void this.queueChange(up);
-  }
-
-  /** The inspection a head of the work item's branch holds, its sentence cut at `daemon-text.ts#STATE_TEXT_CHARS`, since a sentence that quotes a line the reader refuses can be long. Null where it holds none and where git could not say, which the log then says. */
-  private async inspectionOf(item: Held["item"], head: string): Promise<Inspection | null> {
-    try {
-      const inspection = await workItemInspection(item, head);
-      return inspection?.why ? { ...inspection, why: cutText(inspection.why) } : inspection;
-    } catch (error) {
-      console.error(`the inspection of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
-      return null;
-    }
-  }
-
-  /** The commits the records at a head of the work item's branch name, read with the inspection the daemon read at that head (`inspection-sheet-records.ts#commitMarks`), in the work item's own directory, the one `decision-record.ts#workItemDirectory` finds for the branch in its worktree. None where the worktree holds no such directory, and where git could not say, which the log then says. */
-  private async marksOf(item: Held["item"], head: string, inspection: Inspection | null): Promise<CommitMark[]> {
-    try {
-      const directory = workItemDirectory(item.worktree, item.branch);
-      return directory === null ? [] : await commitMarks(item.worktree, directory, head, inspection);
-    } catch (error) {
-      console.error(`the commits the records of work item ${String(item.id)} name were not read: ${error instanceof Error ? error.message : String(error)}`);
-      return [];
-    }
-  }
-
-  /**
-   * The other work item's commit a head of the work item's branch took before
-   * its base held it (`worktrees.ts#takenWork`), with the sentence the line
-   * says of it (`chain.ts#takenWorkSays`): read against the base commit and,
-   * where the work item records one that names a commit, its base branch,
-   * which the read of where the branch stands already found (`baseNamed`,
-   * `worktrees.ts#readBranches`), so no git process of its own asks it. A
-   * base branch that names no commit, as after it was deleted, renamed or
-   * pruned, is left out, as `#chainBase` leaves the stored one out, and the
-   * base commit alone bounds the reading. The line reads the stored base,
-   * which the chain also reads until round 1's record names another: until
-   * then the line and the chain's refusal read the same range, and from then
-   * on the chain reads the recorded base (`chain.ts#baseOf`) and the line
-   * still reads the stored one. It is read with the work item's
-   * own directory the one `decision-record.ts#workItemDirectory` finds for
-   * the branch in its worktree. Null where it took none, and where git could
-   * not say, which the log then says.
-   */
-  private async tookOf(item: Held["item"], baseCommit: string, head: string, baseNamed: boolean): Promise<TakenWork | null> {
-    try {
-      const directory = workItemDirectory(item.worktree, item.branch);
-      const branch = baseNamed && item.baseBranch !== null ? [item.baseBranch] : [];
-      const taken = await takenWork(item.worktree, [baseCommit, ...branch], head, directory === null ? null : basename(directory), [ROUTING_TRAILER, EARLIER_ROUTING_TRAILER]);
-      return taken === null ? null : { ...taken, says: takenWorkSays(taken) };
-    } catch (error) {
-      console.error(`the work the branch of work item ${String(item.id)} took was not read: ${error instanceof Error ? error.message : String(error)}`);
-      return null;
-    }
-  }
-
-  /** What the routing a head of the work item's branch holds says of its route (`inspection-state.ts#routeAt`), and none where git could not say, which the log then says. */
-  private async routeOf(item: Held["item"], head: string): Promise<{ route: WorkItemRoute | null; reviewed: string | null }> {
-    try {
-      return await routeAt(item, head);
-    } catch (error) {
-      console.error(`the route of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
-      return { route: null, reviewed: null };
-    }
-  }
-
-  /**
-   * Reads the work item's branch now, after the read of every branch that is
-   * under way, and tells every client where it moved: a chain that rested or
-   * stopped has committed the records of its stages, and the inspection they hold
-   * is read without a wait of one interval, and a work item restored from its
-   * archive was read by no read meanwhile. A read that began before the
-   * chain's last commit ends first, so it does not put an earlier head's
-   * reading back over this one. The daemon's close waits for the read.
-   */
-  private readBranchNow(workItemId: number): void {
-    const under = this.readingCommits ?? Promise.resolve();
-    const read = under.then(async () => {
-      const held = this.store.workItem(workItemId);
-      if (this.closed || !held || held.item.archivedAt !== null) return;
-      if (await this.readBranch(held)) this.broadcastInbox();
-    });
-    this.branchReads.add(read);
-    // The set lets the read go once it has ended.
-    void read.finally(() => this.branchReads.delete(read));
   }
 
   /**

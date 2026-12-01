@@ -307,7 +307,7 @@ export class RouteSubject {
    * It is called at the message (`changeRoute`), by the pass over the owed
    * words (`tryRoute`) and, with `inChain`, by the work item's chain at the
    * top of each turn (`daemon.ts#Daemon.runChain`). After a commit it reads the branch again
-   * (`daemon.ts#Daemon.readBranchNow`) and sends every client the lists once that read has
+   * (`daemon-reads.ts#ReadsSubject.readBranchNow`) and sends every client the lists once that read has
    * ended, and after one made outside the chain's run it starts again a
    * chain that rests `rested` at the end of its route (`Chain.atEnd`,
    * `daemon.ts#Daemon.resumeChain`) and whose pull request has not merged, so a route that

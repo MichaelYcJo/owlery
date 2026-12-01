@@ -17,7 +17,7 @@ import { standIn } from "./stand-ins";
  *
  * A case whose `work` starts a daemon closes it inside `work`, since the
  * daemon starts git in the background, such as its read of a work item's
- * branch once its chain has rested (`Daemon#readBranchNow`), and its close
+ * branch once its chain has rested (`daemon-reads.ts#ReadsSubject.readBranchNow`), and its close
  * waits for each such process (`Daemon#close`). Only the lines that end are
  * read, and the folder is removed once by `remove-folder.ts#removeFolder`,
  * which throws, naming each file a process wrote into it during the

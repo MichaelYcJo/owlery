@@ -425,7 +425,7 @@ describe("work items", () => {
     const second = await client(url);
     const ready = await second.message("ready");
     const read = { aheadOfBase: 2, newCommits: 2, commits: [expect.objectContaining({ subject: "two" }), expect.objectContaining({ subject: "one" })] };
-    // The daemon that starts holds no count, and reads each before it answers its first hello. A read of the two commits, the first daemon's or this one's, finds them in a worktree with no branch and queues the making of its branch (`Daemon#branchUp`), which can end before this `ready` or after it, so the branch is not read here.
+    // The daemon that starts holds no count, and reads each before it answers its first hello. A read of the two commits, the first daemon's or this one's, finds them in a worktree with no branch and queues the making of its branch (`daemon-reads.ts#ReadsSubject.branchUp`), which can end before this `ready` or after it, so the branch is not read here.
     expect(ready.workItems.map(({ aheadOfBase, newCommits, commits }) => ({ aheadOfBase, newCommits, commits }))).toEqual([read]);
     expect(ready.workItems[0]).toMatchObject({ id: workItem.id, repoName: "project", baseBranch: "main" });
     // Sessions do not outlive the daemon.

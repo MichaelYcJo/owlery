@@ -28,9 +28,9 @@
 // own content. The step `cleared` then owes the pull request stage where the work item's
 // routing sends it to a pull request and the pull request the daemon stores
 // does not carry the branch's head (`pullRequestOwed`): no step of the order,
-// since what GitHub holds is no record. `Daemon#runPullRequest` runs it, and
+// since what GitHub holds is no record. `daemon-pull-request.ts#PullRequestSubject.runPullRequest` runs it, and
 // commits nothing, so the inspection it carries stands. Where the routing
-// delegates the merge, the watch (`Daemon#readPullRequest`) then merges the
+// delegates the merge, the watch (`daemon-pull-request.ts#PullRequestSubject.readPullRequest`) then merges the
 // open pull request where `mergeOwed` owes it, from values alone as well.
 //
 // The route's rows (`docs/iadd.md` *A work item's route*) take parts of that
