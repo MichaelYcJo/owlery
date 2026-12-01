@@ -51,6 +51,12 @@ The fix replaces the first two paragraphs of `apps/desktop/src/daemon/stage-reco
 // they are handed `build-stages.ts`'s.
 ```
 
+```iadd
+verdict: fixed 59e96f4c
+location: `agentory/threads/1796125335-importers-and-comments-still-name-the-old-paths/trail/phases/phase-7.md`
+answer: The pass read the paste-ready fix against the code and applied it as written: at `59e96f4c` the module exports `gateOwed`, `recordGate`, `inspectionStage` and `recordVerdict` alone, `recordGate` and `recordVerdict` commit through `stage-commit.ts#commitRecords` (`stage-records.ts:91`, `:181`), so do `build-stages.ts` (`:307`, `:344`, `:407`) and every step of `stages-before-build.ts` but `recordIssue`, which commits with `worktree-stands.ts#commitPaths` (`stages-before-build.ts:258`). The same commit corrects `trail/phases/phase-7.md`, whose paragraph on statements HEAD contradicted repeated the claim; `65443319` then names `498a1095` in that paragraph for the comment of `citations.mjs`, since the paragraph now names two commits. The finding's two searches, run again at `65443319`, print no statement of the claim: `stage-records.ts` no longer matches either, and `git grep -n recordIssue -- apps/desktop/src docs` prints citations and an import that each name `stages-before-build.ts`, with `stages-before-build.ts:6-9` and `stage-records.ts:13-16` saying how it commits; the searches are a sample of the claim's words, and a statement in other words is the round's to read. `node apps/desktop/scripts/citations.mjs` exits 0 and `pnpm run typecheck` exits 0. The listing over `stage-records.ts` named 74 test files: the 16 of `logic` and `process` passed (304 cases), the 50 of `pty` passed (861 cases), and the built-app batch passed 23 files with `pane-session.test.ts`, `role-session.test.ts` and `screenshots.test.ts` skipped, whose gated runs stand open in `gaps.md`, each at `59e96f4c`. The change is to a comment, so it adds no behaviour and owes no mutation run.
+```
+
 ### 2. `apps/desktop/test/chain-run.ts`, which the change grew past the guide, holds more than one subject
 
 ```iadd
@@ -70,6 +76,11 @@ Cut apps/desktop/test/chain-run.ts in three, each helper moved whole and keeping
 Each of the 48 test files that import ./chain-run then imports each name from the module that declares it, as frame/design.md Scope item 1 holds for the code.
 ```
 
+```iadd
+verdict: deferred #572
+answer: Issue #572, open, cuts `apps/desktop/test/chain-run.ts` by the subject its helpers read so that it stands under 800 lines, with each helper moved whole and the listing naming the new files, which is the cut this finding writes. `frame/design.md` *Scope* puts the split of the three files of G11 out of this work, and `frame/plan.md` *Overlap with the release* orders #564 before #572, so #572's moves carry imports that already name the declaring modules. This pass changed nothing in the file.
+```
+
 ### 3. `apps/desktop/test/chain-judgments.test.ts`, which the change grew past the guide, holds more than one subject
 
 ```iadd
@@ -83,6 +94,11 @@ Why it matters: the notice prints "apps/desktop/test/chain-judgments.test.ts: 93
 
 ```text
 Move lines 579-934 of apps/desktop/test/chain-judgments.test.ts, the describes "the orchestrator's judgment of a route left to it" and "a chain whose route is left to the orchestrator", whole and with their full names, to a test file of the layer pty named for the route's judgment, with the file's shared lines 24-35 (cleanups, builtWork, recordAt, VERDICT_COMMIT) copied or moved to a *-cases.ts module both files import. The listing then names the new file for the paths its imports reach.
+```
+
+```iadd
+verdict: deferred #572
+answer: Issue #572, open, cuts `apps/desktop/test/chain-judgments.test.ts` by the subject its cases read so that it stands under 800 lines, with each case moved whole under its full name and the shared helpers in a `*-cases.ts` module, and asks that the file come under the `pty` layer's time budget, which is the move this finding writes. `frame/design.md` *Scope* puts the split of the three files of G11 out of this work, and `frame/plan.md` *Overlap with the release* orders #564 before #572. This pass changed nothing in the file.
 ```
 
 ## Confirmations
