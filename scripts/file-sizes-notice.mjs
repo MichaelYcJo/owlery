@@ -14,8 +14,9 @@
 // line that names a file opens with its path from the repository's top and
 // holds its count, and under GitHub Actions it is also written as a notice
 // annotation of that file. Either form exits 0 whatever it names. A ref that
-// names no commit, or any other call of git that fails, ends it at 1 with one
-// line on the error output that names the call.
+// names no commit, any other call of git that fails, and a folder or a file
+// under the folders it cannot read end it at 1 with one line on the error
+// output that names the call, the folder or the file.
 //
 // The broad gate (`scripts/gate.mjs`) prints the lines of `grewNotice` against
 // its nearest base, the job `changes` of `.github/workflows/check.yml` runs
@@ -39,7 +40,8 @@ const MAX_BUFFER = 256 * 1024 * 1024;
  * Each file under a folder of `FOLDERS` in the working tree at `top`, by its
  * path from `top` with `/` between its parts, with its line count. It reads the
  * file system and no git, so a file nobody has committed is counted too. A
- * folder that does not stand holds no file.
+ * folder that does not stand holds no file. A folder or a file it cannot read
+ * is a `NoticeFailure` that names it.
  *
  * @param {string} top
  * @returns {Record<string, number>}
@@ -53,12 +55,19 @@ export function treeCounts(top) {
       entries = readdirSync(join(top, folder), { recursive: true, withFileTypes: true });
     } catch (error) {
       if (/** @type {NodeJS.ErrnoException} */ (error).code === "ENOENT") continue;
-      throw error;
+      throw new NoticeFailure(`${folder} could not be read: ${/** @type {Error} */ (error).message}`);
     }
     for (const entry of entries) {
       if (!entry.isFile()) continue;
       const file = join(entry.parentPath, entry.name);
-      counts[relative(top, file).split(sep).join("/")] = lineCount(readFileSync(file, "utf8"));
+      const path = relative(top, file).split(sep).join("/");
+      let text;
+      try {
+        text = readFileSync(file, "utf8");
+      } catch (error) {
+        throw new NoticeFailure(`${path} could not be read: ${/** @type {Error} */ (error).message}`);
+      }
+      counts[path] = lineCount(text);
     }
   }
   return counts;
@@ -95,7 +104,8 @@ export function pastGuideNotice(top) {
 /**
  * The lines of the notice with `--grew <ref>`, each with the path of the file
  * it names, or null for the line that names none. It throws a `NoticeFailure`
- * where `ref` names no commit or a call of git fails.
+ * where `ref` names no commit, a call of git fails, or a folder or a file
+ * under the folders cannot be read.
  *
  * @param {string} top
  * @param {string} ref

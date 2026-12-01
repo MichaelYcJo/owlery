@@ -10,7 +10,7 @@
 // `origin` for both. The suite's command is a stand-in `pnpm` first on PATH,
 // which notes its arguments and exits with the code a case gives it.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FOLDERS, GUIDE } from "../../../scripts/file-sizes.mjs";
@@ -320,6 +320,25 @@ describe("the notice of the files past the guide", () => {
       pnpm: ["-r run check"],
     });
     expect(gate(copy, ["--decide", "--base", RELEASE])).toEqual({ status: 0, stdout: "suite\n", stderr: `The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/big.ts, which is no document.\n`, pnpm: [] });
+  });
+
+  // Mode 000 stops a read only for a user who is not root, as the runner of `check` and a person's session are.
+  it("says in one line that the notice failed where a file under the folders cannot be read, naming the file, and exits with the suite's code (S13 of #532)", async () => {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "apps/desktop/src/locked.ts", "export {};\n");
+    const locked = join(copy.repo, "apps/desktop/src/locked.ts");
+    chmodSync(locked, 0o000);
+    cleanups.push(() => chmodSync(locked, 0o644));
+    const ran = gate(copy, [], { PNPM_EXIT: "3" });
+    const [leg, said, ...rest] = ran.stdout.split("\n");
+    expect(`${leg}\n`).toBe(LEG);
+    expect(said).toMatch(new RegExp(`^The notice of the files past the guide against ${RELEASE.replaceAll(".", "\\.")} failed: apps/desktop/src/locked\\.ts could not be read: EACCES: `, "u"));
+    expect({ ...ran, stdout: rest.join("\n") }).toEqual({
+      status: 3,
+      stdout: `The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/locked.ts, which is no document, so the suite runs: pnpm -r run check.\n`,
+      stderr: "",
+      pnpm: ["-r run check"],
+    });
   });
 });
 

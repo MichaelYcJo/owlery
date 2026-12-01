@@ -33,8 +33,8 @@
 // `.github/workflows/check.yml` runs it, and runs the notice as a step of its own.
 // A call of git that fails ends the gate at 1 with the call and what git
 // wrote, but for the questions `newestRun` asks, where a failure is the
-// answer no, and for the calls of the notice, which it names in one line and
-// goes past (apps/desktop/test/repository-gate.test.ts).
+// answer no, and for the calls of the notice and its reads of the tree, which
+// it names in one line and goes past (apps/desktop/test/repository-gate.test.ts).
 import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, realpathSync, writeSync } from "node:fs";
 import { join } from "node:path";
@@ -191,8 +191,8 @@ function newestRun() {
  * Prints the notice's lines of the files past the guide that the change since
  * the nearest base grew, or one line that says why it names none: no such
  * base stands, the base could not be read, or the notice failed. It throws
- * nothing a call of git makes, so the gate's exit code is what it would be
- * without it.
+ * nothing a call of git or a read of the tree makes, so the gate's exit code
+ * is what it would be without it.
  */
 function notice() {
   let base;

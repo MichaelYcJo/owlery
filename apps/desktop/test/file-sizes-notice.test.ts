@@ -8,7 +8,7 @@
 // `origin/release/v1` one commit further on, and the branch `topic` cut from
 // the first commit, whose commits and working tree change those files.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FOLDERS, GUIDE, LIMIT } from "../../../scripts/file-sizes.mjs";
@@ -162,6 +162,26 @@ describe("the notice's refusals", () => {
     expect(notice(copy.repo, ["--grew", "origin/gone"])).toEqual({ status: 1, stdout: "", stderr: "git rev-parse --verify --end-of-options origin/gone^{commit} exited 128: fatal: Needed a single revision\n" });
     const aside = git(copy.repo, "commit-tree", "HEAD^{tree}", "-m", "aside").trim();
     expect(notice(copy.repo, ["--grew", aside])).toEqual({ status: 1, stdout: "", stderr: `git merge-base ${aside} HEAD exited 1.\n` });
+  });
+
+  // Mode 000 stops a read only for a user who is not root, as the runner of `check` and a person's session are.
+  it("says in one line which file or folder under the folders it could not read and exits 1, with no argument and with --grew (S12 of #532)", async () => {
+    const copy = await repository.copy(cleanups);
+    const file = join(copy.repo, SRC, "kept.ts");
+    chmodSync(file, 0o000);
+    cleanups.push(() => chmodSync(file, 0o644));
+    for (const args of [[], ["--grew", RELEASE]]) {
+      const ran = notice(copy.repo, args);
+      expect([ran.status, ran.stdout], args.join(" ")).toEqual([1, ""]);
+      expect(ran.stderr, args.join(" ")).toMatch(new RegExp(`^${SRC}/kept\\.ts could not be read: EACCES: [^\\n]*\\n$`, "u"));
+    }
+    chmodSync(file, 0o644);
+    const folder = join(copy.repo, SRC, "renderer");
+    chmodSync(folder, 0o000);
+    cleanups.push(() => chmodSync(folder, 0o755));
+    const ran = notice(copy.repo);
+    expect([ran.status, ran.stdout]).toEqual([1, ""]);
+    expect(ran.stderr).toMatch(new RegExp(`^${SRC} could not be read: EACCES: [^\\n]*\\n$`, "u"));
   });
 
   it("refuses in one line an argument other than none or --grew with a ref, and exits 1", async () => {
