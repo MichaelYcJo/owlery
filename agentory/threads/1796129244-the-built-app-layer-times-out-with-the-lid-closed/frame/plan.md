@@ -55,4 +55,4 @@ None: no migration, no new environment variable, no new dependency, and no versi
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-01 | What did the reading at the spawn propose? 0 proposals: 0 agree, 0 agree with a change, 0 reject. The issue's first *Done when* item names harness files as examples ("such as"); the frame places the change in the app's background start, which the harness launches, and meets the item's promise there. Q1 and Q2 stand on their defaults: the orchestrator takes S1's run when the Mac is in the overnight state, and no agent puts the Mac to sleep. | The frame at `8abbc9c4`, read against `gh issue view 496` on 2026-12-01 | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*, of the AgenticSeal plugin 0.45.0 |
