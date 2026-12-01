@@ -73,11 +73,20 @@ describe("the screenshots' links in the pull request stage's bodies", { timeout:
     gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: at, body: `${kept}\n\nA person's line below.\n` }]) });
     write(a.worktree, "feature.txt", "A greeting, edited\n");
     commitAll(a.worktree, "feat: edit the greeting");
+    const later = head(a.worktree);
+    // The body it would send in place of the person's leaves a file without its link, so it sends none.
+    dropping.last = true;
+    const listed = gh.calls().length;
+    c.messages.length = 0;
+    expect(await c.startChain(a.id)).toBe("done");
+    expect((await c.chain(a.id, "stopped")).says).toContain(`The pull request stage failed: the body leaves a screenshot the work item committed without its link: it holds no link to \`${view}\``);
+    expect(gh.calls().slice(listed).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list"]);
+
+    dropping.last = false;
     const before = gh.calls().length;
     c.messages.length = 0;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
-    const later = head(a.worktree);
     expect(gh.calls().slice(before).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr edit", "pr view"]);
     const edited = gh.bodies()[before + 1] ?? "";
     expect(edited).toBe(`${edited.slice(0, edited.indexOf(`${BACK_CLOSE}\n`))}${BACK_CLOSE}\n\n${sectionAt(later, [board, view])}\n\nA person's line below.\n`);
