@@ -51,7 +51,7 @@ function sameRoute(before: RouteRows | null, after: RouteRows | null): boolean {
   return before.review === after.review && before.inspection === after.inspection && before.destination === after.destination && (before.destination !== OPEN_PULL_REQUEST || before.merge === after.merge) && left(before) !== "judged" && left(before) === left(after);
 }
 
-/** Why the writer of a route's rows refused the person's change of a work item's route in its view (`chain.ts#changedInView`), for the work item's directory in its worktree, with the writer's reason. */
+/** Why the writer of a route's rows refused the person's change of a work item's route in its view (`chain/routing.ts#changedInView`), for the work item's directory in its worktree, with the writer's reason. */
 function cannotTakeSays(worktree: string, directory: string, error: unknown): string {
   return `${relative(worktree, directory)}/${ROUTING_FILE} cannot take the change: ${(error instanceof Error ? error.message : String(error)).replace(/[.\s]+$/u, "")}.`;
 }
@@ -258,12 +258,12 @@ export class RouteSubject {
    * `daemon-chain-start.ts#ChainStartSubject.whyNoChain` names them, since neither is the change's to write; a
    * record that holds an open question of the batch that sets the
    * route, which the person answers in the batch; a routing in the worktree
-   * the writer refuses (`chain.ts#changedInView`), with the writer's reason;
-   * a choice that changes nothing, which is one whose rows, `route` block and
-   * destination the routing holds already where a directory stands, with the
-   * merge granted in the stored route where the choice is the merge and not
-   * granted where it is not, since the merge reads the stored answer alone,
-   * and the stored route where no directory stands; and a merge into a base `mergesInto`
+   * the writer refuses (`chain/routing.ts#changedInView`), with the writer's
+   * reason; a choice that changes nothing, which is one whose rows, `route`
+   * block and destination the routing holds already where a directory stands,
+   * with the merge granted in the stored route where the choice is the merge
+   * and not granted where it is not, since the merge reads the stored answer
+   * alone, and the stored route where no directory stands; and a merge into a base `mergesInto`
    * refuses, read from the work item's stored base (`daemon-repositories.ts#RepositoriesSubject.mergeBase`). The
    * grounds are kept trimmed and cut at the length the lists carry.
    */
@@ -366,20 +366,20 @@ export class RouteSubject {
    * or a gate of the worktree stands (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`), and, where `inChain`
    * is false, where the work item's chain runs. It writes nothing, and the
    * change waits as a failed try with the reason (`routeOwedOf`), where git
-   * gives a reason the worktree takes no commit (`worktrees.ts#whyNoCommit`),
-   * where the writer refuses the routing as the worktree holds it, and where
-   * two directories of the worktree's records name the branch, which a
-   * directory written after the change was stored makes.
-   * Otherwise, where a directory names the branch, it writes `routing.md`
-   * through `chain.ts#changedInView` from the file as the worktree holds it,
-   * so an edit of it no commit holds stays under the change, and commits
-   * that file alone (`worktrees.ts#commitPaths`) with the subject
-   * `ROUTE_CHANGE_SUBJECT` and the trailer `IADD-Routing:` that names the
-   * directory, under the daemon's bounds of a commit. Where no directory
+   * gives a reason the worktree takes no commit
+   * (`worktree-stands.ts#whyNoCommit`), where the writer refuses the routing as
+   * the worktree holds it, and where two directories of the worktree's records
+   * name the branch, which a directory written after the change was stored
+   * makes. Otherwise, where a directory names the branch, it writes
+   * `routing.md` through `chain/routing.ts#changedInView` from the file as the
+   * worktree holds it, so an edit of it no commit holds stays under the change,
+   * and commits that file alone (`worktree-stands.ts#commitPaths`) with the
+   * subject `ROUTE_CHANGE_SUBJECT` and the trailer `IADD-Routing:` that names
+   * the directory, under the daemon's bounds of a commit. Where no directory
    * names the branch and the route makes records, it declares the directory
    * with the new answer, said given in the work item's view, and its
-   * grounds (`stage-records.ts#declaredDirectory`). The direct route with no
-   * directory writes nothing. Where the commit fails, the close's end of it
+   * grounds (`stages-before-build.ts#declaredDirectory`). The direct route with
+   * no directory writes nothing. Where the commit fails, the close's end of it
    * among the causes, the worktree's `routing.md` is written back as it
    * stood before the write, or taken out with the directory the declaration
    * made, and with no other, so the worktree holds no routing that no commit holds; the try
@@ -508,15 +508,15 @@ export class RouteSubject {
 
   /**
    * The rewrite of a work item's routing the person's answers to the
-   * questions of a model owe (`chain.ts#modelQuestions`), after the rewrite
-   * `before` the route's answer owes where it owes one. Each answer is an
-   * option's label, read back to its model through `MODEL_WORDS`. The
+   * questions of a model owe (`chain/routing.ts#modelQuestions`), after the
+   * rewrite `before` the route's answer owes where it owes one. Each answer is
+   * an option's label, read back to its model through `MODEL_WORDS`. The
    * routing's choice, as the route's answer leaves it, takes each answered
    * stage on the answer's model where that differs from the model the stage
    * runs on without a row, the person's default or the workflow's
    * (`stage-models.ts#modelFor`), and leaves the stage out where it is that
    * model, so the row holds only what the person moved
-   * (`decision-record.ts#withModels`). It reads the routing of the
+   * (`routing-declaration.ts#withModels`). It reads the routing of the
    * directory as its worktree holds it and rewrites it once here, so a
    * routing whose `Models` row does not read throws its sentence before
    * anything is written, and so does one that declares no route.
@@ -545,7 +545,7 @@ export class RouteSubject {
     return (now) => apply(before === undefined ? now : before(now));
   }
 
-  /** The stages' models in force without a work item's `Models` row, from the person's defaults and the bundle's workflow, and the record of the models the stages of the repository whose main checkout is `repo` ran on, from the ledger, as the judgment of a route is given them (`stage-records.ts#routeStage`). */
+  /** The stages' models in force without a work item's `Models` row, from the person's defaults and the bundle's workflow, and the record of the models the stages of the repository whose main checkout is `repo` ran on, from the ledger, as the judgment of a route is given them (`stages-before-build.ts#routeStage`). */
   routeModelsOf(repo: string): RouteModels {
     return { stages: stagesInForce(this.workflowNow(), new Map(), (stage) => this.stageModels.get(stage)), ...modelRecord(this.ledger.ofRepository(repo)) };
   }
@@ -560,12 +560,13 @@ export class RouteSubject {
    * diff, and a judged direct leaves the step of the person's look there
    * (`frame/plan.md` *Alternatives considered* row 5h). An answer that names
    * another route is the person stepping in, and the rewrite takes the
-   * block out (`chain.ts#rerouted`). It reads the routing of the directory as its
+   * block out (`chain/routing.ts#rerouted`). It reads the routing of the directory as its
    * worktree holds it and rewrites it once here, so a routing that refuses
    * the route throws before anything is written. The answer is read back to
-   * its route through the route's words of `shared/protocol.ts#JUDGED_LABEL`,
-   * the words the route question's options carry (`chain.ts#routeQuestion`),
-   * and it throws where the answer names none of them.
+   * its route through the route's words of
+   * `shared/protocol-route.ts#JUDGED_LABEL`, the words the route question's
+   * options carry (`chain/routing.ts#routeQuestion`), and it throws where the
+   * answer names none of them.
    */
   reroutingOf(directory: string, label: string, day: string): ((text: string) => string) | undefined {
     const chosen = (Object.keys(JUDGED_LABEL) as BatchRoute[]).find((route) => JUDGED_LABEL[route] === label);

@@ -49,8 +49,8 @@ export const AT_ONCE: InTurn = (act) => act();
  * Makes one commit of a chain in a work item's worktree: it runs `write`,
  * applies the place's `left` to the record of decisions, written into the
  * file only where it changes it, appends one row to `trail/refusals.md` for each call the stage's role's
- * rule refused (`chain.ts#refusalsText`), then commits the files given, each
- * a file of the work item's directory, with the work item's record of
+ * rule refused (`chain/answers.ts#refusalsText`), then commits the files given,
+ * each a file of the work item's directory, with the work item's record of
  * decisions and its refusals where each stands, together and nothing else
  * (`worktree-stands.ts#commitPaths`) under the place's bounds, with the subject given, the trailer
  * `IADD-Routing:` that names the directory, and below it each trailer the

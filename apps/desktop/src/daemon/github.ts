@@ -10,9 +10,9 @@
 // when the watch reads. Owlery reads and stores no token, and calls `gh` for
 // nothing else but the calls that list and read a repository's issues, which
 // are `issues.ts`'s: it writes no review, and it merges a pull request only
-// where `chain.ts#mergeOwed` owes the merge, naming the head it read so that
-// GitHub refuses a head that moved (docs/iadd.md, "What holds for every
-// workflow" 7).
+// where `chain/pull-request.ts#mergeOwed` owes the merge, naming the head it
+// read so that GitHub refuses a head that moved (docs/iadd.md, "What holds for
+// every workflow" 7).
 //
 // Every process starts with no shell and no terminal, as the leader of a
 // process group of its own, and is ended with that group where it passes its
@@ -230,7 +230,7 @@ export function ghEnvironment(env: Record<string, string>): Record<string, strin
 /**
  * The remote a work item's branch is pushed to, and the base its pull
  * request is opened against, as GitHub names a branch. Where the base branch
- * names a remote's branch, as a base is read (`worktrees.ts#baseRef`), the
+ * names a remote's branch, as a base is read (`worktree-bases.ts#baseRef`), the
  * remote is that branch's and the base is its name there. Otherwise the base
  * is the local branch's name, or null where the work item has no base
  * branch, and the remote is the clone's one remote, or `origin` among
@@ -363,9 +363,9 @@ export async function editPullRequest(cli: GitHubCli, url: string, bodyFile: str
  * is a draft, and its checks; and `inspected`, which they do not store:
  * whether a check `INSPECTION_CHECK` that GitHub lists on the head, among
  * all it lists and not only the kept ones, concluded `SUCCESS`, which
- * `chain.ts#mergeOwed` reads, since a `NEUTRAL` or a `SKIPPED` one, such as
- * the check's "Draft: judged when it is ready", passes the line's mark and
- * judged nothing.
+ * `chain/pull-request.ts#mergeOwed` reads, since a `NEUTRAL` or a `SKIPPED`
+ * one, such as the check's "Draft: judged when it is ready", passes the line's
+ * mark and judged nothing.
  */
 export type Viewed = Pick<PullRequest, "number" | "url" | "state" | "head" | "checks" | "list" | "listCount"> & Required<Pick<PullRequest, "base" | "draft">> & { inspected: boolean };
 

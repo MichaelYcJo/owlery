@@ -167,35 +167,35 @@ export class ChainRunSubject {
    * at the top of each turn it commits the person's change of the route in
    * the work item's view that no commit holds yet (`daemon-route.ts#RouteSubject.commitRouteChange`),
    * then, before each stage, it reads the step the records owe
-   * (`chain.ts#stepOwed`) and runs that stage, the broad gate (`daemon-gate.ts#GateSubject.runGate`) and the inspection
+   * (`chain/step.ts#stepOwed`) and runs that stage, the broad gate (`daemon-gate.ts#GateSubject.runGate`) and the inspection
    * (`runInspection`) among them. It rests `parked` where the records hold an
    * open question, and `rested` where they owe no stage: the step `cleared`,
    * and the step `reviewed`, where the rounds hold and the route takes no
-   * inspection (`chain.ts#reviewedSays`). Before it rests `rested` at
+   * inspection (`chain/says.ts#reviewedSays`). Before it rests `rested` at
    * `cleared` it runs the pull request stage where that is owed
    * (`daemon-pull-request.ts#PullRequestSubject.runPullRequest`), and rests with that stage's sentence once it ended
    * well. These two rests, at the end of the route, alone set `Chain.atEnd`.
    * Where the records owe the step `route`, it runs the orchestrator's
    * judgment of the route (`runRoute`) and goes on with the step the judged
-   * rows owe. It rests `parked` with `chain.ts#routeJudgedSays` where the
-   * judgment's commit wrote the route question of the batch, whether or not
+   * rows owe. It rests `parked` with `chain/judgments.ts#routeJudgedSays` where
+   * the judgment's commit wrote the route question of the batch, whether or not
    * the branch holds a build, and `rested` with it where the judgment was
    * made with nothing built and the routing names no framer: where it names
    * one, as a hand-over's does, the run goes on to the frame. A run for the
    * judgment alone
    * (`daemon-chain-start.ts#ChainStartSubject.judgeRoute`, `routeOnly`) runs that stage and rests after it, and
-   * rests with `chain.ts#ROUTE_NOT_OWED_SAYS` where the records owe another
-   * step. Where the records owe the step `frame`, it runs the frame stage
-   * (`runFrame`) and reads the step again, and at the step `framed` it rests
-   * `rested` with `chain.ts#framedSays`, since the routing names the
+   * rests with `chain/says.ts#ROUTE_NOT_OWED_SAYS` where the records owe
+   * another step. Where the records owe the step `frame`, it runs the frame
+   * stage (`runFrame`) and reads the step again, and at the step `framed` it
+   * rests `rested` with `chain/says.ts#framedSays`, since the routing names the
    * person's own session as the builder. Where they owe the step `build`, it
    * runs the build of that phase (`runBuild`) and reads the step again, so a
    * plan of three phases is three fresh sessions, and at the step
-   * `unplanned` it rests `rested` with `chain.ts#unplannedSays`. Before a
+   * `unplanned` it rests `rested` with `chain/says.ts#unplannedSays`. Before a
    * build, a round, a fix pass, the gate, the inspection or the pull
    * request stage it writes and commits the batch of a work item of a
    * request that holds none (`daemon-chain-start.ts#ChainStartSubject.batchOwedBeforeBuild`,
-   * `stage-records.ts#recordNoBatch`), and reads the step again. Before
+   * `stages-before-build.ts#recordNoBatch`), and reads the step again. Before
    * each of those steps of a work item of a request, whether or not its
    * run wrote the batch, it rests `rested` on the request's hold
    * (`Chain.waits`) with the sentence of `daemon-chain-start.ts#ChainStartSubject.batchHeld` where another work
@@ -207,7 +207,7 @@ export class ChainRunSubject {
    * item was in, so the request's other work items start or say what they
    * wait for now. Before each step, while a session of the
    * work item works (`daemon-work-items.ts#WorkItemsSubject.works`) or its worktree's setup command runs in its
-   * pane, the chain keeps `running` with `chain.ts#paneWorksSays`, given
+   * pane, the chain keeps `running` with `chain/says.ts#paneWorksSays`, given
    * the command where only the setup runs and said again each time the
    * wait is asked, starts nothing, and reads the records again once neither does
    * (`sessionsIdle`). The wait has no bound: a setup command that never
@@ -216,7 +216,7 @@ export class ChainRunSubject {
    * does, read from the branch's head. An inspector's `withheld` verdict stops
    * the chain with its reason.
    * Before a fix pass it reads what the chain owes first
-   * (`chain.ts#gateBefore`): the orchestrator's judgment of whether the
+   * (`chain/step.ts#gateBefore`): the orchestrator's judgment of whether the
    * rounds are converging, whose `no` stops the chain; on a framed work item
    * the orchestrator's fold of whether the round's open findings change the
    * design (`runFold`), and where it folded findings the framer's reframe
@@ -372,7 +372,7 @@ export class ChainRunSubject {
     }
   }
 
-  /** The work item's directory in its worktree, for a chain, made and committed with its `routing.md` where none names the branch (`stage-records.ts#declaredDirectory`), from the daemon's clock and in the worktree's turn, with the rows of the route the person chose in the "New work item" form, in a Claude Code pane or in the work item's view where the work item stores one. The direct route never reaches here (`daemon-chain-start.ts#ChainStartSubject.whyNoChain`). */
+  /** The work item's directory in its worktree, for a chain, made and committed with its `routing.md` where none names the branch (`stages-before-build.ts#declaredDirectory`), from the daemon's clock and in the worktree's turn, with the rows of the route the person chose in the "New work item" form, in a Claude Code pane or in the work item's view where the work item stores one. The direct route never reaches here (`daemon-chain-start.ts#ChainStartSubject.whyNoChain`). */
   private chainDirectory({ item }: Held): Promise<string> {
     const { worktree } = item;
     const stored = item.route;
@@ -382,8 +382,8 @@ export class ChainRunSubject {
 
   /**
    * The base a work item's chain reads its branch against at the head given
-   * (`chain.ts#baseOf`): the one round 1's record names, where the head
-   * holds that record in the work item's directory, and otherwise the one
+   * (`chain/standing.ts#baseOf`): the one round 1's record names, where the
+   * head holds that record in the work item's directory, and otherwise the one
    * the work item stores, which git reads as the base branch where that
    * names a commit and as the commit the work starts from (`baseCommit`)
    * where it does not. `directory` is null for a work item with no directory yet.
@@ -400,10 +400,10 @@ export class ChainRunSubject {
    * work item's directory, the `frame/` folder its file tools write in, the
    * issue's record where the head holds one, the draft an earlier frame
    * stage left, and the other work items of the repository with the work
-   * item's base branch (`stage-records.ts#frameStage`, `framesBeside`).
+   * item's base branch (`stages-before-build.ts#frameStage`, `framesBeside`).
    * Once the session has ended, the daemon reads the three files of the
-   * frame and commits them (`stage-records.ts#recordFrame`), and where one
-   * check does not hold it commits nothing and the stage fails with a
+   * frame and commits them (`stages-before-build.ts#recordFrame`), and where
+   * one check does not hold it commits nothing and the stage fails with a
    * sentence that says which, the files left as the next stage's draft.
    */
   private async runFrame({ item, repository }: Held, directory: string, standing: Standing): Promise<void> {
@@ -418,11 +418,11 @@ export class ChainRunSubject {
    * earlier phase records, the draft an earlier stage of the phase left and
    * the heavy runs its change owes, read against the chain's base with the
    * daemon's runner of the repository's listing (`daemon-chain-stage.ts#ChainStageSubject.listing`,
-   * `stage-records.ts#buildStage`). The crafter commits the phase's code
+   * `build-stages.ts#buildStage`). The crafter commits the phase's code
    * and tests and writes its record, and once the session has ended the
    * daemon fills the phase's Status cell and commits the records with the
    * trailer `IADD-Built-By:` and the id the session named
-   * (`stage-records.ts#recordBuild`). Where one check does not hold it
+   * (`build-stages.ts#recordBuild`). Where one check does not hold it
    * commits nothing and the stage fails with a sentence that says which,
    * what the stage left staying as the next build's draft. It gives the
    * questions the answer asks, which a stage that left no phase record
@@ -461,14 +461,15 @@ export class ChainRunSubject {
   /**
    * Runs a review round: a fresh proofer session whose prompt carries the
    * round's target, the paths the reviewed commits changed and their diff
-   * (`chain.ts#roundPrompt`). Its answer is its round record: the daemon
-   * takes it from the answer (`chain.ts#roundRecordOf`), writes it unchanged
-   * to `trail/rounds/round-<N>.md` and commits it, where the worktree's head
-   * is still the round's target and the worktree holds no change outside the
-   * work item's directory. Where one of those does not hold, no record is
-   * written and the stage fails with a sentence that says which. It gives
-   * the questions the answer asks above its record (`chain.ts#asksOf`), and
-   * an `asks:` block the reader refuses fails the stage as well.
+   * (`chain/prompts.ts#roundPrompt`). Its answer is its round record: the
+   * daemon takes it from the answer (`chain/answers.ts#roundRecordOf`), writes
+   * it unchanged to `trail/rounds/round-<N>.md` and commits it, where the
+   * worktree's head is still the round's target and the worktree holds no
+   * change outside the work item's directory. Where one of those does not hold,
+   * no record is written and the stage fails with a sentence that says which.
+   * It gives the questions the answer asks above its record
+   * (`chain/answers.ts#asksOf`), and an `asks:` block the reader refuses fails
+   * the stage as well.
    */
   private async runRound({ item }: Held, directory: string, standing: Standing, step: Extract<Step, { is: "round" }>, base: ChainBase): Promise<Ask[]> {
     const place = this.placeOf(item, directory);
@@ -479,8 +480,8 @@ export class ChainRunSubject {
   /**
    * Runs a fix pass: a crafter session whose prompt names the round record,
    * its open findings, the decisions the person reversed and the heavy runs
-   * the pass owes, read as a build's are (`chain.ts#fixPassPrompt`,
-   * `stage-records.ts#fixPassStage`). The crafter commits its fixes and appends
+   * the pass owes, read as a build's are (`chain/prompts.ts#fixPassPrompt`,
+   * `build-stages.ts#fixPassStage`). The crafter commits its fixes and appends
    * the close blocks, and the daemon then reads the record in the worktree
    * and commits it, where it differs from the one committed before the pass
    * by close blocks alone, the reader refuses no line, each `fixed <commit>`
@@ -493,7 +494,7 @@ export class ChainRunSubject {
    * with the id the crafter's session named, where it named one that a
    * verdict block can name (`record-blocks.ts#isSessionId`): a later inspection
    * reads the sessions that built the work from that trailer. It gives the
-   * questions the answer asks (`chain.ts#asksOf`). A pass that leaves a finding open and
+   * questions the answer asks (`chain/answers.ts#asksOf`). A pass that leaves a finding open and
    * asks nothing fails after the record's commit, and so does a second pass
    * on one record (`second`) that leaves one open, whatever it asks.
    */
@@ -516,15 +517,15 @@ export class ChainRunSubject {
 
   /**
    * Asks the orchestrator to judge a route the person left to it
-   * (`stage-records.ts#routeStage`), as a stage of the kind `route` after
+   * (`stages-before-build.ts#routeStage`), as a stage of the kind `route` after
    * round 0, with the costs of the repository's earlier work items from the
-   * ledger (`chain.ts#routeHistory`), and the stages' models in force with
-   * the record of the models they ran on (`daemon-route.ts#RouteSubject.routeModelsOf`). Its answer's one `route:` block is the
-   * judgment (`chain.ts#routeJudgmentOf`), which the daemon writes into the
-   * routing, with the step of the person's look in the record for a
+   * ledger (`chain/judgments.ts#routeHistory`), and the stages' models in force
+   * with the record of the models they ran on (`daemon-route.ts#RouteSubject.routeModelsOf`). Its answer's one `route:` block is the
+   * judgment (`chain/judgments.ts#routeJudgmentOf`), which the daemon writes
+   * into the routing, with the step of the person's look in the record for a
    * judgment of direct on a built branch, and commits in the worktree's turn
-   * (`stage-records.ts#recordRouteJudgment`), and it gives the route chosen
-   * and whether that commit wrote the route question of the batch.
+   * (`stages-before-build.ts#recordRouteJudgment`), and it gives the route
+   * chosen and whether that commit wrote the route question of the batch.
    * An answer that names another route, or holds no such block or more than
    * one, fails the stage, and the routing stays as it was.
    */
@@ -541,12 +542,12 @@ export class ChainRunSubject {
 
   /**
    * Asks the orchestrator whether the rounds are converging, after a round
-   * of 2 or later that left a finding open (`chain.ts#convergencePrompt`).
-   * Its answer's one `converging:` block is the judgment: the daemon
-   * records it as a decision of the kind `route` made by `orchestrator`
-   * (`Daemon#decided`), commits the record of decisions, and gives whether
-   * the answer was yes. An answer that holds no such block, or more than
-   * one, fails the stage, and nothing is recorded.
+   * of 2 or later that left a finding open
+   * (`chain/judgments.ts#convergencePrompt`). Its answer's one `converging:`
+   * block is the judgment: the daemon records it as a decision of the kind
+   * `route` made by `orchestrator` (`Daemon#decided`), commits the record of
+   * decisions, and gives whether the answer was yes. An answer that holds no
+   * such block, or more than one, fails the stage, and nothing is recorded.
    */
   private async runConvergence({ item }: Held, directory: string, standing: Standing, round: number): Promise<boolean> {
     const record = join(directory, RECORD_FILE);
@@ -562,14 +563,15 @@ export class ChainRunSubject {
   /**
    * Asks the orchestrator whether the open findings of a round change the
    * design, before the fix pass on its record, on a work item whose routing
-   * names a framer and whose head holds the design (`chain.ts#foldPrompt`).
-   * Its answer's one `fold:` block is the fold (`chain.ts#foldOf`): the
-   * daemon records it as a decision of the kind `fold` made by
-   * `orchestrator`, in the sentence `chain.ts#foldDecided` gives, which the
-   * gate reads back (`chain.ts#foldsOf`), and commits the record of
-   * decisions. An answer that holds no such block, or more than one, or
-   * that folds a finding the round does not leave open, fails the stage, and
-   * nothing is recorded. The stage is stored as a `judgment` of the round.
+   * names a framer and whose head holds the design
+   * (`chain/judgments.ts#foldPrompt`). Its answer's one `fold:` block is the
+   * fold (`chain/judgments.ts#foldOf`): the daemon records it as a decision of
+   * the kind `fold` made by `orchestrator`, in the sentence
+   * `chain/judgments.ts#foldDecided` gives, which the gate reads back
+   * (`chain/judgments.ts#foldsOf`), and commits the record of decisions. An
+   * answer that holds no such block, or more than one, or that folds a finding
+   * the round does not leave open, fails the stage, and nothing is recorded.
+   * The stage is stored as a `judgment` of the round.
    */
   private async runFold({ item }: Held, directory: string, standing: Standing, round: number, open: readonly number[]): Promise<void> {
     const record = join(directory, RECORD_FILE);
@@ -584,9 +586,9 @@ export class ChainRunSubject {
   /**
    * Runs the reframe after a round: a framer session listed as a frame
    * stage of that round, whose prompt names the findings the fold folded and
-   * its grounds (`stage-records.ts#reframeStage`). Once the session has
+   * its grounds (`stages-before-build.ts#reframeStage`). Once the session has
    * ended, the daemon reads the frame's three files and commits them
-   * (`stage-records.ts#recordFrame`) only where the design holds the
+   * (`stages-before-build.ts#recordFrame`) only where the design holds the
    * `Reframed` line of that round under its mark, and where a check does not
    * hold it commits nothing and the stage fails with a sentence that says
    * which, the files left as the next reframe's draft.
@@ -599,11 +601,11 @@ export class ChainRunSubject {
 
   /**
    * Asks the orchestrator to rule on the questions a stage's answer asked
-   * (`chain.ts#rulingPrompt`), after that stage's record is committed. Its
-   * answer holds one `rules:` block for each question: the daemon records
-   * each decision with `Daemon#decided`, as made by `orchestrator`, with its
-   * `heavy:` line where the ruling holds one, and each step with
-   * `daemon-record.ts#RecordSubject.leftStep`, `left` for the person, and commits the record
+   * (`chain/judgments.ts#rulingPrompt`), after that stage's record is
+   * committed. Its answer holds one `rules:` block for each question: the
+   * daemon records each decision with `Daemon#decided`, as made by
+   * `orchestrator`, with its `heavy:` line where the ruling holds one, and each
+   * step with `daemon-record.ts#RecordSubject.leftStep`, `left` for the person, and commits the record
    * of decisions, with the subject given, and the subject of a judgment
    * after the round, or during the build of the phase, where none is. No
    * ruling stops the chain: it goes on to the step its records owe. For
@@ -611,8 +613,8 @@ export class ChainRunSubject {
    * round 0, since no round has run. The question of an inspector's `undecided`
    * verdict is ruled on here as a round's and a fix pass's are. An answer that does not rule on each question once fails
    * the stage, and nothing is recorded. The stage is stored as a `ruling`,
-   * so `chain.ts#gateBefore` reads a stored `judgment` as the orchestrator's
-   * judgment of convergence or fold after the round alone.
+   * so `chain/step.ts#gateBefore` reads a stored `judgment` as the
+   * orchestrator's judgment of convergence or fold after the round alone.
    */
   private async runRuling({ item }: Held, directory: string, inside: string, asked: "build" | "round" | "fix-pass" | "inspection", round: number, by: "proofer" | "crafter" | "inspector", asks: Ask[], subject = asked === "build" ? `chore: record the orchestrator's judgment during the build of phase ${String(round)}` : `chore: record the orchestrator's judgment after round ${String(round)}`): Promise<void> {
     const record = join(directory, RECORD_FILE);
@@ -637,12 +639,12 @@ export class ChainRunSubject {
    * conversation, in
    * the work item's worktree, whose prompt names its run, the `target:`
    * line its verdict carries, `<inspected commit> against <base>`
-   * (`chain.ts#Standing.inspected`), the records
+   * (`chain/step.ts#Standing.inspected`), the records
    * to read, and the paths the branch changed with their diff
-   * (`chain.ts#inspectionPrompt`): since the commit the newest verdict block
-   * clears, where it clears and is an ancestor of the inspected commit, which a
-   * later commit lapsed, and otherwise since the branch left its base. Its
-   * answer is its run's section of the inspection. The daemon takes the
+   * (`chain/prompts.ts#inspectionPrompt`): since the commit the newest verdict
+   * block clears, where it clears and is an ancestor of the inspected commit,
+   * which a later commit lapsed, and otherwise since the branch left its base.
+   * Its answer is its run's section of the inspection. The daemon takes the
    * section from the answer (`inspection-records.ts#sectionOf`), puts its own
    * lines into the section's verdict block, appends the section to
    * `inspection.md` as the head holds the file
@@ -672,11 +674,11 @@ export class ChainRunSubject {
    *
    * The verdict decides what follows. `cleared`: nothing here, and the order
    * then reads the step `cleared`. `withheld`: it gives the chain's sentence
-   * of the reason (`chain.ts#withheldSays`), which stops the chain.
+   * of the reason (`chain/says.ts#withheldSays`), which stops the chain.
    * `undecided`: the question is a stage's question, and the orchestrator is
    * asked for a ruling on it (`runRuling`), for the first verdicts of the
    * inspection that read `undecided`, as many as the ceiling; a later one
-   * gives the sentence `chain.ts#undecidedCeilingSays`, which stops the
+   * gives the sentence `chain/says.ts#undecidedCeilingSays`, which stops the
    * chain as the ceiling of rounds does, and no question is written. It
    * gives null for every other verdict.
    */

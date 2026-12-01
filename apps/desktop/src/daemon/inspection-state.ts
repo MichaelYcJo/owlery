@@ -4,17 +4,17 @@
 // as every reader of the daemon finds it. Every record under that directory
 // is then read as the head commit holds it: the inspection here, and the
 // round records, `decisions.md`, `trail/gate.md` and the inspection again
-// through `chain.ts#standingOf`. No stored chain, no pane's output and no
-// session's event is read, so an edit, a file git ignores and a record
+// through `chain/standing.ts#standingOf`. No stored chain, no pane's output and
+// no session's event is read, so an edit, a file git ignores and a record
 // written and not committed decide nothing. The same reading says what the
 // readers refuse of those records (`refusedAt`), which the plan that moves a
 // repository's check names, and what the routing at the head says of the
 // work item's route and of who plans and who builds it (`routeAt`), which
 // the daemon sends with the work item.
 //
-// Whether an inspection holds is the order's own answer (`chain.ts#stepOwed`):
-// it holds where the order owes nothing more at the head. This module holds no
-// rule of its own on what may follow an inspection, and stores nothing; the daemon
+// Whether an inspection holds is the order's own answer
+// (`chain/step.ts#stepOwed`): it holds where the order owes nothing more at the
+// head. This module holds no rule of its own on what may follow an inspection, and stores nothing; the daemon
 // reads it again each time a branch's head moves and when it starts.
 import { join, relative } from "node:path";
 import type { Inspection } from "../shared/protocol-chain";
@@ -40,7 +40,7 @@ function lapsed(commit: string, why: string): Inspection {
   return { state: "lapsed", commit, why };
 }
 
-/** The sentence of a lapsed inspection at a path (`worktrees.ts#pathsSinceCleared`): whether the head's content there moved, or the base's and the head does not hold it. */
+/** The sentence of a lapsed inspection at a path (`commit-reads.ts#pathsSinceCleared`): whether the head's content there moved, or the base's and the head does not hold it. */
 function lapsedSays({ path, on }: LapsedPath, commit: string): string {
   if (on === "head") return `\`${path}\` changed after the cleared commit \`${shown(commit)}\`.`;
   return `The base's \`${path}\` changed after the cleared commit \`${shown(commit)}\` forked from it, and the head does not hold the base's content there.`;
@@ -75,7 +75,7 @@ function owedSays(step: Exclude<Step, { is: "cleared" }>, commit: string): strin
  *   cleared.
  * - Otherwise lapsed, and the sentence names the first path that is no
  *   closing record at which the inspection lapsed by the head, read against
- *   the base the order reads (`worktrees.ts#pathsSinceCleared`), or, where
+ *   the base the order reads (`commit-reads.ts#pathsSinceCleared`), or, where
  *   none did, the step the order owes: the gate, after a merge of the base
  *   that brought the base's own content.
  *
@@ -123,11 +123,11 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
  * What the routing the commit `head` of a work item's branch holds says of
  * its route, found as `workItemInspection` finds the directory: `route`, the
  * route the window shows (`WorkItem.route`), as the whole Owl Chain, the
- * inspection alone, the review alone or direct (`chain.ts#routeChoiceOf`),
- * with the destination its rows give
+ * inspection alone, the review alone or direct
+ * (`chain/routing.ts#routeChoiceOf`), with the destination its rows give
  * and, where its `route` block leaves the route to the orchestrator, `left`,
  * `reviewed`, the head itself where the route takes no inspection and
- * the order owes the step `reviewed` there (`chain.ts#stepOwed`), and
+ * the order owes the step `reviewed` there (`chain/step.ts#stepOwed`), and
  * `roles`, who plans and who builds as its `Planning` and `Implementation`
  * rows answer (`WorkItem.roles`), from the same read of the file. All three
  * are null where the worktree holds no directory the routing of the branch

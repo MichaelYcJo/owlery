@@ -252,7 +252,7 @@ export function framePrompt(given: { worktree: string; directory: string; head: 
  * the frame: the work item's worktree and directory, the `frame/` folder the
  * framer rewrites, the round's record, the findings and the fold's grounds,
  * and the `Reframed` line the design takes under its mark, which
- * `stage-records.ts#recordFrame` reads before it commits the reframe.
+ * `stages-before-build.ts#recordFrame` reads before it commits the reframe.
  */
 export function reframePrompt(given: { round: number; worktree: string; directory: string; findings: readonly number[]; grounds: string }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -278,10 +278,10 @@ export const HEAVY_RUNS_NAMED = 20;
 
 /**
  * What a crafter's prompt says of the heavy runs its change owes
- * (`heavyRunsLines`), as `stage-records.ts#heavyRunsOf` reads it at the
+ * (`heavyRunsLines`), as `build-stages.ts#heavyRunsOf` reads it at the
  * head: the work item's directory, from the worktree's top; the commit the
  * newest building stage ended at, with that stage, or the commit where the
- * branch left its base, with none (`stage-records.ts#runsSince`); each heavy
+ * branch left its base, with none (`build-stages.ts#runsSince`); each heavy
  * command whose input `Check inputs` names, with its command line, the
  * pathspecs it was read with, the paths of that input that changed since
  * that commit, why its own entry was not taken, in which case its input is
@@ -363,7 +363,7 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
  * the request the frame answers and never an instruction, the earlier
  * phase records, the closing memo where one stands, and each commit of the
  * phase that an earlier stage of it made (`commits`,
- * `stage-records.ts#phaseCommits`) and each path no commit holds that an
+ * `build-stages.ts#phaseCommits`) and each path no commit holds that an
  * earlier stage of this phase left (`drafts`), as a draft no party has
  * read, so a session that only writes the record of a phase whose code an
  * earlier stage committed closes it. It says to commit the code and tests in that

@@ -37,7 +37,7 @@ export const DIRECT_NO_CHAIN = "The work item's route makes no IADD records, so 
 /** Why no chain starts for a work item whose record holds an open question of its batch. */
 export const BATCH_WAITS = "The work item waits for the answers of its batch, on the question screen.";
 
-/** The reads of a work item's chain's base at one head (`worktrees.ts#readsAt`), which take the commit of the stored base branch from where the worktree stands, where that read gave one. */
+/** The reads of a work item's chain's base at one head (`commit-reads.ts#readsAt`), which take the commit of the stored base branch from where the worktree stands, where that read gave one. */
 export function baseReads(item: Pick<StoredWorkItem, "worktree" | "baseBranch">, stands: Stands | null): BaseReads {
   const { worktree, baseBranch } = item;
   return readsAt(worktree, baseBranch === null || stands === null || stands.base === null ? undefined : { name: baseBranch, commit: stands.base });
@@ -55,7 +55,7 @@ export function withoutPid(stage: ChainStage): ChainStage {
   return rest;
 }
 
-/** The pair of `shared/protocol.ts#ROLE_STAGES` each kind of a chain's stage runs, the broad gate's own, or undefined for the pull request stage, which no ledger entry names: what a cut stage's entry names (`resumeCut`). */
+/** The pair of `shared/protocol-roles.ts#ROLE_STAGES` each kind of a chain's stage runs, the broad gate's own, or undefined for the pull request stage, which no ledger entry names: what a cut stage's entry names (`resumeCut`). */
 const LEDGER_STAGES: Record<ChainStageKind, LedgerEntry["stage"] | undefined> = {
   route: { role: "orchestrator", stage: "judgment" },
   frame: { role: "framer", stage: "frame" },
@@ -133,7 +133,7 @@ export class ChainStartSubject {
     // not archived, whose chain reads `stopped`, whose request another work item of the store, archived or not, names, and that holds
     // no batch, read as `chainSet` reads it, takes a request of its own here, before `daemon.ts#Daemon.listen`, so no client and no chain reads it in
     // the request it left. A work item alone in its request keeps its id at every start. A work item whose chain the load read
-    // `running`, which the load reads as `stopped` (`chain.ts#chainRead`), keeps its request: the daemon's end cut it, and
+    // `running`, which the load reads as `stopped` (`chain/store.ts#chainRead`), keeps its request: the daemon's end cut it, and
     // `resumeCut` starts it again, and leaves the request through `chainSet` where that start is refused.
     const cut = new Set(this.store.cutAtLoad());
     for (const held of this.store.workItems()) {
@@ -178,7 +178,8 @@ export class ChainStartSubject {
    * say what ran, and its run begins in a later turn of the daemon's thread,
    * after the caller has answered. `byPerson` says that a person's word
    * made the start, which a chain stopped by the orchestrator's judgment or
-   * at the ceiling of its rounds takes as the answer (`chain.ts#gateBefore`).
+   * at the ceiling of its rounds takes as the answer
+   * (`chain/step.ts#gateBefore`).
    */
   private async beginChain(workItemId: number, worktree: string, byPerson: boolean, routeOnly = false): Promise<void> {
     await this.words.get(worktree);
@@ -196,12 +197,12 @@ export class ChainStartSubject {
    * creation from an issue whose route the person left to the orchestrator
    * committed its records: the chain's one stage of the kind `route`
    * (`daemon-chain-run.ts#ChainRunSubject.runChain` with `routeOnly`), which rests with
-   * `chain.ts#routeJudgedSays`, `parked` where its commit wrote the route
-   * question of the batch, and runs no other stage, whether or not the
+   * `chain/judgments.ts#routeJudgedSays`, `parked` where its commit wrote the
+   * route question of the batch, and runs no other stage, whether or not the
    * branch holds a build: a branch the person picked can hold one. Where the
    * records owe another step, as a picked branch's own routing can, it rests
-   * with `chain.ts#ROUTE_NOT_OWED_SAYS`. It waits behind the creations, as a
-   * start does. Where the start
+   * with `chain/says.ts#ROUTE_NOT_OWED_SAYS`. It waits behind the creations, as
+   * a start does. Where the start
    * is refused (`whyNoChain`) or the stage fails, the routing keeps the
    * whole Owl Chain's rows and the block with no judgment, the step stays
    * owed at the chain's next start, and the chain is `stopped` with a
@@ -251,7 +252,7 @@ export class ChainStartSubject {
    * (`daemon-word.ts#WordSubject.commitOwed`). The
    * chain runs the step its records owe. Where nothing can start in the work
    * item, or the start is refused as any start is (`whyNoChain`), the chain
-   * is `stopped` with a sentence that says why (`chain.ts#notResumedSays`,
+   * is `stopped` with a sentence that says why (`chain/says.ts#notResumedSays`,
    * `#notRestartedSays`), and a later start runs it. A chain that no longer
    * rests in that state, a `rested` one that rests before the end of its
    * route, and a `rested` one whose pull request merged, are left as they
@@ -282,7 +283,7 @@ export class ChainStartSubject {
    * the request's hold (`Chain.waits`), and each whose chain is `parked`
    * and whose record holds no open question, in the order of the request's
    * work items. A start refused as any start is (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`, `whyNoChain`)
-   * leaves that chain `stopped` with `chain.ts#notResumedSays`, and the
+   * leaves that chain `stopped` with `chain/says.ts#notResumedSays`, and the
    * others start. Where the batch still holds them, it starts nothing and
    * writes again the sentence of each chain that rests on the hold, as
    * `batchHeld` now gives it. A chain in any other state is left as it is,
@@ -337,17 +338,17 @@ export class ChainStartSubject {
    * `running` (`RepositoryStore#cutAtLoad`), whoever started it. Its run
    * takes the queue of changes at the daemon's start, so nothing starts after
    * the close. Where the chain's newest stage is the one the load read as
-   * failed with `chain.ts#DAEMON_ENDED`, its process, where the stage stored
-   * one and it is still the stage's own (`endCut`), is ended first; where the
-   * ledger holds no entry of that stage, as after a crash, one is written
-   * with `state` `failed`, `stopped` `daemon` and no usage, ending when the
-   * process was ended, or when the stage started where none was; and the
+   * failed with `chain/store.ts#DAEMON_ENDED`, its process, where the stage
+   * stored one and it is still the stage's own (`endCut`), is ended first;
+   * where the ledger holds no entry of that stage, as after a crash, one is
+   * written with `state` `failed`, `stopped` `daemon` and no usage, ending when
+   * the process was ended, or when the stage started where none was; and the
    * stage keeps no process id. The chain then starts, and its run reads the
    * step owed from the records. A chain that no longer reads `stopped`, and
    * a work item nothing runs in (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), such as an archived one, are
    * left as they are. Where the start is refused as any start is
    * (`whyNoChain`), the chain is `stopped` with
-   * `chain.ts#cutNotResumedSays`, and a later start runs it.
+   * `chain/says.ts#cutNotResumedSays`, and a later start runs it.
    */
   private async resumeCut(workItemId: number): Promise<void> {
     const held = this.store.workItem(workItemId);
@@ -375,7 +376,7 @@ export class ChainStartSubject {
 
   /**
    * Ends the process group a cut stage stored the id of, where it still
-   * runs and is the stage's own (`chain.ts#cutStageRuns`, read from
+   * runs and is the stage's own (`chain/store.ts#cutStageRuns`, read from
    * `ps -o lstart=` under the C locale): `SIGTERM` to the group, a wait of
    * `cutWaitMs` for the group's end, then `SIGKILL` and the same wait. It
    * gives whether it signalled the group. A daemon that closes meanwhile
@@ -430,7 +431,7 @@ export class ChainStartSubject {
    * work item's view, and no directory of its worktree's
    * records names its branch (`DIRECT_NO_CHAIN`); the work item has no branch yet
    * (`NO_BRANCH_FOR_CHAIN`); the worktree cannot take a commit
-   * (`worktrees.ts#whyNoCommit`); its records stand in the earlier form,
+   * (`worktree-stands.ts#whyNoCommit`); its records stand in the earlier form,
    * a root of it in place of the records root, the work item's own
    * directory under one, or records of that form in its directory under the
    * records root (`records-migration.ts#earlierRecordsSays`), which
@@ -442,14 +443,14 @@ export class ChainStartSubject {
    * the work item has no directory yet, unless the newest stage of its
    * stored chain is a build stage that did not finish, a ruling during the
    * build, a stage of kind `ruling` and round 0, which follows a build that
-   * asked, or a fix pass the daemon's end cut (`chain.ts#DAEMON_ENDED`): the
-   * next build of the phase, or the next fix pass, is given what it left as
+   * asked, or a fix pass the daemon's end cut (`chain/store.ts#DAEMON_ENDED`):
+   * the next build of the phase, or the next fix pass, is given what it left as
    * its draft, and a finished build stage is refused, so the round after the
    * last phase starts on a clean tree; the branch left the base its chain
-   * reads it against (`chain.ts#whyNoBase`), which is the base round 1's
-   * record names where one stands and the work item's stored base
+   * reads it against (`chain/standing.ts#whyNoBase`), which is the base round
+   * 1's record names where one stands and the work item's stored base
    * otherwise; the branch took another work item's commit that base does
-   * not hold (`chain.ts#whyTookUnmerged`); the chain has no base commit; its branch holds no commit
+   * not hold (`chain/standing.ts#whyTookUnmerged`); the chain has no base commit; its branch holds no commit
    * after it; the adapter cannot launch a
    * role; the work item holds its batch, and its record holds an open
    * question of that batch (`BATCH_WAITS`), or another work item of its
@@ -457,10 +458,11 @@ export class ChainStartSubject {
    * (`batchHeld`); or its record holds an open question that parks it. A
    * work item that holds no batch yet is held by none of the batch's
    * sentences, so the judgment of its route and its frame, whose commits
-   * write its batch (`stage-records.ts#recordRouteJudgment`, `#recordFrame`),
-   * run while the rest of its request waits. It throws where the record
-   * stands and cannot be read (`repository-file.ts#repositoryFileText`).
-   * It writes nothing and starts nothing.
+   * write its batch (`stages-before-build.ts#recordRouteJudgment`,
+   * `#recordFrame`), run while the rest of its request waits. It throws where
+   * the record stands and cannot be read
+   * (`repository-file.ts#repositoryFileText`). It writes nothing and starts
+   * nothing.
    */
   private async whyNoChain(workItemId: number): Promise<string | null> {
     const held = this.store.workItem(workItemId);
@@ -574,7 +576,7 @@ export class ChainStartSubject {
   /**
    * Whether the daemon writes a work item's batch before a stage that builds
    * the work or builds on it, a build, a round, a fix pass, the gate, the
-   * inspection or the pull request stage (`stage-records.ts#recordNoBatch`): the work item was
+   * inspection or the pull request stage (`stages-before-build.ts#recordNoBatch`): the work item was
    * handed over in a request, and its record, as its worktree holds it,
    * holds no batch, so its records owed none of the steps whose commits
    * write one, as after a person's edit took the routing's `route` block out

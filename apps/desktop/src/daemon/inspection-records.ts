@@ -151,7 +151,7 @@ function above(stood: string): string {
  * The text of a work item's `trail/gate.md` with one run more: the heading
  * `# Broad gate: <work item>` where no record stands, then what stands,
  * unchanged, then the sentence of an earlier run where one is given
- * (`chain.ts#earlierRunSays`), and below them one run block that names the
+ * (`chain/says.ts#earlierRunSays`), and below them one run block that names the
  * head the gate passed on against the base's commit. `before` is the file
  * as it stands, or null.
  * It throws, saying which, where the reader refuses a line of what stands,
@@ -193,8 +193,8 @@ function inspectorsBlock(section: string): Block {
  * verdict block or more than one, where the block's `target:` line is not
  * the one the prompt gave, and where the block holds a line the daemon
  * writes. The first heading decides, as a round record's does
- * (`chain.ts#roundRecordOf`): a section taken from a later heading would
- * leave another run's heading out of the record it was written under.
+ * (`chain/answers.ts#roundRecordOf`): a section taken from a later heading
+ * would leave another run's heading out of the record it was written under.
  */
 export function sectionOf(answer: string, given: { run: number; target: string }): string {
   const heading = runHeading(given.run);

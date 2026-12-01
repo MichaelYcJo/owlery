@@ -3,9 +3,10 @@
 // what the run decides and says and none of its sessions: the step the
 // records owe, each stage's prompt, the reading of each stage's answer, and
 // the chain as the store keeps it. `daemon-chain-run.ts#ChainRunSubject.runChain` starts the sessions, and
-// `stage-records.ts` turns each stage's answer into a committed record, for
-// the daemon's chain and for the chain command a pane's session runs
-// (`chain-command.ts`), which reads the same order through this file.
+// `stages-before-build.ts`, `build-stages.ts` and `stage-records.ts` turn
+// each stage's answer into a record that `stage-commit.ts` commits, for the
+// daemon's chain and for the chain command a pane's session runs
+// (`chain-command.ts`), which reads the same order from the chain's modules.
 //
 // The daemon keeps no position of a chain. Before each stage it reads the
 // work item's round records as the branch's head holds them, its record of

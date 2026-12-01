@@ -183,7 +183,7 @@ export interface RecommendsLine {
   line: number;
 }
 
-/** The `recommends:` lines of the routing's one `route` block, in the file's order, where `RouteRows.left` reads that block, and none otherwise. The reader of a recommendation (`chain.ts#modelQuestions`) refuses a name that is no stage or no choice. */
+/** The `recommends:` lines of the routing's one `route` block, in the file's order, where `RouteRows.left` reads that block, and none otherwise. The reader of a recommendation (`chain/routing.ts#modelQuestions`) refuses a name that is no stage or no choice. */
 export function routeRecommends(text: string): RecommendsLine[] {
   const { blocks, refused } = routeBlocks(text);
   const [block] = blocks;
@@ -279,7 +279,7 @@ function withRow(text: string, label: string, value: string): string {
  * line `recommends: <stage> <model>: <grounds>` for each recommendation
  * given, in its order, in place of the judgment and the recommendations it
  * held where it held one. Whether a judgment is
- * owed is the order's (`chain.ts#stepOwed`). Every other line stays as it
+ * owed is the order's (`chain/step.ts#stepOwed`). Every other line stays as it
  * is, and so do the block's opener and closer. It throws where the text
  * declares no route, where it holds no `route` block that reads
  * (`RouteRows.left` is null), where the rows written do not read as the
@@ -388,7 +388,7 @@ export function withRoute(text: string, route: RouteChange, day: string): string
   const automated = !view.left ? merged : routingRows(merged).has("Automation") ? withRow(merged, "Automation", "yes") : withRowBefore(merged, before, "Automation", "yes");
   const said = withWhyLine(withoutRouteBlocks(automated), `Changed ${day} by the person, in the work item's view: ${oneLine(route.words)}. ${groundsSaid(view.grounds)}`);
   const end = LINE_END.exec(said)?.[0] ?? "\n";
-  // The block stands at the file's end after a blank line, as `chain.ts#routingText` writes it.
+  // The block stands at the file's end after a blank line, as `chain/routing.ts#routingText` writes it.
   const next = view.left ? `${said}${LINE_END.test(said.slice(-1)) ? "" : end}${end}${assemble([["route:", "left to the orchestrator"]], [ROUTE_BLOCK]).replace(/\n/gu, end)}` : said;
   const read = routeRows(next);
   const mergeRead = view.merge === null ? !routingRows(next).has("Merge") : read?.merge === view.merge && routingAnswer(next, "Merge") === view.merge;

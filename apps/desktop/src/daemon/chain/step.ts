@@ -49,7 +49,7 @@ export interface Standing {
   head: string;
   /** What round 1's target names the branch against: the base round 1's record names where the head holds that record, and otherwise the base the reader was given (`roundBase`). */
   base: string;
-  /** The paths the branch's own commits after the last record's target changed, from the worktree's top: the commits the base does not hold, a merge's own change left out, as the pull request check's rounds arm walks them (`worktrees.ts#pathsOfCommits`). */
+  /** The paths the branch's own commits after the last record's target changed, from the worktree's top: the commits the base does not hold, a merge's own change left out, as the pull request check's rounds arm walks them (`commit-reads.ts#pathsOfCommits`). */
   changed: string[];
   /** The work item's directory, from the worktree's top. */
   directory: string;
@@ -57,9 +57,9 @@ export interface Standing {
   gateCommit: string | null;
   /** The paths of the gate's input that differ between the gate's commit and the branch's head, from the worktree's top: those git selects by the pathspecs `records-place.ts#gateInputOf` reads from the records root's `config.json` as the head holds it, and that file itself wherever it differs. None where `gateCommit` is null. */
   sinceGate: string[];
-  /** The paths of the gate's input, selected as `sinceGate`'s are, at which a merge of the base after the gate's commit left the head without the base's content (`worktrees.ts#pathsSinceCleared`, `on` `base`, read from the gate's commit to the head against `base`), and none where `gateCommit` is null: no inspection of the gate's commit can hold at such a head. */
+  /** The paths of the gate's input, selected as `sinceGate`'s are, at which a merge of the base after the gate's commit left the head without the base's content (`commit-reads.ts#pathsSinceCleared`, `on` `base`, read from the gate's commit to the head against `base`), and none where `gateCommit` is null: no inspection of the gate's commit can hold at such a head. */
   droppedSinceGate: string[];
-  /** The commit, whole, the inspection is owed on: the gate's commit where no path but a closing record differs between it and the head, and otherwise the newest commit on the head's own line after the gate's commit that changes a path that is no closing record (`worktrees.ts#newestCommitOutside`), or the head where that line holds none. Null where `gateCommit` is null. */
+  /** The commit, whole, the inspection is owed on: the gate's commit where no path but a closing record differs between it and the head, and otherwise the newest commit on the head's own line after the gate's commit that changes a path that is no closing record (`commit-reads.ts#newestCommitOutside`), or the head where that line holds none. Null where `gateCommit` is null. */
   inspected: string | null;
   /** Why the declaration of the gate's input was not read, so `sinceGate` was read with every path outside the work item's directory as the input: `records-place.ts#gateInputOf`'s sentence, read whether or not a run stands, or git's refusal of a pathspec, which git is asked of only where `gateCommit` is a commit. Null where the declaration was read and where none stands. */
   gateInputUnread: string | null;
@@ -67,9 +67,9 @@ export interface Standing {
   verdicts: Verdict[];
   /** The commit, whole, that the newest of those verdict blocks names where it reads `cleared`. Null where no verdict stands, where the newest reads `withheld` or `undecided`, and where the repository holds no commit of that name. */
   clearedCommit: string | null;
-  /** The paths at which the inspection of `clearedCommit` lapsed by the branch's head (`worktrees.ts#pathsSinceCleared`, read against `base`), the closing records among them. None where it is `inspected`, and null where it is null, where the head does not hold it, and where `gateCommit` is null. */
+  /** The paths at which the inspection of `clearedCommit` lapsed by the branch's head (`commit-reads.ts#pathsSinceCleared`, read against `base`), the closing records among them. None where it is `inspected`, and null where it is null, where the head does not hold it, and where `gateCommit` is null. */
   sinceCleared: string[] | null;
-  /** The route's `Review` answer, as the work item's `routing.md` at the branch's head reads through `decision-record.ts#routeRows`, and `through the review chain` where the head holds no routing that reads as a declaration. */
+  /** The route's `Review` answer, as the work item's `routing.md` at the branch's head reads through `routing-declaration.ts#routeRows`, and `through the review chain` where the head holds no routing that reads as a declaration. */
   review: RouteRows["review"];
   /** The route's `Inspection` answer, read as `review` is, and `the inspector` where the head holds no such routing. */
   inspection: RouteRows["inspection"];
@@ -89,7 +89,7 @@ export interface Standing {
   reframed: number[];
   /** The rounds after which the record of decisions holds the orchestrator's judgment that the review rounds are converging (`convergenceDecided(round, true)`), so a chain started again does not ask it twice. */
   converged: number[];
-  /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`worktrees.ts#changedOutside`), and true where the base names no commit. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
+  /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`commit-reads.ts#changedOutside`), and true where the base names no commit. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
   built: boolean;
 }
 

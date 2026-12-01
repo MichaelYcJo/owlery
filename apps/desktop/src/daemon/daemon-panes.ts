@@ -60,7 +60,7 @@ export interface PaneCommand {
   env: Record<string, string>;
 }
 
-/** What a pane's command is made from, beside its kind and its id: whether the pane starts on the latest conversation of its folder, the folder it opens in, which is its work item's worktree, the base the work item's chain reads the branch against, as round 1's target would name it (`chain.ts#roundBase`), or null where the work item records none, and the config folder of the pane's account, or null where the account has none, as System default has none. */
+/** What a pane's command is made from, beside its kind and its id: whether the pane starts on the latest conversation of its folder, the folder it opens in, which is its work item's worktree, the base the work item's chain reads the branch against, as round 1's target would name it (`chain/standing.ts#roundBase`), or null where the work item records none, and the config folder of the pane's account, or null where the account has none, as System default has none. */
 export interface PaneStart {
   continueLatest: boolean;
   folder: string;
@@ -453,9 +453,9 @@ export class PanesSubject {
 
   /**
    * The base a pane's environment names for the chain command: what round
-   * 1's target would name for the work item (`chain.ts#roundBase`), which is
-   * its base branch where the target line takes the name, and otherwise the
-   * commit its work starts from (`baseCommit`). Null where the work item records neither: a launch
+   * 1's target would name for the work item (`chain/standing.ts#roundBase`),
+   * which is its base branch where the target line takes the name, and
+   * otherwise the commit its work starts from (`baseCommit`). Null where the work item records neither: a launch
    * reads no head, and the chain command then asks for `--base`.
    */
   private paneBase(workItemId: number): string | null {

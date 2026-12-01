@@ -9,8 +9,8 @@
 // Every record under that directory is then read as the head commit holds
 // it, through the readers that stand: `round-record.ts#readRoundRecord`,
 // `inspection-records.ts#readInspection` and `#readGate`, and
-// `chain.ts#readRefusals`. A record written and not committed says nothing,
-// so the back says what the committed records say
+// `chain/answers.ts#readRefusals`. A record written and not committed says
+// nothing, so the back says what the committed records say
 // (docs/architecture.md, "State lives in three places").
 //
 // It stores nothing, and gives each string whole: the daemon cuts them where
@@ -189,7 +189,7 @@ export async function backRecords(worktree: string, directory: string, head: str
  * refuses no line of it (`chain-records.ts#lastVerdict`); and, where the
  * inspection lapsed, the commit that lapsed it, the one the sheet names
  * (`lapsedByOf`). Every name a record writes is resolved to a whole commit in
- * one git process (`worktrees.ts#commitsNamed`), and a name that resolves to
+ * one git process (`commit-reads.ts#commitsNamed`), and a name that resolves to
  * none gives no mark. It throws what git throws.
  */
 export async function commitMarks(worktree: string, directory: string, head: string, inspection: Inspection | null): Promise<CommitMark[]> {

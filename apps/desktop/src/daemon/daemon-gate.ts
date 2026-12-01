@@ -166,8 +166,8 @@ export class GateSubject {
    * `CALM_WAIT_MS` at most, until the load is at the cores or under, and the
    * chain's sentence says so while it waits. Where it passes, its record
    * carries the sentence of the earlier run above its run block
-   * (`chain.ts#earlierRunSays`); where it fails, whatever the load, the
-   * chain's sentence names both runs (`chain.ts#twiceFailedWhy`).
+   * (`chain/says.ts#earlierRunSays`); where it fails, whatever the load, the
+   * chain's sentence names both runs (`chain/says.ts#twiceFailedWhy`).
    *
    * Only the exit of the daemon's own process counts. Where the command
    * exits with 0, and the head and the tree then stand as they stood, the

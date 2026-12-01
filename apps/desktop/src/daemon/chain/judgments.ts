@@ -153,7 +153,7 @@ export function rulingPrompt(given: { round: number; worktree: string; directory
  * never calls a branch unbuilt that the judgment records as built. Where
  * `models` is given, which its caller gives where the work item was handed
  * over from an issue and its record holds no batch yet
- * (`stage-records.ts#modelsAsked`), it also lists each stage after the
+ * (`stages-before-build.ts#modelsAsked`), it also lists each stage after the
  * batch, every pair of `ROLE_STAGES` but the frame's, with the model in
  * force and where it came from, the lines of the record of the models the
  * stages ran on, and the `recommend:` block of a recommendation; where it is
@@ -399,8 +399,8 @@ const JUDGED_SAYS: Record<OrchestratorRoute["route"], string> = {
 /**
  * What is said once the orchestrator judged a route left to it: the route it
  * chose, then, where the judgment's commit wrote the route question of the
- * batch (`asked`, `stage-records.ts#recordRouteJudgment`), that the route is
- * asked in the batch on the question screen, whether or not the branch
+ * batch (`asked`, `stages-before-build.ts#recordRouteJudgment`), that the route
+ * is asked in the batch on the question screen, whether or not the branch
  * holds a build, and otherwise, where the branch holds no build yet, that
  * the chain goes on once the work is built. A chain of the daemon rests
  * `parked` with it where the question was written, and `rested` where
@@ -414,7 +414,7 @@ export function routeJudgedSays(route: OrchestratorRoute["route"], built: boolea
 /** What the person's look does, as the step a judgment of direct leaves reads it (`lookStep`). */
 const LOOK_DOES = "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.";
 
-/** The step a judgment of direct on a built branch leaves for the person (`stage-records.ts#recordRouteJudgment`): the look, how to look as the answer's `look:` line says it, the judgment's grounds, and the orchestrator, who left it. */
+/** The step a judgment of direct on a built branch leaves for the person (`stages-before-build.ts#recordRouteJudgment`): the look, how to look as the answer's `look:` line says it, the judgment's grounds, and the orchestrator, who left it. */
 export function lookStep(judged: Pick<OrchestratorRoute, "grounds" | "look"> & { route: "direct" }): Omit<LeftStep, "id" | "state"> {
   return { does: LOOK_DOES, how: judged.look ?? "", grounds: judged.grounds, by: "orchestrator" };
 }

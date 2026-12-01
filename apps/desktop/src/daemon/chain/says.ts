@@ -143,7 +143,7 @@ export function ignoredSentSays(path: string): string {
 /** The `heavy:` line of a decision of the kind `local`, which marks an edit of an ignored `.env` file a stage made. */
 export const ENV_HEAVY = "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.";
 
-/** What a stage did to the ignored `.env` files of its worktree, from their hashes before it and after it (`worktrees.ts#ignoredEnvFiles`): each path it made, changed or removed, in the order of its path. */
+/** What a stage did to the ignored `.env` files of its worktree, from their hashes before it and after it (`commit-reads.ts#ignoredEnvFiles`): each path it made, changed or removed, in the order of its path. */
 export function envEdits(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>): { path: string; is: "made" | "changed" | "removed" }[] {
   const paths = [...new Set([...before.keys(), ...after.keys()])].sort();
   return paths.flatMap((path) => {

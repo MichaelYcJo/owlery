@@ -1,12 +1,14 @@
 // The chain command: what a pane's session calls to run the owl chain on the
 // branch it built. It is Owlery's code, built from the daemon's own modules
 // into `dist/chain.js`: it reads the worktree it is run in, says which stage
-// the records owe (`chain.ts#stepOwed`), or that the ceiling of rounds stops
-// the chain for the person before a fix pass, by the daemon's own rule
-// (`chain.ts#gateBefore`), hands the session that stage's
+// the records owe (`chain/step.ts#stepOwed`), or that the ceiling of rounds
+// stops the chain for the person before a fix pass, by the daemon's own rule
+// (`chain/step.ts#gateBefore`), hands the session that stage's
 // prompt, and turns each role's answer into a committed record through the
-// module the daemon's chain writes its records with (`stage-records.ts`). So
-// the order stays code, a judging role writes no record, and a gate is an
+// modules the daemon's chain writes its records with
+// (`stages-before-build.ts`, `build-stages.ts` and `stage-records.ts`, which
+// commit through `stage-commit.ts`). So the order stays code, a judging role
+// writes no record, and a gate is an
 // exit code Owlery's code read, in a pane as in the daemon's chain
 // (docs/architecture.md, "Code runs the order, the orchestrator judges"). On
 // the daemon's turn socket (`turn-socket.ts`) it asks for a turn on the

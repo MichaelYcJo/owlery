@@ -35,7 +35,7 @@ export interface CommandContext {
   now: () => number;
   /** How long the broad gate's command may run; `GATE_LIMIT_MS` of `gate.ts` when absent. */
   gateLimitMs?: number;
-  /** The round the command stops at where it leaves a finding open, as the daemon's chain does; `ROUNDS_CEILING` of `chain.ts` when absent. */
+  /** The round the command stops at where it leaves a finding open, as the daemon's chain does; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
   roundsCeiling?: number;
   /** What the command's input holds, to its end. `ask` alone reads it, and a run given none reads an empty input. */
   input?: () => Promise<string>;
@@ -71,7 +71,7 @@ export const USAGE = [
   "",
 ].join("\n");
 
-/** How another base is named for the chain command, before round 1's record stands: the sentence that ends `chain.ts#whyNoBase`'s reason there. */
+/** How another base is named for the chain command, before round 1's record stands: the sentence that ends `chain/standing.ts#whyNoBase`'s reason there. */
 export const BASE_OPTION = "Name another with `--base <branch or commit>`.";
 
 /** A refusal of the command: its message is the whole sentence the command prints. */
@@ -150,9 +150,9 @@ export async function here(context: CommandContext): Promise<Here> {
  * that is a branch is read from where the branch and the head last shared a
  * commit, and a base that is a commit is that commit. It throws a `Refusal`
  * where no record stands and nothing names a base, where the name given
- * names no commit, where the branch left the base (`chain.ts#whyNoBase`),
- * and where it took another work item's commit the base does not hold
- * (`chain.ts#whyTookUnmerged`).
+ * names no commit, where the branch left the base
+ * (`chain/standing.ts#whyNoBase`), and where it took another work item's commit
+ * the base does not hold (`chain/standing.ts#whyTookUnmerged`).
  */
 export async function baseHere(context: CommandContext, at: Here, option: string | undefined): Promise<ChainBase> {
   const { worktree, head } = at;
@@ -170,7 +170,7 @@ export async function baseHere(context: CommandContext, at: Here, option: string
       stated = { named: recorded, commit: null, reads: head, branch: null };
     } else {
       const branch = (await reads.baseRef(given)) === null ? null : given;
-      // A name the round block's `target:` line does not take is named by its commit, as the daemon names one (`chain.ts#roundBase`).
+      // A name the round block's `target:` line does not take is named by its commit, as the daemon names one (`chain/standing.ts#roundBase`).
       stated = { named: ROUND_BASE.test(given) ? given : commit, commit: branch === null ? commit : await reads.sharedCommit(given, head), reads: given, branch };
     }
   }

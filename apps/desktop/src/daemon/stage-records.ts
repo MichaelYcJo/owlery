@@ -120,10 +120,10 @@ export async function recordGate(place: Place, run: { head: string; base: string
 // The inspection.
 
 /**
- * The inspection's prompt (`chain.ts#inspectionPrompt`) and the `target:`
- * line its verdict carries, `<inspected commit> against <base>`: the step's
- * commit (`Standing.inspected`), the prompt naming the gate's commit where
- * it is an earlier one. The paths and
+ * The inspection's prompt (`chain/prompts.ts#inspectionPrompt`) and the
+ * `target:` line its verdict carries, `<inspected commit> against <base>`: the
+ * step's commit (`Standing.inspected`), the prompt naming the gate's commit
+ * where it is an earlier one. The paths and
  * the diff are what changed since the commit the newest verdict block
  * clears, where it clears and is an ancestor of the inspected commit, which a
  * later commit lapsed, and otherwise since the branch left its base, as round 1 reads it.

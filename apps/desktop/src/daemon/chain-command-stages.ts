@@ -164,8 +164,8 @@ const ceilingOf = (context: CommandContext): number => context.roundsCeiling ?? 
 
 /**
  * Whether the ceiling of rounds stops the fix pass the records owe, by the
- * daemon's own rule (`chain.ts#gateBefore`): given no stored stage, since the
- * command stores none, and a run whose `judged` is true, since a pane's
+ * daemon's own rule (`chain/step.ts#gateBefore`): given no stored stage, since
+ * the command stores none, and a run whose `judged` is true, since a pane's
  * session makes the judgment of convergence itself, the rule answers the
  * ceiling or nothing. A call whose `--persons-word` names the step's round
  * is the first step of a run the person's word made, and a call whose word
@@ -188,8 +188,8 @@ function tell(context: CommandContext, line: StageLine): Promise<void> {
 }
 
 /**
- * Prints the step the records owe at the head (`chain.ts#stepOwed`), and for
- * a round, a fix pass and an inspection writes the stage's prompt and its role's
+ * Prints the step the records owe at the head (`chain/step.ts#stepOwed`), and
+ * for a round, a fix pass and an inspection writes the stage's prompt and its role's
  * rules file into the run folder, and prints the stage's agent as the
  * bundle's workflow names it and the model in force with its rung
  * (`handed`). Where the step is a fix pass the ceiling of rounds stops (`ceilingStops`), it prints the step `ceiling` with the round,
@@ -270,17 +270,18 @@ async function routeModelsHere(context: CommandContext, worktree: string): Promi
 
 /**
  * Commits the orchestrator's judgment of a route left to it, read from its
- * subagent's answer (`chain.ts#routeJudgmentOf`), into the work item's
- * routing, with the step of the person's look in its record for a judgment
- * of direct on a built branch, and with the route question of the batch in
- * the same commit where the work item was handed over from an issue, as the
- * daemon's chain writes them (`stages-before-build.ts#recordRouteJudgment`), so
- * the next `owed` prints the park; and once it is committed tells the daemon
- * that the worktree's stage ended. It refuses, with nothing
- * committed, where the records owe another step and where the answer names
- * no route the orchestrator may choose. It prints the route judged, the
- * commit, and `chain.ts#routeJudgedSays`, which says that the route is asked
- * in the batch where the commit holds the route question.
+ * subagent's answer (`chain/judgments.ts#routeJudgmentOf`), into the work
+ * item's routing, with the step of the person's look in its record for a
+ * judgment of direct on a built branch, and with the route question of the
+ * batch in the same commit where the work item was handed over from an issue,
+ * as the daemon's chain writes them
+ * (`stages-before-build.ts#recordRouteJudgment`), so the next `owed` prints the
+ * park; and once it is committed tells the daemon that the worktree's stage
+ * ended. It refuses, with nothing committed, where the records owe another step
+ * and where the answer names no route the orchestrator may choose. It prints
+ * the route judged, the commit, and `chain/judgments.ts#routeJudgedSays`, which
+ * says that the route is asked in the batch where the commit holds the route
+ * question.
  */
 export async function route(context: CommandContext, args: readonly string[]): Promise<object> {
   const { positional, options } = parsed(args, ["--base"]);

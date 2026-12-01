@@ -380,11 +380,11 @@ export class CreationSubject {
    * made by `worktrees.ts#makeBranch`, so the work item owns it; it refuses
    * a worktree that holds no records root, with a sentence that names the
    * base or the picked branch; and it writes and commits the issue's record
-   * (`stage-records.ts#recordIssue`) under the daemon's bounds of a commit,
-   * with the routing of the route the person chose in the form where
+   * (`stages-before-build.ts#recordIssue`) under the daemon's bounds of a
+   * commit, with the routing of the route the person chose in the form where
    * `route` gives one, answered on the day of the creation, and with the
    * framer and the crafter in its rows where `handedOver` says a hand-over
-   * made it (`chain.ts#routingText`).
+   * made it (`chain/routing.ts#routingText`).
    * It gives the worktree as the work item is stored, with its branch. Where
    * a step fails, it removes the worktree, with every file the creation wrote
    * there, and the branch the creation made, a local branch made to track a

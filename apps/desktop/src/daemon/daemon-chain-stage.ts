@@ -99,7 +99,7 @@ export class ChainStageSubject {
 
   /**
    * The hashes of the ignored `.env` files of a worktree
-   * (`worktrees.ts#ignoredEnvFiles`), or null where git could not list them,
+   * (`commit-reads.ts#ignoredEnvFiles`), or null where git could not list them,
    * which the log then says: a stage is then marked with no edit.
    */
   private async envFiles(worktree: string): Promise<Map<string, string> | null> {
@@ -111,7 +111,7 @@ export class ChainStageSubject {
     }
   }
 
-  /** Makes one commit of a chain in a work item's worktree (`stage-records.ts#commitRecords`), after every commit that was asked for there before it. */
+  /** Makes one commit of a chain in a work item's worktree (`stage-commit.ts#commitRecords`), after every commit that was asked for there before it. */
   chainCommit(item: Held["item"], directory: string, files: readonly [string, ...string[]], subject: string, stage: { write?: () => void; refused?: StageRefusals; trailers?: readonly string[]; left?: RecordChange | null } = {}): Promise<void> {
     const { left = null, ...rest } = stage;
     return commitRecords({ ...this.placeOf(item, directory), left }, files, subject, rest, this.turnOf(item));
@@ -135,16 +135,16 @@ export class ChainStageSubject {
    * worktree. `after` is then given a finished session's answer, the
    * calls its role's rule refused, the id and the model the session
    * named as its own, or null where it named none, and the change of the
-   * record of decisions the stage's commit carries (`stage-records.ts#Place.left`),
+   * record of decisions the stage's commit carries (`stage-commit.ts#Place.left`),
    * or null where none is owed: a step `left` for each action that leaves
-   * the machine its answer prepared (`chain.ts#leftStepsOf`), by the role,
-   * and, for a role whose grant writes, a decision of the kind `local`, by
-   * `owlery`, with the `heavy:` line `chain.ts#ENV_HEAVY`, where an ignored
-   * `.env` file of the worktree was made, changed or removed between the
-   * session's start and its end (`worktrees.ts#ignoredEnvFiles`). It takes
-   * and commits what the stage left, and what it gives is what this gives.
-   * An answer whose `leaves:` block the reader refuses fails the stage, as
-   * `after` throwing does. The stage is `finished` where it
+   * the machine its answer prepared (`chain/answers.ts#leftStepsOf`), by the
+   * role, and, for a role whose grant writes, a decision of the kind `local`,
+   * by `owlery`, with the `heavy:` line `chain/says.ts#ENV_HEAVY`, where an
+   * ignored `.env` file of the worktree was made, changed or removed between
+   * the session's start and its end (`commit-reads.ts#ignoredEnvFiles`). It
+   * takes and commits what the stage left, and what it gives is what this
+   * gives. An answer whose `leaves:` block the reader refuses fails the stage,
+   * as `after` throwing does. The stage is `finished` where it
    * did, and `failed`, with why, where the session failed or was stopped or
    * `after` threw; a failed stage throws a `StageStopped` with the chain's
    * sentence, and its refused calls are counted on the stage and written to
@@ -237,7 +237,7 @@ export class ChainStageSubject {
     const chain = this.store.workItem(workItemId)?.item.chain;
     if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: chain.stages.map((stage) => (stage === listed ? ended : stage)) });
     if (left === undefined) {
-      // A stage that failed commits nothing of its own, so its edit of an ignored `.env` is recorded in a commit of its own, which `chain.ts#isRecordSubject` reads as Owlery's.
+      // A stage that failed commits nothing of its own, so its edit of an ignored `.env` is recorded in a commit of its own, which `chain/record-names.ts#isRecordSubject` reads as Owlery's.
       if (local !== null && !marked && directory !== null) {
         await this.chainCommit(held.item, directory, [join(directory, RECORD_FILE)], "chore: record what a failed stage changed on the machine", { left: (text) => withDecision(text, local) }).catch((error: unknown) => {
           console.error(`the edit of an ignored file by a failed stage of work item ${String(workItemId)} was not recorded: ${error instanceof Error ? error.message : String(error)}`);
@@ -250,7 +250,7 @@ export class ChainStageSubject {
 
   /**
    * What a crafter's stage runs the command of `Tests reading paths` with
-   * (`stage-records.ts#Lists`): the command in the worktree, with the
+   * (`build-stages.ts#Lists`): the command in the worktree, with the
    * environment a broad gate's command runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`), and
    * no turn on the machine. Nothing starts once the daemon has closed: the
    * stage then fails with the daemon's close. A close during the listing

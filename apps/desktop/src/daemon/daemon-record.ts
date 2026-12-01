@@ -133,7 +133,7 @@ export class RecordSubject {
     return written;
   }
 
-  /** What the reader does not read of the `route` blocks of the routing in the work item's directory, each with `file` naming `routing.md` (`decision-record.ts#routeUnread`), and nothing where no directory or no routing stands or the routing cannot be read. */
+  /** What the reader does not read of the `route` blocks of the routing in the work item's directory, each with `file` naming `routing.md` (`routing-declaration.ts#routeUnread`), and nothing where no directory or no routing stands or the routing cannot be read. */
   private routeUnreadOf(directory: string | null): { line: number; why: string }[] {
     if (directory === null) return [];
     let text: string | null = null;

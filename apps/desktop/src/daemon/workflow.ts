@@ -8,9 +8,9 @@
 // which is the adapter's name, and its model, where null is the CLI's own
 // default. Each path is read from the bundle's root.
 //
-// What stays code: the skeleton, which is the order (`chain.ts#stepOwed`
+// What stays code: the skeleton, which is the order (`chain/step.ts#stepOwed`
 // for `rounds-then-inspection`) and the pairs of the protocol it runs
-// (`shared/protocol.ts#ROLE_STAGES`), and each pair's grant
+// (`shared/protocol-roles.ts#ROLE_STAGES`), and each pair's grant
 // (`role-grants.ts`), which no file states or widens. This version loads the
 // two files of the Owl Chain and no other, so the name `owl-chain` that a
 // verdict block's `workflow:` and `inspector:` lines write is the name the
@@ -30,7 +30,7 @@ import { BROAD_GATE_NAME } from "./machine-turns";
 /** The name of the Owl Chain as a workflow and as an inspector module, which a verdict block's `workflow:` and `inspector:` lines name. The pull request check titles a block of this workflow by it (`pr-check/skills/code-review/scripts/chain_check.py#OWL_CHAIN`). */
 export const OWL_CHAIN = "owl-chain";
 
-/** The one skeleton of this version: the frame, where the routing names a framer and nothing is built, then the build of the plan's phases, one stage each, where the routing names a crafter, then review rounds and their fix passes, judged between them, then the broad gate and the inspection, in the order `chain.ts#stepOwed` reads from the records. */
+/** The one skeleton of this version: the frame, where the routing names a framer and nothing is built, then the build of the plan's phases, one stage each, where the routing names a crafter, then review rounds and their fix passes, judged between them, then the broad gate and the inspection, in the order `chain/step.ts#stepOwed` reads from the records. */
 export const SKELETON = "rounds-then-inspection";
 
 /** The providers a stage may name, by their adapter's name: the one adapter that launches a role. */

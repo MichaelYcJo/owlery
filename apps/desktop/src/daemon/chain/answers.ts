@@ -30,7 +30,7 @@ export function undecidedAsk(run: number, question: string): Ask {
   return { asks: question, grounds: `The inspector asked it in place of a verdict, in run ${String(run)} of ${INSPECTION_FILE}.`, options: [], default: null };
 }
 
-/** An action a stage's answer leaves for the person, as `decision-record.ts#withStep` writes it with who left it. */
+/** An action a stage's answer leaves for the person, as `decision-record-text.ts#withStep` writes it with who left it. */
 export type LeavesStep = Omit<LeftStep, "id" | "state" | "by">;
 
 /**

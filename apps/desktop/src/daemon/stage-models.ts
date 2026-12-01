@@ -124,7 +124,7 @@ export function stagesInForce(workflow: Workflow | null, routed: ReadonlyMap<Sta
  * committed chooses nothing: none where no row stands, where `directory` is
  * null and where the head holds no routing that declares a route. It throws
  * a `ModelsRowRefusal` with the row's sentence where the row does not read
- * (`decision-record.ts#chosenModels`).
+ * (`routing-declaration.ts#chosenModels`).
  */
 export async function routedModels(worktree: string, directory: string | null, head: string): Promise<ReadonlyMap<StageName, ModelChoice>> {
   if (directory === null) return new Map();
