@@ -373,7 +373,7 @@ const ENTRIES = [entry("round", 1, 4, 0.28), entry("fix-pass", 1, 6, 0.41), entr
 /** Round 1's finding, closed by a fix. */
 const FIXED: BackFinding = { number: 1, says: "The greeting misses its full stop.", severity: "must", places: [{ path: "feature.txt", lines: "1" }], close: { verdict: "fixed", commit: OLDER.slice(0, 7), home: null, answer: "The greeting ends with a full stop." }, reopens: null, regression: null };
 
-/** What the records of a cleared chain of two rounds say for the inspection sheet: round 1 left one finding, which a fix pass closed, and round 2 left none. */
+/** What the records of a cleared chain of two rounds say for the inspection sheet: the frame and phase 1's build, which ran in a pane and so have no entry of the ledger; round 1, which left one finding, which a fix pass closed; round 2, which left none; the gate and the inspection. */
 const RECORDS: BackRecords = {
   head: GATE,
   record: { commit: GATE, branch: null, base: BASE, item: NAME, gate: GATE, rounds: 2, builtBy: ["the session"], inspectedBy: "s-2", model: "fake", rules: "owlery 0.0.2" },
@@ -384,6 +384,15 @@ const RECORDS: BackRecords = {
   ],
   refusals: [],
   unreadRefusals: 0,
+  left: [
+    { kind: "frame", round: null, paths: ["frame/design.md", "frame/plan.md", "frame/questions.md"], read: null },
+    { kind: "build", round: 1, paths: ["trail/phases/phase-1.md"], read: null },
+    { kind: "round", round: 1, paths: ["trail/rounds/round-1.md"], read: GATE },
+    { kind: "fix-pass", round: 1, paths: ["trail/rounds/round-1.md"], read: null },
+    { kind: "round", round: 2, paths: ["trail/rounds/round-2.md"], read: GATE },
+    { kind: "gate", round: null, paths: ["trail/gate.md"], read: GATE },
+    { kind: "inspection", round: null, paths: ["inspection.md"], read: GATE },
+  ],
 };
 
 /** The back of that inspection, and its section as the body writes it. */
@@ -565,7 +574,7 @@ describe("the inspection sheet in a pull request's body", () => {
     );
   });
 
-  it("writes where the costs are, and no table of the stages, where the records hold rounds and a verdict and the ledger holds no stage of the chain", () => {
+  it("writes where the costs are, and no table of the stages, where the records hold rounds and a verdict and the ledger holds no stage of the chain: no line of a stage the records alone name enters the table (scenario 3 of #425)", () => {
     const section = backSection(composeBack(RECORDS, [], 0), DIRECTORY);
     expect(section).toContain("\n\nThe stages of this chain ran outside Owlery's daemon, in a pane's session or in another tool, and Owlery read no cost of them.\n");
     expect(section).not.toContain("| Stage |");
@@ -573,7 +582,7 @@ describe("the inspection sheet in a pull request's body", () => {
   });
 
   it("says that no review round is recorded and holds no table where the records hold no round and the ledger no entry", () => {
-    expect(backSection(composeBack({ ...RECORDS, record: null, rounds: [] }, [], 0), DIRECTORY)).toBe([BACK_OPEN, "## Inspection sheet", "", "No review round is recorded.", BACK_CLOSE].join("\n"));
+    expect(backSection(composeBack({ ...RECORDS, record: null, rounds: [], left: [] }, [], 0), DIRECTORY)).toBe([BACK_OPEN, "## Inspection sheet", "", "No review round is recorded.", BACK_CLOSE].join("\n"));
   });
 });
 

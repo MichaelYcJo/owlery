@@ -176,6 +176,13 @@
       .place .join { flex: 1; min-width: 0; height: 1px; background: var(--approval-rule); }
       .place .mark { width: var(--icon); height: var(--icon); margin-left: auto; }
       .place .note { padding-left: calc(var(--icon) + var(--space-2)); font-size: var(--size-caption); color: var(--ink-muted); white-space: normal; }
+      /* In a work item's view a place that has started is a button that fills its place, with its mark, its name and its note: it answers the pointer and the press as a line does, takes the ring of the keyboard's focus inside its edge, and the picked place takes the selected line's ground and edge, under the pointer too. A place not started, and every place of the preview, stays a mark. */
+      .place:has(> .press) { padding: 0; }
+      .place > .press { display: flex; flex-direction: column; gap: var(--space-1); box-sizing: border-box; width: 100%; min-width: 0; padding: var(--space-3) var(--space-2); text-align: start; }
+      .place > .press:hover { background: var(--hover); transition: background-color var(--motion); }
+      .place > .press:active { background: var(--pressed); }
+      .place > .press[aria-current] { background: var(--selected); box-shadow: var(--selected-edge); }
+      .place > .press[aria-current]:active { background: var(--pressed); }
       .approval .under { padding-top: var(--space-3); font-size: var(--size-second); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .approval .under.failed { color: var(--state-failed); }
       /* The questions an agent asks in its pane, in place of its words: each question in the face of what an agent says, its choices under it as a numbered list in the agent's order, each choice's label in the strong ink and what it leads to in the muted one, and under a question that takes more than one choice the words that say so. No choice is a button and the card holds no field. Each text is plain, with its line breaks kept. */
@@ -226,6 +233,8 @@
       .commit-mark { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--size-caption); color: var(--ink-muted); white-space: nowrap; }
       .commit-mark.lapse { color: var(--ink-strong); font-weight: 600; }
       .commit-mark .mark { width: var(--icon); height: var(--icon); }
+      /* A mark whose commit a stage of the picked role named stands on the selected line's ground and edge while the role is picked. */
+      .commit-mark.lit { padding: 0 var(--space-1); background: var(--selected); box-shadow: var(--selected-edge); }
       .hash, .counts, .path, .sum-lines { font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
       .counts { display: inline-flex; gap: var(--space-3); }
       .added { color: var(--added); }
@@ -473,6 +482,13 @@
       #back .stages li { align-items: center; min-height: var(--detail-line); box-shadow: var(--line-edge); }
       #back .stages .columns { min-height: 0; padding-bottom: var(--space-2); box-shadow: none; }
       #back .stages .caption:nth-child(n + 3), #back .stage > :nth-child(n + 3) { text-align: end; }
+      /* A stage's second row spans the columns under its cells: its facts as sentences in the muted ink, wrapped, "Show the record" where it names a record, and each record's text the person asked for, whole and wrapped in the fixed-width face, which the person can select, under its path where the line names more than one. A refusal is in the colour of a failure. */
+      #back .stage > .second { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-width: 0; padding: var(--space-1) 0 var(--space-3); font-size: var(--size-second); color: var(--ink-muted); text-align: start; overflow-wrap: anywhere; }
+      #back .second .record-text { display: block; align-self: stretch; min-width: 0; font-family: var(--font-mono); font-size: var(--size-caption); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      #back .second .record-refused { color: var(--state-failed); }
+      /* The stages of the picked role, and where the proofer is picked each round's title and findings, take the selected line's ground and edge. The ground reaches into the sheet's margin by the padding it gains, so the edge stands left of the text and the text stays where an unmarked line holds it. Where the role has no stage on the sheet, its sentence stands first. */
+      #back .stage.marked, #back .round.marked > .caption, #back .round.marked .finding { margin-left: calc(-1 * var(--space-3)); padding-left: var(--space-3); background: var(--selected); box-shadow: var(--selected-edge); }
+      #back .no-stage { margin-bottom: var(--space-7); color: var(--ink); }
       #back .stage .ended { color: var(--ink-muted); }
       #back .stage .ended.failed { color: var(--state-failed); }
       #back .stage :is(.time, .tokens, .cache, .cost) { font-family: var(--font-fact); font-variant-numeric: tabular-nums; white-space: nowrap; }

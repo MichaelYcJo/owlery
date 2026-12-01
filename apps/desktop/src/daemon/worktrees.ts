@@ -1842,6 +1842,15 @@ export async function fileAt(worktree: string, commit: string, path: string): Pr
   }
 }
 
+/** The text of the file at a path, from the worktree's top, as a commit holds it, or null where the commit holds no file there, a folder among what is none: `git show`, which `fileAt` runs, prints a folder's list of names, and `git cat-file blob` refuses a folder. For a path a client names. */
+export async function blobAt(worktree: string, commit: string, path: string): Promise<string | null> {
+  try {
+    return await git(worktree, ["cat-file", "blob", `${commit}:${path}`], BRANCH_OUTPUT_BYTES);
+  } catch {
+    return null;
+  }
+}
+
 /** The files a commit holds directly in a folder, each by its path from the worktree's top, in git's order. None where the commit holds no such folder. It throws git's words where the commit is none. */
 export async function filesAt(worktree: string, commit: string, folder: string): Promise<string[]> {
   return nulPaths(await git(worktree, ["ls-tree", "-z", "--name-only", commit, "--", `${folder.replace(/\/+$/u, "")}/`], BRANCH_OUTPUT_BYTES));
