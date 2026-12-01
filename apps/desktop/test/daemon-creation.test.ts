@@ -601,9 +601,10 @@ describe("the fetch of a base", () => {
   });
 
   it("has a creation join the fetch of its base that is under way: one fetch runs, and the work item is made after its answer", async () => {
-    // As in the fetch's own case (`worktrees.test.ts`, issue #202): under load git may not have started its transport
-    // when the wait passes, and the stand-in then records no start. Each attempt has a clone and a daemon of its own,
-    // whose wait is three times the last one's, so the stand-in's end is asserted in the attempt where git started it.
+    // As in the fetch's own case (`worktree-bases.test.ts`, issue #202): under load git may not have started its
+    // transport when the wait passes, and the stand-in then records no start. Each attempt has a clone and a daemon of
+    // its own, whose wait is three times the last one's, so the stand-in's end is asserted in the attempt where git
+    // started it.
     let started: number[] = [];
     for (const waitMs of [2000, 6000, 18_000]) {
       const made = clone();

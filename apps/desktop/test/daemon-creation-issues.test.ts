@@ -301,7 +301,7 @@ describe("a work item made from an issue", () => {
   it("commits, for a creation from an issue, the routing of the route the person chose in the form, with each route the form offers that keeps records, and refuses the direct route, which makes no records, before anything is made", async () => {
     const { repo, root, gh, c, url } = await picking();
     const day = dayOf(NOW);
-    // A merge's destination is refused before the issue is read where the clone names no default branch, as this repository with no remote, so its rows are `chain.test.ts`'s.
+    // A merge's destination is refused before the issue is read where the clone names no default branch, as this repository with no remote, so its rows are `chain-routing.test.ts`'s.
     const routes = [
       { route: "whole", destination: "pull-request" },
       { route: "left", destination: "stop" },

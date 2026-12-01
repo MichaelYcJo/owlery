@@ -1,12 +1,12 @@
 // layer: pty
-// The runner of heavy commands (`chain-command.ts#run`), which a session
-// starts through the launcher `OWLERY_RUN` names: it looks a name up in the
-// worktree's `Heavy commands`, asks the daemon for a turn on the turn socket
-// of the run folder (`turn-socket.ts`), and runs the command in its turn;
-// and the socket's other lines, which tell the daemon the stage a pane's
-// session runs. Each case runs the runner in its own process against a
-// daemon of its own, or against a run folder no daemon listens in, or writes
-// a line to the socket itself. No case starts an agent.
+// The runner of heavy commands (`chain-command-own-ends.ts#run`), which a
+// session starts through the launcher `OWLERY_RUN` names: it looks a name up
+// in the worktree's `Heavy commands`, asks the daemon for a turn on the turn
+// socket of the run folder (`turn-socket.ts`), and runs the command in its
+// turn; and the socket's other lines, which tell the daemon the stage a
+// pane's session runs. Each case runs the runner in its own process against
+// a daemon of its own, or against a run folder no daemon listens in, or
+// writes a line to the socket itself. No case starts an agent.
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { basename, dirname, join } from "node:path";

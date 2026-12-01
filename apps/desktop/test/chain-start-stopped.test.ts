@@ -436,7 +436,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
         commitAll(item.worktree, "chore: declare the routing by hand");
       }
       write(a.worktree, "agentory/threads/1795388700-framed-first/decisions.md", NONE);
-      // A store whose three work items stand in one request, each chain stored stopped. The first holds its batch, and the third, which holds none, is archived. A chain stored running keeps its request, since the daemon's end cut it and the next daemon starts it again (#55, Scope item 8): `chain-handover.test.ts` holds that.
+      // A store whose three work items stand in one request, each chain stored stopped. The first holds its batch, and the third, which holds none, is archived. A chain stored running keeps its request, since the daemon's end cut it and the next daemon starts it again (#55, Scope item 8): `chain-handover-cut.test.ts` holds that.
       await stood.d.close();
       writeStore(stood.runDir, stood.made.repo, stood.workItems.map(({ id, title, createdAt, worktree, baseCommit, baseBranch, branch }) => ({ id, title, createdAt, worktree, baseCommit, baseBranch, branch, ownsBranch: true, request: 1 })));
       const file = join(stood.runDir, "repositories.json");

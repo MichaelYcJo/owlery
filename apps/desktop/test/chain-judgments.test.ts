@@ -49,10 +49,10 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     };
     /**
      * The sentence a chain stops with where its round's stage refuses the
-     * answer, read by the call that stage makes (`chain.ts#roundRecordOf`),
-     * on round 1 at the target `TARGET` or on the verifying round given. A
-     * chain that stops with such a sentence writes and commits no record,
-     * which `stoppedWith` holds once end to end.
+     * answer, read by the call that stage makes
+     * (`chain/answers.ts#roundRecordOf`), on round 1 at the target `TARGET` or
+     * on the verifying round given. A chain that stops with such a sentence
+     * writes and commits no record, which `stoppedWith` holds once end to end.
      */
     const TARGET = `${B} against main`;
     const refusedSays = (answer: string, given: Partial<Parameters<typeof roundRecordOf>[1]> = {}): string => {
