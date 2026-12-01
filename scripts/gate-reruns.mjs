@@ -19,8 +19,8 @@
 // that `apps/desktop/vitest.config.mts` loads for a layer, as its
 // `setupFiles`, `globalSetup` or `alias`, read from the projects vitest
 // resolves from it. A case reaches those modules and the fixtures through no
-// import, so the listing names none of their readers. Otherwise each failing file runs alone
-// once, in the record's order, through the app's `test` script, whose
+// import, so the listing names none of their readers. Otherwise each failing
+// file runs alone once, in the record's order, through the app's `test` script, whose
 // launcher takes the machine's turn for a `pty` or built-app file. The first
 // that fails again ends the reruns, and the gate fails with the whole run's
 // code. Where each passes, the gate passes, with one note line for each file,
