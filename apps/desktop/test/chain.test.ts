@@ -1,8 +1,9 @@
 // layer: logic
 // The order of a work item's chain: the step it owes, what it does before a
 // fix pass, and the order after the person's change of the route in the work
-// item's view. Each case calls the order with the standing it is given. The
-// chain the daemon runs from `Daemon#startChain` stands in
+// item's view. Each case calls the order's functions with the values it is
+// given, and starts no process. The chain the daemon runs from
+// `Daemon#startChain` stands in
 // `chain-start.test.ts`, `chain-start-stopped.test.ts`, `chain-build.test.ts`,
 // `chain-frame.test.ts` and `chain-route-change.test.ts`. The prompts the
 // chain writes stand in `chain-prompts.test.ts`, the orchestrator's answers

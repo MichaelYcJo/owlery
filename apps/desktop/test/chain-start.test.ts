@@ -1,8 +1,9 @@
 // layer: pty
 // A work item's chain as the daemon runs it from `Daemon#startChain`, which
-// each case calls through its client: a chain run to its rest, the order its
-// stages wait for the machine and end in, what it reads of the worktree
-// before each stage, and a chain that starts again from the records. Its
+// each case calls through its client: a chain run to its rest, the stages it
+// starts and the order they wait for the machine and end in, what it reads of
+// the worktree and commits between stages, and a chain that starts again from
+// the records. Its
 // build stage stands in `chain-build.test.ts`, its frame stage in
 // `chain-frame.test.ts`, and a stage that fails and a start that is refused
 // in `chain-start-stopped.test.ts`. Every session runs on the fake adapter,
