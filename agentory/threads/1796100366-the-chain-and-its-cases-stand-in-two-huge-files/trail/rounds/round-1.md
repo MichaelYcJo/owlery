@@ -34,6 +34,11 @@ The fix for `trail/phases/phase-4.md:20`, the paragraph's last two sentences:
 The group *a start that is refused* now stands in `chain-start-stopped.test.ts`. The rows the comment names are the routing rows of a merge's destination, which phase 3 moved with *the routing a first start writes* to `chain-routing.test.ts`, so a re-pointed comment names that file. The comment is that part's file, and this phase does not touch it.
 ```
 
+```iadd
+verdict: fixed e7e9a997
+answer: The finding holds: the comment at `apps/desktop/test/daemon-work-items.test.ts:835` stands in the case whose loop leaves out the destination `merge`, `rows("whole", "merge")` and its neighbours stand at `apps/desktop/test/chain-routing.test.ts:117-126`, and `grep -n '"merge"'` over `chain-start-stopped.test.ts` names only the `git merge` at line 281 (each executed or read at `4cd3bd92`). The framer's fold `4cd3bd92` rewrote `frame/plan.md:67` to name `chain-routing.test.ts`. `e7e9a997` rewrites `trail/phases/phase-4.md:20`. The paste-ready text replaced the paragraph's last two sentences only, and left its first sentence saying that the overlap row names the rows of a refused start and `chain-start.test.ts`, which `frame/plan.md:67` no longer says at `4cd3bd92`. So the pass wrote the whole paragraph in its own words: it names the comment's rows as the routing rows of a merge's destination, says that `chain-start-stopped.test.ts` holds none of them, and keeps the paste-ready's last two sentences. The evidence command run again at `33525d1b`, `git grep -n -F 'daemon-work-items.test.ts' -- agentory/threads/1796100366-the-chain-and-its-cases-stand-in-two-huge-files/`, prints `frame/plan.md:67` and `trail/phases/phase-4.md:20`, which now name `chain-routing.test.ts`, and lines 18, 21, 23 and 28 of this record, which are the proofer's and stand.
+```
+
 ### 2. A change of the role bundle's text no longer runs the cases that pin that text before the broad gate
 
 ```iadd
@@ -52,6 +57,11 @@ The fix for `gaps.md`, the section `## Not done`, which reads "nothing" at the t
 ## Not done
 
 - The listing of the test files that read given paths (`apps/desktop/scripts/tests-reading.mjs`) names no test file for a change of a text under `apps/desktop/role-bundle/`, since the cases read those texts with `readFileSync` and no import reaches them. At 0.3.0 the `app` batch that `Check inputs` owes for such a change ran `role-bundle.test.ts`, whose cases pin the bundle's text. This work gave those cases the layers `process` and `logic` (*Scope* item 5), so the batch no longer runs them, and a change of the bundle's text runs them first at the broad gate. Naming the readers of the bundle in the listing changes what the listing prints, which this work's *Scope* leaves out. It is the follow-up issue the orchestrator files and names here.
+```
+
+```iadd
+verdict: fixed 33525d1b
+answer: The finding holds: `node apps/desktop/scripts/tests-reading.mjs apps/desktop/role-bundle/agents/proofer.md apps/desktop/role-bundle/agents/inspector.md` printed no file and exited 0 at `4cd3bd92`, and the first line of `role-bundle.test.ts` reads `// layer: app` at `39d33ea2`, `// layer: process` at `4cd3bd92`, and that of `role-bundle-review.test.ts` `// layer: logic` (executed). `33525d1b` writes the row into `gaps.md` `## Not done`. The paste-ready text was applied with two changes. Its first sentence stated in the present what the listing prints, which #562's fix will make false with no edit of this row, so the row dates it to `4cd3bd92`, after contract rule 19. Its last sentence asked for the issue the orchestrator files, so the row names #562, which the orchestrator filed. The code at the finding's locations `role-bundle.test.ts:1`, `role-bundle-review.test.ts:1` and `scripts/tests-reading.mjs` stands as it is, since the finding asks for no change there, and #562 holds the listing's fix.
 ```
 
 ## Confirmations
