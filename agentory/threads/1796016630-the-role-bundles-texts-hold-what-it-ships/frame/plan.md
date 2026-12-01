@@ -76,7 +76,7 @@ The other open work items of the release, as `routing.md` names them and as each
 
 None a deployer must act on: no migration, no environment variable and no dependency. The bundle ships inside the app, so the texts change with the app's next build. This pull request carries no version move.
 
-A session that loads the new bundle runs the project's typecheck before it hands back a phase or a fix pass. In a repository whose typecheck is heavy, the owner names it under `Heavy commands` of `agentory/config.json`.
+A session that loads the new bundle runs the typecheck contract rule 2 owes: over each commit's files where the checker takes files, and once before it hands back a phase or a fix pass where the checker reads a project. In a repository whose typecheck is heavy, the owner names it under `Heavy commands` of `agentory/config.json`.
 
 ## Judgments of the run
 

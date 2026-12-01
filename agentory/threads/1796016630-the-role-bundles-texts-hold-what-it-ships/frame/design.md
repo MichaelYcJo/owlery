@@ -63,7 +63,7 @@ In, by issue.
 11. Each citation the case refuses is rewritten, by the target it names, as *Data & interfaces*, *What each citation becomes*, states. A sentence that only sends its reader to a file the bundle lacks goes. A sentence that states a rule keeps the rule, and cites the bundle's file that states it where the table names one.
 12. Each line that opens with `check:` goes from the bundle's texts, with no line in its place.
 13. `README.md` *What the bundle leaves out*, last paragraph: the two sentences "The other taken documents still name AgenticSeal's commands, scripts, the orchestrator and AgenticSeal's local mode, and so do the sentences of those seven that belong to a stage no issue has built yet." and "The issue that builds each stage rewrites its role's text." become what holds after this work: no text of the bundle cites a file, a section, a script or a command the bundle does not hold; the taken documents still name the orchestrator's acts and AgenticSeal's local mode in sentences that cite nothing, and the issue that builds each stage rewrites those.
-14. The work item's `changelog.md`, written in the last phase, with one row under `### Process changes`: a phase and a fix pass run the project's typecheck before they hand back.
+14. The work item's `changelog.md`, written in the last phase, with one row under `### Process changes`: a phase and a fix pass run the typecheck under rule 2, over each commit's files where the checker takes files and once before they hand back where it reads a project.
 
 Out.
 
@@ -138,8 +138,8 @@ The paragraph `agents/framer.md` gains, wrapped as the file wraps its lines:
 | # | Prompt | Sentence |
 |---|---|---|
 | 1 | `framePrompt` | `Where the design introduces or changes a rule that sorts its inputs into kinds, list every kind that can reach the rule, with what the rule does with each and a scenario for each, as your definition states.` |
-| 2 | `buildPrompt`, after the sentence on the phase's record | `Before you hand back, run the typecheck of each project a file you changed belongs to, as contract rule 2 states, and fix what it finds in this phase.` |
-| 3 | `fixPassPrompt`, before the sentence on the close blocks | `Before you append a close block, run the typecheck of each project a file you changed belongs to, as contract rule 2 states, and fix what it finds in this pass.` |
+| 2 | `buildPrompt`, after the sentence on the phase's record | `Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back, over each project a file you changed belongs to. Fix what it finds in this phase.` |
+| 3 | `fixPassPrompt`, before the sentence on the close blocks | `Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you append a close block, over each project a file you changed belongs to. Fix what it finds in this pass.` |
 
 The prompts name no command: the repository's own configuration names it, and the crafter finds it as its definition's **Find the runner, and type the narrow form** has it find a runner.
 
@@ -165,7 +165,7 @@ The paragraph's last sentence, on the package manager, stays.
 
 > Run a check of the repository's, its whole suite, its typecheck, its lint or its broad gate, or a command `Heavy commands` in the `agentory/` root's `config.json` names.
 
-`skills/verify/SKILL.md`, the scope table: the row **After the rounds settle** reads "full suite, lint, **once**", with its last cell unchanged, and the row before it reads: "**Before a phase or a fix pass hands back** | the typecheck of each project it changed (contract rule 2) | `executed`, by the party that commits".
+`skills/verify/SKILL.md`, the scope table: the row **After the rounds settle** reads "full suite, lint, **once**", with its last cell unchanged, and the row before it reads: "**Before a phase or a fix pass hands back** | the typecheck contract rule 2 owes: where its checker takes files, over the files each commit changed, before that commit; where it reads a project, over each project a file the phase or the pass changed belongs to | `executed`, by the party that commits".
 
 ### The kinds of check
 
@@ -181,7 +181,7 @@ By the target a refused citation names. Where a cell names a home, the rewritten
 
 | Target | Cited in | What it becomes |
 |---|---|---|
-| `skills/implement/orchestration.md` | `skills/core/SKILL.md:94`; `skills/implement/SKILL.md:28`, `:165`, `:256`, `:261`, `:320`, `:365`, `:418` | The sentence that tells an orchestrating session to read it (`:28`) goes. The route and what is asked before the first edit: `skills/inspection/SKILL.md` *The route, before the first edit*. What decides a route: `agents/orchestrator.md`, the rule **The route is judged by who decides that the work is done**. The order inside a ticket, and the rows drained before the broad run (`:320`, `:418`): no home, since Owlery's code runs the order |
+| `skills/implement/orchestration.md` | `skills/core/SKILL.md:94`; `skills/implement/SKILL.md:28`, `:165`, `:256`, `:261`, `:320`, `:365`, `:418` | The sentence that tells an orchestrating session to read it (`:28`) goes. The route: `skills/inspection/SKILL.md` *The route, before the first edit*. What is asked before the first edit: `skills/core/SKILL.md` *Asking a person is the most expensive step*, which cites `skills/inspection/SKILL.md` *The route, before the first edit* for what a pane's session asks. What decides a route: `agents/orchestrator.md`, the rule **The route is judged by who decides that the work is done**. The order inside a ticket, and the rows drained before the broad run (`:320`, `:418`): no home, since Owlery's code runs the order |
 | `skills/code-review/orchestration.md` | `skills/code-review/SKILL.md:21`; `skills/core/SKILL.md:112`; `skills/implement/SKILL.md:339` | The sentences on a session that orchestrates a review run (`skills/code-review/SKILL.md:17` to `:22`) go. In `skills/core/SKILL.md` the four rows are held, before the pull request, by Owlery's order of the stages, with no citation. The rule that a work item's branch is never rebased keeps its sentence and loses the citation |
 | `skills/verify/orchestration.md` | `skills/verify/SKILL.md`, three places | Owlery runs the broad gate: `agents/inspector.md`, the rule **Owlery holds that the gate passed on the audited commit's input** |
 | `docs/layout/the-record-layout.md` | `docs/forms/the-round-record.md:23`; `skills/implement/SKILL.md:102`, `:104`; `skills/implement/fix-pass.md:99` | The files of a work item's directory: `skills/implement/SKILL.md` *3. The SDD file set*. The clause on which file owns the changelog rule goes, and `skills/implement/fix-pass.md` states the rule itself |

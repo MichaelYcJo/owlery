@@ -57,6 +57,12 @@ is a row there and never a sentence of `frame/design.md`, because an
 unanswered question in prose reads as decided.
 ```
 
+```iadd
+verdict: fixed 6b613448
+location: `apps/desktop/test/role-bundle.test.ts:183-198`
+answer: `skills/core/SKILL.md:92-100` now states the rule in the words of the route's section: whatever needs a person is asked once in the work item's batch that Owlery asks before the first edit, for every work item the request hands over; a pane's session asks at its start only what `skills/inspection/SKILL.md` *The route, before the first edit* names, the route where none stands and the question of the stages' models; a later question is first decided from the code and the policy (`agents/orchestrator.md`). The pass wrote this in its own words: the snippet's "asks the route there and nothing else" would forbid the models question the section adds, and a pane's call is not Owlery's batch. `skills/implement/SKILL.md:150-151` cites core's paragraph instead of restating it, so the rule has one statement. `:241-245` (`questions.md`) starts from no batch and names a pane's run under `Automation` `yes`, as the snippet has it. `:269`, the `frame/questions.md` row, did not stand: its When cell read "one batch before the first edit" and now reads "with the frame, then as they arise". `:266`, the `routing.md` row, stands: Owlery writes the file from the route asked before the first edit, in the work item's batch or in a pane's call through `choose-route`. The new case at `test/role-bundle.test.ts:183-198` pins the three sentences and refuses the old ones in every Markdown file of the bundle. Each pin was seen red by fixing the sentences one at a time, and the refusal by planting an old clause in `skills/inspection/SKILL.md` and undoing it (`git diff --quiet` exit 0). `git grep -n -F 'batch' f23bdb04 -- apps/desktop/role-bundle` prints core `:93` and `:98` (the new sentences), implement `:266` (stands, above), and `README.md:37`, `agents/crafter.md:133`, `agents/orchestrator.md:29`, `:94`, `:96`, `:213` and the contract's rule 10, which name Owlery's batch, the routing asked before a spawn, or batched reads, and stand. Both test files exit 0 at `f23bdb04` (executed).
+```
+
 ### 2. The build and fix-pass prompts and the verify scope table owe a project-wide typecheck from every checker, where rule 2 owes a checker that takes files only a run over each commit's files
 
 ```iadd
@@ -84,6 +90,12 @@ The search printed the two prompt lines, the fix pass's docstring at `chain.ts:1
 ```markdown
 <!-- apps/desktop/role-bundle/skills/verify/SKILL.md:212, with the pin at test/role-bundle.test.ts:176 moved with it -->
 | **Before a phase or a fix pass hands back** | the typecheck contract rule 2 owes it: over each project it changed, where the checker reads a project | `executed`, by the party that commits |
+```
+
+```iadd
+verdict: fixed 9b8c265c
+location: `agentory/threads/1796016630-the-role-bundles-texts-hold-what-it-ships/changelog.md:9`, `agentory/threads/1796016630-the-role-bundles-texts-hold-what-it-ships/changelog.md:17`
+answer: `chain.ts#buildPrompt` (`:1857`) and `#fixPassPrompt` (`:1428`) now say "Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back [before you append a close block], over each project a file you changed belongs to. Fix what it finds in this phase [pass]." Their docstrings say the same; `55296808` rewraps the build prompt's. The verify row (`skills/verify/SKILL.md:212`) reads "the typecheck contract rule 2 owes: where its checker takes files, over the files each commit changed, before that commit; where it reads a project, over each project a file the phase or the pass changed belongs to". The pass wrote these in its own words: the snippets state only the project kind, under a condition, and leave a checker that takes files to the reader's recall of rule 2. The pins at `test/chain.test.ts:638`, `:707` and `test/role-bundle.test.ts:176` moved to the new words and were seen red before the code changed (3 failed, executed); the two prompt cases' titles name C6 and C7. The same class stood in `changelog.md:9` (the bullet's heading) and `:17` (the *Process changes* row), which `f23bdb04` rewrites to name both kinds. `git grep -n -F 'typecheck of each project' f23bdb04 -- apps/desktop agentory/threads/1796016630-the-role-bundles-texts-hold-what-it-ships` prints `frame/design.md:141`, `:142` and `:168`, which are the orchestrator's to fold (the crafter writes no frame line, and its hand-back gives the sentences), and this record's own grounds and probe row, which are the proofer's and stand. `frame/design.md` *Scope* item 14 and `frame/plan.md` *Operational impact* state the run as the project's typecheck before the hand-back, and go to the same fold. That list is a sample: a search on the flattened text of each tracked file that names the typecheck, outside the work item's records, found no other place. Both test files exit 0 at `f23bdb04` (executed).
 ```
 
 ## Confirmations
