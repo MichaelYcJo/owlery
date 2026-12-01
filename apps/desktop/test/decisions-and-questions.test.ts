@@ -28,9 +28,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { RECORD_FILE, type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record";
-import { MARKER } from "../src/daemon/records-place";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
+import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { type Cleanups, commitInspection, heldGit } from "./chain-run";
 import { commitFile, git, temporaryRepository } from "./repositories";

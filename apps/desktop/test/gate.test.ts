@@ -11,7 +11,7 @@ import { Daemon } from "../src/daemon/daemon";
 import { GATE_KILL_AFTER_MS, GATE_LIMIT_MS, GATE_OUTPUT_CHARS, LISTING_LIMIT_MS, PATH_SCRIPT, gateEnvironment, loginPath, outputCut, runListing, startGate } from "../src/daemon/gate";
 import { paneCommands, setupPaneCommand } from "../src/daemon/hooks";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { MARKER } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
 import { alive, untilGone } from "./built-app";
 import { type Cleanups, NOW, TOKEN, clean, client, commitAll, roles, standing, write } from "./chain-run";
 import { removeFolder } from "./remove-folder";

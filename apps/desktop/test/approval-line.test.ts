@@ -25,11 +25,15 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MARKER, workflowText } from "../src/daemon/records-place";
+import { workflowText } from "../src/daemon/records-place";
 import { DIRECT_ROUTE_LINE, REVIEW_ROUTE_LINE } from "../src/renderer/view/inspection";
 import { REVIEWED_LINE } from "../src/renderer/view/inspection-words";
 import { APPEARANCES, THEMES } from "../src/shared/appearance";
-import type { ClientMessage, RouteChoice, ServerMessage, SessionInfo, WorkItem } from "../src/shared/protocol";
+import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
+import { MARKER } from "../src/shared/protocol-repository";
+import type { RouteChoice } from "../src/shared/protocol-route";
+import type { SessionInfo } from "../src/shared/protocol-sessions";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { commitInspection, roundRecord } from "./chain-run";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";

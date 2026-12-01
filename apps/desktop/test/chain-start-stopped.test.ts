@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { BASE_NAMED_IN_A_PANE, takenWorkSays } from "../src/daemon/chain/standing";
 import { routingText } from "../src/daemon/chain/routing";
-import { withBatchQuestion, withDecision, withNoBatch, withQuestion } from "../src/daemon/decision-record";
+import { withBatchQuestion, withDecision, withNoBatch, withQuestion } from "../src/daemon/decision-record-text";
 import { type Cleanups, builds, planOf, NOW, TODAY, clean, client, commitAll, commitsAfterMain, head, judges, roles, standing, status, write } from "./chain-run";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { branchOf, git, writeStore } from "./repositories";

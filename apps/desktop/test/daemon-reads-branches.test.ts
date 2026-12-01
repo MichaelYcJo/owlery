@@ -8,7 +8,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type WorkItem } from "../src/shared/protocol";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchedWorktree, branchOf, commitFile, git } from "./repositories";
 import { NOTHING_NEW, daemon, client, watchedGit, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, logged, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";

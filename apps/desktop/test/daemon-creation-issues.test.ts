@@ -9,9 +9,10 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { type DaemonOptions } from "../src/daemon/daemon";
-import { dayOf, routingText } from "../src/daemon/chain";
-import { RECORD_FILE, routingAnswer } from "../src/daemon/decision-record";
-import { MARKER } from "../src/daemon/records-place";
+import { dayOf, routingText } from "../src/daemon/chain/routing";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { routingAnswer } from "../src/daemon/routing-declaration";
+import { MARKER } from "../src/shared/protocol-repository";
 import type { PaneStart } from "../src/daemon/daemon-panes";
 import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";

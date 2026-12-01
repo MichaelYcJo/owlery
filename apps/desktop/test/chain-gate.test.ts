@@ -7,10 +7,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { GATE_AGAIN_SAYS, earlierRunSays, stoppedSays, twiceFailedWhy } from "../src/daemon/chain";
+import { GATE_AGAIN_SAYS, earlierRunSays, stoppedSays, twiceFailedWhy } from "../src/daemon/chain/says";
 import { readHeavyRuns } from "../src/daemon/heavy-runs";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
-import type { Chain, ChainStage } from "../src/shared/protocol";
+import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { untilGone } from "./built-app";
 import { type Cleanups, DIRECTORY, NAME, NOW, TRAILER, clean, client, commitAll, commitsAfterMain, fixes, gateRecord, head, heldGit, noted, roles, standing, status, write, stageWorld } from "./chain-run";
 import { removeFolder } from "./remove-folder";

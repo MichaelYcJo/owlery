@@ -29,7 +29,7 @@ import { alive, APP_END_MS, BuiltApp, freePort, STOP_MS, untilGone } from "./bui
 import { openReceiverPane, Received, RECEIVER } from "./korean-pane";
 import { type Cleanups, DIRECTORY, NAME, TODAY, clean, client, commitAll, commitInspection, head, roles, standing, write } from "./chain-run";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { routingText } from "../src/daemon/chain";
+import { routingText } from "../src/daemon/chain/routing";
 import { standIn } from "./stand-ins";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { leastSpan } from "./timer-bounds";

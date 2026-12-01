@@ -9,11 +9,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { heavyUnreadSays, ignoredSentSays, reviewedSays, routingText, stoppedSays } from "../src/daemon/chain";
-import { readDecisionRecord, routeRows, withDecision, withStep } from "../src/daemon/decision-record";
+import { heavyUnreadSays, ignoredSentSays, reviewedSays, stoppedSays } from "../src/daemon/chain/says";
+import { routingText } from "../src/daemon/chain/routing";
+import { readDecisionRecord, withDecision, withStep } from "../src/daemon/decision-record-text";
+import { routeRows } from "../src/daemon/routing-declaration";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { BACK_CLOSE, BACK_OPEN, backSection, createPullRequest, ghEnvironment, viewPullRequest } from "../src/daemon/github";
-import type { Chain, ChainStage, Usage } from "../src/shared/protocol";
+import type { Chain, ChainStage } from "../src/shared/protocol-chain";
+import type { Usage } from "../src/shared/protocol-ledger";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { type Cleanups, DIRECTORY, NAME, NOW, PULL_REQUEST_URL, TODAY, bareRemote, clean, client, commitAll, commitsAfterMain, ghStandIn, head, heldGit, judges, noted, roles, roundRecord, runSection, standing, status, write, stageWorld } from "./chain-run";
 import { branchOf, git, writeStore } from "./repositories";
