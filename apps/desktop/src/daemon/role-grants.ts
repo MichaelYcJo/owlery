@@ -15,7 +15,7 @@ import type { PermissionAction } from "./adapters/adapter";
  * where the session's commands may write, which the operating system's
  * sandbox holds them to: the worktree, which comes with a scratch folder of
  * the session's own, that scratch folder alone, or nowhere. The daemon
- * resolves the folders each names (`Daemon#writableOf`, `Daemon#commandsOf`).
+ * resolves the folders each names (`daemon-role-sessions.ts#RoleSessionsSubject.writableOf`, `daemon-role-sessions.ts#RoleSessionsSubject.commandsOf`).
  */
 export interface RoleGrant {
   writes: "worktree" | "frame" | "nowhere";

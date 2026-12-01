@@ -37,7 +37,7 @@ export interface AccountsHeadless {
   role: Pick<RoleStage, "role">;
 }
 
-/** The state of the daemon the accounts read that other subjects share, and the acts of other subjects they call, each by name. `Session` is a pane as the root keeps it (`daemon.ts#Session`), which the end of an add hands back to the root's close of a pane. */
+/** The state of the daemon the accounts read that other subjects share, and the acts of other subjects they call, each by name. `Session` is a pane as the root keeps it (`daemon-panes.ts#Session`), which the end of an add hands back to the panes' close of a pane. */
 export interface AccountsUses<Session extends AccountsPane> {
   /** The repositories and their work items. */
   store: RepositoryStore;

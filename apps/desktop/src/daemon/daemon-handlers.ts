@@ -7,6 +7,8 @@ import type { WebSocket } from "ws";
 import type { ClientMessage } from "../shared/protocol";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
+import type { PanesSubject } from "./daemon-panes";
+import type { RoleSessionsSubject } from "./daemon-role-sessions";
 
 /** A kind of message a client sends. */
 export type MessageKind = ClientMessage["type"];
@@ -25,10 +27,12 @@ export interface Subjects {
   machine: MachineSubject;
   /** The accounts' handlers, whichever kind of pane the root keeps. */
   accounts: Pick<AccountsSubject, "addAccount" | "setDefaultAccount" | "renameAccount" | "removeAccount" | "signIn" | "refreshUsage" | "readSignIn">;
+  panes: PanesSubject;
+  roleSessions: RoleSessionsSubject;
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, roleSessions }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -41,6 +45,18 @@ export function handlerTable({ machine, accounts }: Subjects): Handlers {
     signIn: (socket, message) => void accounts.signIn(socket, message),
     refreshUsage: (socket, message) => void accounts.refreshUsage(socket, message),
     readSignIn: (socket, message) => accounts.readSignIn(socket, message),
+    start: (socket, message) => panes.start(socket, message),
+    changeAccount: (socket, message) => void panes.changeAccount(socket, message),
+    runSetup: (socket, message) => panes.runSetup(socket, message),
+    attach: (socket, message) => panes.attach(socket, message),
+    detach: (socket, message) => panes.detach(socket, message),
+    forget: (_socket, message) => panes.forget(message),
+    close: (_socket, message) => panes.close(message),
+    setPane: (socket, message) => panes.setPane(socket, message),
+    input: (_socket, message) => panes.input(message),
+    resize: (_socket, message) => panes.resize(message),
+    stopHeadless: (socket, message) => roleSessions.stopAtRequest(socket, message),
+    readLedger: (socket, message) => roleSessions.readLedger(socket, message),
   };
 }
 

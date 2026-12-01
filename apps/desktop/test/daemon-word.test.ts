@@ -1316,7 +1316,7 @@ describe("a Claude Code pane and the owl chain", () => {
     d.agentEvent(pane.id, "UserPromptSubmit", { session_id: CONVERSATION });
     c.send({ type: "changeAccount", requestId: 5, id: pane.id, accountId: 2 });
     expect(await answer(5)).toEqual({ type: "done", requestId: 5 });
-    // The relaunch builds a start of its own (`Daemon#changeAccount`), and the paragraph stands in it before the conversation it resumes.
+    // The relaunch builds a start of its own (`daemon-panes.ts#PanesSubject.changeAccount`), and the paragraph stands in it before the conversation it resumes.
     expect((await launches(pane.id, 3))[2]).toBe(`start exec env CLAUDE_CONFIG_DIR='${second}' claude --settings '${settings}' ${carried} ${told} --resume '${CONVERSATION}'`);
   });
 

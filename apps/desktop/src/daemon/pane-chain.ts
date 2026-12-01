@@ -15,7 +15,7 @@
 // the route its work item stores, and no setting of the person's is read for it.
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { PaneStart } from "./daemon";
+import type { PaneStart } from "./daemon-panes";
 import { type PaneCarried, type PaneChain, shellQuote } from "./hooks";
 import { onOwlChain } from "./records-place";
 import { writeWholeFile } from "./whole-file";
