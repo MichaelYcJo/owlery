@@ -73,7 +73,7 @@ git grep --no-color --no-line-number -P 'this\.park\(|undecidedParked|parkedGrou
 
 At `c5efdf53` it prints, each opened by `<`, the twelve lines the phase removes, which `frame/design.md` *Scope* item 9 and `## Removes` name (executed), so it can fail.
 
-After the last phase, and before the inspection, the orchestrator runs *User scenarios* row 15, a heavy command, alone on the machine: one small open issue of a scratch clone handed over in the built app on a real login, the daemon ended with `kill -9` while a build stage runs, and the chain carried to its pull request. Its record, with the command, the date, the time and the tokens, is kept under the work item's `handover-run/` and read by the round after it. It answers `frame/questions.md` Q4 and Q5.
+After the last phase, and before the inspection, the orchestrator runs *User scenarios* row 15, a heavy command, alone on the machine: two gated real-session probes, `role:run:cut` (a real crafter's stage, its daemon ended with `kill -9`, the next daemon's `resumeCut`) and `role:run:proofer` (a real round under the launch's grant). Their record, with the command, the date and the tokens, is kept under the work item's `handover-run/`. It answers `frame/questions.md` Q4. A whole hand-over of a small issue in the built app, and Q5, are the owner's walk after the release (#550): the orchestrator judged, at the inspection's withholding, that the probes answer the two risks no fake adapter can, and that a full run's cost and its outward repository belong to the walk.
 
 ## Overlap with the release
 
