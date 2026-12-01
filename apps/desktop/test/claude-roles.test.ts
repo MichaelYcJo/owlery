@@ -1,0 +1,126 @@
+// layer: process
+// A role's rules file (`src/daemon/adapters/claude-roles.ts`): the agent and
+// the file each role is named by, the head, and the documents of the role
+// bundle the file holds.
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { agentOf, roleDocuments, rulesFileName, rulesHead, rulesText, toolsOf } from "../src/daemon/adapters/claude-roles";
+import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
+import { cleanups, scratchBundle, stageOf, temporaryFolder } from "./claude-adapter-cases";
+
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+describe("a role's rules file", () => {
+  const PROOFER: RoleStage = { role: "proofer", stage: "round" };
+
+  it("names each role's agent as the bundle's plugin names it, and its file by the role and the stage", () => {
+    expect(ROLE_STAGES.map((pair) => agentOf(stageOf(pair)))).toEqual(["owlery:framer", "owlery:crafter", "owlery:proofer", "owlery:crafter", "owlery:inspector", "owlery:orchestrator"]);
+    // The agent is the one the stage's definition names, and the head names that definition, whatever the role.
+    expect(agentOf({ ...stageOf(PROOFER), agentName: "reviewer" })).toBe("owlery:reviewer");
+    expect(rulesHead("/b", { ...stageOf(PROOFER), agent: "agents/reviewer.md" })).toContain("You are the proofer of the Owlery role bundle, at the stage `round`. Your definition is `agents/reviewer.md` of the bundle.\n");
+    expect(ROLE_STAGES.map(rulesFileName)).toEqual(["framer-frame.md", "crafter-build.md", "proofer-round.md", "crafter-fix-pass.md", "inspector-inspection.md", "orchestrator-judgment.md"]);
+  });
+
+  it("holds the core and the agent contract for every pair, then the documents the role opens first at its stage", () => {
+    expect(ROLE_STAGES.map((pair) => [pair.role, roleDocuments(stageOf(pair))])).toEqual([
+      // The framer writes the design's rule changes, so their form follows the implement skill.
+      ["framer", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "docs/forms/the-rule-changes.md"]],
+      // The crafter's build cites the verify skill's sections in every phase, so it follows the implement skill; its fix pass keeps its own pair (scenario 1 of #54).
+      ["crafter", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "skills/verify/SKILL.md"]],
+      ["proofer", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/code-review/SKILL.md"]],
+      ["crafter", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "skills/implement/fix-pass.md"]],
+      ["inspector", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md"]],
+      // The orchestrator reads every round record for its judgment, so the record's form follows the two.
+      ["orchestrator", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "docs/forms/the-round-record.md"]],
+    ]);
+  });
+
+  it("opens with a head that names the role, the stage, the bundle's root, the documents, the session's tools and where its commands write in the operating system's sandbox, a crafter's scratch folder among those places, and that the system refuses them a terminal device, and says what to do where a call is refused and where a step names what the bundle does not hold (scenario 6 of #127, scenario 5 of #310)", () => {
+    expect(rulesHead("/app/dist/bundle", stageOf(PROOFER))).toBe(
+      [
+        "# Owlery role session: proofer, round",
+        "",
+        "You are the proofer of the Owlery role bundle, at the stage `round`. Your definition is `agents/proofer.md` of the bundle.",
+        "",
+        "The bundle's root is `/app/dist/bundle`. Every `agents/`, `skills/`, `docs/` and `templates/` path that your definition and the rules below cite is a path under that root, and you read it there.",
+        "",
+        "The documents below follow this head whole, in this order. Each is in your context already, so do not open it again:",
+        "",
+        "- `skills/core/SKILL.md`",
+        "- `skills/agent-contract/SKILL.md`",
+        "- `skills/code-review/SKILL.md`",
+        "",
+        "You hold these tools and no other: Read, Glob, Grep, Bash. The daemon answers every call that asks for permission by the rule of your role, and no person is asked. Your commands run in the operating system's sandbox. Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device. Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.",
+        "",
+        "Those four directories hold documents only. A path under them that the bundle does not hold is not shipped, and neither is any command line of AgenticSeal's CLI or any script. Where a step needs one of them, do not look for it elsewhere and do not put another in its place: say in your report which step needed it.",
+        "",
+      ].join("\n"),
+    );
+    const head = rulesHead("/elsewhere", stageOf({ role: "crafter", stage: "fix-pass" }));
+    for (const named of ["# Owlery role session: crafter, fix-pass\n", "the crafter of the Owlery role bundle, at the stage `fix-pass`", "`agents/crafter.md`", "`/elsewhere`", "- `skills/implement/fix-pass.md`\n"]) expect(head, named).toContain(named);
+    const build = rulesHead("/elsewhere", stageOf({ role: "crafter", stage: "build" }));
+    for (const named of ["# Owlery role session: crafter, build\n", "the crafter of the Owlery role bundle, at the stage `build`", "`agents/crafter.md`", "- `skills/verify/SKILL.md`\n"]) expect(build, named).toContain(named);
+    expect(build).not.toContain("fix-pass.md");
+    // Each pair's head names the tools of its own launch, in the launch's order, where its grant lets its file tools write where that is one folder, and where it lets its commands write.
+    const files: Record<RoleStage["role"], string> = {
+      framer: " Your file tools write only in the `frame/` folder of the work item's directory that your prompt names: the daemon refuses their writes anywhere else, a source file of the worktree among them.",
+      proofer: "",
+      inspector: "",
+      crafter: "",
+      orchestrator: "",
+    };
+    const writes: Record<RoleStage["role"], string> = {
+      framer: "Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
+      proofer: "Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
+      inspector: "Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
+      crafter: "Write with them only in the worktree your prompt names, in its repository's git folder and in the scratch folder your prompt names: the system refuses their writes to that git folder's hooks and config and to the bundle's root, and refuses them a terminal device.",
+      orchestrator: "Write nothing with them: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
+    };
+    for (const pair of ROLE_STAGES) {
+      expect(rulesHead("/elsewhere", stageOf(pair)), pair.role).toContain(
+        `\n\nYou hold these tools and no other: ${toolsOf(pair).join(", ")}. The daemon answers every call that asks for permission by the rule of your role, and no person is asked.${files[pair.role]} Your commands run in the operating system's sandbox. ${writes[pair.role]} Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.\n\n`,
+      );
+    }
+  });
+
+  it("opens the rules of a pane's subagent with a head that differs from a role session's in two paragraphs: the documents are not said to be in its context, and it holds those of the tools its definition names that the session offers, under the person's own permission settings, with no word of the daemon", () => {
+    for (const pair of ROLE_STAGES) {
+      const session = rulesHead("/app/dist/bundle", stageOf(pair)).split("\n");
+      const pane = rulesHead("/app/dist/bundle", stageOf(pair), "pane").split("\n");
+      expect(rulesHead("/app/dist/bundle", stageOf(pair), "session").split("\n"), pair.role).toEqual(session);
+      expect(pane.length, pair.role).toBe(session.length);
+      expect(pane.flatMap((line, index) => (line === session[index] ? [] : [line])), pair.role).toEqual([
+        "The documents below follow this head whole, in this order, so do not open them again in the bundle:",
+        "You hold, of the tools your definition names, those the session that started you offers, and that session's tools where your definition names none. The person's own permission settings answer every call that asks for permission. Where a call is refused, do not work around it: say in your report which step needed the call.",
+      ]);
+      expect(pane.join("\n"), pair.role).not.toContain("daemon");
+    }
+    const bundle = scratchBundle(temporaryFolder());
+    expect(rulesText(bundle, stageOf(PROOFER), "pane").startsWith(`${rulesHead(bundle, stageOf(PROOFER), "pane")}\n===== skills/core/SKILL.md =====\n`)).toBe(true);
+    expect(rulesText(bundle, stageOf(PROOFER), "pane").slice(rulesHead(bundle, stageOf(PROOFER), "pane").length)).toBe(rulesText(bundle, stageOf(PROOFER)).slice(rulesHead(bundle, stageOf(PROOFER)).length));
+  });
+
+  it("holds the head, then each document after a line that names it, whole and without its frontmatter, in the table's order", () => {
+    const bundle = scratchBundle(temporaryFolder());
+    for (const pair of ROLE_STAGES) {
+      const body = (document: string) => `===== ${document} =====\n\n# The body of ${document}\n\n---\n\nIts last line.\n`;
+      expect(rulesText(bundle, stageOf(pair)), pair.role).toBe([rulesHead(bundle, stageOf(pair)), ...roleDocuments(stageOf(pair)).map(body)].join("\n"));
+    }
+    expect(rulesText(bundle, stageOf(PROOFER))).not.toContain("Read by the harness.");
+  });
+
+  it("takes a document that opens with no frontmatter as it is", () => {
+    const bundle = scratchBundle(temporaryFolder());
+    writeFileSync(join(bundle, "skills/code-review/SKILL.md"), "# No frontmatter\n\n---\nname: a rule's own lines\n---\n");
+    expect(rulesText(bundle, stageOf(PROOFER)).endsWith("===== skills/code-review/SKILL.md =====\n\n# No frontmatter\n\n---\nname: a rule's own lines\n---\n")).toBe(true);
+  });
+
+  it("names the document a bundle lacks", () => {
+    const bundle = scratchBundle(temporaryFolder());
+    rmSync(join(bundle, "skills/agent-contract/SKILL.md"));
+    expect(() => rulesText(bundle, stageOf(PROOFER))).toThrow(`the role bundle lacks skills/agent-contract/SKILL.md (${bundle})`);
+  });
+});
