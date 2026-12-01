@@ -4,14 +4,29 @@
 // `#` and a name with an optional member, stands where a file at the cited
 // path declares the name at its top level, and holds the member where the
 // declaration is one that holds members. The judgment reads no file, so each
-// case hands it the citing texts and the cited files.
+// case hands it the citing texts and the cited files. The last cases hand it
+// this repository's own working tree, the files at the places of
+// `CASE_READS`, read with no git by the command's walk `treeTexts`, so a
+// change that moves, renames or removes a unit fails the suite at each
+// comment that still cites the unit where it stood.
 //
 // Each citing text below writes `@` where the citation it gives holds `#`,
 // and each citation a case expects is written the same way, so this file
-// holds no citation of a unit that does not stand, which the command would
-// name in the tree.
-import { describe, expect, it } from "vitest";
-import { declared, type Named, stale } from "../scripts/citations.mjs";
+// holds no citation of a unit that does not stand, which the case on the
+// tree would name.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { CASE_READS, citable, declared, type Named, stale, treeTexts } from "../scripts/citations.mjs";
+
+/** The repository's top. */
+const TOP = join(__dirname, "..", "..", "..");
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
 
 /** What `stale` names in `citing`, each text's `@` handed to it as `#`, with each citation it names written back with `@`. */
 function judge(citing: Record<string, string>, cited: Record<string, string>): Named[] {
@@ -153,5 +168,33 @@ describe("the declarations a file holds", () => {
   it("reads the declarations of a `.mjs` and of a `.ts` file, each with a set of members only for a declaration that holds members, an abstract class's among them", () => {
     expect(declared("a.mjs", "/** @type {number} */\nexport const n = 1;\nexport class K { m() {} }\n")).toEqual(new Map<string, Set<string> | null>([["n", null], ["K", new Set(["m"])]]));
     expect(declared("a.ts", "export abstract class K { abstract m(): void }\ndeclare const d: number;\n")).toEqual(new Map<string, Set<string> | null>([["K", new Set(["m"])], ["d", null]]));
+  });
+});
+
+describe("the files a run reads", () => {
+  it("reads each text file of a place, a folder's at every depth and a place that is a file, and neither a file that holds a NUL byte nor a place that does not stand; of them a citation can name the `.ts`, `.mts` and `.mjs` files", () => {
+    const top = mkdtempSync(join(tmpdir(), "owlery-citations-"));
+    cleanups.push(() => rmSync(top, { recursive: true, force: true }));
+    mkdirSync(join(top, "code", "deep"), { recursive: true });
+    const files: Record<string, string> = {
+      "code/a.ts": "export const a = 1;\n",
+      "code/deep/b.md": "words\n",
+      "code/deep/c.mts": "export const c = 1;\n",
+      "code/deep/d.js": "export const d = 1;\n",
+      "one.mjs": "export function one() {}\n",
+      "outside.ts": "export const outside = 1;\n",
+    };
+    for (const [path, text] of Object.entries(files)) writeFileSync(join(top, path), text);
+    writeFileSync(join(top, "code", "deep", "e.ts"), Buffer.from([0x61, 0x00, 0x62]));
+    const texts = treeTexts(top, ["code", "one.mjs", "gone"]);
+    const { "outside.ts": _outside, ...read } = files;
+    expect(texts).toEqual(read);
+    expect(Object.keys(citable(texts)).sort()).toEqual(["code/a.ts", "code/deep/c.mts", "one.mjs"]);
+  });
+
+  it("names no citation in the files at the places of `CASE_READS`, read from this repository's working tree (S9 of #564)", () => {
+    const texts = treeTexts(TOP, CASE_READS);
+    expect(Object.keys(texts)).toEqual(expect.arrayContaining(["apps/desktop/test/citations.test.ts", "apps/desktop/vitest.config.mts"]));
+    expect(stale(texts, citable(texts))).toEqual([]);
   });
 });
