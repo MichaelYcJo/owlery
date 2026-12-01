@@ -4,7 +4,7 @@
 target: 5676c412, fixes 45a6fb01..5676c412
 ```
 
-The range holds two commits and no merge of the base: `4f9bdb75`, which rewrites the `Judgment` cell of the row on whether this pull request closes #553 in `frame/plan.md` and its quote in `pr.md`, and `5676c412`, which appends the close block of round 2's finding 1. `git diff --stat f8173045 HEAD -- . ':!agentory/threads'` prints nothing, so no code, test or policy document changed since round 2, and the fix diff adds no unit of code to review. `origin/release/v0.3.2` stands at `5e71528b`, the base the branch was cut from and the merge base of HEAD (`git ls-remote origin`, `git merge-base`, executed), so no merged-in text meets this read.
+The range holds two commits and no merge of the base: `4f9bdb75`, which rewrites the `Judgment` cell of the row on whether this pull request closes `#553` in `frame/plan.md` and its quote in `pr.md`, and `5676c412`, which appends the close block of round 2's finding 1. `git diff --stat f8173045 HEAD -- . ':!agentory/threads'` prints nothing, so no code, test or policy document changed since round 2, and the fix diff adds no unit of code to review. `origin/release/v0.3.2` stands at `5e71528b`, the base the branch was cut from and the merge base of HEAD (`git ls-remote origin`, `git merge-base`, executed), so no merged-in text meets this read.
 
 ## Findings
 
