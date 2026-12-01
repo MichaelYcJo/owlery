@@ -410,6 +410,8 @@ describe("buildCommits", () => {
     committed(made.worktree, "a sibling's", { [`${DIRECTORY}-2/routing.md`]: "other\n" });
     git(made.worktree, "mv", `${DIRECTORY}/routing.md`, "routing.md");
     committed(made.worktree, "moved out");
+    git(made.worktree, "mv", "src/one.ts", `${DIRECTORY}/one.ts`);
+    committed(made.worktree, "moved in");
     // A side branch that changes records alone, merged with a merge commit: against its first parent the merge changed records alone.
     git(made.worktree, "switch", "--quiet", "-c", "side");
     committed(made.worktree, "records on the side", { [`${DIRECTORY}/frame/design.md`]: "design\n" });
@@ -419,9 +421,9 @@ describe("buildCommits", () => {
     committed(repo, "on main", { "main.txt": "main\n" });
     git(made.worktree, "merge", "--quiet", "--no-ff", "-m", "merge main", "main");
     const head = committed(made.worktree, "records after the build", { [`${DIRECTORY}/trail/phases/phase-1.md`]: "phase\n" });
-    expect(await newCommits(repo, made.branch, made.baseCommit)).toBe(10);
-    // Code, empty, the sibling's, moved out, the base's own and the merge of main; and not the first records', the side's, the side's merge or the last.
-    expect(await buildCommits(repo, made.baseCommit, head, DIRECTORY)).toBe(6);
+    expect(await newCommits(repo, made.branch, made.baseCommit)).toBe(11);
+    // Code, empty, the sibling's, moved out, moved in, the base's own and the merge of main; and not the first records', the side's, the side's merge or the last.
+    expect(await buildCommits(repo, made.baseCommit, head, DIRECTORY)).toBe(7);
     // The head it is given, and not the branch's: an earlier commit counts what that commit holds.
     expect(await buildCommits(repo, made.baseCommit, recordsOnly, DIRECTORY)).toBe(0);
   });
