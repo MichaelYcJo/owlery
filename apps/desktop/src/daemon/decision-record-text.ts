@@ -15,8 +15,9 @@
 //
 // The record holds no clock and nothing of what the person has seen: both are
 // the daemon's state.
-import type { LeftStep, QuestionSets } from "../shared/protocol";
-import { ROLE_STAGES } from "../shared/protocol";
+import type { LeftStep } from "../shared/protocol-decisions";
+import type { QuestionSets } from "../shared/protocol-roles";
+import { ROLE_STAGES } from "../shared/protocol-roles";
 import { isStageName } from "../shared/stage-models";
 import { BATCH_BLOCK, DECISION_BLOCK, QUESTION_BLOCK, STEP_BLOCK, assemble, field, gfmLines, listed, read, stripped, type Block, type Kind } from "./record-blocks";
 

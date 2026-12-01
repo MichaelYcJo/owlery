@@ -2,7 +2,7 @@
 // the fetch of a remote's branch, one at a time by `fetchBase` or through
 // the daemon's keeper of fetches, `BaseFetches`.
 import { spawn } from "node:child_process";
-import { BASE_FETCH_MS, type BaseFetch } from "../shared/protocol";
+import { BASE_FETCH_MS, type BaseFetch } from "../shared/protocol-repository";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /**

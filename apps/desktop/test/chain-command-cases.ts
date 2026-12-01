@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "vitest";
-import type { DestinationChoice, RouteName } from "../src/shared/protocol";
+import type { DestinationChoice, RouteName } from "../src/shared/protocol-route";
 import { MachineTurns } from "../src/daemon/machine-turns";
 import { type RouteLine, type RouteReply, type StageLine, type StoredAnswer, TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
 import { type Cleanups, TODAY, closeFinding, commitFix, givenRound, roundRecord, until } from "./chain-run";

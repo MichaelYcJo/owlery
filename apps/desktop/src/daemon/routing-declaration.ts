@@ -9,8 +9,8 @@
 // batch or in the work item's view. A write takes the file's text and returns
 // the new text: it changes what its function names and leaves every other
 // line as it is, and it writes through the lines of the record's writes.
-import type { RouteJudgment } from "../shared/protocol";
-import { ROLE_STAGES } from "../shared/protocol";
+import { ROLE_STAGES } from "../shared/protocol-roles";
+import type { RouteJudgment } from "../shared/protocol-route";
 import { MODEL_CHOICES, type ModelChoice, type ModelRecommendation, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
 import { LINES_WITH_ENDS, LINE_END, oneLine, rewritten } from "./decision-record-text";
 import { ROUTE_BLOCK, assemble, field, gfmLines, read, stripped, walk, type Block } from "./record-blocks";
@@ -26,7 +26,7 @@ const PLANNING_ANSWERS = ["framer", "the session"] as const;
 const IMPLEMENTATION_ANSWERS = ["crafter", "the session"] as const;
 
 /** The orchestrator's judgment of a route the person left to it, as the protocol carries it to the window. */
-export type { RouteJudgment } from "../shared/protocol";
+export type { RouteJudgment } from "../shared/protocol-route";
 
 /** A work item's route as its `routing.md` answers it (`docs/iadd.md` *A work item's route*), with the branch it declares and its choice of models. */
 export interface RouteRows {

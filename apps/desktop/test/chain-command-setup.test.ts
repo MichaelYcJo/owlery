@@ -14,7 +14,7 @@ import { routeQuestions, routingText } from "../src/daemon/chain";
 import { USAGE } from "../src/daemon/chain-command-here";
 import { NO_DAEMON_ROUTE_SAYS } from "../src/daemon/chain-command-setup";
 import { DIRECT_SAYS } from "../src/daemon/pane-chain";
-import type { DestinationChoice, RouteName } from "../src/shared/protocol";
+import type { DestinationChoice, RouteName } from "../src/shared/protocol-route";
 import { inside } from "../src/daemon/hooks";
 import { NO_ROUTES_SAYS, type StageLine, TURN_SOCKET } from "../src/daemon/turn-socket";
 import { routeRows, routingAnswer } from "../src/daemon/routing-declaration";

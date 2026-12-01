@@ -11,7 +11,7 @@
 // `chain-command-own-ends.ts#inTurn`.
 import { mkdirSync, readFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
-import type { RoleStage } from "../shared/protocol";
+import type { RoleStage } from "../shared/protocol-roles";
 import type { ModelChoice } from "../shared/stage-models";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";

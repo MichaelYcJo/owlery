@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { type WorkItemLoss } from "../shared/protocol";
+import { type WorkItemLoss } from "../shared/protocol-work-item";
 import { branchHead } from "./branch-since-base";
 import { BRANCH_OUTPUT_BYTES, branchExists, git } from "./worktree-git";
 import { MAIN_CHECKOUT } from "./worktree-repository";

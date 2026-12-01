@@ -3,7 +3,7 @@
 // each work item of a repository with one `for-each-ref` where git can
 // (`readBranches`), and the commits and the files the branch changed, as the
 // daemon lists them.
-import { type Changes, type CommitInfo, type FileChange } from "../shared/protocol";
+import { type Changes, type CommitInfo, type FileChange } from "../shared/protocol-work-item";
 import { worktreeHead } from "./commit-reads";
 import { REF_FIELDS, type RefLine, baseRef, basePatterns, baseRefIn, refLines } from "./worktree-bases";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";

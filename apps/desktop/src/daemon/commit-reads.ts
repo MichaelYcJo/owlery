@@ -8,7 +8,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { basename, join } from "node:path";
-import { type TakenWork } from "../shared/protocol";
+import { type TakenWork } from "../shared/protocol-chain";
 import { baseRef } from "./worktree-bases";
 import { BRANCH_OUTPUT_BYTES, git, gitIn } from "./worktree-git";
 

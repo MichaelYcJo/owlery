@@ -6,7 +6,7 @@
 // worktree's records from the earlier form to IADD's. What each reads of
 // where it runs is `chain-command-here.ts`'s.
 import { join, relative } from "node:path";
-import { DESTINATION_LABELS, type DestinationChoice, JUDGED_LABEL, ROUTE_OPTIONS, type RouteChoice, type RouteName } from "../shared/protocol";
+import { DESTINATION_LABELS, type DestinationChoice, JUDGED_LABEL, ROUTE_OPTIONS, type RouteChoice, type RouteName } from "../shared/protocol-route";
 import { APART_LABEL, type RouteAnswer, inFolder, routeAnswerOf, routeChoiceOf, routeQuestions } from "./chain";
 import { ROUTING_FILE, workItemDirectories } from "./decision-record";
 import { modelsOf, modelsValue, routeRows, routingAnswer } from "./routing-declaration";
@@ -91,7 +91,7 @@ async function routingStands(worktree: string): Promise<{ stands: Stands; judged
 /** The words of a route, as the form and `choose-route` print them. */
 const routeLabel = (route: RouteName): string => ROUTE_OPTIONS.find(({ value }) => value === route)?.label ?? route;
 
-/** What `choose-route --answer` is refused with where a route stands: a route the orchestrator judged, and a routing's direct whose block the person removed, by its judged words (`shared/protocol.ts#JUDGED_LABEL`), so a direct that keeps its records is not named as the direct route the person chooses, and every other route by its label. A direct read from a routing carries the destination its rows give, and the person's direct the daemon stores carries none (`standsOf`). */
+/** What `choose-route --answer` is refused with where a route stands: a route the orchestrator judged, and a routing's direct whose block the person removed, by its judged words (`shared/protocol-route.ts#JUDGED_LABEL`), so a direct that keeps its records is not named as the direct route the person chooses, and every other route by its label. A direct read from a routing carries the destination its rows give, and the person's direct the daemon stores carries none (`standsOf`). */
 function standsSays({ route, destination }: Stands, judged: boolean): string {
   return `The work item's route stands: "${route !== "left" && (judged || (route === "direct" && destination !== null)) ? JUDGED_LABEL[route] : routeLabel(route)}". The person changes it with "Route…" in the work item's menu.`;
 }
