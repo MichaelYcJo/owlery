@@ -2,7 +2,7 @@
 // The listing of the test files that read given paths,
 // `scripts/tests-reading.mjs`, which `Tests reading paths` of this
 // repository's `agentory/config.json` names and the daemon runs before a
-// build or a fix pass. One case runs the script from the repository's top
+// build or a fix pass. Two cases run the script from the repository's top
 // over this repository, and one runs its listing over a folder of fixture
 // files whose test files each write a file if they are ever loaded.
 import { spawnSync } from "node:child_process";
@@ -41,7 +41,18 @@ describe("the test files that read given paths", () => {
     for (const line of lines) expect(existsSync(join(TOP, line)), line).toBe(true);
   }, 60_000);
 
-  it("loads no test module while it lists and writes no file in the package it lists, prints a test file among the given paths and a test file once, and lists nothing for no path (S9 of #472)", () => {
+  it("names the case of the bound on a file's size for a file under each folder of `scripts/file-sizes.mjs` that no import of it reaches, and not for a path outside them (S7 of #532)", () => {
+    const listing = (paths: string[]): string[] => {
+      const ran = spawnSync(process.execPath, [SCRIPT, ...paths], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+      expect(ran.status, ran.stderr).toBe(0);
+      return ran.stdout.split("\n").filter((line) => line !== "");
+    };
+    // The page no module imports, and a fixture no test file imports.
+    for (const path of ["apps/desktop/src/renderer/index.html", "apps/desktop/test/fixtures/claude-stream.jsonl"]) expect(listing([path]), path).toContain("apps/desktop/test/file-sizes.test.ts");
+    expect(listing(["docs/design.md"])).not.toContain("apps/desktop/test/file-sizes.test.ts");
+  }, 120_000);
+
+  it("loads no test module while it lists and writes no file in the package it lists, prints a test file among the given paths and a test file once, and lists nothing for no path (S9 of #472), and names a folder's readers for a path under the folder and not for a path beside it whose name opens with the folder's (S7 of #532)", () => {
     const top = realpathSync(mkdtempSync(join(tmpdir(), "owlery-tests-reading-")));
     cleanups.push(() => rmSync(top, { recursive: true, force: true }));
     const marks = join(top, "marks");
@@ -56,14 +67,16 @@ describe("the test files that read given paths", () => {
       "pkg/test/a.test.ts": `import { a } from "../src/a";\n${loaded("a")}export const seen = a;\n`,
       "pkg/test/b.test.ts": loaded("b"),
       "pkg/test/c.test.ts": `import { b } from "../src/b";\n${loaded("c")}export const seen = b;\n`,
+      "pkg/assets/deep/x.txt": "inside the folder\n",
+      "pkg/assets-old/x.txt": "beside the folder, under a name it opens\n",
     };
     for (const [path, text] of Object.entries(files)) {
       mkdirSync(dirname(join(top, path)), { recursive: true });
       writeFileSync(join(top, path), text);
     }
     const listing = (paths: string[]): ReturnType<typeof spawnSync> => {
-      // Two maps of readers name the document's: b.test.ts, and a.test.ts, which its imports already list.
-      const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: [{ "docs/x.md": ["pkg/test/b.test.ts"] }, { "docs/x.md": ["pkg/test/a.test.ts"] }] });
+      // Two maps of readers name the document's: b.test.ts, and a.test.ts, which its imports already list. A folder's map names c.test.ts for each path under pkg/assets.
+      const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: [{ "docs/x.md": ["pkg/test/b.test.ts"] }, { "docs/x.md": ["pkg/test/a.test.ts"] }], within: { "pkg/assets": ["pkg/test/c.test.ts"] } });
       const script = `import { testsReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write((await testsReading(${JSON.stringify(paths)}, ${given})).join("\\n"));\n`;
       return spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: top, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     };
@@ -73,7 +86,13 @@ describe("the test files that read given paths", () => {
     const none = listing([]);
     expect(none.status, String(none.stderr)).toBe(0);
     expect(none.stdout).toBe("");
+    const inside = listing(["pkg/assets/deep/x.txt"]);
+    expect(inside.status, String(inside.stderr)).toBe(0);
+    expect(inside.stdout).toBe("pkg/test/c.test.ts");
+    const beside = listing(["pkg/assets-old/x.txt"]);
+    expect(beside.status, String(beside.stderr)).toBe(0);
+    expect(beside.stdout).toBe("");
     for (const name of ["a", "b", "c"]) expect(existsSync(join(marks, name)), name).toBe(false);
-    expect(readdirSync(join(top, "pkg"), { recursive: true }).sort()).toEqual(["node_modules", "src", "src/a.ts", "src/b.ts", "test", "test/a.test.ts", "test/b.test.ts", "test/c.test.ts", "vitest.config.mjs"]);
+    expect(readdirSync(join(top, "pkg"), { recursive: true }).sort()).toEqual(["assets", "assets-old", "assets-old/x.txt", "assets/deep", "assets/deep/x.txt", "node_modules", "src", "src/a.ts", "src/b.ts", "test", "test/a.test.ts", "test/b.test.ts", "test/c.test.ts", "vitest.config.mjs"]);
   }, 60_000);
 });
