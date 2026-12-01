@@ -405,7 +405,7 @@ export function batchAtFrame(record: string, questions: string, routing: string)
  * (`chain.ts#routingText`), with the `Automation` row where an answer is
  * given, the rows of the person's route where `route` gives one, with the
  * person's grounds in *Why this way* where `grounds` gives them, as a change
- * in the work item's view does (`Daemon#commitRouteChange`), and the
+ * in the work item's view does (`daemon-route.ts#RouteSubject.commitRouteChange`), and the
  * `Models` row where `models` holds a stage, through the writer of a work
  * item's records and commits that file alone, under the bounds given, so
  * the first round's target holds it. It throws a `ChainStop` where two

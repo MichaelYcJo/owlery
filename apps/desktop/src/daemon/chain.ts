@@ -150,7 +150,7 @@ export const INSPECTION_RULING_SUBJECT = "chore: record the orchestrator's rulin
 /** The subject of the commit of the batch the daemon writes before the first stage that builds (`stage-records.ts#recordNoBatch`). */
 export const BEFORE_BUILD_SUBJECT = "chore: record that no step before the build asked the person";
 
-/** The subject of the commit that holds the person's change of a work item's route in its view (`daemon.ts#Daemon#commitRouteChange`), which writes the work item's `routing.md` alone. */
+/** The subject of the commit that holds the person's change of a work item's route in its view (`daemon-route.ts#RouteSubject.commitRouteChange`), which writes the work item's `routing.md` alone. */
 export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the work item's route";
 
 /**
@@ -1084,7 +1084,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
 // ---------------------------------------------------------------------------
 // The routing a first start writes.
 
-/** The person's answer on a work item's route that a routing is written from: the route, which is never the direct one, since that route makes no records, the destination, the day it was answered, `YYYY-MM-DD`, and where the person answered: `in` `pane` in a Claude Code pane, `in` `view` in the work item's view of Owlery's window (`Daemon#commitRouteChange`), and no `in` in the "New work item" form. No store holds `view`: the store keeps the view's answer with no `in`, and only the declaration of the directory a change in the view makes says where it was given. */
+/** The person's answer on a work item's route that a routing is written from: the route, which is never the direct one, since that route makes no records, the destination, the day it was answered, `YYYY-MM-DD`, and where the person answered: `in` `pane` in a Claude Code pane, `in` `view` in the work item's view of Owlery's window (`daemon-route.ts#RouteSubject.commitRouteChange`), and no `in` in the "New work item" form. No store holds `view`: the store keeps the view's answer with no `in`, and only the declaration of the directory a change in the view makes says where it was given. */
 export interface RouteAnswer {
   route: Exclude<RouteName, "direct">;
   destination: DestinationChoice;
@@ -1183,7 +1183,7 @@ export function routeQuestions(): { ask: { questions: RouteQuestion[] }; apart: 
  * "New work item" form, in a Claude Code pane before its first edit, where
  * the answer's `in` is `pane`, or in the work item's view of Owlery's
  * window, where it is `view`. Where `grounds` is given, as a change in the
- * view gives the person's (`Daemon#commitRouteChange`), the sentence that
+ * view gives the person's (`daemon-route.ts#RouteSubject.commitRouteChange`), the sentence that
  * says the answer is followed by `Grounds: <grounds>.`, on one line
  * (`decision-record.ts#groundsSaid`). A route left to the orchestrator holds
  * `Automation` `yes`, and ends *Why this way* with `LEFT_SAYS` and the
@@ -1348,7 +1348,7 @@ const ROUTE_ASKS = "Which route does this work item take?";
  * label: one that names another route than the rows hold rewrites the
  * routing and takes its `route` block out (`rerouted`), and one that names
  * the route the rows hold leaves the routing as it stands
- * (`Daemon#reroutingOf`).
+ * (`daemon-route.ts#RouteSubject.reroutingOf`).
  */
 export function routeQuestion(routing: string): NewBatchQuestion | null {
   const rows = routeRows(routing);
@@ -1384,7 +1384,7 @@ const afterBatch = (): StageName[] => AFTER_BATCH.map(({ stage }) => stage);
  * `model <stage>`, offers the words of `MODEL_WORDS` in the order of
  * `MODEL_CHOICES`, the recommended one implying `MODEL_RECOMMENDED`, and
  * takes the recommendation as its default. The answer is an option's label,
- * which `Daemon#answerBatch` writes into the routing's `Models` row. It
+ * which `daemon-word.ts#WordSubject.answerBatch` writes into the routing's `Models` row. It
  * throws, naming the line, for a stage none of `AFTER_BATCH` and a model
  * none of `MODEL_CHOICES`, which only a hand's edit writes.
  */

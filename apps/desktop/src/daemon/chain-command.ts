@@ -705,7 +705,7 @@ async function models(context: CommandContext, args: readonly string[]): Promise
  * record of the models the stages of the repository whose main checkout
  * holds the worktree ran on, from `ledger.jsonl` of the run folder, as the
  * judgment of a route is given them (`stage-records.ts#routeStage`) and as
- * the daemon's chain gives them (`Daemon#routeModelsOf`).
+ * the daemon's chain gives them (`daemon-route.ts#RouteSubject.routeModelsOf`).
  */
 async function routeModelsHere(context: CommandContext, worktree: string): Promise<RouteModels> {
   const store = new StageModelsStore(runFolder(context));

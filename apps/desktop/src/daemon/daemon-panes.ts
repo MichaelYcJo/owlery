@@ -466,7 +466,7 @@ export class PanesSubject {
   /**
    * What a pane of the work item is started with of its issue
    * (`PaneStart.issueRecord`): the issue the daemon last read from the
-   * record (`daemon.ts#Daemon.readRecord`) and the path of `issue.md` in the work item's
+   * record (`daemon-record.ts#RecordSubject.readRecord`) and the path of `issue.md` in the work item's
    * directory, relative to its worktree, spread into the start. Nothing where
    * that read named no issue, the record being absent or refused, or where no
    * single directory names the work item's branch now.

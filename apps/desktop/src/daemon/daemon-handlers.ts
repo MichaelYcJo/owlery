@@ -9,6 +9,8 @@ import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
 import type { PanesSubject } from "./daemon-panes";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
+import type { RouteSubject } from "./daemon-route";
+import type { WordSubject } from "./daemon-word";
 
 /** A kind of message a client sends. */
 export type MessageKind = ClientMessage["type"];
@@ -29,10 +31,12 @@ export interface Subjects {
   accounts: Pick<AccountsSubject, "addAccount" | "setDefaultAccount" | "renameAccount" | "removeAccount" | "signIn" | "refreshUsage" | "readSignIn">;
   panes: PanesSubject;
   roleSessions: RoleSessionsSubject;
+  word: WordSubject;
+  route: RouteSubject;
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, roleSessions }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, roleSessions, word, route }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -57,6 +61,12 @@ export function handlerTable({ machine, accounts, panes, roleSessions }: Subject
     resize: (_socket, message) => panes.resize(message),
     stopHeadless: (socket, message) => roleSessions.stopAtRequest(socket, message),
     readLedger: (socket, message) => roleSessions.readLedger(socket, message),
+    reverseDecision: (socket, message) => word.reverseDecision(socket, message),
+    markStepTaken: (socket, message) => word.markStepTaken(socket, message),
+    answerQuestions: (socket, message) => word.answerQuestions(socket, message),
+    answerBatch: (socket, message) => word.answerBatchAtRequest(socket, message),
+    changeRoute: (socket, message) => route.changeRouteAtRequest(socket, message),
+    setStageModel: (socket, message) => route.setStageModel(socket, message),
   };
 }
 
