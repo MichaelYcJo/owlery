@@ -59,4 +59,4 @@ None. The work changes the suite's harness and its cases. It adds no dependency,
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-01 | What did the reading at the spawn propose? 0 proposals: 0 agree, 0 agree with a change, 0 reject. *Scope* items 1 and 3 with H1 and H2 hold the issue's first and third *Done when* items. The second item's case holds a call that waits on the lock while the folder is removed, where the issue's words remove the folder before the call; A12 gives why the literal reading would pass on the old code, so the frame meets the item's intent, and `pr.md` quotes A12. The crafter runs on Opus: the build reaches nine files and a rule of `docs/testing.md`, past what the owner's words on Sonnet cover. | The frame at `d14cb6ec`, read against `gh issue view 491` on 2026-12-01 | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*, of the AgenticSeal plugin 0.45.0 |
