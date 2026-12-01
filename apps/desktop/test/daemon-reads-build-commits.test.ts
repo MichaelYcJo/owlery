@@ -17,7 +17,7 @@ import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { TODAY, commitAll, write } from "./chain-run";
-import { cleanups, client, daemon, logged, watchedGit } from "./daemon-run";
+import { cleanups, client, daemon, heldGit, logged, watchedGit } from "./daemon-run";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -115,6 +115,24 @@ describe("the build's commits", () => {
     expect(moved.filter((line) => line.startsWith("log ") && line.includes(" --name-only "))).toEqual([`log -z --no-show-signature --no-renames --name-only --diff-merges=first-parent --format=%x00%H ${baseCommit}..${head} --`]);
     expect(await listed((item) => item.newCommits === 3)).toMatchObject({ buildCommits: 1 });
     expect((await readOnce()).filter((line) => line.startsWith("log ") && line.includes(" --name-only "))).toEqual([]);
+  });
+
+  it("sends the count of a head that moved only with the reading of that head, though another change tells the clients while the reading waits on git (A8)", async () => {
+    const { c, listed, base, worktree } = await started({ commitPollMs: 60_000 });
+    await listed((item) => item.buildCommits === 0);
+    write(worktree, "src/dates.ts", "export const zone = 'local';\n");
+    commitAll(worktree, "feat: read the person's time zone");
+    // The log of the paths alone is the reading of the new head that gives `buildCommits`, and it waits here while the pin tells every client.
+    const held = heldGit(base, '[ "$1" = log ] && [ "$2" = -z ]');
+    c.send({ type: "readLists", requestId: 1 });
+    await c.until(() => held.waiting() || undefined);
+    c.send({ type: "setWorkItem", requestId: 2, id: 1, pinned: true });
+    const pinned = await c.message("inbox", (m) => m.workItems.some((item) => item.id === 1 && item.pinned));
+    expect(pinned.workItems.find((item) => item.id === 1)).toMatchObject({ newCommits: 2, buildCommits: 0 });
+    held.release();
+    await c.message("done", (m) => m.requestId === 1);
+    expect(await listed((item) => item.newCommits === 3)).toMatchObject({ buildCommits: 1 });
+    expect(c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems : [])).filter((item) => item.newCommits === 3 && item.buildCommits !== 1)).toEqual([]);
   });
 
   it("gives a null count where git cannot give the commits' paths, says why in the log, and keeps the other facts it read at the head (scenario 10)", async () => {

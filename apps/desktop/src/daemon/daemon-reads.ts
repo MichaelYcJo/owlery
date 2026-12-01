@@ -221,7 +221,10 @@ export class ReadsSubject {
    * commits, the changed files, the inspection the head holds
    * (`inspection-state.ts#workItemInspection`), the commits its records name, read after the inspection since the commit that lapsed it is among them (`marksOf`), the route its routing names (`inspection-state.ts#routeAt`), the work it took from another work item's branch before its base held it (`tookOf`) and how many of its commits are not the records' alone (`builtOf`) are read only where the head is another
    * commit than the one they were last read at, and so once for each branch
-   * after the daemon starts. The inspection is kept in memory alone, and the copy a
+   * after the daemon starts. Where the head moved, the count of its commits is
+   * kept only once they are read, with them, so no client is sent the count of
+   * one head beside what was read at another; where the head stayed, a count
+   * that changed is kept at once. The inspection is kept in memory alone, and the copy a
    * look keeps of the lists is never read for it: a daemon that starts reads
    * it again from git. A work item with no branch yet is read at the commit
    * its worktree's `HEAD` stands at, as its branch's head would be, and its
@@ -250,26 +253,29 @@ export class ReadsSubject {
     if (this.renaming.has(item.id) || item.branch !== branch) return false;
     // A `HEAD` at the base commit can still name a branch the worktree took up, so `headStands` is asked there too.
     if (branch === null && head !== null && (await headStands(item.worktree, baseCommit)) !== null) this.branchUp(item.id);
-    if (count !== (this.commitCounts.get(item.id) ?? null)) {
-      this.commitCounts.set(item.id, count);
-      changed = true;
-    }
     if (branch === null) distance = item.baseBranch === null || head === null ? null : await baseDistance(repo, item.baseBranch, head);
     const known = this.aheadCounts.get(item.id) ?? null;
     if (distance?.ahead !== known?.ahead || distance?.behind !== known?.behind) {
       this.aheadCounts.set(item.id, distance);
       changed = true;
     }
-    if (head === (this.branches.get(item.id)?.head ?? null)) return changed;
+    if (head === (this.branches.get(item.id)?.head ?? null)) {
+      if (count === (this.commitCounts.get(item.id) ?? null)) return changed;
+      this.commitCounts.set(item.id, count);
+      return true;
+    }
     if (head === null) {
       // The branch is gone, and what was read of it with it.
       this.branches.delete(item.id);
+      this.commitCounts.set(item.id, count);
       return true;
     }
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
     const inspected = this.inspectionOf(item, head);
     const [commits, changes, inspection, marks, { route, reviewed, roles }, took, built] = await Promise.all([branchCommits(repo, baseCommit, head), branchChanges(repo, baseCommit, head), inspected, inspected.then((read) => this.marksOf(item, head, read)), this.routeOf(item, head), this.tookOf(item, baseCommit, head, item.baseBranch !== null && distance !== null), this.builtOf(item, repo, baseCommit, head, count)]);
+    // The count is kept here, with what was read at its head, and not before the reading: a client told of another change while git answered is sent the count and the reading of one head.
     this.branches.set(item.id, { head, commits, changes, inspection, marks, route, reviewed, roles, took, buildCommits: built });
+    this.commitCounts.set(item.id, count);
     return true;
   }
 
