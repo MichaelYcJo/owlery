@@ -11,6 +11,9 @@ The judgments the issue left open that the tree answered, each with the row that
 - Whether the test files are split before the source or after it: A12 and A13.
 - What `daemon.ts` exports: A15 and A16.
 - Whose a document's citation of a moved unit is, and how it is re-pointed: A19 to A21, and `frame/design.md` *Grounding*, G8.
+- Whether the root stands as one file past about 800 lines: A22 to A24, and G14.
+- Whether the hello has an entry in the table: A25 and A26, with H1 and G12.
+- Where the root builds a subject whose lines of the start only read: A27 and A28, with H3 and G13.
 
 The frame opens no row: no question it met was left unanswered by the tree and by a read-only run.
 
