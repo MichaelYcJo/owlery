@@ -1600,16 +1600,20 @@ export async function ignoredEnvFiles(worktree: string): Promise<Map<string, str
 }
 
 /**
- * The paths `to` adds or changes since the commit it last shared with
- * `from` that the repository's ignore rules ignore, as
+ * The paths that a commit of `from..to` adds or changes, each once, which
+ * the repository's ignore rules ignore, as
  * `git check-ignore --no-index --stdin` names them, whether or not a
  * commit tracks them: a file committed with `git add --force`, such as a
- * `.env`, that a push would send. A path the branch removes sends nothing,
- * and is none. It throws git's words where either names no commit, and
- * where `git check-ignore` fails other than by naming no path.
+ * `.env`, that a push would send, though a later commit of the branch
+ * removes it. A path a commit only removes sends nothing, and is none. The
+ * rules are the worktree's as they stand, so a branch that also removes the
+ * rule that ignores a path sends that path. It throws git's words where
+ * either names no commit, and where `git check-ignore` fails other than by
+ * naming no path.
  */
 export async function ignoredSent(worktree: string, from: string, to: string): Promise<string[]> {
-  const paths = nulPaths(await git(worktree, ["diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", `${from}...${to}`], BRANCH_OUTPUT_BYTES));
+  // With an empty format and -z, git separates every path by NUL; nulPaths drops the empty entries, and a path two commits touch is asked once.
+  const paths = nulPaths(await git(worktree, ["log", "--format=", "--name-only", "--no-renames", "--diff-filter=AM", "-z", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES));
   if (paths.length === 0) return [];
   const printed = await new Promise<string>((done, failed) => {
     const child = execFile("git", ["check-ignore", "--no-index", "--stdin", "-z"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {

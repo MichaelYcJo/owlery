@@ -392,13 +392,16 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);
   });
 
-  it("pushes nothing and calls no gh where a commit of the branch carries a path the repository's ignore rules ignore, as a `.env` added with --force, and stops the stage naming the path (#55, Scope item 12, scenario 11)", async () => {
+  it("pushes nothing and calls no gh where a commit of the branch carries a path the repository's ignore rules ignore, as a `.env` added with --force, though a later commit removes it, and stops the stage naming the path (#55, Scope item 12, scenario 11)", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
     const a = stood.workItems[0]!;
     write(a.worktree, ".gitignore", ".env\n");
     write(a.worktree, ".env", "TOKEN=secret\n");
     git(a.worktree, "add", "--force", ".gitignore", ".env");
     git(a.worktree, "commit", "--quiet", "-m", "chore: keep the token");
+    // The branch's net change holds no `.env`, and a push still sends the commit that does.
+    git(a.worktree, "rm", "--quiet", "--cached", ".env");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: untrack the token");
     expect(await stood.c.startChain(a.id)).toBe("done");
     const chain = await stood.c.chain(a.id, "stopped");
     expect(chain.says).toBe(`The pull request stage failed: ${ignoredSentSays(".env").replace(/^The/u, "the")}`);

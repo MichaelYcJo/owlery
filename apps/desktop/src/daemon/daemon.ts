@@ -6122,8 +6122,8 @@ export class Daemon {
    * inspection.
    *
    * The stage fails where no `gh` is found, where the worktree's head moved
-   * after the records were read, where a path the branch adds or changes
-   * against its base is one the repository's ignore rules ignore
+   * after the records were read, where a commit of the branch adds or
+   * changes a path the repository's ignore rules ignore
    * (`worktrees.ts#ignoredSent`), with `chain.ts#ignoredSentSays` and no
    * push, where no remote can be told
    * (`github.ts#pushTarget`), where `inspection.md` holds no verdict block at
