@@ -85,3 +85,42 @@ No case pins which load the note writes for each run. Both are two-decimal numbe
 3. The probe's file was also changed. The gate exited 1 with no run alone: `apps/desktop/test/test_tmp_probe.test.ts failed in the whole run, and the change since origin/release/v0.3.2 holds it, so the gate fails with the whole run's code, 1.` This is *Done when* 2.
 
 The clone and the probe stay under the scratch folder. The worktree holds no probe. No run can make a case of G10 fail on demand, so the issue's *Done when* 3 for those cases is the orchestrator's broad gates after the merge, as row 3 states.
+
+## A run on the real path that answers the gaps row on *Done when* 3
+
+This run answers the row of `gaps.md` *Not verified* on the issue's *Done when* 3 for the cases G10 names. Run 1 above ran a `logic` probe alone, and that run takes no turn of the machine. This run repeats run 1 with a probe of the layer `pty` and a probe of the layer `app`, so the gate's run alone goes through the launcher's turn. It was taken before the inspection, at the orchestrator's request.
+
+**The read before the run: the whole run lets the turn go before the run alone asks for it (read).**
+- The launcher takes the turn before vitest starts. It lets the turn go after vitest's process has exited, and then exits itself: `apps/desktop/scripts/test-in-electron.mjs#main` calls `suiteTurn`, awaits `runVitest`, then calls `release()` and `process.exit`. The system also frees the port when the launcher's process ends (`apps/desktop/scripts/suite-turn.mjs`, the header).
+- The gate's `run` resolves on the `exit` of `pnpm -r run check` (`scripts/gate-reruns.mjs#children`). pnpm exits only after the script it runs, and so the launcher, has exited. `reruns` starts a file's run alone only after that.
+- The run alone gets the gate's `process.env`. That environment holds no `OWLERY_TEST_TURN`, since the gate itself runs under no launcher. So the launcher of the run alone asks for the turn itself (`suite-turn.mjs#suiteTurn`).
+
+**The setup (executed).**
+- The clone was made under the crafter's scratch, at `<scratchpad>/1796129241-a-load-flake-reruns-the-whole-broad-gate/phase-3-2/clone`. The command was `git clone --no-local /Users/yc/Documents/GitHub/owlery-wt-535 <clone>`, then `git -C <clone> checkout -B fix/535-a-load-flake-reruns-the-whole-broad-gate 342602fd`.
+- Its `node_modules` and `apps/desktop/node_modules` are links to the worktree's. Both are excluded in the clone's `.git/info/exclude`.
+- One commit on top of `342602fd`, `869da4e7`, removed 260 files and cut `apps/desktop/test/` to seven:
+  - `pane-kinds.test.ts`, of the layer `logic`;
+  - the guards `process-guard.ts` and `pty-guard.ts`;
+  - `app-build.ts`, the `globalSetup` of the project `app`, and `built-app.ts`, which it imports;
+  - the two probes, `test_tmp_pty.test.ts`, whose first line is `// layer: pty`, and `test_tmp_app.test.ts`, whose first line is `// layer: app`.
+- `apps/desktop/scripts/layers.mjs#filesByLayer` reads each file's layer from its first line. `apps/desktop/vitest.config.mts#projectsOf` then runs each probe in the project of that layer.
+- Each probe fails on its first run and passes on its second, by a marker of its own under the scratch, `marker-pty` or `marker-app`. On each run it also connects to `127.0.0.1:27474` (`suite-turn.mjs#TURN_PORT`). It appends the line that the holder of the turn writes there to `turn.log` under the scratch.
+- `refs/remotes/origin/release/v0.3.2` was set to `869da4e7`, and `refs/remotes/origin/main` was deleted.
+
+**The run (executed).** The command was `node scripts/gate.mjs` at the clone's top, on the branch `fix/535-a-load-flake-reruns-the-whole-broad-gate`. It started at 01:47:10 and exited 0, read as the exit code of the gate's own process.
+- `The change since origin/release/v0.3.2 at 869da4e72af3 is empty, so the suite runs: pnpm -r run check.`
+- The whole run failed on both probes, and `pane-kinds.test.ts` passed: `FAIL  |pty| test/test_tmp_pty.test.ts > the pty probe > fails once` and `FAIL  |app| test/test_tmp_app.test.ts > the app probe > fails once`.
+- The gate ran each probe alone and printed `apps/desktop/test/test_tmp_app.test.ts passed alone.` and `apps/desktop/test/test_tmp_pty.test.ts passed alone.`
+- It wrote the clone's `agentory/threads/1796129241-a-load-flake-reruns-the-whole-broad-gate/trail/gate.md`. That file holds the heading `# Broad gate: 1796129241-a-load-flake-reruns-the-whole-broad-gate`, a blank line, and these two lines:
+  - `The gate passed over apps/desktop/test/test_tmp_app.test.ts at 869da4e72af3: it failed in the whole run on "the app probe > fails once" and passed alone; the 1-minute load was 8.35 when the whole run ended and 7.92 when its own run ended.`
+  - `The gate passed over apps/desktop/test/test_tmp_pty.test.ts at 869da4e72af3: it failed in the whole run on "the pty probe > fails once" and passed alone; the 1-minute load was 8.35 when the whole run ended and 7.92 when its own run ended.`
+- Both notes give 7.92 as the load of the file's own run. The two readings were about 1.3 s apart, and the system updates its 1-minute load every 5 s.
+
+**Each run of the launcher held the turn while the probes ran (executed).** `turn.log` holds four lines. Each gives the holder's `pid` and `words` as the holder wrote them on the turn's port, and every line names the clone's `apps/desktop` as the holder's `folder`:
+- the whole run: `pty probe, run 1`, holder `"pid":98155`, `"words":[]`; `app probe, run 1`, the same holder;
+- the run alone of the app probe: `app probe, run 2`, holder `"pid":98397`, `"words":["test/test_tmp_app.test.ts"]`;
+- the run alone of the pty probe: `pty probe, run 2`, holder `"pid":98458`, `"words":["test/test_tmp_pty.test.ts"]`.
+
+So each run alone took the turn in its own launcher, a process other than the whole run's. The gate's output holds no line `waits for the machine` and no line `starts without the machine's turn`. So no run asked for the turn while another held it, and the run alone did not wait for the whole run. The project `app` built the clone's `dist/`, which git ignores, through its `globalSetup`. The files of `dist/` stand at 01:47:19, when the app probe's run alone started, so that run built it again. After the run, no process of the three holders stood (`ps -p 98155,98397,98458` exited 1), and no folder `owlery-gate-failures-*` stood in the system's folder of temporary files.
+
+**What this run does not show.** Neither probe starts a terminal or the built app, and neither fails under load. Each fails on demand, from its marker. The gate's step reads the record of the whole run's failures and the file's layer, and not why the file failed. So the step that G10's cases take is the step this run took, where such a case fails in the whole run and passes alone. The clone, the probes, the markers and `turn.log` stay under the scratch. The worktree holds no probe.
