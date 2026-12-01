@@ -35,12 +35,20 @@
 // wrote, but for the questions `newestRun` asks, where a failure is the
 // answer no, and for the calls of the notice and its reads of the tree, which
 // it names in one line and goes past (apps/desktop/test/repository-gate.test.ts).
+//
+// The suite runs with `OWLERY_TEST_FAILURES` naming a file of a folder made
+// for that run, which the suite's reporter writes the run's failures to, and
+// the folder is removed after the run. Where the suite fails, the gate runs
+// each failing file alone and passes over those the work did not change
+// (`scripts/gate-reruns.mjs`), and otherwise exits with the suite's code.
 import { spawnSync } from "node:child_process";
-import { readFileSync, readdirSync, realpathSync, writeSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runDocumentsCheck } from "./documents-check.mjs";
 import { grewNotice, NoticeFailure } from "./file-sizes-notice.mjs";
+import { children, Ended, FAILURES_VARIABLE, load, reruns } from "./gate-reruns.mjs";
 import { SUITE_READS } from "./suite-reads.mjs";
 
 /** The suite, as the line that runs it says it. */
@@ -73,12 +81,13 @@ const nulSeparated = (/** @type {string} */ text) => text.split("\0").filter((pa
 /**
  * Each path that differs between `ref`'s merge base with HEAD and HEAD, and
  * each path the working tree changes, stages or does not track, in the order
- * of the paths. A moved file is named at both of its paths.
+ * of the paths, of those `specs` selects where it holds any pathspec. A moved
+ * file is named at both of its paths.
  */
-function changedPaths(/** @type {string} */ ref) {
-  const committed = nulSeparated(git(["diff", "--name-only", "-z", "--no-renames", `${ref}...HEAD`, "--"]));
+function changedPaths(/** @type {string} */ ref, /** @type {string[]} */ specs = []) {
+  const committed = nulSeparated(git(["diff", "--name-only", "-z", "--no-renames", `${ref}...HEAD`, "--", ...specs]));
   // Each entry of the porcelain is the two letters of its state, a space, and the path.
-  const working = nulSeparated(git(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"])).map((entry) => entry.slice(3));
+  const working = nulSeparated(git(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--", ...specs])).map((entry) => entry.slice(3));
   return [...new Set([...committed, ...working])].sort();
 }
 
@@ -146,25 +155,22 @@ function lastRun(/** @type {string} */ text) {
 }
 
 /**
- * The work item's newest run, `{ record, sha }`, with the path of its
- * `trail/gate.md` and the commit the run names, whole, or null where HEAD
- * is on no branch, where no directory of `agentory/threads/` or two hold a
- * `routing.md` whose one `Branch` row names HEAD's branch, where HEAD holds
- * no `trail/gate.md` there or its last block is no run block, and where HEAD
- * does not hold the run's commit. The routing is read from the working tree,
- * as the daemon finds a work item (`decision-record.ts#workItemDirectories`),
- * and the record as HEAD holds it, as the daemon reads a run
- * (`chain.ts#standingOf`). Each is read in the one spelling its writer gives,
- * and anything else is no run, so the gate decides from the nearest base.
+ * HEAD's branch, or null where HEAD is on no branch, and the directory of
+ * `agentory/threads/` whose `routing.md` names it in its one `Branch` row,
+ * or null where no directory or two do. The routing is read from the working
+ * tree, as the daemon finds a work item
+ * (`decision-record.ts#workItemDirectories`), in the one spelling its writer
+ * gives.
+ * @returns {{ branch: string | null, workItem: string | null }}
  */
-function newestRun() {
+function workItemOfBranch() {
   const branch = asked(["symbolic-ref", "--quiet", "--short", "HEAD"])?.trim();
-  if (branch === undefined || branch === "") return null;
+  if (branch === undefined || branch === "") return { branch: null, workItem: null };
   let names;
   try {
     names = readdirSync(THREADS, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
   } catch {
-    return null;
+    return { branch, workItem: null };
   }
   const row = `| Branch | ${branch} |`;
   const naming = names.filter((name) => {
@@ -177,8 +183,23 @@ function newestRun() {
     const rows = text.split("\n").filter((line) => line.startsWith("| Branch |"));
     return rows.length === 1 && rows[0] === row;
   });
-  if (naming.length !== 1) return null;
-  const record = `${THREADS}/${naming[0]}/trail/gate.md`;
+  return { branch, workItem: naming.length === 1 ? `${THREADS}/${naming[0]}` : null };
+}
+
+/**
+ * The work item's newest run, `{ record, sha }`, with the path of its
+ * `trail/gate.md` and the commit the run names, whole, or null where no work
+ * item's routing names HEAD's branch (`workItemOfBranch`), where HEAD holds
+ * no `trail/gate.md` there or its last block is no run block, and where HEAD
+ * does not hold the run's commit. The record is read as HEAD holds it, as the
+ * daemon reads a run (`chain/standing.ts#standingOf`), in the one spelling its writer
+ * gives, and anything else is no run, so the gate decides from the nearest
+ * base.
+ */
+function newestRun() {
+  const { workItem } = workItemOfBranch();
+  if (workItem === null) return null;
+  const record = `${workItem}/trail/gate.md`;
   const text = asked(["show", `HEAD:${record}`]);
   const named = text === null ? null : lastRun(text);
   if (named === null) return null;
@@ -215,14 +236,40 @@ function notice() {
   }
 }
 
-/** Runs the suite with the gate's own output and error output, and gives its exit code. */
-function suite() {
-  const ran = spawnSync("pnpm", ["-r", "run", "check"], { stdio: "inherit" });
-  if (ran.error !== undefined) throw new Refusal(`${SUITE} could not start: ${ran.error.message}`);
-  return ran.status ?? 1;
+/**
+ * Runs the suite with the gate's own output and error output, and gives its
+ * exit code where it passed, and otherwise the gate's after its reruns
+ * (`scripts/gate-reruns.mjs#reruns`). The record of its failures stands in a
+ * folder made for the run, which is removed after it, as it is where a
+ * signal ends the gate (`Ended`).
+ */
+async function suite() {
+  const runs = children();
+  const folder = mkdtempSync(join(tmpdir(), "owlery-gate-failures-"));
+  try {
+    const record = join(folder, "record.json");
+    const whole = load();
+    const ran = await runs.run("pnpm", ["-r", "run", "check"], { ...process.env, [FAILURES_VARIABLE]: record });
+    if (ran.error !== null) throw new Refusal(`${SUITE} could not start: ${ran.error.message}`);
+    if (ran.status === 0) return 0;
+    return await reruns({
+      status: ran.status,
+      record,
+      whole,
+      base: nearestBase,
+      changed: changedPaths,
+      head: () => git(["rev-parse", "HEAD"]).trim(),
+      where: workItemOfBranch,
+      run: runs.run,
+      say,
+    });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+    runs.stop();
+  }
 }
 
-function main(/** @type {string[]} */ args) {
+async function main(/** @type {string[]} */ args) {
   if (args.length === 0) {
     const leg = runDocumentsCheck(process.cwd());
     if (leg !== 0) return leg;
@@ -264,10 +311,14 @@ function main(/** @type {string[]} */ args) {
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
-    process.exit(main(process.argv.slice(2)));
+    process.exit(await main(process.argv.slice(2)));
   } catch (error) {
-    if (!(error instanceof Refusal)) throw error;
-    say(error.message, 2);
-    process.exit(1);
+    // A signal kept while a command ran ends the gate by that signal, now that what it made is gone.
+    if (error instanceof Ended) process.kill(process.pid, error.signal);
+    else if (!(error instanceof Refusal)) throw error;
+    else {
+      say(error.message, 2);
+      process.exit(1);
+    }
   }
 }
