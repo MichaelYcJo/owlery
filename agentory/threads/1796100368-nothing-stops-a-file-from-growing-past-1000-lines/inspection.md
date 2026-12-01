@@ -65,3 +65,19 @@ The parties are the same as in the block above, except for this: the orchestrato
 target: 08ca0ab8 against 39858159
 Verdict: withheld reason: `frame/plan.md:91`, written in the frame (b4266dc0), says "this work adds cases and renames none" about the fourth Done-when item, while `frame/plan.md:118` and HEAD say this work renamed two cases of the cut (`apps/desktop/test/chain-prompts.test.ts:60`, `apps/desktop/test/tests-reading.test.ts:55`); the sentence at line 91 should say the same as row 118. The two claims of the block above now hold.
 ```
+
+## Re-inspection at a0088b87
+
+Since the target of the block above, two commits follow, each touching only the work item's records: `600d9ad0`, which commits `inspection.md`, and `a0088b87`, which changes `frame/plan.md`. The gate's record still names `a48c693b`, and only paths under the work item's directory follow it (executed: `git log --ignore-submodules=none --no-merges --name-only a48c693b..HEAD ^39858159`). `agentic pr-body … --base 39858159 --check` on the rewritten body exited 0 (executed). No code changed, so no case was run again.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| This work adds cases and renames two of the cut, each keeping what it held, as row 118 states | `frame/plan.md:91` | `git diff 08ca0ab8..HEAD -- agentory/threads/<item>/frame`; the hunks of the two cases, read in the block above | holds. Line 91 names the same two cases at the same coordinates as `frame/plan.md:118`, and points at that row (read). Each case keeps its assertions (executed in the block above, and no code changed since) |
+| No other statement in the records says this work renamed no case | `frame/`, `trail/`, `changelog.md`, `pr.md` | `git grep -n -i -E 'renames? none\|renamed\|same names\|same cases\|keeps every case' HEAD -- agentory/threads/<item>/ ':!*/inspection.md'` (a sample under contract rules 12 and 19) | holds. The hits are `frame/plan.md:91` and `:118`, which agree. `trail/phases/phase-4.md:7` states the base `bd95f442`, and `trail/rounds/round-2.md:34` is the round's paste-ready text, so neither is a claim about HEAD (executed, read) |
+
+Every withheld claim of the earlier blocks now holds, and the parties tell one story at HEAD. The design, the build, round 3, the changelog and `pr.md`'s `Closes #532` agree with the issue and the tree, as the first block's tables and its paragraph on #532 *Done when* give them. The `app` job's failure in run 46638909584 stays outside the verdict, since the orchestrator reruns it and merges only on green.
+
+```iadd
+target: a0088b87 against 39858159
+Verdict: cleared
+```
