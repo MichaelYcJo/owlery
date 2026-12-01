@@ -479,6 +479,28 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     const chain = await c.chain(id, "rested");
     expect(kinds(chain)).toEqual(["frame", "build", "gate", "inspection"]);
   });
+
+  it("starts no stage of a hand-over while its worktree's setup command still runs in its pane, says the chain waits for that pane, and frames once the command ends", async () => {
+    const setupCommandFor = (command: string, id: number) => ({ command: "/bin/sh", args: ["-c", command], env: { OWLERY_PANE_ID: String(id) } });
+    const { adapter, started } = noted(handed());
+    const { c, made } = await handing(adapter, { setupCommandFor });
+    const go = join(made.base, "setup-go");
+    const command = `while [ ! -e '${go}' ]; do sleep 0.05; done`;
+    writeFileSync(join(made.repo, ".worktreesetup"), command);
+    c.send({ type: "createWorkItem", requestId: 500, repo: made.repo, title: "", kind: "shell", cols: 80, rows: 24, issues: [ISSUE.number], handOver: true, route: { route: "inspection", destination: "stop" }, setupCommand: command });
+    const id = await c.until(() => c.messages.flatMap((m) => (m.type === "inbox" || m.type === "ready" ? m.workItems : [])).find((item) => item.issue?.number === ISSUE.number)?.id);
+    const waits = await c.until(() => {
+      const chain = c.workItem(id)?.chain;
+      return chain != null && (chain.says === paneWorksSays() || started.length > 0) ? chain : undefined;
+    });
+    expect([waits.says, kinds(waits), started.length, c.workItem(id)?.setup?.state]).toEqual([paneWorksSays(), [], 0, "running"]);
+    // A wait that measures time on purpose: a frame started beside the setup would be listed within it.
+    await new Promise((r) => setTimeout(r, 500));
+    expect(started).toEqual([]);
+    writeFileSync(go, "");
+    const chain = await c.chain(id, "rested");
+    expect([kinds(chain), c.workItem(id)?.setup?.state]).toEqual([["frame", "build", "gate", "inspection"], "succeeded"]);
+  });
 });
 
 describe("a stage that cannot go on stops its one work item (#55, scenario 12)", () => {

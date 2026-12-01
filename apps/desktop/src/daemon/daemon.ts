@@ -5072,11 +5072,11 @@ export class Daemon {
     return true;
   }
 
-  /** Settles once no session of the work item works (`works`) or the daemon closes: each change of a session's state ends in `broadcastInbox`, which asks every wait again. */
+  /** Settles once no session of the work item works (`works`) and its worktree's setup command no longer runs in its pane (`WorktreeSetup.state`), or the daemon closes: each change of a session's state and the end of a setup end in `broadcastInbox`, which asks every wait again. */
   private sessionsIdle(workItemId: number): Promise<void> {
     return new Promise<void>((resolve) => {
       const ask = (): void => {
-        if (!this.closed && this.works(workItemId)) return;
+        if (!this.closed && (this.works(workItemId) || this.store.workItem(workItemId)?.item.setup?.state === "running")) return;
         this.idleWaits.delete(ask);
         resolve();
       };
@@ -5317,9 +5317,10 @@ export class Daemon {
    * the end of each run, it asks `startRequest` for the request the work
    * item was in, so the request's other work items start or say what they
    * wait for now. Before each step, while a session of the
-   * work item works (`works`), the chain keeps `running` with
-   * `chain.ts#paneWorksSays`, starts nothing, and reads the records again
-   * once none works (`sessionsIdle`).
+   * work item works (`works`) or its worktree's setup command runs in its
+   * pane, the chain keeps `running` with `chain.ts#paneWorksSays`, starts
+   * nothing, and reads the records again once neither does
+   * (`sessionsIdle`).
    * No state of the chain says whether an inspection holds: `WorkItem.inspection`
    * does, read from the branch's head. An inspector's `withheld` verdict stops
    * the chain with its reason.
@@ -5362,8 +5363,8 @@ export class Daemon {
         // No stage starts where no pane and no headless session would: the work item was archived, is being deleted or lost its folder since the last stage.
         const gone = this.whyNoRun(workItemId);
         if (gone !== null) throw new ChainStop(gone);
-        // A session of the work item that works changes the tree the next stage would read, so the chain waits for it, running, and then reads the records again.
-        if (this.works(workItemId)) {
+        // A session of the work item that works, or its worktree's setup command in its shell pane, changes the tree the next stage would read, so the chain waits for it, running, and then reads the records again.
+        if (this.works(workItemId) || this.store.workItem(workItemId)?.item.setup?.state === "running") {
           const chain = this.store.workItem(workItemId)?.item.chain;
           if (chain && chain.says !== paneWorksSays()) this.chainSet(workItemId, { ...chain, says: paneWorksSays() });
           await this.sessionsIdle(workItemId);
