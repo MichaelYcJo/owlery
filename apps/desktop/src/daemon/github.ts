@@ -522,7 +522,7 @@ function tableRow(cells: readonly string[]): string {
 /** One stage's row of the back's table, under `STAGE_COLUMNS`. */
 function stageRow(line: StageLine): string {
   const { tokens } = line;
-  return tableRow([line.name, line.ended ?? "", line.time, tokens === null ? "" : `${tokens.input} / ${tokens.output}`, tokens === null ? "" : `${tokens.cacheRead} / ${tokens.cacheWritten}`, costText(line.cost)]);
+  return tableRow([line.name, line.ended ?? "", line.time ?? "", tokens === null ? "" : `${tokens.input} / ${tokens.output}`, tokens === null ? "" : `${tokens.cacheRead} / ${tokens.cacheWritten}`, costText(line.cost)]);
 }
 
 /** How many rounds of the back hold findings, which are the rounds whose list can give way at the limit. */
@@ -534,7 +534,9 @@ function listedRounds(back: Back): number {
  * The back's section of a body, as Markdown between its two marker lines:
  * the head's sentences, each round under its title with one line for each
  * finding, the sentence of a round with none and the lines of its record not
- * read, one table of every stage that ran, the rounds' stages first, then the
+ * read, one table of every stage the ledger holds, the rounds' stages first,
+ * and no line of a stage the records alone name, which ran outside the
+ * daemon and has no cost, then the
  * sums with the sentence on a converted cost, the sessions outside the
  * chain, the refused calls and the lines not read. It holds no inspection
  * and no inspection's record, which the inspection section above it carries. The last `held`
@@ -553,7 +555,7 @@ export function backSection(back: Back, directory: string, held = 0): string {
     if (round.says !== null) blocks.push(round.says);
     if (round.unread !== null) blocks.push(round.unread);
   }
-  const stages = [...back.rounds.flatMap((round) => round.stages), ...back.after];
+  const stages = [...back.rounds.flatMap((round) => round.stages), ...back.after].filter((line) => !line.outside);
   if (stages.length > 0) blocks.push([tableRow(STAGE_COLUMNS), `|${STAGE_COLUMNS.map(() => "---").join("|")}|`, ...stages.map(stageRow)].join("\n"));
   const sums = [...back.sums, ...(back.converted === null ? [] : [back.converted])];
   if (sums.length > 0) blocks.push(sums.join(" "));

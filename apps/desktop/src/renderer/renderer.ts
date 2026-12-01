@@ -117,7 +117,7 @@ import {
   type StateFilter,
 } from "./view";
 import { issueField } from "./issue-field";
-import { closeFront, detachUnshown, dropClosed, dropHeadless, enterView, findable, finding, initView, leaveView, onStage, openFind, requestRefused, showPaneButtons, showScrollback, showTerminalColours, showView, startSize, stepFind, takeAccountChange, takeAnswers, takeBackRefusal, takeGateOutput, takeHeadless, takeLedger, takePaneName, takeBackRecords, takeStarted, write } from "./work-item-view";
+import { closeFront, detachUnshown, dropClosed, dropHeadless, enterView, findable, finding, initView, leaveView, onStage, openFind, requestRefused, showPaneButtons, showScrollback, showTerminalColours, showView, startSize, stepFind, takeAccountChange, takeAnswers, takeBackRefusal, takeGateOutput, takeHeadless, takeLedger, takePaneName, takeBackRecords, takeRecordFile, takeStarted, write } from "./work-item-view";
 
 declare global {
   interface Window {
@@ -2238,6 +2238,10 @@ function onMessage(message: ServerMessage): void {
       // The records of the inspection of the view's work item, which its back asked for. An answer to an earlier ask is let go.
       takeBackRecords(message.requestId, message.records);
       return;
+    case "recordFile":
+      // The text of a record a stage left, which a press of "Show the record" on the sheet asked for. An answer to a line whose record was hidden since, or whose sheet was let go, is let go, and so is the refusal of one in the `error` arm below.
+      takeRecordFile(message.requestId, { text: message.text, cut: message.cut });
+      return;
     case "ledger":
       // So is the ledger's part of that work item.
       takeLedger(message.requestId, { entries: message.entries, unread: message.unread });
@@ -2270,6 +2274,8 @@ function onMessage(message: ServerMessage): void {
       if (takeAnswers(message.requestId, said) || takeBatchAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said)) return;
       // The refusal of a read of the records or of the ledger is the back's to show, in its place.
       if (takeBackRefusal(message.requestId, said)) return;
+      // So is the refusal of a record's text, under the line that asked for it, and the refusal of one whose line let it go is said nowhere.
+      if (takeRecordFile(message.requestId, { refusal: said })) return;
       // A refused plan of the records place is its dialog's to show.
       if (takeRecordsPlan(message.requestId, { error: said })) return;
       // A refused request of the Accounts dialog is said in it.
