@@ -2,7 +2,7 @@
 
 ## Scope confirmation
 
-<second-rung work only: the one line that replaces `plan.md`; delete otherwise>
+<only where the work item has no `plan.md`: the one line that replaces it; delete otherwise>
 
 ## Not verified
 

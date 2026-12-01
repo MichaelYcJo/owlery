@@ -26,7 +26,7 @@ rule takes the number after the highest one used, retired or not.
 `cmd >/dev/null 2>&1; echo $?` — never `cmd | tail; echo $?`, which reports
 the pipe's status and is always 0.
 
-## 2 Narrow and often; the broad gate is the orchestrator's
+## 2 Narrow and often; the broad gate is Owlery's
 
 Run the tests for the slice you touched while you work. The broad gate, the
 full suite and the repository-wide lint, is one act, taken once after the

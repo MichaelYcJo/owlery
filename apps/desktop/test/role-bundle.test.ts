@@ -286,7 +286,19 @@ describe("the role bundle", () => {
     ])
       expect(verify, said).toContain(said);
     expect(verify).not.toMatch(/dependency bump \| The broad gate\./u);
-    expect(read("skills/implement/fix-pass.md").replace(/\s+/gu, " ")).toContain("and ends with the heavy runs the pass owes: each heavy command whose input changed since the newest building stage ended, with the test files that read the paths that changed outside the work item's directory.");
+    // S1 of #529: the fix pass cites step 4 for its heavy runs and states no set of its own, so it and step 4 give one reading.
+    expect(read("skills/implement/fix-pass.md").replace(/\s+/gu, " ")).toContain("and ends with the heavy runs the pass owes, which `agents/crafter.md` *Order of work* step 4 states.");
+    expect(read("skills/implement/fix-pass.md")).not.toContain("each heavy command whose input changed");
+    // S2 of #541: the gaps template names its case as a work item with no plan.md, and no rung.
+    expect(read("templates/records/sdd-gaps.md")).toContain("<only where the work item has no `plan.md`: the one line that replaces it; delete otherwise>");
+    // S3 of #541: one owner of the broad gate, Owlery, in the contract's rule 2 and the proofer's rule, and no text of the bundle names the orchestrator as that owner.
+    expect(read("skills/agent-contract/SKILL.md")).toContain("## 2 Narrow and often; the broad gate is Owlery's\n");
+    expect(read("agents/proofer.md").replace(/\s+/gu, " ")).toContain("what comes due is Owlery's run of the broad gate, and the inspector's stage after it.");
+    for (const file of filesOf(BUNDLE).filter((name) => name.endsWith(".md"))) {
+      const text = read(file).replace(/\s+/gu, " ");
+      for (const gone of ["second-rung", "the broad gate is the orchestrator's", "the orchestrator's broad run", "the orchestrator's broad gate"]) expect(text, `${file}: ${gone}`).not.toContain(gone);
+      expect(text, file).not.toMatch(/\brung\b/u);
+    }
     expect(verify).not.toContain("in one command, the cases the phase's plan row names");
     // The notice names the phase record's template among the files taken from 0.41.0, and no count of the files that did not start from 0.38.4.
     const notice = read("README.md").replace(/\s+/gu, " ");
