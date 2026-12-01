@@ -551,6 +551,8 @@ export interface Standing {
   folds: Fold[];
   /** The rounds the frame was reframed after: the round of each `Reframed <date> by framer, after round <N>.` line under the mark of `frame/design.md` at the branch's head (`frameFoot`), where `<N>` is a whole number. Read only where `framed`, and none otherwise. */
   reframed: number[];
+  /** The rounds after which the record of decisions holds the orchestrator's judgment that the review rounds are converging (`convergenceDecided(round, true)`), so a chain started again does not ask it twice. */
+  converged: number[];
   /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`worktrees.ts#changedOutside`), and true where the base names no commit. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
   built: boolean;
 }
@@ -856,8 +858,10 @@ export function passedBefore(stages: readonly ChainStage[], round: number): bool
  *   that round and was answered yes; where the step is the first of a start
  *   a person's word made and the chain's last stored stage is a judgment
  *   after that round that finished, since the person read its answer and
- *   started the chain again; and where the record holds a fold of that
- *   round, since a fold follows the judgment's yes.
+ *   started the chain again; where the record holds a fold of that round,
+ *   since a fold follows the judgment's yes; and where the record holds
+ *   that judgment's yes (`Standing.converged`), so a chain the daemon's end
+ *   cut after it is not asked it twice.
  * - The routing names a framer and the head holds the design, as `frame`
  *   gives them, and the record of decisions holds no fold of that round
  *   (`Standing.folds`): the orchestrator's fold.
@@ -881,13 +885,13 @@ export function gateBefore(
   stages: readonly ChainStage[],
   ceiling: number,
   run: { judged: boolean; first: boolean },
-  frame?: Pick<Standing, "planning" | "framed" | "folds" | "reframed">,
+  frame?: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged">,
 ): Gate {
   if (open.length === 0 || passedBefore(stages, round)) return "none";
   if (round >= ceiling && !run.first) return "ceiling";
   const fold = frame?.folds.find((each) => each.round === round);
   const last = stages.at(-1);
-  const answered = run.judged || fold !== undefined || (run.first && last?.kind === "judgment" && last.round === round && last.state === "finished");
+  const answered = run.judged || fold !== undefined || frame?.converged.includes(round) === true || (run.first && last?.kind === "judgment" && last.round === round && last.state === "finished");
   if (round >= 2 && round < ceiling && !answered) return "judgment";
   if (frame === undefined || frame.planning !== "framer" || !frame.framed) return "none";
   if (fold === undefined) return "fold";
@@ -1063,6 +1067,10 @@ export async function standingOf(worktree: string, directory: string, head: stri
     framed,
     folds: foldsOf(decisions?.decisions ?? []),
     reframed,
+    converged: (decisions?.decisions ?? []).flatMap(({ kind, decided }) => {
+      const said = /^The review rounds are converging after round ([1-9][0-9]*), so the fix pass on its record runs\.$/u.exec(decided);
+      return kind === "route" && said !== null ? [Number(said[1])] : [];
+    }),
     built,
   };
 }

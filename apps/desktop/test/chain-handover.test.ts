@@ -877,4 +877,47 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     expect(started[0]?.prompt).toContain("- `src/part-1.ts`");
     expect(git(worktree, "status", "--porcelain").trim()).toBe("");
   });
+
+  it("asks no second judgment of convergence of a chain cut during the fold after it, since the record holds that judgment's yes, and asks the fold again", { timeout: 40_000 }, async () => {
+    let hold: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (hold = resolve));
+    cleanups.push(() => hold());
+    // Rounds 1 and 2 each leave finding 1 open, and each later round confirms the fix of the round before it.
+    const proofer = (given: Parameters<typeof proofs>[0]): string => roundRecord(given.heading, given.target, given.round <= 2 ? [1] : [], given.round === 1 ? [] : [`round-${String(given.round - 1)}#1`]).replaceAll("feature.txt", "src/part-1.ts");
+    const crafter = (cwd: string, prompt: string): void => {
+      if (phaseOf(prompt) !== 0) return builds(cwd, prompt);
+      const { record, open } = givenFix(prompt);
+      write(cwd, "src/part-1.ts", `export const part = 1;\n// The greeting ends, after ${record}.\n`);
+      git(cwd, "commit", "--quiet", "-am", "fix: end the greeting");
+      const commit = git(cwd, "rev-parse", "HEAD").trim();
+      for (const finding of open) closeFinding(cwd, record, finding, `fixed ${commit}`);
+    };
+    // The first daemon's fold after round 2 waits while the daemon ends.
+    const holdsFold = fakeAdapter({
+      pieces: (prompt, role) => (role?.role === "framer" ? ["The frame is written."] : role?.role === "proofer" ? [proofer(givenRound(prompt))] : role?.role === "orchestrator" ? [judges(prompt)] : role?.role === "inspector" ? [runSection(givenInspection(prompt))] : ["The phase is built."]),
+      work: async (cwd, prompt, role) => {
+        if (role?.role === "orchestrator" && asksFold(prompt) && /\bround 2\b/u.test(prompt)) await held;
+        if (role?.role === "framer") await frames(cwd, prompt, {});
+        else if (role?.role === "crafter") crafter(cwd, prompt);
+      },
+    });
+    const stood = await handing(holdsFold, { now: Date.now });
+    const id = await stood.hand("review");
+    await stood.c.until(() => {
+      const stages = stood.c.workItem(id)?.chain?.stages ?? [];
+      return stages.filter((stage) => stage.kind === "judgment" && stage.round === 2).length === 2 && stages.at(-1)?.state === "working" ? true : undefined;
+    });
+    await crash(stood);
+    const { adapter, started } = noted(handed({ proofer, crafter }));
+    const c = await restart(stood, adapter);
+    const chain = await c.until(() => {
+      const now = c.workItem(id)?.chain;
+      return now?.atEnd === true || now?.says.startsWith("The chain did not start again after the daemon's end. ") === true ? now : undefined;
+    });
+    expect([chain.state, kinds(chain).slice(5)]).toEqual(["rested", ["round", "judgment", "judgment", "judgment", "fix-pass", "round"]]);
+    expect(started.filter(({ role }) => role?.role === "orchestrator").map(({ prompt }) => asksFold(prompt))).toEqual([true]);
+    const worktree = c.workItem(id)?.worktree ?? "";
+    const record = readDecisionRecord(git(worktree, "show", `HEAD:${git(worktree, "ls-files", "--", "agentory/threads/*/decisions.md").trim()}`));
+    expect(record.decisions.filter(({ decided }) => decided.startsWith("The review rounds are converging after round 2")).length).toBe(1);
+  });
 });

@@ -122,7 +122,7 @@ const HEAD = "c".repeat(40);
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
 const WORKTREE = "/repos/owlery-wt-2";
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], built: false };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], built: false };
 /** A verdict block as the order reads one. */
 function verdict(is: Verdict["is"], commit = A): Verdict {
   return { target: `${commit} against main`, commit, base: "main", is, says: is === "cleared" ? null : "The changelog names a file the tree does not hold.", builtBy: ["the session"], inspectedBy: "s-2", model: "fake", rules: "owlery 0.0.2", workflow: "owl-chain", inspector: "owl-chain", line: 12, end: 19 };
@@ -849,7 +849,7 @@ describe("what a chain does before a fix pass", () => {
   });
 
   describe("on a work item whose routing names a framer (#55, Scope item 7, scenario 6)", () => {
-    const FRAMED: NonNullable<Parameters<typeof gateBefore>[4]> = { planning: "framer", framed: true, folds: [], reframed: [] };
+    const FRAMED: NonNullable<Parameters<typeof gateBefore>[4]> = { planning: "framer", framed: true, folds: [], reframed: [], converged: [] };
     const fold = (round: number, findings: number[]): Fold => ({ round, findings, grounds: "Finding 1 needs a record the frame does not hold." });
 
     it("owes the orchestrator's fold before the fix pass on a round that left a finding open, after the judgment of convergence where both are owed, and none where the routing names no framer, the head holds no design, the round left nothing open or no frame is given", () => {
@@ -877,6 +877,14 @@ describe("what a chain does before a fix pass", () => {
       expect(gateBefore({ round: 3, open: [1] }, [], 6, RUN, { ...folded, folds: [fold(2, [1]), fold(3, [1])], reframed: [2] })).toBe("reframe");
       // A fix pass that finished on the record passes the gate whole.
       expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("fix-pass", 2)], 6, RUN, folded)).toBe("none");
+    });
+
+    it("asks no second judgment of convergence after a round whose yes the record holds, as a chain the daemon's end cut during the fold starts again, and owes the fold, or nothing where the routing names no framer (round 1 of #55, finding 6)", () => {
+      const cut = [stage("round", 2), stage("judgment", 2), stage("judgment", 2, "failed")];
+      expect(gateBefore({ round: 2, open: [1] }, cut, 6, RUN, { ...FRAMED, converged: [2] })).toBe("fold");
+      expect(gateBefore({ round: 2, open: [1] }, cut, 6, RUN, { ...FRAMED, planning: "the session", converged: [2] })).toBe("none");
+      // A yes after another round answers nothing of this one.
+      expect(gateBefore({ round: 3, open: [1] }, [stage("round", 3)], 6, RUN, { ...FRAMED, converged: [2] })).toBe("judgment");
     });
   });
 
