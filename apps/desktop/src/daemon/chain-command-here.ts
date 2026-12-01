@@ -1,10 +1,11 @@
-// What the chain command reads of where it runs, which each of its
-// subcommands reads first: the worktree, its branch, its head and the work
-// item's directory (`here`), the base the branch is read against
-// (`baseHere`), Owlery's run folder and the daemon's turn socket in it, the
-// bundle's workflow and the work item's choice of models. It holds too the
-// context a run is given, how a run ends, the usage, the parse of a
-// subcommand's arguments and the refusal a subcommand throws (`Refusal`).
+// What the chain command reads of where it runs: the worktree, its branch,
+// its head and the work item's directory (`here`), which every subcommand
+// but `choose-route`, `migrate`, `ask` and `run` reads, the base the branch
+// is read against (`baseHere`), Owlery's run folder and the daemon's turn
+// socket in it, the bundle's workflow and the work item's choice of models.
+// It holds too the context a run is given, how a run ends, the usage, the
+// parse of a subcommand's arguments and the refusal a subcommand throws
+// (`Refusal`).
 // The subcommands stand in `chain-command-setup.ts`,
 // `chain-command-stages.ts` and `chain-command-own-ends.ts`, and the table
 // that runs them in `chain-command.ts`.

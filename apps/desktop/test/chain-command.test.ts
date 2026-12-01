@@ -2,8 +2,9 @@
 // The chain command, which a pane's session runs the owl chain through
 // (`src/daemon/chain-command.ts`): what it reads of where it runs
 // (`src/daemon/chain-command-here.ts`), the base the branch is read against,
-// the records of the earlier form every subcommand refuses and `migrate`
-// moves, and the refusal of a run whose subcommand or option does not parse.
+// the records of the earlier form, which each subcommand that reads `here`
+// refuses and `migrate` moves, and the refusal of a run whose subcommand or
+// option does not parse.
 // Each case calls its subcommands in a temporary repository, in the case's
 // own process, and reads the commits they made. No case starts an agent or
 // reaches a remote. The cases of the subcommands stand in

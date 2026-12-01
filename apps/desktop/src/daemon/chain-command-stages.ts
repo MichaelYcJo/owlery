@@ -3,10 +3,12 @@
 // its role's rules; `route`, `round`, `fix-pass` and `inspect`, which commit
 // a role's answer as the stage's record; `gate`, which runs the broad gate
 // in its turn on the machine and records a pass; and `body`, which writes
-// the pull request body's sections from the records. Each tells the daemon
-// on its turn socket the stage it handed, or that the stage ended. What each
-// reads of where it runs is `chain-command-here.ts`'s, and the turn on the
-// machine `chain-command-own-ends.ts#inTurn`.
+// the pull request body's sections from the records. On the daemon's turn
+// socket `owed` tells the stage it handed, or that the stage ended where it
+// handed none, and the four that commit a role's answer tell that the stage
+// ended once the record is committed. What each reads of where it runs is
+// `chain-command-here.ts`'s, and the turn on the machine
+// `chain-command-own-ends.ts#inTurn`.
 import { mkdirSync, readFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import type { RoleStage } from "../shared/protocol";
