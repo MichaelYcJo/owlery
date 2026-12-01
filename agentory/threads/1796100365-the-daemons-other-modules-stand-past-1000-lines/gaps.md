@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The run on the real path of phase 9, `pnpm run role:refusal` in `apps/desktop` at the head that holds `bf14fd40`. Phase 9 moved the helpers the case reads, `standInCommand`, `fileReads`, `refused` and `copyingShell` among them, into `apps/desktop/test/role-session-cases.ts`, and the run that collects the file skips every case, so no run of the phase reached their bodies. The run starts the person's `claude` against the stand-in model, which `frame/plan.md` *Phases* row 9 gives to the orchestrator. Phases 1 to 8 each ran every run their *Verified by* cell gives the build, as each phase's record states. | the orchestrator, which takes the run and closes this row, as the plugin's `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* states |
+| The run on the real path of phase 9, `pnpm run role:refusal` in `apps/desktop` at the head that holds `0e4e372c`. Phase 9 moved the helpers the case reads, `standInCommand`, `fileReads`, `refused` and `copyingShell` among them, into `apps/desktop/test/role-session-cases.ts`, and the run that collects the file skips every case, so no run of the phase reached their bodies. The run starts the person's `claude` against the stand-in model, which `frame/plan.md` *Phases* row 9 gives to the orchestrator. Phases 1 to 8 each ran every run their *Verified by* cell gives the build, as each phase's record states. | the orchestrator, which takes the run and closes this row, as the plugin's `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* states |
 
 ## Not done
 

@@ -48,7 +48,7 @@ The commands the phases cite, each run in `apps/desktop` unless it says otherwis
 | 6 | nothing | *Scope* items 5 and 9 for `protocol.ts`; H1 for `protocol.ts`, H2 | C1, C2, C3, C4. The run on the real path is C3, in which the daemon and the window exchange the messages the file types. | b7d2ac7b |
 | 7 | nothing | *Scope* item 7 for `claude-adapter.test.ts` and `accounts.test.ts`; H2, H4 | C1, C2, C4. | a507d36b |
 | 8 | nothing | *Scope* item 7 for `records-place.test.ts` and `pr-check.test.ts`, and item 9 for `scripts/suite-reads.mjs`; H2, H3, H4 | C1 with `test/repository-gate.test.ts` and `test/tests-reading.test.ts` among its files, C2, C4. The run on the real path is the moved cases, which run `chain_check.py` with `python3` and open this repository's `agentory/config.json` and `agentory/README.md` in the tree. | a2caec52 |
-| 9 | nothing | *Scope* item 8; H2, H4 | C2, C4, and `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/role-session.test.ts`, which collects the file and skips its cases. The run on the real path is `pnpm run role:refusal`. The build does not take it, because it starts the person's `claude`, an agent; the orchestrator takes it. | bf14fd40 |
+| 9 | nothing | *Scope* item 8; H2, H4 | C2, C4, and `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/role-session.test.ts`, which collects the file and skips its cases. The run on the real path is `pnpm run role:refusal`. The build does not take it, because it starts the person's `claude`, an agent; the orchestrator takes it. | 0e4e372c |
 
 Each phase leaves the tree whole: its commit typechecks and its files pass before the next phase starts. Phases 1 to 4 and 6 to 9 stand on nothing of each other and may be built in another order; phase 5 follows phase 4.
 
