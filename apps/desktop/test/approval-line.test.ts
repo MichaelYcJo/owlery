@@ -26,7 +26,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MARKER, workflowText } from "../src/daemon/records-place";
-import { DIRECT_ROUTE_LINE, REVIEW_ROUTE_LINE, REVIEWED_LINE } from "../src/renderer/view";
+import { DIRECT_ROUTE_LINE, REVIEW_ROUTE_LINE } from "../src/renderer/view/inspection";
+import { REVIEWED_LINE } from "../src/renderer/view/inspection-words";
 import { APPEARANCES, THEMES } from "../src/shared/appearance";
 import type { ClientMessage, RouteChoice, ServerMessage, SessionInfo, WorkItem } from "../src/shared/protocol";
 import { BuiltApp, STOP_MS } from "./built-app";
@@ -105,7 +106,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     app.evaluate(
       `[...document.querySelectorAll("#view-detail section.commits .commit")].map((row) => [row.querySelector(".hash").textContent, [...row.querySelectorAll(".commit-mark")].map((mark) => [mark.textContent, mark.title, mark.getAttribute("aria-label"), mark.querySelector(".mark")?.dataset.inspection ?? null])]).filter(([, marks]) => marks.length > 0)`,
     );
-  /** The words a commit's marks say, as `view.ts#commitLines` gives them. */
+  /** The words a commit's marks say, as `view/facts.ts#commitLines` gives them. */
   const ROUND_1 = ["Round 1", "Review round 1 read the branch to this commit"] as const;
   const GATE_PASSED = ["Gate passed", "The broad gate passed at this commit"] as const;
   const CLEARED = ["Cleared", "The inspection cleared this commit"] as const;

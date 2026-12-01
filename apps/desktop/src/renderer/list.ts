@@ -3,41 +3,16 @@
 // finished, and the archived screen over the archived work items of one
 // repository. Each is a copy of the page's `list-screen` template.
 import { byId, changedSince, detail, drawMark, entries, held, lineMarkIcons, marked, part, markPlace, showState, stateIcon, titleClass } from "./shared";
-import {
-  ageOf,
-  ahead,
-  branchPlace,
-  archivedHead,
-  decisionMark,
-  archivedIn,
-  emptyList,
-  filterChoices,
-  gainedSince,
-  historyLines,
-  inboxGroups,
-  inboxSummary,
-  issueMark,
-  keyHints,
-  lastHere,
-  lineBadge,
-  lineSince,
-  lineAccount,
-  lineText,
-  machineAhead,
-  markRanges,
-  matchSentence,
-  matchWorkItems,
-  moveSelection,
-  pinnedFirst,
-  repoNameOf,
-  inspectionShown,
-  selectedLine,
-  setupMark,
-  untakenSays,
-  workItemEntries,
-  type Entry,
-  type StateFilter,
-} from "./view";
+import { lineAccount } from "./view/accounts";
+import { decisionMark } from "./view/decisions";
+import { ahead } from "./view/facts";
+import { untakenSays } from "./view/inspection";
+import { inspectionShown } from "./view/inspection-words";
+import { branchPlace, gainedSince, inboxGroups, inboxSummary, lineBadge, lineSince, lineText, setupMark, workItemEntries, type Entry } from "./view/line";
+import { archivedHead, archivedIn, emptyList, filterChoices, historyLines, keyHints, markRanges, matchSentence, matchWorkItems, moveSelection, pinnedFirst, selectedLine, type StateFilter } from "./view/lists";
+import { machineAhead } from "./view/machine";
+import { ageOf, lastHere } from "./view/words";
+import { issueMark, repoNameOf } from "./view/work-item";
 
 export interface ListScreen {
   /** Draws the head, the lines the search and the filter leave, and the preview. */
@@ -145,7 +120,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
 
   /**
    * The issue's number after a line's title, for a work item picked from an
-   * issue (./view, `issueMark`). Its press opens the issue on GitHub and
+   * issue (./view/work-item, `issueMark`). Its press opens the issue on GitHub and
    * selects no line: the line's button takes neither the press nor the
    * keyboard, which stays where it was. The line's menu holds the same
    * opening for the keyboard.

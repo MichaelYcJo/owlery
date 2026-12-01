@@ -5,8 +5,8 @@
 // the records the branch's head commit holds, which opens with the inspection
 // section and the inspection sheet, and the pull request's checks read into
 // three states.
-// This module reads no stored state and writes none: `Daemon#runPullRequest`
-// and `Daemon#readPullRequest` store what it gives, and the daemon arranges
+// This module reads no stored state and writes none: `daemon-pull-request.ts#PullRequestSubject.runPullRequest`
+// and `daemon-pull-request.ts#PullRequestSubject.readPullRequest` store what it gives, and the daemon arranges
 // when the watch reads. Owlery reads and stores no token, and calls `gh` for
 // nothing else but the calls that list and read a repository's issues, which
 // are `issues.ts`'s: it writes no review, and it merges a pull request only

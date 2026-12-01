@@ -1,0 +1,497 @@
+// The reads of commits and paths a chain makes in a worktree: the commit a
+// name gives, whether one commit holds another, the files of the worktree no
+// commit holds and the ignored environment files, the paths a commit or a
+// range changed and those a push would send, the trailers of a line's
+// commits, the work another work item's branch gave, where an inspection
+// lapsed, and a file as a commit holds it.
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { lstatSync, readFileSync, readlinkSync } from "node:fs";
+import { basename, join } from "node:path";
+import { type TakenWork } from "../shared/protocol-chain";
+import { baseRef } from "./worktree-bases";
+import { BRANCH_OUTPUT_BYTES, git, gitIn } from "./worktree-git";
+
+/**
+ * The real path of the repository's common git folder, which a commit in any
+ * of its worktrees writes. Git prints it with every link on it followed, a
+ * worktree's `.git` file that names its folder through a link among them. It
+ * throws git's words where git names none.
+ */
+export async function gitFolderOf(worktree: string): Promise<string> {
+  return (await git(worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim();
+}
+
+/** The commit a worktree's HEAD names, whole. It throws git's words where git cannot say. */
+export async function worktreeHead(worktree: string): Promise<string> {
+  return (await git(worktree, ["rev-parse", "--verify", "HEAD^{commit}"])).trim();
+}
+
+/** The commit a name gives in a worktree, whole, or null where it names none: a hash, shortened or whole, a branch or a remote's branch. */
+export async function commitNamed(worktree: string, name: string): Promise<string | null> {
+  try {
+    return (await git(worktree, ["rev-parse", "--verify", "--quiet", `${name}^{commit}`])).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Each name as git resolves it to a commit, whole, or null where git prints
+ * it `missing` or `ambiguous`, which a name of no object, a name of an object
+ * that is no commit and a short name of more than one object print: one
+ * `git cat-file --batch-check` reads a line `<name>^{commit}` for each name
+ * on its input, and prints one line for each. A name that holds a line's end
+ * would be two lines of that input, so it is given null and not asked. Each
+ * name is asked once, in the order given, and no name asks git nothing. It
+ * throws git's words where git fails, and where git prints another count of
+ * lines than it was asked.
+ */
+export async function commitsNamed(worktree: string, names: readonly string[]): Promise<Map<string, string | null>> {
+  const named = new Map<string, string | null>(names.map((name) => [name, null]));
+  const asked = [...named.keys()].filter((name) => name !== "" && !/[\r\n]/u.test(name));
+  if (asked.length === 0) return named;
+  const printed = await new Promise<string>((resolve, reject) => {
+    const child = execFile("git", ["cat-file", "--batch-check=%(objectname) %(objecttype)"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+      if (error) reject(new Error(stderr.trim() || error.message));
+      else resolve(stdout);
+    });
+    // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`worktree-setup.ts#gitWith`).
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(asked.map((name) => `${name}^{commit}\n`).join(""));
+  });
+  const lines = printed.split("\n").slice(0, -1);
+  if (lines.length !== asked.length) throw new Error(`git printed ${String(lines.length)} lines for ${String(asked.length)} names asked of it`);
+  asked.forEach((name, at) => {
+    const [object = "", type = ""] = (lines[at] ?? "").split(" ");
+    named.set(name, type === "commit" ? object : null);
+  });
+  return named;
+}
+
+/** Whether the commit `holder` holds the commit `held`: `held` is `holder` or one of its ancestors. It throws git's words where either names no commit. */
+export async function holdsCommit(worktree: string, holder: string, held: string): Promise<boolean> {
+  const asked = await gitIn(worktree, ["merge-base", "--is-ancestor", held, holder]);
+  if (!asked.failed) return true;
+  // Git exits 1 with no word where the commit is no ancestor, and with its words where it could not say.
+  if (asked.said !== "" && !asked.said.startsWith("Command failed")) throw new Error(asked.said);
+  return false;
+}
+
+/** The commit two names last shared, whole: what `git merge-base` prints for them. Null where they share none, and where either names no commit. */
+export async function sharedCommit(worktree: string, one: string, other: string): Promise<string | null> {
+  const asked = await gitIn(worktree, ["merge-base", one, other]);
+  return asked.failed ? null : (asked.printed[0] ?? null);
+}
+
+/** What a chain asks git of its base at one head, each question as the function of its name states it. */
+export interface BaseReads {
+  commitNamed(name: string): Promise<string | null>;
+  baseRef(name: string): Promise<string | null>;
+  sharedCommit(one: string, other: string): Promise<string | null>;
+  holdsCommit(holder: string, held: string): Promise<boolean>;
+}
+
+/**
+ * The reads of a chain's base in a worktree for one stage or one command:
+ * each starts the command of `commitNamed`, `worktree-bases.ts#baseRef`, `sharedCommit` or
+ * `holdsCommit` the first time it is asked a question, and gives the same
+ * answer, or throws the same error, when the same question comes again.
+ * `known` is a name whose commit the caller already read, with `worktree-stands.ts#standsAt`,
+ * which `commitNamed` then gives without asking git. The caller makes one
+ * for one step and drops it, so no answer outlives the step.
+ */
+export function readsAt(worktree: string, known?: { name: string; commit: string | null }): BaseReads {
+  const answers = new Map<string, Promise<unknown>>();
+  const once = <T>(question: readonly string[], ask: () => Promise<T>): Promise<T> => {
+    const key = JSON.stringify(question);
+    const answered = answers.get(key) as Promise<T> | undefined;
+    if (answered !== undefined) return answered;
+    const answer = ask();
+    answers.set(key, answer);
+    return answer;
+  };
+  if (known !== undefined) answers.set(JSON.stringify(["commitNamed", known.name]), Promise.resolve(known.commit));
+  return {
+    commitNamed: (name) => once(["commitNamed", name], () => commitNamed(worktree, name)),
+    baseRef: (name) => once(["baseRef", name], () => baseRef(worktree, name)),
+    sharedCommit: (one, other) => once(["sharedCommit", one, other], () => sharedCommit(worktree, one, other)),
+    holdsCommit: (holder, held) => once(["holdsCommit", holder, held], () => holdsCommit(worktree, holder, held)),
+  };
+}
+
+/** The paths git prints between NUL characters, in its order, each once. */
+function nulPaths(printed: string): string[] {
+  return [...new Set(printed.split("\0").map((path) => path.replace(/^\n+/, "")).filter((path) => path !== ""))];
+}
+
+/**
+ * The paths of a worktree that hold a change no commit holds, a staged one
+ * and one not staged alike, and its untracked files, each by its own path
+ * from the worktree's top. A file that was moved is both of its paths. The
+ * files git ignores are none. It throws git's words where git cannot say.
+ */
+export async function uncommittedPaths(worktree: string): Promise<string[]> {
+  const printed = await git(worktree, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES);
+  const paths: string[] = [];
+  const entries = printed.split("\0");
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index] ?? "";
+    if (entry.length < 4) continue;
+    paths.push(entry.slice(3));
+    // A rename's or a copy's entry is followed by the path it came from.
+    if ("RC".includes(entry.charAt(0)) || "RC".includes(entry.charAt(1))) paths.push(entries[++index] ?? "");
+  }
+  return [...new Set(paths.filter((path) => path !== ""))];
+}
+
+/** Whether a path's last part names an environment file: `.env`, or a name that opens with `.env.`. */
+function isEnvFile(path: string): boolean {
+  const name = basename(path);
+  return name === ".env" || name.startsWith(".env.");
+}
+
+/**
+ * The hash of each file of the worktree that git ignores and whose name is
+ * `.env` or opens with `.env.`, by its path from the worktree's top: the
+ * SHA-256 of its bytes, or of its target for a link. An ignored folder is
+ * not walked, as `git ls-files --directory` names it whole, so a file in
+ * one, such as a package's under `node_modules`, is none. A file that is
+ * gone between git's list and its read is none. It throws git's words where
+ * git cannot say.
+ */
+export async function ignoredEnvFiles(worktree: string): Promise<Map<string, string>> {
+  const printed = await git(worktree, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"], BRANCH_OUTPUT_BYTES);
+  const hashes = new Map<string, string>();
+  for (const path of nulPaths(printed)) {
+    if (path.endsWith("/") || !isEnvFile(path)) continue;
+    const file = join(worktree, path);
+    try {
+      const stat = lstatSync(file);
+      const bytes = stat.isSymbolicLink() ? Buffer.from(`link:${readlinkSync(file)}`) : stat.isFile() ? readFileSync(file) : null;
+      if (bytes !== null) hashes.set(path, createHash("sha256").update(bytes).digest("hex"));
+    } catch {
+      // Gone between git's list and the read.
+    }
+  }
+  return hashes;
+}
+
+/**
+ * The paths that a commit of `from..to` adds, changes or changes the type
+ * of, each once, which the repository's ignore rules ignore, as
+ * `git check-ignore --no-index --stdin` names them, whether or not a
+ * commit tracks them: a file committed with `git add --force`, such as a
+ * `.env`, that a push would send, though a later commit of the branch
+ * removes it, and a link a commit makes a file. A merge commit's own paths
+ * are read as `--cc` gives them: a path its result holds as none of its
+ * parents held it, such as a file added while resolving it, and no path it
+ * only took from a parent. A path a commit only removes sends nothing, and
+ * is none. The rules are the worktree's as they stand, so a branch that
+ * also removes the rule that ignores a path sends that path. It throws
+ * git's words where either names no commit, and where `git check-ignore`
+ * fails other than by naming no path.
+ */
+export async function ignoredSent(worktree: string, from: string, to: string): Promise<string[]> {
+  // With an empty format and -z, git separates every path by NUL; nulPaths drops the empty entries, and a path two commits touch is asked once.
+  const paths = nulPaths(await git(worktree, ["log", "--format=", "--name-only", "--no-renames", "--diff-filter=d", "--cc", "-z", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES));
+  if (paths.length === 0) return [];
+  const printed = await new Promise<string>((done, failed) => {
+    const child = execFile("git", ["check-ignore", "--no-index", "--stdin", "-z"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+      // Exit code 1: no path given is ignored.
+      if (error && error.code !== 1) failed(new Error(stderr.trim() || error.message));
+      else done(stdout);
+    });
+    child.stdin?.end(paths.map((path) => `${path}\0`).join(""));
+  });
+  return nulPaths(printed);
+}
+
+/**
+ * The paths one commit changed, as the pull request check's `touched` reads
+ * them (`pr-check/skills/code-review/scripts/chain_check.py`): against its
+ * parent, the first commit's own files, and none for a merge, which the
+ * command prints nothing for. It throws git's words where the name is no
+ * commit.
+ */
+export async function pathsOfCommit(worktree: string, commit: string): Promise<string[]> {
+  return nulPaths(await git(worktree, ["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", "-z", commit], BRANCH_OUTPUT_BYTES));
+}
+
+/**
+ * The paths the commits that `to` holds and `from` does not changed, each
+ * once, a merge's own changes left out, and with `outside`, a commit, the
+ * commits it holds left out too. With the commit the branch last shared
+ * with its base there, which holds each commit of the base a merge
+ * brought, they are the branch's own commits, as the pull request check's
+ * rounds arm walks them
+ * (`pr-check/skills/code-review/scripts/chain_check.py#follows`). It throws
+ * git's words where a name is no commit.
+ */
+export async function pathsOfCommits(worktree: string, from: string, to: string, outside: string | null = null): Promise<string[]> {
+  return nulPaths(await git(worktree, ["log", "--format=", "--name-only", "-z", `${from}..${to}`, ...(outside === null ? [] : [`^${outside}`])], BRANCH_OUTPUT_BYTES));
+}
+
+/**
+ * The values of the trailers of the keys given in the commits of `to`'s own line that no name
+ * of `outside` holds: the commits `git log --first-parent` walks from `to`,
+ * less each commit that a name of `outside` names or holds, the oldest
+ * commit's first and each value once. With a work item's base commit and
+ * its base branch as `outside`, a commit of the base is none of them,
+ * whether a merge, a fast-forward or a rebase put it on the branch, so it
+ * adds no other work item's trailer. A commit that only another name holds,
+ * a remote's branch that runs ahead of the base named for one, is read
+ * where it stands on the line. What git reads as a trailer of one of those
+ * keys in a
+ * commit's message counts, so a line of a message's first paragraph and a
+ * sentence that names the key are none. It throws git's words where a name
+ * names no commit.
+ */
+export async function trailerValues(worktree: string, outside: readonly string[], to: string, keys: readonly string[]): Promise<string[]> {
+  const printed = await git(worktree, ["log", "--first-parent", "--reverse", `--format=%(trailers:${keys.map((key) => `key=${key},`).join("")}valueonly)`, to, ...outside.map((name) => `^${name}`)], BRANCH_OUTPUT_BYTES);
+  return [...new Set(printed.split("\n").map((line) => line.trim()).filter((line) => line !== ""))];
+}
+
+/** The value of a routing trailer that names no work item, which the pull request check prints and does not refuse (`pr-check/skills/code-review/scripts/chain_check.py#NO_WORK_ITEM`). */
+export const NO_WORK_ITEM = "no work item";
+
+/**
+ * The work another work item's branch gave `to` before a name of `outside`
+ * held it: the oldest of the commits `to` holds and no name of `outside`
+ * holds, in the order `git log --date-order --reverse` lists them, that is
+ * no merge, whose author email and committer email are the same with case
+ * folded, and that carries a trailer of one of `keys` whose value is
+ * neither `own` nor `NO_WORK_ITEM`, with that value as `workItem`. These
+ * are the commits the pull request check refuses once no declaration of
+ * the pull request names that work item
+ * (`pr-check/skills/code-review/scripts/chain_check.py#routing_trailers`),
+ * read by git's own trailer parser as the check reads them. `at` is the
+ * oldest commit of `to`'s first-parent line, walked from `to` through each
+ * listed commit's first parent, that is the commit or holds it among its
+ * listed ancestors: the merge whose other side brought it, or the commit
+ * itself where it stands on that line, as after a fast-forward. With a work
+ * item's base commit and its base branch as `outside`, a commit of the base
+ * is none of them, whether a merge of the base or a rebase onto it put it
+ * on the branch, and a squash merge of the other work into the base leaves
+ * the commits the branch took listed. Null where no listed commit is one.
+ * One `git log` reads it all. It throws git's words where a name names no
+ * commit.
+ */
+export async function takenWork(worktree: string, outside: readonly string[], to: string, own: string | null, keys: readonly string[]): Promise<Omit<TakenWork, "says"> | null> {
+  const format = `--format=%H%x1f%P%x1f%ae%x1f%ce%x1f%(trailers:${keys.map((key) => `key=${key},`).join("")}valueonly,separator=%x1e)`;
+  const printed = await git(worktree, ["log", "-z", "--date-order", "--reverse", format, to, ...outside.map((name) => `^${name}`)], BRANCH_OUTPUT_BYTES);
+  const listed = printed
+    .split("\0")
+    .map((entry) => entry.replace(/^\n+/, "").split("\x1f"))
+    .filter((fields) => fields.length === 5)
+    .map(([commit = "", parents = "", author = "", committer = "", values = ""]) => ({ commit, parents: parents.split(" ").filter((parent) => parent !== ""), author, committer, values: values.split("\x1e").map((value) => value.trim()) }));
+  const byCommit = new Map(listed.map((entry) => [entry.commit, entry]));
+  // The first-parent line from `to`, the newest first, as far as its commits are listed. `to` is listed last: it is the one listed commit no listed commit has as a parent, and `--date-order --reverse` lists no commit before its parents.
+  const line: string[] = [];
+  for (let at = listed.at(-1)?.commit; at !== undefined && byCommit.has(at); at = byCommit.get(at)?.parents[0]) line.push(at);
+  // Each listed commit by the oldest commit of the line that holds it: the line is walked from its oldest, so a commit an older one holds is taken by that one first.
+  const takenAt = new Map<string, string>();
+  for (const at of line.reverse()) {
+    const reach = [at];
+    for (let next = reach.pop(); next !== undefined; next = reach.pop()) {
+      if (takenAt.has(next)) continue;
+      takenAt.set(next, at);
+      reach.push(...(byCommit.get(next)?.parents.filter((parent) => byCommit.has(parent)) ?? []));
+    }
+  }
+  for (const { commit, parents, author, committer, values } of listed) {
+    if (parents.length > 1 || author.trim().toLowerCase() !== committer.trim().toLowerCase()) continue;
+    const workItem = values.find((value) => value !== "" && value !== own && value !== NO_WORK_ITEM);
+    const at = takenAt.get(commit);
+    if (workItem !== undefined && at !== undefined) return { at, commit, workItem };
+  }
+  return null;
+}
+
+/**
+ * The commits on `to`'s own line after `from`, the oldest first, each with
+ * its subject and the paths at which its tree differs from its first
+ * parent's: what `git log --first-parent --reverse` walks for `from..to`,
+ * so a merge on that line is one commit, with the paths its merge brought,
+ * and its parent's own commits are not walked. A build reads its phase's
+ * commits from it (`build-stages.ts#phaseCommits`). It throws git's words
+ * where either names no commit.
+ */
+export async function lineCommits(worktree: string, from: string, to: string): Promise<{ commit: string; subject: string; paths: string[] }[]> {
+  const printed = await git(worktree, ["log", "--first-parent", "--reverse", "--format=%H%x00%s", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES);
+  const listed: { commit: string; subject: string; paths: string[] }[] = [];
+  for (const line of printed.split("\n").filter((each) => each !== "")) {
+    const [commit = "", subject = ""] = line.split("\0");
+    listed.push({ commit, subject, paths: await pathsBetween(worktree, `${commit}^`, commit) });
+  }
+  return listed;
+}
+
+/**
+ * The commits on `to`'s own line after `from`, the newest first, each with
+ * its subject: what `git log --first-parent` walks for `from..to`, so a
+ * merge on that line is one commit and its parent's own commits are not
+ * walked. A crafter's stage reads the newest building stage's end from it
+ * (`build-stages.ts#runsSince`). It throws git's words where either names
+ * no commit.
+ */
+export async function lineSubjects(worktree: string, from: string, to: string): Promise<{ commit: string; subject: string }[]> {
+  const printed = await git(worktree, ["log", "--first-parent", "--format=%H%x00%s", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES);
+  return printed
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [commit = "", subject = ""] = line.split("\0");
+      return { commit, subject };
+    });
+}
+
+/**
+ * The oldest commit on `to`'s own line after `from` that changes a path
+ * other than those of `excluded`, with its subject: the first commit
+ * `git log --first-parent --reverse` prints for `from..to` with one
+ * excluding pathspec for each path, from the worktree's top. A merge on that
+ * line is named by its merge commit, and its parent's own commits are not
+ * walked. Null where no such commit is. It throws git's words where either
+ * names no commit.
+ */
+export async function firstCommitOutside(worktree: string, from: string, to: string, excluded: readonly string[]): Promise<{ commit: string; subject: string } | null> {
+  const printed = await git(worktree, ["log", "--first-parent", "--reverse", "--format=%H%x00%s", `${from}..${to}`, "--", ...excluded.map((path) => `:(top,exclude,literal)${path}`)], BRANCH_OUTPUT_BYTES);
+  const [line = ""] = printed.split("\n");
+  const [commit = "", subject = ""] = line.split("\0");
+  return commit === "" ? null : { commit, subject };
+}
+
+/**
+ * The paths at which the trees of two commits differ, each once: what
+ * `git diff --name-only` prints for the two, with a file that was moved as
+ * both of its paths. It walks no commit between them, so a merge's own
+ * changes are among the paths and a change that a later commit took back is
+ * not. With `pathspecs`, only the paths git selects by them, handed to it
+ * after `--` as written. It throws git's words where either names no commit
+ * and where git refuses a pathspec.
+ */
+export async function pathsBetween(worktree: string, from: string, to: string, pathspecs: readonly string[] = []): Promise<string[]> {
+  return nulPaths(await git(worktree, ["diff", "--name-only", "--no-renames", "-z", from, to, ...(pathspecs.length === 0 ? [] : ["--", ...pathspecs])], BRANCH_OUTPUT_BYTES));
+}
+
+/**
+ * The newest commit on `to`'s own line after `from` that changes a path
+ * other than those of `excluded`: the first commit `git log --first-parent`
+ * prints for `from..to` with one excluding pathspec for each path, from the
+ * worktree's top. A merge on that line is read against its first parent, so
+ * a merge of the base that brought a path is such a commit. Null where no
+ * such commit is. It throws git's words where either names no commit.
+ */
+export async function newestCommitOutside(worktree: string, from: string, to: string, excluded: readonly string[]): Promise<string | null> {
+  const printed = await git(worktree, ["log", "--first-parent", "-1", "--format=%H", `${from}..${to}`, "--", ...excluded.map((path) => `:(top,exclude,literal)${path}`)], BRANCH_OUTPUT_BYTES);
+  const commit = printed.trim();
+  return commit === "" ? null : commit;
+}
+
+/** Where an inspection lapsed at a path: the head's content there moved since the cleared commit, or the base's content there moved since the cleared commit forked from it and the head does not hold it. */
+export interface LapsedPath {
+  path: string;
+  on: "head" | "base";
+}
+
+/**
+ * The paths at which the inspection of the commit `cleared` lapsed by the
+ * commit `to`, read against `base`, a name of the worktree, as the pull
+ * request check's inspection arm reads them
+ * (`pr-check/skills/code-review/scripts/chain_check.py#since_cleared`):
+ * each path `to` still changes against the commit it last shared with
+ * `base`, in git's order, whose content at `to` moved since `cleared` (`on`
+ * `head`), or, outside `folder`, a folder from the worktree's top, whose
+ * content on the base moved since the commit `cleared` last shared with it
+ * (`on` `base`); then, in git's order, each path `to` no longer changes
+ * whose content at `to` moved since `cleared` and whose content on the base
+ * did not move since the commit `cleared` last shared with it (`on`
+ * `head`): a commit after `cleared`, a merge's own resolution among them,
+ * took the change there back. A path `to` holds as the base holds it, where
+ * the base moved it, is the base's own, which the base's own pull request
+ * cleared, so a merge of the base that brought it is none. Where `base`
+ * names no commit, or git names no commit that `to` or `cleared` shares
+ * with it, each path at which the trees of `cleared` and `to` differ is
+ * one, `on` `head`. The closing records are among the paths, and the caller
+ * leaves them out. With `pathspecs`, each tree is compared at the paths git
+ * selects by them alone (`pathsBetween`), so each path given is one of
+ * those. It throws git's words where `cleared` or `to` names no commit and
+ * where git refuses a pathspec.
+ */
+export async function pathsSinceCleared(worktree: string, cleared: string, to: string, base: string, folder: string, pathspecs: readonly string[] = []): Promise<LapsedPath[]> {
+  const moved = await pathsBetween(worktree, cleared, to, pathspecs);
+  const fork = await sharedCommit(worktree, to, base);
+  const left = await sharedCommit(worktree, cleared, base);
+  if (fork === null || left === null) return moved.map((path) => ({ path, on: "head" }));
+  const held = new Set(moved);
+  const based = new Set(await pathsBetween(worktree, left, fork, pathspecs));
+  // A path of the folder, as `chain.ts#inFolder` reads one, which imports this module.
+  const top = folder.split("\\").join("/").replace(/\/+$/u, "");
+  const own = (path: string): boolean => path === top || path.startsWith(`${top}/`);
+  const still = await pathsBetween(worktree, fork, to, pathspecs);
+  const kept = new Set(still);
+  const lapsed = still.flatMap((path): LapsedPath[] => (held.has(path) ? [{ path, on: "head" }] : based.has(path) && !own(path) ? [{ path, on: "base" }] : []));
+  // A path `to` no longer changes against its fork with the base, whose content moved since `cleared` and that the base never moved: a commit after `cleared`, a merge's own resolution among them, took the change there back.
+  return [...lapsed, ...moved.filter((path) => !kept.has(path) && !based.has(path)).map((path): LapsedPath => ({ path, on: "head" }))];
+}
+
+/**
+ * What `to` changed against `from`, as `git diff` prints it: the paths, and
+ * the diff's text. With `sinceFork` the diff is from the commit the two last
+ * shared, so what `from` gained since is no part of it. It throws git's
+ * words where either names no commit.
+ */
+export async function diffBetween(worktree: string, from: string, to: string, sinceFork: boolean): Promise<{ paths: string[]; text: string }> {
+  const range = `${from}${sinceFork ? "..." : ".."}${to}`;
+  const [paths, text] = await Promise.all([git(worktree, ["diff", "--name-only", "-z", range], BRANCH_OUTPUT_BYTES), git(worktree, ["diff", range], BRANCH_OUTPUT_BYTES)]);
+  return { paths: nulPaths(paths), text };
+}
+
+/** The paths `to` changed since the commit it last shared with `from`, as `git diff --name-only <from>...<to>` names them, each once. It throws git's words where either names no commit, and where the two share no commit, which git refuses with exit code 128; the chain and the chain command reach neither, since a chain's base is refused first where it shares no commit with the head (`chain.ts#whyNoBase`). The reader of an inspection at a head (`inspection-state.ts`) asks no such refusal first, and gives git's words to its caller, which logs them. */
+export async function pathsSinceFork(worktree: string, from: string, to: string): Promise<string[]> {
+  return nulPaths(await git(worktree, ["diff", "--name-only", "--no-renames", "-z", `${from}...${to}`], BRANCH_OUTPUT_BYTES));
+}
+
+/**
+ * What `to` changed outside `folder`, a folder from the worktree's top,
+ * since the commit it last shared with `from`: each path with the lines it
+ * added and removed, as `git diff --numstat` counts them and a binary file
+ * as none, and the diff's text of those paths. It throws git's words where
+ * either names no commit.
+ */
+export async function changedOutside(worktree: string, from: string, to: string, folder: string): Promise<{ paths: { path: string; added: number; removed: number }[]; text: string }> {
+  const args = ["--no-renames", `${from}...${to}`, "--", ".", `:(exclude)${folder}`];
+  const [counts, text] = await Promise.all([git(worktree, ["diff", "--numstat", "-z", ...args], BRANCH_OUTPUT_BYTES), git(worktree, ["diff", ...args], BRANCH_OUTPUT_BYTES)]);
+  const paths = counts
+    .split("\0")
+    .filter((row) => row !== "")
+    .map((row) => {
+      const [added = "", removed = "", path = ""] = row.replace(/^\n+/, "").split("\t");
+      return { path, added: Number(added) || 0, removed: Number(removed) || 0 };
+    });
+  return { paths, text };
+}
+
+/** The text of the file at a path, from the worktree's top, as a commit holds it, or null where the commit holds no file there. */
+export async function fileAt(worktree: string, commit: string, path: string): Promise<string | null> {
+  try {
+    return await git(worktree, ["show", `${commit}:${path}`], BRANCH_OUTPUT_BYTES);
+  } catch {
+    return null;
+  }
+}
+
+/** The text of the file at a path, from the worktree's top, as a commit holds it, or null where the commit holds no file there, a folder among what is none: `git show`, which `fileAt` runs, prints a folder's list of names, and `git cat-file blob` refuses a folder. For a path a client names. */
+export async function blobAt(worktree: string, commit: string, path: string): Promise<string | null> {
+  try {
+    return await git(worktree, ["cat-file", "blob", `${commit}:${path}`], BRANCH_OUTPUT_BYTES);
+  } catch {
+    return null;
+  }
+}
+
+/** The files a commit holds directly in a folder, each by its path from the worktree's top, in git's order. None where the commit holds no such folder. It throws git's words where the commit is none. */
+export async function filesAt(worktree: string, commit: string, folder: string): Promise<string[]> {
+  return nulPaths(await git(worktree, ["ls-tree", "-z", "--name-only", commit, "--", `${folder.replace(/\/+$/u, "")}/`], BRANCH_OUTPUT_BYTES));
+}

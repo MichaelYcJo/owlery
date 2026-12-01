@@ -9,14 +9,15 @@
 // written and not committed decide nothing. The same reading says what the
 // readers refuse of those records (`refusedAt`), which the plan that moves a
 // repository's check names, and what the routing at the head says of the
-// work item's route (`routeAt`), which the daemon sends with the work item.
+// work item's route and of who plans and who builds it (`routeAt`), which
+// the daemon sends with the work item.
 //
 // Whether an inspection holds is the order's own answer (`chain.ts#stepOwed`):
 // it holds where the order owes nothing more at the head. This module holds no
 // rule of its own on what may follow an inspection, and stores nothing; the daemon
 // reads it again each time a branch's head moves and when it starts.
 import { join, relative } from "node:path";
-import type { Inspection, WorkItem, WorkItemRoute } from "../shared/protocol";
+import type { Inspection, WorkItem, WorkItemRoles, WorkItemRoute } from "../shared/protocol";
 import { ChainStop, ROUTE_OWED_SAYS, type Step, closingRecord, roundBase, routeChoiceOf, stageName, standingOf, stepOwed } from "./chain";
 import { lastVerdict } from "./chain-records";
 import { ROUTING_FILE, routeRows, workItemDirectory } from "./decision-record";
@@ -119,28 +120,31 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
  * inspection alone, the review alone or direct (`chain.ts#routeChoiceOf`),
  * with the destination its rows give
  * and, where its `route` block leaves the route to the orchestrator, `left`,
- * and `reviewed`, the head itself where the route takes no inspection and
- * the order owes the step `reviewed` there (`chain.ts#stepOwed`). Both are
- * null where the worktree holds no directory the routing of the branch
+ * `reviewed`, the head itself where the route takes no inspection and
+ * the order owes the step `reviewed` there (`chain.ts#stepOwed`), and
+ * `roles`, who plans and who builds as its `Planning` and `Implementation`
+ * rows answer (`WorkItem.roles`), from the same read of the file. All three
+ * are null where the worktree holds no directory the routing of the branch
  * names, where the head holds no routing there that declares a work item,
  * and `reviewed` is null where the records at the head do not read
  * (`standingOf` throws a `ChainStop`), which the inspection says where one
  * stands. The order is read only where the routing answers `Inspection`
  * `none`. It throws what git throws other than through a `ChainStop`.
  */
-export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string): Promise<{ route: WorkItemRoute | null; reviewed: string | null }> {
+export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null }> {
   const directory = workItemDirectory(item.worktree, item.branch);
   const rows = directory === null ? null : routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
-  if (directory === null || rows === null) return { route: null, reviewed: null };
+  if (directory === null || rows === null) return { route: null, reviewed: null, roles: null };
   const { route, destination } = routeChoiceOf(rows);
   const shown: WorkItemRoute = rows.left === null ? { route, destination } : { route, destination, left: rows.left };
-  if (rows.inspection !== "none") return { route: shown, reviewed: null };
+  const roles: WorkItemRoles = { planning: rows.planning, implementation: rows.implementation };
+  if (rows.inspection !== "none") return { route: shown, reviewed: null, roles };
   try {
     const step = stepOwed(await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head"));
-    return { route: shown, reviewed: step.is === "reviewed" ? head : null };
+    return { route: shown, reviewed: step.is === "reviewed" ? head : null, roles };
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
-    return { route: shown, reviewed: null };
+    return { route: shown, reviewed: null, roles };
   }
 }
 

@@ -1,0 +1,387 @@
+// A view's facts, apart from the page that draws them: a work item's
+// commits, its files, its setup and its pull request, the facts of the right
+// column, and the list of the daemon's chain at the view's foot with a gate's
+// output. Like every module of this folder, it draws nothing.
+import { joined } from "../../shared/inspection-sheet";
+import { type ChainStage, type CommitMark, type FileChange, type HeadlessInfo, type HeadlessState, JUDGED_LABEL, type PaneKindInfo, type PullRequest, type PullRequestCheck, ROUTE_OPTIONS, type RouteName, type WorkItem, type WorkItemRoute } from "../../shared/protocol";
+import { type Entry, machineWaits } from "./line";
+import { ageOf, asSentence, counted } from "./words";
+import { chainOf, issueMark, pullRequestOf, runningStage } from "./work-item";
+
+/**
+ * How far a work item's branch is ahead of its base and behind it: as the
+ * preview's sentence, "6 commits ahead of main, 2 behind", and as the base's
+ * fact in a view, "main · 6 ahead · 2 behind". Ahead counts the commits the
+ * base branch does not hold, and behind the commits the base holds that the
+ * branch does not. Where no base branch is recorded it is left out with
+ * behind, and the count is of the commits since its base commit. A count
+ * is left out where the daemon read none, and behind is left out where a
+ * daemon of an earlier build sent no such field.
+ */
+export function ahead(workItem: WorkItem): { sentence: string; fact: string } {
+  const base = workItem.baseBranch ?? null;
+  const count = (base === null ? workItem.newCommits : workItem.aheadOfBase) ?? null;
+  const behind = base === null ? null : (workItem.behindBase ?? null);
+  const sentence = count === null ? "" : `${count} ${count === 1 ? "commit" : "commits"} ahead${base === null ? "" : ` of ${base}`}${behind === null ? "" : `, ${behind} behind`}`;
+  const fact = [base, count === null ? null : `${count} ahead`, behind === null ? null : `${behind} behind`].filter((part) => part !== null).join(" · ");
+  return { sentence, fact: fact || "Not recorded" };
+}
+
+/** The lines added and removed, as in "+12 \u22123", or nothing where git counted none, as for a binary file. */
+export function lineCounts(added: number | null, removed: number | null): string {
+  return added === null || removed === null ? "" : `+${added} \u2212${removed}`;
+}
+
+/** How many more of something there are than are listed, or what to say of none listed at all; nothing where every one is listed. */
+function listFoot(listed: number, total: number | null, one: string, many: string, none: string): string {
+  if (listed === 0 && !total) return none;
+  const more = (total ?? listed) - listed;
+  return more > 0 ? `${more} more ${more === 1 ? one : many}` : "";
+}
+
+/** A mark of a commit's line: which record named the commit, its words, the whole words it says to a pointer and to a screen reader, and whether it carries the inspection's place. */
+export interface CommitLineMark {
+  by: CommitMark["by"];
+  words: string;
+  says: string;
+  inspection: boolean;
+}
+
+export interface CommitLine {
+  hash: string;
+  subject: string;
+  /** The lines the commit added and removed. */
+  counts: string;
+  age: string;
+  /** Whether the branch gained the commit since the person last looked. */
+  gained: boolean;
+  /** What the records at the branch's head name of the commit, in the order rounds, gate, verdict and lapse. */
+  marks: CommitLineMark[];
+}
+
+/** The words of a verdict's mark on the commit it names, and the whole words it says. */
+const VERDICT_MARKS: Record<Extract<CommitMark, { by: "verdict" }>["is"], { words: string; says: string }> = {
+  cleared: { words: "Cleared", says: "The inspection cleared this commit" },
+  withheld: { words: "Withheld", says: "The inspector withheld its verdict on this commit" },
+  undecided: { words: "Undecided", says: "The inspector left its verdict on this commit undecided" },
+};
+
+/**
+ * The marks of the commit a line lists by its short `hash`: the work item's
+ * `commitMarks` whose commit it shortens. The rounds on the commit join in
+ * one mark, "Round 2" or "Rounds 3 and 4", then stand the gate's run, which
+ * says "Gate passed" as the approval line's inspector place does, the
+ * verdict, in its word, and the lapse. The verdict's mark carries the
+ * inspection's place where the work item's inspection names its commit.
+ */
+function commitLineMarks(workItem: WorkItem, hash: string): CommitLineMark[] {
+  const held = (workItem.commitMarks ?? []).filter(({ commit }) => commit.startsWith(hash));
+  const marks: CommitLineMark[] = [];
+  const rounds = held.flatMap((mark) => (mark.by === "round" ? [mark.round] : [])).sort((a, b) => a - b);
+  if (rounds.length > 0) {
+    const listed = joined(rounds.map(String));
+    marks.push({ by: "round", words: `${rounds.length === 1 ? "Round" : "Rounds"} ${listed}`, says: `Review ${rounds.length === 1 ? "round" : "rounds"} ${listed} read the branch to this commit`, inspection: false });
+  }
+  if (held.some(({ by }) => by === "gate")) marks.push({ by: "gate", words: "Gate passed", says: "The broad gate passed at this commit", inspection: false });
+  const verdict = held.find((mark) => mark.by === "verdict");
+  if (verdict !== undefined) marks.push({ by: "verdict", ...VERDICT_MARKS[verdict.is], inspection: !!workItem.inspection && verdict.commit.startsWith(workItem.inspection.commit) });
+  if (held.some(({ by }) => by === "lapse")) marks.push({ by: "lapse", words: "Lapsed it", says: "This commit lapsed the inspection: it is the first after the cleared commit to change more than the closing records", inspection: false });
+  return marks;
+}
+
+/**
+ * A work item's commits as the preview and a view list them, newest first:
+ * the first `gained` of them are the ones the branch gained since the look,
+ * and each carries the marks the records at the branch's head name of it.
+ * The foot says how many more the branch holds than the daemon sent, or that
+ * it holds none. Nothing where the daemon read no commits.
+ */
+export function commitLines(workItem: WorkItem, gained: number, now: number): { lines: CommitLine[]; foot: string } | null {
+  const commits = workItem.commits ?? null;
+  if (commits === null) return null;
+  return {
+    lines: commits.map((commit, at) => ({ hash: commit.hash, subject: commit.subject, counts: lineCounts(commit.added, commit.removed), age: ageOf(commit.at, now), gained: at < gained, marks: commitLineMarks(workItem, commit.hash) })),
+    foot: listFoot(commits.length, workItem.newCommits, "commit", "commits", "No commit yet."),
+  };
+}
+
+/**
+ * The files a work item's branch changed, each with its lines, under the
+ * count of all of them and the sums of their lines. The foot says how many
+ * more there are than the daemon sent, or that there is none. Nothing where
+ * the daemon read no changes.
+ */
+export function fileLines(workItem: WorkItem): { sum: string; lines: { path: string; counts: string }[]; foot: string } | null {
+  const changes = workItem.changes ?? null;
+  if (changes === null) return null;
+  return {
+    sum: changes.files === 0 ? "" : `${changes.files} ${changes.files === 1 ? "file" : "files"}, ${lineCounts(changes.added, changes.removed)}`,
+    lines: changes.list.map((file: FileChange) => ({ path: file.path, counts: lineCounts(file.added, file.removed) })),
+    foot: listFoot(changes.list.length, changes.files, "file", "files", "No file changed yet."),
+  };
+}
+
+/**
+ * What the fact "Route" of a work item's view says, or null where the work
+ * item carries no route. A route the orchestrator judged names the route it
+ * chose by its judged words (`JUDGED_LABEL`), the day and the grounds; a
+ * route left to it and not judged yet says that the whole Owl Chain stands
+ * until it judges; a routing's direct whose block the person removed, which
+ * carries a destination and keeps its records, is `JUDGED_LABEL.direct`; a
+ * route the person chose is its label in `ROUTE_OPTIONS`.
+ */
+export function routeFact(route: WorkItemRoute | null | undefined): string | null {
+  if (!route) return null;
+  const label = (name: RouteName): string => ROUTE_OPTIONS.find((option) => option.value === name)?.label ?? name;
+  const judged = route.left?.judged ?? null;
+  if (judged !== null) return `${route.route === "left" ? label(route.route) : JUDGED_LABEL[route.route]}, judged by the orchestrator on ${judged.day}: ${judged.grounds}`;
+  if (route.left || route.route === "left") return "Left to the orchestrator, not judged yet. The whole Owl Chain stands until it judges.";
+  if (route.route === "direct" && route.destination !== null) return JUDGED_LABEL.direct;
+  return label(route.route);
+}
+
+/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), "Questions" where its batch held none for the person, with the grounds of its `batch: none` block, and its worktree. */
+export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now: number, account = ""): { label: string; value: string; link?: { url: string; says: string } }[] {
+  const kind = paneKinds.find((offered) => offered.kind === entry.session?.kind);
+  const { issue } = entry.workItem;
+  const mark = issueMark(entry.workItem);
+  const route = routeFact(entry.workItem.route);
+  return [
+    ...(issue && mark ? [{ label: "Issue", value: `${mark.text} ${issue.title}`, link: { url: mark.url, says: mark.says } }] : []),
+    { label: "Agent", value: kind ? kind.label : "None" },
+    ...(account === "" ? [] : [{ label: "Account", value: account }]),
+    { label: "Started", value: `${ageOf(entry.workItem.createdAt, now)} ago` },
+    { label: "Base", value: ahead(entry.workItem).fact },
+    ...(route === null ? [] : [{ label: "Route", value: route }]),
+    ...((entry.workItem.noBatch ?? null) === null ? [] : [{ label: "Questions", value: `None needed you. ${entry.workItem.noBatch ?? ""}` }]),
+    { label: "Worktree", value: entry.workItem.worktree },
+  ];
+}
+
+/** What a work item's view shows of its pull request, under the inspection's place. */
+export interface PullRequestFacts {
+  /** The pull request's number, as in "Pull request #12", which opens `url`. */
+  head: string;
+  url: string;
+  /** Its state: "Open", "Merged" or "Closed". */
+  state: string;
+  /** The result of its checks: "Checks running", "Checks passed", "1 check failed" or "No checks". */
+  checks: string;
+  /** Each check the daemon kept, in its order, the failed ones first: its name, the mark of its state, the state's word, and the address its row opens, or null. */
+  rows: { name: string; mark: HeadlessMark; words: string; link: string | null }[];
+  /** How many more checks GitHub listed than the daemon kept, or nothing. */
+  foot: string;
+  /** Why Owlery did not merge a pull request whose work item delegated the merge to it, or why its merge did not go through, as the daemon said it (`PullRequest.held`), or nothing. */
+  held: string;
+  /** Why the last read failed, where it did, or nothing. */
+  failure: string;
+}
+
+const PULL_REQUEST_STATE: Record<PullRequest["state"], string> = { open: "Open", merged: "Merged", closed: "Closed" };
+
+const CHECK_SAYS: Record<PullRequestCheck["state"], { mark: HeadlessMark; words: string }> = { pending: { mark: "working", words: "Running" }, passed: { mark: "finished", words: "Passed" }, failed: { mark: "failed", words: "Failed" } };
+
+/**
+ * The facts of a work item's pull request as its view lists them, as GitHub
+ * last answered the daemon: the number with its address, the state, the
+ * result of the checks and each check's row. Why Owlery held a merge it was
+ * delegated stands under the rows. A read that failed keeps the facts of the
+ * read before it, and its sentence stands under them. Null for a work item
+ * without a pull request.
+ */
+export function pullRequestFacts(workItem: WorkItem): PullRequestFacts | null {
+  const pullRequest = pullRequestOf(workItem);
+  if (pullRequest === null) return null;
+  const failed = pullRequest.list.filter((check) => check.state === "failed").length;
+  const checks = { none: "No checks", pending: "Checks running", passed: "Checks passed", failed: `${counted(failed, "check", "checks")} failed` }[pullRequest.checks];
+  const failure = pullRequest.failure === null ? "" : `The last read failed, so the facts above are from the read before it: ${pullRequest.failure}`;
+  return {
+    head: `Pull request #${String(pullRequest.number)}`,
+    url: pullRequest.url,
+    state: PULL_REQUEST_STATE[pullRequest.state],
+    checks,
+    rows: pullRequest.list.map((check) => ({ name: check.name, ...CHECK_SAYS[check.state], link: check.link })),
+    foot: listFoot(pullRequest.list.length, pullRequest.listCount, "check", "checks", ""),
+    held: pullRequest.held ?? "",
+    failure: failure === "" || /[.?!]$/u.test(failure) ? failure : `${failure}.`,
+  };
+}
+
+/**
+ * The sentence of a work item's chain, which stands at its view's foot under
+ * the inspection's words: where the chain of the daemon stands. It is empty where
+ * no chain ran for the work item, and for a daemon of an earlier build,
+ * which sends no chain. Nothing in the window starts a chain, so the foot
+ * holds nothing to press. While the session of the stage a running chain
+ * begins waits for the machine, `ahead` counts the sessions before it
+ * (`stageAhead`), and the foot says so; a waiting session of the work item
+ * that no stage of its chain names leaves the stage's sentence.
+ */
+export function chainSays(workItem: WorkItem, ahead: number | null = null): string {
+  const chain = chainOf(workItem);
+  return chain?.state === "running" && ahead !== null ? machineWaits(ahead) : (chain?.says ?? "");
+}
+
+/** The headless sessions the window holds, with one the daemon just sent: in place of the one of the same id, or after the others. */
+export function withHeadless(held: readonly HeadlessInfo[], changed: HeadlessInfo): HeadlessInfo[] {
+  return held.some((info) => info.id === changed.id) ? held.map((info) => (info.id === changed.id ? changed : info)) : [...held, changed];
+}
+
+/** The headless sessions the window holds, without the one the daemon took off its list. */
+export function withoutHeadless(held: readonly HeadlessInfo[], id: number): HeadlessInfo[] {
+  return held.filter((info) => info.id !== id);
+}
+
+/** The mark a headless session's line is drawn with: its state, and `no-agent` while it waits for the machine, as it runs no process yet. */
+export type HeadlessMark = Exclude<HeadlessState, "queued"> | "no-agent";
+
+export interface HeadlessLine {
+  id: number;
+  prompt: string;
+  state: HeadlessState;
+  /** The mark the line is drawn with (`HeadlessMark`). */
+  mark: HeadlessMark;
+  /** The state in words beside the mark: the state's own word, or "Queued" while the session waits for the machine. */
+  words: string;
+  /** The answer as far as it has arrived, or the error of a session that failed. */
+  text: string;
+  /** What the agent's process of a failed session printed on its error stream, shown under the error with its line breaks kept, and empty for a session that did not fail. */
+  errorOutput: string;
+  /** Whether the line offers "Stop": a session that is working or waits for the machine can be stopped, and one that ended cannot. */
+  stop: boolean;
+}
+
+/** The lines of one work item's headless sessions, the most recent first. */
+export function headlessLines(held: readonly HeadlessInfo[], workItem: WorkItem): HeadlessLine[] {
+  return held
+    .filter((info) => info.workItemId === workItem.id)
+    .sort((a, b) => b.id - a.id)
+    .map(
+      (info): HeadlessLine => ({
+        id: info.id,
+        prompt: info.prompt,
+        state: info.state,
+        mark: info.state === "queued" ? "no-agent" : info.state,
+        words: info.state === "queued" ? "Queued" : info.state,
+        text: info.state === "failed" ? (info.error ?? "") : info.answer,
+        errorOutput: info.state === "failed" ? info.errorOutput : "",
+        stop: info.state === "working" || info.state === "queued",
+      }),
+    );
+}
+
+/** The words of the button on the broad gate's line that shows what the gate's command printed. */
+export const GATE_OUTPUT_SHOWS = "Show output";
+
+/** What a `readGateOutput` answered, as the window holds it: the work item, the start of the run whose line asked, by the daemon's clock, the text, and whether the daemon kept the end of the output alone. */
+export interface GateOutput {
+  workItemId: number;
+  startedAt: number;
+  text: string;
+  cut: boolean;
+}
+
+/** The line of a work item's newest broad gate at its view's foot, drawn in the form of a headless session's line. */
+export interface GateLine {
+  /** When the run started, by the daemon's clock, which tells one run of a work item's gate from the next. */
+  startedAt: number;
+  /** The command the gate ran, as the stage holds it. */
+  command: string;
+  /** The mark the line is drawn with: the gate's stage's state. */
+  state: ChainStage["state"];
+  /** The state in words beside the mark, as a headless session's line says its state. */
+  words: string;
+  /** Why the gate failed, as a sentence, and empty for a gate that did not fail and for one the daemon gave no reason. */
+  text: string;
+  /** Whether the line offers "Stop": the chain runs the gate's command now. */
+  stop: boolean;
+  /** Whether the line offers "Show output": the run has ended and the daemon kept what its command printed. */
+  output: boolean;
+  /** What the command printed, as the window last read it for this run, with a note where the daemon kept the end alone, and null where the window read none for this run. Plain text, never markup. */
+  printed: { text: string; note: string } | null;
+}
+
+/**
+ * The line of a work item's newest broad gate, or null where its chain
+ * holds none: no chain ran, a daemon of an earlier build sent no chain, or
+ * no stage of the chain holds a gate's run. The line's state is the
+ * stage's, with the failure as a sentence where it failed. A stage that
+ * says it works in a chain that does not run it now is drawn failed, with
+ * no "Stop": no command of it runs. `read` is what the window last read of
+ * a gate's output, or null, and it stands under the line only where it was
+ * read of this run of this work item's gate.
+ */
+export function gateLine(workItem: WorkItem, read: GateOutput | null): GateLine | null {
+  // A stage of another kind holds no run, and neither does a stage a build before the gate stored.
+  const stage = chainOf(workItem)?.stages.findLast((held) => (held.gate ?? null) !== null);
+  const run = stage?.gate;
+  if (!stage || !run) return null;
+  const state: ChainStage["state"] = stage.state === "working" && runningStage(workItem) !== stage ? "failed" : stage.state;
+  const shown = read !== null && read.workItemId === workItem.id && read.startedAt === stage.startedAt;
+  return {
+    startedAt: stage.startedAt,
+    command: run.command,
+    state,
+    words: state,
+    text: stage.failure === null ? "" : asSentence(stage.failure),
+    stop: state === "working",
+    output: run.output,
+    printed: shown ? { text: read.text, note: read.cut ? "Owlery kept the end of the output alone." : "" } : null,
+  };
+}
+
+/**
+ * The list at a work item's view's foot, above the inspection's place, which a
+ * screen reader names "The daemon's chain": the line of the broad gate the
+ * work item's chain ran last (`gateLine`), the lines of the headless
+ * sessions the daemon lists for the work item (`headlessLines`), and
+ * whether the list is drawn. It is not drawn where it holds no line, and
+ * the foot then holds the inspection's place alone.
+ */
+export function chainList(held: readonly HeadlessInfo[], workItem: WorkItem, read: GateOutput | null): { gate: GateLine | null; lines: HeadlessLine[]; drawn: boolean } {
+  const gate = gateLine(workItem, read);
+  const lines = headlessLines(held, workItem);
+  return { gate, lines, drawn: gate !== null || lines.length > 0 };
+}
+
+/** What tells one drawing of a work item's list of the daemon's chain from the next: it differs where the broad gate's line or a session's line differs, and between two work items. The list is drawn again only where it differs, so a button the keyboard is on stays through every `inbox` that changes nothing the list shows. */
+export function headlessKey(workItemId: number, lines: readonly HeadlessLine[], gate: GateLine | null = null): string {
+  return JSON.stringify([workItemId, lines, gate]);
+}
+
+/** What the "Setup" section of the preview and a view says of a work item's setup. */
+export interface SetupSection {
+  /** How the command ended, or that it runs and for how long. */
+  says: string;
+  /** The command the setup's record holds, without the white space at its ends, which "Run setup again" carries, or nothing where it names none. */
+  command: string;
+  /** The paths copied from the main checkout, as the daemon listed them. */
+  copied: string[];
+  /** How many more paths were copied than are listed, as "and 5 more", or nothing. */
+  more: string;
+  /** The paths that were not copied, each with why. */
+  failed: { path: string; why: string }[];
+  /** Whether the view offers "Run setup again": while no setup pane's process is alive, which is while the setup does not run. */
+  runAgain: boolean;
+}
+
+/**
+ * The "Setup" section of a work item, or nothing where its repository named
+ * no setup or a daemon of an earlier build sent none. Its sentence is the
+ * daemon's own where the daemon said why the setup failed, and otherwise
+ * says how long the command has run, that no command was named, or the code
+ * the command ended with. It names the command the record holds, the one a
+ * run again carries.
+ */
+export function setupSection(workItem: WorkItem, now: number): SetupSection | null {
+  const setup = workItem.setup ?? null;
+  if (setup === null) return null;
+  const running = setup.state === "running";
+  const ended = setup.command === null ? "No command runs: .worktreesetup names none." : setup.exitCode === null ? "The command ended." : `The command ended with code ${setup.exitCode}.`;
+  const says = running ? `The command has run for ${ageOf(setup.startedAt, now)}.` : (setup.failure ?? ended);
+  const more = setup.copiedCount - setup.copied.length;
+  return { says, command: setup.command?.trim() ?? "", copied: [...setup.copied], more: more > 0 ? `and ${more} more` : "", failed: setup.failedCopies.map(({ path, why }) => ({ path, why })), runAgain: !running };
+}
+
+/** The tooltip of "Run setup again", which runs the command the section names and no other. */
+export const RUN_SETUP_SAYS = "Copy what is missing from the main checkout and run the command this section names in a new pane. Where .worktreesetup holds another command now, none runs, and the section names the new one.";

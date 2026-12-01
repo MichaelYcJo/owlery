@@ -1,0 +1,245 @@
+// A work item as the daemon sends it: the commits and the changes of its
+// branch, what a delete of it would lose, the setup of its worktree, and
+// the work item itself, with the stage a pane runs and what the commit of
+// a word of the person's or a heavy command waits for.
+import type { Chain, Inspection, Recorded, TakenWork } from "./protocol-chain";
+import type { Decision, LeftStep, Question, Unread } from "./protocol-decisions";
+import type { PullRequest, WorkItemIssue } from "./protocol-github";
+import type { WorkItemRoute } from "./protocol-route";
+
+/** One commit of a work item's branch. */
+export interface CommitInfo {
+  /** The commit's hash as git shortens it. */
+  hash: string;
+  subject: string;
+  /** When the commit was made, as the committer's clock had it. */
+  at: number;
+  /** The lines the commit added and removed, over the files git counts lines of; both null where it changed files and git counts lines of none of them, as for binary files. A merge's lines are those it brought onto the branch: its difference from its first parent. */
+  added: number | null;
+  removed: number | null;
+}
+
+/** A commit of the branch that a record at the branch's head names: the commit, whole, and which record names it: a round record's `target:`, the newest run block of the broad gate's record, the newest verdict block of the inspection with its word, or the commit that lapsed the inspection (`daemon/inspection-sheet-records.ts#commitMarks`). */
+export type CommitMark =
+  | { commit: string; by: "round"; round: number }
+  | { commit: string; by: "gate" }
+  | { commit: string; by: "verdict"; is: "cleared" | "withheld" | "undecided" }
+  | { commit: string; by: "lapse" };
+
+/** One file a work item's branch changed. A file that was moved is two: one removed, one added. */
+export interface FileChange {
+  /** The file's path from the top of the repository. */
+  path: string;
+  /** Null where git counts no lines of the file, as for a binary file. */
+  added: number | null;
+  removed: number | null;
+}
+
+/** What a work item's branch changed since `baseCommit`: the count of the files and the sums of their lines, and the first of the files. */
+export interface Changes {
+  files: number;
+  added: number;
+  removed: number;
+  /** 50 files at most, in git's order of paths. */
+  list: FileChange[];
+}
+
+/**
+ * What deleting a work item would remove, as the daemon reads it from git,
+ * so a person reads each thing by name before the delete. Each list holds
+ * 500 entries at most, and the count beside it says how many there are in
+ * all.
+ */
+export interface WorkItemLoss {
+  /** The local branch a delete removes with `git branch -D`: the work item's branch, where Owlery made it and it exists. Null where it does not exist, where the work item has no branch, and where its branch is one Owlery did not make, which a delete leaves. */
+  branch: string | null;
+  /** The worktree's folder, where git lists a linked worktree there: a delete removes it with `git worktree remove`. A folder git lists none at stays on disk. */
+  worktree: string | null;
+  /** The commits that the branch or the worktree's `HEAD` holds and that no other local branch, no remote's branch as the clone holds it and no tag holds, the newest first. */
+  commits: { hash: string; subject: string }[];
+  commitCount: number;
+  /** The tracked files of the worktree with a change that is not committed, by path. */
+  uncommitted: string[];
+  uncommittedCount: number;
+  /** The untracked files of the worktree, each by its own path. */
+  untracked: string[];
+  untrackedCount: number;
+  /** The files and the folders of the worktree that git ignores, a folder as one name, such as `node_modules/`. The removal of the worktree removes them, and they make no delete a forced one. */
+  ignored: string[];
+  ignoredCount: number;
+  /** Why the delete cannot run, as a sentence the window shows as it is: another worktree has the branch checked out, or the worktree is locked. Null where it can. */
+  blocked: string | null;
+  /** True where git reads nothing in the repository's folder. A delete then takes the work item off the list and removes nothing on disk. */
+  unreachable: boolean;
+  /** A text that differs wherever anything above differs, the entries a list leaves out among it. A delete carries the stamp of the loss the person read. */
+  stamp: string;
+}
+
+/** Whether a delete would lose work: the loss names a commit, a tracked file with a change or an untracked file. Such a delete runs only where the person chose to force it. The ignored files and folders lose none. */
+export function losesWork(loss: Pick<WorkItemLoss, "commitCount" | "uncommittedCount" | "untrackedCount">): boolean {
+  return loss.commitCount > 0 || loss.uncommittedCount > 0 || loss.untrackedCount > 0;
+}
+
+/**
+ * What the daemon did to set up a work item's worktree, as the repository's
+ * two files named it when the setup began: `.worktreeinclude`, the ignored
+ * paths copied from the main checkout, and `.worktreesetup`, the command run
+ * in a pane of the work item.
+ */
+export interface WorktreeSetup {
+  /** The ignored paths copied from the main checkout, a folder as one path, such as `node_modules/`, 500 at most. A path that stood in the worktree already is not copied and not listed. */
+  copied: string[];
+  copiedCount: number;
+  /** The paths that could not be copied, each with the error, 500 at most. Where the staging folder of a failed copy could not be removed, the error names that folder, which stays beside the path's place. */
+  failedCopies: { path: string; why: string }[];
+  /** The command `.worktreesetup` held, whole, or null where it named none. */
+  command: string | null;
+  /** The pane the command runs in, a pane of the kind `shell`, or null where no command stands, where its pane could not start, and once the daemon that started the pane has stopped, since the next daemon gives its id to another pane. */
+  paneId: number | null;
+  /** `running` from the pane's start until its process exits. `succeeded` where the command exited with 0 and no signal ended it, or no command stands, and no copy failed, the daemon did not end the pane and `.worktreesetup` held the command shown; `failed` otherwise. A process a signal ended reports the code 0. */
+  state: "running" | "succeeded" | "failed";
+  /** The code the command's process exited with, or null while it runs and where no process exited. A process a signal ended reports 0, and `failure` names the signal. */
+  exitCode: number | null;
+  /** Why the setup failed where the exit code does not say it, as a sentence the window shows as it is: the pane ended before its command did, a signal ended the command, the daemon stopped, `.worktreesetup` changed after the setup was shown so no command ran, a git command failed, or the file or the shell could not be read or started. Null otherwise. */
+  failure: string | null;
+  startedAt: number;
+  /** When the setup ended, or null while it runs and where the daemon stopped before it ended. */
+  endedAt: number | null;
+}
+
+/**
+ * One piece of work, in a worktree of its own, of one repository: `repoId` is
+ * that repository's id and `repo` its main checkout's top-level folder, `branch` the work
+ * item's branch, `worktree` its folder.
+ */
+export interface WorkItem {
+  id: number;
+  title: string;
+  /** The id of its `protocol-repository.ts#Repository`. In a look that a build before the repositories wrote it is 0, which no repository bears. */
+  repoId: number;
+  repo: string;
+  /** Its repository's `name`. */
+  repoName: string;
+  /** The work item's local branch, or null where it has none yet: its worktree then stands at a commit with `HEAD` detached, and the counts, the commits and the changes are those of that `HEAD`. */
+  branch: string | null;
+  /** True where Owlery made the branch, so a delete removes it and a rename may rename it; false where the work item has no branch, and where the branch is one Owlery did not make. A daemon of an earlier build sends no such field, and a client reads its absence as true, since such a daemon made every work item's branch. */
+  ownsBranch?: boolean;
+  worktree: string;
+  createdAt: number;
+  /** The commit the work starts from, or null for a work item made before this was recorded: the base's commit the worktree was checked out at, or for a branch the person picked the commit it shares with the base, and its tip where it shares none or there is no base. For a remote's branch as the base it is the commit the remote held when the daemon fetched that branch for the creation, and the commit the clone held where the fetch failed. A work item made by a build that cut a branch at each creation holds the commit its branch was cut at. */
+  baseCommit: string | null;
+  /**
+   * The branch the work item starts from, a local branch or a remote's,
+   * named as a person reads it: a local branch by its name, such as `main`, and
+   * a remote's branch by the remote's name, a slash and the branch's name, such
+   * as `origin/main`. The daemon reads the name as the local branch of that name
+   * where one exists, and as the remote's branch otherwise. Null where the
+   * work started at the checkout's commit, in a repository with no default
+   * base, and for a work item made before this was recorded.
+   */
+  baseBranch: string | null;
+  /** How many commits the branch holds that `baseBranch` does not hold, or null where no base branch is recorded, that branch is gone, or the daemon has read none. A remote's branch is counted as the person's clone holds it, so the count moves at a fetch. A base merged into the branch adds none of its own, and a branch its base took is ahead by none. */
+  aheadOfBase: number | null;
+  /** How many commits `baseBranch` holds that the branch does not hold, or null where `aheadOfBase` is null. It is counted with `aheadOfBase`, against the base as the person's clone holds it, so it moves at a fetch and no remote is asked. A base merged into the branch leaves it behind by none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  behindBase: number | null;
+  /** How many commits the branch holds after `baseCommit`, the base's own among them once the base was merged in, or null where the daemon has read none. */
+  newCommits: number | null;
+  /** The commits the branch holds after `baseCommit`, newest first, 20 at most, or null where the daemon has read none. */
+  commits: CommitInfo[] | null;
+  /** Null where the daemon has read none. */
+  changes: Changes | null;
+  pinned: boolean;
+  /** True where the window raises no notification for a session of the work item. */
+  muted: boolean;
+  /** The group of its repository it stands in, or null where it stands in none. */
+  groupId: number | null;
+  /** When it was archived, or null while it is not. */
+  archivedAt: number | null;
+  /** The decisions made for it in place of asking the person, as the daemon read them in the work item's record, in the order of the file. A daemon of an earlier build sends no such field, and a client reads its absence as no decision. */
+  decisions: Decision[];
+  /** The questions of its batch and the questions it is or was parked with, as the daemon read them in the work item's record, in the order of the file. It is parked while one of them has no answer. A daemon of an earlier build sends no such field, and a client reads its absence as no question. */
+  questions: Question[];
+  /** The steps left for the person, as the daemon read them in the work item's record, in the order of the file. A daemon of an earlier build sends no such field, and a client reads its absence as no step. */
+  steps?: LeftStep[];
+  /** What the reader did not read of the work item's record, and then of the `route` blocks of its routing. A daemon of an earlier build sends no such field, and a client reads its absence as nothing unread. */
+  unread: Unread[];
+  /** The issue it was picked from, as the daemon read it from the `issue.md` of its directory in its worktree, committed or not, or null where its directory holds none or one the reader does not read. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  issue?: WorkItemIssue | null;
+  /** The request its creation handed it over in, which the work items one creation hands over share (`shared/batch.ts#requestBatch`). The daemon sends it where the work item holds one, and a client reads its absence as null, as for a work item made without an issue and from a daemon of an earlier build. */
+  request?: number | null;
+  /** The grounds of the `batch: none` block of its record, which says its batch held no question for the person, as the daemon read the record. The daemon sends it where the block reads, and a client reads its absence as null. */
+  noBatch?: string | null;
+  /** What the work item's records say of its chain, as the daemon last read them in its worktree. A daemon of an earlier build sends no such field, and a client reads its absence as a work item it draws no approval line for. The look keeps none, so a work item the look holds has none either. */
+  recorded?: Recorded;
+  /** The inspection its branch's head commit holds, as the daemon read it from git and the committed records. Null where the daemon read the head commit and found no inspection there, which is also what it sends where git failed at that read. Absent where the daemon holds no reading of the branch: one it has not read since it started, one with no base commit recorded, and one that is gone. A daemon of an earlier build sends no such field, and one before the rename to IADD sends it under its earlier name, which a client reads as nothing. A client reads an absent `inspection` as no inspection where it draws the inspection's mark. The look keeps the field as the lists carried it, a null as null and an absent one absent. */
+  inspection?: Inspection | null;
+  /** The other work item's commit its branch's head took before the base held it, as the daemon read it at that head (`commit-reads.ts#takenWork`). Null where it took none, and where git failed at that read, which the log says. Absent where the daemon holds no reading of the branch, as for `inspection`, and from a daemon of an earlier build: a client reads its absence as null. The look keeps none. */
+  took?: TakenWork | null;
+  /** The commits the records at its branch's head name, as `daemon/inspection-sheet-records.ts#commitMarks` reads them with the inspection at that head, which the work item's commits mark. Absent where the daemon holds no reading of the branch, where the reading holds no mark, as for a work item whose worktree holds no directory of its own, and from a daemon of an earlier build: a client reads its absence as no mark. The look keeps none. */
+  commitMarks?: CommitMark[];
+  /** The setup of its worktree, the last one run, or null where its repository named neither file. */
+  setup: WorktreeSetup | null;
+  /** Its chain: where the run the daemon started for it stands, with the stages of every start, or null where none ran for it. A daemon of an earlier build sends no such field, and a client reads its absence as no chain. */
+  chain: Chain | null;
+  /** Its pull request, as GitHub last answered, or null where the daemon opened none for it. The daemon keeps it, and no record of the repository holds it. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  pullRequest: PullRequest | null;
+  /** The id of the account set on the work item, or null where none is set there. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  accountId?: number | null;
+  /** The heavy command of its worktree that waits for a turn on the machine, the one that began to wait first where several do, or null where none waits. The daemon stores no queue, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  machineWait?: MachineWait | null;
+  /** What the commit of a word of the person's waits for, where the work item's record in its worktree holds one, a reversal, an answer or a step marked taken, that the record at the worktree's HEAD does not hold. Null where it holds none, and where the first try to commit it is due or under way. The daemon reads it from the tree and stores none, so a look keeps none, and it is no change of the work item since the look. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  wordOwed?: WordOwed | null;
+  /** What the commit of the person's change of the work item's route in its view waits for, where the daemon keeps one that no commit of its `routing.md` holds yet (`changeRoute`): `session` while a stage of its chain runs, a session of it works, a pane of it runs a stage or the worktree's broad gate runs or waits for its turn, and `retry` after a failed try. Null where no change waits, where it is archived, and where the first try to commit it is due or under way. The daemon stores the change and not this, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  routeOwed?: WordOwed | null;
+  /** The stage a pane's session runs, or null where none runs. The daemon stores none, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  paneStage?: PaneStage | null;
+  /** The route the window shows for the work item: the one `routing.md` at its branch's head names, as the whole Owl Chain, the inspection alone, the review alone or direct (`daemon/chain.ts#routeChoiceOf`), each with the destination its rows give, and with `left` where its `route` block leaves the route to the orchestrator, where the daemon read a directory of the branch there, and otherwise the route the work item stores: the person's answer in the "New work item" form, in a Claude Code pane of the work item before routing stood, or in the work item's view, whose direct carries no destination (`protocol-route.ts#isRouteChoice`). Absent where neither stands, as for a work item made before routes were offered, and from a daemon of an earlier build: a client reads its absence as no route. */
+  route?: WorkItemRoute | null;
+  /** The branch's head commit, where the work item's route takes no inspection and the order owes the step `reviewed` there (`chain.ts#stepOwed`), read with the inspection at each read of the branch. Absent otherwise, and from a daemon of an earlier build: a client reads its absence as null. */
+  reviewed?: string | null;
+  /** Who plans and who builds the work item, as the routing at its branch's head says (`WorkItemRoles`), read with the route at each read of the branch and sent also while the person's change of the route waits for its commit and `route` is the stored answer. Null where the daemon read the head and found no routing there that declares the work item, and where git could not say. Absent where the daemon holds no reading of the branch, and from a daemon of an earlier build. A client reads an absent field as null, and a null field or a null row as a row that says nothing. The daemon stores none of it, and it is no change of the work item since a look. */
+  roles?: WorkItemRoles | null;
+}
+
+/** Who plans and who builds a work item: the answers of the `Planning` and `Implementation` rows of the `routing.md` its branch's head holds, as `daemon/routing-declaration.ts#routeRows` reads them, each null where that reader gives null, as for a row absent, written twice or holding another answer. */
+export interface WorkItemRoles {
+  planning: "framer" | "the session" | null;
+  implementation: "crafter" | "the session" | null;
+}
+
+/** A stage of the work item's chain that a pane's session runs through the chain command, as the daemon holds it: the kind and the round `owed` handed, from the daemon's time of its word, or the broad gate the command's `gate` waits for or runs, from its ask. */
+export interface PaneStage {
+  kind: "round" | "fix-pass" | "inspection" | "gate";
+  /** The round a round is, the round a fix pass answers, the last round recorded before an inspection or a broad gate. */
+  round: number;
+  /** The daemon's clock when the stage was first told, or when the gate asked for its turn. */
+  since: number;
+}
+
+/**
+ * What the commit of a word of the person's, or of the person's change of
+ * a work item's route in its view, waits for. `session`: the work item's
+ * chain is running or a session of it is working, and for the route also a
+ * pane of it runs a stage or the worktree's broad gate stands, and the
+ * daemon commits the word once that has ended, unless a commit made
+ * meanwhile carried it. `retry`: the daemon's last try failed, and it tries
+ * again. `why` is the second half of a sentence: for `session`, "the work
+ * item's chain is running" or "a session of the work item is working", and
+ * for the route "a stage of the work item's chain is running", "a session
+ * of the work item is working", "a pane of the work item is running a stage
+ * of its chain" or "the worktree's broad gate is running or waits for its
+ * turn"; for `retry`, the first line that is not empty of what the failed
+ * commit said, or of why nothing was written, without the periods and the
+ * colon at its end.
+ */
+export interface WordOwed {
+  waits: "session" | "retry";
+  why: string;
+}
+
+/** A heavy command that waits for its turn on the machine: its name, when it asked, by the daemon's clock, and how many of those that wait go before it. */
+export interface MachineWait {
+  name: string;
+  since: number;
+  ahead: number;
+}

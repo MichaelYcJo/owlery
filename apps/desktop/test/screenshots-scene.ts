@@ -1,0 +1,352 @@
+// The scene of the screenshot run: the invented work items, records,
+// decisions, questions and commits ./screenshots.test.ts draws, with the
+// words each view waits for in them. ./screenshots-app.ts makes the scene
+// in the built app, ./screenshots-views.ts brings each view of it to the
+// front, and ./screenshot-command.test.ts reads the order of its work items.
+import { join } from "node:path";
+import type { ModelRecommendation } from "../src/shared/stage-models";
+import { loadWorkflow, stageFor } from "../src/daemon/workflow";
+import type { LedgerEntry } from "../src/shared/protocol";
+
+/** The run, started by `pnpm run screenshots`. Without it ./screenshot-command.test.ts is the cases. */
+export const RUN = process.env.OWLERY_SCREENSHOTS === "1";
+export const APP_DIR = join(__dirname, "..");
+
+/** The pane's process of the run. */
+export const SAMPLE_PANE = join(__dirname, "fixtures", "sample-pane.sh");
+
+/** What the agent of the work item whose setup failed said last, an invented example longer than its line's second row. */
+export const UPLOADS_SAYS = "A failed upload now retries with a growing wait between tries, and a file that still fails stays in the queue with its error beside it.";
+
+/**
+ * The work items of the run, which are invented examples, each with the kind
+ * of its pane, the events its pane's hook is fed, as the hook's own input,
+ * and the state its setup shows, or null where its repository names no
+ * setup when it is made. A shell's work item has no agent. The ones
+ * `STORED` names stand first, and are the ones the run stores in the
+ * daemon's run folder before the app starts; every other is made through
+ * the form. The fourth
+ * is the one whose view and menu are captured, and it is the one that needs
+ * the person; the run stores its setup as succeeded. The fifth is the one
+ * whose line carries its agent's words beside the count of its decisions,
+ * its failed setup and its badge, and the run stores its setup as failed.
+ * The sixth is the one whose chain stopped where its frame stage failed.
+ * The seventh is the one whose chain stopped where the build of its second
+ * phase failed.
+ * The eighth is the one whose branch merged another work item's commit
+ * that the base does not hold, so its line waits and says so.
+ * The ninth and the tenth are the request's two work items
+ * (`HANDED_OVER`), which the run stores with no pane, as a creation of
+ * several issues opens none, so their kind is never read.
+ * The last one made names a setup, so the form the run opens afterwards
+ * names the setup's command.
+ */
+export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Record<string, unknown>[]; setup: "running" | "succeeded" | "failed" | null; route?: "review" | "inspection" | "direct" }[] = [
+  { title: "Choose the base of the hotfix", kind: "shell", events: [], setup: null },
+  { title: "Add an export of the history", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "Stop", last_assistant_message: "The history exports as a CSV file from the menu of the history screen, and four cases hold the columns." }], setup: null },
+  { title: "Rename the settings file", kind: "shell", events: [], setup: null },
+  {
+    title: "Fix the login redirect",
+    kind: "claude",
+    events: [
+      { hook_event_name: "UserPromptSubmit" },
+      {
+        hook_event_name: "PreToolUse",
+        tool_name: "AskUserQuestion",
+        tool_input: {
+          questions: [
+            {
+              question: "Should the redirect keep the query string of the page the person came from?",
+              header: "Redirect",
+              multiSelect: false,
+              options: [
+                { label: "Keep it", description: "The person lands on the page they left, with its filters." },
+                { label: "Drop it", description: "The person lands on the page's plain address." },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+    setup: "succeeded",
+  },
+  { title: "Retry the failed uploads", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "Stop", last_assistant_message: UPLOADS_SAYS }], setup: "failed" },
+  { title: "Frame the import of the history", kind: "shell", events: [], setup: null },
+  { title: "Build the export of the archive", kind: "shell", events: [], setup: null },
+  { title: "Filter the history by tag", kind: "shell", events: [], setup: null },
+  { title: "Show the dates in the person's time zone", kind: "shell", events: [], setup: null },
+  { title: "Keep the inbox's filter between launches", kind: "shell", events: [], setup: null },
+  { title: "Sort the history by date", kind: "shell", events: [], setup: null },
+  { title: "Cache the user avatars", kind: "shell", events: [], setup: null },
+  { title: "Trim the log's timestamps", kind: "shell", events: [], setup: null, route: "review" },
+  { title: "Check the columns of the export", kind: "shell", events: [], setup: null, route: "inspection" },
+  { title: "Fix a typo in the README", kind: "shell", events: [], setup: null, route: "direct" },
+  { title: "Reword the hero's two lines", kind: "shell", events: [], setup: null },
+  { title: "Run the built-app files one at a time", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "PreToolUse", tool_name: "Bash" }], setup: "running" },
+];
+/**
+ * The ignored files of the repository's main checkout, each with what it
+ * holds, which `.gitignore` names. They are invented examples.
+ */
+export const IGNORED: Record<string, string> = {
+  ".env": "API_URL=http://localhost:3000\n",
+  "apps/web/.env.local": "SESSION_SECRET=local\n",
+  "node_modules/left-pad/index.js": "module.exports = (text) => text;\n",
+  "certs/localhost-key.pem": "-----BEGIN PRIVATE KEY-----\n",
+};
+/** What the main checkout's `.worktreeinclude` and `.worktreesetup` hold where a work item is made with a setup. No pane of the run runs the command. */
+export const SETUP_FILES = { ".worktreeinclude": ".env\n**/.env.local\nnode_modules/\n*.pem\n", ".worktreesetup": "pnpm install\n" };
+/** The code the command of a setup ends with: the stored setup of the view's work item records it, and so does the stored setup of the work item whose copy failed, and the run types it into the setup pane of a work item it makes with a setup that succeeds. */
+export const SETUP_ENDS_WITH = 0;
+/** The work item whose view and menu are captured, which the run stores with its setup succeeded and a chain that stopped where its broad gate failed. */
+export const SHOWN = "Fix the login redirect";
+/** The first work item, which the run stores with a parked chain whose broad gate passed: its worktree holds the records of a round and of the broad gate's run, in the folder of the records this name gives, and its record of questions holds `ASKED_OF_PARKED` and the reversal of `DECIDED_FOR_PARKED`, whose commit the hook the run writes refuses. Its view is the view "parked". */
+export const PARKED = WORK_ITEMS[0]?.title ?? "";
+/** The account the run hands over by its folder, and the id the daemon keeps it under. */
+export const HANDED = "Work";
+export const HANDED_ID = 1;
+/** The invented email the run's stand-in for the CLI names a login by, which names the account "Add an account" adds (fixtures/sample-cli.sh). */
+export const ADDED = "dana@example.com";
+/** The file in the daemon's run folder that holds the stand-in's login while it stands, so the sign-in pane of that add stays open with its process running. */
+export const HOLD_LOGIN = "sample-cli.hold-login";
+export const PARKED_RECORDS = "1795396351-choose-the-base-of-the-hotfix";
+/** The repository's broad gate command, as its `config.json` names it, the script it runs, which the repository holds, and what a run of it prints, which the run stores as the output of the parked chain's gate. No chain runs a gate, so nothing runs the command. */
+export const GATE = "sh scripts/check.sh";
+export const GATE_PRINTED = " Test Files  2 passed\n      Tests  12 passed\n";
+export const GATE_SCRIPT = "#!/bin/sh\nprintf ' Test Files  2 passed\\n      Tests  12 passed\\n'\n";
+/** Why the shown work item's broad gate failed, as the daemon writes it, and what that run printed, which the run stores as the output of the shown chain's gate. */
+export const GATE_FAILURE = "the command exited with code 1";
+export const GATE_FAILED_PRINTED = " FAIL  redirect.test.ts > keeps the query string\n AssertionError: expected '/login' to be '/login?next=%2Fhistory'\n Test Files  1 failed | 1 passed\n      Tests  1 failed | 11 passed\n";
+/** The finished work item, which the run stores with a rested chain and a pull request whose checks passed: the run commits the records of a chain that cleared it after one fix in its worktree, in the folder of the records this name gives, and appends that chain's stages to the daemon's ledger. Its view is the view "finished", and that view with its proofer's place pressed and round 1's record shown is the view "picked". */
+export const FINISHED = "Add an export of the history";
+/** The work item whose chain's stage waits for the machine: the run stores it parked on one question, sets the cap on agents to the agents that run and answers the question, so the daemon resumes the chain and its first stage, round 1, waits for the machine and never starts. */
+export const QUEUED = "Rename the settings file";
+export const QUEUED_RECORDS = "1795396353-rename-the-settings-file";
+/**
+ * The work item whose line carries, beside its agent's words, the count of
+ * the decisions made for it without asking with a reversal, the words of its
+ * failed setup and the badge of a commit since the look. The run stores it
+ * before the app starts. Its setup's copy met `UNREADABLE`, which the main
+ * checkout keeps unreadable while that copy runs, so the setup names the
+ * path the copy could not copy with the error the copy was given, and its
+ * command ended with `SETUP_ENDS_WITH`. Its record, in the folder of the
+ * records this name gives, holds the first of `DECIDED_FOR_UPLOADS` with
+ * the person's reversal of it, committed before the app starts, so no word
+ * of the person's is owed. Once the look is taken the run commits the other
+ * two to the record, which the look does not hold. Neither its title nor
+ * its branch holds `NARROWED_QUERY`. Its view is the view "setup-failed".
+ */
+export const UPLOADS = "Retry the failed uploads";
+export const UPLOADS_RECORDS = "1795396358-retry-the-failed-uploads";
+/** The ignored file of the main checkout that the copy of that work item's setup could not read. */
+export const UNREADABLE = "certs/localhost-key.pem";
+/** The decisions made without asking that the run writes into that work item's record, the first before the app starts and the other two once the look is taken, and the person's message that reverses the first. They are invented examples. */
+export const DECIDED_FOR_UPLOADS = [
+  { kind: "default", decided: "A failed upload retries three times.", grounds: "The issue names no limit, and three is the upload client's default.", by: "crafter" },
+  { kind: "scope", decided: "The retry leaves the uploads of archived work as they are.", grounds: "The issue names the uploads of the open work alone.", by: "framer" },
+  { kind: "answered", decided: "The wait doubles after each try, from one second.", grounds: "docs/uploads.md has every retry of the app back off by doubling its wait.", by: "crafter" },
+] as const;
+export const REVERSED_FOR_UPLOADS = "Retry five times: the uploads often run on a train's Wi-Fi.";
+/** The words of that work item's line the inbox's view waits for: the count of the two decisions the look does not hold and of the reversal, and the badge of the one commit after the look. */
+export const UPLOADS_MARK = "2 decided, 1 reversed";
+export const UPLOADS_BADGE = "1 new";
+/**
+ * The work item whose routing names a framer, whose chain stopped where its
+ * frame stage failed: the run commits its routing in its worktree, in the
+ * folder of the records this name gives, and stores the chain. Its view is
+ * the view "frame", whose approval line marks the framer's place failed.
+ */
+export const FRAMING = "Frame the import of the history";
+export const FRAMING_RECORDS = "1795396359-frame-the-import-of-the-history";
+/** Why that work item's frame stage failed, as the daemon words it. */
+export const FRAME_FAILURE = `the frame stage left no agentory/threads/${FRAMING_RECORDS}/frame/plan.md`;
+/**
+ * The work item whose routing names a framer and a crafter, whose chain
+ * stopped where the build of its second phase failed: the run commits its
+ * routing, its frame and the first phase's build and record in its
+ * worktree, in the folder of the records this name gives, and stores the
+ * chain. The first phase's record holds `BUILDING_STEP`, and once the look
+ * is taken the run commits `BUILDING_HEAVY`. Its view is the view "build",
+ * whose approval line marks the crafter's place failed. It holds a
+ * decision, so neither its title nor its branch holds `NARROWED_QUERY`.
+ */
+export const BUILDING = "Build the export of the archive";
+export const BUILDING_RECORDS = "1795396361-build-the-export-of-the-archive";
+/** Why the build of its second phase failed, as the daemon words it. */
+export const BUILD_FAILURE = `the build left no agentory/threads/${BUILDING_RECORDS}/trail/phases/phase-2.md`;
+/** The step the build of its first phase left for the person, an action that leaves the machine, which the run commits with that phase's record. */
+export const BUILDING_STEP = { does: "Publish the export's schema to the team's registry.", how: "pnpm run schema:publish -- --registry https://registry.example.com", grounds: "A publication leaves the machine, so the build prepared it and left it for you.", by: "crafter" } as const;
+/** The heavy decision a ruling during the build of its second phase took, which the run commits once the look is taken, so the line counts it as one the person has not seen. */
+export const BUILDING_HEAVY = { kind: "chosen", decided: "The export writes each record as one line of JSON, with its fields in the reader's order.", grounds: "No document names the export's format, and one line a record is the choice easiest to undo.", heavy: "A file format that other programs read once it ships.", by: "orchestrator" } as const;
+/** The words of that work item's line the inbox's view waits for: the heavy decision first, then the step. */
+export const BUILDING_MARK = "1 heavy, 1 step for you";
+/**
+ * The request of the scene: two work items handed over together from two
+ * invented issues, which the stand-in for `gh` does not list and no other
+ * work item carries, so the form's views list the issues as before. Each is
+ * named by its issue's title, as a creation of several names its work
+ * items. The run stores both before the app starts under one request, and
+ * commits in each worktree the records a hand-over and its stages write
+ * there, through the writers those stages call: the routing and `issue.md`
+ * in one commit, as the creation commits them, then the batch. Each routing
+ * is in the form a hand-over writes, which names the framer and the crafter.
+ * The first's route was left to the orchestrator, which judged the whole
+ * Owl Chain, so its judgment's commit holds the judgment and the route
+ * question (`chain.ts#routeQuestion`), and its frame has not started. The
+ * second's frame's commit holds `frame/questions.md` and a question of the
+ * batch for each of its rows a person answers
+ * (`stage-records.ts#batchAtFrame`). Both hold their batch, so the request
+ * is ready and its questions wait: each line says it waits for answers, the
+ * sidebar's "Questions" counts the request, the view "batch" is the first's
+ * view, whose approval line holds the framer's place first and not
+ * started, and the view "questions" is the question screen at the request.
+ */
+export const HANDED_OVER = [
+  {
+    issue: { number: 46, title: "Show the dates in the person's time zone", url: "https://github.com/owner/project/issues/46", labels: ["enhancement"], assignees: ["dana"], updatedAt: "2026-11-28T11:00:00Z", state: "open" as const, author: "dana", createdAt: "2026-11-27T10:00:00Z", body: "The dates of the inbox read the server's clock, which is an hour off for the people in Berlin.", comments: [] },
+    records: "1795396360-show-the-dates-in-the-persons-time-zone",
+    grounds: "The dates of every list change, and the change reaches no record or check.",
+    questions: [] as { asks: string; options: string; fallback: string }[],
+    // The judgment recommends a model for the review rounds, so the batch asks it after the route (#129).
+    recommends: [{ stage: "round", model: "sonnet", grounds: "The change is the format of one value, and the ledger names the model of no round of this repository." }] as ModelRecommendation[],
+  },
+  {
+    issue: { number: 47, title: "Keep the inbox's filter between launches", url: "https://github.com/owner/project/issues/47", labels: ["enhancement"], assignees: ["dana"], updatedAt: "2026-11-28T12:00:00Z", state: "open" as const, author: "dana", createdAt: "2026-11-27T11:00:00Z", body: "The inbox opens on every work item each launch, though the filter was set to the ones that need me.", comments: [] },
+    records: "1795396361-keep-the-inboxs-filter-between-launches",
+    grounds: null,
+    recommends: [] as ModelRecommendation[],
+    questions: [
+      { asks: "Does a filter chosen on one Mac follow the person to another?", options: "Each Mac keeps its own filter, or the filter travels with the person's settings.", fallback: "Each Mac keeps its own filter." },
+      { asks: "Is a word typed in the sidebar's search kept with the filter?", options: "A kept word lists fewer work items at the next launch than the person may expect.", fallback: "The word is not kept." },
+    ],
+  },
+];
+/**
+ * The work item whose branch merged a commit of another work item's that
+ * the base does not hold: the run commits its routing in its worktree, in
+ * the folder of the records this name gives, then, from `main` and on no
+ * branch, the other work item's commit with that work item's routing
+ * trailer, and merges that commit into the branch. The daemon reads the
+ * merge at the branch's head (`WorkItem.took`), so the inbox's line of the
+ * work item waits and says the sentence of `takenWorkSays` as far as its
+ * width holds, and the work item's view, the view "took", says it whole.
+ */
+export const TOOK = "Filter the history by tag";
+export const TOOK_RECORDS = "1795396360-filter-the-history-by-tag";
+/** The other work item, whose commit the merge takes before the base holds it. */
+export const TAKEN_RECORDS = "1795396350-add-tags-to-the-history";
+/** The work items the run stores in the daemon's run folder before the app starts, which stand first in `WORK_ITEMS` in this order, so their ids count from 1 in this order. */
+export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title)];
+/** The stored pull request: its number, its address and its checks, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh), and its number as the window says it. */
+export const PULL_REQUEST_NUMBER = 12;
+export const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";
+export const PULL_REQUEST = `Pull request #${String(PULL_REQUEST_NUMBER)}`;
+export const CHECKS = ["records", "inspection"];
+export const FINISHED_RECORDS = "1795396352-add-an-export-of-the-history";
+/** The stages of the finished work item's chain, in the order they ended: four agents' turns and the gate. */
+export const FINISHED_STAGES = [["round", 1], ["fix-pass", 1], ["round", 2], ["gate", 2], ["inspection", 2]] as const;
+/** The session each agent's stage of the finished chain ran in, as its agent named it, by the stage's place in `FINISHED_STAGES`: invented ids of the form Claude Code gives a conversation. The gate runs no agent and names none. */
+export const FINISHED_SESSIONS = ["3b9d6f2e-41c8-4a7e-9f05-c2d81e6a4b73", "a7e04c91-6d2b-4f38-b1e9-5c3f8d2a0e67", "e52f8b3d-9a16-4c4e-8d27-1f6b0c9e3a85", null, "0c6a3e7f-b84d-4e19-a5f2-9d71e2c8b046"] as const;
+/** The bundle's workflow, which gives each agent's stage of the finished chain the model it was launched on and what it was given, as the daemon's `beginHeadless` reads it. */
+export const WORKFLOW_OF_THE_BUNDLE = loadWorkflow(join(APP_DIR, "role-bundle"));
+/** An entry of the finished chain as a headless session's entry names it: an agent's stage under the account handed over, with its session, the model its stage in the bundle's workflow gives and the agent's definition and documents it was given; the gate's entry names none of them, as the gate's runner writes it. */
+export function ranAs(entry: LedgerEntry, session: string | null): LedgerEntry {
+  if (entry.stage === null || entry.stage.role === null) return entry;
+  const stage = stageFor(WORKFLOW_OF_THE_BUNDLE, entry.stage);
+  return { ...entry, account: { id: HANDED_ID, name: HANDED }, model: stage.model, session, given: { agent: stage.agent, documents: [...stage.documents] } };
+}
+/** The work item whose inspection a later commit lapsed: the run commits the records of an inspection in its worktree, in the folder of the records this name gives, and one commit after them. Its view is the view "lapsed". */
+export const LAPSED = "Cache the user avatars";
+export const LAPSED_RECORDS = "1795396354-cache-the-user-avatars";
+/** The file of the commit that lapses the inspection, which the inspection's sentence names. */
+export const AFTER_THE_INSPECTION = "avatars.ts";
+/** The work item the run makes through the form on "Review only": the run commits its routing and a round that left no finding in its worktree, in the folder of the records this name gives, so its line says that its route took no inspection. */
+export const REVIEWED = "Trim the log's timestamps";
+export const REVIEWED_RECORDS = "1795396355-trim-the-logs-timestamps";
+/** The work item the run makes through the form on "Inspection only": the run commits its routing in its worktree, in the folder of the records this name gives, so its approval line holds the crafter's and the inspector's places. Its view is the view "inspection-only". */
+export const INSPECTED = "Check the columns of the export";
+export const INSPECTED_RECORDS = "1795396356-check-the-columns-of-the-export";
+/** The work item the run makes through the form on "Direct, no records": the run commits one file in its worktree and no records, so its view draws no approval line. Its view is the view "direct". */
+export const DIRECT = "Fix a typo in the README";
+/** The work item whose route was left to the orchestrator, which judged it direct on its built branch: the run commits one file in its worktree, then its routing, judged direct with the grounds and the look below, and the step that look leaves in its record of decisions, in one commit as the judgment commits them, in the folder of the records this name gives. So its approval line holds the crafter's place, its foot says that the person's look decides it is done, and its view lists the step. Its view is the view "judged-direct". */
+export const JUDGED_DIRECT = "Reword the hero's two lines";
+export const JUDGED_DIRECT_RECORDS = "1795396358-reword-the-heros-two-lines";
+export const JUDGED_DIRECT_GROUNDS = "The issue's done is how the hero's two lines read, which no test or script reads.";
+export const JUDGED_DIRECT_LOOK = "Open `hero.html` in a browser and read the hero's heading and its two lines.";
+/** A work item whose branch holds one commit and no record. The run gives it three more panes, whose tabs it marks with the tabs' colours, and names the blue one `MARKED_NAME`. Its view is the view "tabs". */
+export const AT_REVIEW = "Sort the history by date";
+export const MARKED_NAME = "build";
+/** The folder of the records of the shown work item, which hold its routing and one round. */
+export const SHOWN_RECORDS = "1795396357-fix-the-login-redirect";
+/** The grounds of the orchestrator's judgment of the shown work item's route, which its view's fact "Route" shows. */
+export const SHOWN_GROUNDS = "The redirect changes how a session's login is read, which the protocol carries.";
+/** The word the view "issues-found" types into "Issue", which no listed issue holds, and the number of the issue the stand-in for `gh` finds for any search (fixtures/sample-gh/gh). */
+export const FOUND_WORD = "scroll";
+export const FOUND_ISSUE = 38;
+/** The issue the shown work item was picked from, as the stand-in for `gh` lists and reads it (fixtures/sample-gh/gh), and the line's and the view's words of it. */
+export const SHOWN_ISSUE = { number: 41, title: "The login redirect drops the query string", url: "https://github.com/owner/project/issues/41", labels: ["bug"], assignees: ["dana"], updatedAt: "2026-11-28T09:00:00Z", state: "open" as const };
+export const SHOWN_ISSUE_FACT = `#${String(SHOWN_ISSUE.number)} ${SHOWN_ISSUE.title}`;
+/** The two questions the run writes into the parked work item's record, each asked by the inspector. */
+export const ASKED_OF_PARKED = [
+  { asks: "Which base does the hotfix merge into?", grounds: "No document names the base of a hotfix, and the choice decides which release ships it.", by: "inspector" },
+  { asks: "May the run push the branch to the remote?", grounds: "A push needs the person's approval.", by: "inspector", options: [{ label: "Yes", implies: "The branch is pushed once the inspection is given." }, { label: "No", implies: "The branch stays on this Mac." }] },
+];
+/** The decision made without asking that the run writes into the parked work item's record after its questions, so it takes the id after theirs, and the person's message that reverses it. */
+export const DECIDED_FOR_PARKED = { kind: "scope", decided: "The hotfix leaves its changelog entry to the release script.", grounds: "The issue names no changelog entry, and the release script writes one for each tag.", by: "crafter" } as const;
+export const REVERSED_SAYS = "Write the changelog entry in the hotfix: the release script skips a hotfix's tag.";
+/** The line the `pre-commit` hook the run writes prints where it refuses a commit holding the parked work item's record, which it does at every try of the daemon's, and the line's words and the sentence of the parked view the run waits for. */
+export const HOOK_SAYS = "a hotfix branch takes no commit of its record of decisions.";
+export const PARKED_MARK = "1 reversed, word not committed";
+export const PARKED_OWED = `The record holds a word of yours that was not committed: ${HOOK_SAYS.replace(/\.$/u, "")}. Owlery tries again.`;
+/** The subjects of the commits the run makes on the branch of `QUEUED`, the work item whose stage waits for the machine, before the look is taken, oldest first, none of which another branch holds, so its delete dialog lists more commits than the list shows at once. Some are longer than a row of the dialog, which cuts them. They are invented examples. */
+export const QUEUED_COMMITS = [
+  "Read the settings from settings.json beside the old settings.ini",
+  "Add a reader for the JSON settings file",
+  "Keep the INI reader for one release",
+  "Name the settings file's path in one place",
+  "Move the defaults out of the settings reader",
+  "Test the JSON reader against every key the INI file held",
+  "Write the settings back as JSON",
+  "Keep the order of the keys when the settings are written back",
+  "Say in the log which file the settings were read from",
+  "Rename settings.ini to settings.json at the first start after an update, and keep the old file beside it until the next release",
+  "Refuse a settings file that is neither JSON nor INI",
+  "Name the key that failed to parse",
+  "Test a settings file with a key the app does not know",
+  "Drop the unknown keys on write",
+  "Keep the unknown keys on write, since another version of the app may read them",
+  "Name the settings file in the README",
+  "Read the theme from the renamed file",
+  "Read the editor's path from the renamed file",
+  "Read the proxy from the renamed file",
+  "Read the update channel from the renamed file",
+  "Move the window's size and position, which the INI file kept as two keys each, into one object of the JSON file",
+  "Test the move of the window's size",
+  "Test a settings file with no window section",
+  "Keep the settings file's mode at 0600",
+  "Write the settings file through a temporary file and a rename",
+  "Test a write that stops half way",
+  "Read the settings again when the file changes on disk",
+  "Wait for a file that changes on disk to settle before reading it",
+  "Test two writes in quick succession",
+  "Remove the settings path from the old constants",
+  "Rename SettingsIni to SettingsFile across the app, its tests and the two scripts that import it from the old path",
+  "Fix the type of the update channel's key",
+  "Name the settings file in the crash report",
+  "Test the settings line of the crash report",
+  "Fall back to the defaults where the settings file cannot be read, and say in the status line which file failed and why",
+  "Test the fall back to the defaults",
+  "Remove the INI reader's branch for Windows line endings",
+  "Take the screenshots of the settings again",
+  "Note the rename in the changelog",
+];
+/** The heads of that work item's delete dialog the view waits for, given how many commits its branch holds that no other branch holds: its commits', which counts them, its untracked file's and its ignored file's. Its branch holds `QUEUED_COMMITS` and the commits of its records: its routing, the question its chain was parked on and the daemon's commit of the answer. */
+export const queuedHeads = (commits: number): string[] => [`${String(commits)} commits no other branch, no remote and no tag holds`, "1 untracked file", "1 ignored file or folder, which goes with the folder"];
+/** The session sections of that work item's delete dialog the view waits for, each head with its lines: the shell pane that runs, and apart from it the stage of its chain that waits for the machine. */
+export const QUEUED_SESSIONS = [
+  ["Running sessions that end", ["Shell"]],
+  ["Sessions waiting for the machine that leave the queue", ["Proofer, round 1"]],
+];
+/** The untracked file at a nested path and the ignored file the run writes into that work item's worktree once its stage waits, with what each holds, so its delete dialog lists the untracked files and the ignored files and folders. They are invented examples. */
+export const QUEUED_UNTRACKED = { path: "notes/settings/keys-to-move.md", text: "theme, editor, proxy, channel\n" };
+export const QUEUED_IGNORED = { path: ".env", text: "SETTINGS_FILE=settings.json\n" };

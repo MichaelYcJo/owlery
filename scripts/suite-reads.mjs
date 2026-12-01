@@ -20,8 +20,8 @@ export const SUITE_READERS = {
   "docs/design.md": ["apps/desktop/test/themes.test.ts"],
   "docs/design.ko.md": ["apps/desktop/test/themes.test.ts"],
   // This repository's records root: its `config.json` for the heavy commands, their inputs and the listing the daemon reads, and its `README.md` for the marker it opens with.
-  "agentory/config.json": ["apps/desktop/test/records-place.test.ts"],
-  "agentory/README.md": ["apps/desktop/test/records-place.test.ts"],
+  "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts"],
+  "agentory/README.md": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/records-place-workflow.test.ts"],
 };
 
 /** The documents the suite reads, from the repository's top. */
@@ -36,7 +36,8 @@ export const SUITE_READS = Object.keys(SUITE_READERS);
 export const SCRIPT_READERS = {
   "scripts/gate.mjs": ["apps/desktop/test/repository-gate.test.ts"],
   "scripts/documents-check.mjs": ["apps/desktop/test/documents-check.test.ts"],
+  "scripts/file-sizes-notice.mjs": ["apps/desktop/test/file-sizes-notice.test.ts"],
   "apps/desktop/scripts/tests-reading.mjs": ["apps/desktop/test/tests-reading.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts"],
-  "pr-check/skills/code-review/scripts/chain_check.py": ["apps/desktop/test/pr-check.test.ts", "apps/desktop/test/round-record.test.ts"],
+  "pr-check/skills/code-review/scripts/chain_check.py": ["apps/desktop/test/pr-check.test.ts", "apps/desktop/test/pr-check-body.test.ts", "apps/desktop/test/pr-check-gate.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/round-record.test.ts"],
 };
