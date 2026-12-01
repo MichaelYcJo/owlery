@@ -569,7 +569,7 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     expect([waits.says, waits.state, kinds(waits), c.workItem(id)?.setup?.state]).toEqual([paneWorksSays(), "running", ["frame"], "running"]);
     d.agentEvent(session.id, "Stop", {});
     // Once the session ends, the setup alone holds the chain, and its line names the command. The wait is bounded under the case's own, so a line that keeps the session's sentence fails here.
-    const alone = await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays(command) ? c.workItem(id)?.chain : undefined), 10_000);
+    const alone = await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays(command) ? (c.workItem(id)?.chain ?? undefined) : undefined), 10_000);
     expect([alone.state, kinds(alone), c.workItem(id)?.setup?.state]).toEqual(["running", ["frame"], "running"]);
     writeFileSync(go, "");
     const chain = await c.chain(id, "rested");
@@ -591,13 +591,13 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     c.send({ type: "runSetup", requestId: 3, workItemId: id, cols: 80, rows: 24, setupCommand: command });
     await c.until(() => (c.workItem(id)?.setup?.state === "running" ? true : undefined));
     release();
-    const alone = await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays(command) ? c.workItem(id)?.chain : undefined));
+    const alone = await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays(command) ? (c.workItem(id)?.chain ?? undefined) : undefined));
     expect([alone.state, kinds(alone)]).toEqual(["running", ["frame"]]);
     c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 2, workItemId: id });
     const { session } = await c.message("started", (m) => m.requestId === 2);
     d.agentEvent(session.id, "UserPromptSubmit", {});
     // Once a session works beside the setup, the line is the session's. The wait is bounded under the case's own, so a line that keeps the setup's sentence fails here.
-    const both = await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays() ? c.workItem(id)?.chain : undefined), 10_000);
+    const both = await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays() ? (c.workItem(id)?.chain ?? undefined) : undefined), 10_000);
     expect([both.state, kinds(both), c.workItem(id)?.setup?.state]).toEqual(["running", ["frame"], "running"]);
     writeFileSync(go, "");
     // Once the setup ends, the session alone holds the chain, and the line stays the session's.
@@ -693,11 +693,11 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     c.send({ type: "runSetup", requestId: 3, workItemId: id, cols: 80, rows: 24, setupCommand: command });
     await c.until(() => (c.workItem(id)?.setup?.state === "running" ? true : undefined));
     release();
-    const alone = await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays(command) ? c.workItem(id)?.chain : undefined));
+    const alone = await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays(command) ? (c.workItem(id)?.chain ?? undefined) : undefined));
     expect([alone.state, kinds(alone)]).toEqual(["running", ["frame"]]);
     const session = await d.startRoleSession(id, holds, { role: "crafter", stage: "build" });
     // The line is bounded under the case's own wait, so a line that keeps the setup's sentence once the session works fails here.
-    const both = await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays() ? c.workItem(id)?.chain : undefined), 10_000);
+    const both = await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays() ? (c.workItem(id)?.chain ?? undefined) : undefined), 10_000);
     expect([both.state, kinds(both), c.workItem(id)?.setup?.state]).toEqual(["running", ["frame"], "running"]);
     writeFileSync(go, "");
     const ended = await c.until(() => (c.workItem(id)?.setup?.state === "succeeded" ? c.workItem(id) : undefined));
