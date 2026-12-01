@@ -65,3 +65,8 @@ What matched: the fix range leaves nothing in the tree. Executed: `git status --
 |---|---|
 | `node scripts/test-in-electron.mjs test/file-sizes.test.ts test/file-sizes-notice.test.ts test/repository-gate.test.ts` in `apps/desktop` at `ac4d338d` | 3 files, 36 cases passed, exit 0 |
 | `node scripts/file-sizes-notice.mjs --grew origin/release/v0.3.1` at the worktree's top at `ac4d338d` | the one line that no file grew past the guide, exit 0 |
+
+```iadd
+verdict: fixed f4c842f5
+answer: The orchestrator replaced the row's `Judgment` cell at `frame/plan.md:118` with the round's text and kept its second ending: the three files no split touched, `chain-run.ts`, `chain-judgments.test.ts` and `repositories.test.ts`, go to #572, filed 2026-12-01 in this milestone, which asks each to stand around 500 lines and under 800 and the chain's `pty` files past the layer's budget to come under it. The row's `Grounds` cell adds this round's finding and #572. `pr.md:1` keeps `Closes #532`. The fix touches the work item's records alone, so no test file reads it and no run is owed.
+```
