@@ -169,6 +169,26 @@ describe("the role bundle", () => {
       expect(flat, said).toContain(said);
   });
 
+  it("asks the framer to place each new subject of the work in a module of its own, to say why in the placement's row of Alternatives considered where it adds a unit to a class or a file of another subject, and gives the reason, naming no repository's structure and no count (scenario S15 of #532)", () => {
+    const flat = read("agents/framer.md").replace(/\s+/gu, " ");
+    const opening = "**Each new subject of the work stands in a module of its own.**";
+    expect(flat).toContain(opening);
+    const rule = flat.slice(flat.indexOf(opening));
+    // The paragraph ends where the next rule's bold opening sentence starts.
+    const paragraph = rule.slice(0, rule.indexOf(" **", opening.length));
+    for (const said of [
+      // H4: each new subject in a module of its own.
+      `${opening} Where the design adds a subject the code does not hold yet, the frame places that subject's units in a module of its own, and not in a class or a file whose subject is another.`,
+      // H4: a unit added to another subject's class or file says why, in the placement's row.
+      "Where the frame adds a unit to a class or a file of another subject, its row of *Alternatives considered* for that placement says why the unit belongs there.",
+      // H4: the reason.
+      "A class or a file grows with every work item where each frame names its new units as parts of it, and nothing then asks where a new subject lives.",
+    ])
+      expect(paragraph, said).toContain(said);
+    // H4: the bundle ships to every repository Owlery runs, so the paragraph names no repository's structure and no count.
+    for (const absent of ["daemon", "Daemon", "handler", "800", "1,000", "500", "lines"]) expect(paragraph, absent).not.toContain(absent);
+  });
+
   it("holds one rule for the typecheck, in the contract's rule 2: the party that commits code runs it over what its checker reads, over a commit's files where the checker takes files and once before a phase or a fix pass hands back where it reads a project, at a merge that brought a file of the project, through OWLERY_RUN where Heavy commands names it, with a row only where the session cannot run it; and no text keeps it in the broad gate's list or calls it a heavy command (scenarios C1 to C14 of #500)", () => {
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     const contract = flat("skills/agent-contract/SKILL.md");

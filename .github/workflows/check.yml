@@ -5,6 +5,8 @@
 # broad gate (`scripts/gate.mjs`): a change of documents the suite does not
 # read runs no suite. For any other change, the three layers before the
 # built app run in the shards of `unit` and the built-app files in `app`.
+# The job `changes` also names each file past the guide that the change grew
+# (`scripts/file-sizes-notice.mjs`), which decides nothing.
 # The suite runs in Electron's Node, the Node the daemon ships on, and the
 # built-app files start the app, so those jobs run on macOS, the one platform
 # the app is built for. Each is a job of its own, so `rerun-unstarted.yml`
@@ -51,6 +53,14 @@ jobs:
 
       - name: the documents' leg
         run: node scripts/documents-check.mjs
+
+      # Each file past the guide of `scripts/file-sizes.mjs` that the change
+      # grew, as a line of the step's log and a notice annotation on the pull
+      # request. It decides nothing, so only a failure of the command fails the step.
+      - name: the files past the guide that the change grew
+        env:
+          BASE: ${{ github.base_ref }}
+        run: node scripts/file-sizes-notice.mjs --grew "origin/$BASE"
 
   # The three layers before the built app, in three shards. vitest gives each
   # shard one slice of their files in the order of the SHA-1 of each file's
