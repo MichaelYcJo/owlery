@@ -2,7 +2,7 @@
 // and "When it is done" fields of the "New work item" form, what a creation
 // sends of them, and the route dialog of a work item. Like every module of
 // this folder, it draws nothing.
-import { DEFAULT_BRANCH_PATTERN, DESTINATION_LABELS, type DestinationChoice, mergesInto, PERSON_MERGES_DEFAULT, ROUTE_OPTIONS, type RouteChoice, type RouteName, type WorkItemRoute } from "../../shared/protocol";
+import { DEFAULT_BRANCH_PATTERN, DESTINATION_LABELS, type DestinationChoice, mergesInto, PERSON_MERGES_DEFAULT, ROUTE_OPTIONS, type RouteChoice, type RouteName, type WorkItemRoute } from "../../shared/protocol-route";
 import { type FormPlan, localOf, planOf } from "./form";
 
 /** What the form's "Route" and "When it is done" fields show and send (`routeFields`). */

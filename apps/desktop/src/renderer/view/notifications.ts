@@ -4,7 +4,8 @@
 // line wait or finish and a session whose agent waits or finished, and what a
 // click on a session's notification opens. Like every module of this folder,
 // it draws nothing.
-import { type AgentState, type PaneKindInfo, type SessionInfo, type WorkItem } from "../../shared/protocol";
+import type { AgentState, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
+import type { WorkItem } from "../../shared/protocol-work-item";
 import { INSPECTION_LAPSED } from "./inspection-words";
 import { lineSession, pullRequestLine, pullRequestSays, stateHeading } from "./line";
 import { readyRequests } from "./questions";

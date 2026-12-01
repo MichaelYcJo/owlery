@@ -6,7 +6,7 @@
 // binary holds gave them on 2026-11-29, and the ones a pane's subagent tool
 // takes: a full model's name reaches no pane's subagent, so a person chooses
 // none, though a workflow file may still name one.
-import { ROLE_STAGES, type RoleStage } from "./protocol";
+import { ROLE_STAGES, type RoleStage } from "./protocol-roles";
 
 /** The models a person can choose, in the order a menu offers them. */
 export const MODEL_CHOICES = ["fable", "opus", "sonnet", "haiku"] as const;

@@ -3,7 +3,12 @@
 // part draws with. Each part, a module of its own, draws what the functions
 // of the modules of ./view/ return.
 import type { InstalledApp } from "../shared/ipc";
-import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
+import type { ClientMessage, Look, ServerMessage } from "../shared/protocol";
+import type { AgentState, AskedQuestion, HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
+import type { HeavyRan, KeepAwake, Machine } from "../shared/protocol-machine";
+import type { Repository } from "../shared/protocol-repository";
+import type { Inspection } from "../shared/protocol-chain";
+import type { WorkItem } from "../shared/protocol-work-item";
 import type { StageModels } from "../shared/stage-models";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
 import { type HeldAccounts } from "./view/accounts";

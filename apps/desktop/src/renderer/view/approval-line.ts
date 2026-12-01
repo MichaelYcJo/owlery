@@ -2,7 +2,9 @@
 // route draws, how far each role came and the words of its place, and the
 // words of the route on the line's head. Like every module of this folder, it
 // draws nothing.
-import { JUDGED_LABEL, type Recorded, ROUTE_OPTIONS, type RouteName, type WorkItem } from "../../shared/protocol";
+import type { Recorded } from "../../shared/protocol-chain";
+import { JUDGED_LABEL, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
+import type { WorkItem } from "../../shared/protocol-work-item";
 import { INSPECTION_LAPSED, inspectionShown } from "./inspection-words";
 import { type ApprovalPlace, type Role, ROLES, STAGES } from "./stages";
 import { ageOf, asSentence, counted, shortCommit } from "./words";

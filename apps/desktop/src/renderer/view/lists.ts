@@ -4,7 +4,9 @@
 // with the places a search marks, what a list says where it has no line, and
 // the keys of a list and of every screen. Like every module of this folder,
 // it draws nothing.
-import { type AgentState, type PaneKindInfo, type Repository, type SessionInfo, type WorkItem } from "../../shared/protocol";
+import type { Repository } from "../../shared/protocol-repository";
+import type { AgentState, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
+import type { WorkItem } from "../../shared/protocol-work-item";
 import { DECISIONS_HEAD, decisionsOf } from "./decisions";
 import { type Entry, type InboxLine, stateHeading, STATES_BY_URGENCY, workItemEntries } from "./line";
 import { recordsOf } from "./repository";

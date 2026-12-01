@@ -2,7 +2,8 @@
 // creation hands over, asked once before the first work item's first edit.
 // The daemon and the window both read a request through `requestBatch`, so the
 // hold the daemon keeps and what the window shows follow one rule.
-import type { Question, WorkItem } from "./protocol";
+import type { Question } from "./protocol-decisions";
+import type { WorkItem } from "./protocol-work-item";
 
 /** What the reading of a request reads of a work item: a `WorkItem` the lists carry, or what the daemon reads of one in its worktree. */
 export interface BatchItem {

@@ -4,7 +4,8 @@
 // registration. What it says and decides is a function of ./view/form and
 // ./view/route, and its "Issue" field is ./issue-field.
 import { generateName } from "../shared/names";
-import { type DestinationChoice, type Repository, ROUTE_OPTIONS, type RouteName } from "../shared/protocol";
+import { type DestinationChoice, ROUTE_OPTIONS, type RouteName } from "../shared/protocol-route";
+import type { Repository } from "../shared/protocol-repository";
 import { byId, held, request, send } from "./shared";
 import { tell } from "./sidebar";
 import { agentKind, asksFetch, BASE_ANSWER_MS, baseKey, baseMenu, baseSays, branchMenu, lateSays, PLAN_AWAITED, planAnswer, HAND_OVER_OPTION, pickedForm, planLine, REGISTER_ONLY_SAYS, registerFields, shownSetup, workItemFields, unanswered, type BaseAnswer, type BaseChoice, type BranchChoice, type BranchOption, type FormPlan } from "./view/form";

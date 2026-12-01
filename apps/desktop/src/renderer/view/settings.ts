@@ -3,7 +3,8 @@
 // and says of the branches the person merges, and the rename dialog's choice
 // of a work item's branch. Like every module of this folder, it draws
 // nothing.
-import { DEFAULT_BRANCH_PATTERN, type Repository } from "../../shared/protocol";
+import type { Repository } from "../../shared/protocol-repository";
+import { DEFAULT_BRANCH_PATTERN } from "../../shared/protocol-route";
 import { type PlanAnswered } from "./plan";
 
 /** What the daemon answered a rename's plan with: what a `renamePlan` carries, or the error it refused the plan with. */
