@@ -2,8 +2,9 @@
 
 ## Not verified
 
-- nothing
-  why: phases 1, 2, 3, 4 and 6 each ran every run their *Verified by* cell gives the build, C1, C2, C3 and C4, on the real path the cell names. Phase 5 ran C1, C2 and C4, which its cell gives, and C3 beside them, since it changes files under `apps/desktop/src`. Phase 7 ran C1, C2 and C4, which its cell gives, and owes no C3, since it changes test files alone. Phase 8 ran C1, with `test/repository-gate.test.ts` and `test/tests-reading.test.ts` among its files, C2 and C4, which its cell gives, and owes no C3, since it changes test files and `scripts/suite-reads.mjs` alone.
+| Item | Who must answer |
+|---|---|
+| The run on the real path of phase 9, `pnpm run role:refusal` in `apps/desktop` at the head that holds `bf14fd40`. Phase 9 moved the helpers the case reads, `standInCommand`, `fileReads`, `refused` and `copyingShell` among them, into `apps/desktop/test/role-session-cases.ts`, and the run that collects the file skips every case, so no run of the phase reached their bodies. The run starts the person's `claude` against the stand-in model, which `frame/plan.md` *Phases* row 9 gives to the orchestrator. Phases 1 to 8 each ran every run their *Verified by* cell gives the build, as each phase's record states. | the orchestrator, which takes the run and closes this row, as the plugin's `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* states |
 
 ## Not done
 
