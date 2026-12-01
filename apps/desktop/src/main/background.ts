@@ -8,9 +8,11 @@
  * the environment. The app then takes neither the system's focus nor, on
  * macOS, a place in the Dock, and its window opens without the keyboard,
  * lets the system's pointer through and draws nothing on the screen
- * (`showInBackground`). Its page raises no notification of the system's, and
- * keeps each one it would have raised (src/renderer/notifier.ts). Absent,
- * empty or any other value, the app starts as it ships.
+ * (`showInBackground`). Its page keeps drawing while the displays are off,
+ * a closed lid among them (`appendDrawingSwitches`, `blockSuspension`). Its
+ * page raises no notification of the system's, and keeps each one it would
+ * have raised (src/renderer/notifier.ts). Absent, empty or any other value,
+ * the app starts as it ships.
  */
 export function startsInBackground(env: NodeJS.ProcessEnv): boolean {
   return env.OWLERY_BACKGROUND === "1";
@@ -29,15 +31,43 @@ export function startsInBackground(env: NodeJS.ProcessEnv): boolean {
  * (#148). Its page stays visible and draws its frames under the windows over
  * it, where at full opacity it was hidden and drew none (measured for #148),
  * so the debugging port's input, its reads and its captures of the page
- * reach it as before. While the displays sleep the system counts every
- * window as unseen, and such a page is hidden and draws no frame, so the
- * window of a start in the background turns background throttling off at
- * each load of its page (main.ts), and its page draws then too (#164).
+ * reach it as before. While the displays are off the system counts every
+ * window as unseen, and such a page is hidden. The window of a start in the
+ * background turns background throttling off at each load of its page
+ * (main.ts, #164), and the app starts with Chromium's switches against
+ * backgrounding and timer throttling and held from suspension
+ * (`appendDrawingSwitches`, `blockSuspension`), so the page keeps drawing
+ * with the displays off, a closed lid among them (#496).
  */
 export function showInBackground(win: { setIgnoreMouseEvents(ignore: boolean): void; setOpacity(opacity: number): void; showInactive(): void }): void {
   win.setIgnoreMouseEvents(true);
   win.setOpacity(0);
   win.showInactive();
+}
+
+/**
+ * Appends, in a start in the background, Chromium's switches that keep a
+ * page drawing while the system counts its window as unseen: no
+ * backgrounding of a hidden renderer or of an occluded window's, and no
+ * throttling of its timers. With the lid closed macOS turns the display off
+ * whatever an assertion asks, and the page of a start in the background drew
+ * no frame then, though its throttling was off (#496). A person's start
+ * appends none and draws as the app ships. Called before the app is ready,
+ * where Chromium still reads its command line.
+ */
+export function appendDrawingSwitches(background: boolean, commandLine: { appendSwitch(name: string): void }): void {
+  if (!background) return;
+  for (const name of ["disable-renderer-backgrounding", "disable-backgrounding-occluded-windows", "disable-background-timer-throttling"]) commandLine.appendSwitch(name);
+}
+
+/**
+ * Holds a start in the background from suspension by the system (App Nap on
+ * macOS) for the app's life: the hold is never stopped, and the system
+ * releases a process's assertions when it ends, however it ended. A person's
+ * start holds nothing.
+ */
+export function blockSuspension(background: boolean, blocker: { start(type: "prevent-app-suspension"): number }): void {
+  if (background) blocker.start("prevent-app-suspension");
 }
 
 /**

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, powerSaveBlocker, shell } from "electron";
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { lookChoice } from "../shared/appearance";
 import { Channel, type DaemonConnection, type DaemonEnd, type DaemonFailure, type EditorState, type InstalledApp, type PathFound } from "../shared/ipc";
 import { groundAtStart, readAppearance, writeAppearance } from "./appearance";
-import { closeHides, quitsWithLastWindow, showInBackground, takeBackground } from "./background";
+import { appendDrawingSwitches, blockSuspension, closeHides, quitsWithLastWindow, showInBackground, takeBackground } from "./background";
 import { chooseClipboard, pastedImage } from "./clipboard";
 import { daemonForLoad, otherBuild, stopDaemon } from "./daemon-client";
 import { daemonControl } from "./daemon-control";
@@ -84,6 +84,8 @@ app.on("before-quit", () => {
 });
 // Set before the app is ready, so the start does not make it the front app. On macOS the app then has no Dock icon and no menu bar.
 if (background && process.platform === "darwin") app.setActivationPolicy("accessory");
+// Set before the app is ready, where Chromium still reads them: in the background the page keeps drawing while the displays are off (./background, `appendDrawingSwitches`).
+appendDrawingSwitches(background, app.commandLine);
 
 // What ./openers reads the Mac through: the bundles on its disk, `open` run with arguments and no shell, and Finder.
 const openers: Openers = {
@@ -199,6 +201,8 @@ function createWindow(): BrowserWindow {
 }
 
 app.whenReady().then(() => {
+  // In the background the system does not suspend the app while its displays are off (./background, `blockSuspension`).
+  blockSuspension(background, powerSaveBlocker);
   mkdirSync(runDir, { recursive: true, mode: 0o700 });
   ipcMain.handle(Channel.daemon, async (): Promise<DaemonConnection | DaemonFailure> => {
     try {

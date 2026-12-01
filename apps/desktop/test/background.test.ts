@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { closeHides, quitsWithLastWindow, showInBackground, startsInBackground, takeBackground } from "../src/main/background";
+import { appendDrawingSwitches, blockSuspension, closeHides, quitsWithLastWindow, showInBackground, startsInBackground, takeBackground } from "../src/main/background";
 
 describe("startsInBackground", () => {
   it("starts the app in the background for the value 1", () => {
@@ -72,5 +72,43 @@ describe("showInBackground", () => {
       showInactive: () => calls.push("showInactive"),
     });
     expect(calls).toEqual(["setIgnoreMouseEvents true", "setOpacity 0", "showInactive"]);
+  });
+});
+
+describe("appendDrawingSwitches", () => {
+  it("switches off, in a start in the background, Chromium's backgrounding of a hidden or occluded window's renderer and the throttling of its timers", () => {
+    const appended: string[] = [];
+    appendDrawingSwitches(true, { appendSwitch: (name) => appended.push(name) });
+    expect(appended).toEqual(["disable-renderer-backgrounding", "disable-backgrounding-occluded-windows", "disable-background-timer-throttling"]);
+  });
+
+  it("appends no switch in a person's start, which draws as the app ships", () => {
+    const appended: string[] = [];
+    appendDrawingSwitches(false, { appendSwitch: (name) => appended.push(name) });
+    expect(appended).toEqual([]);
+  });
+});
+
+describe("blockSuspension", () => {
+  it("holds a start in the background from suspension by the system, once", () => {
+    const started: string[] = [];
+    blockSuspension(true, {
+      start: (type) => {
+        started.push(type);
+        return 1;
+      },
+    });
+    expect(started).toEqual(["prevent-app-suspension"]);
+  });
+
+  it("holds nothing in a person's start", () => {
+    const started: string[] = [];
+    blockSuspension(false, {
+      start: (type) => {
+        started.push(type);
+        return 1;
+      },
+    });
+    expect(started).toEqual([]);
   });
 });
