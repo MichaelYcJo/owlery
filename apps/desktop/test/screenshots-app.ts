@@ -1,0 +1,519 @@
+// The built app of the screenshot run: the app ./screenshots.test.ts starts
+// in the background, the scene of ./screenshots-scene.ts made in it, the
+// state the run keeps while it makes the scene, and the reads and acts
+// that making takes through the daemon and the window. The file calls
+// `startApp` in the body of its group and imports what its case reads.
+import { execFileSync } from "node:child_process";
+import { createConnection, type Socket } from "node:net";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { afterAll, beforeAll } from "vitest";
+import { RECORD_FILE, readDecisionRecord, withBatchQuestion, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record";
+import { PARKED_SAYS, judgedRoutingText, lookStep, modelQuestions, pullRequestOpenSays, routeQuestion, routingText, stoppedSays, takenWorkSays } from "../src/daemon/chain";
+import { batchAtFrame } from "../src/daemon/stage-records";
+import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
+import { GATE_OUTPUT_FOLDER } from "../src/daemon/gate";
+import { MARKER } from "../src/daemon/records-place";
+import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
+import { copyIncluded } from "../src/daemon/worktree-setup";
+import { type Chain, type ChainStage, type ClientMessage, type Machine, type PullRequest, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type WorkItem, type WorktreeSetup } from "../src/shared/protocol";
+import { BuiltApp, STOP_MS } from "./built-app";
+import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
+import { chainEntry, commitAll, commitInspection, commitClearedAfterAFix, parkedOnAQuestion, roundRecord, TODAY, write } from "./chain-run";
+import { createdPane } from "./screenshots";
+import { standIn } from "./stand-ins";
+import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_STAGES, FINISHED_SESSIONS, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, REVIEWED, REVIEWED_RECORDS, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED } from "./screenshots-scene";
+
+export let app: BuiltApp;
+export let made: ReturnType<typeof temporaryRepository>;
+
+export const SHOWN_ID = WORK_ITEMS.findIndex(({ title }) => title === SHOWN) + 1;
+export const SIDEBAR_LINE = `#repositories button[data-work-item="${SHOWN_ID}"]`;
+export const PARKED_LINE = `#repositories button[data-work-item="1"]`;
+/** The folder of the account the run hands over, once the run's temporary folders stand. */
+let handedFolder = "";
+export const QUEUED_ID = WORK_ITEMS.findIndex(({ title }) => title === QUEUED) + 1;
+export const UPLOADS_ID = WORK_ITEMS.findIndex(({ title }) => title === UPLOADS) + 1;
+export const FRAMING_ID = WORK_ITEMS.findIndex(({ title }) => title === FRAMING) + 1;
+export const BUILDING_ID = WORK_ITEMS.findIndex(({ title }) => title === BUILDING) + 1;
+export const TOOK_ID = WORK_ITEMS.findIndex(({ title }) => title === TOOK) + 1;
+/** What the line of the work item whose branch merged another work item's commit says, once the run has made the merge. */
+export let tookSays = "";
+/** The paths the copy of that work item's setup could not copy, joined with commas, once the run has made the copy. */
+export let uploadsNotCopied = "";
+/** The id of the question the queued work item is stored parked on, once the run has written it. */
+let queuedQuestion = 0;
+/** The connections of the two commands that ask for their turn on the machine, held until the run ends. */
+const asking: Socket[] = [];
+/** The commit the lapsed work item's inspection names, the commit its round read, and the commit after them that lapsed it, once the run has committed them. */
+export let lapsedClearedAt = "";
+export let lapsedRoundAt = "";
+export let lapsedBy = "";
+/** A role's place of the approval line in the view's right column. */
+export const place = (role: string): string => `#view-detail section.approval .place[data-role="${role}"]`;
+/** The work items, the sessions and the machine the daemon lists, read as a second client of it, which then hands the daemon `told` where it is given. */
+export async function listed(told?: ClientMessage): Promise<{ workItems: WorkItem[]; sessions: SessionInfo[]; machine: Machine | undefined }> {
+  const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+  const socket = new WebSocket(`ws://127.0.0.1:${port}`);
+  try {
+    return await new Promise((resolve, reject) => {
+      socket.addEventListener("open", () => socket.send(JSON.stringify({ type: "hello", token })));
+      socket.addEventListener("error", () => reject(new Error("the daemon refused a second client")));
+      socket.addEventListener("message", (event) => {
+        const message = JSON.parse(String(event.data)) as ServerMessage;
+        if (message.type !== "ready") return;
+        if (told) socket.send(JSON.stringify(told));
+        resolve({ workItems: message.workItems, sessions: message.sessions, machine: message.machine });
+      });
+    });
+  } finally {
+    socket.close();
+  }
+}
+
+/** The setup of the work item of that title, as the daemon lists it. */
+async function setupOf(title: string): Promise<WorktreeSetup | null> {
+  return (await listed()).workItems.find((item) => item.title === title)?.setup ?? null;
+}
+
+/** Makes the main checkout name a setup, or none, before a work item is made: its two files. */
+function nameSetup(setup: (typeof WORK_ITEMS)[number]["setup"]): void {
+  for (const [file, text] of Object.entries(SETUP_FILES)) {
+    if (setup === null) rmSync(join(made.repo, file), { force: true });
+    else writeFileSync(join(made.repo, file), text);
+  }
+}
+
+/** Hands the daemon a hook's event for a pane, as the hook's own command does: the pane's id on a line and the event's JSON after it, to the socket named from inside its folder. */
+function feed(pane: number, event: Record<string, unknown>): void {
+  execFileSync("/usr/bin/nc", ["-U", "-w", "2", "hooks.sock"], { cwd: join(app.userData, "run"), input: `${pane}\n${JSON.stringify(event)}` });
+}
+
+/** Opens the "New work item" form with a name typed in it, and waits for the branch the first commit or a rename would make for the name, with no branch picked. An empty name is typed nothing, and the form keeps the name it generated. */
+export const openForm = async (name: string): Promise<void> => {
+  await app.click("#new-work-item");
+  await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
+  if ((await app.evaluate<string>(`document.getElementById("work-item-repo").value`)) !== made.repo) {
+    await app.evaluate(`document.getElementById("work-item-repo").select()`);
+    await app.cdp("Input.insertText", { text: made.repo });
+  }
+  const branch = `document.getElementById("work-item-branch").textContent`;
+  const later = `${branch}.startsWith("No branch yet. The first commit or a rename makes owlery/")`;
+  await app.until(`${later} && !document.getElementById("work-item-base").disabled && !document.getElementById("work-item-branch-menu").disabled`, "the branch, the base and the Branch menu of the name the form generated");
+  const generated = await app.evaluate<string>(branch);
+  if (name === "") return;
+  await app.click("#work-item-title");
+  await app.cdp("Input.insertText", { text: name });
+  await app.until(`${later} && ${branch} !== ${JSON.stringify(generated)}`, `the branch of ${name}`);
+};
+
+/** What "When it is done" offers under each route the run chooses, the base being the default branch, and nothing under the direct route, where the field is hidden. */
+const DESTINATIONS = { review: "stop", inspection: "pull-request,stop", direct: "" } as const;
+/** Chooses a route in the form's "Route" field, as a person picks it from the field's list, and waits until "When it is done" offers what that route takes, or is hidden under the direct route. */
+export const chooseRoute = async (route: keyof typeof DESTINATIONS): Promise<void> => {
+  await app.until(`!document.getElementById("work-item-route-fields").hidden`, "the route's fields of a repository on the owl chain");
+  await app.evaluate(`(() => { const menu = document.getElementById("work-item-route"); menu.value = ${JSON.stringify(route)}; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  const offered = `[...document.getElementById("work-item-destination").options].map((option) => option.value).join() === ${JSON.stringify(DESTINATIONS[route])}`;
+  await app.until(route === "direct" ? `document.getElementById("work-item-destination-field").hidden` : offered, `"When it is done" as the route ${route} takes it`);
+};
+/** Registers the run's hooks on the group that calls it: before the case, the scene made and the app started on it; after the case, the app stopped and the scene removed. */
+export function startApp(): void {
+  beforeAll(async () => {
+    made = temporaryRepository();
+    // The ignored files a setup copies, in the main checkout, and the `.gitignore` that ignores them, committed before any work item starts from the branch. The place for work records is committed with it, with the broad gate command its `config.json` names and the script that command runs, so the records the run commits in a worktree stand under a records root that is whole. Owlery's workflow is committed with it too, so the repository is on the owl chain.
+    writeFileSync(join(made.repo, ".gitignore"), ".env\n.env.*\nnode_modules/\n*.pem\n");
+    mkdirSync(join(made.repo, "agentory"));
+    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+    writeFileSync(join(made.repo, "agentory", "config.json"), `${JSON.stringify({ "Broad gate": GATE })}\n`);
+    mkdirSync(join(made.repo, "scripts"));
+    writeFileSync(join(made.repo, "scripts", "check.sh"), GATE_SCRIPT);
+    mkdirSync(join(made.repo, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(made.repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");
+    git(made.repo, "add", ".gitignore", "agentory/README.md", "agentory/config.json", "scripts/check.sh", ".github/workflows/owlery-inspection.yml");
+    git(made.repo, "commit", "--quiet", "-m", "ignore");
+    for (const [path, text] of Object.entries(IGNORED)) {
+      mkdirSync(dirname(join(made.repo, path)), { recursive: true });
+      writeFileSync(join(made.repo, path), text);
+    }
+    // The Claude Code config folder the app's daemon and its panes are given, which is the run's own. Nothing of it is run.
+    const config = join(made.base, "claude-config");
+    mkdirSync(config, { recursive: true });
+    handedFolder = join(made.base, "claude-work");
+    mkdirSync(handedFolder, { recursive: true });
+    // The work items the run stores before the app starts (`STORED`), each in a worktree made from `main`, on the branch Owlery makes at a first commit (`branchedWorktree`). The parked one holds one commit, then the records of a round that left no finding and of the broad gate's run, committed with git as a chain commits them, and no inspection, and its record of questions holds two of the inspector's and a decision the person reversed. The finished one holds one commit, and the commits of a chain that cleared it after one fix are made here and taken off its branch again: the branch takes them once the look is taken, and the stored pull request names the commit they end at. The queued one holds its routing and one open question, and its chain is parked on it. The shown one had its setup copy the ignored files and run its command, which succeeded, and its chain stopped where its broad gate failed after round 1; the run commits its records once the app has started. The one whose setup failed holds one commit, its routing and a decision the person reversed, and its setup's copy could not copy one ignored path; it has no chain. The one whose frame stage failed holds its routing, which names a framer, and its chain stopped at that stage. The one whose branch took another work item's commit holds its routing and the merge of that commit; it has no chain. The request's two hold their records below, and no chain.
+    const stored = Date.now();
+    const parkedAt = await branchedWorktree({ folder: made.repo, title: PARKED, root: made.root });
+    commitFile(parkedAt.worktree, "hotfix.ts");
+    commitInspection(parkedAt.worktree, { workItem: PARKED_RECORDS, branch: parkedAt.branch, base: parkedAt.baseCommit, inspection: false });
+    const parkedRecord = `agentory/threads/${PARKED_RECORDS}/${RECORD_FILE}`;
+    writeFileSync(join(parkedAt.worktree, parkedRecord), withReversal(withDecision(ASKED_OF_PARKED.reduce(withQuestion, ""), DECIDED_FOR_PARKED), ASKED_OF_PARKED.length + 1, REVERSED_SAYS));
+    // The record is committed by no commit of the run's, and the reversal is a word of the person's that the daemon tries to commit from its first read of the records. So the hook stands before the app starts, and refuses a commit that holds that record and no other: the commits the run makes in the worktrees after it pass. A worktree runs the hooks of its repository.
+    standIn(join(made.repo, ".git", "hooks", "pre-commit"), `if git diff --cached --name-only | grep -qxF '${parkedRecord}'; then\n  echo '${HOOK_SAYS}' >&2\n  exit 1\nfi`);
+    const finishedAt = await branchedWorktree({ folder: made.repo, title: FINISHED, root: made.root });
+    const uninspected = commitFile(finishedAt.worktree, "export.ts");
+    commitClearedAfterAFix(finishedAt.worktree, { workItem: FINISHED_RECORDS, branch: finishedAt.branch, base: finishedAt.baseCommit });
+    const clearedAt = git(finishedAt.worktree, "rev-parse", "HEAD").trim();
+    git(finishedAt.worktree, "reset", "--quiet", "--hard", uninspected);
+    /** A stage as a daemon stores one that finished. */
+    const ran = (kind: ChainStage["kind"], round: number, place: number): ChainStage => ({ kind, round, state: "finished", failure: null, startedAt: stored - (60 - place * 5) * 60_000, endedAt: stored - (56 - place * 5) * 60_000, headlessId: null, refusals: 0, gate: kind === "gate" ? { command: GATE, exitCode: 0, output: true } : null });
+    const item = (id: number, title: string, at: typeof parkedAt) => ({ id, title, branch: at.branch, worktree: at.worktree, createdAt: stored - 2 * 60 * 60_000, baseCommit: at.baseCommit, baseBranch: at.baseBranch, pinned: false, muted: false, groupId: null, archivedAt: null });
+    const parkedChain: Chain = { state: "parked", says: PARKED_SAYS, since: stored - 50 * 60_000, stages: [ran("round", 1, 0), ran("gate", 1, 1)] };
+    const finishedChain: Chain = { state: "rested", says: pullRequestOpenSays(PULL_REQUEST_NUMBER), since: stored - 30 * 60_000, stages: [...FINISHED_STAGES.map(([kind, round], place) => ran(kind, round, place)), ran("pull-request", 2, FINISHED_STAGES.length)] };
+    const pullRequest: PullRequest = { number: PULL_REQUEST_NUMBER, url: PULL_REQUEST_ADDRESS, state: "open", head: clearedAt, pushed: clearedAt, checks: "passed", list: CHECKS.map((name) => ({ name, state: "passed", link: null })), listCount: CHECKS.length, readAt: stored, failure: null };
+    const queued = await parkedOnAQuestion({ repo: made.repo, root: made.root, id: QUEUED_ID, title: QUEUED, workItem: QUEUED_RECORDS, asks: "Which keys does the settings file hold?", at: stored - 2 * 60 * 60_000 });
+    queuedQuestion = queued.questionId;
+    nameSetup("succeeded");
+    const shownAt = await branchedWorktree({ folder: made.repo, title: SHOWN, root: made.root });
+    const copy = await copyIncluded(made.repo, shownAt.worktree);
+    if (copy.failure !== null || copy.failed.length > 0) throw new Error(`the setup of ${SHOWN} did not copy every ignored path: ${JSON.stringify(copy)}`);
+    const shownSetup: WorktreeSetup = { copied: copy.copied, copiedCount: copy.copiedCount, failedCopies: [], command: SETUP_FILES[".worktreesetup"], paneId: null, state: "succeeded", exitCode: SETUP_ENDS_WITH, failure: null, startedAt: stored - 110 * 60_000, endedAt: stored - 109 * 60_000 };
+    const failedGate: ChainStage = { ...ran("gate", 1, 1), state: "failed", failure: GATE_FAILURE, gate: { command: GATE, exitCode: 1, output: true } };
+    const shownChain: Chain = { state: "stopped", says: stoppedSays("gate", 1, GATE_FAILURE), since: failedGate.endedAt ?? stored, stages: [ran("round", 1, 0), failedGate] };
+    // The parked work item is set to the account the run hands over, which its repository does not give, so its line names it.
+    // The work item whose line carries the count of its decisions, its failed setup and its badge beside its agent's words: one commit, then its routing and its record with the decision the person reversed, committed with git, so no word of the person's is owed. Its setup's copy meets the ignored key, which the main checkout keeps unreadable while that copy runs and gets its mode back before any other copy.
+    const uploadsAt = await branchedWorktree({ folder: made.repo, title: UPLOADS, root: made.root });
+    commitFile(uploadsAt.worktree, "uploads.ts");
+    const uploadsRecord = `agentory/threads/${UPLOADS_RECORDS}/${RECORD_FILE}`;
+    write(uploadsAt.worktree, `agentory/threads/${UPLOADS_RECORDS}/routing.md`, routingText(UPLOADS_RECORDS, uploadsAt.branch, TODAY));
+    write(uploadsAt.worktree, uploadsRecord, withReversal(withDecision("", DECIDED_FOR_UPLOADS[0]), 1, REVERSED_FOR_UPLOADS));
+    commitAll(uploadsAt.worktree, "chore: record a decision made without asking and its reversal");
+    const unreadable = join(made.repo, UNREADABLE);
+    const readable = statSync(unreadable).mode & 0o777;
+    chmodSync(unreadable, 0o000);
+    const uploadsCopy = await copyIncluded(made.repo, uploadsAt.worktree).finally(() => chmodSync(unreadable, readable));
+    uploadsNotCopied = uploadsCopy.failed.map(({ path }) => path).join();
+    if (uploadsCopy.failure !== null || uploadsNotCopied !== UNREADABLE || uploadsCopy.copied.length === 0) throw new Error(`the setup of ${UPLOADS} did not copy its paths but ${UNREADABLE}: ${JSON.stringify(uploadsCopy)}`);
+    const uploadsSetup: WorktreeSetup = { copied: uploadsCopy.copied, copiedCount: uploadsCopy.copiedCount, failedCopies: uploadsCopy.failed, command: SETUP_FILES[".worktreesetup"], paneId: null, state: "failed", exitCode: SETUP_ENDS_WITH, failure: null, startedAt: stored - 100 * 60_000, endedAt: stored - 99 * 60_000 };
+    // The work item whose frame stage failed: its routing, which names a framer, committed with git, and its chain stored stopped at that stage.
+    const framingAt = await branchedWorktree({ folder: made.repo, title: FRAMING, root: made.root });
+    write(framingAt.worktree, `agentory/threads/${FRAMING_RECORDS}/routing.md`, routingText(FRAMING_RECORDS, framingAt.branch, TODAY).replace("| Planning | the session |", "| Planning | framer |"));
+    commitAll(framingAt.worktree, "chore: declare the work item's routing");
+    const failedFrame: ChainStage = { ...ran("frame", 0, 0), state: "failed", failure: FRAME_FAILURE };
+    const framingChain: Chain = { state: "stopped", says: stoppedSays("frame", 0, FRAME_FAILURE), since: failedFrame.endedAt ?? stored, stages: [failedFrame] };
+    // The work item whose build of phase 2 failed: its routing, which names a framer and a crafter, its frame of two phases, the first phase's build and its record with the Status cell Owlery writes, committed with git, and its chain stored stopped at the second phase's build.
+    const buildingAt = await branchedWorktree({ folder: made.repo, title: BUILDING, root: made.root });
+    const buildingDirectory = `agentory/threads/${BUILDING_RECORDS}`;
+    write(buildingAt.worktree, `${buildingDirectory}/routing.md`, routingText(BUILDING_RECORDS, buildingAt.branch, TODAY).replace("| Planning | the session |", "| Planning | framer |").replace("| Implementation | the session |", "| Implementation | crafter |"));
+    write(buildingAt.worktree, `${buildingDirectory}/frame/design.md`, "# Design: build the export of the archive\n\nFramed 2026-11-30 by framer, before the build.\n");
+    write(buildingAt.worktree, `${buildingDirectory}/frame/questions.md`, "# Questions for the planner: build the export of the archive\n");
+    const buildingPlan = (first: string): string => `# Implementation Plan: build the export of the archive\n\n## Phases\n\n| Phase | Delivers | Verified by | Status |\n|---|---|---|---|\n| 1 | The export's reader | its cases | ${first} |\n| 2 | The export's writer | its cases |  |\n`;
+    write(buildingAt.worktree, `${buildingDirectory}/frame/plan.md`, buildingPlan(""));
+    commitAll(buildingAt.worktree, "chore: record the frame of the work item");
+    write(buildingAt.worktree, "export.txt", "The archive's reader\n");
+    const builtFirst = commitAll(buildingAt.worktree, "feat: read the archive for its export");
+    write(buildingAt.worktree, `${buildingDirectory}/frame/plan.md`, buildingPlan(`\`${builtFirst.slice(0, 8)}\``));
+    write(buildingAt.worktree, `${buildingDirectory}/trail/phases/phase-1.md`, `# Phase 1: ${BUILDING_RECORDS}\n\n## What this phase found\n\nThe reader takes the archive as it stands.\n`);
+    // The build's `leaves:` block, written as the stage's step in the stage's commit.
+    write(buildingAt.worktree, `${buildingDirectory}/${RECORD_FILE}`, withStep("", BUILDING_STEP));
+    git(buildingAt.worktree, "add", "agentory");
+    git(buildingAt.worktree, "commit", "--quiet", "-m", "chore: record phase 1 of the build", "-m", `IADD-Routing: ${BUILDING_RECORDS}\nIADD-Built-By: s-build-1`);
+    const failedBuild: ChainStage = { ...ran("build", 2, 1), state: "failed", failure: BUILD_FAILURE };
+    const buildingChain: Chain = { state: "stopped", says: stoppedSays("build", 2, BUILD_FAILURE), since: failedBuild.endedAt ?? stored, stages: [ran("build", 1, 0), failedBuild] };
+    // The work item whose branch merged another work item's commit that `main` does not hold: its routing, committed with its own trailer, then the other work item's commit, made from `main` on no branch with that work item's trailer, and the merge of that commit. No branch of the repository holds the other commit but this one.
+    const tookAt = await branchedWorktree({ folder: made.repo, title: TOOK, root: made.root });
+    write(tookAt.worktree, `agentory/threads/${TOOK_RECORDS}/routing.md`, routingText(TOOK_RECORDS, tookAt.branch, TODAY));
+    git(tookAt.worktree, "add", "agentory");
+    git(tookAt.worktree, "commit", "--quiet", "-m", "chore: declare the work item's routing", "-m", `IADD-Routing: ${TOOK_RECORDS}`);
+    git(tookAt.worktree, "checkout", "--quiet", "--detach", "main");
+    write(tookAt.worktree, "tags.ts", "export const tags: string[] = [];\n");
+    git(tookAt.worktree, "add", "tags.ts");
+    git(tookAt.worktree, "commit", "--quiet", "-m", "feat: the history's entries carry tags", "-m", `IADD-Routing: ${TAKEN_RECORDS}`);
+    const taken = git(tookAt.worktree, "rev-parse", "HEAD").trim();
+    git(tookAt.worktree, "checkout", "--quiet", tookAt.branch);
+    git(tookAt.worktree, "merge", "--quiet", "--no-ff", "-m", "Merge the tags of the history", taken);
+    tookSays = takenWorkSays({ at: git(tookAt.worktree, "rev-parse", "HEAD").trim(), commit: taken, workItem: TAKEN_RECORDS });
+    // The request's two work items, each in a worktree made from `main`: its routing and its `issue.md` in one commit, as a creation of several commits them, then its batch in the commit of the stage that writes it, the judgment's for the first and the frame's for the second. Both are stored under request 1.
+    const handed: (ReturnType<typeof item> & { request: number })[] = [];
+    for (const { issue, records, grounds, questions, recommends } of HANDED_OVER) {
+      const at = await branchedWorktree({ folder: made.repo, title: issue.title, root: made.root });
+      const directory = `agentory/threads/${records}`;
+      const chosen = routingText(records, at.branch, TODAY, null, { route: grounds === null ? "whole" : "left", destination: "pull-request", answered: TODAY }, issue.number);
+      const routing = grounds === null ? chosen.replace("| Planning | the session |", "| Planning | framer |") : chosen;
+      if (grounds === null && routing === chosen) throw new Error(`the routing of ${issue.title} names no Planning row to give the framer`);
+      write(at.worktree, `${directory}/routing.md`, routing);
+      write(at.worktree, `${directory}/${ISSUE_FILE}`, issueRecordText(issue, stored));
+      commitAll(at.worktree, "chore: hand over the issue");
+      if (grounds !== null) {
+        const judged = judgedRoutingText(routing, { route: "whole", grounds, look: null }, null, TODAY, recommends);
+        const asked = routeQuestion(judged);
+        if (asked === null) throw new Error(`the judged routing of ${issue.title} asks no route question`);
+        write(at.worktree, `${directory}/routing.md`, judged);
+        // The route question, then a question of a model for each recommendation, as the judgment's commit writes them (`stage-records.ts#recordRouteJudgment`).
+        write(at.worktree, `${directory}/${RECORD_FILE}`, [asked, ...modelQuestions(judged)].reduce((text, question) => withBatchQuestion(text, question), ""));
+        commitAll(at.worktree, "chore: record the judgment of the route");
+      } else {
+        const table = `# Questions for the planner: ${records}\n\n| # | Question | Who can answer | Options & what each implies | Default until answered | Status |\n|---|---|---|---|---|---|\n${questions.map(({ asks, options, fallback }, place) => `| Q${String(place + 1)} | ${asks} | a person | ${options} | ${fallback} | open |\n`).join("")}`;
+        const batch = batchAtFrame("", table, routing);
+        if (batch === null || readDecisionRecord(batch).questions.length !== questions.length) throw new Error(`the frame of ${issue.title} asks other questions than its table's: ${String(batch)}`);
+        write(at.worktree, `${directory}/frame/questions.md`, table);
+        write(at.worktree, `${directory}/${RECORD_FILE}`, batch);
+        commitAll(at.worktree, "docs: frame the work item");
+      }
+      handed.push({ ...item(STORED.indexOf(issue.title) + 1, issue.title, at), request: 1 });
+    }
+    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }, { ...item(BUILDING_ID, BUILDING, buildingAt), chain: buildingChain }, item(TOOK_ID, TOOK, tookAt), ...handed] };
+    app = await BuiltApp.start(
+      { SHELL: SAMPLE_PANE, OWLERY_WORKTREES: made.root, CLAUDE_CONFIG_DIR: config },
+      {
+        // The Settings dialog opens from the application menu, which the main process holds.
+        inspectMain: true,
+        writeRun: (runDir) => {
+          writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: STORED.length + 1, nextRepositoryId: 2, nextGroupId: 1, nextRequestId: 2, repositories: [repository] }));
+          // One account handed over by its folder, an empty one of the run's own. The parked work item's shell pane runs under it, so its row offers no refresh, and no refresh starts. Its row says it is signed in, as the CLI last said, so the dialog draws a sign-in, and holds the limit values a session last handed over, so the dialog draws them.
+          const limits = [
+            { status: "ok", used: 0.42, resetsAt: stored + 3 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 },
+            { status: "ok", used: 0.18, resetsAt: stored + 4 * 24 * 60 * 60_000, window: "seven_day", at: stored - 20 * 60_000 },
+          ];
+          writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: HANDED_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [{ id: HANDED_ID, name: HANDED, adapter: "claude", folder: handedFolder, made: false, signedIn: true, loginEndsAt: stored + 26 * 24 * 60 * 60_000, limits }], systemLimits: [] }), { mode: 0o600 });
+          // What the daemon kept of the heavy commands that ran: the repository's broad gate twice and its suite once, and a suite in a folder no work item names, whose memory no reading found.
+          const run = { askedAt: 0, startedAt: 0, exitCode: 0, load: 2.4, beside: false, alone: false };
+          const ran = [
+            { ...run, repo: made.repo, workItemId: 2, folder: finishedAt.worktree, name: "Broad gate", endedAt: 11 * 60_000, peakMemory: 6.2 * 1024 ** 3, highestLoad: 11.6 },
+            { ...run, repo: made.repo, workItemId: 2, folder: finishedAt.worktree, name: "Broad gate", endedAt: 14 * 60_000, peakMemory: 7.9 * 1024 ** 3, highestLoad: 12.3 },
+            { ...run, repo: made.repo, workItemId: 1, folder: parkedAt.worktree, name: "test", endedAt: 3 * 60_000, peakMemory: 4.1 * 1024 ** 3, highestLoad: 9.8 },
+            { ...run, repo: null, workItemId: null, folder: join(made.root, "scratch"), name: "test", endedAt: 40_000, peakMemory: null, highestLoad: 5.1 },
+          ];
+          writeFileSync(join(runDir, "heavy-runs.jsonl"), ran.map((line) => `${JSON.stringify(line)}\n`).join(""), { mode: 0o600 });
+          // One stage off its default, so the Settings dialog shows a row with "Use the default" enabled beside the rows that follow the Owl Chain's model.
+          writeFileSync(join(runDir, STAGE_MODELS_FILE), JSON.stringify({ round: "sonnet" }), { mode: 0o600 });
+          // What the parked chain's gate and the shown chain's gate printed, which each line's "Show output" draws.
+          mkdirSync(join(runDir, GATE_OUTPUT_FOLDER), { mode: 0o700 });
+          writeFileSync(join(runDir, GATE_OUTPUT_FOLDER, "1.txt"), GATE_PRINTED, { mode: 0o600 });
+          writeFileSync(join(runDir, GATE_OUTPUT_FOLDER, `${String(SHOWN_ID)}.txt`), GATE_FAILED_PRINTED, { mode: 0o600 });
+        },
+      },
+    );
+    // The app starts in the background, and the page of a window without the system's focus draws as one a person has left.
+    await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
+    for (const { title, kind, events, setup, route } of WORK_ITEMS) {
+      // The request's work items keep no pane, as a creation of several issues opens none.
+      if (HANDED_OVER.some(({ issue }) => issue.title === title)) continue;
+      if (STORED.includes(title)) {
+        // A stored work item has no pane: a second client of the daemon starts one of its kind, and its events follow.
+        const id = STORED.indexOf(title) + 1;
+        await listed({ type: "start", kind, cols: 80, rows: 24, requestId: id, workItemId: id });
+        for (const deadline = Date.now() + 15_000; !(await listed()).sessions.some((session) => session.workItemId === id); await new Promise((resolve) => setTimeout(resolve, 100))) {
+          if (Date.now() >= deadline) throw new Error(`the daemon started no pane of ${title}`);
+        }
+        for (const event of events) feed(createdPane(await listed(), title).id, event);
+        continue;
+      }
+      // Before the form opens, since the form names the setup its plan read and the creation runs that one alone.
+      nameSetup(setup);
+      await openForm(title);
+      await app.evaluate(`document.getElementById("work-item-kind").value = ${JSON.stringify(kind)}`);
+      if (route !== undefined) await chooseRoute(route);
+      await app.click("#work-item-create");
+      await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`, `the view of ${title}`);
+      // The events follow the pane's start at once: a Claude Code pane that says nothing for ten seconds is listed as waiting.
+      for (const event of events) feed(createdPane(await listed(), title).id, event);
+      // A rename to its own name gives the work item its branch, as a person gives one with no branch yet its branch, so its line and its view show a branch as a work item that has commits does.
+      const created = (await listed()).workItems.find((item) => item.title === title);
+      if (!created) throw new Error(`the daemon lists no work item ${title}`);
+      await listed({ type: "renameWorkItem", requestId: 900 + created.id, id: created.id, title, branch: true });
+      for (const deadline = Date.now() + 15_000; !(await listed()).workItems.find((item) => item.id === created.id)?.branch; await new Promise((resolve) => setTimeout(resolve, 100))) {
+        if (Date.now() >= deadline) throw new Error(`the rename gave ${title} no branch`);
+      }
+      if (setup === null) continue;
+      const begun = await setupOf(title);
+      if (begun?.state !== "running" || begun.paneId === null) throw new Error(`the setup of ${title} is not running in a pane: ${JSON.stringify(begun)}`);
+      if (setup === "running") continue;
+      // The setup pane waits for the code its command ends with, on a line.
+      await listed({ type: "input", id: begun.paneId, data: `${SETUP_ENDS_WITH}\n` });
+      for (const deadline = Date.now() + 15_000; (await setupOf(title))?.state !== "succeeded"; await new Promise((resolve) => setTimeout(resolve, 100))) {
+        if (Date.now() >= deadline) throw new Error(`the setup of ${title} never succeeded: ${JSON.stringify(await setupOf(title))}`);
+      }
+    }
+    // The shown work item's view is brought to the front, as a person brings it.
+    await app.click(SIDEBAR_LINE);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(SHOWN)}`, `the view of ${SHOWN}`);
+    await app.until(`document.getElementById("strip-state").classList.contains("waiting")`, `${SHOWN} as the one that needs the person`);
+
+    // Two commits in the shown work item's worktree, for the commits and the changed files of the preview and the view.
+    const shown = (await listed()).workItems.find((item) => item.title === SHOWN);
+    if (!shown) throw new Error(`the daemon lists no work item ${SHOWN}`);
+    commitFile(shown.worktree, "redirect.ts");
+    commitFile(shown.worktree, "redirect.test.ts");
+    await app.until(`document.querySelectorAll("#view-detail .commit").length === 2 && document.querySelectorAll("#view-detail .file").length === 2`, "the two commits and the two changed files", 15_000);
+    // The commits no other branch holds on the branch of the work item whose stage waits for the machine, for its delete dialog. They are made before the look, so no line says them since it.
+    const toDelete = (await listed()).workItems.find((item) => item.title === QUEUED);
+    if (!toDelete) throw new Error(`the daemon lists no work item ${QUEUED}`);
+    for (const subject of QUEUED_COMMITS) {
+      writeFileSync(join(toDelete.worktree, "settings.ts"), `// ${subject}\n`);
+      git(toDelete.worktree, "add", "settings.ts");
+      git(toDelete.worktree, "commit", "--quiet", "-m", subject);
+    }
+
+    // The look the summary is read against, taken before any inspection: a second client of the daemon sends `looked`, and the daemon writes the look into its run folder. The page's own `looked` is held back from here on, whichever event sends it, the page that leaves among them, so no look of the page holds the inspections the run gives below.
+    await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (data !== '{"type":"looked"}') send.call(this, data); }; })()`);
+    const lookFile = join(app.userData, "run", "last-look.json");
+    const lookAsked = Date.now();
+    await listed({ type: "looked" });
+    const lookTaken = (): boolean => existsSync(lookFile) && (JSON.parse(readFileSync(lookFile, "utf8")) as { at: number }).at >= lookAsked;
+    for (const deadline = Date.now() + 10_000; !lookTaken(); await new Promise((resolve) => setTimeout(resolve, 100))) {
+      if (Date.now() >= deadline) throw new Error("the daemon wrote no look taken at the second client's `looked`");
+    }
+
+    // The parked work item stands as the run stored it: the daemon reads the two questions of its record, and its line waits for the person.
+    await app.until(`document.querySelector('${PARKED_LINE} .state-icon.waiting')`, "the parked work item as one that needs the person", 15_000);
+
+    // The two decisions the look does not hold, committed to the record of the work item whose setup failed in one commit after the look, so its line counts them beside its reversal and its badge counts the commit.
+    const uploads = (await listed()).workItems.find((workItem) => workItem.title === UPLOADS);
+    if (!uploads || uploads.newCommits === null) throw new Error(`the daemon lists no work item ${UPLOADS} with a count of its commits`);
+    write(uploads.worktree, uploadsRecord, DECIDED_FOR_UPLOADS.slice(1).reduce(withDecision, readFileSync(join(uploads.worktree, uploadsRecord), "utf8")));
+    commitAll(uploads.worktree, "chore: record two decisions made without asking");
+    const ofUploads = async (): Promise<WorkItem | undefined> => (await listed()).workItems.find((workItem) => workItem.id === uploads.id);
+    for (let deadline = Date.now() + 20_000, now = await ofUploads(); now?.decisions.length !== DECIDED_FOR_UPLOADS.length || now.newCommits !== (uploads.newCommits ?? 0) + 1; now = await ofUploads()) {
+      if (Date.now() >= deadline) throw new Error(`${UPLOADS} never read with its ${String(DECIDED_FOR_UPLOADS.length)} decisions and one more commit: ${JSON.stringify({ decisions: now?.decisions, newCommits: now?.newCommits })}`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    // The heavy decision of the work item whose build of phase 2 failed, committed after the look as the ruling during that build commits it, so its line counts it before its step.
+    const building = (await listed()).workItems.find((workItem) => workItem.title === BUILDING);
+    if (!building) throw new Error(`the daemon lists no work item ${BUILDING}`);
+    const buildingRecord = `agentory/threads/${BUILDING_RECORDS}/${RECORD_FILE}`;
+    write(building.worktree, buildingRecord, withDecision(readFileSync(join(building.worktree, buildingRecord), "utf8"), BUILDING_HEAVY));
+    git(building.worktree, "add", "agentory");
+    git(building.worktree, "commit", "--quiet", "-m", "chore: record the ruling during the build of phase 2", "-m", `IADD-Routing: ${BUILDING_RECORDS}`);
+    const ofBuilding = async (): Promise<WorkItem | undefined> => (await listed()).workItems.find((workItem) => workItem.id === building.id);
+    for (let deadline = Date.now() + 20_000, now = await ofBuilding(); now?.decisions.length !== 1; now = await ofBuilding()) {
+      if (Date.now() >= deadline) throw new Error(`${BUILDING} never read with its heavy decision: ${JSON.stringify(now?.decisions)}`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    // The finished work item: its branch takes the commits of the chain that cleared it, made before the start, so its inspection is given after the look, and the entries of that chain's stages are appended to the daemon's ledger, which the daemon reads at each `readLedger`, each agent's entry with its session, its account, its model and what it was given, so the sheet's second rows name them. The stored pull request names the cleared commit as the one pushed, and the daemon's next read of it through the stand-in for `gh` gives that commit as its head.
+    const finished = (await listed()).workItems.find((workItem) => workItem.title === FINISHED);
+    if (!finished?.baseCommit) throw new Error(`the daemon lists no work item ${FINISHED} with its base commit`);
+    git(finished.worktree, "merge", "--quiet", "--ff-only", clearedAt);
+    const ended = Date.now();
+    appendFileSync(join(app.userData, "run", "ledger.jsonl"), FINISHED_STAGES.map(([kind, round], place) => `${JSON.stringify(ranAs(chainEntry(finished, kind, round, ended + place * 5 * 60_000), FINISHED_SESSIONS[place] ?? null))}\n`).join(""), { mode: 0o600 });
+    const ofFinished = async (): Promise<WorkItem | undefined> => (await listed()).workItems.find((workItem) => workItem.id === finished.id);
+    for (let deadline = Date.now() + 60_000, now = await ofFinished(); now?.inspection?.state !== "cleared" || now.pullRequest?.head !== clearedAt || now.pullRequest.checks !== "passed" || now.pullRequest.failure !== null; now = await ofFinished()) {
+      if (Date.now() >= deadline) throw new Error(`${FINISHED} never read cleared with its pull request at the cleared commit: ${JSON.stringify({ inspection: now?.inspection, pullRequest: now?.pullRequest })}`);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+
+    // The lapsed work item's inspection: the records of a chain that cleared it, committed with git in its worktree, and one commit after them, which lapses the inspection. The ledger holds no entry of it.
+    const lapsed = (await listed()).workItems.find((workItem) => workItem.title === LAPSED);
+    if (!lapsed?.baseCommit) throw new Error(`the daemon lists no work item ${LAPSED} with its base commit`);
+    lapsedClearedAt = commitInspection(lapsed.worktree, { workItem: LAPSED_RECORDS, branch: branchOf(lapsed), base: lapsed.baseCommit });
+    // `commitInspection` commits the routing, then round 1's record, whose target is the routing's commit, and gives the commit of that record, which the gate's run and the inspection name. So the commit round 1 read is the cleared commit's parent.
+    lapsedRoundAt = git(lapsed.worktree, "rev-parse", `${lapsedClearedAt}^`).trim();
+    lapsedBy = commitFile(lapsed.worktree, AFTER_THE_INSPECTION);
+    const inspectionOfLapsed = async (): Promise<WorkItem["inspection"]> => (await listed()).workItems.find((workItem) => workItem.id === lapsed.id)?.inspection ?? null;
+    for (let deadline = Date.now() + 20_000, inspection = await inspectionOfLapsed(); inspection?.state !== "lapsed" || inspection.commit !== lapsedClearedAt; inspection = await inspectionOfLapsed()) {
+      if (Date.now() >= deadline) throw new Error(`the inspection of ${LAPSED} never read lapsed at ${lapsedClearedAt}: ${JSON.stringify(inspection)}`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    // One commit on the branch of a work item with no record, and the shown work item's routing and one round's record, each in a commit of its own as a chain commits them.
+    const atReview = (await listed()).workItems.find((item) => item.title === AT_REVIEW);
+    if (!atReview) throw new Error(`the daemon lists no work item ${AT_REVIEW}`);
+    commitFile(atReview.worktree, "history.ts");
+    // Three more panes of the work item at review, whose tabs a person marked green, blue and pink, as its tab's menu marks them, and the blue one renamed. Its own pane keeps no colour.
+    const panesOf = async (): Promise<SessionInfo[]> => (await listed()).sessions.filter((session) => session.workItemId === atReview.id).sort((a, b) => a.id - b.id);
+    for (const [at] of TAB_COLOURS.entries()) await listed({ type: "start", requestId: 20 + at, kind: "shell", cols: 80, rows: 24, workItemId: atReview.id });
+    for (const deadline = Date.now() + 10_000; (await panesOf()).length !== 1 + TAB_COLOURS.length; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      if (Date.now() >= deadline) throw new Error(`${AT_REVIEW} never held ${String(1 + TAB_COLOURS.length)} panes: ${JSON.stringify(await panesOf())}`);
+    }
+    const added = (await panesOf()).slice(1);
+    for (const [at, colour] of TAB_COLOURS.entries()) await listed({ type: "setPane", requestId: 30 + at, id: added[at]?.id ?? 0, colour, ...(colour === "blue" ? { name: MARKED_NAME } : {}) });
+    for (const deadline = Date.now() + 10_000; (await panesOf()).map((pane) => pane.colour ?? "").join() !== `,${TAB_COLOURS.join()}`; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      if (Date.now() >= deadline) throw new Error(`the tabs of ${AT_REVIEW} never held their colours: ${JSON.stringify(await panesOf())}`);
+    }
+    // Its route was left to the orchestrator, which judged the whole Owl Chain, so the view's facts show the judgment and its grounds.
+    const left = routingText(SHOWN_RECORDS, branchOf(shown), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
+    write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/routing.md`, judgedRoutingText(left, { route: "whole", grounds: SHOWN_GROUNDS, look: null }, null, TODAY));
+    // The issue the shown work item was picked from, committed with its routing, as a creation from an issue commits them.
+    write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/${ISSUE_FILE}`, issueRecordText({ ...SHOWN_ISSUE, author: "dana", createdAt: "2026-11-20T09:00:00Z", body: "Sign in from /history?sort=date and the page that opens is /history.", comments: [] }, stored));
+    const routed = commitAll(shown.worktree, "chore: declare the work item's routing");
+    write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${SHOWN_RECORDS}`, `${routed} against main`));
+    commitAll(shown.worktree, "chore: record review round 1");
+    await app.until(`document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelectorAll("#view-detail .commit").length === 4 && document.querySelector("#view-fact-list .fact-link")?.textContent === ${JSON.stringify(SHOWN_ISSUE_FACT)} && document.body.textContent.includes(${JSON.stringify(`judged by the orchestrator on ${TODAY}: ${SHOWN_GROUNDS}`)})`, "the shown work item's round as recorded, the two commits of its records, and its issue among its facts", 20_000);
+
+    // The work item made on "Review only": its routing, which the form's route writes, and a round that left no finding, each in a commit of its own as a chain commits them.
+    const reviewed = (await listed()).workItems.find((item) => item.title === REVIEWED);
+    if (!reviewed) throw new Error(`the daemon lists no work item ${REVIEWED}`);
+    write(reviewed.worktree, `agentory/threads/${REVIEWED_RECORDS}/routing.md`, routingText(REVIEWED_RECORDS, branchOf(reviewed), TODAY, null, { route: "review", destination: "stop", answered: TODAY }));
+    const reviewedRouting = commitAll(reviewed.worktree, "chore: declare the work item's routing");
+    write(reviewed.worktree, `agentory/threads/${REVIEWED_RECORDS}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${REVIEWED_RECORDS}`, `${reviewedRouting} against main`));
+    const reviewedAt = commitAll(reviewed.worktree, "chore: record review round 1");
+    for (const deadline = Date.now() + 20_000; (await listed()).workItems.find((item) => item.id === reviewed.id)?.reviewed !== reviewedAt; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      if (Date.now() >= deadline) throw new Error(`${REVIEWED} was never read as reviewed at ${reviewedAt}`);
+    }
+
+    // The work item made on "Inspection only": its routing, which the form's route writes, in a commit as a chain's first start commits it.
+    const inspected = (await listed()).workItems.find((item) => item.title === INSPECTED);
+    if (!inspected) throw new Error(`the daemon lists no work item ${INSPECTED}`);
+    write(inspected.worktree, `agentory/threads/${INSPECTED_RECORDS}/routing.md`, routingText(INSPECTED_RECORDS, branchOf(inspected), TODAY, null, { route: "inspection", destination: "pull-request", answered: TODAY }));
+    commitAll(inspected.worktree, "chore: declare the work item's routing");
+    for (const deadline = Date.now() + 20_000; (await listed()).workItems.find((item) => item.id === inspected.id)?.route?.route !== "inspection"; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      if (Date.now() >= deadline) throw new Error(`${INSPECTED} was never read on the inspection alone`);
+    }
+    // The work item made on "Direct, no records": one commit and no records, as one agent's change in its pane leaves it.
+    const direct = (await listed()).workItems.find((item) => item.title === DIRECT);
+    if (!direct) throw new Error(`the daemon lists no work item ${DIRECT}`);
+    commitFile(direct.worktree, "README.md");
+    for (const deadline = Date.now() + 20_000; (await listed()).workItems.find((item) => item.id === direct.id)?.newCommits !== 1; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      if (Date.now() >= deadline) throw new Error(`${DIRECT} was never read with its one commit`);
+    }
+
+    // The work item whose route the orchestrator judged direct: one commit of its build, then its routing judged direct with the commit it read and the step of the person's look, in one commit as `stage-records.ts#recordRouteJudgment` commits them.
+    const judgedDirect = (await listed()).workItems.find((item) => item.title === JUDGED_DIRECT);
+    if (!judgedDirect) throw new Error(`the daemon lists no work item ${JUDGED_DIRECT}`);
+    const built = commitFile(judgedDirect.worktree, "hero.html");
+    const leftDirect = routingText(JUDGED_DIRECT_RECORDS, branchOf(judgedDirect), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
+    const judgment = { route: "direct" as const, grounds: JUDGED_DIRECT_GROUNDS, look: JUDGED_DIRECT_LOOK };
+    write(judgedDirect.worktree, `agentory/threads/${JUDGED_DIRECT_RECORDS}/routing.md`, judgedRoutingText(leftDirect, judgment, built, TODAY));
+    write(judgedDirect.worktree, `agentory/threads/${JUDGED_DIRECT_RECORDS}/${RECORD_FILE}`, withStep("", lookStep(judgment)));
+    const judgedAt = commitAll(judgedDirect.worktree, "chore: record the orchestrator's judgment of the work item's route");
+    for (const deadline = Date.now() + 20_000; ; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      const read = (await listed()).workItems.find((item) => item.id === judgedDirect.id);
+      if (read?.reviewed === judgedAt && read.route?.route === "direct" && read.steps?.length === 1) break;
+      if (Date.now() >= deadline) throw new Error(`${JUDGED_DIRECT} was never read as judged direct and reviewed at ${judgedAt} with its step: ${JSON.stringify({ route: read?.route, reviewed: read?.reviewed, steps: read?.steps })}`);
+    }
+
+    // The cap on agents, set as a person sets it to the agents that run, and the answer to the queued work item's question, after which the daemon resumes its chain, whose first stage then waits for the machine.
+    const running = (await listed()).machine?.agents.running;
+    if (running === undefined) throw new Error("the daemon sends no machine");
+    await listed({ type: "setCaps", requestId: 1, agents: running });
+    for (const deadline = Date.now() + 10_000; (await listed()).machine?.agents.set !== running; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      if (Date.now() >= deadline) throw new Error(`the daemon never kept the cap on agents at ${String(running)}`);
+    }
+    await listed({ type: "answerQuestions", requestId: 2, workItemId: QUEUED_ID, answers: [{ questionId: queuedQuestion, answer: "The window's size and its theme." }] });
+    for (const deadline = Date.now() + 20_000; (await listed()).machine?.agents.queue.length !== 1; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      if (Date.now() >= deadline) throw new Error(`the chain of ${QUEUED} never had a stage wait for the machine: ${JSON.stringify({ agents: (await listed()).machine?.agents, chain: (await listed()).workItems.find((item) => item.id === QUEUED_ID)?.chain })}`);
+    }
+    // An untracked file at a nested path and the ignored `.env` in that work item's worktree, for its delete dialog. They are written once its stage waits: the daemon resumes a chain only in a worktree whose every change a commit holds, and an untracked file is such a change.
+    for (const { path, text } of [QUEUED_UNTRACKED, QUEUED_IGNORED]) {
+      mkdirSync(dirname(join(toDelete.worktree, path)), { recursive: true });
+      writeFileSync(join(toDelete.worktree, path), text);
+    }
+
+    // A command of the work item at review takes the one turn on the machine, and one in a folder no work item names waits behind it.
+    for (const [folder, name, place] of [[atReview.worktree, "test", "review"], [join(made.root, "scratch"), "install", "outside"]] as const) {
+      const socket = createConnection(join(app.userData, "run", "turns.sock"));
+      asking.push(socket);
+      await new Promise<void>((resolve, reject) => {
+        socket.once("connect", () => resolve());
+        socket.once("error", reject);
+      });
+      socket.write(`${JSON.stringify({ is: "ask", folder, name, place, alone: false })}\n`);
+    }
+    for (const deadline = Date.now() + 10_000; (await listed()).machine?.heavy.queue.length !== 2; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      if (Date.now() >= deadline) throw new Error(`the two heavy commands never stood in the queue: ${JSON.stringify((await listed()).machine?.heavy)}`);
+    }
+
+    // The page loads again, and opens on the summary of the look taken before the inspections. The new page is a new document, and its focus is emulated again. Its preload tells it again that the app started in the background, so it keeps its notifications and raises none of the system's.
+    await app.cdp("Page.reload");
+    await app.until(`document.getElementById("summary-screen")?.hidden === false`, "the summary in front of the page loaded again", 20_000);
+    await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+  }, 240_000);
+
+  afterAll(async () => {
+    for (const socket of asking) socket.destroy();
+    await app?.stop();
+    made?.remove();
+  }, STOP_MS);
+}
