@@ -97,7 +97,7 @@ The files of H2. A banner is a banner of `chain.ts` at the base (G5).
 | File under `apps/desktop/src/daemon/chain/` | Holds |
 |---|---|
 | `record-names.ts` | From the head: the names of the record files and folders, of a phase's and a round's file, the commit subjects with `isRecordSubject`, and the trailers. |
-| `says.ts` | From the head: the sentences a person reads of a chain's state and of its stops. |
+| `says.ts` | From the head, and from *The prompts* the sentences of where a chain rests or waits (`framedSays`, `paneWorksSays`, `unplannedSays`): the sentences a person reads of a chain's state and of its stops. |
 | `pull-request.ts` | From the head: `pullRequestOwed`, `mergeOwed` and the facts they read. |
 | `step.ts` | From *The step owed*: the standing's types, `Step`, `stepOwed`, `gateHolds`, and what a chain does before a fix pass. Its functions take values and read nothing. |
 | `standing.ts` | From *The step owed*: the units that read a worktree, which are the base's reads and `standingOf`. |
