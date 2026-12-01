@@ -65,7 +65,7 @@ In scope, each item a move that changes no behaviour (*User scenarios & acceptan
 | A repository's settings | its settings, its bases and the rename of a work item |
 | The machine | the Machine dialog, the queues and the control that keeps the Mac awake |
 | Accounts | the accounts in the window |
-| A view's facts | a work item's commits, files and pull request, and the list of the daemon's chain with a gate's output |
+| A view's facts | a work item's commits, files, setup and pull request, and the list of the daemon's chain with a gate's output |
 | The stage | a view's tabs, a tab's menu, the stage's grid and a screen's turns |
 | A pane | a pane's keys, pastes and drops, its menu, the find bar, and the links with their card |
 | The form | the "New work item" form: its fields, its plan, and the menus of the branch and the base |
