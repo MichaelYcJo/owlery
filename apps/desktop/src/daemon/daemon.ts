@@ -8,9 +8,9 @@ import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { TerminalSession } from "./pty";
 import { MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
-import { type Account, type AccountRefresh, accountFor, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type CommitMark, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type LedgerEntry, type LeftStep, losesWork, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type TakenWork, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup, DESTINATION_LABELS, JUDGED_LABEL, ROLE_STAGES, ROUTE_OPTIONS } from "../shared/protocol";
+import { accountFor, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type CommitMark, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type LedgerEntry, type LeftStep, losesWork, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type TakenWork, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup, DESTINATION_LABELS, JUDGED_LABEL, ROLE_STAGES, ROUTE_OPTIONS } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
-import type { AccountLogins, LoginStatus, RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
+import type { RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
 import { agentStateAfter } from "./agent-state";
 import { OutputBuffer } from "./buffer";
@@ -132,7 +132,8 @@ import { placesFree, type QueueRank, queueOrder } from "./agent-queue";
 import type { MachineReader } from "./machine";
 import { MachineSubject } from "./daemon-machine";
 import { type Handlers, dispatch, handlerTable } from "./daemon-handlers";
-import { AccountStore, type StoredAccount } from "./accounts";
+import { AccountStore } from "./accounts";
+import { AccountsSubject } from "./daemon-accounts";
 import { Ledger } from "./ledger";
 import { RecordTimes } from "./record-times";
 import { onOwlChain, planRecords, readRecordsPlace, rootOf, setUpRecords } from "./records-place";
@@ -366,12 +367,6 @@ const LEDGER_STAGES: Record<ChainStageKind, LedgerEntry["stage"] | undefined> = 
 
 /** How long a headless session may work, from its start, before the daemon stops it, where the options name no time. */
 export const HEADLESS_LIMIT_MS = 60 * 60_000;
-
-/** How long a refresh of an account's usage may run, from its start, before the daemon stops it, where the options name no time. */
-export const REFRESH_LIMIT_MS = 60_000;
-
-/** What the session of a refresh is given: a prompt that asks for nothing, since only the limit values its stream hands over are read. */
-export const REFRESH_PROMPT = "Reply with the single word OK.";
 
 /** How many of the headless sessions that ended the daemon keeps, where the options name no number. */
 export const HEADLESS_KEPT = 50;
@@ -622,7 +617,7 @@ export interface DaemonOptions {
   headlessLimitMs?: number;
   /** How often the daemon reads the resident memory of the agents while one lives, where it was given a reader of the machine; `MEASURE_MS` of `daemon-machine.ts` when absent. */
   measureMs?: number;
-  /** How long a refresh of an account's usage may run, from its start, before the daemon stops it; `REFRESH_LIMIT_MS` when absent. */
+  /** How long a refresh of an account's usage may run, from its start, before the daemon stops it; `REFRESH_LIMIT_MS` of `daemon-accounts.ts` when absent. */
   refreshLimitMs?: number;
   /** How many of the headless sessions that ended the daemon keeps, apart from the ones still working; `HEADLESS_KEPT` when absent. */
   keptHeadless?: number;
@@ -762,9 +757,6 @@ export class Daemon {
   private nextId = 1;
   // The headless sessions, by an id counted apart from the panes'. They live in memory alone.
   private readonly headless = new Map<number, HeadlessSession>();
-  // The last refresh of each account's usage since the daemon started, by the account's id, and what stops each one that runs.
-  private readonly refreshes = new Map<number, AccountRefresh>();
-  private readonly refreshStops = new Map<number, () => Promise<void>>();
   private nextHeadlessId = 1;
   // The ids of the headless sessions that ended, in the order they ended. The first leaves the list where more ended than the daemon keeps.
   private readonly endedHeadless = new Set<number>();
@@ -772,8 +764,8 @@ export class Daemon {
   private readonly store: RepositoryStore;
   // The logins of the person's agent and the default one.
   private readonly accounts: AccountStore;
-  // The client that asked for each add whose sign-in pane runs, by the id its folder takes, which is told how the add ended.
-  private readonly adds = new Map<number, WebSocket>();
+  // The accounts: their adds and sign-ins, their removal, the default one and their names, the read of their logins, the config folders a launch under one is given, and the refresh of their usage.
+  private readonly accountsSubject: AccountsSubject<Session>;
   private readonly lastLook: LastLook;
   // The machine: its caps, the measures of the agents' memory and of the worktrees, the turns of the heavy commands, its reading, and the hold that keeps the Mac awake.
   private readonly machine: MachineSubject;
@@ -882,10 +874,19 @@ export class Daemon {
     const setAside = this.store.setAside();
     this.storeNotice = setAside === null ? null : setAsideNotice(setAside);
     this.accounts = new AccountStore(options.runDir);
-    // A setting that names an account the daemon keeps none of, as one whose account left the file, is cleared, so the
-    // next one above is taken and an account added later under that id takes no setting it was never given.
-    for (const repository of this.store.repositories()) if (repository.accountId !== null && !this.accounts.holds(repository.accountId)) this.store.setRepository(repository.id, { accountId: null });
-    for (const { item } of this.store.workItems()) if (item.accountId !== null && !this.accounts.holds(item.accountId)) this.store.setWorkItem(item.id, { accountId: null });
+    this.accountsSubject = new AccountsSubject<Session>(options, {
+      store: this.store,
+      accounts: this.accounts,
+      sessions: this.sessions,
+      headless: this.headless,
+      clients: this.clients,
+      isClosed: () => this.closed,
+      send: (socket, message) => this.send(socket, message),
+      broadcast: (message) => this.broadcast(message),
+      broadcastInbox: () => this.broadcastInbox(),
+      startSession: (socket, pane, cwd, workItemId, continueLatest, own, commandOf, signsIn) => this.startSession(socket, pane, cwd, workItemId, continueLatest, own, commandOf, signsIn),
+      closePane: (session) => this.closePane(session),
+    });
     // The leave at the daemon's start, for a chain stored `stopped` in a request that no write of `chainSet` left. A work item that is
     // not archived, whose chain reads `stopped`, whose request another work item of the store, archived or not, names, and that holds
     // no batch, read as `chainSet` reads it, takes a request of its own here, before `listen`, so no client and no chain reads it in
@@ -918,7 +919,7 @@ export class Daemon {
       headlessList: () => this.headlessList(),
       worktreeNamed: (folder) => this.worktreeNamed(folder),
     });
-    this.handlers = handlerTable({ machine: this.machine });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject });
     this.times = new RecordTimes(options.runDir);
     this.ledger = new Ledger(options.runDir);
     // No pass reads an archived work item, so its record is read here, at the daemon's start, and at its archive.
@@ -941,7 +942,7 @@ export class Daemon {
         // Read in the background: the adapter may take seconds to find its agent, and no client waits for it.
         void this.readAgentNotice();
         // No pane outlives a daemon, so a folder whose first sign-in had not ended when the last one stopped is decided now.
-        for (const { id } of this.accounts.adding()) void this.endAdd(id);
+        for (const { id } of this.accounts.adding()) void this.accountsSubject.endAdd(id);
         // A merge the person delegated is read whether or not a client ever connects.
         this.scheduleWatch();
         resolve((server.address() as AddressInfo).port);
@@ -1214,8 +1215,7 @@ export class Daemon {
       if (session.info.state === "working") this.enter(session, "failed", "daemon");
       if (session.run) stops.push(session.run.stop());
     }
-    for (const stop of this.refreshStops.values()) stops.push(stop());
-    this.refreshStops.clear();
+    stops.push(...this.accountsSubject.stopRefreshes());
     // A broad gate's command is ended as a stage's session is: its chain's run waits for the command's process, and the close waits for that run.
     for (const id of this.gates.keys()) {
       const stopping = this.stopGate(id, "daemon", "the daemon closed");
@@ -1330,7 +1330,7 @@ export class Daemon {
     // A client that connects reads the load and the free disk as they are now.
     this.machine.readMachineNow();
     const machine = this.machine.machineNow();
-    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.stageModelsNow(), answersUnknown: true });
+    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.accountsSubject.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.stageModelsNow(), answersUnknown: true });
     for (const message of early) dispatch(this.handlers, socket, message, (socket, message) => this.handle(socket, message));
   }
 
@@ -1381,7 +1381,7 @@ export class Daemon {
         let own: number | null;
         try {
           // The pane's own account, where it names one, System default among them.
-          own = this.accountSetting(message.accountId) ?? null;
+          own = this.accountsSubject.accountSetting(message.accountId) ?? null;
         } catch (error) {
           this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
           return;
@@ -1569,7 +1569,7 @@ export class Daemon {
           const trimmed = (text: string | null | undefined): string | null | undefined => (typeof text === "string" ? text.trim() || null : text);
           const character = trimmed(icon);
           if (typeof character === "string" && characters(character) > 1) throw new Error("An icon is one character.");
-          const accountId = this.accountSetting(message.accountId);
+          const accountId = this.accountsSubject.accountSetting(message.accountId);
           const personMerges = personMergesSetting(message.personMerges);
           const changed = this.store.setRepository(message.id, { name: trimmed(name), icon: character, defaultBase, hidden, accountId, personMerges });
           if (changed === undefined) throw new Error(`no repository ${String(message.id)}`);
@@ -1581,67 +1581,8 @@ export class Daemon {
         }
         return;
       }
-      case "addAccount": {
-        void this.addAccount(socket, message);
-        return;
-      }
-      case "setDefaultAccount": {
-        try {
-          const { id } = message as { id: unknown };
-          if (typeof id !== "number") throw new Error("The default account is named by its id.");
-          const changed = this.accounts.setDefault(id);
-          // The answer first, so the client that asked knows its request was carried out when the accounts carry the change.
-          this.send(socket, { type: "done", requestId: message.requestId });
-          if (changed) this.broadcastAccounts();
-        } catch (error) {
-          this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
-        }
-        return;
-      }
-      case "renameAccount": {
-        try {
-          const { id, name } = message as { id: unknown; name: unknown };
-          if (typeof id !== "number" || typeof name !== "string") throw new Error("An account is renamed by its id and a name.");
-          // The store refuses an empty name, System default and an id it keeps no account under, in its own words.
-          const changed = this.accounts.rename(id, name);
-          // The answer first, so the client that asked knows its request was carried out when the accounts carry the change.
-          this.send(socket, { type: "done", requestId: message.requestId });
-          if (changed) this.broadcastAccounts();
-        } catch (error) {
-          this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
-        }
-        return;
-      }
-      case "removeAccount": {
-        void this.removeAccount(socket, message);
-        return;
-      }
-      case "signIn": {
-        void this.signIn(socket, message);
-        return;
-      }
       case "changeAccount": {
         void this.changeAccount(socket, message);
-        return;
-      }
-      case "refreshUsage": {
-        void this.refreshUsage(socket, message);
-        return;
-      }
-      case "readSignIn": {
-        const read = async (): Promise<void> => {
-          try {
-            const { id } = message as { id: unknown };
-            if (typeof id !== "number") throw new Error("An account is named by its id.");
-            const changed = await this.readLogin(this.loginsOf(id).account);
-            // The answer first, so the client that asked knows its request was carried out when the accounts carry the change.
-            this.send(socket, { type: "done", requestId: message.requestId });
-            if (changed) this.broadcastAccounts();
-          } catch (error) {
-            this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
-          }
-        };
-        void read();
         return;
       }
       case "removeRepository": {
@@ -1768,7 +1709,7 @@ export class Daemon {
           // A work item stands in a group of its own repository, and in no other's.
           const held = this.store.workItem(message.id);
           if (typeof groupId === "number" && held && !held.repository.groups.some((group) => group.id === groupId)) throw new Error(`Group ${String(groupId)} is no group of the work item's repository.`);
-          const accountId = this.accountSetting(message.accountId);
+          const accountId = this.accountsSubject.accountSetting(message.accountId);
           const changed = this.store.setWorkItem(message.id, { pinned, muted, groupId, accountId });
           if (changed === undefined) throw new Error(`no work item ${String(message.id)}`);
           // The answer first, so the client that asked knows its request was carried out when the inbox carries the change.
@@ -2281,219 +2222,6 @@ export class Daemon {
     return null;
   }
 
-  /** The account a request sets, as it named it: nothing where it named none, null for none, or the id of an account the daemon keeps. It throws, with a sentence, for any other value and for an id the daemon keeps no account under. */
-  private accountSetting(value: unknown): number | null | undefined {
-    if (value === undefined || value === null) return value;
-    if (typeof value !== "number") throw new Error("An account is named by its id, or null for none.");
-    if (!this.accounts.holds(value)) throw new Error(`No account ${String(value)} is kept.`);
-    return value;
-  }
-
-  /**
-   * The config folders a launch under an account is given: the account's
-   * own, or null for an account with none, as System default has none, or
-   * where no account is named; and the folder the agent then reads, which is
-   * the account's, or the default login's as the adapter last found it, and
-   * null while it has found none.
-   */
-  private foldersOf(accountId: number | null): { accountDir: string | null; configDir: string | null } {
-    const accountDir = accountId === null ? null : (this.accounts.account(accountId)?.folder ?? null);
-    return { accountDir, configDir: accountDir ?? this.options.roleAdapter.defaultLoginFolder?.() ?? null };
-  }
-
-  /** The account of an id and the adapter's part of accounts, for a request that signs the account in or reads its login. It throws, with a sentence, for System default, an id the daemon keeps no account under, and an adapter that signs no account in. */
-  private loginsOf(id: number): { account: StoredAccount; logins: AccountLogins } {
-    if (id === SYSTEM_DEFAULT_ID) throw new Error(`${SYSTEM_DEFAULT_NAME} is signed in with the agent in a terminal of your own.`);
-    const account = this.accounts.account(id);
-    if (account === undefined) throw new Error(`No account ${String(id)} is kept.`);
-    const { logins } = this.options.roleAdapter;
-    if (logins === undefined) throw new Error("This agent signs no account in here.");
-    return { account, logins };
-  }
-
-  /** Asks the adapter's agent whether a login stands in an account's folder, keeps its word, and answers whether the word is another than the store held. It rejects, with the agent's sentence, where the agent could not say, and with the store's where the account was removed while the agent answered. */
-  private async readLogin(account: StoredAccount): Promise<boolean> {
-    const { logins } = this.loginsOf(account.id);
-    const status = await logins.status(account.folder);
-    return this.accounts.setLogin(account.id, status);
-  }
-
-  /** What runs under an account now, each as a person reads it: a live pane, its sign-in pane among them, a headless session that works or waits for the machine, by its role, and a refresh of its usage. */
-  private runningUnder(id: number): string[] {
-    const titleOf = (workItemId: number | null): string => (workItemId === null ? "" : (this.store.workItem(workItemId)?.item.title ?? ""));
-    const panes = [...this.sessions.values()]
-      .filter(({ info }) => info.alive && info.accountId === id)
-      .map(({ info }) => (info.signsIn === id ? "its sign-in pane" : `the ${this.options.paneKinds.find((offered) => offered.kind === info.kind)?.label ?? info.kind} pane in "${titleOf(info.workItemId)}"`));
-    const headless = [...this.headless.values()].filter(({ info }) => (info.state === "working" || info.state === "queued") && info.accountId === id).map(({ info, role }) => `the ${role.role}'s session in "${titleOf(info.workItemId)}"`);
-    return [...panes, ...headless, ...(this.refreshes.get(id)?.state === "running" ? ["a refresh of its usage"] : [])];
-  }
-
-  /**
-   * Adds an account at a request, and no name is typed. A folder the person
-   * hands over is checked by the store, then the adapter's agent is asked
-   * whether a login stands in it, and the account takes the login's name, or
-   * the folder's last name where the agent names none, could not say or
-   * signs no account in. With no folder, the daemon makes `accounts/<id>`,
-   * gives it the person's names and starts its sign-in pane at once, and the
-   * folder is no account until that pane's process ends (`endAdd`). Where the
-   * adapter signs no account in, nothing is made, and where the sign-in
-   * cannot start, the folder made is removed with its id and nothing is kept.
-   */
-  private async addAccount(socket: WebSocket, message: Extract<ClientMessage, { type: "addAccount" }>): Promise<void> {
-    try {
-      const { folder, cols, rows } = message as { folder?: unknown; cols?: unknown; rows?: unknown };
-      const shape = "An account is added with the absolute path of its folder where the person hands one over, and otherwise with the size of its sign-in pane.";
-      const adapter = this.options.roleAdapter;
-      const { logins } = adapter;
-      if (folder !== undefined) {
-        if (typeof folder !== "string") throw new Error(shape);
-        // The store refuses any folder but one that stands and is no account's yet, in its own words, before the agent is asked of it.
-        const path = this.accounts.handedPath(folder);
-        const login = logins === undefined ? undefined : await logins.status(path).catch(() => undefined);
-        this.accounts.addHanded(login?.name ?? (basename(path) || path), path, adapter.name, login ?? { signedIn: null, loginEndsAt: null });
-        // The answer first, so the client that asked knows its request was carried out when the accounts carry the change.
-        this.send(socket, { type: "done", requestId: message.requestId });
-        this.broadcastAccounts();
-        return;
-      }
-      if (typeof cols !== "number" || typeof rows !== "number") throw new Error(shape);
-      if (logins === undefined) throw new Error("This agent signs no account in here, so Owlery makes no folder for one. Use an existing folder.");
-      const made = this.accounts.beginMade();
-      let info: SessionInfo;
-      try {
-        // The folder is given the person's own names now, where the adapter knows them, and again before each launch under it.
-        logins.furnish(made.folder);
-        const command = await logins.signIn(made.folder);
-        info = this.startSession(socket, { kind: "shell", cols, rows }, made.folder, null, false, null, () => command, made.id);
-      } catch (error) {
-        this.accounts.dropMade(made.id);
-        throw error;
-      }
-      this.adds.set(made.id, socket);
-      // The answer first, so the client that asked knows the pane as its own when the inbox lists it.
-      this.send(socket, { type: "started", requestId: message.requestId, session: info });
-      this.broadcastInbox();
-    } catch (error) {
-      this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
-    }
-  }
-
-  /**
-   * Decides, on the adapter's agent's word, what a folder the daemon made
-   * becomes once its first sign-in ended: the pane's process exited, or the
-   * daemon started and found its id under `adding`. Where a login stands the
-   * folder is kept as an account named by the login's name, or `Account
-   * <id>` where the agent names none, and its sign-in pane is closed. Where
-   * none stands the folder is removed with everything in it and no account
-   * is kept, and an ended pane stays listed so what it printed can be read.
-   * Where the agent could not say, the folder is kept as `Account <id>` with
-   * its sign-in not read, since nothing is removed on a guess. The client
-   * that asked for the add is told how it ended, after the accounts that
-   * carry the account. A daemon that closed meanwhile decides nothing, and
-   * its next start reads the id again.
-   */
-  private async endAdd(id: number, pane?: Session): Promise<void> {
-    const { logins, name: adapter } = this.options.roleAdapter;
-    const folder = this.accounts.adding().find((noted) => noted.id === id)?.folder;
-    if (folder === undefined) return;
-    let login: LoginStatus | Error;
-    try {
-      if (logins === undefined) throw new Error("This agent signs no account in here.");
-      login = await logins.status(folder);
-    } catch (error) {
-      login = error instanceof Error ? error : new Error(String(error));
-    }
-    if (this.closed) return;
-    const asker = this.adds.get(id);
-    this.adds.delete(id);
-    const fallback = `Account ${String(id)}`;
-    let accountId: number | null = null;
-    let says: string | null = null;
-    try {
-      if (login instanceof Error) {
-        const kept = this.accounts.keepMade(id, fallback, adapter, { signedIn: null, loginEndsAt: null });
-        accountId = kept.id;
-        says = `Claude Code did not say whether the sign-in left a login, so the account is kept as "${kept.name}". Check its sign-in from its row. ${login.message}`;
-      } else if (login.signedIn) {
-        const kept = this.accounts.keepMade(id, login.name ?? fallback, adapter, login);
-        accountId = kept.id;
-        if (login.name === null) says = `Claude Code named no email for the login, so the account is kept as "${kept.name}". Rename it from its row.`;
-      } else {
-        this.accounts.dropMade(id);
-        says = "The sign-in ended with no login, so no account was added.";
-      }
-    } catch (error) {
-      console.error(`the add of folder ${String(id)} was not decided: ${error instanceof Error ? error.message : String(error)}`);
-      return;
-    }
-    if (accountId !== null) this.broadcastAccounts();
-    if (asker !== undefined && this.clients.has(asker)) this.send(asker, { type: "addEnded", id: pane?.info.id ?? id, accountId, says });
-    // The pane has nothing more to show once its login stands.
-    if (pane !== undefined && !(login instanceof Error) && login.signedIn && this.sessions.get(pane.info.id) === pane) this.closePane(pane);
-  }
-
-  /**
-   * Removes an account at a request: refused while anything runs under it,
-   * then, for a folder the daemon made, the folder is signed out through the
-   * adapter's agent and removed, and every setting that named the account is
-   * cleared. The repositories whose account that changes have their chain
-   * read again, as a change of their setting has. Something that started
-   * under the account while its folder was signed out refuses the removal,
-   * and the account stays, signed out.
-   */
-  private async removeAccount(socket: WebSocket, message: Extract<ClientMessage, { type: "removeAccount" }>): Promise<void> {
-    try {
-      const { id } = message as { id: unknown };
-      if (typeof id !== "number") throw new Error("An account is named by its id.");
-      if (id === SYSTEM_DEFAULT_ID) throw new Error(`${SYSTEM_DEFAULT_NAME} is never removed.`);
-      const account = this.accounts.account(id);
-      if (account === undefined) throw new Error(`No account ${String(id)} is kept.`);
-      const refused = (running: string[]): Error => new Error(`"${account.name}" is not removed while something runs under it: ${running.join("; ")}.`);
-      if (this.runningUnder(id).length > 0) throw refused(this.runningUnder(id));
-      if (account.made) {
-        const { logins } = this.options.roleAdapter;
-        // A folder the daemon made was signed in through the adapter, and is signed out the same way before it goes, so no login of it is left behind.
-        if (logins === undefined) throw new Error("This agent signs no account out here, so the account's folder stays.");
-        await logins.signOut(account.folder);
-        if (this.runningUnder(id).length > 0) throw refused(this.runningUnder(id));
-        if (this.accounts.account(id) !== account) throw new Error(`No account ${String(id)} is kept.`);
-      }
-      this.accounts.remove(id);
-      const cleared = this.store.repositories().filter((repository) => repository.accountId === id);
-      for (const repository of cleared) this.store.setRepository(repository.id, { accountId: null });
-      for (const { item } of this.store.workItems()) if (item.accountId === id) this.store.setWorkItem(item.id, { accountId: null });
-      // The answer first, so the client that asked knows its request was carried out when the accounts and the lists carry the change.
-      this.send(socket, { type: "done", requestId: message.requestId });
-      this.broadcastAccounts();
-      this.broadcastInbox();
-    } catch (error) {
-      this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
-    }
-  }
-
-  /** Starts an account's sign-in pane at a request, in the account's folder and under it, and answers with `started`. */
-  private async signIn(socket: WebSocket, message: Extract<ClientMessage, { type: "signIn" }>): Promise<void> {
-    try {
-      const { id, cols, rows } = message as { id: unknown; cols: unknown; rows: unknown };
-      if (typeof id !== "number" || typeof cols !== "number" || typeof rows !== "number") throw new Error("A sign-in is asked for an account's id, with the size of its pane.");
-      const { account, logins } = this.loginsOf(id);
-      if ([...this.sessions.values()].some(({ info }) => info.alive && info.signsIn === id)) throw new Error(`A sign-in of "${account.name}" is open already.`);
-      const command = await logins.signIn(account.folder);
-      if (this.accounts.account(id) !== account) throw new Error(`No account ${String(id)} is kept.`);
-      const info = this.startSession(socket, { kind: "shell", cols, rows }, account.folder, null, false, null, () => command, id);
-      // The answer first, so the client that asked knows the pane as its own when the inbox lists it.
-      this.send(socket, { type: "started", requestId: message.requestId, session: info });
-      this.broadcastInbox();
-    } catch (error) {
-      this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
-    }
-  }
-
-  /** An account's name, System default's among them, or its id where the daemon keeps none under it. */
-  private accountNamed(id: number): string {
-    return id === SYSTEM_DEFAULT_ID ? SYSTEM_DEFAULT_NAME : (this.accounts.account(id)?.name ?? String(id));
-  }
-
   /**
    * Changes the account of a pane whose process runs, at a request: the
    * daemon gives the new account's folder the names it lacks, ends the
@@ -2529,12 +2257,12 @@ export class Daemon {
       if (!info.alive) throw new Error("The pane's process has ended, so it has nothing to move to another account.");
       // One change at a time: a second change while the first waits would start a second process on the conversation.
       if (session.replacing) throw new Error("The pane's account is being changed already.");
-      const to = this.accountSetting(accountId) as number;
-      if (to === from) throw new Error(`The pane runs under "${this.accountNamed(to)}" already.`);
+      const to = this.accountsSubject.accountSetting(accountId) as number;
+      if (to === from) throw new Error(`The pane runs under "${this.accountsSubject.accountNamed(to)}" already.`);
       // The new folder is given the person's names first, its link to the conversations among them.
-      this.furnish(to);
-      const kept = this.conversationsOf(from);
-      if (kept === null || kept !== this.conversationsOf(to)) throw new Error(`"${this.accountNamed(from)}" and "${this.accountNamed(to)}" do not keep the same conversations, so the pane's conversation would not be found under "${this.accountNamed(to)}".`);
+      this.accountsSubject.furnish(to);
+      const kept = this.accountsSubject.conversationsOf(from);
+      if (kept === null || kept !== this.accountsSubject.conversationsOf(to)) throw new Error(`"${this.accountsSubject.accountNamed(from)}" and "${this.accountsSubject.accountNamed(to)}" do not keep the same conversations, so the pane's conversation would not be found under "${this.accountsSubject.accountNamed(to)}".`);
       session.replacing = true;
       session.terminal.kill();
       // The wait is bounded as an archive's is, so a process that ignores its hangup leaves no request unanswered.
@@ -2556,10 +2284,10 @@ export class Daemon {
       session.interrupted = false;
       session.logUnread = false;
       try {
-        const launch = this.options.commandFor(info.kind, id, { ...this.paneStart(held.item.id, session.cwd, false, this.foldersOf(to).accountDir), ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
+        const launch = this.options.commandFor(info.kind, id, { ...this.paneStart(held.item.id, session.cwd, false, this.accountsSubject.foldersOf(to).accountDir), ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
         session.terminal = this.spawnPane(launch, session.cwd, session.size);
       } catch (error) {
-        this.standsEnded(session, `\r\n[the pane could not start under "${this.accountNamed(to)}": ${error instanceof Error ? error.message : String(error)}]\r\n`);
+        this.standsEnded(session, `\r\n[the pane could not start under "${this.accountsSubject.accountNamed(to)}": ${error instanceof Error ? error.message : String(error)}]\r\n`);
         throw error;
       }
       info.alive = true;
@@ -2591,110 +2319,6 @@ export class Daemon {
     this.dropStageOf(session.info.id);
     this.broadcastInbox();
     this.checkIdle();
-  }
-
-  /** Gives the folder of an account the daemon made the person's names it lacks, through the adapter, before a launch under it: nothing for System default, for no account, for a folder handed over and for an adapter that declares no accounts or signs none in. */
-  private furnish(accountId: number | null): void {
-    const account = accountId === null ? undefined : this.accounts.account(accountId);
-    if (account?.made && this.options.roleAdapter.features.includes("accounts")) this.options.roleAdapter.logins?.furnish(account.folder);
-  }
-
-  /** Sends every client the accounts and the default one, after either changed. */
-  private broadcastAccounts(): void {
-    this.broadcast({ type: "accounts", ...this.accountsMessage() });
-  }
-
-  /** Where the agent keeps the conversations of an account's config folder, as the adapter reads it now, or null where it keeps none there and where the account has no folder, as System default before the adapter found one. */
-  private conversationsOf(accountId: number): string | null {
-    const { configDir } = this.foldersOf(accountId);
-    return configDir === null ? null : (this.options.roleAdapter.conversationsOf?.(configDir) ?? null);
-  }
-
-  /** The accounts as a message carries them: each with its refresh and where it keeps its conversations, read now, the default one, and whether the adapter refreshes usage. */
-  private accountsMessage(): { accounts: Account[]; defaultAccountId: number; refreshesUsage: boolean } {
-    return { accounts: this.accounts.listed((id) => this.refreshes.get(id) ?? null).map((account) => ({ ...account, conversations: this.conversationsOf(account.id) })), defaultAccountId: this.accounts.defaultId(), refreshesUsage: this.options.roleAdapter.features.includes("limit-refresh") };
-  }
-
-  /**
-   * Refreshes an account's usage at a request, the person's press: refused
-   * while something runs under the account, which hands over its values
-   * itself, and while a refresh of it runs. Otherwise the daemon starts one
-   * session through the adapter under the account, as a headless session of
-   * it would be launched but with no role and as a refresh, in the empty
-   * folder of its run folder, so no repository's file is read. It keeps the
-   * limit values the session hands over, and ends the session at its result
-   * or after `REFRESH_LIMIT_MS`. The refresh is no headless session of a
-   * work item, so it is listed with its account and gets no entry in the
-   * ledger.
-   */
-  private async refreshUsage(socket: WebSocket, message: Extract<ClientMessage, { type: "refreshUsage" }>): Promise<void> {
-    const now = this.options.now ?? Date.now;
-    let id: number;
-    let cwd: string;
-    const adapter = this.options.roleAdapter;
-    try {
-      const { id: named } = message as { id: unknown };
-      if (typeof named !== "number") throw new Error("A refresh of usage names the account.");
-      id = named;
-      if (!this.accounts.holds(id)) throw new Error(`No account ${String(id)} is kept.`);
-      if (!adapter.features.includes("limit-refresh")) throw new Error(`The ${adapter.name} adapter does not refresh an account's usage.`);
-      // Only an adapter that launches a session under an account's folder reads that account's usage; another reads its default login's.
-      if (id !== SYSTEM_DEFAULT_ID && !adapter.features.includes("accounts")) throw new Error(`The ${adapter.name} adapter launches no session under an account's folder, so it refreshes the usage of ${SYSTEM_DEFAULT_NAME} alone.`);
-      if (this.refreshes.get(id)?.state === "running") throw new Error(`The usage of "${this.accountNamed(id)}" is being refreshed already.`);
-      const running = this.runningUnder(id);
-      if (running.length > 0) throw new Error(`The usage of "${this.accountNamed(id)}" is not refreshed while something runs under it, which hands over its values itself: ${running.join("; ")}.`);
-      cwd = this.accounts.refreshFolder();
-    } catch (error) {
-      this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
-      return;
-    }
-    const account = this.accounts.account(id);
-    const accountDir = account !== undefined && adapter.features.includes("accounts") ? account.folder : undefined;
-    this.furnish(id);
-    this.refreshes.set(id, { state: "running", startedAt: now() });
-    // The answer first, so the client that asked knows its request was carried out when the accounts carry the refresh.
-    this.send(socket, { type: "done", requestId: message.requestId });
-    this.broadcastAccounts();
-    let handed = 0;
-    let usage: Usage | null = null;
-    let run: RoleRun | undefined;
-    let ended = false;
-    const stopRun = (): Promise<void> => run?.stop() ?? Promise.resolve();
-    const end = (error: string | null): void => {
-      if (ended) return;
-      ended = true;
-      clearTimeout(limit);
-      this.refreshStops.delete(id);
-      void stopRun();
-      if (this.closed) return;
-      // No account is removed while its refresh runs (`runningUnder`), so the account still stands.
-      this.refreshes.set(id, { state: "ended", at: now(), handed, usage, error });
-      this.broadcastAccounts();
-    };
-    const limit = setTimeout(() => end("The refresh gave no result within a minute and was stopped."), this.options.refreshLimitMs ?? REFRESH_LIMIT_MS);
-    this.refreshStops.set(id, () => {
-      ended = true;
-      clearTimeout(limit);
-      return stopRun();
-    });
-    const onEvent = (event: RoleEvent): void => {
-      if (ended) return;
-      if (event.type === "limit") {
-        handed += 1;
-        this.accounts.setLimit(id, event, now());
-      } else if (event.type === "permission") run?.answer(event.id, { allow: false, reason: "A refresh of usage holds no tool." });
-      else if (event.type === "result") {
-        usage = event.usage;
-        end(event.isError ? event.text || "The refresh's session ended with an error." : null);
-      } else if (event.type === "exit") end(`The refresh's session exited with code ${String(event.exitCode)} and gave no result.`);
-    };
-    try {
-      run = await adapter.start({ prompt: REFRESH_PROMPT, cwd, refresh: true, ...(accountDir === undefined ? {} : { accountDir }) }, onEvent);
-      // A refresh that ended while the adapter was starting, at its limit or at the daemon's close, stopped no run.
-      if (ended) void run.stop();
-    } catch (error) {
-      end(error instanceof Error ? error.message : String(error));
-    }
   }
 
   /** The worktree of the work item a request names; where it has none to run in (`whyNoRun`), the request is answered with an error. */
@@ -3077,7 +2701,7 @@ export class Daemon {
       // What a session says of its account's limit is kept whenever it says it, so an account that runs sessions shows its values with no refresh.
       if (event.type === "limit") {
         // A session launched under none ran under the default login, whose values these are.
-        if (this.accounts.setLimit(session.account?.id ?? SYSTEM_DEFAULT_ID, event, (this.options.now ?? Date.now)())) this.broadcastAccounts();
+        if (this.accounts.setLimit(session.account?.id ?? SYSTEM_DEFAULT_ID, event, (this.options.now ?? Date.now)())) this.accountsSubject.broadcastAccounts();
         return;
       }
       if (event.type === "exit") {
@@ -3194,7 +2818,7 @@ export class Daemon {
     // Undefined for System default, which has no folder, and for none.
     const account = accountId === null ? undefined : this.accounts.account(accountId);
     const accountDir = account?.folder;
-    this.furnish(accountId);
+    this.accountsSubject.furnish(accountId);
     // The stage's model in the bundle's workflow as it stands now, under the person's default of the stage and the work item's choice.
     const workflow = this.workflowNow();
     const stage = workflow === null ? null : stageFor(workflow, role);
@@ -3359,8 +2983,8 @@ export class Daemon {
     const id = this.nextId++;
     const held = workItemId === null ? undefined : this.store.workItem(workItemId);
     const accountId = signsIn ?? (commandOf || !held || !this.options.paneKinds.some((offered) => offered.kind === pane.kind && offered.accounts === true) ? null : accountFor(own, held.item, held.repository, this.accounts.defaultId()));
-    this.furnish(accountId);
-    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, this.paneStart(workItemId, cwd, continueLatest, this.foldersOf(accountId).accountDir));
+    this.accountsSubject.furnish(accountId);
+    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, this.paneStart(workItemId, cwd, continueLatest, this.accountsSubject.foldersOf(accountId).accountDir));
     // Only a pane that runs a command of its own opens in no work item.
     if (launch === undefined) throw new Error("a pane opens in a work item");
     const size = { cols: pane.cols, rows: pane.rows };
@@ -3430,13 +3054,13 @@ export class Daemon {
       if (signsIn !== null && !this.closed) {
         const account = this.accounts.account(signsIn);
         if (account !== undefined)
-          void this.readLogin(account).then(
+          void this.accountsSubject.readLogin(account).then(
             (changed) => {
-              if (changed) this.broadcastAccounts();
+              if (changed) this.accountsSubject.broadcastAccounts();
             },
             (error: unknown) => console.error(`the login of account ${String(signsIn)} was not read: ${error instanceof Error ? error.message : String(error)}`),
           );
-        else void this.endAdd(signsIn, session);
+        else void this.accountsSubject.endAdd(signsIn, session);
       }
       exited();
       clearTimeout(session.silentStart);
@@ -4668,7 +4292,7 @@ export class Daemon {
    * worktree holds no directory for the branch (`NO_FRAME_FOLDER`), and a
    * work item whose `Models` row does not read, with the row's sentence
    * (`routedModel`). `accountId` is the session's own account, as
-   * `accountSetting` reads it; without it the session takes the account
+   * `daemon-accounts.ts#AccountsSubject.accountSetting` reads it; without it the session takes the account
    * `accountFor` gives. Where the cap on agents is reached the session waits
    * at the queue's last rank, behind every stage of a chain that runs.
    */
@@ -4679,7 +4303,7 @@ export class Daemon {
     const lacks = ROLE_FEATURES.filter((feature) => !this.options.roleAdapter.features.includes(feature));
     if (lacks.length > 0) throw new Error(`the ${this.options.roleAdapter.name} adapter cannot launch a role: it does not declare ${lacks.join(" and ")}`);
     // The session's own account, where it names one, System default among them.
-    const own = this.accountSetting(accountId) ?? null;
+    const own = this.accountsSubject.accountSetting(accountId) ?? null;
     // A headless session runs in a work item's worktree and nowhere else: in the daemon's own folder it would read whatever instructions that folder holds.
     const gone = this.whyNoRun(workItemId);
     if (gone !== null) throw new Error(gone);
@@ -6827,10 +6451,10 @@ export class Daemon {
    */
   private async readAgentNotice(): Promise<void> {
     const ask = ++this.noticeAsks;
-    const before = this.conversationsOf(SYSTEM_DEFAULT_ID);
+    const before = this.accountsSubject.conversationsOf(SYSTEM_DEFAULT_ID);
     const notice = await this.options.roleAdapter.notice();
     // A window told no place for System default before the lookup answered is told it now.
-    if (this.conversationsOf(SYSTEM_DEFAULT_ID) !== before) this.broadcastAccounts();
+    if (this.accountsSubject.conversationsOf(SYSTEM_DEFAULT_ID) !== before) this.accountsSubject.broadcastAccounts();
     if (ask !== this.noticeAsks || notice === this.agentNotice) return;
     this.agentNotice = notice;
     this.broadcast({ type: "agentNotice", notice });

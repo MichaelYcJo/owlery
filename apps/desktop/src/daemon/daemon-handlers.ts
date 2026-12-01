@@ -5,6 +5,7 @@
 // has no entry here, and falls to the root's `switch` (`daemon.ts#Daemon.handle`).
 import type { WebSocket } from "ws";
 import type { ClientMessage } from "../shared/protocol";
+import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
 
 /** A kind of message a client sends. */
@@ -22,15 +23,24 @@ export type Handlers = { readonly [K in MessageKind]?: Handler<K> };
 /** The subjects whose handlers the table holds, as the root built them. */
 export interface Subjects {
   machine: MachineSubject;
+  /** The accounts' handlers, whichever kind of pane the root keeps. */
+  accounts: Pick<AccountsSubject, "addAccount" | "setDefaultAccount" | "renameAccount" | "removeAccount" | "signIn" | "refreshUsage" | "readSignIn">;
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine }: Subjects): Handlers {
+export function handlerTable({ machine, accounts }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
     readHeavyRuns: (socket) => machine.sendHeavyRuns(socket),
     readMachine: (socket) => machine.sendMachine(socket),
+    addAccount: (socket, message) => void accounts.addAccount(socket, message),
+    setDefaultAccount: (socket, message) => accounts.setDefaultAccount(socket, message),
+    renameAccount: (socket, message) => accounts.renameAccount(socket, message),
+    removeAccount: (socket, message) => void accounts.removeAccount(socket, message),
+    signIn: (socket, message) => void accounts.signIn(socket, message),
+    refreshUsage: (socket, message) => void accounts.refreshUsage(socket, message),
+    readSignIn: (socket, message) => accounts.readSignIn(socket, message),
   };
 }
 
