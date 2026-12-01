@@ -15,7 +15,7 @@ import { dayOf, routingText } from "../src/daemon/chain";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { RECORD_FILE, routingAnswer, withBatchQuestion } from "../src/daemon/decision-record";
 import { MARKER, SUBJECT, workflowText } from "../src/daemon/records-place";
-import { DIRECT_NO_CHAIN } from "../src/daemon/daemon";
+import { DIRECT_NO_CHAIN } from "../src/daemon/daemon-chain-start";
 import type { PaneStart } from "../src/daemon/daemon-panes";
 import { readSetup } from "../src/daemon/worktree-setup";
 import { createWorktree, readLoss } from "../src/daemon/worktrees";
@@ -787,7 +787,7 @@ describe("a work item made from an issue", () => {
   });
 
   it("stops the judgment run after a creation from an issue where the chain cannot start, with why on its line, and leaves the routing's block with no judgment", async () => {
-    // The records place names no broad gate, so no chain starts on the branch (`whyNoChain`).
+    // The records place names no broad gate, so no chain starts on the branch (`daemon-chain-start.ts#ChainStartSubject.whyNoChain`).
     const { repo, c } = await picking();
     c.send(create(repo, 1, { title: "Not judged", route: { route: "left", destination: "pull-request" } }));
     const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);

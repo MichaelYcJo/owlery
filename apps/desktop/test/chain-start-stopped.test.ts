@@ -492,7 +492,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(await stood.c.startChain(b.id)).toBe("done");
       expect((await endedOf(stood.c, b.id)).stages.map(({ kind, round }) => [kind, round])).toContainEqual(["round", 1]);
       expect(git(b.worktree, "show", `HEAD:agentory/threads/${second}/decisions.md`)).toContain(BEFORE_BUILD);
-      // The second's batch was the last of the request's, so the first, which rested on the hold, starts by itself (`startRequest`).
+      // The second's batch was the last of the request's, so the first, which rested on the hold, starts by itself (`daemon-chain-start.ts#ChainStartSubject.startRequest`).
       expect(await stood.c.until(() => (stood.c.workItem(a.id)?.chain?.stages.some(({ kind, round }) => kind === "round" && round === 1) ? true : undefined))).toBe(true);
       expect((await endedOf(stood.c, a.id)).stages.map(({ kind, round }) => [kind, round])).toContainEqual(["round", 1]);
     });

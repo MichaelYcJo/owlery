@@ -247,7 +247,7 @@ export class RouteSubject {
    * (`records-place.ts#onOwlChain`); one whose stored pull request merged;
    * the direct route where a directory of the worktree's records names the
    * branch; two directories of them that name the branch, named as
-   * `daemon.ts#Daemon.whyNoChain` names them, since neither is the change's to write; a
+   * `daemon-chain-start.ts#ChainStartSubject.whyNoChain` names them, since neither is the change's to write; a
    * record that holds an open question of the batch that sets the
    * route, which the person answers in the batch; a routing in the worktree
    * the writer refuses (`chain.ts#changedInView`), with the writer's reason;
@@ -310,7 +310,7 @@ export class RouteSubject {
    * (`daemon-reads.ts#ReadsSubject.readBranchNow`) and sends every client the lists once that read has
    * ended, and after one made outside the chain's run it starts again a
    * chain that rests `rested` at the end of its route (`Chain.atEnd`,
-   * `daemon.ts#Daemon.resumeChain`) and whose pull request has not merged, so a route that
+   * `daemon-chain-start.ts#ChainStartSubject.resumeChain`) and whose pull request has not merged, so a route that
    * adds stages runs them, and so does an inspection the commit owes again.
    * A chain that rests before the build,
    * after a frame or while another work item of its request holds it rests
@@ -338,7 +338,7 @@ export class RouteSubject {
     if (committed) {
       // The lists wait for the read of the branch: until it ends, the reading holds the old head's route, which they would show over the person's answer.
       this.readBranchNow(id);
-      // A chain in any other state than `rested` at the end of its route, or one whose pull request merged, is left as it stands (`daemon.ts#Daemon.resumeChain`).
+      // A chain in any other state than `rested` at the end of its route, or one whose pull request merged, is left as it stands (`daemon-chain-start.ts#ChainStartSubject.resumeChain`).
       if (!inChain) void this.queueChange(() => this.resumeChain(id, "rested"));
     }
     return committed;
@@ -352,7 +352,7 @@ export class RouteSubject {
    * which a change stored before the merge meets, no step of the route is
    * left to run, as `changeRoute` refuses at the message: it commits nothing,
    * drops the change and starts no chain. A merge the watch stores while the
-   * try's commit runs leaves that commit standing, and `daemon.ts#Daemon.resumeChain` starts
+   * try's commit runs leaves that commit standing, and `daemon-chain-start.ts#ChainStartSubject.resumeChain` starts
    * no chain on it. It commits nothing, and the change waits for what runs,
    * where a session of the work item works (`daemon-work-items.ts#WorkItemsSubject.works`), where a pane's stage
    * or a gate of the worktree stands (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`), and, where `inChain`

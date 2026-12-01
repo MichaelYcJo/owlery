@@ -259,7 +259,7 @@ export class CreationSubject {
         const session = this.panes.startSession(socket, message, workItem.worktree, workItem.id);
         this.send(socket, { type: "workItemCreated", requestId: message.requestId, workItem, session });
         this.broadcastInbox();
-        // The route the person left to the orchestrator is judged from the issue once its records stand (`daemon.ts#Daemon.judgeRoute`).
+        // The route the person left to the orchestrator is judged from the issue once its records stand (`daemon-chain-start.ts#ChainStartSubject.judgeRoute`).
         if (picked !== null && route?.route === "left") this.judgeRoute(stored.item.id);
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
@@ -426,7 +426,7 @@ export class CreationSubject {
    * does, and no pane of the creation's kind starts: the work is handed
    * over, and nobody drives it from a pane. It answers `done` after the
    * lists that hold the work items, and then starts each work item's chain
-   * (`daemon.ts#Daemon.startHandedOver`).
+   * (`daemon-chain-start.ts#ChainStartSubject.startHandedOver`).
    */
   private async handOver(socket: WebSocket, message: Extract<ClientMessage, { type: "createWorkItem" }>, numbers: readonly number[], route: RouteChoice | null): Promise<void> {
     const failedAt = async <T>(number: number, step: () => Promise<T>): Promise<T> => {

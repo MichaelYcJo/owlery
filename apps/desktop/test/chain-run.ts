@@ -734,7 +734,7 @@ export function commitClearedAfterAFix(folder: string, given: { workItem: string
  * since a chain resumes only on a branch, and holds the routing that names its branch and a record of one
  * open question, each in a commit of its own. Once a client answers the
  * question (`answerQuestions`), the daemon resumes the chain
- * (`daemon.ts#resumeChain`), and the records owe round 1, a proofer's
+ * (`daemon-chain-start.ts#ChainStartSubject.resumeChain`), and the records owe round 1, a proofer's
  * session. Gives the work item as the run folder's `repositories.json`
  * holds one, and the question's id.
  */

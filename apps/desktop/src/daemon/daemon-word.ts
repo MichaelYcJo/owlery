@@ -369,7 +369,7 @@ export class WordSubject {
   /**
    * Answers the batch of a request at once (`ClientMessage` `answerBatch`).
    * It reads the record of every work item of the request in its worktree
-   * (`daemon.ts#Daemon.batchItemOf`) and the request's batch from them
+   * (`daemon-chain-start.ts#ChainStartSubject.batchItemOf`) and the request's batch from them
    * (`batch.ts#requestBatch`), checks every answer against those records, and
    * then asks git where each worktree that takes an answer stands
    * (`worktrees.ts#whyNoCommit`) and reads each routing an answer rewrites
@@ -562,7 +562,7 @@ export class WordSubject {
    * `WORD_RETRY_MAX_MS`, and the log says why where the reason is another
    * than the last failed try's. A commit that holds a step taken, for a work
    * item whose merge the person chose, starts its chain again where it rests
-   * at the end of its route (`daemon.ts#Daemon.resumeChain`), since the commit owes the
+   * at the end of its route (`daemon-chain-start.ts#ChainStartSubject.resumeChain`), since the commit owes the
    * inspection again. A commit the close ended is no failure, and
    * the try ends there: the file stands written, the log says nothing, and
    * the next daemon finds the word in the tree. After any other try it reads what is owed again,
@@ -594,7 +594,7 @@ export class WordSubject {
       const routed = (await this.routingOwed(worktree, directory)) ? [routing] : [];
       await commitPaths(worktree, branch, [relative(worktree, join(directory, RECORD_FILE)), ...routed], wordSubject(read.words, routed.length > 0), [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds());
       this.wordTries.delete(workItemId);
-      // A step taken is a commit of records alone, which owes the inspection again (`chain.ts#stepOwed`): where the person chose the merge, a chain that rests at the end of its route runs that inspection and the pull request stage, whose push the merge then reads (`daemon.ts#Daemon.resumeChain`).
+      // A step taken is a commit of records alone, which owes the inspection again (`chain.ts#stepOwed`): where the person chose the merge, a chain that rests at the end of its route runs that inspection and the pull request stage, whose push the merge then reads (`daemon-chain-start.ts#ChainStartSubject.resumeChain`).
       if (read.words.taken.length > 0 && held.item.route?.destination === "merge") void this.queueChange(() => this.resumeChain(workItemId, "rested"));
     } catch (error) {
       // The close ended it, and the next daemon finds the word in the tree.
