@@ -52,6 +52,12 @@ The pull request stage pushes nothing where a commit of the branch adds or chang
 
 The case at `chain-pull-request.test.ts:395` gains a second commit that runs `git rm --cached .env`, and it is shown red against the net diff.
 
+```iadd
+verdict: fixed 5cf4bee6
+location: `agentory/threads/1795924378-the-daemon-runs-design-and-implementation-before-review/changelog.md`
+answer: `ignoredSent` reads `git log --format= --name-only --no-renames --diff-filter=AM -z` over `from..to`, so a path that any commit of the branch adds or changes is asked once, and the docstrings of `ignoredSent` and `runPullRequest` and `changelog.md` say so. The `.env` case in `chain-pull-request.test.ts` gained a commit that untracks the file, and was seen red against the net diff: the stage pushed and rested. The second escape is not closed: the docstring and `changelog.md` say that the rules read are the worktree's as they stand, and `gaps.md` *Not done* carries it. `agentic mutate` killed `--diff-filter=AM` to `M`; `${to}` to `${to}~1` survived, since in the case the commit that adds `.env` is not the head, so that mutant reads the same commits. The searches of the evidence line, run again at d73291ea, print `frame/design.md:77`, which is the frame's and is handed to the orchestrator's fold with paste-ready text, this record's lines 18 and 23, and `worktrees.ts:1603`, the new docstring, which states the commit-range read.
+```
+
 ### 2. Once the person marks a step taken, the merge the person delegated stays held for good
 
 ```iadd
@@ -76,6 +82,12 @@ if (head !== viewed.head && (await recordsOnlySince(item.worktree, viewed.head, 
 
 Precondition: the worktree's head is the branch's head, which `mergeRead` reads as `branchHead(repository.folder, item.branch)`. The case at `chain-pull-request.test.ts:488` waits for the "took step" commit before it reads the merge, expects a push of that head, and is shown red against the tree at the target.
 
+```iadd
+verdict: fixed 5eb404a1
+location: `agentory/threads/1795924378-the-daemon-runs-design-and-implementation-before-review/changelog.md`, `agentory/threads/1795924378-the-daemon-runs-design-and-implementation-before-review/gaps.md`
+answer: Written in my own words, since the paste-ready push fails its reading against the code: a commit of records alone after the inspection owes the inspection again (`chain.ts#stepOwed`), and a push of the "took step" commit was held with "No inspection is cleared at the pull request's head" when tried. `commitOwed` now starts the chain again through `resumeChain(id, "rested")` where its commit holds a step taken and the person chose the merge, so a chain that rests at the end of its route runs the inspection and the pull request stage again, whose push the merge reads. The case in `chain-pull-request.test.ts` marks the step after the view is answered as a draft, waits for the inspection and the pull request stage to run again, reads the "took step" commit in the pushed head, and expects the merge with `--match-head-commit` at that head; it was seen red at the wait for the chain to run again. `agentic mutate` killed `destination === "merge"` to `"pull-request"`. `gaps.md` loses the two Phase 5 rows left to this round. The search of the evidence line, run again at d73291ea, prints `daemon.ts:6201`, the pull request stage, and `github.ts:282`, the definition; the fix adds no caller. A mark committed while the chain runs or stops is read at the person's next start, and each mark under a chosen merge costs one more inspector session; `gaps.md` *Not done* says so.
+```
+
 ### 3. A chain cut during a fix pass is never started again
 
 ```iadd
@@ -92,6 +104,12 @@ const drafted = newest !== undefined && ((newest.kind === "build" && newest.stat
 ```
 
 The docstring of `whyNoChain` above it names the fix pass beside the build. `fixPassPrompt` gains the draft's lines as `buildPrompt` holds them (`stage-records.ts:883`, `drafts: loose`), so the next pass reads the edit as a draft no party read. A case in `chain-handover.test.ts` cuts a fix pass that left an edit and expects the chain at its end.
+
+```iadd
+verdict: fixed 3f22590a
+location: `apps/desktop/src/daemon/chain.ts`, `apps/desktop/test/chain.test.ts`, `agentory/threads/1795924378-the-daemon-runs-design-and-implementation-before-review/changelog.md`
+answer: As the paste-ready fix: `whyNoChain` lets a fix pass whose failure is `DAEMON_ENDED` through as it lets a build's draft through, and `fixPassStage` gives `fixPassPrompt` each path no commit holds but the record of decisions as `drafts`, which the prompt lists as a draft no party has read. `drafts` is a field added to the argument of `fixPassPrompt`, a body change of a function the frame names. The new case in `chain-handover.test.ts` cuts a fix pass that left `src/part-1.ts` uncommitted, starts a second daemon, and expects the draft in the next pass's prompt and the chain at the end of its route; it was seen red: the chain stopped with no stage after the cut pass. `agentic mutate` killed the fix-pass arm of `drafted` and `drafts` given as `[]`.
+```
 
 ### 4. A hand-over's first stage runs while the worktree's setup command still runs, and a `.env` that command writes is recorded as the frame's heavy decision
 
@@ -119,6 +137,12 @@ if (!this.closed && (this.works(workItemId) || this.setupRuns(workItemId))) retu
 
 Precondition: the pane's exit, which ends the setup (`setupExited`), ends in `broadcastInbox`, whose loop asks every wait again (`daemon.ts:6343`). The sentence `paneWorksSays` already names the work item's pane. The docstrings of `runChain` and `sessionsIdle` name the setup with the pane. A case in `chain-handover.test.ts` hands over in a repository whose `.worktreesetup` runs a command that waits, and expects no stage before it ends.
 
+```iadd
+verdict: fixed 6c63e3a7
+location: `apps/desktop/test/chain-handover.test.ts`, `agentory/threads/1795924378-the-daemon-runs-design-and-implementation-before-review/changelog.md`
+answer: `runChain`'s wait and `sessionsIdle` read `setup?.state === "running"` beside `works`, written inline with no new method, and their docstrings name the setup. The case in `chain-handover.test.ts` hands over in a repository whose `.worktreesetup` waits on a file, expects `paneWorksSays` and no stage while the command runs, and the route's stages once it ends; it was seen red: the frame ran beside the setup. `agentic mutate` killed the read in `runChain` with an assertion; the mutant of `sessionsIdle` ended its run red with the test process out of memory, not on an assertion.
+```
+
 ### 5. An edit of an ignored `.env` by a stage that fails or is cut is never recorded
 
 ```iadd
@@ -139,6 +163,12 @@ if (edits.length > 0 && directory !== null && this.decided(workItemId, { kind: "
 ```
 
 For the cut stage, either the daemon keeps the hashes of the stage it runs where the next daemon reads them, or `docs/architecture.md` *What a session survives* and the changelog say that a cut stage's edit of `.env` goes unmarked. The second choice is the person's to weigh against the owner's rule. A case in `chain-handover.test.ts` makes a build that writes `.env` and fails, and expects the `local` decision.
+
+```iadd
+verdict: fixed d555e8b8
+location: `apps/desktop/src/daemon/chain.ts`, `apps/desktop/test/chain.test.ts`, `apps/desktop/test/chain-handover.test.ts`, `agentory/threads/1795924378-the-daemon-runs-design-and-implementation-before-review/changelog.md`
+answer: `runStage` reads the `.env` edits whether or not the stage finished, and where the stage failed and no commit of `after` took the decision in, it commits the `local` decision alone under the subject "chore: record what a failed stage changed on the machine", which `isRecordSubject` reads; a failed commit is logged. The subject is a string in the body, not a new name. The case of a build that writes `.gitignore` and `.env` and commits nothing was seen red: the newest commit stayed the frame's. db38b362 adds a case of a fix pass that commits its record and fails with a finding left open, which marks the edit once. `agentic mutate` killed `!marked` to `marked`; the removal of `marked = true` survived the first case and the second kills it; the removal of the subject's pattern is killed in `chain.test.ts`. A stage the daemon's end cut stays unmarked: the docstring of `runStage`, `changelog.md` and `gaps.md` *Not done* say so, and whether the daemon should store the hashes is handed back as the owner's question.
+```
 
 ### 6. A chain cut between the judgment of convergence and the fold asks the judgment of convergence again
 
@@ -168,6 +198,12 @@ const answered = run.judged || fold !== undefined || frame?.converged.includes(r
 
 The docstring of `gateBefore` names the record's judgment among what answers it. A call of `gateBefore` in `chain.test.ts` gives a standing whose record holds the judgment of round 2 and no fold, and expects `fold`.
 
+```iadd
+verdict: fixed d73291ea
+location: `apps/desktop/test/chain.test.ts`, `apps/desktop/test/chain-handover.test.ts`, `apps/desktop/test/pr-check.test.ts`, `agentory/threads/1795924378-the-daemon-runs-design-and-implementation-before-review/changelog.md`
+answer: As the paste-ready fix: `Standing.converged` is read in `standingOf` from the decisions of the kind `route` that say the rounds are converging, and `gateBefore` counts it as an answer. `converged` is a field added to the existing type `Standing`, and the tests' `Standing` literals gain it. In `chain.test.ts`, a call with the yes of round 2 expects `fold`, `none` where the routing names no framer, and `judgment` for round 3. In `chain-handover.test.ts`, a chain cut during the fold after round 2 starts again and asks the fold alone; it was seen red: a second judgment of convergence ran. `agentic mutate` killed both mutants, the arm in `answered` and the decision's kind. The runs at d73291ea, each `sh heavy.sh node scripts/test-in-electron.mjs test/<file>.test.ts` from `apps/desktop`, exited 0 for `chain`, `chain-handover`, `chain-pull-request`, `chain-judgments`, `chain-gate`, `chain-inspection`, `chain-command`, `daemon-restart`, `daemon-word`, `daemon-work-items`, `pr-check` and `worktrees`; c3546f92 after it changes `gaps.md` alone. `node apps/desktop/scripts/tests-reading.mjs` over the four changed source paths listed 59 files; the rest are left to the broad gate in `gaps.md`, and no typecheck ran. The read of the range: `agentic range agentory/threads/1795924378-the-daemon-runs-design-and-implementation-before-review --from 875bd7c2 --out range.txt` wrote 10604 lines over 875bd7c2..d73291ea. Of it I read `sed -n 32,70p range.txt` (the hunk of `gaps.md`), `sed -n 9990,10194p range.txt` (`routing.md`, and `frame/design.md` through *Data & interfaces*), `sed -n 10195,10212p range.txt` (*What the daemon could do beyond the issue*), `sed -n 10529,10580p range.txt` (`gaps.md` whole) and `changelog.md` whole. The rest of `frame/design.md`, `frame/plan.md` and `frame/questions.md` I read only through `grep -n -i` for pane, setup, ignore, cut, converg, mark taken and draft, and the code's hunks through `git diff -U1 875bd7c2..HEAD -- apps/desktop/src | grep '^[-+]'`, not the widened paragraphs. HEAD contradicts `frame/design.md` *Scope* items 6, 7, 8, 10 and 12, which are the frame's and are handed to the orchestrator with paste-ready text; the searches of the plan and the questions found no statement HEAD contradicts.
+```
+
 ### 7. Two rule changes write the rule on heavy decisions into a second and a third policy section, beside its home
 
 ```iadd
@@ -190,6 +226,12 @@ Why it matters: the chain check printed, for this work item's design, "frame/des
 ```
 
 Precondition: each anchor is the heading as GitHub makes it, which the fix pass checks against the heading's text at the target. The fix pass reads the design's `## Rule changes` through the plugin's `rule_changes.py#parse` again after the edit, as *Grounding* does.
+
+```iadd
+verdict: fixed dfb9f7ff
+location: `agentory/threads/1795924378-the-daemon-runs-design-and-implementation-before-review/frame/design.md`
+answer: The four `to` sentences are the paste-ready ones: `docs/iadd.md` and `docs/architecture.md` *What changes because Owlery is not a plugin* link to *Code runs the order, the orchestrator judges*, which alone states the rule. The orchestrator folded them, with the frame's sentences round 1's fixes changed.
+```
 
 ## Confirmations
 
