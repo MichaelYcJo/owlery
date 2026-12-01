@@ -16,17 +16,22 @@
 // before the app starts as a chain commits them. The daemon's first read of
 // that inspection, the `git show` of its `inspection.md` in the fourth's worktree, waits
 // until the first case releases it, so `ready` goes out without the fourth's
-// inspection and the inspection joins the summary at the lists that follow. The last case
+// inspection and the inspection joins the summary at the lists that follow. The second case
 // commits once more in its worktree, which lapses the inspection. The login shell is a script
-// that names no CLI, and the case opens no pane. The last case archives the
-// second work item as a second client of the daemon.
+// that names no CLI, and the case opens no pane. The second case archives the
+// second work item as a second client of the daemon. The case before the
+// last sets the words of the first work item's line to the issue's, then to
+// the widest its second row's rule bounds, and measures the row each time.
+// The last case writes a step left for the person into the third work
+// item's record, as a judgment of direct leaves it, and presses its "Mark
+// taken" in the work item's view.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { RECORD_FILE, type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withDecision, withQuestion, withReversal } from "../src/daemon/decision-record";
+import { RECORD_FILE, type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record";
 import { MARKER } from "../src/daemon/records-place";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
-import { atRestAfterFailure, BuiltApp } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { type Cleanups, commitInspection, heldGit } from "./chain-run";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -45,6 +50,8 @@ const QUESTIONS = [
   { asks: "Which base does the branch merge into?", grounds: "No document names the base of a hotfix.", by: "inspector", options: [{ label: "main", implies: "It waits for the next release." }, { label: "release/v0.0.2", implies: "It ships with this release." }], default: "release/v0.0.2" },
   { asks: "Squash or merge?", grounds: "The repository's config names neither.", by: "inspector", options: [{ label: "squash", implies: "One commit reaches the base." }, { label: "merge", implies: "Every commit stays." }] },
 ];
+/** The step a judgment of direct leaves for the person's look, which the last case writes into the third work item's record. */
+const LOOK = { does: "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.", how: "Open `site/index.html` and read the hero's two lines.", grounds: "Done is the person's eye.", by: "orchestrator" } as const;
 const MESSAGE = "기본값 말고 release에서 시작해 주세요";
 const TYPED = "둘 다 아니고, rebase로";
 
@@ -65,6 +72,8 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
   const refusedAt = (name: string): number => readFileSync(join(directoryOf(name), RECORD_FILE), "utf8").split("\n").indexOf("decision: 9 scope");
   const text = (selector: string): Promise<string | null> => app.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? null`);
   const texts = (selector: string): Promise<string[]> => app.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map((element) => element.textContent)`);
+  /** What the element says to a pointer, or null where it says nothing. */
+  const titleOf = (selector: string): Promise<string | null> => app.evaluate(`document.querySelector(${JSON.stringify(selector)})?.getAttribute("title") ?? null`);
   /** Where the keyboard is: the element's id, or its name, class or tag, and for a radio button whether it is the one chosen. */
   const keyboardOn = (): Promise<{ on: string; value: string; checked: boolean; question: string | null }> =>
     app.evaluate(`(() => { const e = document.activeElement; return { on: e?.id || e?.name || e?.className || e?.tagName || "", value: e?.value ?? "", checked: e?.checked === true, question: e?.closest?.("[data-question]")?.dataset.question ?? null }; })()`);
@@ -147,7 +156,7 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     for (const cleanup of cleanups) await cleanup();
     await app?.stop();
     made?.remove();
-  }, 30_000);
+  }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
   afterEach(atRestAfterFailure(() => app));
@@ -176,9 +185,11 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     expect(await text("#inbox-summary")).toBe("1 needs you, 1 finished");
     expect(await text(`#inbox-lines button[data-work-item="2"] .second .says`)).toBe("Which base does the branch merge into? (and 1 more question)");
     expect(await text(`#inbox-lines button[data-work-item="2"] .second .decided`)).toBe("");
-    // Two decisions of the first stand as made, and the look holds one of them.
-    expect(await text(`#inbox-lines button[data-work-item="1"] .second .decided`)).toBe("1 decision without asking");
+    // Two decisions of the first stand as made, and the look holds one of them. The mark says it as a count, and its whole words to a pointer; a line with no mark says nothing to one.
+    expect(await text(`#inbox-lines button[data-work-item="1"] .second .decided`)).toBe("1 decided");
+    expect(await titleOf(`#inbox-lines button[data-work-item="1"] .second .decided`)).toBe("1 decision without asking");
     expect(await text(`#inbox-lines button[data-work-item="3"] .second .decided`)).toBe("");
+    expect(await titleOf(`#inbox-lines button[data-work-item="3"] .second .decided`)).toBeNull();
 
     // The filter's last choice leaves the work item with a decision the person may still act on.
     expect(await texts("#inbox-screen select option")).toEqual(["All", "Needs you", "Working", "Finished", "Asleep", "Decided without asking"]);
@@ -269,7 +280,8 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     await app.until(`document.getElementById("inbox-screen").hidden === false`, "the inbox");
     expect(await text("#inbox-summary")).toBe("1 finished");
     expect(await text(`#inbox-lines button[data-work-item="2"] .second .says`)).not.toContain("Which base");
-    expect(await text(`#inbox-lines button[data-work-item="1"] .second .decided`)).toBe("1 decision without asking, 1 reversed");
+    expect(await text(`#inbox-lines button[data-work-item="1"] .second .decided`)).toBe("1 decided, 1 reversed");
+    expect(await titleOf(`#inbox-lines button[data-work-item="1"] .second .decided`)).toBe("1 decision without asking, 1 reversed");
 
     // No session works in either work item, so the daemon committed each word: one commit on the work item's branch, of the record alone, with the trailer that names the work item's directory.
     for (const [name, subject] of [["alpha", "chore: record the person's reversal of decision 1"], ["beta", "chore: record the person's answers"]] as const) {
@@ -329,5 +341,89 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     expect(await text("#summary-sentence")).toBe("1 inspection lapsed. 1 decision made without asking.");
     expect(await text("#nav-summary-count")).toBe("2 new");
     expect(await app.evaluate(`document.activeElement === document.querySelector('${delta}')`)).toBe(true);
+  });
+
+  it("keeps the decision mark whole on the issue's line while the agent's words stand above the floor of a line's second row, and on a line crowded past it keeps that floor for the agent's words, cuts the decision mark alone, from its end with an ellipsis and its count in view, keeps the setup's words and the badge whole, and ends each line in the inspection's place", async () => {
+    const line = `#inbox-lines button[data-work-item="1"]`;
+    await app.click("#nav-inbox");
+    await app.until(`document.getElementById("inbox-screen").hidden === false && document.querySelector('${line} .second .decided') !== null`, "the inbox with the first work item's line");
+    // Two lines set on the parts of a line the inbox drew, each with the agent's words longer than the row and a failed setup: the issue's, with two decisions and a reversal and no badge, and the widest the rule bounds, with two counts of two figures, the word not committed and a badge of two figures. The words are set and the row measured in one turn of the page, so no list the daemon sends draws the line again in between. A part's whole width is a copy of it set beside the row's flow, which takes no room of the row.
+    type Drawn = { says: number; saysCut: boolean; decided: number; count: number; decidedWhole: number; ellipsis: boolean; setup: number; badge: number; markInside: boolean; markAtEnd: number };
+    const [floor, issue, crowded] = await app.evaluate<[number, Drawn, Drawn]>(`(() => {
+      const second = document.querySelector('${line} .second');
+      const part = (name) => second.querySelector(name);
+      const whole = (element, words) => {
+        const copy = element.cloneNode();
+        copy.textContent = words;
+        copy.style.position = "absolute";
+        copy.style.visibility = "hidden";
+        second.append(copy);
+        const width = copy.getBoundingClientRect().width;
+        copy.remove();
+        return width;
+      };
+      const width = (name) => part(name).getBoundingClientRect().width;
+      const drawn = (decided, badge) => {
+        part(".says").textContent = "The crafter reads the frame, builds the phase against it and commits each case it has seen fail.";
+        part(".decided").textContent = decided;
+        part(".setup").textContent = "Setup failed";
+        part(".setup").className = "setup failed";
+        part(".badge").textContent = badge;
+        const row = second.getBoundingClientRect();
+        const mark = part(".mark").getBoundingClientRect();
+        const style = getComputedStyle(part(".decided"));
+        return {
+          says: width(".says"),
+          saysCut: part(".says").scrollWidth > part(".says").clientWidth,
+          decided: width(".decided"),
+          count: whole(part(".decided"), decided.split(", ")[0]),
+          decidedWhole: whole(part(".decided"), decided),
+          ellipsis: style.overflowX === "hidden" && style.textOverflow === "ellipsis",
+          setup: width(".setup") - whole(part(".setup"), "Setup failed"),
+          badge: width(".badge") - whole(part(".badge"), badge),
+          markInside: mark.left >= row.left && mark.right <= row.right + 0.5,
+          markAtEnd: row.right - mark.right,
+        };
+      };
+      return [parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--line-says-least")), drawn("2 decided, 1 reversed", ""), drawn("12 decided, 3 reversed, word not committed", "12 new")];
+    })()`);
+    expect(floor).toBeGreaterThan(0);
+    // On the issue's line the agent's words take what the marks leave, more than the floor, and nothing else gives way.
+    expect(issue.says).toBeGreaterThan(floor);
+    expect(issue.saysCut).toBe(true);
+    expect(Math.abs(issue.decided - issue.decidedWhole)).toBeLessThan(0.5);
+    // On the crowded line the agent's words keep the floor, and the decision mark is cut with an ellipsis after its first count, which stands whole.
+    expect(crowded.says).toBeGreaterThanOrEqual(floor);
+    expect(crowded.saysCut).toBe(true);
+    expect(crowded.decided).toBeLessThan(crowded.decidedWhole);
+    expect(crowded.decided).toBeGreaterThanOrEqual(crowded.count);
+    expect(crowded.ellipsis).toBe(true);
+    for (const drawn of [issue, crowded]) {
+      expect(Math.abs(drawn.setup)).toBeLessThan(0.5);
+      expect(Math.abs(drawn.badge)).toBeLessThan(0.5);
+      expect(drawn.markInside).toBe(true);
+      expect(Math.abs(drawn.markAtEnd)).toBeLessThan(0.5);
+    }
+  });
+
+  it("counts a step left for the person first on its work item's line, lists it in the work item's view under its head with \"Mark taken\", and reads it \"Taken\" once the daemon's answer to the press arrives, the count gone from the line and the mark in the record", async () => {
+    // Run alone, the case meets the first case's hold on the fourth's inspection, which keeps every later read of the branches waiting, so it lets the hold go as that case does.
+    heldInspection.release();
+    const record = join(directoryOf("gamma"), RECORD_FILE);
+    writeFileSync(record, withStep(readFileSync(record, "utf8"), LOOK));
+    await app.click("#nav-inbox");
+    await app.until(`document.querySelector('#inbox-lines button[data-work-item="3"] .second .decided')?.textContent === "1 step for you"`, "the count of the step on the third work item's line");
+    await openView(3, "Gamma");
+    await app.until(`document.querySelector("#view-detail section.steps li.step button")?.textContent === "Mark taken"`, "the step with its \"Mark taken\"");
+    expect(await texts("#view-detail section.steps h3, #view-detail section.steps li.step > *")).toEqual(["Steps for you", `${LOOK.does}Mark taken`, LOOK.how, `Grounds: ${LOOK.grounds}`]);
+    // The steps stand after the approval line and before the decisions.
+    const order: string[] = await app.evaluate(`[...document.querySelectorAll("#view-detail > section")].map((section) => section.className).filter((name) => ["approval", "steps", "decisions"].includes(name))`);
+    expect(order.slice(-2)).toEqual(["steps", "decisions"]);
+    expect(order.indexOf("approval")).toBeLessThan(order.indexOf("steps"));
+    await app.click("#view-detail section.steps li.step button");
+    await app.until(`document.querySelector("#view-detail section.steps li.step .taken")?.textContent === "Taken" && !document.querySelector("#view-detail section.steps li.step button")`, "the step read as taken");
+    expect(recordOf("gamma").steps.map(({ state }) => state)).toEqual(["taken"]);
+    await app.click("#nav-inbox");
+    await app.until(`document.getElementById("inbox-screen").hidden === false && document.querySelector('#inbox-lines button[data-work-item="3"] .second .decided')?.textContent === ""`, "the third work item's line with no count of a step");
   });
 });

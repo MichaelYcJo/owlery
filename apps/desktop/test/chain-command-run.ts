@@ -40,6 +40,7 @@ export interface Owed {
   ceiling?: number;
   agent?: string;
   model?: string | null;
+  from?: string;
   prompt?: string;
   rules?: string;
 }

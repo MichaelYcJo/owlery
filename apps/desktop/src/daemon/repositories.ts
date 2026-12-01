@@ -1,6 +1,6 @@
 import { lstatSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import type { Chain, Group, PullRequest, WorktreeSetup } from "../shared/protocol";
+import { type Chain, type Group, type PullRequest, type RouteChoice, type WorktreeSetup, isRouteChoice } from "../shared/protocol";
 import { type WrittenChain, chainRead, isChain } from "./chain";
 import { isPullRequest, pullRequestOf } from "./github";
 import { writeWholeFile } from "./whole-file";
@@ -39,6 +39,21 @@ export interface StoredWorkItem {
   accountId: number | null;
   /** Its worktree's size, as `du -sk` measured it once after its setup, in kilobytes of 1,024 bytes, with the time of the measure; null until it is measured. */
   worktreeSize: WorktreeSize | null;
+  /** The person's latest answer on its route, with the daemon's clock at the answer: in the "New work item" form at the creation, in a Claude Code pane of the work item where the creation carried none (`RepositoryStore#answerRoute`), or in the work item's view of Owlery's window (`RepositoryStore#setRoute`), whose answer replaces the one that stood; null where none of them carried one. Only the person's answer in Owlery's window, in the form or in the view, carries the merge, and no file of the branch changes it: the merge reads it as the person's choice (`chain.ts#mergeOwed`). */
+  route: StoredRoute | null;
+  /** The person's change of the route in the work item's view that no commit of its `routing.md` holds yet, with the grounds the person gave and the daemon's clock at the change, which `RepositoryStore#routeWritten` clears once a commit holds it; null where none waits, and in every store an earlier build wrote. */
+  routeChange: RouteChange | null;
+  /** The request its creation handed it over in, by the id `RepositoryStore#newRequest` gave, which the work items one creation hands over share, or null where its creation handed over none. The creation sets it. It changes once more where the work item's chain stops before its batch, which gives it a request of its own: at the write of the stopped chain (`Daemon#chainSet`), or at the next daemon's start where its daemon ended during the stage (the `Daemon` constructor). It changes at no other write. */
+  request: number | null;
+}
+
+/** A route as the store keeps it: the person's answer, when it was given, and `in` `pane` where the person gave it in a Claude Code pane, which is absent where the form or the work item's view took it and in every store an earlier build wrote. */
+export type StoredRoute = RouteChoice & { answeredAt: number; in?: "pane" };
+
+/** A change of the route the person made in the work item's view, as the store keeps it until a commit holds it: the person's grounds, and the daemon's clock at the change. */
+export interface RouteChange {
+  grounds: string;
+  at: number;
 }
 
 /** The size of a worktree, measured. */
@@ -63,6 +78,8 @@ export interface StoredRepository {
   workItems: StoredWorkItem[];
   /** The account a person set on it, by its id, or null where none is set there. */
   accountId: number | null;
+  /** The patterns of the branches the person merges, as its settings name them (`shared/protocol.ts#matchesBranch`), or null where the person named none, which reads as `PERSON_MERGES_DEFAULT`. Never empty. */
+  personMerges: string[] | null;
 }
 
 /** What a creation hands the store: the repository's folder, and what the work item's branch and worktree are, and whether Owlery made the branch. */
@@ -82,8 +99,22 @@ function isGroup(value: unknown): value is Group {
   return isRecord(value) && typeof value.id === "number" && typeof value.name === "string";
 }
 
-/** A stored work item as a file holds one: one written before the setup was recorded has none, one written before a chain was kept has none of that, one written before a pull request was kept has none of that, one written before accounts were kept has no account, one written before worktrees were measured has no size, and one written before Owlery kept whether it made the branch says nothing of that, since Owlery then made every work item's branch. */
-type WrittenWorkItem = Omit<StoredWorkItem, "ownsBranch" | "setup" | "chain" | "pullRequest" | "accountId" | "worktreeSize"> & { ownsBranch?: boolean; setup?: WorktreeSetup | null; chain?: WrittenChain | null; pullRequest?: PullRequest | null; accountId?: number | null; worktreeSize?: WorktreeSize | null };
+/** A stored work item as a file holds one: one written before the setup was recorded has none, one written before a chain was kept has none of that, one written before a pull request was kept has none of that, one written before accounts were kept has no account, one written before worktrees were measured has no size, one written before routes were offered has no route, one written before requests were kept has no request, one written before the view changed a route has no change, and one written before Owlery kept whether it made the branch says nothing of that, since Owlery then made every work item's branch. */
+type WrittenWorkItem = Omit<StoredWorkItem, "ownsBranch" | "setup" | "chain" | "pullRequest" | "accountId" | "worktreeSize" | "route" | "request" | "routeChange"> & { ownsBranch?: boolean; setup?: WorktreeSetup | null; chain?: WrittenChain | null; pullRequest?: PullRequest | null; accountId?: number | null; worktreeSize?: WorktreeSize | null; route?: StoredRoute | null; request?: number | null; routeChange?: RouteChange | null };
+
+/** Whether a value is a request's id as the store gives one: a whole number from 1. */
+function isRequestId(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+function isStoredRoute(value: unknown): value is StoredRoute {
+  const { answeredAt, in: by } = value as { answeredAt?: unknown; in?: unknown };
+  return isRouteChoice(value) && typeof answeredAt === "number" && (by === undefined || by === "pane");
+}
+
+function isRouteChange(value: unknown): value is RouteChange {
+  return isRecord(value) && typeof value.grounds === "string" && typeof value.at === "number";
+}
 
 function isWorktreeSize(value: unknown): value is WorktreeSize {
   return isRecord(value) && typeof value.kilobytes === "number" && typeof value.measuredAt === "number";
@@ -108,12 +139,20 @@ function isStoredWorkItem(value: unknown): value is WrittenWorkItem {
     (value.chain === undefined || value.chain === null || isChain(value.chain)) &&
     (value.pullRequest === undefined || value.pullRequest === null || isPullRequest(value.pullRequest)) &&
     (value.accountId === undefined || isNumberOrNull(value.accountId)) &&
-    (value.worktreeSize === undefined || value.worktreeSize === null || isWorktreeSize(value.worktreeSize))
+    (value.worktreeSize === undefined || value.worktreeSize === null || isWorktreeSize(value.worktreeSize)) &&
+    (value.route === undefined || value.route === null || isStoredRoute(value.route)) &&
+    (value.request === undefined || value.request === null || isRequestId(value.request)) &&
+    (value.routeChange === undefined || value.routeChange === null || isRouteChange(value.routeChange))
   );
 }
 
-/** A stored repository as a file holds one, its work items as the file holds them: one written before accounts were kept has no account. One written by a build that kept a person's choice of a chain for its Claude Code panes also holds `paneChain`, which is read as nothing, whatever its value, and is gone from the file at its next write. */
-type WrittenRepository = Omit<StoredRepository, "workItems" | "accountId"> & { workItems: WrittenWorkItem[]; accountId?: number | null };
+/** A stored repository as a file holds one, its work items as the file holds them: one written before accounts were kept has no account, and one written before the branches the person merges were kept has none of them. One written by a build that kept a person's choice of a chain for its Claude Code panes also holds `paneChain`, which is read as nothing, whatever its value, and is gone from the file at its next write. */
+type WrittenRepository = Omit<StoredRepository, "workItems" | "accountId" | "personMerges"> & { workItems: WrittenWorkItem[]; accountId?: number | null; personMerges?: string[] | null };
+
+/** A list of the patterns of the branches the person merges as the store keeps one: patterns that are texts, none empty, and one of them at least. */
+export function isPersonMerges(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length > 0 && value.every((pattern) => typeof pattern === "string" && pattern !== "");
+}
 
 function isStoredRepository(value: unknown): value is WrittenRepository {
   return (
@@ -129,7 +168,8 @@ function isStoredRepository(value: unknown): value is WrittenRepository {
     value.groups.every(isGroup) &&
     Array.isArray(value.workItems) &&
     value.workItems.every(isStoredWorkItem) &&
-    (value.accountId === undefined || isNumberOrNull(value.accountId))
+    (value.accountId === undefined || isNumberOrNull(value.accountId)) &&
+    (value.personMerges === undefined || value.personMerges === null || isPersonMerges(value.personMerges))
   );
 }
 
@@ -160,25 +200,34 @@ function isOldWorkItem(value: unknown): value is OldWorkItem {
 }
 
 /** What a work item holds of the fields set after its creation, by a person, by its setup, by its chain, by its pull request stage or by the measure of its worktree, before any is set. */
-const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null };
+const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null, routeChange: null };
 
-/** The next id of each kind the store gives. Each only rises, so no id is given twice though the one that bore it was removed. */
+/** The next id of each kind the store gives. Each only rises, so no id is given twice though the one that bore it was removed. A request's id is borne by the work items its creation made, so one given to a creation that then failed may be given again. */
 interface Counts {
   nextWorkItemId: number;
   nextRepositoryId: number;
   nextGroupId: number;
+  nextRequestId: number;
 }
 
-/** What `repositories.json` holds: the three counts and the repositories. */
+/** The counts as a file holds them: the next request's id is absent from a file an earlier build wrote. */
+type WrittenCounts = Omit<Counts, "nextRequestId"> & { nextRequestId?: unknown };
+
+/** What `repositories.json` holds: the four counts and the repositories. */
 type Stored = Counts & { repositories: StoredRepository[] };
 
-function isStored(value: unknown): value is Counts & { repositories: WrittenRepository[] } {
+function isStored(value: unknown): value is WrittenCounts & { repositories: WrittenRepository[] } {
   return isRecord(value) && typeof value.nextWorkItemId === "number" && typeof value.nextRepositoryId === "number" && typeof value.nextGroupId === "number" && Array.isArray(value.repositories) && value.repositories.every(isStoredRepository);
 }
 
-/** Whether a value holds the three counts of a store, whatever its repositories hold. */
-function isCounted(value: unknown): value is Counts {
+/** Whether a value holds the three counts every build's store writes, whatever its repositories hold. */
+function isCounted(value: unknown): value is WrittenCounts {
   return isRecord(value) && typeof value.nextWorkItemId === "number" && typeof value.nextRepositoryId === "number" && typeof value.nextGroupId === "number";
+}
+
+/** The counts a file states, the next request's id 1 where the file states none it can read, which `countPast` then raises past every request the store holds. */
+function countsOf(value: WrittenCounts): Counts {
+  return { nextWorkItemId: value.nextWorkItemId, nextRepositoryId: value.nextRepositoryId, nextGroupId: value.nextGroupId, nextRequestId: isRequestId(value.nextRequestId) ? value.nextRequestId : 1 };
 }
 
 /** One past the highest of the ids, and 1 where there is none. */
@@ -242,7 +291,7 @@ function readJson(file: string): unknown {
  * `repositories.json` in the run directory, readable by the user alone, is
  * written whole at each change and is read at start, so it outlives the
  * daemon. The file holds the repositories and, beside them, the next id of
- * a work item, of a repository and of a group. An id is unique over the
+ * a work item, of a repository, of a group and of a request. An id is unique over the
  * whole store, and none is given twice: each count only rises, whatever
  * leaves the store. A file that holds the list of repositories alone, which
  * a build before the counts wrote, is read with each count one past the
@@ -266,7 +315,10 @@ function readJson(file: string): unknown {
  * read naming no pane, since the next daemon gives that pane's id to another. A work item
  * written before a chain was kept is read with none, and one whose chain was
  * running is read with that chain stopped (`chain.ts#chainRead`). A work
- * item written before a pull request was kept is read with none. A
+ * item written before a pull request was kept is read with none, and so is
+ * one written before requests were kept, and a file written then, which
+ * states no count of requests, goes on from one past the highest request it
+ * holds. A
  * repository or a work item written before accounts were kept is read with
  * no account set, and a repository's `paneChain`, which a build that kept a
  * person's choice of a chain wrote, is read as nothing.
@@ -288,8 +340,10 @@ function readJson(file: string): unknown {
 export class RepositoryStore {
   private readonly held: StoredRepository[] = [];
   private file: string | undefined;
-  private counts: Counts = { nextWorkItemId: 1, nextRepositoryId: 1, nextGroupId: 1 };
+  private counts: Counts = { nextWorkItemId: 1, nextRepositoryId: 1, nextGroupId: 1, nextRequestId: 1 };
   private setAsideFile: SetAside | null = null;
+  // The work items whose chain the file held `running`, which the load read as stopped (`chain.ts#chainRead`), in the file's order.
+  private readonly cut: number[] = [];
 
   constructor(
     runDir: string | undefined,
@@ -307,13 +361,14 @@ export class RepositoryStore {
     const repositories = isStored(value) ? value.repositories : value;
     if (!Array.isArray(repositories) || !repositories.every(isStoredRepository)) {
       // The ids a refused file gave stay given where it states its counts, so no work item made now takes one of them, and nothing the daemon keeps under such an id is dropped or read as the new work item's.
-      if (isCounted(value)) this.counts = { nextWorkItemId: value.nextWorkItemId, nextRepositoryId: value.nextRepositoryId, nextGroupId: value.nextGroupId };
+      if (isCounted(value)) this.counts = countsOf(value);
       this.keepAside(runDir, this.file);
       return;
     }
-    if (isStored(value)) this.counts = { nextWorkItemId: value.nextWorkItemId, nextRepositoryId: value.nextRepositoryId, nextGroupId: value.nextGroupId };
+    if (isStored(value)) this.counts = countsOf(value);
     // Only the fields of the store, whatever else the file's entries carry.
-    for (const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId } of repositories) {
+    for (const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges } of repositories) {
+      for (const item of workItems) if (item.chain?.state === "running") this.cut.push(item.id);
       this.held.push({
         id,
         folder,
@@ -323,12 +378,18 @@ export class RepositoryStore {
         hidden,
         addedAt,
         groups: groups.map((group) => ({ id: group.id, name: group.name })),
-        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null })),
+        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route, request, routeChange }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt, ...(route.in === "pane" ? { in: route.in } : {}) } : null, request: request ?? null, routeChange: routeChange ? { grounds: routeChange.grounds, at: routeChange.at } : null })),
         accountId: accountId ?? null,
+        personMerges: personMerges ? [...personMerges] : null,
       });
     }
     // A file with no counts, and one whose counts stand below an id it holds, gives no id twice either.
     this.countPast();
+  }
+
+  /** The work items whose chain the store's load read `running`, which the daemon's end cut: the load read each as stopped (`chain.ts#chainRead`), and the daemon starts each again (`Daemon#resumeCut`). It does not change after the load. */
+  cutAtLoad(): readonly number[] {
+    return this.cut;
   }
 
   /** What the store did with a `repositories.json` it could not read at its start, or null where it read its file or found none. */
@@ -360,6 +421,7 @@ export class RepositoryStore {
     this.counts.nextWorkItemId = Math.max(this.counts.nextWorkItemId, past(this.workItems().map(({ item }) => item.id)));
     this.counts.nextRepositoryId = Math.max(this.counts.nextRepositoryId, past(this.held.map((repository) => repository.id)));
     this.counts.nextGroupId = Math.max(this.counts.nextGroupId, past(this.held.flatMap((repository) => repository.groups.map((group) => group.id))));
+    this.counts.nextRequestId = Math.max(this.counts.nextRequestId, past(this.workItems().flatMap(({ item }) => (item.request === null ? [] : [item.request]))));
   }
 
   /** Every repository, the hidden among them, in the order they were added. */
@@ -391,14 +453,62 @@ export class RepositoryStore {
     return answer;
   }
 
-  /** Adds a work item to the repository of its folder, which is added first where the store does not hold it and shown again where it was hidden. */
-  addWorkItem(place: Place): Held {
+  /** Adds a work item to the repository of its folder, which is added first where the store does not hold it and shown again where it was hidden, with the person's answer on its route where the creation carried one, answered at the store's clock, and the request its creation hands it over in where it hands it over in one (`newRequest`). */
+  addWorkItem(place: Place, route: RouteChoice | null = null, request: number | null = null): Held {
     const { repository } = this.shown(place.repo);
     const id = this.counts.nextWorkItemId++;
-    const item: StoredWorkItem = { id, title: place.title, branch: place.branch, ownsBranch: place.ownsBranch, worktree: place.worktree, createdAt: this.now(), baseCommit: place.baseCommit, baseBranch: place.baseBranch, ...UNSET };
+    const item: StoredWorkItem = { id, title: place.title, branch: place.branch, ownsBranch: place.ownsBranch, worktree: place.worktree, createdAt: this.now(), baseCommit: place.baseCommit, baseBranch: place.baseBranch, ...UNSET, route: route === null ? null : { route: route.route, destination: route.destination, answeredAt: this.now() }, request };
     repository.workItems.push(item);
     this.write();
     return { repository, item };
+  }
+
+  /** The id of a new request, which the work items one creation hands over bear (`addWorkItem`). The count is written with the next change of the store, so an id no work item came to bear may be given again after a restart. */
+  newRequest(): number {
+    return this.counts.nextRequestId++;
+  }
+
+  /**
+   * Stores the person's answer in a Claude Code pane as the work item's
+   * route, with the store's clock and `in` `pane`, and answers whether it
+   * stored it: not where no work item has the id, where the work item
+   * stores a route, where the choice is no route (`isRouteChoice`), and
+   * where its destination is the merge, which only the person's answer in
+   * Owlery's window grants, in the form or in the view (`setRoute`). The
+   * store is written only where the route is stored.
+   */
+  answerRoute(id: number, choice: RouteChoice, at: "pane"): boolean {
+    const item = this.workItem(id)?.item;
+    if (item === undefined || item.route !== null || !isRouteChoice(choice) || choice.destination === "merge") return false;
+    item.route = { route: choice.route, destination: choice.destination, answeredAt: this.now(), in: at };
+    this.write();
+    return true;
+  }
+
+  /**
+   * Stores the person's change in the work item's view as its route, with
+   * the store's clock and no `in`, in place of the answer that stood, and
+   * beside it the change no commit holds yet, with the grounds and the same
+   * time, in place of any that waited, writes the store and answers with the
+   * work item. Undefined where no work item has the id. Whether the choice
+   * is one the view takes is the caller's (`Daemon`'s `changeRoute`).
+   */
+  setRoute(id: number, choice: RouteChoice, grounds: string): Held | undefined {
+    const held = this.workItem(id);
+    if (held === undefined) return undefined;
+    const at = this.now();
+    held.item.route = { route: choice.route, destination: choice.destination, answeredAt: at };
+    held.item.routeChange = { grounds, at };
+    this.write();
+    return held;
+  }
+
+  /** Clears the work item's change of the route made at `at` once a commit holds it, and writes the store; a change made later, which no commit holds yet, stays, and so does a work item of no change or of no such id. */
+  routeWritten(id: number, at: number): void {
+    const item = this.workItem(id)?.item;
+    if (item?.routeChange?.at !== at) return;
+    item.routeChange = null;
+    this.write();
   }
 
   /**
@@ -421,18 +531,20 @@ export class RepositoryStore {
    * null for a work item in none, its archive, which is the time it was
    * archived, or null for a work item that is restored, and its account, an
    * account's id or null for none; and the setup of its
-   * worktree, its chain, its pull request, its worktree's size and whether
-   * Owlery made its branch, which the daemon sets. It answers whether
+   * worktree, its chain, its pull request, its worktree's size, whether
+   * Owlery made its branch, and its request where its chain stops before its
+   * batch (`Daemon#chainSet`, and the `Daemon` constructor's leave at the
+   * start), which the daemon sets. It answers whether
    * the work item is another than it was, and writes the store only where
    * it is. Undefined where no work item has the id. Whether a group is one
    * of the work item's repository is the caller's to hold.
    */
-  setWorkItem(id: number, fields: Partial<Pick<StoredWorkItem, "pinned" | "muted" | "title" | "branch" | "ownsBranch" | "groupId" | "archivedAt" | "setup" | "chain" | "pullRequest" | "accountId" | "worktreeSize">>): boolean | undefined {
+  setWorkItem(id: number, fields: Partial<Pick<StoredWorkItem, "pinned" | "muted" | "title" | "branch" | "ownsBranch" | "groupId" | "archivedAt" | "setup" | "chain" | "pullRequest" | "accountId" | "worktreeSize" | "request">>): boolean | undefined {
     const item = this.workItem(id)?.item;
     if (!item) return undefined;
-    const { pinned = item.pinned, muted = item.muted, title = item.title, branch = item.branch, ownsBranch = item.ownsBranch, groupId = item.groupId, archivedAt = item.archivedAt, setup = item.setup, chain = item.chain, pullRequest = item.pullRequest, accountId = item.accountId, worktreeSize = item.worktreeSize } = fields;
-    if (pinned === item.pinned && muted === item.muted && title === item.title && branch === item.branch && ownsBranch === item.ownsBranch && groupId === item.groupId && archivedAt === item.archivedAt && setup === item.setup && chain === item.chain && pullRequest === item.pullRequest && accountId === item.accountId && worktreeSize === item.worktreeSize) return false;
-    Object.assign(item, { pinned, muted, title, branch, ownsBranch, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize });
+    const { pinned = item.pinned, muted = item.muted, title = item.title, branch = item.branch, ownsBranch = item.ownsBranch, groupId = item.groupId, archivedAt = item.archivedAt, setup = item.setup, chain = item.chain, pullRequest = item.pullRequest, accountId = item.accountId, worktreeSize = item.worktreeSize, request = item.request } = fields;
+    if (pinned === item.pinned && muted === item.muted && title === item.title && branch === item.branch && ownsBranch === item.ownsBranch && groupId === item.groupId && archivedAt === item.archivedAt && setup === item.setup && chain === item.chain && pullRequest === item.pullRequest && accountId === item.accountId && worktreeSize === item.worktreeSize && request === item.request) return false;
+    Object.assign(item, { pinned, muted, title, branch, ownsBranch, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, request });
     this.write();
     return true;
   }
@@ -440,17 +552,19 @@ export class RepositoryStore {
   /**
    * Sets on a repository the fields given, of those a person sets: its
    * name, its icon, the base of its new work items, whether it is hidden,
-   * and its account, an account's id or
-   * null for none. It answers whether the repository is another than it was,
+   * its account, an account's id or
+   * null for none, and the patterns of the branches the person merges, or
+   * null for none, which reads as the repository's default branch alone. It answers whether the repository is another than it was,
    * and writes the store only where it is. Undefined where no repository has
    * the id.
    */
-  setRepository(id: number, fields: Partial<Pick<StoredRepository, "name" | "icon" | "defaultBase" | "hidden" | "accountId">>): boolean | undefined {
+  setRepository(id: number, fields: Partial<Pick<StoredRepository, "name" | "icon" | "defaultBase" | "hidden" | "accountId" | "personMerges">>): boolean | undefined {
     const repository = this.repository(id);
     if (!repository) return undefined;
-    const { name = repository.name, icon = repository.icon, defaultBase = repository.defaultBase, hidden = repository.hidden, accountId = repository.accountId } = fields;
-    if (name === repository.name && icon === repository.icon && defaultBase === repository.defaultBase && hidden === repository.hidden && accountId === repository.accountId) return false;
-    Object.assign(repository, { name, icon, defaultBase, hidden, accountId });
+    const { name = repository.name, icon = repository.icon, defaultBase = repository.defaultBase, hidden = repository.hidden, accountId = repository.accountId, personMerges = repository.personMerges } = fields;
+    const sameMerges = JSON.stringify(personMerges) === JSON.stringify(repository.personMerges);
+    if (name === repository.name && icon === repository.icon && defaultBase === repository.defaultBase && hidden === repository.hidden && accountId === repository.accountId && sameMerges) return false;
+    Object.assign(repository, { name, icon, defaultBase, hidden, accountId, personMerges: personMerges === null ? null : [...personMerges] });
     this.write();
     return true;
   }
@@ -495,7 +609,7 @@ export class RepositoryStore {
       return { repository: known, changed };
     }
     const id = this.counts.nextRepositoryId++;
-    const repository: StoredRepository = { id, folder, name: null, icon: null, defaultBase: null, hidden: false, addedAt: this.now(), groups: [], workItems: [], accountId: null };
+    const repository: StoredRepository = { id, folder, name: null, icon: null, defaultBase: null, hidden: false, addedAt: this.now(), groups: [], workItems: [], accountId: null, personMerges: null };
     this.held.push(repository);
     return { repository, changed: true };
   }
@@ -512,11 +626,11 @@ export class RepositoryStore {
       let repository = this.held.find((known) => known.folder === folder);
       if (!repository) {
         // The time its first work item was made, so each start before the first change gives the same store.
-        repository = { id: this.held.length + 1, folder, name: null, icon: null, defaultBase: null, hidden: false, addedAt: createdAt, groups: [], workItems: [], accountId: null };
+        repository = { id: this.held.length + 1, folder, name: null, icon: null, defaultBase: null, hidden: false, addedAt: createdAt, groups: [], workItems: [], accountId: null, personMerges: null };
         this.held.push(repository);
       }
       // A build before the repositories made every work item's branch.
-      repository.workItems.push({ id, title, branch, ownsBranch: true, worktree, createdAt, baseCommit: baseCommit ?? null, baseBranch: baseBranch ?? null, ...UNSET });
+      repository.workItems.push({ id, title, branch, ownsBranch: true, worktree, createdAt, baseCommit: baseCommit ?? null, baseBranch: baseBranch ?? null, ...UNSET, route: null, request: null });
     }
   }
 

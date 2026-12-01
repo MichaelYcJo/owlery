@@ -1,13 +1,15 @@
 // The broad gate's run: one command of a repository's, started as a check on
 // another machine starts it, with what it printed kept and its process group
-// ended at a stop. This module starts the process and reads no record: its
+// ended at a stop. The command of `Tests reading paths` that lists the test
+// files reading given paths runs the same way, bounded in time
+// (`runListing`). This module starts the process and reads no record: its
 // caller reads the command from the work item's worktree, holds the tree to
 // the head around the run, and writes the run's record, through
 // `stage-records.ts`. The callers are the daemon's chain (`Daemon#runGate`)
 // and the chain command a pane's session runs (`chain-command.ts`)
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
 import { execFile, spawn } from "node:child_process";
-import { withoutPaneVariables } from "./hooks";
+import { shellQuote, withoutPaneVariables } from "./hooks";
 import { terminalEnv } from "./pty";
 
 /** How long a broad gate's command may run, from its start, before the daemon ends it, where the options name no time. */
@@ -151,4 +153,32 @@ export function startGate(options: { command: string; cwd: string; env: Record<s
       clearTimeout(kill);
     })());
   return { pid: child.pid, ended, stop };
+}
+
+/** How long the command of `Tests reading paths` may run before it is ended, where the caller names no time (`runListing`). */
+export const LISTING_LIMIT_MS = 120_000;
+
+/**
+ * Runs the command of `Tests reading paths` of a records root's
+ * `config.json` once, as `startGate` starts a command, in `cwd`, with each
+ * path appended as one word quoted for a POSIX shell (`hooks.ts#shellQuote`),
+ * and gives the code it exited with and what it printed, the last
+ * `GATE_OUTPUT_CHARS` characters of it. It ends the command's process group
+ * once `limitMs` has passed, `LISTING_LIMIT_MS` where none is named, and once
+ * `ended` is aborted, and gives the null code a signal's end gives then; it
+ * starts nothing where `ended` was aborted before the call. A
+ * command that did not start gives 127, the code a shell gives a command it
+ * does not find, with the system's words.
+ */
+export async function runListing(options: { command: string; paths: readonly string[]; cwd: string; env: Record<string, string>; limitMs?: number; ended?: AbortSignal }): Promise<{ exitCode: number | null; output: string }> {
+  if (options.ended?.aborted === true) return { exitCode: null, output: "" };
+  const started = startGate({ command: [options.command, ...options.paths.map(shellQuote)].join(" "), cwd: options.cwd, env: options.env });
+  const stop = (): void => void started.stop();
+  const limit = setTimeout(stop, options.limitMs ?? LISTING_LIMIT_MS);
+  options.ended?.addEventListener("abort", stop, { once: true });
+  const end = await started.ended;
+  clearTimeout(limit);
+  options.ended?.removeEventListener("abort", stop);
+  if (end.error !== null) return { exitCode: 127, output: `the command did not start: ${end.error}` };
+  return { exitCode: end.exitCode, output: end.output };
 }

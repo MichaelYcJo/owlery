@@ -14,9 +14,9 @@ description: |
 
 This file is the crafter's and the inspector's: the crafter opens it before it hands
 work back, and the inspector opens it for the conditions, the labels and the
-verdicts it audits against. The orchestrator reads it too. The orchestrator's
-own two acts, the broad gate and the measurement of each run, are
-`skills/verify/orchestration.md`, which the crafter and the inspector do not open.
+verdicts it audits against. The orchestrator reads it too. The broad gate is
+Owlery's to run, as `agents/inspector.md` *Owlery holds that the gate passed
+on the audited commit's input* states.
 Each instruction below binds the party making a claim, whichever of the three
 it is.
 
@@ -60,17 +60,86 @@ present.** A pattern that finds nothing there was broken, not the tree empty.
 Report the command and the scope it ran over, so the next session re-runs it
 instead of re-inventing it.
 
+**A search that is to print lines the design keeps compares them with a
+keep file.** A phase has at most one content search that is to print
+lines the design keeps at its close, and its *Verified by* cell in
+`frame/plan.md` names it. Where the design keeps lines of several patterns
+in one phase, the cell joins them into one pattern, as `-P 'first|second'`,
+over one pathspec, the union of their pathspecs where they differ. That
+search has the keep file `frame/keep-<N>.txt`. A search that is to print
+no line stays a search of its own and has no keep file. A *Verifiable how*
+cell in `frame/design.md` that rests on a search that keeps lines names
+the phase whose search it is, and runs no search of its own. The keep
+file of phase `<N>` holds each line its search is to print
+at that phase's close, written as `git grep` prints it with no line
+number, `path:content`, and sorted under `LC_ALL=C sort`. Those lines are
+the lines the design keeps and the lines a later phase changes or removes.
+Where an earlier phase runs the same search, a phase's own lines are the
+lines its keep file lacks and the earlier phase's keep file holds. Where
+the old spelling stands in a path, `frame/keep-<N>-paths.txt` holds, the
+same way, each path the path search is to print. A keep file names each
+line it keeps, so a second line in a file that holds a kept line is
+printed. A file named in the cell, a pathspec that excludes the file, or a
+pattern narrowed past the kept line would hide that second line.
+`frame/design.md` gives the reason for each kind of kept line, as a table
+of kinds where many lines share one, and names the lines a later phase
+changes or removes by that phase's *Scope* items. It does not copy the
+lines.
+
+The commands below run from the repository's top level, because `git grep` run
+from a subdirectory searches that subdirectory alone and prints paths
+relative to it. `--no-color --no-line-number` keep a person's git
+configuration from adding colour and line numbers to what `diff` compares.
+`<dir>` is the work item's directory from the top level,
+`agentory/threads/<work-item-id>`, which the commands exclude because the
+frame quotes the search's pattern. `<pathspec>` states what the search is
+about, `.` for a rename.
+
+```
+git grep --no-color --no-line-number -P '<pattern>' -- <pathspec> ':!<dir>' | LC_ALL=C sort | diff - <dir>/frame/keep-<N>.txt
+git ls-files -- '<pathspec of the old spelling>' ':!<dir>' | LC_ALL=C sort | diff - <dir>/frame/keep-<N>-paths.txt
+```
+
+Each command prints nothing and exits 0 when the phase is done, and its
+exit code is `diff`'s. A line that opens with `<` is a line the tree holds
+and the keep file does not: a leftover, or a line the phase wrote that
+holds a kept kind. A line that opens with `>` is a line the keep file
+holds and the tree does not: a kept line the phase changed or removed.
+Where the records root is local, the work item's directory stands outside
+the tree, the exclusion is dropped, and `<dir>` in the `diff` operand is
+the directory's path under that root.
+
+**The framer writes each keep file before the build, and the builder keeps
+it in step with the kinds the design keeps.** The framer writes it from
+the commands' output at the commit `frame/design.md` `## Grounding`
+names. Where a phase rewrites a kept line, as a rewrap does, or writes a
+line that holds a kept kind, the builder writes the line, in the same
+commit, into each keep file of its own phase or a later one that holds the
+line by the statement of what a keep file holds, above. A kept line the
+tree no longer holds leaves those keep files the same way.
+A line of no kept kind goes into no keep file. A new kind is a departure
+from the frame: the builder names it in the phase record, and the framer
+folds it. The phase record names each line the phase added, changed or
+removed in a keep file, with its kind, and the round reads each against
+the reasons `frame/design.md` gives.
+
 An absence that cannot be demonstrated that way is `unverified` and reads "not
 found", which is a different sentence from "not there". Never promote one to
 a document: a policy or a rule built on a search nobody could repeat is the
 same defect as a `read` reported as passing, with a longer fuse.
 
-#### A unit: AgenticSeal's `seal mutate`
+#### A unit: a break by hand
 
-AgenticSeal's `seal mutate` asks condition 2 of one unit, one break at a time, and
-AgenticSeal's `skills/verify/seal-mutate.md` holds the command, its verdicts and their
-exit codes. A party that proves condition 2 of a unit opens that file
-before it runs the command.
+A party proves condition 2 of one unit by breaking it by hand, one break at
+a time, since the bundle ships no command that breaks one. Commit first.
+Run the cases that cover the unit on the committed file, and go on only
+where they pass: a case that already fails would read as a case that
+noticed the break. Break the unit with one `Edit`, in whatever way makes it
+wrong: a constant, a flipped comparison or a sentence a case pins. Run the
+same cases and see one fail on the break. Undo the break with one `Edit`,
+and run `git -C <worktree> diff --quiet -- <file>`, which exits 0 once the
+file is the committed one again. A unit that stays green while broken has
+nothing behind it.
 
 ### 3. Bound to the tree
 
@@ -111,15 +180,11 @@ run.
 - **Scope.** An agent's hand-back covers what that agent touched. The
   inspector's inspection covers a tree nobody is still editing, which is why the rule
   that nothing edits between the broad run and the pull request
-  (`skills/verify/orchestration.md` *The broad gate*) is one that inspection rests
-  on.
+  (`agents/inspector.md` *Owlery holds that the gate passed on the audited
+  commit's input*) is one that inspection rests on.
 - **Form.** The inspector's inspection is the only mark drawn, and only over a verdict
-  that earned it: the stamp is drawn from the inspector's `inspection.md` reading
-  `cleared`, once per work item, at the end of the turn in which that file is
-  written. In AgenticSeal, its `seal stamp --guarantee` writes the values it
-  is drawn from, and the plugin's `Stop` hook draws them in
-  the orchestrator's session
-  (`docs/checks/the-stamp.md` *The stamp*). The broad gate draws nothing:
+  that earned it: Owlery draws the inspection from the records, from the
+  inspector's `inspection.md` reading `cleared`. The broad gate draws nothing:
   its line reads `BROAD GATE PASSED` or `BROAD GATE FAILED` and judges
   nothing. So seeing the drawing means the last inspection was earned.
 
@@ -141,13 +206,14 @@ them measures a tree that is going to change.
 | When | What runs | Label |
 |---|---|---|
 | Each slice | the tests for what the slice just wrote | `executed`, narrow |
-| Phase boundary | in one command, the cases the phase's plan row names, each test file the phase changed, each test file that reads a path the phase changed, and the repository's tree-wide test files | `executed`, scoped |
+| Phase boundary | the cases the phase's plan row names, each test file the phase changed, each test file that reads a path the phase changed, and the repository's tree-wide test files, with one command for each suite that owns a file of the set: the commands the phase's *Verified by* cell names; and each heavy command the prompt names as owed, whose input changed since the newest building stage ended or whose input the phase changes | `executed`, scoped |
 | Handoff to review | nothing broad | the suite is `unverified`, and says so |
-| Review rounds 1..n | the *Phase boundary* set, drawn over the paths the fix changed | `executed`, scoped |
-| **After the rounds settle** | full suite, lint, typecheck, **once**, by the orchestrator | `executed`, broad, once |
+| Review rounds 1..n | the *Phase boundary* set, drawn over the paths the fix changed, and each heavy command the prompt names as owed | `executed`, scoped |
+| **Before a phase or a fix pass hands back** | the typecheck contract rule 2 owes: where its checker takes files, over the files each commit changed, before that commit; where it reads a project, over each project a file the phase or the pass changed belongs to | `executed`, by the party that commits |
+| **After the rounds settle** | full suite, lint, **once** | `executed`, broad, once |
 
-The last row is the orchestrator's, and `skills/verify/orchestration.md` *The
-broad gate* holds it, read against the base commit.
+The last row is Owlery's: it runs the broad gate, as `agents/inspector.md`
+*Owlery holds that the gate passed on the audited commit's input* states.
 
 **A test file reads a path when its cases open it, import it or load it,
 directly or through another test file.** A file that writes the path's name
@@ -163,6 +229,14 @@ names as reading its whole tree**, so a rule the tree is held to runs at
 every phase boundary and every fix pass, whatever path the change touched.
 Where the guide names none, they are the test files that glob the
 directory holding a changed path.
+
+**A suite is a command the repository runs test files with**: a unit
+runner, a built-app or end-to-end runner, an eval harness. A test file
+belongs to the suite whose command runs it. A file named to a runner it
+does not belong to is not run as its suite runs it: the runner can collect
+nothing from it, or skip it, and still come back green. So the *Phase
+boundary* set runs under each suite that owns one of its files, and
+`frame/plan.md`'s *Verified by* cell for the phase names those commands.
 
 Narrowing is not permission to go quiet. A suite the party making the claim did
 not run is `unverified` with who answers it, never omitted: condition 4 is what makes
@@ -194,13 +268,15 @@ command from:
 | Prose only: docs, comments, docstrings | Whatever actually parses those files. Often nothing does, and then there is no inspection to earn here. |
 | A comment or docstring inside source | That the module still imports. |
 | Logic | The tests covering that file. |
-| Names or places only: a unit, file or directory renamed or moved, with its body, signature and output unchanged | Every file that named the old name or path. The existing cases, run at the new name or path, prove it, with a census showing the old spelling is gone from the files no case imports: an entry in the census of old spellings where the repository keeps one, and otherwise the search for the old spelling and its empty result in the phase record. It owes no case written new and no AgenticSeal's `seal mutate` run, because it adds no behaviour. A unit whose body, signature or output changes beside its name is the *Logic* row. |
-| A merge, or a dependency bump | The broad gate. What breaks is outside what was edited, so a scope drawn around the edit cannot see it. |
+| Names or places only: a unit, file or directory renamed or moved, with its body, signature and output unchanged | Every file that named the old name or path. The existing cases, run at the new name or path, prove it, with a census showing the old spelling is gone from the files no case imports: an entry in the census of old spellings where the repository keeps one, and otherwise the search for the old spelling and its empty result in the phase record. It owes no case written new and no break of a unit, because it adds no behaviour. A unit whose body, signature or output changes beside its name is the *Logic* row. |
+| A merge, or a dependency bump | What reads a path the merge changed: each test file that reads one, each heavy command whose input, as `Check inputs` of the `agentory/` root's `config.json` names it, holds one, and the broad gate after the rounds. A run whose input the merge did not touch still holds, and a crafter's prompt names those it touched since the newest building stage ended. |
 
-check: evals/behaviour/crafter/rule-crafter-rename/
-
-The last row is the one that gets narrowed by mistake. A merge is the moment
-the tree stops being the one that was tested.
+A merge is the moment the tree stops being the one that was tested, at the
+paths its diff changed and nowhere else. A heavy command whose runs make
+files a work item commits in its directory, such as the screenshot run, runs
+again at a merge only in a work item that commits such a file and where the
+merge changed a path of its input, and opens and compares those files alone.
+A work item that commits none runs it at no merge.
 
 ### The answerer has to exist
 
@@ -210,44 +286,23 @@ repository's workflows can assign reviewers, deploy on push and validate a
 migration graph while none of them runs the suite, and a pre-commit hook runs
 on the committer's machine alone.
 
-Resolve the answerer before writing the row:
+Resolve the answerer before writing the row, in the repository's CI files
+and hooks. Three outcomes stand apart, and a reader otherwise collapses them
+into one:
 
-```
-seal deferrals .              # AgenticSeal's CLI: is the test suite answered here?
-seal deferrals . --kind all   # AgenticSeal's CLI: tests, lint, typecheck
-```
-
-It separates three outcomes that a reader otherwise collapses into one:
-
-- a CI file holds a runner, and the tool names the file with the command
-  line it read;
+- a CI file runs the check the row defers;
 - a local hook runs it on the committer's machine only;
 - nothing runs it.
 
-Exit 1 means no CI file holds a runner, so the row about to be written is
-not true. Exit 0 does not yet make it true. The tool reads no trigger, so
-open each CI file it names and read the trigger there: a workflow that runs
-on push to the default branch alone, or on a schedule, runs after the change
-merges and answers no deferral made before that.
-
-It reads command text rather than a YAML graph, so a runner reached through a
-composite action, a reusable workflow, or a script it cannot see reads as
-absent. Disagreement with what CI really does is a finding about this tool,
-not permission to keep the row.
+Only the first answers the row, and only where its trigger does: a workflow
+that runs on push to the default branch alone, or on a schedule, runs after
+the change merges and answers no deferral made before that.
 
 ### And something has to read the row afterwards
 
 An answerer that exists still answers nothing if nobody returns to the row.
-
-```
-seal unverified .    # AgenticSeal's CLI: what is still open, and where
-```
-
-It never fails for an open item: punishing an honest row is how sessions learn
-to write none. It fails for a section it cannot read, because a tolerant reader
-reports zero there and zero reads as "everything has been closed". Close an
-item by opening its row with the word `closed` and saying what closed it; the
-row stays.
+Close an item by opening its row with the word `closed` and saying what
+closed it; the row stays.
 
 A row or a memo deleted rather than closed is the proofer's to read, in the
 closing memo's diff (`skills/implement/SKILL.md` *4. The closing memo — only
@@ -283,15 +338,6 @@ The tell is a second invocation whose only difference is after the pipe.
 The file is under the scratchpad and carries the work item id, never a name
 every session on the machine would also pick: agents of one session share
 one scratchpad, so a generic name is overwritten by a sibling work item's run.
-
-AgenticSeal's `seal cost` reads a finished transcript and reports the split: command
-time, model time between calls, the repeats, and how many tools went out per
-turn. None of it is visible from inside the session:
-
-```
-seal cost --latest          # AgenticSeal's CLI: newest transcript for this repo
-seal cost <transcript.jsonl> # AgenticSeal's CLI
-```
 
 ## Counterfeits (stop on sight)
 

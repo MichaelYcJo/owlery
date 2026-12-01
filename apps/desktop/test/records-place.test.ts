@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { MARKER, ROOT, SUBJECT, moveSubject, olderVersion, onOwlChain, pinnedVersion, planRecords, proposedBroadGate, readHeavyCommands, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
+import { MARKER, ROOT, SUBJECT, gateInputOf, heavyCommandsFrom, heavyInputsOf, moveSubject, olderVersion, onOwlChain, pinnedVersion, planRecords, proposedBroadGate, readHeavyCommands, readRecordsPlace, setUpRecords, testsReadingOf, workflowText } from "../src/daemon/records-place";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 import { heavyCommandsOf } from "../src/daemon/records-migration";
 import { ownFile } from "./own-repository";
@@ -219,6 +219,9 @@ describe("the records place", () => {
       write(repo, "agentory/config.json", JSON.stringify({ "Heavy commands": value }));
       expect(readHeavyCommands(repo), JSON.stringify(value)).toEqual({});
     }
+    // A byte order mark an editor wrote reads, as the broad gate's input reads past it.
+    write(repo, "agentory/config.json", `\uFEFF${JSON.stringify({ "Heavy commands": { test: "pnpm test" } })}`);
+    expect(readHeavyCommands(repo)).toEqual({ test: "pnpm test" });
     write(repo, "agentory/config.json", '{ "Broad gate": "pnpm test" }');
     expect(readHeavyCommands(repo)).toEqual({});
     write(repo, "agentory/config.json", "{ not json");
@@ -228,12 +231,81 @@ describe("the records place", () => {
     write(rootless, "agentory/config.json", JSON.stringify({ "Heavy commands": { test: "pnpm test" } }));
     expect(readHeavyCommands(rootless)).toEqual({});
     // This repository's own root names the suite's runs. The read opens the root's README.md and config.json, which scripts/suite-reads.mjs names.
-    const own = dirname(dirname(ownFile("agentory/README.md")));
+    const own = dirname(dirname(ownFile("agentory/README.md", __filename)));
     const held = heavyCommandsOf(own);
     expect(held.root).not.toBeNull();
-    const stated = (JSON.parse(readFileSync(ownFile(`${held.root ?? ""}/config.json`), "utf8")) as { "Heavy commands": Record<string, string> })["Heavy commands"];
+    const stated = (JSON.parse(readFileSync(ownFile(`${held.root ?? ""}/config.json`, __filename), "utf8")) as { "Heavy commands": Record<string, string> })["Heavy commands"];
     expect(held.commands).toEqual(stated);
     expect(Object.keys(held.commands)).toContain("test");
+  });
+
+  it("reads the broad gate's input from the `Broad gate` entry of `Check inputs` as written, every path outside the work item's directory where none is declared, and the same where the declaration does not read, naming the value it did not read (S6)", () => {
+    const directory = "agentory/threads/1-x";
+    const outside = [":(top,exclude,literal)agentory/threads/1-x"];
+    const config = (inputs: unknown): string => JSON.stringify({ "Broad gate": "pnpm test", ...(inputs === undefined ? {} : { "Check inputs": inputs }) });
+    expect(gateInputOf(config({ "Broad gate": ["src/", ":(exclude)src/generated/"], test: ["apps/"] }), directory)).toEqual({ pathspecs: ["src/", ":(exclude)src/generated/"], unread: null });
+    // A byte order mark an editor wrote reads.
+    expect(gateInputOf(`﻿${config({ "Broad gate": ["src/"] })}`, directory)).toEqual({ pathspecs: ["src/"], unread: null });
+    for (const none of [null, config(undefined), config({ test: ["apps/"] })]) expect(gateInputOf(none, directory), String(none)).toEqual({ pathspecs: outside, unread: null });
+    // A directory as a path may end with a slash.
+    expect(gateInputOf(null, `${directory}/`).pathspecs).toEqual(outside);
+    for (const text of ["{ not json", "[1]", "null"]) expect(gateInputOf(text, directory), text).toEqual({ pathspecs: outside, unread: "config.json does not read as one JSON object" });
+    for (const [inputs, type] of [[["src/"], "array"], ["src/", "string"], [null, "null"], [3, "number"]] as const) expect(gateInputOf(config(inputs), directory), type).toEqual({ pathspecs: outside, unread: `\`Check inputs\` holds a JSON ${type}, and its value is an object` });
+    for (const entry of ["src/", [], ["src/", ""], ["  "], ["src/", 3], [["src/"]], {}, null]) {
+      expect(gateInputOf(config({ "Broad gate": entry }), directory), JSON.stringify(entry)).toEqual({ pathspecs: outside, unread: "`Broad gate` of `Check inputs` holds no list of git pathspecs, each a text that is not white space alone" });
+    }
+  });
+
+  it("reads each heavy command's input from its entry of `Check inputs` as written, and names each entry it did not read: one whose key names neither the broad gate nor a heavy command, which no command takes, and one that holds no list of pathspecs, whose command then takes no input of its own (S6 of #472)", () => {
+    const heavy = { screenshots: "pnpm run screenshots", "test:app": "pnpm run test:app" };
+    const config = (inputs: unknown): string => JSON.stringify({ "Heavy commands": heavy, ...(inputs === undefined ? {} : { "Check inputs": inputs }) });
+    expect(heavyInputsOf(config({ "Broad gate": ["src/"], screenshots: ["src/renderer/", ":(exclude)src/renderer/old/"], "test:app": ["src/"] }), heavy)).toEqual({
+      inputs: [
+        { name: "screenshots", pathspecs: ["src/renderer/", ":(exclude)src/renderer/old/"], unread: null },
+        { name: "test:app", pathspecs: ["src/"], unread: null },
+      ],
+      unread: [],
+    });
+    // A byte order mark an editor wrote reads.
+    expect(heavyInputsOf(`\uFEFF${config({ screenshots: ["src/"] })}`, heavy).inputs).toEqual([{ name: "screenshots", pathspecs: ["src/"], unread: null }]);
+    // No declaration names nothing, and leaves nothing unread.
+    for (const none of [null, config(undefined), config({ "Broad gate": ["src/"] })]) expect(heavyInputsOf(none, heavy), String(none)).toEqual({ inputs: [], unread: [] });
+    // A key that names no heavy command is named, and no command takes its paths.
+    expect(heavyInputsOf(config({ lint: ["src/"], screenshots: ["src/"] }), heavy)).toEqual({ inputs: [{ name: "screenshots", pathspecs: ["src/"], unread: null }], unread: ["`lint` of `Check inputs` names neither `Broad gate` nor a command of `Heavy commands`, so no command takes its paths"] });
+    for (const entry of ["src/", [], ["src/", ""], ["  "], ["src/", 3], [["src/"]], {}, null]) {
+      expect(heavyInputsOf(config({ screenshots: entry }), heavy), JSON.stringify(entry)).toEqual({ inputs: [{ name: "screenshots", pathspecs: null, unread: "`screenshots` of `Check inputs` holds no list of git pathspecs, each a text that is not white space alone" }], unread: [] });
+    }
+    for (const text of ["{ not json", "[1]", "null"]) expect(heavyInputsOf(text, heavy), text).toEqual({ inputs: [], unread: ["config.json does not read as one JSON object"] });
+    for (const [inputs, type] of [[["src/"], "array"], ["src/", "string"], [null, "null"], [3, "number"]] as const) expect(heavyInputsOf(config(inputs), heavy), type).toEqual({ inputs: [], unread: [`\`Check inputs\` holds a JSON ${type}, and its value is an object`] });
+    // The heavy commands are read from the same text.
+    expect(heavyCommandsFrom(config(undefined))).toEqual(heavy);
+    for (const text of [null, "{ not json", JSON.stringify({ "Heavy commands": ["pnpm"] })]) expect(heavyCommandsFrom(text), String(text)).toEqual({});
+  });
+
+  it("reads the command that lists the test files reading given paths from `Tests reading paths`, none where the key is absent or the text is none, and names a value that is no command line (S5 of #472)", () => {
+    expect(testsReadingOf(JSON.stringify({ "Tests reading paths": "node scripts/tests-reading.mjs" }))).toEqual({ command: "node scripts/tests-reading.mjs" });
+    for (const none of [null, "{ not json", JSON.stringify({ "Broad gate": "pnpm test" })]) expect(testsReadingOf(none), String(none)).toBeNull();
+    for (const value of ["", "  ", 3, ["node"], null, {}]) expect(testsReadingOf(JSON.stringify({ "Tests reading paths": value })), JSON.stringify(value)).toEqual({ unread: "`Tests reading paths` holds no command line, a text that is not white space alone" });
+  });
+
+  it("reads this repository's own declaration of the broad gate's input as written, so a change of it that does not read fails here and not as a gate run nobody asked for", () => {
+    // The read opens the root's config.json, which scripts/suite-reads.mjs names.
+    const own = readFileSync(ownFile("agentory/config.json", __filename), "utf8");
+    const declared = (JSON.parse(own) as { "Check inputs"?: { "Broad gate"?: unknown } })["Check inputs"]?.["Broad gate"];
+    expect(gateInputOf(own, "agentory/threads/1-x")).toEqual({ pathspecs: declared, unread: null });
+  });
+
+  it("reads this repository's own declaration of each heavy command's input and of its listing with nothing unread, so a change of it that does not read fails here and not as a prompt that names it (S10 of #472)", () => {
+    // The read opens the root's config.json, which scripts/suite-reads.mjs names.
+    const own = readFileSync(ownFile("agentory/config.json", __filename), "utf8");
+    const inputs = (JSON.parse(own) as { "Check inputs"?: Record<string, unknown> })["Check inputs"] ?? {};
+    const heavy = heavyCommandsFrom(own);
+    const read = heavyInputsOf(own, heavy);
+    expect(read.unread).toEqual([]);
+    expect(read.inputs).toEqual(Object.entries(inputs).flatMap(([name, pathspecs]) => (name === "Broad gate" ? [] : [{ name, pathspecs, unread: null }])));
+    // Each heavy command but `test` names its input: the suite's narrow runs are by file, which the listing names, and its whole run is the broad gate's.
+    expect(read.inputs.map(({ name }) => name).sort()).toEqual(Object.keys(heavy).filter((name) => name !== "test").sort());
+    expect(testsReadingOf(own)).toEqual({ command: "node apps/desktop/scripts/tests-reading.mjs" });
   });
 
   it("reads no root from a `README.md` that holds more than the daemon reads of a file, or that links to what is no plain file, though each opens with the marker or leads to a folder", () => {
@@ -313,9 +385,9 @@ describe("the records place", () => {
   });
 
   it("blocks a plan where git ignores where a work item's records go, in a new root and in a kept one: the folder threads/ of the root, or a record by its name, and a setup of it writes nothing", async () => {
-    /** The refusal where git ignores `count` of the 13 paths asked below a root, `first` the first of them. */
+    /** The refusal where git ignores `count` of the 14 paths asked below a root, `first` the first of them. */
     const says = (root: string, count: number, first: string): string =>
-      `Git ignores ${count} of the 13 paths Owlery asked about where a work item's records go in this repository, ${first} among them, so it cannot keep work records in its tree. The paths asked are ${root}/threads/ and a sample of the names a work item's records bear, so a rule that ignores another record is not found here. A repository that cannot keep work records in its tree is out of scope for Owlery.`;
+      `Git ignores ${count} of the 14 paths Owlery asked about where a work item's records go in this repository, ${first} among them, so it cannot keep work records in its tree. The paths asked are ${root}/threads/ and a sample of the names a work item's records bear, so a rule that ignores another record is not found here. A repository that cannot keep work records in its tree is out of scope for Owlery.`;
     // A new root: none of the three files is ignored, and every record below the root would be.
     const repo = repository();
     write(repo, ".gitignore", "agentory/threads/\n");
@@ -327,8 +399,8 @@ describe("the records place", () => {
       ["agentory/config.json", false],
       [WORKFLOW, false],
     ]);
-    expect(plan.blocked).toBe(says("agentory", 13, "agentory/threads/"));
-    await expect(setUpRecords(repo, "pnpm test", VERSION, plan.stamp)).rejects.toThrow(says("agentory", 13, "agentory/threads/"));
+    expect(plan.blocked).toBe(says("agentory", 14, "agentory/threads/"));
+    await expect(setUpRecords(repo, "pnpm test", VERSION, plan.stamp)).rejects.toThrow(says("agentory", 14, "agentory/threads/"));
     expect([head(repo), tree(repo), status(repo)]).toEqual([...before, ""]);
 
     // A kept root with every part committed: nothing is left to write, and the plan is blocked all the same.
@@ -342,13 +414,19 @@ describe("the records place", () => {
     commitAll(kept, "chore: ignore the records");
     plan = await planRecords(kept, "pnpm test", VERSION);
     expect(plan.files.map((file) => file.text)).toEqual([null, null, null]);
-    expect(plan.blocked).toBe(says("agentory", 13, "agentory/threads/"));
+    expect(plan.blocked).toBe(says("agentory", 14, "agentory/threads/"));
 
     // A rule on one record's name, anywhere in the tree: the folder is not ignored, and that record is.
     const one = repository();
     write(one, ".gitignore", "inspection.md\n");
     commitAll(one, "chore: ignore a name");
     expect((await planRecords(one, "pnpm test", VERSION)).blocked).toBe(says("agentory", 1, "agentory/threads/0-work-item/inspection.md"));
+
+    // The record of the issue a work item was picked from is one of them.
+    const issue = repository();
+    write(issue, ".gitignore", "issue.md\n");
+    commitAll(issue, "chore: ignore the issue's record");
+    expect((await planRecords(issue, "pnpm test", VERSION)).blocked).toBe(says("agentory", 1, "agentory/threads/0-work-item/issue.md"));
   });
 
   it("blocks a plan where something other than a folder stands where a kept root's records go: a link, the link beside a rule that ignores a record, and a file, in the commit, in the index alone or in the checkout alone; and the plan fails with git's words where git cannot say whether it ignores a record", async () => {
@@ -1094,7 +1172,7 @@ describe("the records place", () => {
       expect(pinnedVersion(readFileSync(join(top, ".github/workflows/owlery-seal.yml"), "utf8"))).toBe(PIN_HELD_FOR_THE_PLUGIN);
     } else {
       // Once the root has moved, Owlery's own root and the workflow a setup writes, for the app's version.
-      expect(readFileSync(ownFile("agentory/README.md"), "utf8").split("\n")[0]).toBe(MARKER);
+      expect(readFileSync(ownFile("agentory/README.md", __filename), "utf8").split("\n")[0]).toBe(MARKER);
       expect(readFileSync(join(top, WORKFLOW), "utf8")).toBe(workflowText(version));
     }
   });

@@ -98,7 +98,7 @@ describe("the Claude adapter's launch", () => {
 
   it("turns no permission check off, for a refresh and for each role: the mode is default, and no other mode and no option that skips a check is named", () => {
     const launches = [claudeArgs("/work/tree", "refresh"), ...ROLE_STAGES.map((pair) => claudeArgs("/work/tree", { bundleDir: "/bundle", agent: agentOf(stageOf(pair)), model: stageOf(pair).model, rulesFile: "/rules.md", tools: toolsOf(pair), sandbox: { allowWrite: [], denyWrite: ["/bundle"], denyRead: [], allowRead: [] }, scratch: null }))];
-    expect(launches).toHaveLength(5);
+    expect(launches).toHaveLength(7);
     for (const args of launches) {
       expect(args.filter((arg) => arg === "--permission-mode")).toHaveLength(1);
       expect(args[args.indexOf("--permission-mode") + 1]).toBe("default");
@@ -668,15 +668,19 @@ describe("a role's rules file", () => {
   const PROOFER: RoleStage = { role: "proofer", stage: "round" };
 
   it("names each role's agent as the bundle's plugin names it, and its file by the role and the stage", () => {
-    expect(ROLE_STAGES.map((pair) => agentOf(stageOf(pair)))).toEqual(["owlery:proofer", "owlery:crafter", "owlery:inspector", "owlery:orchestrator"]);
+    expect(ROLE_STAGES.map((pair) => agentOf(stageOf(pair)))).toEqual(["owlery:framer", "owlery:crafter", "owlery:proofer", "owlery:crafter", "owlery:inspector", "owlery:orchestrator"]);
     // The agent is the one the stage's definition names, and the head names that definition, whatever the role.
     expect(agentOf({ ...stageOf(PROOFER), agentName: "reviewer" })).toBe("owlery:reviewer");
     expect(rulesHead("/b", { ...stageOf(PROOFER), agent: "agents/reviewer.md" })).toContain("You are the proofer of the Owlery role bundle, at the stage `round`. Your definition is `agents/reviewer.md` of the bundle.\n");
-    expect(ROLE_STAGES.map(rulesFileName)).toEqual(["proofer-round.md", "crafter-fix-pass.md", "inspector-inspection.md", "orchestrator-judgment.md"]);
+    expect(ROLE_STAGES.map(rulesFileName)).toEqual(["framer-frame.md", "crafter-build.md", "proofer-round.md", "crafter-fix-pass.md", "inspector-inspection.md", "orchestrator-judgment.md"]);
   });
 
   it("holds the core and the agent contract for every pair, then the documents the role opens first at its stage", () => {
     expect(ROLE_STAGES.map((pair) => [pair.role, roleDocuments(stageOf(pair))])).toEqual([
+      // The framer writes the design's rule changes, so their form follows the implement skill.
+      ["framer", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "docs/forms/the-rule-changes.md"]],
+      // The crafter's build cites the verify skill's sections in every phase, so it follows the implement skill; its fix pass keeps its own pair (scenario 1 of #54).
+      ["crafter", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "skills/verify/SKILL.md"]],
       ["proofer", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/code-review/SKILL.md"]],
       ["crafter", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "skills/implement/fix-pass.md"]],
       ["inspector", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md"]],
@@ -685,7 +689,7 @@ describe("a role's rules file", () => {
     ]);
   });
 
-  it("opens with a head that names the role, the stage, the bundle's root, the documents, the session's tools and where its commands write in the operating system's sandbox, and says what to do where a call is refused and where a step names what the bundle does not hold (scenario 6 of #127)", () => {
+  it("opens with a head that names the role, the stage, the bundle's root, the documents, the session's tools and where its commands write in the operating system's sandbox, a crafter's scratch folder among those places, and that the system refuses them a terminal device, and says what to do where a call is refused and where a step names what the bundle does not hold (scenario 6 of #127, scenario 5 of #310)", () => {
     expect(rulesHead("/app/dist/bundle", stageOf(PROOFER))).toBe(
       [
         "# Owlery role session: proofer, round",
@@ -700,7 +704,7 @@ describe("a role's rules file", () => {
         "- `skills/agent-contract/SKILL.md`",
         "- `skills/code-review/SKILL.md`",
         "",
-        "You hold these tools and no other: Read, Glob, Grep, Bash. The daemon answers every call that asks for permission by the rule of your role, and no person is asked. Your commands run in the operating system's sandbox. Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root. Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.",
+        "You hold these tools and no other: Read, Glob, Grep, Bash. The daemon answers every call that asks for permission by the rule of your role, and no person is asked. Your commands run in the operating system's sandbox. Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device. Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.",
         "",
         "Those four directories hold documents only. A path under them that the bundle does not hold is not shipped, and neither is any command line of AgenticSeal's CLI or any script. Where a step needs one of them, do not look for it elsewhere and do not put another in its place: say in your report which step needed it.",
         "",
@@ -708,16 +712,27 @@ describe("a role's rules file", () => {
     );
     const head = rulesHead("/elsewhere", stageOf({ role: "crafter", stage: "fix-pass" }));
     for (const named of ["# Owlery role session: crafter, fix-pass\n", "the crafter of the Owlery role bundle, at the stage `fix-pass`", "`agents/crafter.md`", "`/elsewhere`", "- `skills/implement/fix-pass.md`\n"]) expect(head, named).toContain(named);
-    // Each pair's head names the tools of its own launch, in the launch's order, and where its grant lets its commands write.
+    const build = rulesHead("/elsewhere", stageOf({ role: "crafter", stage: "build" }));
+    for (const named of ["# Owlery role session: crafter, build\n", "the crafter of the Owlery role bundle, at the stage `build`", "`agents/crafter.md`", "- `skills/verify/SKILL.md`\n"]) expect(build, named).toContain(named);
+    expect(build).not.toContain("fix-pass.md");
+    // Each pair's head names the tools of its own launch, in the launch's order, where its grant lets its file tools write where that is one folder, and where it lets its commands write.
+    const files: Record<RoleStage["role"], string> = {
+      framer: " Your file tools write only in the `frame/` folder of the work item's directory that your prompt names: the daemon refuses their writes anywhere else, a source file of the worktree among them.",
+      proofer: "",
+      inspector: "",
+      crafter: "",
+      orchestrator: "",
+    };
     const writes: Record<RoleStage["role"], string> = {
-      proofer: "Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root.",
-      inspector: "Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root.",
-      crafter: "Write with them only in the worktree your prompt names and in its repository's git folder: the system refuses their writes to that git folder's hooks and config and to the bundle's root.",
-      orchestrator: "Write nothing with them: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root.",
+      framer: "Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
+      proofer: "Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
+      inspector: "Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
+      crafter: "Write with them only in the worktree your prompt names, in its repository's git folder and in the scratch folder your prompt names: the system refuses their writes to that git folder's hooks and config and to the bundle's root, and refuses them a terminal device.",
+      orchestrator: "Write nothing with them: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
     };
     for (const pair of ROLE_STAGES) {
       expect(rulesHead("/elsewhere", stageOf(pair)), pair.role).toContain(
-        `\n\nYou hold these tools and no other: ${toolsOf(pair).join(", ")}. The daemon answers every call that asks for permission by the rule of your role, and no person is asked. Your commands run in the operating system's sandbox. ${writes[pair.role]} Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.\n\n`,
+        `\n\nYou hold these tools and no other: ${toolsOf(pair).join(", ")}. The daemon answers every call that asks for permission by the rule of your role, and no person is asked.${files[pair.role]} Your commands run in the operating system's sandbox. ${writes[pair.role]} Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.\n\n`,
       );
     }
   });
@@ -840,13 +855,13 @@ describe("the Claude adapter's role launch", () => {
   /** The places a case's role launch is given for its commands, where they are not what it tests: the folder alone, and nothing refused or unread. */
   const placesIn = (cwd: string) => ({ write: [cwd], refuse: [], unread: [] });
 
-  /** Starts one run, of a role or a refresh, and gives its events once it has exited, and how long that took. A role's run is given `commands`, or the places of `placesIn`, and `scratch` and `accountDir` where it is given them. */
-  async function run(adapter: ReturnType<typeof claudeAdapter>, cwd: string, launch: RoleStage | "refresh", bound: { commands?: { write: string[]; refuse: string[]; unread: string[] }; scratch?: string; accountDir?: string } = {}): Promise<{ events: RoleEvent[]; ms: number }> {
+  /** Starts one run, of a role or a refresh, and gives its events once it has exited, and how long that took. A role's run is given `commands`, or the places of `placesIn`, and `scratch`, `accountDir` and `model` where it is given them. */
+  async function run(adapter: ReturnType<typeof claudeAdapter>, cwd: string, launch: RoleStage | "refresh", bound: { commands?: { write: string[]; refuse: string[]; unread: string[] }; scratch?: string; accountDir?: string; model?: string | null } = {}): Promise<{ events: RoleEvent[]; ms: number }> {
     const events: RoleEvent[] = [];
     const at = Date.now();
     await new Promise<void>((resolve, reject) => {
       adapter
-        .start({ prompt: "Q", cwd, ...(launch === "refresh" ? { refresh: true } : { role: launch, commands: bound.commands ?? placesIn(cwd), ...(bound.scratch === undefined ? {} : { scratch: bound.scratch }), ...(bound.accountDir === undefined ? {} : { accountDir: bound.accountDir }) }) }, (event) => {
+        .start({ prompt: "Q", cwd, ...(launch === "refresh" ? { refresh: true } : { role: launch, commands: bound.commands ?? placesIn(cwd), ...(bound.scratch === undefined ? {} : { scratch: bound.scratch }), ...(bound.accountDir === undefined ? {} : { accountDir: bound.accountDir }), ...(bound.model === undefined ? {} : { model: bound.model }) }) }, (event) => {
           events.push(event);
           if (event.type === "exit") resolve();
         })
@@ -864,7 +879,7 @@ describe("the Claude adapter's role launch", () => {
       { type: "exit", exitCode: 0, errorOutput: "" },
     ]);
     const rulesFile = join(rulesDir, "proofer-round.md");
-    expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:proofer", model: null, rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
+    expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
     expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageOf(PROOFER)));
     expect(statSync(rulesFile).mode & 0o777).toBe(0o600);
     expect(statSync(rulesDir).mode & 0o777).toBe(0o700);
@@ -872,7 +887,7 @@ describe("the Claude adapter's role launch", () => {
     expect(readdirSync(rulesDir)).toEqual(["proofer-round.md"]);
   });
 
-  it("launches each role with the tools of its grant alone, as one value after --tools: a proofer, an inspector and the orchestrator with none that writes a file, a crafter with Edit and Write", async () => {
+  it("launches each role with the tools of its grant alone, as one value after --tools: a proofer, an inspector and the orchestrator with none that writes a file, a framer and a crafter with Edit and Write", async () => {
     const launched: [string, string | undefined][] = [];
     for (const pair of ROLE_STAGES) {
       const init = JSON.stringify({ type: "system", subtype: "init", claude_code_version: "2.1.330", agents: [agentOf(stageOf(pair))] });
@@ -889,6 +904,8 @@ describe("the Claude adapter's role launch", () => {
       launched.push([pair.role, args[args.indexOf("--tools") + 1]]);
     }
     expect(launched).toEqual([
+      ["framer", "Read,Glob,Grep,Bash,Edit,Write"],
+      ["crafter", "Read,Glob,Grep,Bash,Edit,Write"],
       ["proofer", "Read,Glob,Grep,Bash"],
       ["crafter", "Read,Glob,Grep,Bash,Edit,Write"],
       ["inspector", "Read,Glob,Grep,Bash"],
@@ -896,9 +913,10 @@ describe("the Claude adapter's role launch", () => {
     ]);
   });
 
-  it("bounds each role's commands to the places it was given: they write where `write` names, are refused what `refuse` names and the bundle's folder, read nothing of what `unread` names but of the scratch folder and of the `shell-snapshots` folder of an account's folder, and a scratch folder is added after the bundle's (scenarios 1 to 3 of #127)", async () => {
+  it("bounds each role's commands to the places it was given: they write where `write` names, are refused what `refuse` names and the bundle's folder, read nothing of what `unread` names but of the scratch folder and of the `shell-snapshots` folder of an account's folder, and a scratch folder is added after the bundle's (scenarios 1 to 3 of #127); they bind and reach a Unix socket in the scratch folder alone, where the session has one, and no key opens a terminal device or runs a command outside the sandbox (scenarios 2 and 3 of #310)", async () => {
     const given = {
-      crafter: { commands: { write: ["/w/tree", "/repo/.git"], refuse: ["/repo/.git/hooks", "/repo/.git/config"], unread: ["/run"] }, account: true },
+      framer: { commands: { write: ["/run/scratch/4"], refuse: ["/w/tree", "/repo/.git"], unread: ["/run"] }, scratch: "/run/scratch/4" },
+      crafter: { commands: { write: ["/w/tree", "/repo/.git", "/run/scratch/3"], refuse: ["/repo/.git/hooks", "/repo/.git/config"], unread: ["/run"] }, scratch: "/run/scratch/3", account: true },
       proofer: { commands: { write: ["/run/scratch/1"], refuse: ["/w/tree"], unread: ["/run"] }, scratch: "/run/scratch/1", account: true },
       inspector: { commands: { write: ["/run/scratch/2"], refuse: ["/w/tree"], unread: ["/run"] }, scratch: "/run/scratch/2" },
       orchestrator: { commands: { write: [], refuse: ["/w/tree"], unread: ["/run"] } },
@@ -917,13 +935,14 @@ describe("the Claude adapter's role launch", () => {
       await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, pair, bound);
       const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
       const settings = JSON.parse(args[args.indexOf("--settings") + 1]!) as { sandbox: unknown };
-      expect(settings.sandbox, pair.role).toEqual({
+      // The block whole, so a key added to it, such as `allowPty` or `excludedCommands`, fails the case.
+      expect(settings.sandbox, pair.role).toStrictEqual({
         enabled: true,
         failIfUnavailable: true,
         allowUnsandboxedCommands: false,
         autoAllowBashIfSandboxed: false,
         filesystem: { allowWrite: bound.commands.write, denyWrite: [...bound.commands.refuse, bundleDir], denyRead: bound.commands.unread, allowRead: [...(bound.scratch === undefined ? [] : [bound.scratch]), ...(accountDir === undefined ? [] : [join(accountDir, "shell-snapshots")])] },
-        network: { strictAllowlist: true, allowedDomains: [], allowLocalBinding: true },
+        network: { strictAllowlist: true, allowedDomains: [], allowLocalBinding: true, ...(bound.scratch === undefined ? {} : { allowUnixSockets: [bound.scratch] }) },
       });
       expect(args.slice(args.indexOf("--add-dir")), pair.role).toEqual(["--add-dir", folder, bundleDir, ...(bound.scratch === undefined ? [] : [bound.scratch])]);
     }
@@ -959,7 +978,7 @@ describe("the Claude adapter's role launch", () => {
     expect(readFileSync(join(rulesDir, "proofer-round.md"), "utf8")).toContain("===== skills/core/SKILL.md =====\n\n# The core, changed\n");
   });
 
-  it("launches each role on the model its stage names in the bundle's workflow file or inspector module, and with the documents it names, read at each launch: the inspector with `--model opus`, a stage whose model is null with no `--model`", async () => {
+  it("launches each role on the model its stage names in the bundle's workflow file or inspector module, and with the documents it names, read at each launch: every stage with `--model opus`, the shipped default, and a stage whose model is null with no `--model`", async () => {
     const models: [string, string | null][] = [];
     for (const pair of ROLE_STAGES) {
       const init = JSON.stringify({ type: "system", subtype: "init", claude_code_version: "2.1.330", agents: [agentOf(stageOf(pair))] });
@@ -969,10 +988,12 @@ describe("the Claude adapter's role launch", () => {
       models.push([pair.role, args.includes("--model") ? (args[args.indexOf("--model") + 1] ?? "") : null]);
     }
     expect(models).toEqual([
-      ["proofer", null],
-      ["crafter", null],
+      ["framer", "opus"],
+      ["crafter", "opus"],
+      ["proofer", "opus"],
+      ["crafter", "opus"],
       ["inspector", "opus"],
-      ["orchestrator", null],
+      ["orchestrator", "opus"],
     ]);
     // A model and a document the workflow file names after the adapter was made reach the next launch, as a changed document does.
     const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
@@ -989,6 +1010,19 @@ describe("the Claude adapter's role launch", () => {
     expect(rules).toContain("- `skills/implement/fix-pass.md`\n");
     expect(rules).toContain("===== skills/implement/fix-pass.md =====");
     expect(rules).not.toContain("skills/code-review/SKILL.md");
+  });
+
+  it("launches a role on the model its start gives, over the stage's, with no `--model` where the start gives null, and on the stage's where the start gives none (scenario 5)", async () => {
+    const modelOf = async (model?: string | null): Promise<string | null> => {
+      const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
+      await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, model === undefined ? {} : { model });
+      const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
+      expect(args.filter((arg) => arg === "--model").length, String(model)).toBeLessThanOrEqual(1);
+      return args.includes("--model") ? (args[args.indexOf("--model") + 1] ?? "") : null;
+    };
+    expect(await modelOf("haiku")).toBe("haiku");
+    expect(await modelOf(null)).toBeNull();
+    expect(await modelOf()).toBe("opus");
   });
 
   it("starts no role session where the bundle's workflow is refused, says which file and which key, and launches nothing", async () => {
@@ -1294,12 +1328,16 @@ describe("the output stream of a role launch, as one real run of Claude Code 2.1
   });
 
   it("passes the check of the role it was launched as, and of no role the bundle does not hold", () => {
-    // The run was recorded before the bundle held the orchestrator's definition, so its session lists the three agents of that day.
-    const recorded = ROLE_STAGES.filter((pair) => pair.role !== "orchestrator");
-    expect(recorded).toHaveLength(3);
+    // The run was recorded before the bundle held the orchestrator's and the framer's definitions, so its session lists the three agents of that day.
+    const recorded = ROLE_STAGES.filter((pair) => pair.role !== "orchestrator" && pair.role !== "framer");
+    expect(recorded).toEqual([
+      { role: "crafter", stage: "build" },
+      { role: "proofer", stage: "round" },
+      { role: "crafter", stage: "fix-pass" },
+      { role: "inspector", stage: "inspection" },
+    ]);
     for (const pair of recorded) expect(roleCheck(lines[0]!, agentOf(stageOf(pair))), pair.role).toEqual({ seen: true, failure: null });
-    expect(roleCheck(lines[0]!, "owlery:orchestrator")).toEqual({ seen: true, failure: "the session does not hold the agent owlery:orchestrator" });
-    expect(roleCheck(lines[0]!, "owlery:framer")).toEqual({ seen: true, failure: "the session does not hold the agent owlery:framer" });
+    for (const agent of ["owlery:orchestrator", "owlery:framer", "owlery:tracer"]) expect(roleCheck(lines[0]!, agent), agent).toEqual({ seen: true, failure: `the session does not hold the agent ${agent}` });
     expect(roleCheck(lines[0]!, "proofer")).toEqual({ seen: true, failure: "the session does not hold the agent proofer" });
   });
 

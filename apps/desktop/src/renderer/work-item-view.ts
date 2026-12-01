@@ -16,11 +16,13 @@ import { type ILink, Terminal } from "@xterm/xterm";
 import { type HeadlessInfo, type LedgerEntry, PANE_NAME_CHARS, type PaneKind, type BackRecords, type SessionInfo, SYSTEM_DEFAULT_ID, type WorkItem } from "../shared/protocol";
 import { editorOpener, openSettings } from "./app-settings";
 import { openMenu as openItemMenu } from "./menu";
-import { backParts, byId, detail, drawMark, entries, headlessIcon, held, part, request, row, markPlace, send, showState, stateClass } from "./shared";
+import type { StageLine } from "../shared/inspection-sheet";
+import { backParts, byId, detail, drawMark, entries, headlessIcon, held, part, type RecordShown, request, row, markPlace, send, showState, stageKey, stateClass } from "./shared";
 import { tell } from "./sidebar";
 import {
   answersFor,
   askedSection,
+  batchSection,
   BACK_READING,
   BACK_TAB,
   backKey,
@@ -48,7 +50,9 @@ import {
   linkClick,
   type LinkTarget,
   lineSince,
+  noStageSays,
   opensToBack,
+  type Role,
   paneCap,
   paneScrollback,
   PANE_KEY_BYTES,
@@ -70,6 +74,7 @@ import {
   screenMoves,
   inspectionShown,
   sideBySideTitle,
+  untakenSays,
   stageAhead,
   stageGrid,
   type ScreenTurns,
@@ -141,10 +146,23 @@ let leave: () => void = () => {};
 let asking: number[] = [];
 // Whether the keyboard is a Mac's, which has the Command key.
 let mac = false;
+// The role whose place of the approval line the person pressed last in the view on screen: the sheet marks its stages and the right column lights its commits' marks. It is kept until another place is pressed, a pane comes in front or the view is left.
+let picked: Role | null = null;
+// Whether the sheet scrolls to the first part it marks once both readings have answered: a press of a place sets it and that scroll clears it, so a later list keeps the person's scroll.
+let scrollOwed = false;
+// The records the person asked to see under the sheet's lines, by each line's key (./shared, `stageKey`), each path with the daemon's answer, and the requests that wait, each with its line's key and its path. They go with the sheet, and when the sheet is asked for again, since the head they were read at may say otherwise now. A request whose line let it go waits as null until the daemon answers it, so its answer or its refusal is let go and said nowhere else.
+const recordsShown = new Map<string, RecordShown[]>();
+const recordAsks = new Map<number, { key: string; path: string } | null>();
 // What puts a work item's view in front, for a click on a link that is another work item's worktree.
 let openWorkItem: (workItemId: number) => void = () => {};
 // What a press of "Reverse" on a decision of the view's work item does: it opens the dialog that takes the message.
 let reverseDecision: (workItemId: number, decisionId: number) => void = () => {};
+// What a press of "Mark taken" on a step left for the person on the view's work item does: it sends the mark, and the `inbox` that follows the daemon's `done` reads the step as taken.
+let markStepTaken: (workItemId: number, stepId: number) => void = () => {};
+// What a press of "Answer the questions" does: it opens the question screen at the request it names.
+let openQuestions: (batch: number) => void = () => {};
+// The request "Answer the questions" opens the question screen at, while the section holds the button.
+let batchOpens: number | null = null;
 // The target of the link the pointer is on, for the card that shows once the pointer has rested there.
 let cardFor: LinkTarget | undefined;
 // Where the pointer is in the window, as its last move said. The card shows at it.
@@ -181,10 +199,14 @@ const questionsAge = byId("questions-age");
 const questionsList = byId("questions-list");
 const questionsError = byId("questions-error");
 const questionsSubmit = byId<HTMLButtonElement>("questions-submit");
+const batchElement = byId("batch");
+const batchHead = byId("batch-head");
+const batchList = byId("batch-list");
+const batchOpen = byId<HTMLButtonElement>("batch-open");
 const inspectionHead = byId("view-inspection-head");
 const inspectionWhy = byId("view-inspection-why");
 // The inspection's place at the view's foot is made once, and drawn again for each work item the view shows.
-const viewMark = markPlace("view", null);
+const viewMark = markPlace("view", null, null);
 const inspectionSays = byId("inspection-says");
 const pullRequestSection = byId("view-pull-request");
 const pullRequestList = byId("pull-request-list");
@@ -1139,6 +1161,37 @@ function showQuestions(workItem: WorkItem): void {
 }
 
 /**
+ * Draws the section that lists the questions of the batch of the view's
+ * work item (./view, `batchSection`): while one stands open, the open ones
+ * without fields, with the edge of what needs the person and "Answer the
+ * questions" where its request is ready, which opens the question screen at
+ * that request; afterwards each question with its answer, until the look
+ * the window holds has each as answered. It is hidden from then on, and for
+ * a work item that holds no question of the batch.
+ */
+function showBatch(workItem: WorkItem): void {
+  const section = batchSection(workItem, held.workItems, held.lastLook);
+  batchElement.hidden = !section;
+  batchOpens = section?.opens ?? null;
+  batchOpen.hidden = batchOpens === null;
+  if (!section) {
+    batchList.replaceChildren();
+    return;
+  }
+  batchElement.classList.toggle("waiting", section.waiting);
+  batchHead.textContent = section.head;
+  // A question's text and an answer are plain text, never markup.
+  batchList.replaceChildren(
+    ...section.questions.map(({ asks, answer }) => {
+      const line = document.createElement("div");
+      line.className = "question";
+      line.append(part("asks", asks), ...(answer === null ? [] : [part("answer", answer)]));
+      return line;
+    }),
+  );
+}
+
+/**
  * Sends the answers of the section as "Send answers" asks: for each
  * question the option chosen or the words typed as another answer. The
  * daemon writes them into the work item's record, which ends the park, and
@@ -1166,14 +1219,16 @@ function sendAnswers(): void {
 
 /**
  * Draws the view's foot for the view's work item: the inspection's place and its
- * words for the inspection its branch's head holds (./view, `inspectionShown`), with
- * the inspection's sentence under its head where the inspection lapsed, and the
- * sentence of the work item's chain (./view, `chainSays`) under them. The
- * foot holds nothing to press.
+ * words for the inspection its branch's head holds, or the words of its route
+ * where it holds none and the route takes none (./view, `inspectionShown`,
+ * `untakenSays`), with the inspection's sentence under its head where the
+ * inspection lapsed, and the sentence of the work item's chain (./view,
+ * `chainSays`) under them. The foot holds nothing to press.
  */
 function showInspection(workItem: WorkItem): void {
-  drawMark(viewMark, workItem.inspection);
-  const shown = inspectionShown(workItem.inspection);
+  const untaken = untakenSays(workItem);
+  drawMark(viewMark, workItem.inspection, untaken);
+  const shown = inspectionShown(workItem.inspection, untaken);
   inspectionHead.textContent = shown.words;
   // The daemon's sentence is plain text, never markup.
   inspectionWhy.textContent = shown.why;
@@ -1185,7 +1240,8 @@ function showInspection(workItem: WorkItem): void {
  * `pullRequestFacts`), or hides the section where it has none: its number
  * and its state on a row that opens it, the result of its checks, a row for
  * each check, which opens the check where GitHub gave it an address, how
- * many more checks GitHub listed, and why the last read failed. Each address
+ * many more checks GitHub listed, why Owlery holds a merge it was delegated,
+ * and why the last read failed. Each address
  * goes to the main process, which opens an `http` or `https` one alone, and
  * none in an app started in the background.
  */
@@ -1218,6 +1274,7 @@ function showPullRequest(workItem: WorkItem): void {
     }),
   );
   byId("pull-request-more").textContent = facts.foot;
+  byId("pull-request-held").textContent = facts.held;
   byId("pull-request-failure").textContent = facts.failure;
 }
 
@@ -1467,28 +1524,97 @@ function backTab(active: boolean): HTMLElement {
  * records and its ledger, both at once, where nothing was asked for this
  * work item yet or a later list gives another key. While a second ask waits,
  * the back drawn from the first answers stays, and a list that changes
- * nothing the back draws draws nothing again.
+ * nothing the back draws draws nothing again. The sheet marks the picked
+ * role's stages, or says at its head that it holds none, and once both
+ * readings have answered after a press of a place it scrolls to the first
+ * part it marks, once.
  */
 function showBack(workItem: WorkItem): void {
   const key = backKey(workItem);
   if (backAsked?.workItemId !== workItem.id || backAsked.key !== key) {
     backAsked = { workItemId: workItem.id, key, recordsRequest: request(), ledgerRequest: request(), records: null, ledger: null, refusal: null };
+    dropRecords();
     send({ type: "readBackRecords", requestId: backAsked.recordsRequest, workItemId: workItem.id });
     send({ type: "readLedger", requestId: backAsked.ledgerRequest, workItemId: workItem.id });
   }
   const shown = backShown(backAsked);
   if (shown === BACK_READING && back.dataset.workItem === String(workItem.id) && back.childElementCount > 0) return;
-  const drawn = JSON.stringify([workItem.id, shown, workItem.inspection ?? null]);
-  if (drawn === backDrawn) return;
-  backDrawn = drawn;
-  back.dataset.workItem = String(workItem.id);
-  back.replaceChildren(...backParts(shown, workItem.inspection));
+  const untaken = untakenSays(workItem);
+  const noStage = picked === null || typeof shown === "string" || backAsked.records === null ? null : noStageSays(shown, backAsked.records.head, picked);
+  const drawn = JSON.stringify([workItem.id, shown, workItem.inspection ?? null, untaken, picked, noStage, [...recordsShown]]);
+  if (drawn !== backDrawn) {
+    backDrawn = drawn;
+    back.dataset.workItem = String(workItem.id);
+    // A drawing keeps the keyboard on a line's "Show the record" where it stood there, as when the record's text arrives.
+    const focused = document.activeElement instanceof HTMLElement && document.activeElement.matches("#back .stage .show") ? document.activeElement.closest<HTMLElement>(".stage")?.dataset.line : undefined;
+    back.replaceChildren(...backParts(shown, workItem.inspection, untaken, { picked, noStage, shown: (line) => recordsShown.get(stageKey(line)), show: (line) => showRecord(workItem.id, line) }));
+    if (focused !== undefined) back.querySelector<HTMLElement>(`.stage[data-line="${focused}"] .show`)?.focus({ preventScroll: true });
+  }
+  if (scrollOwed && typeof shown !== "string") {
+    scrollOwed = false;
+    back.querySelector(".marked, .no-stage")?.scrollIntoView({ block: "start" });
+  }
+}
+
+/** Lets go of the records shown under the sheet's lines and of the answers that wait for them. */
+function dropRecords(): void {
+  recordsShown.clear();
+  for (const requestId of recordAsks.keys()) recordAsks.set(requestId, null);
+}
+
+/**
+ * A press of a line's "Show the record": where the line's record is shown it
+ * is hidden, and otherwise the daemon is asked for the text of each record
+ * the line names, which stands under the line as each answer comes. The
+ * keyboard stays on the button pressed.
+ */
+function showRecord(workItemId: number, line: StageLine): void {
+  const key = stageKey(line);
+  if (recordsShown.has(key)) {
+    recordsShown.delete(key);
+    for (const [requestId, asked] of recordAsks) if (asked?.key === key) recordAsks.set(requestId, null);
+  } else {
+    recordsShown.set(key, line.record.map((path) => ({ path, text: null, cut: false, refusal: null })));
+    for (const path of line.record) {
+      const requestId = request();
+      recordAsks.set(requestId, { key, path });
+      send({ type: "readRecordFile", requestId, workItemId, path });
+    }
+  }
+  const workItem = viewed();
+  if (!backFront || workItem?.id !== workItemId) return;
+  showBack(workItem);
+  back.querySelector<HTMLElement>(`.stage[data-line="${key}"] .show`)?.focus({ preventScroll: true });
+}
+
+/** Takes the daemon's `recordFile`, or its refusal of a `readRecordFile`, for a record the sheet asked for, and answers whether the request was one of the sheet's. The answer stands under its line where the record is still shown, and the answer to a request its line let go is let go. */
+export function takeRecordFile(requestId: number, answer: { text: string; cut: boolean } | { refusal: string }): boolean {
+  if (!recordAsks.has(requestId)) return false;
+  const asked = recordAsks.get(requestId);
+  recordAsks.delete(requestId);
+  if (asked === undefined || asked === null) return true;
+  const records = recordsShown.get(asked.key);
+  if (records !== undefined) recordsShown.set(asked.key, records.map((record) => (record.path !== asked.path ? record : "refusal" in answer ? { ...record, refusal: answer.refusal } : { ...record, text: answer.text, cut: answer.cut })));
+  const workItem = viewed();
+  if (backFront && workItem !== undefined) showBack(workItem);
+  return true;
+}
+
+/** A press of a place of the view's approval line: the sheet comes in front, as the sheet's tab puts it there, with the place's role picked, and scrolls to the role's first stage once it is drawn. The keyboard stays on the place pressed, as `showView` keeps it on a place across each drawing. */
+function pickPlace(role: Role): void {
+  if (held.viewing === undefined) return;
+  picked = role;
+  backFront = true;
+  scrollOwed = true;
+  showView();
 }
 
 /** Lets the back's answers go and empties its place, as when a pane comes in front or the view is left. */
 function dropBack(): void {
   backAsked = undefined;
   backDrawn = undefined;
+  scrollOwed = false;
+  dropRecords();
   delete back.dataset.workItem;
   back.replaceChildren();
 }
@@ -1540,7 +1666,7 @@ export function showView(): void {
   }
   const { workItem, line } = entry;
   const now = Date.now();
-  const since = lineSince(workItem, entry.session);
+  const since = lineSince(workItem, entry.session, entry.waits ?? null);
   const state = stateWithAge(line.state, since, now);
   viewTitle.textContent = line.title;
   const branch = branchPlace(line.branch);
@@ -1550,24 +1676,40 @@ export function showView(): void {
   viewFactsTitle.textContent = line.title;
   showState(viewState, line.state, since);
   viewFactList.replaceChildren(
-    ...viewFacts(entry, held.paneKinds, now, offersAccounts(held.accounts) ? viewAccount(workItem, held.repositories.find((listed) => listed.id === workItem.repoId), held.accounts) : "").flatMap(({ label, value }) => {
+    ...viewFacts(entry, held.paneKinds, now, offersAccounts(held.accounts) ? viewAccount(workItem, held.repositories.find((listed) => listed.id === workItem.repoId), held.accounts) : "").flatMap(({ label, value, link }) => {
       const term = document.createElement("dt");
       term.textContent = label;
       const said = document.createElement("dd");
-      said.textContent = value;
+      if (link === undefined) said.textContent = value;
+      else {
+        // A fact with an address, the issue's, is a button that opens it. The main process opens an `http` or `https` address alone, and none in an app started in the background.
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "fact-link";
+        button.textContent = value;
+        button.title = link.says;
+        button.addEventListener("click", () => void window.owlery.openLink(link.url));
+        said.append(button);
+      }
       return [term, said];
     }),
   );
   showQuestions(workItem);
+  showBatch(workItem);
   showInspection(workItem);
   showPullRequest(workItem);
-  viewDetail.replaceChildren(...detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), runSetup: (command) => runSetup(workItem.id, command) }));
+  const backed = hasBack(workItem);
+  if (!backed) backFront = false;
+  // A pane in front lets the picked role go, so the right column lights no mark of it.
+  if (!backFront) picked = null;
+  // A drawing keeps the keyboard on the place of the approval line it stood on, as a press of the place and a list that arrives after it draw the column again, and as the sheet keeps it on a line's "Show the record".
+  const focused = document.activeElement instanceof HTMLElement && viewDetail.contains(document.activeElement) ? document.activeElement.closest<HTMLElement>("section.approval .place")?.dataset.role : undefined;
+  viewDetail.replaceChildren(...detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), take: (stepId) => markStepTaken(workItem.id, stepId), runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked }));
+  if (focused !== undefined) viewDetail.querySelector<HTMLElement>(`section.approval .place[data-role="${focused}"] button.press`)?.focus({ preventScroll: true });
   stripWorktree.textContent = workItem.worktree;
   stripState.textContent = state;
   stripState.className = `state ${stateClass(line.state)}`;
   const listed = paneTabs(workItem, held.sessions);
-  const backed = hasBack(workItem);
-  if (!backed) backFront = false;
   // With the back in front no pane is on the stage, and the stage gives way to the back's place.
   const cap = paneCap(held.machine);
   sideBySideButton.title = sideBySideTitle(cap);
@@ -1595,6 +1737,7 @@ export function showView(): void {
 export function enterView(workItemId: number, pane?: number): void {
   held.viewing = workItemId;
   front = undefined;
+  picked = null;
   // A view entered with no pane opens to the back where the work item holds an inspection (./view, `opensToBack`).
   backFront = opensToBack(held.workItems.find((item) => item.id === workItemId), pane);
   if (backAsked?.workItemId !== workItemId) dropBack();
@@ -1607,6 +1750,7 @@ export function leaveView(): number | undefined {
   held.viewing = undefined;
   front = undefined;
   backFront = false;
+  picked = null;
   dropBack();
   stageShows([]);
   return left;
@@ -1678,11 +1822,13 @@ export function write(id: number, kind: "replay" | "output", data: string): void
   screen.turns.write(data, answered);
 }
 
-export function initView(onLeave: () => void, isMac: boolean, openView: (workItemId: number) => void, reverse: (workItemId: number, decisionId: number) => void): void {
+export function initView(onLeave: () => void, isMac: boolean, openView: (workItemId: number) => void, reverse: (workItemId: number, decisionId: number) => void, take: (workItemId: number, stepId: number) => void, answerBatch: (batch: number) => void): void {
   leave = onLeave;
   mac = isMac;
   openWorkItem = openView;
   reverseDecision = reverse;
+  markStepTaken = take;
+  openQuestions = answerBatch;
   // The card stays while the pointer is on it, and leaves a moment after the pointer left it for somewhere that is not its link.
   linkCardElement.addEventListener("mouseenter", () => clearTimeout(cardLeaveTimer));
   linkCardElement.addEventListener("mouseleave", cardLeaves);
@@ -1744,6 +1890,9 @@ export function initView(onLeave: () => void, isMac: boolean, openView: (workIte
   byId<HTMLFormElement>("questions-form").addEventListener("submit", (event) => {
     event.preventDefault();
     sendAnswers();
+  });
+  batchOpen.addEventListener("click", () => {
+    if (batchOpens !== null) openQuestions(batchOpens);
   });
   byId("close-pane-cancel").addEventListener("click", () => closeDialog.close());
   byId("close-pane-confirm").addEventListener("click", () => {

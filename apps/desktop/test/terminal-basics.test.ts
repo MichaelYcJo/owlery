@@ -9,7 +9,8 @@
 // its path, a link opens at a click with the Command key, Shift+Enter
 // sends a line feed, a path a pane printed is a link where something stands
 // at it, a file's link opens in the editor the person chose at the line the
-// pane printed, a link under the pointer shows a card of what a click does,
+// pane printed, the Settings dialog keeps each stage's default model in the
+// daemon, a link under the pointer shows a card of what a click does,
 // a paste of an image hands the pane a file's path, Control+V stays the
 // program's, a press of the right button on a pane opens the pane's menu, the left
 // arrow, the right arrow and Backspace with the Command key are the editing
@@ -30,7 +31,8 @@ import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
 import { CARD_LEAVE_MS, CARD_SHOW_MS, deleteSays } from "../src/renderer/view";
-import { alive, atRestAfterFailure, BuiltApp, formPlanOf, untilGone } from "./built-app";
+import { ROLE_STAGES } from "../src/shared/protocol";
+import { alive, atRestAfterFailure, BuiltApp, formPlanOf, STOP_MS, untilGone } from "./built-app";
 import { openReceiverPane, Received } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -135,7 +137,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   afterAll(async () => {
     await app?.stop();
     repository?.remove();
-  }, 30_000);
+  }, STOP_MS);
 
   /** The process id of a shell pane's process, once the pane has started it. */
   async function pidOf(pane: number): Promise<number> {
@@ -1333,6 +1335,74 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await closeFromElsewhere(pane);
     await app.until(`${TABS}.length === 1`, "one tab");
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
+  });
+
+  /** The Settings dialog's rows of the stages as the page draws them: each row's name, the option its menu stands on, the menu's options and whether "Use the default" is enabled. */
+  const stageRows = (): Promise<[string, string, string[], boolean][]> =>
+    app.evaluate(`[...document.querySelectorAll("#app-settings-stages .stage")].map((row) => { const menu = row.querySelector("select"); return [row.querySelector("label").textContent, menu.options[menu.selectedIndex]?.textContent ?? "", [...menu.options].map((option) => option.textContent), !row.querySelector("button").disabled]; })`);
+  /** Chooses an option of a stage's menu, by its value, as a person's choice does. */
+  const chooseModel = (stage: string, value: string): Promise<void> =>
+    app.evaluate(`void (() => { const menu = document.querySelector('#app-settings-stages [data-stage="${stage}"] select'); menu.value = ${JSON.stringify(value)}; menu.dispatchEvent(new Event("change")); })()`);
+  /** Opens the Settings dialog from the application menu, and waits until its rows are drawn. */
+  async function openStageModels(): Promise<void> {
+    await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
+    await app.until(`${SETTINGS_OPEN} && document.querySelectorAll("#app-settings-stages .stage").length === ${ROLE_STAGES.length}`, "the Settings dialog with a row for each stage");
+  }
+  /** What `stage-models.json` of the daemon's run folder holds, or null where it stands nowhere. */
+  const keptModels = (): unknown => {
+    const file = join(app.userData, "run", "stage-models.json");
+    return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+  };
+
+  it("shows a row for each stage under the editor in the Settings dialog, on the model in force, and keeps at Save what the person chose and what they returned to the default in the daemon, which a refused request leaves the dialog open over (scenario 10)", async () => {
+    const choices = ["Fable", "Opus", "Sonnet", "Haiku"];
+    await openStageModels();
+    expect(await stageRows()).toEqual([
+      ["Frames", "Opus", choices, false],
+      ["Builds", "Opus", choices, false],
+      ["Review rounds", "Opus", choices, false],
+      ["Fix passes", "Opus", choices, false],
+      ["Inspection", "Opus", choices, false],
+      ["Judgments between rounds", "Opus", choices, false],
+    ]);
+    expect(await app.evaluate<string>(`document.getElementById("app-settings-stages-says").textContent`)).toBe("Each stage runs on the model set here, and on the Owl Chain's own, Opus, where none is set. A work item's routing can choose another model for any of its stages.");
+    // A choice enables "Use the default" beside it at once, and a Save keeps it in the daemon and closes the dialog.
+    await chooseModel("round", "sonnet");
+    expect((await stageRows())[2]).toEqual(["Review rounds", "Sonnet", choices, true]);
+    await app.click("#app-settings-submit");
+    await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Save");
+    // The daemon writes the file before it answers, and the dialog closes at the answer.
+    expect(keptModels()).toEqual({ round: "sonnet" });
+
+    // The dialog opens on the daemon's default; "Use the default" moves the menu to the workflow's model and disables itself, and a Save keeps both rows' changes.
+    await openStageModels();
+    expect((await stageRows()).map(([label, on, , use]) => [label, on, use])).toEqual([
+      ["Frames", "Opus", false],
+      ["Builds", "Opus", false],
+      ["Review rounds", "Sonnet", true],
+      ["Fix passes", "Opus", false],
+      ["Inspection", "Opus", false],
+      ["Judgments between rounds", "Opus", false],
+    ]);
+    await app.click('#app-settings-stages [data-stage="round"] button');
+    expect((await stageRows())[2]).toEqual(["Review rounds", "Opus", choices, false]);
+    await chooseModel("inspection", "fable");
+    await app.click("#app-settings-submit");
+    await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Save");
+    expect(keptModels()).toEqual({ inspection: "fable" });
+
+    // A model the daemon does not take is refused in its words, and the dialog stays open on it.
+    await openStageModels();
+    await app.evaluate(`void document.querySelector('#app-settings-stages [data-stage="fix-pass"] select').add(new Option("gpt", "gpt"))`);
+    await chooseModel("fix-pass", "gpt");
+    await app.click("#app-settings-submit");
+    await app.until(`document.getElementById("app-settings-error").textContent !== ""`, "the daemon's refusal in the Settings dialog");
+    expect(await app.evaluate<string>(`document.getElementById("app-settings-error").textContent`)).toBe('A stage runs on fable, opus, sonnet or haiku, and "gpt" is none of them.');
+    expect(await app.evaluate<boolean>(SETTINGS_OPEN)).toBe(true);
+    expect(await app.evaluate<boolean>(`document.getElementById("app-settings-submit").disabled`)).toBe(false);
+    expect(keptModels()).toEqual({ inspection: "fable" });
+    await app.click("#app-settings-cancel");
+    await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Cancel");
   });
 
   it.runIf(process.platform === "darwin")("sends Control+A, Control+E and Control+U for the left arrow, the right arrow and Backspace with the Command key, and nothing else", async () => {

@@ -1,22 +1,25 @@
 // What the daemon's cases share: a daemon on the fake adapter and a client of
 // it, the cleanups each case pushes and the `afterEach` that runs them, the
-// stand-ins for git, and the work items a case starts from. A file of the
-// daemon's cases imports this module, so its `afterEach` stands in that file.
+// stand-ins for git, the `gh` of a daemon whose case names none (`NO_GH`),
+// and the work items a case starts from. A file of the daemon's cases
+// imports this module, so its `afterEach` stands in that file.
 // A work item that no case's options change at its build stands in a world
 // the file builds once (`paneWorkWorld`, `noBranchWorld`), and a case starts
 // its daemon on a copy of it (`worlds.ts#world`).
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach } from "vitest";
 import WebSocket from "ws";
 import type { RoleStart } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
+import { shellQuote } from "../src/daemon/hooks";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { type DecisionRecord, RECORD_FILE, readDecisionRecord } from "../src/daemon/decision-record";
+import { type DecisionRecord, RECORD_FILE, readDecisionRecord, withQuestion } from "../src/daemon/decision-record";
 import { MARKER } from "../src/daemon/records-place";
 import { createWorktree } from "../src/daemon/worktrees";
 import { type ServerMessage, type WorkItem } from "../src/shared/protocol";
+import { removeFolder } from "./remove-folder";
 import { branchedWorktree, branchOf, commitFile, git, temporaryClone, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -28,12 +31,12 @@ export const NO_MARKS = { name: null, colour: null };
 /** What a work item just made holds since its base. */
 export const NOTHING_NEW = { aheadOfBase: 0, behindBase: 0, newCommits: 0, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] } };
 export const SESSION_FIELDS = ["accountId", "alive", "colour", "id", "kind", "name", "signsIn", "state", "stateQuestions", "stateSince", "stateText", "stateTool", "workItemId"];
-export const WORK_ITEM_FIELDS = ["accountId", "aheadOfBase", "archivedAt", "baseBranch", "baseCommit", "behindBase", "branch", "chain", "changes", "commits", "createdAt", "decisions", "groupId", "id", "inspection", "machineWait", "muted", "newCommits", "ownsBranch", "paneStage", "pinned", "pullRequest", "questions", "recorded", "repo", "repoId", "repoName", "setup", "title", "unread", "wordOwed", "worktree"];
+export const WORK_ITEM_FIELDS = ["accountId", "aheadOfBase", "archivedAt", "baseBranch", "baseCommit", "behindBase", "branch", "chain", "changes", "commits", "createdAt", "decisions", "groupId", "id", "inspection", "issue", "machineWait", "muted", "newCommits", "ownsBranch", "paneStage", "pinned", "pullRequest", "questions", "recorded", "repo", "repoId", "repoName", "routeOwed", "setup", "steps", "title", "took", "unread", "wordOwed", "worktree"];
 export const SETUP_FIELDS = ["command", "copied", "copiedCount", "endedAt", "exitCode", "failedCopies", "failure", "paneId", "startedAt", "state"];
 /** What a work item holds of the fields set after its creation, by a person, by its setup, by its chain or by its pull request stage, before any is set. */
 export const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null };
-/** What a work item holds of its record of decisions and questions where its worktree holds none. */
-export const NO_RECORD = { decisions: [], questions: [], unread: [] };
+/** What a work item holds of its record of decisions, questions and steps, and of the issue it was picked from, where its worktree holds none of them. */
+export const NO_RECORD = { decisions: [], questions: [], steps: [], unread: [], issue: null };
 /** What a work item holds of its records of the chain where its worktree holds none of them. */
 export const NOTHING_RECORDED = { framed: false, rounds: 0, gate: null, verdict: null };
 /** What a repository holds of the fields a person sets, before any is set. */
@@ -41,11 +44,19 @@ export const NOTHING_RECORDED = { framed: false, rounds: 0, gate: null, verdict:
 export const NO_RECORDS = { root: null, check: null, broadGate: null, olderCheck: null, earlier: null };
 /** Which chain a repository's Claude Code panes run where its checkout holds no workflow of Owlery's and no person answered. */
 export const NO_CHAIN = { owl: false };
-export const PLAIN = { customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: NO_RECORDS, chain: NO_CHAIN, accountId: null };
+export const PLAIN = { customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: NO_RECORDS, chain: NO_CHAIN, accountId: null, personMerges: null };
 export const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
+
+/**
+ * The `gh` of a daemon whose case names none: it answers no call, says so
+ * and exits 97, so no case reaches the person's own `gh` on the `PATH`. A
+ * case that gives `gh: undefined` asks for the `PATH`'s, and names that
+ * `PATH` in `gateEnv`.
+ */
+export const NO_GH: readonly [string, ...string[]] = ["/bin/sh", "-c", 'echo "the daemon cases\' stand-in for gh answers no call: gh $*" >&2; exit 97', "gh"];
 
 export async function daemon(options: Partial<DaemonOptions> = {}): Promise<{ daemon: Daemon; url: string }> {
   const d = new Daemon({
@@ -54,6 +65,7 @@ export async function daemon(options: Partial<DaemonOptions> = {}): Promise<{ da
     roleAdapter: fakeAdapter(),
     // The fake command of a pane: prints, waits, prints again, and stays alive.
     commandFor: () => ({ command: "/bin/sh", args: ["-c", "echo first; sleep 0.3; echo second; sleep 30"], env: {} }),
+    gh: NO_GH,
     ...options,
   });
   const port = await d.listen(0);
@@ -217,7 +229,7 @@ export async function noBranchWorld(title = "No branch yet") {
  */
 export async function daemonWithoutBranch(from: World<Awaited<ReturnType<typeof noBranchWorld>>>, options: Partial<DaemonOptions> = {}) {
   const { base, repo, root, runDir, worktree, lone } = await from.copy(cleanups);
-  const made = { base, repo, root, remove: () => rmSync(base, { recursive: true, force: true }) };
+  const made = { base, repo, root, remove: () => removeFolder(base) };
   const { url } = await daemon({ runDir, worktreesRoot: root, ...options });
   const c = await client(url);
   await c.message("ready");
@@ -293,11 +305,16 @@ export const NONE_RUNNING = { panes: [], headless: [] };
 export const PROOFER = { role: "proofer", stage: "round" } as const;
 /** What the fake adapter answers a proofer's prompt with. */
 export const proofersAnswer = (prompt: string): string => `As the proofer at the stage round, you asked: "${prompt}"`;
-/** The prompt the adapter is given for a session whose commands write in the scratch folder `folder`: the session's prompt, then a paragraph that names the folder (scenario 7 of #127). */
-export const withScratch = (prompt: string, folder: string): string =>
-  `${prompt.replace(/\n+$/u, "")}\n\nYour scratch folder is \`${folder}\`, made new for this session. Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`;
+/**
+ * The prompt the adapter is given for a session whose commands write in the scratch folder `folder`: the session's
+ * prompt, then a paragraph that names the folder by the place the role's grant gives its commands, a proofer's and an
+ * inspector's `scratch` and a crafter's `worktree`, and says where a command binds a Unix socket (scenario 7 of #127,
+ * scenarios 4 and 5 of #310).
+ */
+export const withScratch = (prompt: string, folder: string, place: "worktree" | "scratch" = "scratch"): string =>
+  `${prompt.replace(/\n+$/u, "")}\n\nYour scratch folder is \`${folder}\`, made new for this session. ${place === "worktree" ? "Your commands write there as well as in the worktree and its repository's git folder: put a probe and what it prints in it." : "Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree."} A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR=${shellQuote(folder)} <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`;
 /** The prompt a session was started with, read from what its adapter was given: the paragraph `withScratch` adds taken off, for a case's adapter that picks what it does by the prompt. */
-export const startedWith = (given: RoleStart): string => (given.scratch === undefined ? given.prompt : given.prompt.replace(withScratch("", given.scratch), ""));
+export const startedWith = (given: RoleStart): string => (given.scratch === undefined ? given.prompt : given.prompt.replace(withScratch("", given.scratch, given.role?.role === "crafter" ? "worktree" : "scratch"), ""));
 
 // A pane that prints nothing, so a client's messages are the daemon's answers and its lists alone.
 export const silent = () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} });
@@ -319,6 +336,28 @@ export async function withWorkItems(titles: readonly string[], options: Partial<
   }
   c.messages.length = 0;
   return { d, url, c, made, runDir, workItems: created.map((m) => m.workItem), sessions: created.map((m) => m.session) };
+}
+
+/**
+ * Closes the daemon `withWorkItems` started and starts another on its run
+ * folder, whose store holds the work items of each list given as handed over
+ * in one request, the first list's in request 1 and each next one's in the
+ * next, as a creation of several issues hands them over: the records each
+ * worktree holds then are read at the new daemon's start. Gives the new
+ * daemon and a client of it that was sent `ready`.
+ */
+export async function handedOver(given: Awaited<ReturnType<typeof withWorkItems>>, requests: readonly (readonly number[])[], options: Partial<DaemonOptions> = {}) {
+  await given.d.close();
+  const file = join(given.runDir, "repositories.json");
+  const stored = JSON.parse(readFileSync(file, "utf8")) as { nextRequestId?: number; repositories: { workItems: { id: number; request?: number | null }[] }[] };
+  for (const repository of stored.repositories) for (const item of repository.workItems) for (const [index, ids] of requests.entries()) if (ids.includes(item.id)) item.request = index + 1;
+  stored.nextRequestId = requests.length + 1;
+  writeFileSync(file, JSON.stringify(stored));
+  const { daemon: d, url } = await daemon({ runDir: given.runDir, worktreesRoot: given.made.root, commandFor: silent, ...options });
+  const c = await client(url);
+  await c.message("ready");
+  c.messages.length = 0;
+  return { d, c, url };
 }
 
 /** Sends a start the daemon refuses, and waits for the refusal: every message the daemon sent for what was asked before has then arrived. */
@@ -360,3 +399,11 @@ export function logged(): string[] {
 
 export type Lists = { workItems: WorkItem[]; archived: WorkItem[] };
 export const itemOf = (lists: Lists, id: number): WorkItem | undefined => [...lists.workItems, ...lists.archived].find((w) => w.id === id);
+
+/** Writes questions into a work item's record by hand, open and with no `asked:` line, as a park of an earlier build left them, and waits for the inbox that lists the last of them. No stage of this build parks a work item (#55). */
+export async function parkedByHand(c: Awaited<ReturnType<typeof client>>, id: number, directory: string, asking: { by?: string; questions: { asks: string; grounds: string; options?: { label: string; implies: string }[]; default?: string | null }[] }): Promise<void> {
+  const file = join(directory, RECORD_FILE);
+  writeFileSync(file, asking.questions.reduce((text, question) => withQuestion(text, { ...question, by: asking.by ?? null }), existsSync(file) ? readFileSync(file, "utf8") : ""));
+  const last = asking.questions.at(-1)?.asks;
+  await c.message("inbox", (m) => itemOf(m, id)?.questions.some((question) => question.asks === last && question.answer === null) === true);
+}

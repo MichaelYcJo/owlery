@@ -65,13 +65,29 @@ not judged (`carried_by`). The arms are nine:
                 the newest verdict block of `inspection.md` under `Review |
                 straight to the PR` (`originals_of`, `inspection_original`)
   broad gate    the last run block of `trail/gate.md`, the newest run, read
-                through `lib/fields.py`, is HEAD, or every commit after
-                it touches only the work item's own directory; a record with
-                no run block, or with a line the reader refuses, fails
+                through `lib/fields.py`, is HEAD, or no commit of the
+                branch's own after it touches a path of the broad gate's
+                input and its tree differs from HEAD's at no such path and
+                not at the records root's `config.json`, so a merge of the
+                base after it that brings such a path owes a run at the
+                merge (`since_run`); the input is the paths git selects by
+                the pathspecs `Check inputs` of that `config.json` names for
+                `Broad gate` (`lib/config.py#gate_input`), less the closing
+                records, and every path outside the work item's own
+                directory where it names none, where its value does not
+                read or where git refuses a pathspec of it, which is printed
+                (`gate_input_read`); a record with no run block, or with a
+                line the reader refuses, fails
   inspection    the last verdict block of `inspection.md`, the newest run of
-                the inspector, read through `lib/fields.py`, names HEAD,
-                or every commit after it touches only the closing records
+                the inspector, read through `lib/fields.py`, names a commit
+                HEAD descends from after which no path the pull request
+                still changes moved at HEAD outside the closing records
                 (`trail/gate.md`, `inspection.md` and `trail/refusals.md`),
+                or on the base outside the work item's own directory, and
+                at no path outside the closing records that the base never
+                moved did HEAD take the pull request's change back, so a
+                merge of the base that brought the base's own content keeps
+                it (`since_cleared`),
                 its `Verdict:` reads `cleared`, and its `inspected-by:`
                 session is none of its `built-by:` sessions; an inspection
                 with no
@@ -1039,14 +1055,17 @@ def is_ancestor(root, sha, ref):
     return git(root, "merge-base", "--is-ancestor", sha, ref) is not None
 
 
-def follows(root, sha, base, item):
+def follows(root, sha, base, item, pathspecs=None):
     """None where `sha` is HEAD or every commit after it on the branch
-    touches only `item/`; else why not.
+    touches only `item/`; else why not. With PATHSPECS, the broad gate's
+    input (`lib/config.py#gate_input`), a commit counts where it touches a
+    path git selects by them that is no closing record, in place of one
+    outside `item/`.
 
     `("unseen", sha, "")` for a commit this repository cannot resolve,
     `("off", sha, "")` for one HEAD does not descend from, `("after",
     commit, path)` for the first commit after it, oldest first, touching
-    `path` outside `item/`. Merge commits and the base's own commits are not
+    such a `path`. Merge commits and the base's own commits are not
     the branch's."""
     full = git(root, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
     if full is None:
@@ -1057,51 +1076,82 @@ def follows(root, sha, base, item):
     out = git(
         root, "rev-list", "--reverse", "--no-merges", "HEAD", f"^{full}", f"^{base}"
     )
+    selected = () if pathspecs is None else ("--", *pathspecs)
+    closing = closing_records(item)
     for later in (out or "").split():
         touched = git(
-            root, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", later
+            root,
+            "diff-tree",
+            "--no-commit-id",
+            "--name-only",
+            "-r",
+            "-z",
+            later,
+            *selected,
         )
         for path in (touched or "").split("\0"):
-            if path and not path.startswith(f"{item}/"):
-                return ("after", later, path)
+            if not path:
+                continue
+            if path in closing if pathspecs is not None else path.startswith(f"{item}/"):
+                continue
+            return ("after", later, path)
     return None
 
 
-def follows_reason(found, what):
-    """The sentence `follows`'s answer is refused with, about `what`."""
+def closing_records(item):
+    """The closing records of the work item at ITEM, each by its path from
+    the repository's top."""
+    return {f"{item}/{name}" for name in CLOSING_RECORDS}
+
+
+def follows_reason(found, what, beyond="outside the work item's records"):
+    """The sentence `follows`'s answer is refused with, about `what`; BEYOND
+    says what the path touched is."""
     kind, sha, path = found
     if kind == "unseen":
         return f"{what} names `{sha}`, which this repository cannot resolve"
     if kind == "off":
         return f"{what} names `{sha}`, which HEAD does not descend from"
-    return (
-        f"{what} is behind HEAD: commit {sha[:8]} after it touches `{path}`, "
-        "outside the work item's records"
-    )
+    return f"{what} is behind HEAD: commit {sha[:8]} after it touches `{path}`, {beyond}"
+
+
+def nul_paths(out):
+    """The paths a `git ... -z` listing names, in its order, and none where
+    git could not say."""
+    return [path for path in (out or "").split("\0") if path]
 
 
 def since_cleared(root, sha, item, base):
-    """None where nothing but the closing records of `item/` differs between
-    the tree of `sha` and HEAD's, HEAD descends from `sha`, and no commit of
-    the base that a merge brought after `sha` touches a path outside
-    `item/`; else why not.
+    """None where the inspection of `sha` holds at HEAD for `item/`; else why
+    not.
 
-    The two trees are compared, so a merge commit, and a change one brings,
-    is read as any other commit, as Owlery's daemon reads an inspection
-    (`inspection-state.ts#inspectionAt`). The base's own commits that a merge brought
-    after `sha` are walked too: those `git merge-base HEAD <base>` holds and
-    `sha` does not, read with the paths `git log --name-only` prints for
-    them, as the daemon reads the commits after a round
-    (`worktrees.ts#pathsOfCommits`). The rounds arm's walk (`follows`)
-    leaves them out, and the two trees hold the same where the cleared tree
-    already held what they changed. `base` is the check's baseline, a ref
-    the checkout resolves; where git names no fork of HEAD and `base`,
-    nothing of the base is walked. `("unseen", sha, "")` for a commit this
-    repository cannot resolve, `("off", sha, "")` for one HEAD does not
-    descend from, `("differs", sha, path)` for the first path, in git's
-    order, that is no closing record and differs, and `("brought", sha,
-    path)` for the first path, newest commit first, that such a commit of
-    the base touched outside `item/`."""
+    The inspection lapses at a path the pull request still changes, one
+    `git diff <fork> HEAD` names, `<fork>` being `git merge-base HEAD
+    <base>`, that is no closing record of `item/` and whose content at HEAD
+    moved since `sha` (`git diff <sha> HEAD` names it), or, outside `item/`,
+    whose content on the base moved since `sha` forked from it (`git diff
+    <sha's fork> <fork>` names it, `<sha's fork>` being `git merge-base
+    <sha> <base>`). It also lapses at a path the pull request no longer
+    changes, that is no closing record, whose content at HEAD moved since
+    `sha`, and whose content on the base did not move since `sha` forked
+    from it: a commit after `sha`, a merge's own resolution among them, took
+    the pull request's change there back. A path HEAD holds as the base
+    holds it at the fork, where the base moved it, is the base's own, which
+    the base's own pull request cleared, so a merge of the base that brought
+    it keeps the inspection, and the broad gate arm
+    reads the tree the merge left (`broad_gate`); the branch's own commits
+    after `sha` are read by the rounds arm and the broad gate arm as well
+    (`follows`). Owlery's daemon reads
+    the same paths (`worktrees.ts#pathsSinceCleared`). `base` is the check's
+    baseline, a ref the checkout resolves; where git names no fork of HEAD
+    or of `sha` with it, every path but a closing record at which the trees
+    of `sha` and HEAD differ lapses the inspection. `("unseen", sha, "")`
+    for a commit this repository cannot resolve, `("off", sha, "")` for one
+    HEAD does not descend from, and for the first path that lapses it, in
+    the order `git diff <fork> HEAD` prints them and then, of the paths the
+    pull request no longer changes, in the order `git diff <sha> HEAD`
+    prints them, `("differs", sha, path)` where HEAD's content there moved
+    and `("dropped", sha, path)` where the base's did."""
     allowed = {f"{item}/{name}" for name in CLOSING_RECORDS}
     full = git(root, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
     if full is None:
@@ -1109,18 +1159,32 @@ def since_cleared(root, sha, item, base):
     full = full.strip()
     if not is_ancestor(root, full, "HEAD"):
         return ("off", sha, "")
-    out = git(root, "diff", "--name-only", "--no-renames", "-z", full, "HEAD")
-    for path in (out or "").split("\0"):
-        if path and path not in allowed:
-            return ("differs", full, path)
+    moved = nul_paths(git(root, "diff", "--name-only", "--no-renames", "-z", full, "HEAD"))
     fork = git(root, "merge-base", "HEAD", base)
-    if fork is None:
+    left = git(root, "merge-base", full, base)
+    if fork is None or left is None:
+        for path in moved:
+            if path not in allowed:
+                return ("differs", full, path)
         return None
-    brought = git(root, "log", "--format=", "--name-only", "-z", fork.strip(), f"^{full}")
-    for path in (brought or "").split("\0"):
-        path = path.lstrip("\n")
-        if path and not path.startswith(f"{item}/"):
-            return ("brought", full, path)
+    fork, left = fork.strip(), left.strip()
+    held = set(moved)
+    based = set(nul_paths(git(root, "diff", "--name-only", "--no-renames", "-z", left, fork)))
+    for path in nul_paths(git(root, "diff", "--name-only", "--no-renames", "-z", fork, "HEAD")):
+        if path in allowed:
+            continue
+        if path in held:
+            return ("differs", full, path)
+        if path in based and not under(path, item):
+            return ("dropped", full, path)
+    # The loop above returned at each path of `moved` the pull request still
+    # changes, the closing records aside. At any other, HEAD holds the base's
+    # fork's content, so where the base never moved it, a commit after `sha`,
+    # a merge's own resolution among them, took the pull request's change
+    # there back.
+    for path in moved:
+        if path not in allowed and path not in based:
+            return ("differs", full, path)
     return None
 
 
@@ -1132,10 +1196,9 @@ LAPSED_SAYS = "the inspection lapsed: {why}; a new inspection is owed at HEAD"
 def since_cleared_reason(found, cleared):
     """The sentence `since_cleared`'s answer is refused with: that the
     inspection lapsed where the newest verdict block reads `cleared`, and that the
-    inspection is behind HEAD where it does not. Where the two trees hold the
-    same and a commit of the base that a merge brought after the cleared
-    commit touched a path outside the work item's records, it names that
-    path."""
+    inspection is behind HEAD where it does not. It names the path, and
+    whether HEAD's content there moved after the cleared commit or the
+    base's content moved after that commit forked from it."""
     kind, sha, path = found
     if not cleared:
         if kind == "differs":
@@ -1143,21 +1206,21 @@ def since_cleared_reason(found, cleared):
                 f"the inspection is behind HEAD: `{path}` changed after the commit "
                 f"it names, `{sha[:7]}`, outside the closing records"
             )
-        if kind == "brought":
+        if kind == "dropped":
             return (
-                "the inspection is behind HEAD: a commit of the base that a merge "
-                f"brought after the commit it names, `{sha[:7]}`, touches "
-                f"`{path}`, outside the work item's records"
+                f"the inspection is behind HEAD: the base's `{path}` changed after "
+                f"the commit it names, `{sha[:7]}`, forked from it, and HEAD does "
+                "not hold the base's content there"
             )
         return follows_reason(found, "the inspection")
     if kind == "unseen":
         why = f"this repository cannot resolve the cleared commit `{sha}`"
     elif kind == "off":
         why = f"HEAD does not descend from the cleared commit `{sha[:7]}`"
-    elif kind == "brought":
+    elif kind == "dropped":
         why = (
-            "a commit of the base that a merge brought after the cleared commit "
-            f"`{sha[:7]}` touches `{path}`, outside the work item's records"
+            f"the base's `{path}` changed after the cleared commit `{sha[:7]}` "
+            "forked from it, and HEAD does not hold the base's content there"
         )
     else:
         why = (
@@ -1786,11 +1849,89 @@ def blocks_of(rel, text, kinds, notices=None):
     return found.blocks, [(rel, line, why) for line, why in found.refusals]
 
 
-def broad_gate(reader, root, item, base, notices=None, behind=None):
+def since_run(root, sha, item, pathspecs, config):
+    """None where no path of the broad gate's input differs between the
+    tree of the commit `sha`, which the newest gate run names, and HEAD's;
+    else `("moved", sha, path)` for the first such path, in git's order. The
+    input is the paths git selects by PATHSPECS (`lib/config.py#gate_input`)
+    that are no closing record, or, where PATHSPECS is None, every path
+    outside `item/`, as `follows` reads None; and CONFIG, the records root's
+    `config.json`, which holds the gate's command and the declaration,
+    whatever they select. It reads the tree a merge of the base after the
+    run left, which `follows` walks no commit of, so an inspection that
+    `since_cleared` keeps across such a merge stands on a tree the broad
+    gate passed at its input, as Owlery's daemon's `chain.ts#gateHolds`
+    compares the two trees."""
+    closing = closing_records(item)
+    selected = () if pathspecs is None else ("--", *pathspecs)
+    out = git(root, "diff", "--name-only", "--no-renames", "-z", sha, "HEAD", *selected)
+    for path in nul_paths(out):
+        if path not in closing and (pathspecs is not None or not under(path, item)):
+            return ("moved", sha, path)
+    if nul_paths(git(root, "diff", "--name-only", "-z", sha, "HEAD", "--", f":(top,literal){config}")):
+        return ("moved", sha, config)
+    return None
+
+
+# What a reader says of a declaration of the broad gate's input it did not
+# read, after `the broad gate's input was not read: `, as Owlery's daemon
+# says it (`chain.ts#withGateInput`).
+GATE_INPUT_UNREAD = "{why}, so it is every path outside the work item's directory"
+GATE_INPUT_REFUSED = (
+    "git refuses a pathspec of `{entry}` of `{key}`"
+)
+
+
+def gate_input_read(root, home, item, notices=None):
+    """`(pathspecs, declared, unread)` for the broad gate's input the
+    records root HOME's `config.json` names for ITEM as HEAD holds it, or
+    the working tree under `--worktree` (`lib/config.py#gate_input`):
+    DECLARED is True where the entry was read and git takes each of its
+    pathspecs, and UNREAD is why a declaration was not read, or None where
+    it was read or none stands. git is asked of each list once, with `git
+    diff --quiet HEAD HEAD`. Where the entry does not read or git refuses a
+    pathspec, the input is every path outside ITEM, and the sentence that
+    says so goes to NOTICES. Where git refuses that input too, as a git that
+    takes no list of exclusions alone would (frame Q1 (b)), every walk would
+    name no path and pass every run, so PATHSPECS is None: the change is
+    read with no pathspec and ITEM is left out by its path, as the gate arm
+    read it before `Check inputs`."""
+    config = sibling.load("lib/config.py")
+    rel = f"{home}/{config.CONFIG}"
+    specs, unread = config.gate_input(read_record(root, rel), item)
+    declared = unread is None and specs != config.default_gate_input(item)
+    if declared and git(root, "diff", "--quiet", "HEAD", "HEAD", "--", *specs) is None:
+        unread = GATE_INPUT_REFUSED.format(
+            entry=config.GATE_INPUT_KEY, key=config.CHECK_INPUTS_KEY
+        )
+        specs, declared = config.default_gate_input(item), False
+    if not declared and git(root, "diff", "--quiet", "HEAD", "HEAD", "--", *specs) is None:
+        specs = None
+    if unread is not None and notices is not None:
+        notices.append(
+            (
+                rel,
+                0,
+                "the broad gate's input was not read: "
+                + GATE_INPUT_UNREAD.format(why=unread),
+            )
+        )
+    return specs, declared, unread
+
+
+def broad_gate(reader, root, item, base, home, notices=None, behind=None):
     """[(path, line, problem)] for the work item's `trail/gate.md`: absent,
     a line `lib/fields.py` refuses, no run block, or a newest run, the
-    last block, behind HEAD. A fence named as not read goes to NOTICES, and
-    what `follows` answered of a run behind HEAD to BEHIND."""
+    last block, behind HEAD: a commit of the branch's own after it touches a
+    path of the broad gate's input that is no closing record (`follows`),
+    or the tree of its commit differs from HEAD's at such a path or at the
+    records root's `config.json` (`since_run`). The input is what `Check
+    inputs` of HOME's `config.json` names (`gate_input_read`), and every
+    path outside the work item's records where it names none or one that
+    does not read, which the refusal tells apart. A fence named
+    as not read, and a declaration of the input that does not read, go to
+    NOTICES, and what `follows` or `since_run` answered of a run behind HEAD
+    to BEHIND."""
     rel = f"{item}/{BROAD_GATE_FILE}"
     text = read_record(root, rel)
     if text is None:
@@ -1809,12 +1950,32 @@ def broad_gate(reader, root, item, base, notices=None, behind=None):
     if not runs:
         return [(rel, 0, NO_RUN_BLOCK)]
     sha = runs[-1].fields[FIELDS.RUN].match["commit"]
-    found = follows(root, sha, base, item)
+    specs, declared, unread = gate_input_read(root, home, item, notices)
+    config = f"{home}/config.json"
+    if declared:
+        beyond = f"a path of the broad gate's input, which `Check inputs` of `{config}` names"
+    else:
+        beyond = (
+            "outside the work item's records, the broad gate's input where "
+            f"`Check inputs` of `{config}` "
+            + ("names none" if unread is None else "does not read")
+        )
+    found = follows(root, sha, base, item, specs)
     if found is None:
-        return []
+        found = since_run(root, sha, item, specs, config)
+        if found is None:
+            return []
+        if found[2] == config:
+            beyond = "which holds the broad gate's command and its input, `Check inputs`"
+        said = (
+            f"the newest gate run is behind HEAD: `{found[2]}` changed after the "
+            f"commit it names, `{sha[:7]}`, {beyond}"
+        )
+    else:
+        said = follows_reason(found, "the newest gate run", beyond)
     if behind is not None:
         behind.append(found)
-    return [(rel, 0, follows_reason(found, "the newest gate run"))]
+    return [(rel, 0, said)]
 
 
 # An inspection with no verdict block: one of the older shape, its verdict
@@ -1823,8 +1984,8 @@ NO_VERDICT_BLOCK = (
     "no verdict block: the inspector's verdict stands in an `iadd` block holding "
     "`target: <sha> against <base>`, the `original:` line where one is owed "
     "and `Verdict:`, which the inspector's stage of Owlery's daemon appends "
-    "below the text already there once the broad gate has passed on the "
-    "branch's head"
+    "below the text already there once the broad gate's newest run holds at "
+    "the branch's head"
 )
 # A verdict block whose inspector is one of its builders: the daemon writes
 # no such block, and one written by hand or by another tool clears nothing.
@@ -1839,10 +2000,11 @@ def inspection(reader, root, item, base, notices=None, behind=None):
     """[(path, line, problem)] for the work item's `inspection.md`: absent, a
     line `lib/fields.py` refuses, a fence nobody closed and a line that
     begins with `<!--` among them, no verdict block, or a newest block, the
-    last, naming a commit HEAD does not hold, whose tree differs from HEAD's
-    in anything but the closing records, or after which a merge brought a
-    commit of BASE, the check's baseline, that touched a path outside the
-    work item's records (`since_cleared`), a verdict other than `cleared`, or
+    last, naming a commit HEAD does not hold, or one after which a path the
+    pull request still changes against BASE, the check's baseline, moved at
+    HEAD outside the closing records, or on the base outside the work item's
+    records, or one the base never moved that HEAD took back outside the
+    closing records (`since_cleared`), a verdict other than `cleared`, or
     as its inspector one of the sessions its `built-by:` line names. A fence
     named as not read goes to NOTICES, and what `since_cleared` answered of
     a newest block that does not hold to BEHIND."""
@@ -1854,8 +2016,8 @@ def inspection(reader, root, item, base, notices=None, behind=None):
                 rel,
                 0,
                 "git carries no inspection file: the inspector's stage of Owlery's "
-                "daemon writes it once the broad gate has passed on the "
-                "branch's head",
+                "daemon writes it once the broad gate's newest run holds at "
+                "the branch's head",
             )
         ]
     verdicts, problems = blocks_of(rel, text, FIELDS.INSPECTION, notices)
@@ -2350,7 +2512,8 @@ def retired(reader, root, fork, records):
 
 # What `judge` found, which `outcome` reads: whether the check ran, whether
 # it judged a work item, the refusals, whether a refusal fails the pull
-# request, whether the inspection arm refused, the newest verdict block of
+# request, for each judged work item whose inspection arm refused whether its
+# `routing.md` answers `Inspection` with `none`, the newest verdict block of
 # each judged work item whose inspection lapsed, the newest verdict block of each
 # judged work item as `newest_verdict` gives it, and the sentence that says
 # why nothing was judged or why the check stopped. An inspection lapsed where
@@ -2366,7 +2529,7 @@ COULD_NOT_RUN = Judged(
     False,
     [],
     True,
-    False,
+    [],
     [],
     [],
     "chain_check.py stopped before it judged the records, and the job's log "
@@ -2465,7 +2628,7 @@ def judge(args):
             print(CONSOLE.annotate("notice", rel, line, message))
         for rel, line, message in problems:
             print(CONSOLE.annotate(kind, rel, line, message))
-        return Judged(True, False, problems, strict, False, [], [], why)
+        return Judged(True, False, problems, strict, [], [], [], why)
 
     # A declared work item's commit can write another work item's section
     # without touching its `routing.md`, so the diff's designs are read too.
@@ -2484,9 +2647,10 @@ def judge(args):
     # The judged work items whose declaration reads, which the body arm
     # chooses its one work item from.
     bodied = []
-    # Whether the inspection arm refused, and the newest verdict block of each
-    # work item whose inspection lapsed, which `outcome` tells apart.
-    uncleared, lapsed = False, []
+    # For each work item whose inspection arm refused, whether its route takes
+    # no inspection, and the newest verdict block of each work item whose
+    # inspection lapsed, which `outcome` tells apart.
+    uncleared, lapsed = [], []
     for rel in declarations:
         item = os.path.dirname(rel)
         text = texts[rel]
@@ -2532,7 +2696,7 @@ def judge(args):
         else:
             direct.append(item)
         notices.extend(unread(reader, routing, root, item, item in chained))
-        gate = broad_gate(reader, root, item, args.baseline, notices, closing)
+        gate = broad_gate(reader, root, item, args.baseline, home, notices, closing)
         inspecting = inspection(reader, root, item, args.baseline, notices, closing)
         if args.inspecting:
             notices.extend(
@@ -2540,7 +2704,8 @@ def judge(args):
             )
         else:
             problems.extend(gate + inspecting)
-            uncleared = uncleared or bool(inspecting)
+            if inspecting:
+                uncleared.append(declared["inspection"] == routing.NO_INSPECTION)
             behind.extend(closing)
         newest = newest_verdict(root, item) if behind else None
         if newest and FIELDS.verdict_word(newest[1]) == FIELDS.CLEARED:
@@ -2585,6 +2750,10 @@ OWL_CHAIN_CLEARED_TITLE = "Cleared by the Owl Chain at {commits}"
 LAPSED_TITLE = "Inspection lapsed: a commit landed after {commits}"
 OWL_CHAIN_LAPSED_TITLE = "Inspection of the Owl Chain lapsed: a commit landed after {commits}"
 NOT_CLEARED_TITLE = "Not cleared: no inspection at the head commit"
+# The title of a pull request that holds no inspection because its work
+# item's route takes none (`docs/iadd.md` *A work item's route*): it still
+# fails, and only its words name the cause.
+ROUTE_NOT_CLEARED_TITLE = "Not cleared: the work item's route takes no inspection"
 REFUSED_TITLE = "The records are refused"
 DRAFT_TITLE = "Draft: judged when it is ready"
 # GitHub keeps a check's summary up to 65,535 characters, and the cut stays
@@ -2603,7 +2772,9 @@ def outcome(judged):
     refusal fails the pull request, and 0 otherwise. A refusal in a draft is
     `neutral`. One in a ready pull request is a `failure`, titled with each
     lapsed inspection's cleared commit where an inspection lapsed, and
-    otherwise by whether the inspection arm refused. With none the check
+    otherwise by whether the inspection arm refused, and, where it refused,
+    by whether every work item it refused takes no inspection by its route
+    (`ROUTE_NOT_CLEARED_TITLE`). With none the check
     passes, titled with each judged work item's cleared commit, or as not
     judged where it judged none. The title of a cleared and of a lapsed
     inspection names the Owl Chain where every verdict block it names says
@@ -2616,9 +2787,11 @@ def outcome(judged):
         commits = ", ".join(cleared_commits(judged.lapsed))
         title = OWL_CHAIN_LAPSED_TITLE if by_owl_chain(judged.lapsed) else LAPSED_TITLE
         return Outcome(1, FAILURE, title.format(commits=commits))
-    if judged.problems:
-        title = NOT_CLEARED_TITLE if judged.uncleared else REFUSED_TITLE
+    if judged.problems and judged.uncleared:
+        title = ROUTE_NOT_CLEARED_TITLE if all(judged.uncleared) else NOT_CLEARED_TITLE
         return Outcome(1, FAILURE, title)
+    if judged.problems:
+        return Outcome(1, FAILURE, REFUSED_TITLE)
     blocks = [block for _rel, block, _lines in judged.verdicts]
     cleared = cleared_commits(blocks)
     if not judged.judged or not cleared:

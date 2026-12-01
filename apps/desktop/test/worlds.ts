@@ -4,10 +4,11 @@
 // starts nothing, so a file that builds each world once pays for it once. A
 // stand-in of a world (`test/stand-ins.ts`) stays a hard link to the run's
 // wrapper in each copy, so a copy holds no newly written executable.
-import { chmodSync, copyFileSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { afterAll, beforeAll } from "vitest";
+import { removeFolder } from "./remove-folder";
 
 /** What a case does at its end, in the reverse of the order it was pushed. */
 type Cleanups = (() => Promise<void> | void)[];
@@ -96,7 +97,7 @@ export function readWorld<T extends { base: string }>(value: T): WorldRead<T> {
 export function copyWorld<T extends { base: string }>(read: WorldRead<T>, cleanups: Cleanups): T {
   const from = read.value.base;
   const to = realpathSync(mkdtempSync(join(dirname(from), "owlery-world-")));
-  cleanups.push(() => rmSync(to, { recursive: true, force: true }));
+  cleanups.push(() => removeFolder(to));
   const name = basename(to);
   const naming = new Set(read.naming);
   const standIns = new Set(read.standIns.files);
@@ -127,7 +128,7 @@ export function world<T extends { base: string }>(build: () => T | Promise<T>): 
     read = readWorld(await build());
   });
   afterAll(() => {
-    if (read !== undefined) rmSync(read.value.base, { recursive: true, force: true });
+    if (read !== undefined) removeFolder(read.value.base);
   });
   return {
     copy: async (cleanups) => {
