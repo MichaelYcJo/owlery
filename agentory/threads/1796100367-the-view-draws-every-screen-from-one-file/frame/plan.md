@@ -69,7 +69,7 @@ The broad gate, `node scripts/gate.mjs`, is `unverified` by the build and the or
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
 | 1 | nothing | *Scope* items 1, 2 and 8 for the modules several subjects read and for the subjects "A work item's line" and "Decisions and steps"; H2 | `shots`, twice, before the first change. Then `types`, `unit`, `app`, `size`. For "the same cases": `cases`. | `c7cf66d2` |
-| 2 | H2 | *Scope* items 1, 2 and 8 for "The approval line", "The inspection" and "A view's facts"; H1 | `types`, `unit`, `app`, `size`. For "the same cases": `cases`. For "a change to one subject reads that subject": the listing of `frame/design.md` *User scenarios & acceptance*, the row of that name. | |
+| 2 | H2 | *Scope* items 1, 2 and 8 for "The approval line", "The inspection" and "A view's facts"; H1 | `types`, `unit`, `app`, `size`. For "the same cases": `cases`. For "a change to one subject reads that subject": the listing of `frame/design.md` *User scenarios & acceptance*, the row of that name. | `3754edf1` |
 | 3 | H2 | *Scope* items 1, 2 and 8 for "Questions", "Notifications", "The summary" and "The connection" | `types`, `unit`, `app`, `size`. For "the same cases": `cases`. | |
 | 4 | H2 | *Scope* items 1, 2 and 8 for "The lists", "The menus" and "Removal" | `types`, `unit`, `app`, `size`. For "the same cases": `cases`. | |
 | 5 | H2 | *Scope* items 1, 2 and 8 for "The records place", "A repository's settings", "The machine" and "Accounts" | `types`, `unit`, `app`, `size`. For "the same cases": `cases`. | |

@@ -9,4 +9,4 @@
 
 ## Not done
 
-Phase 1 moved cases out of `apps/desktop/test/view.test.ts` and wrote no `check:` line of `docs/`. The lines that name `view.test.ts` for a rule whose cases now stand in `view-line.test.ts`, `view-decisions.test.ts` or `view-words.test.ts` name a file that still stands but no longer holds those cases. Row 7 of `frame/plan.md` *Phases* writes every such line at phase 7, and the spawn of phase 1 said the same; `trail/phases/phase-1.md` names the disagreement with *Scope* item 8.
+Phases 1 and 2 moved cases out of `apps/desktop/test/view.test.ts` and wrote no `check:` line of `docs/`. The lines that name `view.test.ts` for a rule whose cases now stand in `view-line.test.ts`, `view-decisions.test.ts`, `view-words.test.ts`, `view-approval-line.test.ts`, `view-inspection.test.ts` or `view-facts.test.ts` name a file that still stands but no longer holds those cases. Row 7 of `frame/plan.md` *Phases* writes every such line at phase 7, as *Scope* item 8 of `frame/design.md` states.
