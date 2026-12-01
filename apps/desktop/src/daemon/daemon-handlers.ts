@@ -1,0 +1,135 @@
+// The table of handlers: each kind of message a client sends after its hello,
+// mapped to the one handler of the subject that answers it. The root
+// (`daemon.ts#Daemon`) builds the table from its subjects once, and the
+// clients' connection hands each message to `dispatch`
+// (`daemon-clients.ts#ClientsSubject.accept`). The table's type names every
+// kind but the hello, which the clients' connection answers before any
+// message reaches the table, so a kind with no handler fails the typecheck.
+import type { WebSocket } from "ws";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { AccountsSubject } from "./daemon-accounts";
+import type { ClientsSubject } from "./daemon-clients";
+import type { CreationSubject } from "./daemon-creation";
+import type { GateSubject } from "./daemon-gate";
+import type { MachineSubject } from "./daemon-machine";
+import type { PanesSubject } from "./daemon-panes";
+import type { ReadsSubject } from "./daemon-reads";
+import type { RepositoriesSubject } from "./daemon-repositories";
+import type { RoleSessionsSubject } from "./daemon-role-sessions";
+import type { RouteSubject } from "./daemon-route";
+import type { WordSubject } from "./daemon-word";
+import type { WorkItemsSubject } from "./daemon-work-items";
+
+/** A kind of message a client sends. */
+export type MessageKind = ClientMessage["type"];
+
+/** The handler of one kind: it is given the client's socket and the message, narrowed to its kind. */
+export type Handler<K extends MessageKind> = (socket: WebSocket, message: Extract<ClientMessage, { type: K }>) => void;
+
+/** How a client is sent a message. */
+export type Send = (socket: WebSocket, message: ServerMessage) => void;
+
+/** The table: the handler of each kind a client sends after its hello. */
+export type Handlers = { readonly [K in Exclude<MessageKind, "hello">]: Handler<K> };
+
+/** The subjects whose handlers the table holds, as the root built them. */
+export interface Subjects {
+  machine: MachineSubject;
+  /** The accounts' handlers, whichever kind of pane the root keeps. */
+  accounts: Pick<AccountsSubject, "addAccount" | "setDefaultAccount" | "renameAccount" | "removeAccount" | "signIn" | "refreshUsage" | "readSignIn">;
+  panes: PanesSubject;
+  roleSessions: RoleSessionsSubject;
+  word: WordSubject;
+  route: RouteSubject;
+  repositories: RepositoriesSubject;
+  workItems: WorkItemsSubject;
+  creation: CreationSubject;
+  gate: GateSubject;
+  reads: ReadsSubject;
+  /** The clients' connection's handlers, which the root builds after the table. */
+  clients: Pick<ClientsSubject, "looked" | "readLists">;
+}
+
+/** The table of the subjects' handlers. */
+export function handlerTable({ machine, accounts, panes, roleSessions, word, route, repositories, workItems, creation, gate, reads, clients }: Subjects): Handlers {
+  return {
+    setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
+    setCaps: (socket, message) => machine.takeCaps(socket, message),
+    readHeavyRuns: (socket) => machine.sendHeavyRuns(socket),
+    readMachine: (socket) => machine.sendMachine(socket),
+    addAccount: (socket, message) => void accounts.addAccount(socket, message),
+    setDefaultAccount: (socket, message) => accounts.setDefaultAccount(socket, message),
+    renameAccount: (socket, message) => accounts.renameAccount(socket, message),
+    removeAccount: (socket, message) => void accounts.removeAccount(socket, message),
+    signIn: (socket, message) => void accounts.signIn(socket, message),
+    refreshUsage: (socket, message) => void accounts.refreshUsage(socket, message),
+    readSignIn: (socket, message) => accounts.readSignIn(socket, message),
+    start: (socket, message) => panes.start(socket, message),
+    changeAccount: (socket, message) => void panes.changeAccount(socket, message),
+    runSetup: (socket, message) => panes.runSetup(socket, message),
+    attach: (socket, message) => panes.attach(socket, message),
+    detach: (socket, message) => panes.detach(socket, message),
+    forget: (_socket, message) => panes.forget(message),
+    close: (_socket, message) => panes.close(message),
+    setPane: (socket, message) => panes.setPane(socket, message),
+    input: (_socket, message) => panes.input(message),
+    resize: (_socket, message) => panes.resize(message),
+    stopHeadless: (socket, message) => roleSessions.stopAtRequest(socket, message),
+    readLedger: (socket, message) => roleSessions.readLedger(socket, message),
+    reverseDecision: (socket, message) => word.reverseDecision(socket, message),
+    markStepTaken: (socket, message) => word.markStepTaken(socket, message),
+    answerQuestions: (socket, message) => word.answerQuestions(socket, message),
+    answerBatch: (socket, message) => word.answerBatchAtRequest(socket, message),
+    changeRoute: (socket, message) => route.changeRouteAtRequest(socket, message),
+    setStageModel: (socket, message) => route.setStageModel(socket, message),
+    addRepository: (socket, message) => repositories.addRepository(socket, message),
+    setRepository: (socket, message) => repositories.setRepository(socket, message),
+    removeRepository: (socket, message) => repositories.removeRepository(socket, message),
+    planRecords: (socket, message) => repositories.planRecords(socket, message),
+    setUpRecords: (socket, message) => repositories.setUpRecords(socket, message),
+    addGroup: (socket, message) => repositories.addGroup(socket, message),
+    createWorkItem: (socket, message) => creation.createWorkItem(socket, message),
+    listIssues: (socket, message) => creation.listIssues(socket, message),
+    readIssue: (socket, message) => creation.readIssue(socket, message),
+    searchIssues: (socket, message) => creation.searchIssues(socket, message),
+    planWorkItem: (socket, message) => creation.planWorkItem(socket, message),
+    fetchBase: (socket, message) => creation.fetchBase(socket, message),
+    setWorkItem: (socket, message) => workItems.setWorkItem(socket, message),
+    planRename: (socket, message) => workItems.planRename(socket, message),
+    renameWorkItem: (socket, message) => workItems.renameWorkItem(socket, message),
+    archiveWorkItem: (socket, message) => workItems.archiveWorkItem(socket, message),
+    restoreWorkItem: (socket, message) => workItems.restoreWorkItem(socket, message),
+    readLoss: (socket, message) => workItems.readLoss(socket, message),
+    deleteWorkItem: (socket, message) => workItems.deleteWorkItem(socket, message),
+    stopGate: (socket, message) => gate.stopAtRequest(socket, message),
+    readGateOutput: (socket, message) => gate.readGateOutput(socket, message),
+    readBackRecords: (socket, message) => reads.readBackRecords(socket, message),
+    readRecordFile: (socket, message) => reads.readRecordFile(socket, message),
+    looked: () => clients.looked(),
+    readLists: (socket, message) => clients.readLists(socket, message),
+  };
+}
+
+/**
+ * Hands a client's message to the handler the table holds for its kind,
+ * inside the socket's message event: it awaits nothing and catches nothing.
+ * A message whose kind the table holds no handler of is refused as a kind
+ * this daemon does not know (`refuseUnknown`). The table holds a kind only as
+ * text and only among its own entries, so a kind that is no text, as a list
+ * whose one item names a kind, a kind every object holds a property of, as
+ * `constructor`, and a second hello are refused so, as the `switch` the
+ * table replaced refused each in its `default` arm.
+ */
+export function dispatch(table: Handlers, socket: WebSocket, message: ClientMessage, send: Send): void {
+  const { type } = message as { type?: unknown };
+  const handler = typeof type === "string" && Object.hasOwn(table, type) ? (table[type as Exclude<MessageKind, "hello">] as ((socket: WebSocket, message: ClientMessage) => void) | undefined) : undefined;
+  if (handler === undefined) refuseUnknown(socket, message, send);
+  else handler(socket, message);
+}
+
+/** Answers a message of a kind the table holds no handler of. */
+function refuseUnknown(socket: WebSocket, message: ClientMessage, send: Send): void {
+  // A window of a later build sends requests this daemon does not know. It is refused at once, through the path every refusal takes, so nothing in the window waits for it, and `unknown` lets the window say that a restart of the daemon brings the request in. A message of such a type with no numeric `requestId` names nothing to answer, and is dropped.
+  const { type, requestId } = message as { type?: unknown; requestId?: unknown };
+  if (typeof requestId === "number") send(socket, { type: "error", requestId, unknown: true, message: `This daemon does not know the request "${String(type)}".` });
+}

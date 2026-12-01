@@ -1,0 +1,223 @@
+// The sentences a person reads of a chain: its state while a stage runs or
+// waits and where it rests, why it stopped or did not start again, and the
+// decision a stage's edit of an ignored `.env` file is recorded as, with the
+// errors that carry a stop and the lists a sentence names. `chain.ts`
+// re-exports each name the rest of the app imports.
+import type { ChainStageKind } from "../../shared/protocol";
+import type { RoundRecord } from "../round-record";
+
+/** What stops a chain: a sentence's second half, which says why, with no capital and no full stop. */
+export class ChainStop extends Error {}
+
+/** A stage that failed: its message is the chain's whole sentence, which names the stage and says why. */
+export class StageStopped extends Error {}
+
+/** What a stage is called in a sentence. The broad gate, the inspection and the pull request stage are named without their round: a chain runs each after its rounds. The judgment of the route and the frame stage are named without their round too: each is owed before any round. A frame stage of a round above 0 is the reframe after that round, which the orchestrator's fold asked for (`gateBefore`). A build stage is named by the phase it builds, which its round holds, and a ruling of round 0 rules on a build's questions, since no round has run. */
+export function stageName(kind: ChainStageKind, round: number): string {
+  if (kind === "route") return "The orchestrator's judgment of the route";
+  if (kind === "frame") return round === 0 ? "The frame stage" : `The reframe after round ${String(round)}`;
+  if (kind === "build") return `The build of phase ${String(round)}`;
+  if (kind === "gate") return "The broad gate";
+  if (kind === "inspection") return "The inspector's session";
+  if (kind === "pull-request") return "The pull request stage";
+  if (kind === "round") return `Review round ${String(round)}`;
+  if (kind === "fix-pass") return `The fix pass of round ${String(round)}`;
+  if (kind === "ruling") return round === 0 ? "The ruling during the build" : `The ruling after round ${String(round)}`;
+  return `The judgment after round ${String(round)}`;
+}
+
+/** The sentence of a chain a stage stopped: the stage's name, and why. */
+export function stoppedSays(kind: ChainStageKind, round: number, why: string): string {
+  return `${stageName(kind, round)} failed: ${why.replace(/\.+$/u, "")}.`;
+}
+
+/** The sentence of a chain while a stage's session works. */
+export function runningSays(kind: ChainStageKind, round: number): string {
+  return `${stageName(kind, round)} is running.`;
+}
+
+/** The sentence of a chain whose broad gate waits for its turn on the machine. */
+export const GATE_WAITS_SAYS = "The broad gate waits for the machine.";
+
+/** Why a broad gate failed that was stopped before its command started: while it waited for its turn on the machine, or between its turn and the start. */
+export const GATE_STOPPED_BEFORE_START = "it was stopped before its command started";
+
+/** The chain's sentence while the second run of a broad gate that failed while the machine was over its load waits to run alone. */
+export const GATE_AGAIN_SAYS = "The broad gate failed while the machine was over its load, and runs once more, alone.";
+
+/** A sentence of the gate's stage, followed by why the declaration of the gate's input was not read where `unread` gives that (`Standing.gateInputUnread`), so a person reads that the run follows from the wider input. */
+export function withGateInput(says: string, unread: string | null): string {
+  return unread === null ? says : `${says} Owlery did not read the broad gate's input: ${unread.replace(/\.+$/u, "")}, so it is every path outside the work item's directory.`;
+}
+
+/** How a broad gate's command ended, as the sentence of an earlier run names it, or null where it ended in no way that runs it again: it passed, it did not start, or it was stopped. */
+export function endedWith(end: { exitCode: number | null; signal: string | null; error: string | null }, stopped: boolean): string | null {
+  if (stopped || end.error !== null) return null;
+  if (end.signal !== null) return `the signal ${end.signal}`;
+  return end.exitCode === 0 || end.exitCode === null ? null : `exit code ${String(end.exitCode)}`;
+}
+
+/**
+ * The sentence `trail/gate.md` holds above the run block of a second run
+ * that passed: the commit the earlier run failed on, how it ended, and the
+ * load the daemon read at its start with the cores and how many other heavy
+ * commands held a turn during it.
+ */
+export function earlierRunSays(earlier: { commit: string; ended: string; load: number | null; cores: number | null; beside: number }): string {
+  const { commit, ended, load, cores, beside } = earlier;
+  const read = load === null ? "no load average read" : `load average ${load.toFixed(1)}${cores === null ? "" : ` on ${String(cores)} cores`}`;
+  return `An earlier run on ${commit} ended with ${ended} while the machine was over its load (${read}, ${String(beside)} other heavy command${beside === 1 ? "" : "s"}). The run below ran alone.`;
+}
+
+/** Why a broad gate failed whose second run, alone, failed too: both runs' ends. */
+export function twiceFailedWhy(first: string, second: string): string {
+  return `${first} on its first run, while the machine was over its load, and ${second} on its second, which ran alone`;
+}
+
+/** The sentence of a chain that is reading the records, before its first stage and between two. */
+export const READING_SAYS = "Owlery is reading the work item's records.";
+
+/** The sentence of a chain that waits for the person's answers. */
+export const PARKED_SAYS = "The chain waits for the answers to the work item's open questions.";
+
+/** The sentence of a chain run for the judgment of the route alone (`daemon-chain-start.ts#ChainStartSubject.judgeRoute`) where the records owe another step, as where the creation checked out a picked branch whose own routing holds no `route` block, or a person's edit took the block away before the run began. */
+export const ROUTE_NOT_OWED_SAYS = "The records owe no judgment of the route, so the chain ran no stage.";
+
+/** The sentence of a work item whose records owe the step `route`: no judgment of the orchestrator's stands, or the one that stands chose a route that skips the review rounds, the inspection alone or direct, before the branch held a build. */
+export const ROUTE_OWED_SAYS = "The route was left to the orchestrator, and its judgment is owed on the branch as it stands.";
+
+/** The sentence of a chain that rests at the step `cleared` with no pull request stage owed: the commit the inspector cleared, at whose input the broad gate's newest run holds, and the last round, or that no round ran where the route takes none (round 0). It says what that run ended with, and stays after a later commit lapses the inspection. */
+export function clearedSays(round: number, commit: string): string {
+  return `The inspector cleared ${commit.slice(0, 7)}, ${round === 0 ? "with no review round" : `after round ${String(round)}`}.`;
+}
+
+/** The sentence of a chain that rests at the step `reviewed`: the last round left nothing open and the work item's route takes no inspection, or, at round 0, the route takes no review round either. */
+export function reviewedSays(round: number): string {
+  if (round === 0) return "The work item's route takes no review round and no inspection, so the chain ends here.";
+  return `Review round ${String(round)} left nothing open. The work item's route takes no inspection, so the chain ends here.`;
+}
+
+/** The sentence of a chain that rests after the pull request stage opened its pull request. */
+export function pullRequestOpenSays(number: number): string {
+  return `Pull request #${String(number)} is open.`;
+}
+
+/** The sentence of a chain that rests after the pull request stage gave an open pull request the inspection of the commit given. */
+export function pullRequestCarriesSays(number: number, commit: string): string {
+  return `Pull request #${String(number)} carries the inspection at ${commit.slice(0, 7)}.`;
+}
+
+/** The sentence of a chain an inspector's `withheld` verdict stopped: the verdict's reason, as the inspector wrote it, ended with one full stop. */
+export function withheldSays(reason: string): string {
+  return `The inspector withheld its verdict: ${reason.replace(/\.+$/u, "")}.`;
+}
+
+/** The sentence of a chain whose broad gate did not start: why, as a sentence's second half. */
+export function gateNotRunSays(why: string): string {
+  return `The broad gate did not run: ${why.replace(/\.+$/u, "")}.`;
+}
+
+/** The sentence of a chain the orchestrator's judgment stopped. */
+export function notConvergingSays(round: number): string {
+  return `The orchestrator judged after round ${String(round)} that the review rounds are not converging. The next start runs the fix pass of round ${String(round)} all the same.`;
+}
+
+/** The sentence of a chain that stopped at the ceiling of its rounds. */
+export function ceilingSays(round: number, ceiling: number): string {
+  return `Review round ${String(round)} left a finding open, and a chain stops for the person from round ${String(ceiling)} on. The next start runs the fix pass of round ${String(round)} and one more round.`;
+}
+
+/** The sentence of a chain an inspector's `undecided` verdict stopped past the ceiling of the rulings the daemon asks (`UNDECIDED_CEILING`). */
+export function undecidedCeilingSays(ceiling: number): string {
+  return `The inspector stayed undecided after ${String(ceiling)} ${ceiling === 1 ? "ruling" : "rulings"}, so the chain stops.`;
+}
+
+/** Why Owlery holds a merge the person delegated while a heavy decision the person's look does not hold stands decided, or a step stands left (`mergeOwed`). */
+export const heavyUnreadSays = "Owlery holds the merge until you have read the work item's heavy decisions and taken its steps.";
+
+/** Why the pull request stage pushes nothing: the branch commits a path the repository's ignore rules ignore, which Owlery never sends. */
+export function ignoredSentSays(path: string): string {
+  return `The branch commits ${path}, which the repository's ignore rules ignore, and Owlery sends no such file.`;
+}
+
+/** The `heavy:` line of a decision of the kind `local`, which marks an edit of an ignored `.env` file a stage made. */
+export const ENV_HEAVY = "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.";
+
+/** What a stage did to the ignored `.env` files of its worktree, from their hashes before it and after it (`worktrees.ts#ignoredEnvFiles`): each path it made, changed or removed, in the order of its path. */
+export function envEdits(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>): { path: string; is: "made" | "changed" | "removed" }[] {
+  const paths = [...new Set([...before.keys(), ...after.keys()])].sort();
+  return paths.flatMap((path) => {
+    const was = before.get(path);
+    const is = after.get(path);
+    if (was === is) return [];
+    return [{ path, is: was === undefined ? "made" : is === undefined ? "removed" : "changed" }];
+  });
+}
+
+/** What the daemon records of a stage's edits of the ignored `.env` files, as the decision of the kind `local` says it. */
+export function envDecided(stage: string, edits: readonly { path: string; is: "made" | "changed" | "removed" }[]): string {
+  const one = edits.length === 1;
+  const done = edits.map(({ path, is }) => `${is} \`${path}\``);
+  const said = done.length < 2 ? done.join("") : `${done.slice(0, -1).join(", ")} and ${done[done.length - 1] ?? ""}`;
+  return `${stage} ${said} on the machine; git ignores ${one ? "it" : "them"}, so no commit carries ${one ? "it" : "them"}.`;
+}
+
+/** The sentence of a parked chain that did not go on once its questions were answered: what refused the start, as a sentence of its own. */
+export function notResumedSays(why: string): string {
+  return `The chain did not go on after the answers. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
+}
+
+/** The sentence of a chain that rested and did not start again once the person's change of its route in the work item's view was committed: what refused the start, as a sentence of its own. */
+export function notRestartedSays(why: string): string {
+  return `The chain did not start again after the change of its route. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
+}
+
+/** The sentence of a chain the daemon's end cut that did not start again at the next daemon's start (`daemon-chain-start.ts#ChainStartSubject.resumeCut`): what refused the start, as a sentence of its own. */
+export function cutNotResumedSays(why: string): string {
+  return `The chain did not start again after the daemon's end. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
+}
+
+/** The sentence of a chain that stopped outside a stage. */
+export function chainStoppedSays(why: string): string {
+  return `The chain stopped: ${why.replace(/\.+$/u, "")}.`;
+}
+
+/** A list of numbers as a sentence names them: `2`, `2 and 3`, `2, 3 and 5`. */
+export function listed(numbers: readonly number[]): string {
+  return listedWords(numbers.map(String));
+}
+
+/** A list of words as a sentence names them: `a`, `a and b`, `a, b and c`. */
+export function listedWords(said: readonly string[]): string {
+  return said.length < 2 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said[said.length - 1] ?? ""}`;
+}
+
+/** The first refusal of a record the reader made, as the half of a sentence: `<the reader refuses> line 12 of <what>: <why>`, or with no line for a refusal of the record whole. Null where the reader refused nothing. */
+export function firstRefusal(record: Pick<RoundRecord, "refusals">, what: string): string | null {
+  const [refusal] = record.refusals;
+  if (refusal === undefined) return null;
+  return `the reader refuses ${refusal.line === 0 ? "" : `line ${String(refusal.line)} of `}${what}: ${refusal.why}`;
+}
+
+/** The sentence of a chain that rests once the frame is committed and nothing is built, where the routing does not name a crafter. */
+export function framedSays(): string {
+  return "The frame is committed, and the routing names your own session as the builder: build it in a Claude Code pane of the work item, and start the chain once the build is committed.";
+}
+
+/**
+ * The sentence of a chain that keeps running and starts no stage while a
+ * session of its work item works, or, given the worktree's setup command,
+ * while that command runs and no session works (`daemon-chain-run.ts#ChainRunSubject.runChain`). The
+ * setup's sentence names the command, which a person who handed the work
+ * over never saw run, says the wait has no end but the command's, and that
+ * ending the command lets the chain go on.
+ */
+export function paneWorksSays(setupCommand: string | null = null): string {
+  if (setupCommand !== null) return `The chain waits for the worktree's setup command to end, for as long as it runs, before the next stage; end the command to go on: ${setupCommand}`;
+  return "The chain waits for the work item's pane to finish before the next stage.";
+}
+
+/** The sentence of a chain that rests where the routing names a crafter and the branch's head holds no plan and no build. */
+export function unplannedSays(): string {
+  return "The routing names a crafter, and the branch's head holds no frame/plan.md for it to build to. Commit a frame, or answer `Implementation` with `the session` in the routing, and the chain goes on.";
+}

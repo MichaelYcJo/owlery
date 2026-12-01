@@ -1,0 +1,456 @@
+// The views of the screenshot run: how ./screenshots.test.ts brings each
+// view of ./screenshots.ts's list to the front of the app ./screenshots-app.ts
+// started, as a person does, waits until it is drawn, and closes what it
+// opened over the window.
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { stoppedSays } from "../src/daemon/chain";
+import { workflowText } from "../src/daemon/records-place";
+import { JUDGED_LABEL, ROLE_STAGES, SYSTEM_DEFAULT_NAME, TAB_COLOURS } from "../src/shared/protocol";
+import { git } from "./repositories";
+import type { View } from "./screenshots";
+import { HAND_OVER_OPTION } from "../src/renderer/view/form";
+import { DIRECT_ROUTE_LINE } from "../src/renderer/view/inspection";
+import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
+import { app, BUILDING_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
+import { UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_SESSIONS, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS } from "./screenshots-scene";
+
+const FINISHED_ID = WORK_ITEMS.findIndex(({ title }) => title === FINISHED) + 1;
+const LAPSED_ID = WORK_ITEMS.findIndex(({ title }) => title === LAPSED) + 1;
+const REVIEWED_ID = WORK_ITEMS.findIndex(({ title }) => title === REVIEWED) + 1;
+const INSPECTED_ID = WORK_ITEMS.findIndex(({ title }) => title === INSPECTED) + 1;
+const DIRECT_ID = WORK_ITEMS.findIndex(({ title }) => title === DIRECT) + 1;
+const JUDGED_DIRECT_ID = WORK_ITEMS.findIndex(({ title }) => title === JUDGED_DIRECT) + 1;
+/** The ids of the request's two work items, in `HANDED_OVER`'s order. */
+const HANDED_IDS = HANDED_OVER.map(({ issue }) => WORK_ITEMS.findIndex(({ title }) => title === issue.title) + 1);
+/** The questions of the request, every one of its work items' together. */
+const HANDED_QUESTIONS = HANDED_OVER.reduce((count, { grounds, questions, recommends }) => count + questions.length + (grounds === null ? 0 : 1 + recommends.length), 0);
+/** The summary's lines, in the order it draws them. */
+const SUMMARY_LINES = `[...document.querySelectorAll("#summary-lines button[data-work-item]")]`;
+/** The names of the Accounts dialog's rows, in the order it draws them, joined with commas. */
+const ACCOUNT_NAMES = `[...document.querySelectorAll("#accounts-list li")].map((row) => row.querySelector(".account-name > span")?.textContent).join()`;
+/** Round 1's own line on the sheet, in its round's part, and the expression that reads it. */
+const ROUND_ONE_SELECTOR = `#back .round .stage[data-line="round 1"]`;
+const ROUND_ONE = `document.querySelector(${JSON.stringify(ROUND_ONE_SELECTOR)})`;
+/** The roles of the places the view's approval line holds, in its order, with commas between them. */
+const ROLES_DRAWN = `[...document.querySelectorAll("#view-detail section.approval .place")].map((place) => place.dataset.role).join()`;
+/** The route's words after the heading of the view's approval line. */
+const ROUTE_WORDS = "#view-detail section.approval h3 .route";
+const MENU = `[role="menu"]`;
+const dialogOpen = (id: string): Promise<void> => app.until(`document.getElementById(${JSON.stringify(id)}).open`, `the dialog ${id}`);
+const dialogClosed = (id: string): Promise<void> => app.until(`!document.getElementById(${JSON.stringify(id)}).open`, `the dialog ${id} closed`);
+const QUEUED_LINE = `#repositories button[data-work-item="${QUEUED_ID}"]`;
+const AT_REVIEW_ID = WORK_ITEMS.findIndex(({ title }) => title === AT_REVIEW) + 1;
+/** The marks of the panes' tabs of the view on screen, in the tabs' order: each tab's colour, or nothing for a tab with none, with commas between them. */
+const TAB_COLOURS_DRAWN = `[...document.querySelectorAll("#tabs .tab:not(.back)")].map((tab) => tab.dataset.colour ?? "").join()`;
+/** What the narrowed view types into the sidebar's search field: a word only the titles of work items that hold no decision made without asking hold. */
+const NARROWED_QUERY = "history";
+/** What the sidebar says once "Decided without asking" and that search leave the scene's one repository unlisted. */
+const NARROWED_SAYS = `No work item under "Decided without asking" matches "${NARROWED_QUERY}", so the sidebar does not list its repository.`;
+/** Types into the sidebar's search field, as a person's typing arrives there. */
+const searchSidebar = (query: string): Promise<void> =>
+  app.evaluate(`(() => { const field = document.getElementById("search-field"); field.value = ${JSON.stringify(query)}; field.dispatchEvent(new Event("input")); })()`);
+/** Owlery's workflow, and the older version the view of the move commits it at. */
+const WORKFLOW = ".github/workflows/owlery-inspection.yml";
+const OLDER_CHECK = "0.0.4";
+/** The button of the older check on the scene's repository's row. */
+const CHECK_BUTTON = `#repositories section[data-repository="1"] .repository-check`;
+
+/** Opens the menu of the sidebar's line a selector finds, by a press of the right button in its middle, as a person's press arrives. */
+const openMenu = async (line: string): Promise<void> => {
+  const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(line)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
+  await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
+  await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+  await app.until(`document.querySelector('${MENU}')`, "the work item's menu");
+};
+
+/** Opens the settings of the run's one repository from its menu in the sidebar. */
+const openSettings = async (): Promise<void> => {
+  await app.click("#sidebar section[data-repository] .repository-menu");
+  await app.until(`document.querySelector('${MENU} [role="menuitem"]')`, "the repository's menu");
+  await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Settings"); })()`);
+  await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
+  await dialogOpen("settings-dialog");
+};
+
+/** Chooses a state in the sidebar's filter, as a person picks it from the filter's list. */
+const filterSidebar = (choice: "all" | "decided"): Promise<void> =>
+  app.evaluate(`(() => { const filter = document.getElementById("sidebar-filter"); filter.value = ${JSON.stringify(choice)}; filter.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+
+/** Brings a view to the front, as a person does, and waits until it is drawn. */
+export const show: Record<View, () => Promise<void>> = {
+  summary: async () => {
+    await app.click("#nav-summary");
+    await app.until(`!document.getElementById("summary-screen").hidden && document.getElementById("summary-sentence").textContent.startsWith("1 cleared, 1 inspection lapsed") && ${SUMMARY_LINES}.slice(0, 2).map((line) => line.dataset.workItem + " " + line.querySelector(".mark").dataset.inspection).join() === "${FINISHED_ID} cleared,${LAPSED_ID} lapsed"`, `the summary, leading with the inspection given on ${FINISHED} and the inspection lapsed on ${LAPSED}`);
+  },
+  inbox: async () => {
+    // The inbox selects the work item whose view was open last, so the shown one's view opens first and the preview shows its question in each appearance.
+    await show.view();
+    await app.click("#nav-inbox");
+    // The request's two lines each wait for answers, and the sidebar's "Questions" counts the request.
+    await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelectorAll("#inbox-lines button[data-work-item]").length === ${WORK_ITEMS.length} && ${JSON.stringify(HANDED_IDS)}.every((id) => document.querySelector('#inbox-lines button[data-work-item="' + String(id) + '"] .second .says')?.textContent.startsWith("Waiting for answers (")) && document.getElementById("nav-questions-count")?.textContent === "1" && document.querySelector('#inbox-screen [data-part="preview-title"]').textContent === ${JSON.stringify(SHOWN)} && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .says')?.textContent === "Checks passed" && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .says')?.textContent === "Inspection lapsed" && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .mark[data-inspection="lapsed"]') && document.querySelector('#inbox-lines button[data-work-item="1"] .account')?.textContent === ${JSON.stringify(HANDED)} && document.querySelector('#inbox-lines button[data-work-item="1"] .second .decided')?.textContent === ${JSON.stringify(PARKED_MARK)} && document.querySelector('#inbox-lines button[data-work-item="${QUEUED_ID}"] .says')?.textContent === "Waiting for the machine" && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .says')?.textContent === ${JSON.stringify(stoppedSays("gate", 1, GATE_FAILURE))} && (() => { const line = document.querySelector('#inbox-lines button[data-work-item="${UPLOADS_ID}"] .second'); return line?.querySelector(".says")?.textContent === ${JSON.stringify(UPLOADS_SAYS)} && line.querySelector(".decided")?.textContent === ${JSON.stringify(UPLOADS_MARK)} && line.querySelector(".setup.failed")?.textContent === "Setup failed" && line.querySelector(".badge")?.textContent === ${JSON.stringify(UPLOADS_BADGE)}; })() && document.querySelector('#inbox-lines button[data-work-item="${REVIEWED_ID}"] .says')?.textContent === ${JSON.stringify(REVIEWED_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${DIRECT_ID}"] .mark[data-inspection="untaken"]')?.getAttribute("aria-label") === ${JSON.stringify(DIRECT_ROUTE_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .state-icon.waiting') && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .says')?.textContent === ${JSON.stringify(tookSays)} && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .issue')?.textContent === "#${String(SHOWN_ISSUE.number)}" && document.querySelector('#inbox-lines button[data-work-item="${BUILDING_ID}"] .second .decided')?.textContent === ${JSON.stringify(BUILDING_MARK)}`, `the inbox with its lines, the issue's number on the line of ${SHOWN}, the pull request and the lit inspection on the line of ${FINISHED}, the lapsed inspection on the line of ${LAPSED}, the account and the word not committed on the line of ${PARKED}, the wait for the machine on the line of ${QUEUED}, the failed gate's sentence on the line of ${SHOWN}, the agent's words, the count of the decisions, the failed setup and the badge on the line of ${UPLOADS}, the line of ${REVIEWED} that says its route took no inspection, the line of ${DIRECT}, whose inspection's place draws nothing and says that its route takes no inspection, the line of ${TOOK} that waits and says the commit its branch took, the heavy decision and the step counted on the line of ${BUILDING}, and the preview of ${SHOWN}`);
+  },
+  questions: async () => {
+    // The sidebar's "Questions" opens the screen at the request, with every question's default chosen. Each work item's head is its title, then its issue's number.
+    await app.click("#nav-questions");
+    await app.until(`!document.getElementById("questions-screen").hidden && document.getElementById("questions-sentence").textContent === ${JSON.stringify(`${String(HANDED_QUESTIONS)} questions for ${String(HANDED_OVER.length)} work items`)} && [...document.querySelectorAll("#questions-screen .work-item-title")].map((title) => title.textContent).join("|") === ${JSON.stringify(HANDED_OVER.map(({ issue }) => `${issue.title}#${String(issue.number)}`).join("|"))} && document.querySelectorAll('#questions-screen fieldset.question input[type="radio"]:checked').length === ${String(HANDED_QUESTIONS)}`, "the question screen at the request, with each question's default chosen");
+  },
+  view: async () => {
+    await app.click(SIDEBAR_LINE);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(SHOWN)} && document.querySelector("#stage .pane .xterm-scrollable-element") && document.querySelector("#view-detail section.setup") && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector('${place("crafter")} .state-icon.finished') && document.querySelector('${place("inspector")} .note')?.textContent === "Gate failed" && !document.getElementById("view-chain").hidden && document.querySelector("#view-chain li.gate .state.failed") && document.querySelector("#view-chain li.gate .answer")?.textContent === "The command exited with code 1." && document.querySelector("#view-fact-list .fact-link")?.textContent === ${JSON.stringify(SHOWN_ISSUE_FACT)}`, "the work item's view with its terminal, its setup, its issue among its facts, its approval line, whose inspector's place says that the gate failed, and the line of its broad gate, which failed");
+    // What the failed gate printed, as a press of "Show output" draws it under the gate's line.
+    await app.click(`#view-chain li.gate button[data-answer="gate:output"]`);
+    await app.until(`document.querySelector("#view-chain li.gate .error-output")?.textContent === ${JSON.stringify(GATE_FAILED_PRINTED)}`, "what the failed gate printed, under its line");
+    // The approval line stands under what the agent says, past the column's first screen, so the column is scrolled until the line is the last thing in it.
+    await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+  },
+  find: async () => {
+    await show.view();
+    // Command+F, as a person's key arrives: the bar opens over the pane in front, the Claude Code pane, whose lines name the login's files three times.
+    const key = { modifiers: 4, windowsVirtualKeyCode: 70, code: "KeyF", key: "f" };
+    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+    await app.until(`document.getElementById("find-bar").hidden === false && document.activeElement === document.getElementById("find-field")`, "the find bar with the keyboard in its field");
+    await app.cdp("Input.insertText", { text: "login" });
+    await app.until(`document.getElementById("find-count").textContent === "1 of 3" && document.querySelectorAll("#stage .pane:not([hidden]) .xterm-find-result-decoration").length === 4`, 'the find bar over the pane, with the three matches of "login" marked and the newest in front');
+  },
+  parked: async () => {
+    await app.click(PARKED_LINE);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(PARKED)} && !document.getElementById("questions").hidden && document.querySelectorAll("#questions fieldset[data-question]").length === ${ASKED_OF_PARKED.length} && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector('${place("inspector")} .state-icon.waiting') && !document.getElementById("view-chain").hidden && document.querySelector("#view-chain li.gate .state.finished") && document.querySelector("#view-chain li.gate .command")?.textContent === ${JSON.stringify(GATE)} && [...document.querySelectorAll("#view-chain li.gate button")].map((button) => button.textContent).join() === "Show output" && document.querySelector("#view-detail .word-owed.failed")?.textContent === ${JSON.stringify(PARKED_OWED)}`, "the parked work item's view with its questions, its approval line, the line of its broad gate, which passed, and the sentence of the reversal whose commit the hook refused");
+    // The sentence of the word not committed stands above the decisions, past the column's first screen, which the questions fill, so the column is scrolled until the decisions are the last thing in it.
+    await app.evaluate(`document.querySelector("#view-detail section.decisions").scrollIntoView({ block: "end" })`);
+  },
+  batch: async () => {
+    // The request's first work item, whose route question and question of a model wait: its view lists the batch without fields, under the head that says it waits, with the button that opens the screen.
+    const [first] = HANDED_OVER;
+    await app.click(`#repositories button[data-work-item="${String(HANDED_IDS[0])}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(first?.issue.title)} && !document.getElementById("batch").hidden && document.getElementById("batch-head").textContent === "Waiting for your answers" && document.querySelectorAll("#batch-list .asks").length === ${String(1 + (first?.recommends.length ?? 0))} && !document.getElementById("batch-open").hidden`, "the view of the request's first work item, with its batch waiting");
+    // The right column keeps the scroll the view before left it at. The batch stands first in it, under the work item's head, so asking for the batch's end at the column's foot scrolls the column back to its top, and the head shows above the batch.
+    await app.evaluate(`document.getElementById("batch").scrollIntoView({ block: "end" })`);
+  },
+  finished: async () => {
+    await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && !document.getElementById("view-pull-request").hidden && document.getElementById("pull-request-number").textContent === ${JSON.stringify(PULL_REQUEST)} && document.getElementById("pull-request-checks").textContent === "Checks passed" && [...document.querySelectorAll("#pull-request-list .name")].map((name) => name.textContent).join() === ${JSON.stringify(CHECKS.join())} && document.querySelector('${place("inspector")} .note')?.textContent === "Cleared" && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#tabs .tab.back.active") && document.querySelectorAll("#back .round").length === 2 && document.querySelector("#back .finding .close")?.textContent.startsWith("Fixed in ") && [...document.querySelectorAll("#back .stage .cost")].filter((cost) => cost.textContent.endsWith("converted")).length === 4`, "the finished work item's view with the inspection sheet in front, its finding fixed and its four turns' converted costs, its pull request with its number, its state and each check under the lit inspection's place, and its inspector's place cleared");
+    // The approval line stands under what the agent says, so the column is scrolled until the line is the last thing in it, as in the view's shot.
+    await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+  },
+  picked: async () => {
+    // The finished work item's view, with its proofer's place pressed: the sheet marks the two rounds and scrolls to the first, each line's second row names the session, the account, the model and what the stage was given, and the view's commits light the rounds' marks.
+    await show.finished();
+    await app.click(`${place("proofer")} button.press`);
+    const round = WORKFLOW_OF_THE_BUNDLE.stages["proofer at round"];
+    await app.until(`document.querySelector('${place("proofer")}.picked > button.press[aria-current="true"]') && document.querySelectorAll("#back .round.marked").length === 2 && ${ROUND_ONE}?.querySelector(".second .facts")?.textContent.startsWith(${JSON.stringify(`Session ${FINISHED_SESSIONS[0]} under ${HANDED}, on ${String(round.model)}. Given ${round.agent} and `)}) && [...document.querySelectorAll("#view-detail section.commits .commit-mark.lit")].map((mark) => mark.textContent).sort().join() === "Round 1,Round 2"`, "the finished work item's proofer's place picked, its two rounds marked on the sheet, round 1's session under the account on its model with what it was given, and the rounds' marks of its commits lit");
+    // "Show the record" on round 1's own line draws the round's record under its second row, once the daemon answers.
+    await app.click(`${ROUND_ONE_SELECTOR} .second .show`);
+    await app.until(`${ROUND_ONE}?.querySelector(".record-text")?.textContent.includes("# Review round 1: ${FINISHED_RECORDS}") && ${ROUND_ONE}.querySelector(".second .show").textContent === "Hide the record"`, "round 1's record under its line, and its button hiding it");
+    // The picked place stands at the right column's top, with the commits and their lit marks under it.
+    await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "start" })`);
+  },
+  lapsed: async () => {
+    await app.click(`#repositories button[data-work-item="${LAPSED_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(LAPSED)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(`Inspection lapsed, cleared at ${lapsedClearedAt.slice(0, 7)}`)} && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(`\`${AFTER_THE_INSPECTION}\` changed after the cleared commit \`${lapsedClearedAt.slice(0, 7)}\`.`)} && document.querySelectorAll("#view-inspection button").length === 0 && document.querySelector('${place("inspector")} .note')?.textContent === "Inspection lapsed" && document.querySelector("#tabs .tab.back.active") && document.querySelector("#back .lapsed-by")?.textContent.startsWith(${JSON.stringify(`Lapsed by ${lapsedBy.slice(0, 7)}`)}) && [...document.querySelectorAll("#back .sum")].some((sum) => sum.textContent.includes("ran outside Owlery's daemon"))`, "the lapsed work item's view with the inspection sheet in front, naming the commit that lapsed it and saying that its stages ran outside the daemon, and the lapsed inspection and its sentence at its foot, with nothing to press");
+    // The approval line stands under what the work item says, so the column is scrolled until the line is the last thing in it, as in the view's shot.
+    await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+  },
+  commits: async () => {
+    // The inbox selects the work item whose view was open last, so the lapsed work item's view opens first and the inbox's preview then shows that work item, whose commits carry their marks. No other view shows the preview of that work item, so the shot differs from the lapsed view's by construction, whether or not that view's right column overflows.
+    await show.lapsed();
+    await app.click("#nav-inbox");
+    // Each commit's row as its hash and its marks' words, with bars between the words: round 1's commit says "Round 1", the cleared commit, which the gate's run and the inspection name, says "Gate passed" and "Cleared" with the parted inspection's place, and the commit that changes `avatars.ts` says "Lapsed it". No other row holds a mark.
+    const ROWS = `[...document.querySelectorAll("#inbox-preview-detail section.commits .commit")].map((row) => ({ hash: row.querySelector(".hash")?.textContent ?? "", marks: [...row.querySelectorAll(".commit-mark")].map((mark) => mark.textContent).join("|") }))`;
+    const marksOf = (commit: string): string => `${ROWS}.find(({ hash }) => hash !== "" && ${JSON.stringify(commit)}.startsWith(hash))?.marks`;
+    await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelector('#inbox-screen [data-part="preview-title"]')?.textContent === ${JSON.stringify(LAPSED)} && ${marksOf(lapsedRoundAt)} === "Round 1" && ${marksOf(lapsedClearedAt)} === "Gate passed|Cleared" && ${marksOf(lapsedBy)} === "Lapsed it" && ${ROWS}.filter(({ marks }) => marks !== "").length === 3 && document.querySelector('#inbox-preview-detail section.commits .commit-mark.verdict .mark[data-inspection="lapsed"]')`, `the inbox's preview of ${LAPSED}, its commits with round 1's mark on the commit it read, "Gate passed" and "Cleared" with the parted inspection's place on the cleared commit, and "Lapsed it" on the commit that changes ${AFTER_THE_INSPECTION}`);
+    // The preview's body is scrolled until the commits are the last thing in it, which moves nothing where it holds all of them.
+    await app.evaluate(`document.querySelector("#inbox-preview-detail section.commits").scrollIntoView({ block: "end" })`);
+  },
+  reviewed: async () => {
+    await app.click(`#repositories button[data-work-item="${REVIEWED_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(REVIEWED)} && ${ROLES_DRAWN} === "crafter,proofer" && document.querySelector('${place("crafter")} .note')?.textContent === "2 commits" && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === "Review only" && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(REVIEWED_LINE)}`, `the view of ${REVIEWED}, its approval line holding the crafter's and the proofer's places after the words "Review only", and its foot saying that its route took no inspection`);
+    // The approval line stands above the commits and the changes, and the column is scrolled to the line's end, which moves nothing while the column holds all of it.
+    await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+  },
+  "inspection-only": async () => {
+    await app.click(`#repositories button[data-work-item="${INSPECTED_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(INSPECTED)} && ${ROLES_DRAWN} === "crafter,inspector" && document.querySelector('${place("crafter")} .note')?.textContent === "1 commit" && document.querySelector('${place("inspector")} .mark') && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === "Inspection only"`, `the view of ${INSPECTED}, its approval line holding the crafter's and the inspector's places after the words "Inspection only"`);
+    await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+  },
+  direct: async () => {
+    await app.click(`#repositories button[data-work-item="${DIRECT_ID}"]`);
+    // The commits stand in the column the approval line would stand in, so the column is drawn for the work item when the section is looked for.
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(DIRECT)} && document.querySelectorAll("#view-detail section.commits .commit").length === 1 && !document.querySelector("#view-detail section.approval") && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(DIRECT_ROUTE_LINE)}`, `the view of ${DIRECT}, with its one commit, no approval line, and its foot saying that its route takes no inspection`);
+  },
+  "judged-direct": async () => {
+    await app.click(`#repositories button[data-work-item="${JUDGED_DIRECT_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(JUDGED_DIRECT)} && ${ROLES_DRAWN} === "crafter" && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === ${JSON.stringify(JUDGED_LABEL.direct)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(DIRECT_LINE)} && document.querySelector("#view-detail section.steps li.step .how")?.textContent === ${JSON.stringify(JUDGED_DIRECT_LOOK)} && document.querySelector("#view-detail section.steps li.step button")?.textContent === "Mark taken"`, `the view of ${JUDGED_DIRECT}, its approval line holding the crafter's place after the words "${JUDGED_LABEL.direct}", its foot saying that the person's look decides it is done, and its step left with "Mark taken"`);
+    // The steps stand under the approval line, so the column is scrolled until the steps stand in it whole; at the window's size they already do, so the column stays at its top with the commits and the changes under the steps.
+    await app.evaluate(`document.querySelector("#view-detail section.steps").scrollIntoView({ block: "end" })`);
+  },
+  frame: async () => {
+    await app.click(`#repositories button[data-work-item="${FRAMING_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FRAMING)} && ${ROLES_DRAWN} === "framer,crafter,proofer,inspector" && document.querySelector('${place("framer")} .note')?.textContent === "Failed" && [...document.querySelectorAll("#view-detail section.approval .under")].some((line) => line.textContent === ${JSON.stringify(`Framer: ${FRAME_FAILURE.charAt(0).toUpperCase()}${FRAME_FAILURE.slice(1)}.`)})`, `the view of ${FRAMING}, its approval line marking the framer's place failed with the frame stage's failure under it`);
+    await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+  },
+  build: async () => {
+    await app.click(`#repositories button[data-work-item="${BUILDING_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(BUILDING)} && ${ROLES_DRAWN} === "framer,crafter,proofer,inspector" && document.querySelector('${place("crafter")} .note')?.textContent === "Failed" && [...document.querySelectorAll("#view-detail section.approval .under")].some((line) => line.textContent === ${JSON.stringify(`Crafter: ${BUILD_FAILURE.charAt(0).toUpperCase()}${BUILD_FAILURE.slice(1)}.`)}) && document.querySelector("#view-detail section.steps li.step .how")?.textContent === ${JSON.stringify(BUILDING_STEP.how)} && document.querySelector("#view-detail section.decisions li.decision")?.matches(".heavy") && document.querySelector("#view-detail section.decisions li.decision .kind")?.textContent === "Chosen, easiest to undo" && document.querySelector("#view-detail section.decisions li.decision .heavy")?.textContent === ${JSON.stringify(`Heavy: ${BUILDING_HEAVY.heavy}`)}`, `the view of ${BUILDING}, its approval line marking the crafter's place failed with the build's failure under it, its step left with its command, and its heavy decision first under the decisions with "Heavy:" and its reason`);
+    await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+  },
+  took: async () => {
+    await app.click(`#repositories button[data-work-item="${TOOK_ID}"]`);
+    // The whole sentence stands after the approval line, which the line of the inbox cuts at its width.
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TOOK)} && document.querySelector("#view-detail .took")?.textContent === ${JSON.stringify(tookSays)} && document.querySelector("#view-detail .took")?.previousElementSibling?.matches("section.approval")`, `the view of ${TOOK}, whose right column says the whole sentence of the commit its branch took after its approval line`);
+  },
+  "setup-failed": async () => {
+    await app.click(`#repositories button[data-work-item="${UPLOADS_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(UPLOADS)} && document.querySelector("#view-detail section.setup .setup-says")?.textContent === ${JSON.stringify(`The command ended with code ${String(SETUP_ENDS_WITH)}.`)} && [...document.querySelectorAll("#view-detail section.setup .not-copied .path")].map((path) => path.textContent).join() === ${JSON.stringify(uploadsNotCopied)} && [...document.querySelectorAll("#view-detail section.setup .not-copied")].every((path) => (path.querySelector(".why")?.textContent ?? "") !== "") && [...document.querySelectorAll("#view-detail section.setup button")].some((button) => button.textContent === "Run setup again") && document.querySelectorAll("#view-detail section.decisions .decision").length === ${DECIDED_FOR_UPLOADS.length}`, `the view of ${UPLOADS} with its setup that failed, each path its copy could not copy with its error, "Run setup again", and its decisions`);
+    // The setup stands last in the right column, under the decisions, the commits and the changes, so the column is scrolled until the setup is the last thing in it.
+    await app.evaluate(`document.querySelector("#view-detail section.setup").scrollIntoView({ block: "end" })`);
+  },
+  menu: async () => {
+    await show.inbox();
+    await openMenu(SIDEBAR_LINE);
+  },
+  route: async () => {
+    // "Route…" of the menu of the work item made on "Review only" opens its route dialog on that route, with its fields once the plan of the repository answered.
+    await show.inbox();
+    await openMenu(`#repositories button[data-work-item="${REVIEWED_ID}"]`);
+    await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Route…"); })()`);
+    await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
+    await dialogOpen("route-dialog");
+    await app.until(`!document.getElementById("route-fields").hidden && document.getElementById("route-head").textContent === ${JSON.stringify(`Route ${REVIEWED}`)} && document.getElementById("route-route").value === "review" && document.getElementById("route-destination").value === "stop" && document.activeElement === document.getElementById("route-why")`, `the route dialog of ${REVIEWED} on Review only and Stop at the branch, with the keyboard in Why`);
+  },
+  tabs: async () => {
+    await app.click(`#repositories button[data-work-item="${AT_REVIEW_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(AT_REVIEW)} && ${TAB_COLOURS_DRAWN} === ",${TAB_COLOURS.join()}" && [...document.querySelectorAll("#tabs .tab:not(.back) .label")].map((label) => label.textContent).join() === "Shell 1,Shell 2,${MARKED_NAME},Shell 4"`, `the view of ${AT_REVIEW} with its first tab plain, its others marked ${TAB_COLOURS.join(", ")}, and its blue tab named ${MARKED_NAME}`);
+    // The menu of the blue tab checks Blue in its row. It is opened by a press of the right button at the bottom left of the tab's label, so it opens under the strip and leaves the tabs' bars in sight.
+    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector('#tabs .tab[data-colour="blue"] .label').getBoundingClientRect(); return { x: box.x + 4, y: box.y + box.height - 1 }; })()`);
+    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
+    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+    await app.until(`document.querySelector('${MENU}')`, "the blue tab's menu");
+    await app.until(`document.querySelector('${MENU} [role="menuitemradio"][aria-checked="true"]')?.getAttribute("aria-label") === "Blue"`, "the tab's menu with Blue checked");
+  },
+  rename: async () => {
+    // "Rename…" of the blue tab's menu opens the dialog, with the tab's name in its field, selected.
+    await show.tabs();
+    await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Rename…"); })()`);
+    await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
+    await dialogOpen("pane-name-dialog");
+    await app.until(`document.getElementById("pane-name-head").textContent === ${JSON.stringify(`Rename ${MARKED_NAME}`)} && document.getElementById("pane-name-field").value === ${JSON.stringify(MARKED_NAME)} && document.activeElement === document.getElementById("pane-name-field")`, `the rename dialog of ${MARKED_NAME}, with the keyboard in its field`);
+  },
+  dialog: async () => {
+    await show.inbox();
+    await openForm("Show the inspection on a line");
+    await chooseRoute("review");
+  },
+  issues: async () => {
+    await show.inbox();
+    await openForm("");
+    // The focus in "Issue" lists the repository's open issues, and ↓ highlights the first, which the shown work item carries.
+    await app.click("#work-item-issue");
+    await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2 && [...document.querySelectorAll("#work-item-issues li.group")].map((group) => group.textContent).join() === "Assigned to you,Newest open issues" && document.getElementById("work-item-issues-head").textContent === "Open issues of owner/project" && document.querySelector('#work-item-issues li[role="option"] .carried')?.textContent === ${JSON.stringify(`Work item ${SHOWN} carries it`)}`, "the form's list of the two open issues, the one assigned to the person first, naming the shown work item, which carries it");
+    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+    await app.until(`document.querySelector('#work-item-issues li[role="option"]')?.getAttribute("aria-selected") === "true"`, "the first issue highlighted");
+  },
+  "issues-found": async () => {
+    await show.inbox();
+    await openForm("");
+    // A word no listed issue holds, typed into "Issue", is searched on GitHub once the typing pauses, and the stand-in's search finds one issue past the list.
+    await app.click("#work-item-issue");
+    await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
+    await app.cdp("Input.insertText", { text: FOUND_WORD });
+    await app.until(`[...document.querySelectorAll('#work-item-issues li[role="option"] .number')].map((number) => number.textContent).join() === ${JSON.stringify(`#${String(FOUND_ISSUE)}`)} && [...document.querySelectorAll("#work-item-issues li.group")].map((group) => group.textContent).join() === "Found on GitHub" && document.getElementById("work-item-issues-foot").textContent === ""`, "the issue the search found, under Found on GitHub, with the search ended");
+  },
+  "issues-picked": async () => {
+    await show.inbox();
+    await openForm("");
+    // ↓ highlights each listed issue in turn, and ⌘Return adds it to the pick and keeps the list open. A press on the form's head takes the keyboard out of "Issue", which closes the list, so the two picks stand under the field.
+    await app.click("#work-item-issue");
+    await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
+    for (const row of [0, 1]) {
+      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+      await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]')[${String(row)}]?.getAttribute("aria-selected") === "true"`, `issue ${String(row + 1)} of the list highlighted`);
+      await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4, text: "\r" });
+      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4 });
+      await app.until(`document.querySelectorAll("#work-item-issue-picks li").length === ${String(row + 1)}`, `${String(row + 1)} issues picked`);
+    }
+    await app.click("#work-item-dialog h2.head");
+    await app.until(`document.getElementById("work-item-issue-list").hidden && document.getElementById("work-item-create").textContent === "Create 2 work items" && ["work-item-title-field", "work-item-branch-field", "work-item-kind-field"].every((id) => document.getElementById(id).hidden)`, "the form with two issues picked, Name, Branch and Open hidden, and the button that creates two work items");
+  },
+  "hand-over": async () => {
+    await show.inbox();
+    await openForm("");
+    // ↓ twice highlights the second listed issue, which no work item carries, and Return picks it alone and closes the list, which chooses "Nothing: Owlery builds it" in "Open".
+    await app.click("#work-item-issue");
+    await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
+    for (const row of [0, 1]) {
+      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+      await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]')[${String(row)}]?.getAttribute("aria-selected") === "true"`, `issue ${String(row + 1)} of the list highlighted`);
+    }
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await app.until(`document.getElementById("work-item-issue-list").hidden && document.querySelectorAll("#work-item-issue-picks li").length === 1 && document.getElementById("work-item-kind").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.getElementById("work-item-kind-hint").textContent === ${JSON.stringify(HAND_OVER_OPTION.hint)} && !document.getElementById("work-item-kind-hint").hidden && ["work-item-title-field", "work-item-branch-field"].every((id) => document.getElementById(id).hidden) && !document.getElementById("work-item-kind-field").hidden && document.getElementById("work-item-create").textContent === "Create"`, 'the form with one issue picked, "Nothing: Owlery builds it" chosen in Open with its sentence under it, and Name and Branch hidden');
+  },
+  settings: async () => {
+    await show.inbox();
+    await openSettings();
+  },
+  accounts: async () => {
+    await show.inbox();
+    await app.click("#accounts-button");
+    await app.until(`document.getElementById("accounts-dialog").open && ${ACCOUNT_NAMES} === ${JSON.stringify(`${SYSTEM_DEFAULT_NAME},${HANDED}`)}`, "the Accounts dialog with System default and the account handed over");
+  },
+  "accounts-adding": async () => {
+    writeFileSync(join(app.userData, "run", HOLD_LOGIN), "");
+    await show.accounts();
+    await app.click("#accounts-add");
+    await app.until(`!document.getElementById("accounts-sign-in").hidden && document.getElementById("accounts-sign-in-head").textContent === "Signing in to a new account" && document.getElementById("accounts-add").disabled && ${ACCOUNT_NAMES} === ${JSON.stringify(`${SYSTEM_DEFAULT_NAME},${HANDED}`)}`, "the Accounts dialog with the sign-in pane of a new account under the list, its login held, no row of it yet, and Add an account disabled");
+  },
+  "accounts-added": async () => {
+    // The view before it left the dialog open with the add's login held, and the login now ends.
+    rmSync(join(app.userData, "run", HOLD_LOGIN));
+    await app.until(`document.getElementById("accounts-sign-in").hidden && !document.getElementById("accounts-add").disabled && document.getElementById("accounts-error").textContent === "" && ${ACCOUNT_NAMES} === ${JSON.stringify(`${SYSTEM_DEFAULT_NAME},${HANDED},${ADDED}`)} && document.querySelector("#accounts-list li:last-child .account-sign-in")?.textContent.startsWith("Signed in, the login ends in ")`, `the Accounts dialog with the row the login named ${ADDED}, signed in, the sign-in pane closed and Add an account enabled again`);
+    // The list scrolls once it holds the new row, so it is scrolled until that row is the last thing in it, as the view's shot scrolls its column.
+    await app.evaluate(`document.querySelector("#accounts-list li:last-child").scrollIntoView({ block: "end" })`);
+  },
+  machine: async () => {
+    await show.inbox();
+    await app.click("#machine-button");
+    await app.until(`document.getElementById("machine-dialog").open && [...document.querySelectorAll("#machine-caps .cap-queue li")].map((entry) => entry.querySelector(".name").textContent + " / " + entry.querySelector(".detail").textContent).join() === ${JSON.stringify(`${QUEUED} / Proofer, round 1`)} && document.querySelectorAll("#machine-caps .heavy-queue li").length === 2 && document.querySelectorAll("#machine-caps .heavy-ran li").length === 3`, `the Machine dialog with the stage of ${QUEUED}'s chain that waits for the machine under the cap on agents, and the heavy commands that run, wait and ran under their limit`);
+    // The dialog keeps the scroll the theme before left it at (`leave.machine`), so each shot starts at its heading.
+    await app.evaluate(`document.getElementById("machine-dialog").scrollTop = 0`);
+  },
+  "app-settings": async () => {
+    await show.inbox();
+    // The dialog opens from "Settings…" of the application menu, which the main process holds.
+    await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
+    await app.until(`document.getElementById("app-settings-dialog").open && document.getElementById("app-settings-editor").options.length > 0 && document.querySelectorAll("#app-settings-stages .stage").length === ${String(ROLE_STAGES.length)}`, "the Settings dialog with its editors and Finder, and a row for each stage");
+  },
+  delete: async () => {
+    await show.inbox();
+    await openMenu(QUEUED_LINE);
+    await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Delete"); })()`);
+    await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
+    const queued = (await listed()).workItems.find((item) => item.title === QUEUED);
+    if (!queued) throw new Error(`the daemon lists no work item ${QUEUED}`);
+    // The run stores it on a branch (`parkedOnAQuestion`), and its commits are on that branch.
+    const { branch } = queued;
+    if (branch === null) throw new Error(`the daemon lists ${QUEUED} with no branch, though the run stored it on one that holds its commits`);
+    const commits = Number(git(queued.worktree, "rev-list", "--count", branch, "--not", `--exclude=${branch}`, "--branches", "--remotes", "--tags").trim());
+    if (commits < QUEUED_COMMITS.length) throw new Error(`the branch of ${QUEUED} holds ${String(commits)} commits no other branch holds, fewer than the run made`);
+    await app.until(`document.getElementById("delete-dialog").open && ${JSON.stringify(queuedHeads(commits))}.every((wanted) => [...document.querySelectorAll("#delete-loss h3")].some((head) => head.textContent === wanted)) && JSON.stringify([...document.querySelectorAll("#delete-sessions section")].map((section) => [section.querySelector("h3").textContent, [...section.querySelectorAll("li")].map((item) => item.textContent)])) === ${JSON.stringify(JSON.stringify(QUEUED_SESSIONS))}`, `the delete dialog of ${QUEUED}, its heading counting its ${String(commits)} commits, the heads of its untracked file and its ignored file, its shell pane under "Running sessions that end", and its stage that waits for the machine under "Sessions waiting for the machine that leave the queue"`);
+  },
+  narrowed: async () => {
+    // The work item of the view "parked" and the one whose setup failed hold decisions made without asking, and no title or branch of theirs holds "history", so the choice and the search together leave the scene's one repository unlisted, and the sentence takes the one-repository end.
+    await show.inbox();
+    await filterSidebar("decided");
+    await searchSidebar(NARROWED_QUERY);
+    await app.until(`document.getElementById("sidebar-empty")?.textContent === ${JSON.stringify(NARROWED_SAYS)} && document.getElementById("show-every")?.textContent === "Show every work item" && document.querySelectorAll("#repositories section").length === 0 && (() => { const control = document.getElementById("sidebar-filter-control"); return control.classList.contains("on") && control.title === ${JSON.stringify(`Showing: Decided without asking, matching "${NARROWED_QUERY}"`)} && getComputedStyle(control).boxShadow !== "none"; })()`, `the inbox with "Decided without asking" chosen in the sidebar's filter and "${NARROWED_QUERY}" typed in its search, the filter's icon inside its edge and the sidebar saying "${NARROWED_SAYS}"`);
+  },
+  "check-move": async () => {
+    await show.inbox();
+    // Owlery's workflow of an older version, committed on the repository's branch, so the daemon reads the repository's check as older than its own and its row holds the button. The leave takes the commit back.
+    writeFileSync(join(made.repo, WORKFLOW), workflowText(OLDER_CHECK));
+    git(made.repo, "add", WORKFLOW);
+    git(made.repo, "commit", "--quiet", "-m", "chore: the pull request check of an older Owlery");
+    await app.until(`document.querySelector('${CHECK_BUTTON}')?.textContent === "Check ${OLDER_CHECK}"`, `the button "Check ${OLDER_CHECK}" on the repository's row`, 20_000);
+    await app.click(CHECK_BUTTON);
+    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move", 20_000);
+  },
+};
+
+/** Closes what a view opened over the window, so the next view starts from the window alone. */
+export const leave: Partial<Record<View, () => Promise<void>>> = {
+  find: async () => {
+    // Escape in the bar's field closes it, with its marks.
+    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
+    await app.until(`document.getElementById("find-bar").hidden === true`, "the find bar closed");
+  },
+  menu: async () => {
+    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
+    await app.until(`!document.querySelector('${MENU}')`, "the menu closed");
+  },
+  tabs: async () => {
+    await leave.menu?.();
+  },
+  route: async () => {
+    await app.click("#route-cancel");
+    await dialogClosed("route-dialog");
+  },
+  rename: async () => {
+    await app.click("#pane-name-cancel");
+    await dialogClosed("pane-name-dialog");
+  },
+  dialog: async () => {
+    await app.click("#work-item-cancel");
+    await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
+  },
+  issues: async () => {
+    await leave.dialog?.();
+  },
+  "issues-found": async () => {
+    await leave.dialog?.();
+  },
+  "issues-picked": async () => {
+    // A cancel creates nothing, and the form opens with no issue picked the next time.
+    await leave.dialog?.();
+  },
+  "hand-over": async () => {
+    // A cancel hands nothing over, and the form opens with no issue picked the next time.
+    await leave.dialog?.();
+  },
+  settings: async () => {
+    await app.click("#settings-cancel");
+    await dialogClosed("settings-dialog");
+  },
+  accounts: async () => {
+    await app.click("#accounts-close");
+    await dialogClosed("accounts-dialog");
+  },
+  // Nothing closes after the view of the add's sign-in: the view after it ends that login in the same dialog.
+  "accounts-added": async () => {
+    // The account the add made is removed from its row, as a person removes it, which signs it out and removes its folder, so every appearance draws the same rows.
+    const id = await app.evaluate<string>(`[...document.querySelectorAll("#accounts-list li")].find((row) => row.querySelector(".account-name > span")?.textContent === ${JSON.stringify(ADDED)}).dataset.account`);
+    const row = `#accounts-list li[data-account="${id}"]`;
+    for (const text of ["Remove…", "Remove the account"]) {
+      await app.until(`[...document.querySelectorAll('${row} button')].some((button) => button.textContent === ${JSON.stringify(text)})`, `"${text}" on the row of ${ADDED}`);
+      await app.evaluate(`(() => { for (const button of document.querySelectorAll('${row} button')) button.toggleAttribute("data-pressed-here", button.textContent === ${JSON.stringify(text)}); })()`);
+      await app.click(`${row} button[data-pressed-here]`);
+    }
+    await app.until(`!document.querySelector('${row}')`, `the row of ${ADDED} removed`);
+    await leave.accounts?.();
+  },
+  machine: async () => {
+    // A cancel keeps every cap as the run set it. The run's queues make the dialog taller than the window, so its buttons stand below the fold until the dialog is scrolled to them, as a person scrolls it.
+    await app.evaluate(`document.getElementById("machine-cancel").scrollIntoView({ block: "nearest" })`);
+    await app.click("#machine-cancel");
+    await dialogClosed("machine-dialog");
+  },
+  "app-settings": async () => {
+    // A cancel keeps no choice.
+    await app.click("#app-settings-cancel");
+    await dialogClosed("app-settings-dialog");
+  },
+  delete: async () => {
+    // A cancel deletes nothing.
+    await app.click("#delete-cancel");
+    await dialogClosed("delete-dialog");
+  },
+  narrowed: async () => {
+    // The shots after this one click lines of the sidebar and count the inbox's lines, so the search is emptied and the filter shows every work item again.
+    await searchSidebar("");
+    await filterSidebar("all");
+    await app.until(`!document.getElementById("sidebar-empty") && document.querySelectorAll("#repositories section").length === 1 && document.getElementById("search-field").value === "" && !document.getElementById("sidebar-filter-control").classList.contains("on")`, "the sidebar listing its repository again, the search empty and the filter at All");
+  },
+  "check-move": async () => {
+    // A cancel commits nothing. The commit of the older workflow is taken back, and the row loses its button before the next view.
+    await app.click("#records-cancel");
+    await dialogClosed("records-dialog");
+    git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
+    await app.until(`document.querySelector('#repositories section[data-repository="1"]') && !document.querySelector('${CHECK_BUTTON}')`, "the repository's row with no button of an older check", 20_000);
+  },
+};

@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { GROUNDS } from "../src/main/appearance";
-import { REFRESH_SAYS } from "../src/renderer/view";
+import { REFRESH_SAYS } from "../src/renderer/view/accounts";
 import { atRestAfterFailure, BuiltApp, formPlanOf, STOP_MS } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { temporaryRepository } from "./repositories";

@@ -14,7 +14,7 @@ const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
  * Whether a daemon's `ready` shows that it runs nothing: its `sessions`
  * hold no pane that is alive, its `headless` no session but one that
  * finished or failed, and its `workItems` no chain that runs. It mirrors
- * `Daemon#checkIdle` of src/daemon/daemon.ts, the daemon's own idle exit,
+ * `src/daemon/daemon-clients.ts#ClientsSubject.checkIdle`, the daemon's own idle exit,
  * over the three lists of a `ready`, which a daemon of 0.0.2 already sends,
  * and counts a queued headless session as one that runs, since it starts
  * without anyone asking. A kind of work added to `checkIdle` is to be read

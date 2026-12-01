@@ -58,7 +58,7 @@ export type Launch = "session" | "pane";
 /**
  * What a role session's head says of where its commands write, by the place
  * the grant gives them (`RoleGrant.commands`). It names the places the
- * daemon refuses them by name (`Daemon#commandsOf`) and the bundle's root,
+ * daemon refuses them by name (`daemon-role-sessions.ts#RoleSessionsSubject.commandsOf`) and the bundle's root,
  * which the adapter adds, and the terminal device, which the launch grants
  * no role (`claude.ts#sandboxOf`), and leaves the rest to the sandbox.
  */
@@ -72,7 +72,7 @@ const COMMANDS_WRITE: Record<RoleGrant["commands"], string> = {
  * What a role session's head says of where its file tools write, by the
  * place the grant gives them (`RoleGrant.writes`), where the head says
  * more than the tools it names: a grant that writes the frame holds the two
- * tools that write and lets them write in one folder (`Daemon#writableOf`).
+ * tools that write and lets them write in one folder (`daemon-role-sessions.ts#RoleSessionsSubject.writableOf`).
  */
 const FILES_WRITE: Record<RoleGrant["writes"], string> = {
   worktree: "",

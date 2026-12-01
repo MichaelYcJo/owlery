@@ -10,7 +10,7 @@
 import type { EditorState } from "../shared/ipc";
 import { type StageName, type StageRow, chosenOf, settingsRows } from "../shared/stage-models";
 import { byId, held, request, send } from "./shared";
-import { fileOpener, type FileOpener } from "./view";
+import { fileOpener, type FileOpener } from "./view/pane";
 
 const dialog = byId<HTMLDialogElement>("app-settings-dialog");
 const field = byId<HTMLSelectElement>("app-settings-editor");
@@ -31,7 +31,7 @@ const toDefault = new Set<StageName>();
 const asked = new Set<number>();
 let refused = false;
 
-/** Who opens a file a pane printed, as the main process last said the choice and the editors the Mac holds (./view, `fileOpener`). */
+/** Who opens a file a pane printed, as the main process last said the choice and the editors the Mac holds (./view/pane, `fileOpener`). */
 export function editorOpener(): FileOpener {
   return fileOpener(editor);
 }

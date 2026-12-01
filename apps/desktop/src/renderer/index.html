@@ -506,7 +506,7 @@
       #back .back-foot { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-7); }
       #back .back-foot .converted-says, #back .back-foot .refused { color: var(--ink-muted); }
       #back .unread { color: var(--state-failed); overflow-wrap: anywhere; }
-      /* "Side by side": the stage's panes are tiles in the tabs' order, row by row, in two columns for 2 to 4 tiles, three for 5 to 9 and four for 10 to 16, the last tile spanning what is left of its row (./view.ts, `stageGrid`). Each tile stands where its grid area places it. A rule stands between the tiles: each tile draws the one at its left, and the one above it, in the middle of the margin between it and its neighbour. */
+      /* "Side by side": the stage's panes are tiles in the tabs' order, row by row, in two columns for 2 to 4 tiles, three for 5 to 9 and four for 10 to 16, the last tile spanning what is left of its row (./view/stage.ts, `stageGrid`). Each tile stands where its grid area places it. A rule stands between the tiles: each tile draws the one at its left, and the one above it, in the middle of the margin between it and its neighbour. */
       #stage:is([data-columns="2"], [data-columns="3"], [data-columns="4"]) { display: grid; grid-auto-rows: minmax(0, 1fr); }
       #stage[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       #stage[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -902,7 +902,7 @@
           </div>
           <p id="no-panes" hidden>No pane is open in this work item.</p>
           <div id="stage">
-            <!-- The find bar stands in the screen of the pane it searches while it is open (./work-item-view.ts, `openFind`). -->
+            <!-- The find bar stands in the screen of the pane it searches while it is open (./find-bar.ts, `openFind`). -->
             <div id="find-bar" role="search" aria-label="Find in the pane's output" hidden>
               <input id="find-field" autocomplete="off" spellcheck="false" placeholder="Find" aria-label="Find in the pane's output" />
               <button id="find-case" class="icon-button" type="button" aria-pressed="false" aria-label="Match case" title="Match case"><span class="glyph" aria-hidden="true">Aa</span></button>
@@ -945,7 +945,7 @@
           <dl id="view-fact-list"></dl>
           <div id="view-detail" class="detail"></div>
         </div>
-        <!-- Hidden while it holds no line (./view.ts, `chainList`). -->
+        <!-- Hidden while it holds no line (./view/facts.ts, `chainList`). -->
         <ul id="view-chain" aria-label="The daemon's chain" hidden></ul>
         <section id="view-inspection">
           <span id="view-inspection-place"></span>
@@ -995,7 +995,7 @@
             <p id="work-item-issues-foot"></p>
           </div>
         </div>
-        <!-- "Name", "Branch" and "Open" are hidden with two issues or more picked, and "Name" and "Branch" with one issue picked and "Nothing: Owlery builds it" chosen in "Open" (./view.ts, pickedForm). -->
+        <!-- "Name", "Branch" and "Open" are hidden with two issues or more picked, and "Name" and "Branch" with one issue picked and "Nothing: Owlery builds it" chosen in "Open" (./view/form.ts, pickedForm). -->
         <label id="work-item-title-field">
           Name
           <span class="row"><input id="work-item-title" autocomplete="off" /></span>
@@ -1021,9 +1021,9 @@
             <select id="work-item-kind"></select>
           </span>
         </label>
-        <!-- What the hand-over of one issue does, while "Nothing: Owlery builds it" is chosen (./view.ts, HAND_OVER_OPTION). -->
+        <!-- What the hand-over of one issue does, while "Nothing: Owlery builds it" is chosen (./view/form.ts, HAND_OVER_OPTION). -->
         <p id="work-item-kind-hint" class="field-hint" aria-live="polite" hidden></p>
-        <!-- The route and where its run ends (./view.ts, routeFields). Hidden where the form registers a repository alone, and where the daemon's plan says the repository is not on the owl chain. -->
+        <!-- The route and where its run ends (./view/route.ts, routeFields). Hidden where the form registers a repository alone, and where the daemon's plan says the repository is not on the owl chain. -->
         <div id="work-item-route-fields" hidden>
           <label>
             Route
@@ -1143,7 +1143,7 @@
     <dialog id="route-dialog">
       <form id="route-form">
         <h2 id="route-head" class="head"></h2>
-        <!-- Said in place of the fields where the plan says the repository is not on the Owl Chain (./view.ts, routeDialog). -->
+        <!-- Said in place of the fields where the plan says the repository is not on the Owl Chain (./view/route.ts, routeDialog). -->
         <p id="route-says" class="says" hidden></p>
         <!-- The form's two fields for the work item's repository and stored base, and the grounds. Hidden until the plan of the repository answers, and where it says the repository is not on the Owl Chain. -->
         <div id="route-fields" hidden>

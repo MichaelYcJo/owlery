@@ -1,0 +1,172 @@
+// The decisions made for a work item without asking, the steps left for the
+// person, and a word or a route of the person's that no commit holds yet, as
+// a line, the preview and a view say them. Like every module of this
+// folder, it draws nothing.
+import { type Decision, type DecisionKind, type LeftStep, type Look, type Unread, type WorkItem } from "../../shared/protocol";
+import { ageOf } from "./words";
+import { lookedAt, mergedWorkItem } from "./work-item";
+
+/** The decisions made for a work item in place of asking, in the order they were recorded: the ones the daemon sends, or none for a daemon of an earlier build, which sends no such field. */
+export function decisionsOf(workItem: WorkItem): readonly Decision[] {
+  return (workItem.decisions as Decision[] | undefined) ?? [];
+}
+
+/**
+ * The mark a work item's line carries for the steps left for the person and
+ * the decisions made for it in place of asking: first how many heavy
+ * decisions the person has not seen, "1 heavy", then how many steps of its
+ * record stand `left`, "1 step for you", then how many other decisions the person
+ * has not seen, and how many reversals wait for a stage, with the words of
+ * `wordOwedMark` after them. `text` is what the line shows, each a count with
+ * words after it as the window counts, "1 heavy, 1 step for you, 2 decided, 1
+ * reversed", and `title` is what it says to a pointer, "1 heavy decision, 1 step for you, 2
+ * decisions without asking, 1 reversed": on a crowded line the shown words
+ * are cut from their end. A step `taken` is in no count. A decision the person has not seen is one that
+ * stands as made, its state `decided`, and that the look does not hold for
+ * the work item, told by its id; where no look is recorded the person has
+ * seen none. A heavy decision is one whose record holds a `heavy:` line, and
+ * a decision a daemon of an earlier build sent holds none. A reversal waits while its decision's state is `reversed`,
+ * whatever the look holds. A decision that is `applied` or `carried` is in
+ * neither count. No count where all are zero, and none for a work item
+ * whose pull request merged, whose view still lists every decision; `text`
+ * and `title` are empty where there is no count and no such words. No
+ * step and no decision changes the line's state or its group.
+ */
+export function decisionMark(workItem: WorkItem, look: Look | null): { text: string; title: string } {
+  const owed = wordOwedMark(workItem);
+  const joined = (...words: string[]): string => [...words, owed].filter((word) => word !== "").join(", ");
+  if (mergedWorkItem(workItem)) return { text: owed, title: owed };
+  const before = lookedAt(workItem, look);
+  const seen = new Set(before ? decisionsOf(before).map((decision) => decision.id) : []);
+  const unread = decisionsOf(workItem).filter((decision) => decision.state === "decided" && !seen.has(decision.id));
+  const weighed = unread.filter((decision) => (decision.heavy ?? null) !== null).length;
+  const unseen = unread.length - weighed;
+  const reversed = decisionsOf(workItem).filter((decision) => decision.state === "reversed").length;
+  const waits = reversed === 0 ? "" : `${reversed} reversed`;
+  const left = stepsOf(workItem).filter((step) => step.state === "left").length;
+  const steps = left === 0 ? "" : `${left} ${left === 1 ? "step" : "steps"} for you`;
+  return {
+    text: joined(weighed === 0 ? "" : `${weighed} heavy`, steps, unseen === 0 ? "" : `${unseen} decided`, waits),
+    title: joined(weighed === 0 ? "" : `${weighed} heavy ${weighed === 1 ? "decision" : "decisions"}`, steps, unseen === 0 ? "" : `${unseen} ${unseen === 1 ? "decision" : "decisions"} without asking`, waits),
+  };
+}
+
+/** The steps left for the person on a work item, as the daemon read them in its record, and none where a daemon of an earlier build sent no such field. */
+function stepsOf(workItem: WorkItem): readonly LeftStep[] {
+  return workItem.steps ?? [];
+}
+
+/** The head the preview and a work item's view list the steps left for the person under. */
+export const STEPS_HEAD = "Steps for you";
+
+export interface StepLine {
+  /** The step's id, which "Mark taken" sends. */
+  id: number;
+  /** What the step asks of the person. */
+  does: string;
+  /** How the person takes it. */
+  how: string;
+  /** Why it is left to the person, after "Grounds: ". */
+  grounds: string;
+  /** Whether the person marked it taken: a step taken reads "Taken", and one left offers "Mark taken". */
+  taken: boolean;
+}
+
+/** The lines of the steps left for the person on a work item, every one of them, taken or not, in the order of its record. */
+export function stepLines(workItem: WorkItem): StepLine[] {
+  return stepsOf(workItem).map(({ id, does, how, grounds, state }) => ({ id, does, how, grounds: `Grounds: ${grounds}`, taken: state === "taken" }));
+}
+
+/** The head the preview and a work item's view list the decisions under. */
+export const DECISIONS_HEAD = "Decided without asking";
+
+/** Each kind of decision as its line says it. */
+const DECISION_KIND: Record<DecisionKind, string> = { route: "Route", default: "Default taken", scope: "Scope chosen", answered: "Answered from the tree", chosen: "Chosen, easiest to undo", fold: "Fold judged", local: "Changed on the machine" };
+
+export interface DecisionLine {
+  id: number;
+  /** The decision's kind in words. */
+  kind: string;
+  /** What was decided. */
+  says: string;
+  /** Why, after "Grounds: ". */
+  grounds: string;
+  /** Who decided, after "Decided by ", or empty where the record does not say. */
+  by: string;
+  /** Why the decision is costly to undo, after "Heavy: ", or empty where its record holds no `heavy:` line. */
+  heavy: string;
+  /** How long the decision has been in its state, in the words of an age: since the daemon first read it as made, or as reversed, applied or carried. Empty where the daemon sent no time. */
+  age: string;
+  /** For a decision that no longer stands as made: that a person reversed it, that a commit took the reversal in or that it was carried to another home, and the message the person gave. Null while it stands. A work item's view offers "Reverse" on a line that stands. */
+  reversed: { head: string; message: string } | null;
+}
+
+/** The lines of the decisions made for a work item in place of asking, every one of them, whatever its state: the heavy ones first, then the others, each group the last of the record first. */
+export function decisionLines(workItem: WorkItem, now: number): DecisionLine[] {
+  const latest = [...decisionsOf(workItem)].reverse();
+  const weighs = (decision: Decision): boolean => (decision.heavy ?? null) !== null;
+  return [...latest.filter(weighs), ...latest.filter((decision) => !weighs(decision))].map(({ id, kind, says, grounds, heavy, by, state, reversal, landed, since }) => ({
+    id,
+    kind: DECISION_KIND[kind] ?? kind,
+    says,
+    grounds: `Grounds: ${grounds}`,
+    by: by ? `Decided by ${by}` : "",
+    heavy: heavy ? `Heavy: ${heavy}` : "",
+    age: since === null ? "" : ageOf(since, now),
+    reversed: state === "decided" ? null : { head: state === "applied" ? `Applied in ${landed ?? ""}` : state === "carried" ? `Carried to ${landed ?? ""}` : "Reversed", message: reversal ?? "" },
+  }));
+}
+
+/**
+ * What the preview and a work item's view say, under the list of the
+ * decisions, of each block and line the daemon's reader did not read: its
+ * line in the file it stands in, `decisions.md` for the work item's record
+ * and `routing.md` for a `route` block of its routing (`Unread.file`), and
+ * the reader's reason, in the order the daemon sends them. Nothing was
+ * decided on such a line, and no decision, question or judgment of the
+ * route was read from it. None for a daemon of an earlier build, which
+ * sends no such field.
+ */
+export function unreadLines(workItem: WorkItem): string[] {
+  return ((workItem.unread as Unread[] | undefined) ?? []).map(({ line, why, file }) => `Line ${line} of ${file ?? "decisions.md"} was not read: ${why}`);
+}
+
+/**
+ * What the preview and a work item's view say, above the decisions, of a
+ * word of the person's, a reversal, an answer or a step marked taken, that the work item's
+ * record holds and no commit holds yet (`WorkItem.wordOwed`), and whether
+ * it is a failure. While the word waits for a session: why, and that
+ * Owlery commits it once that has ended. Where its commit failed: git's
+ * reason, and that Owlery tries again. Null where nothing is owed, and for
+ * a daemon of an earlier build, which sends no such field.
+ */
+export function wordOwedSays(workItem: WorkItem): { text: string; failed: boolean } | null {
+  const owed = workItem.wordOwed ?? null;
+  if (owed === null) return null;
+  return owed.waits === "retry"
+    ? { text: `The record holds a word of yours that was not committed: ${owed.why}. Owlery tries again.`, failed: true }
+    : { text: `The record holds a word of yours that no commit holds yet: ${owed.why}. Owlery commits it once that has ended.`, failed: false };
+}
+
+/**
+ * What the preview and a work item's view say, beside the sentence of a
+ * word of the person's (`wordOwedSays`), of the person's change of the
+ * work item's route in its view that no commit of its `routing.md` holds
+ * yet (`WorkItem.routeOwed`), and whether it is a failure. While the change
+ * waits: why, and that Owlery commits it once that has ended. Where its
+ * commit failed: the reason, and that Owlery tries again. Null where no
+ * change waits, and for a daemon of an earlier build, which sends no such
+ * field. The inbox's line carries no mark of it.
+ */
+export function routeOwedSays(workItem: WorkItem): { text: string; failed: boolean } | null {
+  const owed = workItem.routeOwed ?? null;
+  if (owed === null) return null;
+  return owed.waits === "retry"
+    ? { text: `Your change of the route was not committed: ${owed.why}. Owlery tries again.`, failed: true }
+    : { text: `Your change of the route is not in routing.md yet: ${owed.why}. Owlery commits it once that has ended.`, failed: false };
+}
+
+/** The words a work item's line carries after the count of its decisions where the commit of a word of the person's failed, and nothing otherwise: a word that waits for a working session is the usual case and marks no line. */
+export function wordOwedMark(workItem: WorkItem): string {
+  return workItem.wordOwed?.waits === "retry" ? "word not committed" : "";
+}

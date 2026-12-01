@@ -16,7 +16,7 @@ export interface BatchItem {
 /** A request's batch as `requestBatch` reads it. */
 export interface RequestBatch<T extends BatchItem = WorkItem> {
   request: number;
-  /** The request's work items that are not archived, in the order they were made. A work item whose chain stopped before its batch names a request of its own from that stop on (`Daemon#chainSet`), or from the next daemon's start where its daemon ended during the stage (the `Daemon` constructor), so the request it left does not list it. */
+  /** The request's work items that are not archived, in the order they were made. A work item whose chain stopped before its batch names a request of its own from that stop on (`daemon-chain-start.ts#ChainStartSubject.chainSet`), or from the next daemon's start where its daemon ended during the stage (the constructor of `daemon-chain-start.ts#ChainStartSubject`), so the request it left does not list it. */
   workItems: T[];
   /** Those among them that hold no batch yet: no question asked in the batch and no `batch: none`. */
   framing: T[];

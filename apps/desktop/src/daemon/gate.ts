@@ -5,7 +5,7 @@
 // (`runListing`). This module starts the process and reads no record: its
 // caller reads the command from the work item's worktree, holds the tree to
 // the head around the run, and writes the run's record, through
-// `stage-records.ts`. The callers are the daemon's chain (`Daemon#runGate`)
+// `stage-records.ts`. The callers are the daemon's chain (`daemon-gate.ts#GateSubject.runGate`)
 // and the chain command a pane's session runs (`chain-command.ts`)
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
 import { execFile, spawn } from "node:child_process";

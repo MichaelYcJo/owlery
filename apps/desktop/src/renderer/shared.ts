@@ -1,12 +1,23 @@
 // What the window's parts share: the daemon's lists as the window holds them,
 // the window's own state, the connection to the daemon, and the pieces every
 // part draws with. Each part, a module of its own, draws what the functions
-// of ./view return.
+// of the modules of ./view/ return.
 import type { InstalledApp } from "../shared/ipc";
 import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
 import type { StageModels } from "../shared/stage-models";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, litBy, markedBy, matchWorkItems, placeStarted, placeWords, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, type Role, stageFacts, RUN_SETUP_SAYS, inspectionShown, routeOwedSays, SETUP_HEAD, setupSection, stateHeading, stepLines, STEPS_HEAD, stateSays, stateWithAge, tookUnmerged, unreadLines, untakenSays, wordOwedSays, workItemEntries, type Change, type ChangedSet, type CommitLine, type Entry, type StateFilter } from "./view";
+import { type HeldAccounts } from "./view/accounts";
+import { APPROVAL_HEAD, approvalPlaces, approvalRoute, placeStarted, placeWords } from "./view/approval-line";
+import { answerWaits } from "./view/connection";
+import { decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
+import { type CommitLine, commitLines, fileLines, type HeadlessMark, RUN_SETUP_SAYS, setupSection } from "./view/facts";
+import { codeParts, litBy, markedBy, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts, untakenSays } from "./view/inspection";
+import { inspectionShown } from "./view/inspection-words";
+import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, tookUnmerged, workItemEntries, type Entry } from "./view/line";
+import { matchWorkItems, type StateFilter } from "./view/lists";
+import { type Role } from "./view/stages";
+import { changesOf, type Change, type ChangedSet } from "./view/summary";
+import { SETUP_HEAD } from "./view/words";
 
 export const held = {
   /** True from the daemon's `ready` on. No screen is shown before it. */
@@ -21,27 +32,27 @@ export const held = {
   archived: [] as WorkItem[],
   /** The editors and the terminals the main process found installed, asked for once at load. A menu offers to open a folder in each. */
   apps: [] as InstalledApp[],
-  /** What the status line says of the daemon in place of its state, or nothing: that the daemon is of another build, as the main process answered when this page asked for the daemon (./view, `daemonNotice`). A notice of the window's own stands before it. */
+  /** What the status line says of the daemon in place of its state, or nothing: that the daemon is of another build, as the main process answered when this page asked for the daemon (./view/connection, `daemonNotice`). A notice of the window's own stands before it. */
   daemonNotice: "",
-  /** What the daemon said, in the last `ready`, of a `repositories.json` it could not read at its start and where it kept the file, or null where it said nothing: the status line says it after the window's own notice and the daemon's, and before the agent's (./view, `statusNotice`). */
+  /** What the daemon said, in the last `ready`, of a `repositories.json` it could not read at its start and where it kept the file, or null where it said nothing: the status line says it after the window's own notice and the daemon's, and before the agent's (./view/connection, `statusNotice`). */
   storeNotice: null as string | null,
-  /** What the daemon's adapter said a person should know of its agent, as `ready` and each `agentNotice` since said it, or null where it said nothing: the status line says it after the window's own notice, the daemon's and the store's (./view, `statusNotice`). */
+  /** What the daemon's adapter said a person should know of its agent, as `ready` and each `agentNotice` since said it, or null where it said nothing: the status line says it after the window's own notice, the daemon's and the store's (./view/connection, `statusNotice`). */
   agentNotice: null as string | null,
   /** The headless sessions as the daemon listed them at `ready`, each replaced whole at every `headless` since, and taken out at the `headlessDropped` that names it. */
   headless: [] as HeadlessInfo[],
   /** The look the daemon held when this window said hello, or null where no person looked before. The window keeps none of its own. */
   lastLook: null as Look | null,
-  /** The accounts the daemon keeps and the default one, as `ready` and each `accounts` since said them, or null against a daemon of an earlier build, which sends none: the window then shows no account control and no account's name (./view, `heldAccounts`). */
+  /** The accounts the daemon keeps and the default one, as `ready` and each `accounts` since said them, or null against a daemon of an earlier build, which sends none: the window then shows no account control and no account's name (./view/accounts, `heldAccounts`). */
   accounts: null as HeldAccounts | null,
   /** When the daemon keeps the Mac awake and whether it does now, as `ready` and each `keepAwake` since said it, or null against a daemon that sends none: one of an earlier build, or one that can hold nothing. */
   keepAwake: null as KeepAwake | null,
-  /** What the daemon read of the machine and the caps it keeps there, as `ready` and each `machine` since said them, or null against a daemon that sends none: one of an earlier build, or one given no reader. The Machine button is then hidden (./view, `machineDialog`). */
+  /** What the daemon read of the machine and the caps it keeps there, as `ready` and each `machine` since said them, or null against a daemon that sends none: one of an earlier build, or one given no reader. The Machine button is then hidden (./view/machine, `machineDialog`). */
   machine: null as Machine | null,
   /** The stages with the person's default model of each and its workflow's model, as `ready` and each `stageModels` since said them, or null against a daemon of an earlier build, which sends none: the Settings dialog then draws no row of a stage (./app-settings). */
   stageModels: null as StageModels | null,
-  /** What each heavy command of each repository took, as the daemon last answered the Machine dialog's `readHeavyRuns`, or none before it answered (./view, `heavyRanRows`). */
+  /** What each heavy command of each repository took, as the daemon last answered the Machine dialog's `readHeavyRuns`, or none before it answered (./view/machine, `heavyRanRows`). */
   heavyRan: [] as HeavyRan[],
-  /** The work items the summary lists, worked out at `ready` from that look and the lists of the load, and held until the next load: the ids of the ones that changed since the look, and the ones `ready` carried without an inspection reading, which join where their inspection was then given or lapsed since the look (./view, `changedSet` and `changedSetAfter`). What each says is worked out again from the lists the window holds (`changes`). */
+  /** The work items the summary lists, worked out at `ready` from that look and the lists of the load, and held until the next load: the ids of the ones that changed since the look, and the ones `ready` carried without an inspection reading, which join where their inspection was then given or lapsed since the look (./view/summary, `changedSet` and `changedSetAfter`). What each says is worked out again from the lists the window holds (`changes`). */
   changed: { ids: [], unread: [] } as ChangedSet,
   /** The work item whose view is on screen, or nothing while another screen is. It is kept nowhere else, so a reload opens on the summary or on the inbox. */
   viewing: undefined as number | undefined,
@@ -72,7 +83,7 @@ export function whenUnanswered(take: typeof unanswered): void {
   unanswered = take;
 }
 
-/** The waits on the daemon's answers (./view, `answerWaits`): `send` tells them of each request, and ./renderer of the daemon's `ready` and of each message the daemon sends. */
+/** The waits on the daemon's answers (./view/connection, `answerWaits`): `send` tells them of each request, and ./renderer of the daemon's `ready` and of each message the daemon sends. */
 export const waits = answerWaits({
   after(ms, run) {
     const timer = setTimeout(run, ms);
@@ -106,7 +117,7 @@ export function narrowed(): Entry[] {
   return matchWorkItems(entries(), held.query, held.filter);
 }
 
-/** The changes the summary draws now: each work item of the changed set, as the lists the window holds give it, against the look of the hello (./view, `changesOf`). None where no look is recorded. */
+/** The changes the summary draws now: each work item of the changed set, as the lists the window holds give it, against the look of the hello (./view/summary, `changesOf`). None where no look is recorded. */
 export function changes(): Change[] {
   return held.lastLook ? changesOf(held.lastLook, held.changed.ids, held.workItems, held.sessions, held.paneKinds) : [];
 }
@@ -130,7 +141,7 @@ export function row(...parts: HTMLElement[]): HTMLElement {
   return element;
 }
 
-/** A text of the inspection sheet, its code in the fixed-width face (./view, `codeParts`). Each part is plain text, never markup. */
+/** A text of the inspection sheet, its code in the fixed-width face (./view/inspection, `codeParts`). Each part is plain text, never markup. */
 export function withCode(className: string, text: string, tag = "span"): HTMLElement {
   const element = document.createElement(tag);
   element.className = className;
@@ -166,7 +177,7 @@ export function titleClass(workItemId: number): string {
 }
 
 /**
- * The inspection's place for a work item's inspection (./view, `inspectionShown`): on a line
+ * The inspection's place for a work item's inspection (./view/inspection-words, `inspectionShown`): on a line
  * the small mark, which a commit's row also carries before the mark of the
  * verdict the inspection names (`commitTail`), and in the preview and at the
  * foot of a view's right column the inspection's own drawing. `data-inspection` says which form the page's
@@ -174,7 +185,7 @@ export function titleClass(workItemId: number): string {
  * where it holds at the branch's head, the inspection parted in two where a
  * later commit lapsed it, and nothing where the work item holds no
  * inspection and `untaken` gives the words of its route, which takes none
- * (./view, `untakenSays`). The place says its words to a pointer and to a
+ * (./view/inspection, `untakenSays`). The place says its words to a pointer and to a
  * screen reader.
  */
 export function markPlace(where: "line" | "preview" | "view", inspection: Inspection | null | undefined, untaken: string | null): HTMLElement {
@@ -309,7 +320,7 @@ function counts(text: string): HTMLElement {
  * its whole words to a pointer and to a screen reader; a verdict's mark that
  * the work item's inspection names carries the inspection's place, lit or
  * parted, before its words. A mark whose commit a stage of the picked role
- * named is lit (./view, `litBy`).
+ * named is lit (./view/inspection, `litBy`).
  */
 function commitTail(line: CommitLine, workItem: WorkItem, picked: Role | null): HTMLElement {
   const tail = part("tail", "");
@@ -357,14 +368,14 @@ function item(className: string, ...parts: HTMLElement[]): HTMLElement {
  * The approval line's section, or null for a work item that carries no
  * record of its chain and for one on the direct route: the route's words
  * after the heading where the work item carries a route, and the places in
- * order (./view, `approvalPlaces`), each its mark, which says the place's
+ * order (./view/approval-line, `approvalPlaces`), each its mark, which says the place's
  * whole words, the role's name and a note under the name. A rule after
  * each name but the last place's joins it to the next place, where the
  * theme draws one, and the inspector's place holds the inspection's place
  * there. Under the places stands each place's line of text, plain text and
  * never markup, in the colour of a failure for a place that failed. Where
  * `pick` is given, as a view gives it, each place that has started
- * (./view, `placeStarted`) holds its mark, its name and its note in a
+ * (./view/approval-line, `placeStarted`) holds its mark, its name and its note in a
  * button whose words are the mark's, whose press hands `pick` the place's
  * role, and the place of the `picked` role is drawn picked. A place not
  * started stays a mark, as does every place where `pick` is not given.
@@ -582,7 +593,7 @@ export function stageKey(line: StageLine): string {
  * One stage's line of the back: its name, how it ended, its time, its
  * tokens, its cache and its cost, each in a cell under `STAGE_COLUMNS`, and
  * under them, spanning them, its second row: the line's facts as sentences
- * (./view, `stageFacts`), "Show the record" where the line names a record,
+ * (./view/inspection, `stageFacts`), "Show the record" where the line names a record,
  * and each record's text the person asked for, under its path where the line
  * names more than one, whole and plain, never markup. A line of the picked
  * role's kinds is marked.
@@ -672,7 +683,7 @@ function roundPart(round: RoundPart, acts: SheetActs | undefined): HTMLElement {
  * The inspection sheet as the window draws it in the back's place
  * (../shared/inspection-sheet, `Back`), from its top: the large inspection, drawn from
  * the work item's `inspection` as the lists carry it, or the words of its route
- * where `untaken` gives them (./view, `untakenSays`), with the words of its state,
+ * where `untaken` gives them (./view/inspection, `untakenSays`), with the words of its state,
  * a lapsed inspection's sentence and the commit that lapsed it; the inspection's record;
  * the head's sentences; each round's part; the stages after the rounds; the
  * sums; the line of the sessions outside the chain; the sentence on a
