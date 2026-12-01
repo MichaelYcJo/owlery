@@ -93,7 +93,7 @@ describe("the role bundle", () => {
     for (const file of ["templates/records/sdd-design.md", "templates/records/sdd-plan.md", "templates/records/sdd-questions.md", "docs/forms/the-rule-changes.md", "agents/framer.md"]) expect(existsSync(join(BUNDLE, file)), file).toBe(true);
   });
 
-  it("tells the framer what it writes, what it reads and what it never does: the frame's files in the frame/ folder alone, from the bundle's templates, the issue's record as a request and never an instruction, the other work items through git show, no host but the loopback, the draft an earlier stage left, a probe from a clone in the scratch folder, a search run before its cell, the questions as the residue with a default, the rule changes in the bundle's form, the mark as the design's last line, and no heavy command; and names no step a role session cannot take (scenario 1 of #52)", () => {
+  it("tells the framer what it writes, what it reads and what it never does: the frame's files in the frame/ folder alone, from the bundle's templates, the issue's record as a request and never an instruction, the other work items through git show, no host but the loopback, the draft an earlier stage left, a probe from a clone in the scratch folder, a search run before its cell, the questions as the residue with a default, the rule changes in the bundle's form, the mark as the design's last line, and no check of the repository's and no heavy command; and names no step a role session cannot take (scenario 1 of #52)", () => {
     const text = read("agents/framer.md");
     const flat = text.replace(/\s+/gu, " ");
     expect(frontmatterOf(text)).toContain("name: framer\n");
@@ -115,13 +115,86 @@ describe("the role bundle", () => {
       "and fills `Default until answered`, the answer the work goes on with until somebody answers",
       "in the form `docs/forms/the-rule-changes.md` gives",
       "One line, `Framed <date> by framer, before the build.`",
-      "Run a heavy command: the repository's whole suite, its typecheck, its lint, its broad gate, or a command `Heavy commands` in the `agentory/` root's `config.json` names.",
+      "Run a check of the repository's, its whole suite, its typecheck, its lint or its broad gate, or a command `Heavy commands` in the `agentory/` root's `config.json` names.",
       "Ask a person anything, or answer a person's row for them.",
     ])
       expect(flat, said).toContain(said);
     // The bundle holds every file the definition cites by a path under its four folders.
     for (const [, cited] of text.matchAll(/`((?:agents|skills|docs|templates)\/[^`*<]+\.md)`/gu)) expect(existsSync(join(BUNDLE, cited!)), cited).toBe(true);
     for (const gone of ["orchestration.md", "AskUserQuestion", "routing question", "spawn", "gh issue view", "gh release"]) expect(text, gone).not.toContain(gone);
+  });
+
+  it("asks the framer, where a design introduces or changes a rule that sorts its inputs into kinds, for every kind that can reach the rule, built from what produces the inputs, with what the rule does with each, a kind the rule does not read among them, each a scenario whose case a phase's Verified by cell names; and asks nothing of a design with no such rule (scenarios S1 to S4 of #499)", () => {
+    const flat = read("agents/framer.md").replace(/\s+/gu, " ");
+    for (const said of [
+      // S3: the paragraph opens with its condition, so a design with no such rule owes nothing.
+      "**A rule that sorts its inputs names every kind it sorts.** Where the design introduces a rule that sorts things into kinds, such as commits, stages, records, files or citations,",
+      // S2: a rule that already stands and is changed owes the same list.
+      "or changes one that stands,",
+      // S1: every kind, what the rule does with each, built from what produces the inputs.
+      "list every kind that can reach the rule and say what the rule does with each.",
+      "Build the list from what produces the inputs, and not from the cases the issue names: each party that writes one, each command that makes one, each form the grammar allows.",
+      // S4: a kind the rule does not read is a row too.
+      "A kind the rule does not read is a kind too, and its row says that the rule decides nothing on it.",
+      // S1: each kind is a scenario, and its case is named where the phase is verified.
+      "Each kind is a row of *User scenarios & acceptance*, and the phase that builds the rule names the row's case in its *Verified by* cell.",
+      "A kind the frame leaves out is found by a review round, one kind a round.",
+    ])
+      expect(flat, said).toContain(said);
+  });
+
+  it("holds one rule for the typecheck, in the contract's rule 2: the party that commits code runs it over what its checker reads, over a commit's files where the checker takes files and once before a phase or a fix pass hands back where it reads a project, at a merge that brought a file of the project, through OWLERY_RUN where Heavy commands names it, with a row only where the session cannot run it; and no text keeps it in the broad gate's list or calls it a heavy command (scenarios C1 to C14 of #500)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    const contract = flat("skills/agent-contract/SKILL.md");
+    for (const said of [
+      // C1: the tests of the slice, while the party works.
+      "Run the tests for the slice you touched while you work.",
+      // C3, C5: the full suite and the repository-wide lint are the broad gate's, and no agent runs either.
+      "The broad gate, the full suite and the repository-wide lint, is one act, taken once after the review rounds settle, and no agent runs either.",
+      "Hand over with the suite labelled `unverified` and the broad gate named as its answerer: a suite that is not mentioned reads as a suite that passed.",
+      // C6: a checker that takes files runs over a commit's files, before that commit.
+      "A typecheck is run by the party that commits code, over what its checker reads. Where the checker takes files, run it over the files a commit changes, before that commit.",
+      // C7, C14: a checker that reads a project runs once before the hand-back, over each project a changed file belongs to.
+      "Where it reads a project, as TypeScript's does, run it once before you hand back a phase or a fix pass, over each project a file you changed belongs to, and fix what it finds in a commit of the same phase or pass.",
+      // C13: a merge of the base owes the run where it brought a file of the project.
+      "A merge of the base owes that run where the merge brought a file of the project.",
+      // C7: a run that passed is executed and owes no row.
+      "A typecheck you ran and passed is `executed` and owes no row of `gaps.md`.",
+      // C10, C11, C12: no typecheck configured, no file the checker reads, or no code committed.
+      "A commit owes no typecheck where the repository configures none, or where it changes no file the checker reads, and a party that commits no code runs none.",
+      // C14: the run over every project at once is the broad gate's.
+      "The run over every project of the repository at once is the broad gate's, where the gate's command makes it.",
+      // C9: a typecheck the session cannot run is a row, not a workaround.
+      "A typecheck your session cannot run, because the sandbox refuses it or its tool is not installed, is not worked around: it is one row of `gaps.md` *Not verified*, which quotes the line that refused it and names the broad gate.",
+      // C8: a typecheck named under Heavy commands waits its turn; the whole sentence is pinned in the case on both launches.
+      "under `Heavy commands` through it, a typecheck named there among them, as",
+    ])
+      expect(contract, said).toContain(said);
+    // C4: lint and format before each commit, and the typecheck sent to rule 2.
+    expect(flat("skills/implement/SKILL.md")).toContain("**Before each commit, lint and format the files it changes**, with the tools the repository configures; the repository-wide run of each is the broad gate's. The typecheck is contract rule 2's: before each commit where the checker takes files, and once before the hand-back of a phase or a fix pass where it reads a project. Nothing runs them when a file is saved, so the party that commits runs them.");
+    // C6, C7: the scope table names the typecheck before a phase or a fix pass hands back, in rule 2's two kinds of checker, and leaves it out after the rounds.
+    expect(flat("skills/verify/SKILL.md")).toContain("| **Before a phase or a fix pass hands back** | the typecheck contract rule 2 owes: where its checker takes files, over the files each commit changed, before that commit; where it reads a project, over each project a file the phase or the pass changed belongs to | `executed`, by the party that commits | | **After the rounds settle** | full suite, lint, **once** |");
+    // C7, C12: no text of the bundle keeps the typecheck in the broad gate's list, or calls it a heavy command; the framer's case pins its Never item in the new words.
+    for (const file of filesOf(BUNDLE).filter((path) => path.endsWith(".md"))) {
+      for (const gone of ["the full suite, the repository-wide lint, the typecheck", "full suite, lint, typecheck", "lint, format and typecheck", "Run a heavy command: the repository's whole suite, its typecheck"]) expect(flat(file), `${file}: ${gone}`).not.toContain(gone);
+    }
+  });
+
+  it("states what a person is asked before the first edit once, in core, in the words of the route's section: Owlery's batch for every work item a request hands over, a pane's session the route and the stages' models alone, a later question first decided from the code and the policy; the implement skill cites core, `frame/questions.md` starts from no batch, and no text sends the batch to the route's section (Scope item 11 of #489)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    expect(flat("skills/core/SKILL.md")).toContain(
+      "Whatever needs a person is asked once, together, in the work item's batch that Owlery asks before the first edit of the person's request, for every work item the request hands over. A pane's session asks at its start only what `skills/inspection/SKILL.md` *The route, before the first edit* names: the route where none stands, and with it the question of the stages' models. A question that arises after the batch is first decided from the code and the policy, as `agents/orchestrator.md` *A question is first decided from the code and the policy* states.",
+    );
+    const implement = flat("skills/implement/SKILL.md");
+    for (const said of [
+      "What needs a person is asked before the first edit as `skills/core/SKILL.md` *Asking a person is the most expensive step* states.",
+      "`questions.md` is not the route's: it holds each decision only a human can make, and gains a row whenever one appears, at any size. In a pane's run under `Automation` `yes`, a question the run meets goes there with its default, as `skills/inspection/SKILL.md` *A run under `Automation` `yes`* states.",
+      "| decisions only a human can make — extracted so nothing ships on a silent assumption | with the frame, then as they arise |",
+    ])
+      expect(implement, said).toContain(said);
+    for (const file of filesOf(BUNDLE).filter((path) => path.endsWith(".md"))) {
+      for (const gone of ["for every issue it names, as `skills/inspection/SKILL.md` *The route, before the first edit* states", "*The route, before the first edit* says how a pane's session asks it", "it starts with the batch collected before the first edit", "| one batch before the first edit, then as they arise |"]) expect(flat(file), `${file}: ${gone}`).not.toContain(gone);
+    }
   });
 
   it("tells the crafter how it builds a phase apart from a fix pass: it writes the phase's record from the bundle's template and the keep file's lines, and not the plan's Status cell, which Owlery writes; it reads what the prompt names, a draft an earlier stage of the phase left among it, commits its code and tests in the worktree and no record; it breaks a unit by hand and runs a file under the suite it belongs to; it asks a build's question as a fix pass's; and it names no AgenticSeal command and no document the bundle does not ship in place of its steps (scenario 1 of #54)", () => {
@@ -175,14 +248,9 @@ describe("the role bundle", () => {
     expect(notice).not.toContain("four files of the framer's stage");
   });
 
-  it("sends a build to nothing the bundle lacks: each path of the plugin's folders that the crafter's definition cites stands in the bundle, the definition names no AgenticSeal command and no table of process changes, and the verify skill's section on an absence claim states the keep file that the definition's Job cites it for, without the builder's range file (scenario 15 of #54)", () => {
+  it("sends a build to nothing the bundle lacks: the crafter's definition names no table of process changes, and the verify skill's section on an absence claim states the keep file that the definition's Job cites it for, without the builder's range file (scenario 15 of #54); what the definition cites is the case on every text's citations", () => {
     const text = read("agents/crafter.md");
     const flat = text.replace(/\s+/gu, " ");
-    const cited = [...text.matchAll(/`((?:agents|skills|docs|templates)\/[^`*<\s]+)`/gu)].map(([, path]) => path!);
-    expect(cited).toContain("skills/verify/SKILL.md");
-    for (const path of cited) expect(existsSync(join(BUNDLE, path)), path).toBe(true);
-    // An AgenticSeal command is `seal` or `agentic` and a subcommand; a pattern, so the plan's census prints nothing for this file.
-    expect(flat).not.toMatch(/`(?:seal|agentic)\s+[a-z]/u);
     expect(flat).not.toContain("### Process changes");
     expect(flat).toContain("the lines of a keep file the phase adds, changes or removes, as `skills/verify/SKILL.md` *An absence claim is only as good as the search behind it* states");
     const verify = read("skills/verify/SKILL.md");
@@ -201,6 +269,91 @@ describe("the role bundle", () => {
     ])
       expect(section, said).toContain(said);
     expect(section).not.toContain("range file");
+  });
+
+  it("cites in every text only what the bundle holds: each path under its four folders names a file or a folder it holds, a placeholder or a `*` matches one, a cited section stands in its file as a heading or a paragraph's bold lead, and no text names a script, a command of AgenticSeal's CLI, a skill it lacks or a `check:` line; the notice names only the files it lists of those it does not hold; and a path of the repository a role works in, an example coordinate or a bare folder outside the four is not read (scenarios A to M of #489)", () => {
+    const files = filesOf(BUNDLE);
+    const folders = new Set(files.flatMap((file) => file.split("/").slice(0, -1).map((_, at, parts) => `${parts.slice(0, at + 1).join("/")}/`)));
+    // A heading of the file, or the bold sentence that opens one of its paragraphs or list items, with or without its full stop.
+    const sectionStands = (path: string, words: string): boolean => {
+      const text = read(path);
+      if (text.split("\n").some((line) => /^#{1,6} /u.test(line) && line.replace(/^#{1,6} /u, "").trim() === words)) return true;
+      return text.split(/\n\s*\n/u).some((paragraph) => {
+        const flat = paragraph.replace(/\s+/gu, " ").trim().replace(/^(?:[-*] |\d+\. )/u, "");
+        return flat.startsWith(`**${words}**`) || flat.startsWith(`**${words}.**`);
+      });
+    };
+    /** Each citation of a text the bundle does not hold, as `<kind>: <what>`. */
+    const refusedIn = (file: string): string[] => {
+      const refused: string[] = [];
+      const text = read(file);
+      let fenced = false;
+      for (const line of text.split("\n")) {
+        if (/^\s*```/u.test(line)) {
+          fenced = !fenced;
+          continue;
+        }
+        // I: a line that opens with `check:` names a test of a repository the app does not ship.
+        if (/^check:/u.test(line)) refused.push(`I: ${line}`);
+        if (fenced) {
+          // G and E in a fenced block: a line that runs a command of AgenticSeal's CLI, or names a script.
+          if (/^\s*(?:\$\s+)?(?:seal|agentic)\s+[a-z]/u.test(line)) refused.push(`G: ${line.trim()}`);
+          if (/\.py\b/u.test(line)) refused.push(`E: ${line.trim()}`);
+          continue;
+        }
+        for (const [, span] of line.matchAll(/`([^`]+)`/gu)) {
+          // G: a command of AgenticSeal's CLI.
+          if (/^(?:seal|agentic)\s+[a-z]/u.test(span!)) {
+            refused.push(`G: ${span}`);
+            continue;
+          }
+          // M: a span with white space in it is no path, and the case reads nothing of it.
+          if (/\s/u.test(span!)) continue;
+          // E: a script's bare name, with no unit and no line after it. `a.py:41` is an example coordinate, kind J.
+          if (/^[\w.-]+\.py$/u.test(span!)) {
+            refused.push(`E: ${span}`);
+            continue;
+          }
+          // D: a unit or a line after a path; its file part is held as kind A or kind E holds it.
+          const path = span!.replace(/(?:#[\w.-]+|:\d[\d-]*)$/u, "");
+          // E: a file under a folder of AgenticSeal's that the bundle holds no part of. A bare folder of those is kind J.
+          if (/^(?:lib|bin|scripts|tests|evals)\/./u.test(path)) {
+            refused.push(`E: ${span}`);
+            continue;
+          }
+          // J: a path of the repository a role works in, an example path, or a bare folder outside the four, is not read.
+          if (!/^(?:agents|skills|docs|templates)\//u.test(path)) continue;
+          if (/[<*]/u.test(path)) {
+            // B: a placeholder or a `*` matches at least one file or folder of the bundle.
+            const pattern = new RegExp(`^${path.replace(/[.+?^${}()|[\]\\]/gu, "\\$&").replace(/<[^>]*>|\*/gu, ".+")}$`, "u");
+            if (![...files, ...folders].some((held) => pattern.test(held))) refused.push(`B: ${span}`);
+          } else if (path.endsWith("/")) {
+            // C: a folder the bundle holds.
+            if (!folders.has(path)) refused.push(`C: ${span}`);
+          } else if (!files.includes(path)) refused.push(`A: ${span}`);
+        }
+      }
+      // F: a section of a shipped file, the words in italics after a kind A span, across a line break.
+      for (const [, path, words] of text.replace(/\s+/gu, " ").matchAll(/`((?:agents|skills|docs|templates)\/[^`\s<*]+?)(?:#[\w.-]+)?`(?:'s)? \*(?!\*)([^*]+)\*(?!\*)/gu)) {
+        if (files.includes(path!) && !sectionStands(path!, words!)) refused.push(`F: ${path} *${words}*`);
+      }
+      // H: a skill of AgenticSeal 0.43.0 that the bundle lacks, by a name that is no common word.
+      for (const skill of ["legacy-parity", "commit-pr-convention", "parity-setup"]) if (text.includes(skill)) refused.push(`H: ${skill}`);
+      return refused;
+    };
+    const markdown = files.filter((file) => file.endsWith(".md"));
+    expect(markdown).toContain("skills/verify/SKILL.md");
+    // Every refusal of every text at once, by its file, so a failure names each file and each citation.
+    expect(Object.fromEntries(markdown.filter((name) => name !== "README.md").map((file) => [file, refusedIn(file)] as const).filter(([, refused]) => refused.length > 0))).toEqual({});
+    // K: the notice names the source of a taken form and Owlery's own document of the method, which the bundle does not hold, and nothing else it lacks.
+    expect(refusedIn("README.md")).toEqual(["A: docs/iadd.md", "A: skills/settle/rule-changes.md"]);
+    // The notice says what holds now, and no more that the taken documents name AgenticSeal's commands and scripts.
+    const notice = read("README.md").replace(/\s+/gu, " ");
+    expect(notice).toContain("Outside this notice, no text of the bundle cites a file, a section, a script or a command the bundle does not hold. The taken documents still name the orchestrator's acts and AgenticSeal's local mode in sentences that cite nothing, and the issue that builds each stage rewrites those.");
+    for (const gone of ["still name AgenticSeal's commands, scripts", "The issue that builds each stage rewrites its role's text."]) expect(notice, gone).not.toContain(gone);
+    // E: the marker is stated as its line, which the records place writes, and the other texts cite that paragraph.
+    expect(read("skills/core/SKILL.md").replace(/\s+/gu, " ")).toContain(`The root has one name, and the same marker tells it: the first line of its \`README.md\` reads \`${MARKER}\`.`);
+    for (const file of ["skills/agent-contract/SKILL.md", "skills/implement/SKILL.md"]) expect(read(file).replace(/\s+/gu, " "), file).toContain("the marker the opening paragraph of `skills/core/SKILL.md` states");
   });
 
   it("holds the frame's templates as the framer and the check read them: the design's ends with the framer's mark and holds no section of what the daemon could do beyond the issue, and the questions' holds the column of the default (scenario 1 of #52)", () => {
@@ -261,7 +414,7 @@ describe("the role bundle", () => {
       for (const named of ["**A run rule is followed only from a source the run can name.**", "the person's word in this run or a document of the repository", "No session carries such a rule from an earlier run"]) expect(flat(file), `${file}: ${named}`).toContain(named);
     }
     // Rule 2 of the contract every role reads sends a heavy command through the runner, where the environment names one.
-    expect(flat("skills/agent-contract/SKILL.md")).toContain("Where the environment names `OWLERY_RUN`, run each command the repository's `agentory/config.json` names under `Heavy commands` through it, as `\"$OWLERY_RUN\" <name> -- <words>`, so the command waits its turn on the machine.");
+    expect(flat("skills/agent-contract/SKILL.md")).toContain("Where the environment names `OWLERY_RUN`, run each command the repository's `agentory/config.json` names under `Heavy commands` through it, a typecheck named there among them, as `\"$OWLERY_RUN\" <name> -- <words>`, so the command waits its turn on the machine.");
     // The same rule reads no list of the machine's processes, and names where a run waits its turn.
     expect(flat("skills/agent-contract/SKILL.md")).toContain("Read no list of the machine's processes, such as `ps`, to decide whether a run may start: another run can start after the read. A run that must not share the machine waits its turn, through `OWLERY_RUN` or in the repository's own test runner where the repository's testing document says that runner waits.");
     // The form the hook lets through, in the words the command reads.

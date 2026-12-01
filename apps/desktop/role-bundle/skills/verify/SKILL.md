@@ -14,9 +14,9 @@ description: |
 
 This file is the crafter's and the inspector's: the crafter opens it before it hands
 work back, and the inspector opens it for the conditions, the labels and the
-verdicts it audits against. The orchestrator reads it too. The orchestrator's
-own two acts, the broad gate and the measurement of each run, are
-`skills/verify/orchestration.md`, which the crafter and the inspector do not open.
+verdicts it audits against. The orchestrator reads it too. The broad gate is
+Owlery's to run, as `agents/inspector.md` *Owlery holds that the gate passed
+on the audited commit's input* states.
 Each instruction below binds the party making a claim, whichever of the three
 it is.
 
@@ -180,15 +180,11 @@ run.
 - **Scope.** An agent's hand-back covers what that agent touched. The
   inspector's inspection covers a tree nobody is still editing, which is why the rule
   that nothing edits between the broad run and the pull request
-  (`skills/verify/orchestration.md` *The broad gate*) is one that inspection rests
-  on.
+  (`agents/inspector.md` *Owlery holds that the gate passed on the audited
+  commit's input*) is one that inspection rests on.
 - **Form.** The inspector's inspection is the only mark drawn, and only over a verdict
-  that earned it: the stamp is drawn from the inspector's `inspection.md` reading
-  `cleared`, once per work item, at the end of the turn in which that file is
-  written. In AgenticSeal, its `seal stamp --guarantee` writes the values it
-  is drawn from, and the plugin's `Stop` hook draws them in
-  the orchestrator's session
-  (`docs/checks/the-stamp.md` *The stamp*). The broad gate draws nothing:
+  that earned it: Owlery draws the inspection from the records, from the
+  inspector's `inspection.md` reading `cleared`. The broad gate draws nothing:
   its line reads `BROAD GATE PASSED` or `BROAD GATE FAILED` and judges
   nothing. So seeing the drawing means the last inspection was earned.
 
@@ -213,10 +209,11 @@ them measures a tree that is going to change.
 | Phase boundary | the cases the phase's plan row names, each test file the phase changed, each test file that reads a path the phase changed, and the repository's tree-wide test files, with one command for each suite that owns a file of the set: the commands the phase's *Verified by* cell names; and each heavy command the prompt names as owed, whose input changed since the newest building stage ended or whose input the phase changes | `executed`, scoped |
 | Handoff to review | nothing broad | the suite is `unverified`, and says so |
 | Review rounds 1..n | the *Phase boundary* set, drawn over the paths the fix changed, and each heavy command the prompt names as owed | `executed`, scoped |
-| **After the rounds settle** | full suite, lint, typecheck, **once**, by the orchestrator | `executed`, broad, once |
+| **Before a phase or a fix pass hands back** | the typecheck contract rule 2 owes: where its checker takes files, over the files each commit changed, before that commit; where it reads a project, over each project a file the phase or the pass changed belongs to | `executed`, by the party that commits |
+| **After the rounds settle** | full suite, lint, **once** | `executed`, broad, once |
 
-The last row is the orchestrator's, and `skills/verify/orchestration.md` *The
-broad gate* holds it, read against the base commit.
+The last row is Owlery's: it runs the broad gate, as `agents/inspector.md`
+*Owlery holds that the gate passed on the audited commit's input* states.
 
 **A test file reads a path when its cases open it, import it or load it,
 directly or through another test file.** A file that writes the path's name
@@ -274,8 +271,6 @@ command from:
 | Names or places only: a unit, file or directory renamed or moved, with its body, signature and output unchanged | Every file that named the old name or path. The existing cases, run at the new name or path, prove it, with a census showing the old spelling is gone from the files no case imports: an entry in the census of old spellings where the repository keeps one, and otherwise the search for the old spelling and its empty result in the phase record. It owes no case written new and no break of a unit, because it adds no behaviour. A unit whose body, signature or output changes beside its name is the *Logic* row. |
 | A merge, or a dependency bump | What reads a path the merge changed: each test file that reads one, each heavy command whose input, as `Check inputs` of the `agentory/` root's `config.json` names it, holds one, and the broad gate after the rounds. A run whose input the merge did not touch still holds, and a crafter's prompt names those it touched since the newest building stage ended. |
 
-check: evals/behaviour/crafter/rule-crafter-rename/
-
 A merge is the moment the tree stops being the one that was tested, at the
 paths its diff changed and nowhere else. A heavy command whose runs make
 files a work item commits in its directory, such as the screenshot run, runs
@@ -291,44 +286,23 @@ repository's workflows can assign reviewers, deploy on push and validate a
 migration graph while none of them runs the suite, and a pre-commit hook runs
 on the committer's machine alone.
 
-Resolve the answerer before writing the row:
+Resolve the answerer before writing the row, in the repository's CI files
+and hooks. Three outcomes stand apart, and a reader otherwise collapses them
+into one:
 
-```
-seal deferrals .              # AgenticSeal's CLI: is the test suite answered here?
-seal deferrals . --kind all   # AgenticSeal's CLI: tests, lint, typecheck
-```
-
-It separates three outcomes that a reader otherwise collapses into one:
-
-- a CI file holds a runner, and the tool names the file with the command
-  line it read;
+- a CI file runs the check the row defers;
 - a local hook runs it on the committer's machine only;
 - nothing runs it.
 
-Exit 1 means no CI file holds a runner, so the row about to be written is
-not true. Exit 0 does not yet make it true. The tool reads no trigger, so
-open each CI file it names and read the trigger there: a workflow that runs
-on push to the default branch alone, or on a schedule, runs after the change
-merges and answers no deferral made before that.
-
-It reads command text rather than a YAML graph, so a runner reached through a
-composite action, a reusable workflow, or a script it cannot see reads as
-absent. Disagreement with what CI really does is a finding about this tool,
-not permission to keep the row.
+Only the first answers the row, and only where its trigger does: a workflow
+that runs on push to the default branch alone, or on a schedule, runs after
+the change merges and answers no deferral made before that.
 
 ### And something has to read the row afterwards
 
 An answerer that exists still answers nothing if nobody returns to the row.
-
-```
-seal unverified .    # AgenticSeal's CLI: what is still open, and where
-```
-
-It never fails for an open item: punishing an honest row is how sessions learn
-to write none. It fails for a section it cannot read, because a tolerant reader
-reports zero there and zero reads as "everything has been closed". Close an
-item by opening its row with the word `closed` and saying what closed it; the
-row stays.
+Close an item by opening its row with the word `closed` and saying what
+closed it; the row stays.
 
 A row or a memo deleted rather than closed is the proofer's to read, in the
 closing memo's diff (`skills/implement/SKILL.md` *4. The closing memo — only
@@ -364,15 +338,6 @@ The tell is a second invocation whose only difference is after the pipe.
 The file is under the scratchpad and carries the work item id, never a name
 every session on the machine would also pick: agents of one session share
 one scratchpad, so a generic name is overwritten by a sibling work item's run.
-
-AgenticSeal's `seal cost` reads a finished transcript and reports the split: command
-time, model time between calls, the repeats, and how many tools went out per
-turn. None of it is visible from inside the session:
-
-```
-seal cost --latest          # AgenticSeal's CLI: newest transcript for this repo
-seal cost <transcript.jsonl> # AgenticSeal's CLI
-```
 
 ## Counterfeits (stop on sight)
 
