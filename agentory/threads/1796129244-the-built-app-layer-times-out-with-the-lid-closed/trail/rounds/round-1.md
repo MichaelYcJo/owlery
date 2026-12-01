@@ -34,6 +34,12 @@ frame/design.md:98, the `to:` of docs/testing.ko.md 기다림:
   to: **빌드한 앱의 테스트가 창에 보일 것을 기다리다 끝내 오지 않아 실패하면, 그 실패는 페이지가 그리고 있었는지를 말합니다.** 실패 메시지는 지금 적는 것 뒤에 페이지의 visibility 상태와, 정한 시간 안에 페이지가 프레임을 하나 그렸는지를 붙입니다. 시간 끝에 읽은 값을 돌려주는 기다림은 실패를 테스트 자신의 단언에 맡기고, 그 단언은 이 말을 붙이지 않습니다. 아무것도 그리지 않는 페이지에서는 그런 기다림이 모두 시간 끝까지 가므로, 화면이 꺼진 동안 돈 실행은 이 말로 그렇게 읽히고 테스트의 결함으로 읽히지 않습니다.
 ```
 
+```iadd
+verdict: fixed 0b57aa50
+location: `agentory/threads/1796129244-the-built-app-layer-times-out-with-the-lid-closed/changelog.md:6`
+answer: The frame part of the paste-ready fix was made by the framer's fold `03711076`, which took the narrow reading in its own words ("fails because what it waited for never came") into *Scope* item 1, H1 and both `to:` lines, and named the three waits and the two waits of `find-bar.test.ts` that stay. `0b57aa50` brought the one sentence left on the broad rule, `changelog.md:6`, to the fold's words, and added that a wait returning what it read at its bound leaves the failure to its case's assertion. That path is not on the finding's `location:`, so this block names it. No code changed: `find-bar.test.ts` keeps its two waits, as the fold decided. The evidence command `git grep -n "Date.now() + " -- 'apps/desktop/test/*.ts'` lists waits, not statements of the rule; rerun at `0b57aa50` it prints 95 lines, and `git diff --stat 724b9529 HEAD -- 'apps/desktop/test/*.ts'` shows that only the comment of `page-drawing.ts` changed under it, so the list of waits is the round's. `git grep -n -i "that never came\|never came says\|오지 않으면"` over `apps/desktop`, the work item and `docs` still prints `frame/design.md:13`, `:57` and `:58` and the frame's `to:` at `:93`, which are the framer's and already state the narrow reading or name a scenario, and `page-drawing-app.test.ts:7` and `page-drawing.ts:59`, which name the waits that throw. Each stands. `trail/phases/phase-1.md` keeps the broad reading as phase 1 recorded it, since a phase record is not rewritten.
+```
+
 ### 2. The records and comments describe the hold against suspension as a hold of the app alone, and on macOS it keeps the whole Mac from idle sleep for the app's life
 
 ```iadd
@@ -81,6 +87,12 @@ apps/desktop/src/main/main.ts:204:
   // In the background the system neither suspends the app nor idle-sleeps while the app runs (./background, `blockSuspension`).
 ```
 
+```iadd
+verdict: fixed 0b57aa50
+location: `apps/desktop/src/main/background.ts:63-69`, `apps/desktop/src/main/main.ts:204`, `agentory/threads/1796129244-the-built-app-layer-times-out-with-the-lid-closed/changelog.md:5`
+answer: The frame parts of the paste-ready fix (`frame/design.md:35`, `:83`, `:88` and `frame/plan.md` *Operational impact*) were made by the framer's fold `03711076`, in its own words, with "Never" named, and its `plan.md` row keeps the hold for the starts a harness or an agent makes. `0b57aa50` brought the three texts the fold left to the pass to the fold's words. The docstring of `blockSuspension` now says that on macOS the hold is an assertion against the system's idle sleep, so the Mac does not idle-sleep while such an app runs, whatever keep-awake choice a person made for the daemon, "Never" among them. The comment on its call in `main.ts` says the same in one line, in place of "while its displays are off", which the hold never was limited to. `changelog.md:5` carries the fold's sentence after "until the app ends". The words follow the fold, not the paste-ready fix, so the four places say it one way. The evidence command, rerun at HEAD over the same paths, prints the places the finding lists, each now stating the effect or citing `blockSuspension`, plus `background.ts:13` and `:38-39`, which name `blockSuspension` and state no effect, `main.ts:9` and `:205`, the import and the call, G10 and S3 of `frame/design.md` and `plan.md:22` and `:49`, which state no effect that is wrong, the fold's new row at `plan.md:19`, and `gaps.md:14`, which names the call. Each stands. The phase records keep what they recorded.
+```
+
 ### 3. The module comment of `page-drawing.ts` states as fact that a page drew nothing with the lid closed, which no run has shown
 
 ```iadd
@@ -102,6 +114,12 @@ Why it matters: the comment says "A page that draws nothing, as one did while th
 // drew nothing and not as a defect of the case. `page-drawing.test.ts` holds
 // the words on given readings, and `page-drawing-app.test.ts` the reading of
 // a started app's page.
+```
+
+```iadd
+verdict: fixed 0b57aa50
+location: `apps/desktop/test/page-drawing.ts:3-9`
+answer: Applied the paste-ready fix as written, after reading it against `frame/design.md` *Scope* item 1 and H1, which it does not change: the module comment now gives a page drawing nothing with the lid closed as issue #496's reading, not shown, of the timeouts. The evidence command, rerun as `git diff origin/release/v0.3.2...HEAD -- apps | grep -n "^+" | grep -i "lid\|displays\|display off\|drew no\|draws nothing\|draw no"`, prints the new comment, the comments of `background.ts` and `main.ts` that phase 2 rewrote as an aim and as the issue's timeouts, the comment of `page-drawing-app.test.ts:24`, which states a condition ("or no wait of the layer comes"), and the given readings of `page-drawing.test.ts`. Each stands. Runs at `0b57aa50`, in `apps/desktop`: `node scripts/test-in-electron.mjs test/background.test.ts test/built-app.test.ts test/chain-gate.test.ts test/daemon-client.test.ts test/daemon-panes-claude.test.ts test/file-sizes.test.ts test/gate.test.ts test/page-drawing.test.ts`, the files of the layers before the built app that `node apps/desktop/scripts/tests-reading.mjs` prints for the four paths the pass changed, passed 8 files and 119 cases; `pnpm run typecheck` exited 0; `OWLERY_BACKGROUND=1 pnpm run test:app` exited 0 with 24 files passed and 3 skipped and 258 cases passed and 11 skipped, `page-drawing-app.test.ts` among them (S5, the display on); `pmset -g assertions` at 23:33:36, after that batch, listed no assertion held by an Electron process (S7). S1's run stays the orchestrator's, in the open row of `gaps.md` *Not verified*, so no row is added. The pass changed comments and one record sentence and added no behaviour, so it wrote no case and ran no `agentic mutate`.
 ```
 
 ## Confirmations
