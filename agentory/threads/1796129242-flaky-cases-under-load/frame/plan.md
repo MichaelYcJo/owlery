@@ -53,4 +53,4 @@ None. No dependency, variable of the environment or format changes, and this pul
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-01 | What did the reading at the spawn propose? 0 proposals: 0 agree, 0 agree with a change, 0 reject. *Scope* 1 and 2 hold #441, A10's counts hold #443 and #444, and *Scope* 3 to 5 with Q1 hold #448; H1 gives each issue's `Closes` reading for `pr.md`. #563, which H1 names as met by *Scope* 1, is taken into release 0.3.2 and this work item, so `pr.md` carries `Closes #563` where its reading holds. | The frame at `fed5b72b`, read against `gh issue view` of 441, 443, 444, 448 and 563 on 2026-12-01 | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*, of the AgenticSeal plugin 0.45.0; `docs/roadmap.md` *Releases and the tracker*, on an issue a release takes on later |
