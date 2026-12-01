@@ -85,4 +85,4 @@ Read on 2026-12-01: #564's branch at `50ce3ad9` and #570's at `9a244f98` hold fr
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-01 | What did the reading at the spawn propose? 0 proposals: 0 agree, 0 agree with a change, 0 reject. The rerun of a failed file alone with A4's evidence rule holds the issue's first and second *Done when* items, and H2's note with the mechanism's reach over every case holds its third, shown on the real cases by the orchestrator's gate after the merge. | The frame at `a058e47a`, read against `gh issue view 535` on 2026-12-01 | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*, of the AgenticSeal plugin 0.45.0 |
