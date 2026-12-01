@@ -9,4 +9,4 @@
 
 ## Not done
 
-- **The cases of #448 in `daemon-word-questions.test.ts` and `theme-controls.test.ts` take no bound of their own.** *Scope* item 5 gives each a bound set from what it waits for. Neither failure in #448 reached a bound the case held, so a bound would change nothing that failed. `trail/phases/phase-2.md` *Scope item 5, file by file* gives the grounds and the probe of the second case. Whether each case's cause is to be found in this work item or in an issue of its own is the orchestrator's to send to the framer.
+- **The cases of #448 in `daemon-word-questions.test.ts` and `theme-controls.test.ts` take no bound of their own, and their causes are not found here.** Neither failure in #448 reached a bound the case held, so a bound would change nothing that failed (`trail/phases/phase-2.md` *Scope item 5, file by file*). The orchestrator moved each to an issue of its own on 2026-12-02, #627 for the question case and #626 for the theme-controls case with the probe's candidate cause, both in *hardening* (`frame/plan.md` *Judgments of the run*, `b1c22905`), and the frame folded it (`85fd5f57`): `pr.md` carries `Part of #448`.
