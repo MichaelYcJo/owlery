@@ -51,6 +51,8 @@ One run aimed at `builtOf`'s `return null` matched the `return null` of `tookOf`
 
 ### What S8 holds, and what the measurement holds
 
+`frame/design.md` S8 names `test/repositories.ts#traced` as the case's counter. The case counts with `test/daemon-run.ts#watchedGit` instead, as `daemon-reads-branches.test.ts` counts a read of the branches: `traced` reads a piece of work that ends, and asks a case that starts a daemon to close it inside that piece, while the case reads the processes of one `readLists` of a daemon that stays up between reads. The measurement of H2 counts with `traced`, around each `readLists`. That is a departure in the counter alone, judged against `frame/design.md` S8 and the docstring of `test/repositories.ts#traced`.
+
 The case of S8 holds that a read where the head stayed starts the one `for-each-ref` and nothing else, and that a read where the head moved starts exactly one `log … --name-only`, named at the head's commit and not at the branch. That H1 adds at most one process to the read of a head that moved is the measurement's: 9 processes for each work item before and 10 after, 161 and 181 for twenty. The times of that measurement do not separate the two builds, since the load stood between 15 and 27 while other worktrees' work ran; `gaps.md` *Not verified* holds the time.
 
 ### The existing cases the field changed
