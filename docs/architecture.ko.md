@@ -520,7 +520,7 @@ GPU 터미널 한도는 Chromium 기본값인 16을 그대로 씁니다. 한 화
 check: apps/desktop/test/daemon.test.ts
 
 **다시 화면에 나온 칸은, 창이 그 칸의 출력을 다시 그리기 전까지 사람이 거기에 입력하거나 붙여넣은 것을 받지 않습니다.** 그 칸이 쓰는 터미널 화면은 앞의 칸이 떠날 때 비워졌습니다. 출력을 다시 그리기 전의 터미널에는 괄호로 감싼 붙여넣기처럼 칸의 프로그램이 켠 모드가 없어서, 붙여넣은 글이나 키를 그 모드 없이 바이트로 바꾸게 됩니다. 그 사이에 입력한 것은 보관하지 않고 버립니다. 터미널은 키가 눌린 때에 그 키를 바이트로 바꾸기 때문입니다. 창이 페이지를 불러온 뒤 처음 그리는 칸은 예외입니다. 그 출력에 든 질문에 터미널이 하는 답이 칸의 프로그램에 닿아야 하고, 그 답은 사람의 키와 같은 길로 나가기 때문입니다.
-check: apps/desktop/test/view-stage.test.ts apps/desktop/test/terminal-basics.test.ts
+check: apps/desktop/test/view-stage.test.ts apps/desktop/test/pane-menu.test.ts
 
 **데몬은 시작할 때 컴퓨터를 읽고, 상한마다 제안값을 그 값에 쓴 수치와 함께 냅니다.** 읽는 것은 메모리, 코어, 성능 코어, 그리고 worktree 폴더의 남은 디스크입니다. 에이전트 상한은 성능 코어 수와, 메모리의 절반을 에이전트 하나의 프로세스가 쓰는 양으로 나눈 값 가운데 작은 쪽입니다. 성능 코어 수는 macOS가 `hw.perflevel0.physicalcpu`로 주는 값이고, macOS가 그 값을 주지 않으면 전체 코어 수입니다. 그 양은 데몬이 이 컴퓨터에서 에이전트 다섯을 잴 때까지 679 MB이고, 그 뒤로는 마지막으로 잰 스물 가운데 가장 큰 값입니다. 데몬은 에이전트가 살아 있는 동안 1분에 한 번 잽니다. worktree 상한은 지금 있는 worktree 수에, 남은 디스크에서 10 GB를 뺀 값을 이 컴퓨터에서 잰 가장 큰 worktree로 나눈 수를 더한 값이고, 하나를 잴 때까지는 제안하지 않습니다. 사람이 정한 상한은 데몬의 상태입니다. 데몬의 실행 폴더에 두고 모든 클라이언트에 보내며, 사람이 제안값으로 되돌릴 때까지 그대로입니다.
 check: apps/desktop/test/machine.test.ts apps/desktop/test/daemon.test.ts
@@ -546,7 +546,7 @@ check: apps/desktop/test/machine.test.ts apps/desktop/test/machine-turns.test.ts
 macOS에서도 Electron을 씁니다(2026-11-18 결정). macOS만 시스템 웹뷰로 옮기는 안은 두 기준으로 따졌습니다. 한글 입력은 Electron 창에서 됩니다(위). 앱이 얼마나 가벼워지는가는, 잰 차이가 최대 약 10%라 결정할 만큼 크지 않습니다.
 
 **창은 Owlery 자신의 화면만 보이고, 두 번째 창은 열리지 않습니다.** 메인 프로세스는 창이 자기 화면을 다시 읽는 것 말고는 어디로도 이동하지 못하게 막고, 새 창도 모두 막습니다. 그래서 칸에 찍힌 글자는 창을 바꾸거나 Owlery 안에 웹 페이지를 열지 못합니다. 사람이 창에 끌어다 놓은 파일도 창을 바꾸지 못합니다. 창은 끌어 놓기로 이동하지 않습니다. 칸에 찍힌 링크는 Command 키를 누른 채 클릭하면 시스템 브라우저에서 열리고, 주소가 `http`나 `https`일 때만 열립니다. 칸에 찍힌 경로는 메인 프로세스가 그 자리에서 파일이나 폴더를 찾았을 때만 링크가 됩니다. Command 키를 누른 채 클릭하면, 다른 작업의 worktree는 그 작업의 화면을 앞으로 가져옵니다. 파일은 사람이 Settings에서 고른 편집기로, 칸이 경로 뒤에 찍은 줄과 열에서 열리고, Shift 키를 함께 누른 클릭은 그 파일을 Finder에서 보여 줍니다. Owlery는 파일을 자기 목록에 있는 편집기로만 열고 다른 앱으로는 열지 않습니다. 칸에 찍힌 경로는 사람이 쓴 것이 아니고, 시스템이 그 파일에 정해 둔 앱은 파일을 실행할 수 있기 때문입니다. 사람이 Finder를 골랐거나 Mac에 목록의 편집기가 없으면, 클릭은 파일을 들어 있는 폴더에서 선택된 채로 보여 줍니다. 폴더는 Finder에서 열리지만, 이름의 첫 글자 뒤에 점이 있고 체크아웃이 아닌 폴더는 파일처럼 선택된 채로 보입니다. `OWLERY_BACKGROUND=1`로 띄운 앱은 시스템 브라우저와 Finder에서 아무것도 열지 않고 폴더를 고르는 대화 상자도 열지 않으며, 시스템의 클립보드 대신 자기 클립보드를 읽고 씁니다. 그 앱의 화면은 시스템 알림을 띄우지 않고, 띄웠을 알림의 제목과 본문을 간직해 두며, 테스트는 그것을 읽습니다.
-check: apps/desktop/test/terminal-basics.test.ts apps/desktop/test/navigation.test.ts apps/desktop/test/links.test.ts apps/desktop/test/paths.test.ts apps/desktop/test/clipboard.test.ts apps/desktop/test/pick-folder.test.ts apps/desktop/test/work-item-form.test.ts apps/desktop/test/notifier.test.ts apps/desktop/test/notification-click.test.ts
+check: apps/desktop/test/terminal-basics.test.ts apps/desktop/test/pane-links.test.ts apps/desktop/test/navigation.test.ts apps/desktop/test/links.test.ts apps/desktop/test/paths.test.ts apps/desktop/test/clipboard.test.ts apps/desktop/test/pick-folder.test.ts apps/desktop/test/work-item-form.test.ts apps/desktop/test/notifier.test.ts apps/desktop/test/notification-click.test.ts
 
 **macOS에서는 창을 닫으면 창이 숨겨지고, 앱은 화면을 그대로 둡니다.** 알림은 창의 화면이 띄우므로, 창을 닫아 둔 동안 세션이 기다리기 시작해도 알림이 옵니다. 알림이나 Dock 아이콘을 클릭하면 창이 다시 보이고, 종료를 고르면 앱이 끝납니다. `OWLERY_BACKGROUND=1`로 띄운 앱은 전과 같이 창을 닫고 함께 끝납니다. 숨긴 창을 다시 불러올 Dock 아이콘이 없기 때문입니다.
 check: apps/desktop/test/background.test.ts
