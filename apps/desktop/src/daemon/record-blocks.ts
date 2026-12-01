@@ -361,15 +361,25 @@ export const ROUND_BLOCK = kind("round", [
   ["original:", ORIGINAL_SPEC],
 ]);
 
-/** A finding's block, as `pr-check/lib/fields.py#FINDING_BLOCK` spells it. */
+/** The six values of a finding's `kind:` line, as `pr-check/lib/fields.py#FINDING_KINDS` spells them: which of a round's reads found the finding. None holds a character a pattern reads, so each value is its own pattern. */
+const FINDING_KINDS = ["promise not shown", "handover mismatch", "decision changed", "frame gap", "unforeseen defect", "acted-on record"] as const;
+
+/**
+ * A finding's block, as `pr-check/lib/fields.py#FINDING_BLOCK` spells it. Its
+ * `kind:` and `recurs:` may each be left out, since a record written before
+ * those lines holds neither, and `recurs:` may stand beside either reference
+ * of the pair: it closes nothing.
+ */
 export const FINDING_BLOCK = kind(
   "finding",
   [
     ["severity:", spec(".*", "one", "a severity is words after the key")],
+    ["kind:", spec(FINDING_KINDS.join("|"), "at most one", `a kind is one of ${listed([...FINDING_KINDS], "or")}, written exactly so`)],
     ["location:", spec(PLACES, "one", PLACES_SAYS)],
     ["evidence:", spec(".*", "at most one", "evidence is words after the key")],
     ["regression:", spec("round-(?<round>[1-9][0-9]*)(?:#(?<finding>[1-9][0-9]*))?", "at most one", "a reference is `round-<N>#<n>` or `round-<N>`")],
     ["reopens:", spec("round-(?<round>[1-9][0-9]*)#(?<finding>[1-9][0-9]*)", "at most one", "a reopened close is a finding's, so the reference is `round-<N>#<n>`")],
+    ["recurs:", spec("round-(?<round>[1-9][0-9]*)#(?<finding>[1-9][0-9]*)", "at most one", "it names the earlier finding whose unit this one stands in, so the reference is `round-<N>#<n>`")],
   ],
   null,
   [["regression:", "reopens:"]],
