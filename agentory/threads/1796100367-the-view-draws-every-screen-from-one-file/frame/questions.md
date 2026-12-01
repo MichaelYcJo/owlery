@@ -9,6 +9,7 @@ The judgments the issue and the spawn left open that the tree answered, each wit
 - Where the approval line stands for #558: `frame/design.md` *Data & interfaces*, H1.
 - Whether the `check:` lines of `docs/` are written here or at the settle: `frame/plan.md` *Alternatives considered*, the rows on the `check:` lines, and the *Grounding* row on `0805e8de`.
 - How "the same number of cases with the same names" is shown: `frame/design.md` *Grounding*, the rows on vitest's listing.
+- What the scenario of the built app's screenshots promises while #560 is open: `frame/design.md` *Grounding*, the row on `50a04be6`, and `frame/plan.md` *Alternatives considered*, the rows on #560.
 
 | # | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|
