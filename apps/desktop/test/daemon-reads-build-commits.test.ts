@@ -112,7 +112,7 @@ describe("the build's commits", () => {
     write(worktree, "src/dates.ts", "export const zone = 'local';\n");
     const head = commitAll(worktree, "feat: read the person's time zone");
     const moved = await readOnce();
-    expect(moved.filter((line) => line.startsWith("log ") && line.includes(" --name-only "))).toEqual([`log -z --no-renames --name-only --diff-merges=first-parent --format=%x00%H ${baseCommit}..${head} --`]);
+    expect(moved.filter((line) => line.startsWith("log ") && line.includes(" --name-only "))).toEqual([`log -z --no-show-signature --no-renames --name-only --diff-merges=first-parent --format=%x00%H ${baseCommit}..${head} --`]);
     expect(await listed((item) => item.newCommits === 3)).toMatchObject({ buildCommits: 1 });
     expect((await readOnce()).filter((line) => line.startsWith("log ") && line.includes(" --name-only "))).toEqual([]);
   });

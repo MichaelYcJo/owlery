@@ -213,7 +213,8 @@ export async function branchCommits(repo: string, baseCommit: string, head: stri
  */
 export async function buildCommits(repo: string, baseCommit: string, head: string, directory: string): Promise<number> {
   // `-z` ends each path with a NUL, so a path is as it is on disk, with no quoting. Each commit opens with the NUL of the format, then its hash, ended by a NUL, and a newline opens its first path.
-  const log = await git(repo, ["log", "-z", "--no-renames", "--name-only", "--diff-merges=first-parent", "--format=%x00%H", `${baseCommit}..${head}`, "--"], BRANCH_OUTPUT_BYTES);
+  // `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`: its words would stand where a commit opens, and no commit would open. The option is git 2.10's, older than the `--diff-merges` this log already needs.
+  const log = await git(repo, ["log", "-z", "--no-show-signature", "--no-renames", "--name-only", "--diff-merges=first-parent", "--format=%x00%H", `${baseCommit}..${head}`, "--"], BRANCH_OUTPUT_BYTES);
   const commits: string[][] = [];
   const parts = log.split("\0");
   for (let at = 0; at < parts.length; at++) {
