@@ -17,7 +17,7 @@ import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { TODAY, commitAll, write } from "./chain-run";
-import { cleanups, client, daemon, heldGit, logged, watchedGit } from "./daemon-run";
+import { READ_OF_THE_BRANCHES, cleanups, client, daemon, heldGit, logged, watchedGit } from "./daemon-run";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -133,6 +133,26 @@ describe("the build's commits", () => {
     await c.message("done", (m) => m.requestId === 1);
     expect(await listed((item) => item.newCommits === 3)).toMatchObject({ buildCommits: 1 });
     expect(c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems : [])).filter((item) => item.newCommits === 3 && item.buildCommits !== 1)).toEqual([]);
+  });
+
+  it("tells every client at once of a count of every commit that changed while the head stayed, beside what it read at that head (A8)", async () => {
+    const path = process.env.PATH ?? "";
+    let refusal = "";
+    const { c, listed } = await started({}, ({ base }) => {
+      // A git first on the path that knows no `ahead-behind`, as one older than 2.41, so each count of every commit is a `rev-list --count` of its own, which it refuses while `refuse-count` stands.
+      refusal = join(base, "refuse-count");
+      writeFileSync(refusal, "");
+      mkdirSync(join(base, "old-bin"));
+      standIn(join(base, "old-bin", "git"), `if ${READ_OF_THE_BRANCHES}; then exit 1; fi\nif [ "$1" = rev-list ] && [ "$2" = --count ] && [ -e '${refusal}' ]; then exit 128; fi\nPATH='${path}' exec git "$@"`);
+      process.env.PATH = `${join(base, "old-bin")}:${path}`;
+      cleanups.push(() => {
+        process.env.PATH = path;
+      });
+    });
+    expect(await listed((item) => item.buildCommits !== undefined)).toMatchObject({ newCommits: null, buildCommits: 0 });
+    rmSync(refusal);
+    const counted = await c.message("inbox", (m) => m.workItems.some((item) => item.id === 1 && item.newCommits !== null));
+    expect(counted.workItems.find((item) => item.id === 1)).toMatchObject({ newCommits: 2, buildCommits: 0 });
   });
 
   it("gives a null count where git cannot give the commits' paths, says why in the log, and keeps the other facts it read at the head (scenario 10)", async () => {

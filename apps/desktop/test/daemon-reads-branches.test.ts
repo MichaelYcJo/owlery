@@ -202,6 +202,8 @@ describe("the inbox", () => {
     const { inspection: _inspection, took: _took, roles: _roles, buildCommits: _built, ...read } = workItem;
     expect(gone.workItems).toEqual([{ ...read, aheadOfBase: null, behindBase: null, newCommits: null, commits: null, changes: null }]);
     expect("inspection" in gone.workItems[0]!).toBe(false);
+    // The count went with the reading, in the same message, and no message held the count of the gone head beside no reading.
+    expect(inboxes(c).flatMap((m) => m.workItems).filter((item) => item.commits === null && item.newCommits !== null)).toEqual([]);
   });
 
   it("reads a work item with no branch yet at its worktree's HEAD: its commit there, which a tag holds, is one new commit, ahead of the base by one, with the file it changed and no inspection, and no branch is made", async () => {
