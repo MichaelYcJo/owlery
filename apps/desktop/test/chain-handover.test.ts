@@ -544,7 +544,7 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     expect([kinds(chain), c.workItem(id)?.setup?.state]).toEqual([["frame", "build", "gate", "inspection"], "succeeded"]);
   });
 
-  it("says the session's sentence, not the setup's, where a session of the work item works while its worktree's setup command also runs, and starts the next stage once both have ended", async () => {
+  it("says the session's sentence, not the setup's, where a session of the work item works while its worktree's setup command also runs, names the setup's command once the session has ended while the setup runs, and starts the next stage once both have ended", async () => {
     let release = (): void => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     const setupCommandFor = (command: string, id: number) => ({ command: "/bin/sh", args: ["-c", command], env: { OWLERY_PANE_ID: String(id) } });
@@ -568,9 +568,62 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     });
     expect([waits.says, waits.state, kinds(waits), c.workItem(id)?.setup?.state]).toEqual([paneWorksSays(), "running", ["frame"], "running"]);
     d.agentEvent(session.id, "Stop", {});
+    // Once the session ends, the setup alone holds the chain, and its line names the command. The wait is bounded under the case's own, so a line that keeps the session's sentence fails here.
+    const alone = await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays(command) ? c.workItem(id)?.chain : undefined), 10_000);
+    expect([alone.state, kinds(alone), c.workItem(id)?.setup?.state]).toEqual(["running", ["frame"], "running"]);
     writeFileSync(go, "");
     const chain = await c.chain(id, "rested");
     expect(kinds(chain)).toEqual(["frame", "build", "gate", "inspection"]);
+  });
+
+  it("says the session's sentence once a session starts working while the setup alone holds the chain, keeps it once the setup ends while the session works, and starts the next stage once the session ends", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const setupCommandFor = (command: string, id: number) => ({ command: "/bin/sh", args: ["-c", command], env: { OWLERY_PANE_ID: String(id) } });
+    const { adapter, started } = noted(handed({ frame: () => ({ held }) }));
+    const { c, d, hand, made } = await handing(adapter, { setupCommandFor });
+    const id = await hand("inspection");
+    await c.until(() => (started.length === 1 ? true : undefined));
+    // While the frame runs, the person runs the worktree's setup again, so the setup alone holds the chain when the frame ends.
+    const go = join(made.base, "setup-go");
+    const command = `while [ ! -e '${go}' ]; do sleep 0.05; done`;
+    writeFileSync(join(made.repo, ".worktreesetup"), command);
+    c.send({ type: "runSetup", requestId: 3, workItemId: id, cols: 80, rows: 24, setupCommand: command });
+    await c.until(() => (c.workItem(id)?.setup?.state === "running" ? true : undefined));
+    release();
+    const alone = await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays(command) ? c.workItem(id)?.chain : undefined));
+    expect([alone.state, kinds(alone)]).toEqual(["running", ["frame"]]);
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 2, workItemId: id });
+    const { session } = await c.message("started", (m) => m.requestId === 2);
+    d.agentEvent(session.id, "UserPromptSubmit", {});
+    // Once a session works beside the setup, the line is the session's. The wait is bounded under the case's own, so a line that keeps the setup's sentence fails here.
+    const both = await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays() ? c.workItem(id)?.chain : undefined), 10_000);
+    expect([both.state, kinds(both), c.workItem(id)?.setup?.state]).toEqual(["running", ["frame"], "running"]);
+    writeFileSync(go, "");
+    // Once the setup ends, the session alone holds the chain, and the line stays the session's.
+    const ended = await c.until(() => (c.workItem(id)?.setup?.state === "succeeded" ? c.workItem(id) : undefined));
+    expect([ended.chain?.says, ended.chain?.state, ended.chain && kinds(ended.chain), started.length]).toEqual([paneWorksSays(), "running", ["frame"], 1]);
+    d.agentEvent(session.id, "Stop", {});
+    const chain = await c.chain(id, "rested");
+    expect(kinds(chain)).toEqual(["frame", "build", "gate", "inspection"]);
+  });
+
+  it("ends the wait when the daemon closes, which leaves the chain stored running with the pane's sentence and no stage after the frame", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { adapter, started } = noted(handed({ frame: () => ({ held }) }));
+    const { c, d, hand, runDir } = await handing(adapter);
+    const id = await hand("inspection");
+    await c.until(() => (started.length === 1 ? true : undefined));
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 2, workItemId: id });
+    const { session } = await c.message("started", (m) => m.requestId === 2);
+    d.agentEvent(session.id, "UserPromptSubmit", {});
+    release();
+    await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays() ? true : undefined));
+    // The close waits for every chain's run, so a wait the close did not end would hold it.
+    await d.close();
+    const stored = (JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; chain: Chain | null }[] }[] }).repositories.flatMap(({ workItems }) => workItems).find((item) => item.id === id)?.chain;
+    expect([stored?.state, stored?.says, stored && kinds(stored), started.map(({ role }) => role?.role)]).toEqual(["running", paneWorksSays(), ["frame"], ["framer"]]);
   });
 });
 

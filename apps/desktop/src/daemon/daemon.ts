@@ -772,7 +772,7 @@ export class Daemon {
   private draining = false;
   // The work items whose chain started a stage in its run, which a later stage of the run waits for the machine as.
   private readonly chainStaged = new Set<number>();
-  // The chains that wait for a session of their work item to stop working before their next stage (`sessionsIdle`), each by the check that ends its wait.
+  // The chains that wait for a session of their work item to stop working, or for its worktree's setup command to end, before their next stage (`sessionsIdle`), each by the check that ends its wait or says its line again.
   private readonly idleWaits = new Set<() => void>();
   // What the daemon measured of the agents' memory, where it was given a reader, and the timer of its readings.
   private readonly memory: AgentMemoryStore | undefined;
@@ -5072,11 +5072,14 @@ export class Daemon {
     return true;
   }
 
-  /** Settles once no session of the work item works (`works`) and its worktree's setup command no longer runs in its pane (`WorktreeSetup.state`), or the daemon closes: each change of a session's state and the end of a setup end in `broadcastInbox`, which asks every wait again. */
-  private sessionsIdle(workItemId: number): Promise<void> {
+  /** Settles once no session of the work item works (`works`) and its worktree's setup command no longer runs in its pane (`WorktreeSetup.state`), or the daemon closes, and calls `held` at each ask that finds the wait still held, the first ask among them: each change of a session's state and the end of a setup end in `broadcastInbox`, which asks every wait again. */
+  private sessionsIdle(workItemId: number, held: () => void): Promise<void> {
     return new Promise<void>((resolve) => {
       const ask = (): void => {
-        if (!this.closed && (this.works(workItemId) || this.store.workItem(workItemId)?.item.setup?.state === "running")) return;
+        if (!this.closed && (this.works(workItemId) || this.store.workItem(workItemId)?.item.setup?.state === "running")) {
+          held();
+          return;
+        }
         this.idleWaits.delete(ask);
         resolve();
       };
@@ -5319,7 +5322,8 @@ export class Daemon {
    * wait for now. Before each step, while a session of the
    * work item works (`works`) or its worktree's setup command runs in its
    * pane, the chain keeps `running` with `chain.ts#paneWorksSays`, given
-   * the command where only the setup runs, starts nothing, and reads the records again once neither does
+   * the command where only the setup runs and said again each time the
+   * wait is asked, starts nothing, and reads the records again once neither does
    * (`sessionsIdle`). The wait has no bound: a setup command that never
    * ends holds the chain until the person ends it.
    * No state of the chain says whether an inspection holds: `WorkItem.inspection`
@@ -5365,14 +5369,14 @@ export class Daemon {
         const gone = this.whyNoRun(workItemId);
         if (gone !== null) throw new ChainStop(gone);
         // A session of the work item that works, or its worktree's setup command in its shell pane, changes the tree the next stage would read, so the chain waits for it, running, and then reads the records again.
-        const setup = this.store.workItem(workItemId)?.item.setup;
-        const working = this.works(workItemId);
-        if (working || setup?.state === "running") {
-          // Where the setup alone holds the chain, its line names the command, since a person who handed the work over opened no pane, and the wait lasts as long as the command runs.
-          const says = paneWorksSays(working ? null : (setup?.command ?? null));
-          const chain = this.store.workItem(workItemId)?.item.chain;
-          if (chain && chain.says !== says) this.chainSet(workItemId, { ...chain, says });
-          await this.sessionsIdle(workItemId);
+        if (this.works(workItemId) || this.store.workItem(workItemId)?.item.setup?.state === "running") {
+          // The line is said at each ask of the wait, so it follows whichever still holds the chain. Where the setup alone holds it, the line names the command, since a person who handed the work over opened no pane, and the wait lasts as long as the command runs.
+          await this.sessionsIdle(workItemId, () => {
+            const setup = this.store.workItem(workItemId)?.item.setup;
+            const says = paneWorksSays(this.works(workItemId) ? null : (setup?.command ?? null));
+            const chain = this.store.workItem(workItemId)?.item.chain;
+            if (chain && chain.says !== says) this.chainSet(workItemId, { ...chain, says });
+          });
           continue;
         }
         const owed = this.store.workItem(workItemId);
