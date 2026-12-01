@@ -2662,7 +2662,8 @@ def judge(args):
     texts = {rel: read_record(root, rel) for rel in declarations}
     by_settle = retired(reader, root, fork, texts)
     # The judged work items whose declaration reads, which the body arm
-    # chooses its one work item from.
+    # chooses its one work item from and whose screenshots the count of
+    # `lib/shots.py` reads.
     bodied = []
     # For each work item whose inspection arm refused, whether its route takes
     # no inspection, and the newest verdict block of each work item whose
