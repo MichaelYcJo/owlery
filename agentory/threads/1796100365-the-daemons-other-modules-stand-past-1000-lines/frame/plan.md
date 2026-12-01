@@ -42,7 +42,7 @@ The commands the phases cite, each run in `apps/desktop` unless it says otherwis
 |---|---|---|---|---|
 | 1 | nothing | *Scope* items 1 and 9, and item 6 for `decision-record.test.ts`; H1 for `decision-record.ts`, H2, H4 | C1, C2, C3, C4. The run on the real path is C1's cases, which call the moved units on real files and real git, and C3, which starts the built app. | b8463823 |
 | 2 | nothing | *Scope* items 2 and 9; H1 for `stage-records.ts`, H2 | C1, C2, C3, C4. The run on the real path is as in phase 1, with the chain's cases that commit a stage's records among C1's files. | 6a0f2b81 |
-| 3 | nothing | *Scope* items 3 and 9, and item 6 for `chain-command.test.ts`; H1 for `chain-command.ts`, H2, H4 | C1, C2, C3, C4. The run on the real path is the cases of the chain command, which run its subcommands in a real repository, and C3, whose build writes `dist/chain.js`. | 4b4d5cd4 |
+| 3 | nothing | *Scope* items 3 and 9, and item 6 for `chain-command.test.ts`; H1 for `chain-command.ts`, H2, H4 | C1, C2, C3, C4. The run on the real path is the cases of the chain command, which run its subcommands in a real repository, and C3, whose build writes `dist/chain.js`. | 856555a0 |
 | 4 | nothing | *Scope* items 4 and 9 for `worktrees.ts`; H1 for `worktrees.ts`, H2 | C1, C2, C3, C4. The run on the real path is C1's cases, which run the moved units on real git. | |
 | 5 | H1 | *Scope* item 6 for `worktrees.test.ts`; H2, H4 | C1, C2, C4. No built-app run: the phase changes no file the built app is built from. | |
 | 6 | nothing | *Scope* items 5 and 9 for `protocol.ts`; H1 for `protocol.ts`, H2 | C1, C2, C3, C4. The run on the real path is C3, in which the daemon and the window exchange the messages the file types. | |
