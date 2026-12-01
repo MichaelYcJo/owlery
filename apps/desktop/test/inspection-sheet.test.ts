@@ -288,13 +288,13 @@ describe("the inspection sheet, composed", () => {
       expect(outside.sums).toEqual([OUTSIDE_DAEMON]);
     });
 
-    it("matches an entry of a stage whose record holds every run of its kind whatever its round, as a frame stage of round 2 after a reframe, and leaves a stage the ledger alone names with no record", () => {
+    it("matches an entry of a stage whose record holds every run of its kind whatever its round, as a frame stage of round 2 after a reframe, which stands among round 2's stages, and leaves a stage the ledger alone names with no record", () => {
       const back = composeBack(records([], { left: [LEFT[0]!] }), [ran("frame", 0), ran("frame", 2), ran("build", 1)], 0);
       expect(back.before.map(({ name, record, outside }) => [name, record, outside])).toEqual([
         ["Framer", LEFT[0]?.paths, false],
-        ["Framer", LEFT[0]?.paths, false],
         ["Build of phase 1", [], false],
       ]);
+      expect(back.rounds.map(({ round, stages }) => [round, stages.map(({ name, record, outside }) => [name, record, outside])])).toEqual([[2, [["Reframe after round 2", LEFT[0]?.paths, false]]]]);
     });
   });
 
