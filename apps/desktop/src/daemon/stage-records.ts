@@ -991,10 +991,13 @@ export async function fixPassCommitted(place: Place, standing: Standing, step: E
   return (await fileAt(place.worktree, standing.head, relative(place.worktree, file))) ?? "";
 }
 
-/** A fix pass's prompt (`chain.ts#fixPassPrompt`), with the heavy runs it owes read against the chain's base (`heavyRunsOf`), and the round record the pass's record is read against (`fixPassCommitted`). */
+/** A fix pass's prompt (`chain.ts#fixPassPrompt`), with each path of the worktree no commit holds but the record of decisions, which a fix pass the daemon's end cut left (`worktrees.ts#uncommittedPaths`), the heavy runs it owes read against the chain's base (`heavyRunsOf`), and the round record the pass's record is read against (`fixPassCommitted`). */
 export async function fixPassStage(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, base: ChainBase, lists: Lists): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await fixPassCommitted(place, standing, step);
-  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, reversals: step.reversals, runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
+  const record = relative(place.worktree, join(place.directory, RECORD_FILE));
+  const drafts = (await uncommittedPaths(place.worktree)).filter((path) => path !== record).sort();
+  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, reversals: step.reversals, drafts, runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 
 /**

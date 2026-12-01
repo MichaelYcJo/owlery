@@ -1513,10 +1513,12 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
  * decisions, and that each fix is made and committed in that worktree, with
  * `git -C` and its path quoted for a POSIX shell (`hooks.ts#shellQuote`), so
  * a path that holds a space or a quote stays one word of the command, with
- * `TAKES_NO_UNMERGED_WORK` after that sentence, and then the heavy runs the
- * pass owes (`heavyRunsLines`).
+ * `TAKES_NO_UNMERGED_WORK` after that sentence, each path no commit holds
+ * that an earlier stage left (`drafts`), such as a fix pass the daemon's
+ * end cut, as a draft no party has read, where one stands, and then the
+ * heavy runs the pass owes (`heavyRunsLines`).
  */
-export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; reversals: readonly Reversal[]; runs: HeavyRuns }): StagePrompt {
+export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; reversals: readonly Reversal[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const shown = [
     openingLine(`The fix pass of review round ${String(given.round)} of the work item \`${workItem}\``, given.worktree),
@@ -1528,6 +1530,7 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     "",
     `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Then append one close block under each finding you answer, and commit no change to the round record: Owlery commits the record after the pass.`,
     "",
+    ...(given.drafts.length === 0 ? [] : ["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``), ""]),
     ...heavyRunsLines(given.runs),
   ].join("\n");
   return { shown, diff: "" };

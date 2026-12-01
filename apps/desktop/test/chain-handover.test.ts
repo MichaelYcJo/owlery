@@ -781,4 +781,36 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     });
     expect([chain.state, kinds(chain)]).toEqual(["stopped", ["frame"]]);
   });
+
+  it("starts a chain cut during a fix pass again though the pass left an edit no commit holds, gives the next fix pass that edit as its draft, and goes on to the end of the route", { timeout: 40_000 }, async () => {
+    let hold: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (hold = resolve));
+    cleanups.push(() => hold());
+    const FIXED = "export const part = 1;\n// The greeting ends.\n";
+    // The first daemon's fix pass edits the first phase's file and waits, uncommitted, while the daemon ends.
+    const cutFix = async (cwd: string, prompt: string): Promise<void> => {
+      if (phaseOf(prompt) !== 0) return builds(cwd, prompt);
+      write(cwd, "src/part-1.ts", FIXED);
+      await held;
+    };
+    const stood = await handing(handed({ proofer: findsPart, crafter: cutFix }), { now: Date.now });
+    const id = await stood.hand("whole");
+    const worktree = await stood.c.until(() => {
+      const item = stood.c.workItem(id);
+      const stage = item?.chain?.stages.at(-1);
+      const file = join(item?.worktree ?? "", "src/part-1.ts");
+      return stage?.kind === "fix-pass" && stage.state === "working" && existsSync(file) && readFileSync(file, "utf8") === FIXED ? item?.worktree : undefined;
+    });
+    await crash(stood);
+    const { adapter, started } = noted(handed({ proofer: findsPart, crafter: buildsAndFixes }));
+    const c = await restart(stood, adapter);
+    const chain = await c.until(() => {
+      const now = c.workItem(id)?.chain;
+      return now?.atEnd === true || now?.says.startsWith("The chain did not start again after the daemon's end. ") === true ? now : undefined;
+    });
+    expect([chain.state, kinds(chain), chain.stages[4]?.failure]).toEqual(["rested", ["frame", "build", "round", "judgment", "fix-pass", "fix-pass", "round", "gate", "inspection"], "the daemon ended while the stage ran"]);
+    expect(started[0]?.role?.stage).toBe("fix-pass");
+    expect(started[0]?.prompt).toContain("- `src/part-1.ts`");
+    expect(git(worktree, "status", "--porcelain").trim()).toBe("");
+  });
 });
