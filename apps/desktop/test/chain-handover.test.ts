@@ -625,6 +625,26 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     const stored = (JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; chain: Chain | null }[] }[] }).repositories.flatMap(({ workItems }) => workItems).find((item) => item.id === id)?.chain;
     expect([stored?.state, stored?.says, stored && kinds(stored), started.map(({ role }) => role?.role)]).toEqual(["running", paneWorksSays(), ["frame"], ["framer"]]);
   });
+
+  it("ends at the daemon's close a wait that a headless session of the work item alone holds, which the close leaves working", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const holds = "Hold the worktree.";
+    // The role session's work never ends and the fake's stop leaves it working, so no change of a session asks the wait at the close: only the close's own ask ends it.
+    const crafter = (cwd: string, prompt: string): void | Promise<void> => (prompt.includes(holds) ? new Promise<void>(() => {}) : builds(cwd, prompt));
+    const { adapter, started } = noted(handed({ frame: () => ({ held }), crafter }));
+    const { c, d, hand, runDir } = await handing(adapter);
+    const id = await hand("inspection");
+    await c.until(() => (started.length === 1 ? true : undefined));
+    await d.startRoleSession(id, holds, { role: "crafter", stage: "build" });
+    release();
+    await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays() ? true : undefined));
+    let bound: NodeJS.Timeout | undefined;
+    await Promise.race([d.close(), new Promise<never>((_, reject) => (bound = setTimeout(() => reject(new Error("the close did not end the wait")), 5_000)))]);
+    clearTimeout(bound);
+    const stored = (JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; chain: Chain | null }[] }[] }).repositories.flatMap(({ workItems }) => workItems).find((item) => item.id === id)?.chain;
+    expect([stored?.state, stored?.says, stored && kinds(stored), started.map(({ role }) => role?.role)]).toEqual(["running", paneWorksSays(), ["frame"], ["framer", "crafter"]]);
+  });
 });
 
 describe("a stage that cannot go on stops its one work item (#55, scenario 12)", () => {
