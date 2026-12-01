@@ -1,6 +1,6 @@
 // What turns a stage's answer into a committed record of a work item, and
 // what a stage is handed before it runs. The daemon's chain
-// (`Daemon#runChain`), whose stages are headless sessions, and the chain
+// (`daemon-chain-run.ts#ChainRunSubject.runChain`), whose stages are headless sessions, and the chain
 // command (`chain-command.ts`), which a pane's session calls with each role's
 // answer, share it. So a record is written under one set of checks whoever ran
 // the stage, and the daemon's reader of an inspection and the pull request check
@@ -92,7 +92,7 @@ export interface Place {
   branch: string;
   directory: string;
   bounds?: CommitBounds;
-  /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person and the mark of its edit of an ignored `.env` file (`Daemon#runStage`). */
+  /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person and the mark of its edit of an ignored `.env` file (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
   left?: RecordChange | null;
 }
 

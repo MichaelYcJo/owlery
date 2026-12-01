@@ -144,7 +144,7 @@ export class PullRequestSubject {
    * routing sends the work to none or the stored one is not open; otherwise
    * it gives the chain's sentence once the stage ended well. It is no session, so it
    * starts through no adapter, and it is listed with the chain as its newest
-   * stage, in the form of `daemon.ts#Daemon.runGate`.
+   * stage, in the form of `daemon-gate.ts#GateSubject.runGate`.
    *
    * The stage reads the records the head commit holds (`github.ts#bodyRecords`),
    * composes the inspection sheet from what those records say for it and the

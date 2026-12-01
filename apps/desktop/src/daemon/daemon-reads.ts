@@ -294,7 +294,7 @@ export class ReadsSubject {
    * which the read of where the branch stands already found (`baseNamed`,
    * `worktrees.ts#readBranches`), so no git process of its own asks it. A
    * base branch that names no commit, as after it was deleted, renamed or
-   * pruned, is left out, as `daemon.ts#Daemon.chainBase` leaves the stored one out, and the
+   * pruned, is left out, as `daemon-chain-run.ts#ChainRunSubject.chainBase` leaves the stored one out, and the
    * base commit alone bounds the reading. The line reads the stored base,
    * which the chain also reads until round 1's record names another: until
    * then the line and the chain's refusal read the same range, and from then

@@ -89,9 +89,9 @@ export interface ChainStartUses {
   broadcastInbox: () => void;
   /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
   queueChange: (step: () => Promise<void>) => Promise<void>;
-  /** Runs a work item's chain from where its records stand until it rests (`daemon.ts#Daemon.runChain`). */
+  /** Runs a work item's chain from where its records stand until it rests (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
   runChain: (workItemId: number, byPerson: boolean, routeOnly?: boolean) => Promise<void>;
-  /** The base a work item's chain reads its branch against at the head given (`daemon.ts#Daemon.chainBase`). */
+  /** The base a work item's chain reads its branch against at the head given (`daemon-chain-run.ts#ChainRunSubject.chainBase`). */
   chainBase: (item: Held["item"], directory: string | null, head: string, reads: BaseReads) => Promise<ChainBase>;
 }
 
@@ -188,7 +188,7 @@ export class ChainStartSubject {
    * Runs the orchestrator's judgment of the route alone, right after a
    * creation from an issue whose route the person left to the orchestrator
    * committed its records: the chain's one stage of the kind `route`
-   * (`daemon.ts#Daemon.runChain` with `routeOnly`), which rests with
+   * (`daemon-chain-run.ts#ChainRunSubject.runChain` with `routeOnly`), which rests with
    * `chain.ts#routeJudgedSays`, `parked` where its commit wrote the route
    * question of the batch, and runs no other stage, whether or not the
    * branch holds a build: a branch the person picked can hold one. Where the
@@ -217,7 +217,7 @@ export class ChainStartSubject {
     this.startAfterCreation(workItemId, false);
   }
 
-  /** The start `judgeRoute` and `startHandedOver` make, through the queue of changes: `routeOnly` runs the judgment of the route alone (`daemon.ts#Daemon.runChain`). */
+  /** The start `judgeRoute` and `startHandedOver` make, through the queue of changes: `routeOnly` runs the judgment of the route alone (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
   private startAfterCreation(workItemId: number, routeOnly: boolean): void {
     void this.queueChange(async () => {
       try {
@@ -281,7 +281,7 @@ export class ChainStartSubject {
    * `batchHeld` now gives it. A chain in any other state is left as it is,
    * so a second call starts nothing a first one started. It runs after the
    * answers of `daemon-word.ts#WordSubject.answerBatch` are written, the first time a run of a chain of
-   * a work item of the request passes the request's hold (`daemon.ts#Daemon.runChain`), and
+   * a work item of the request passes the request's hold (`daemon-chain-run.ts#ChainRunSubject.runChain`), and
    * at the end of each such run.
    * Nothing starts after the daemon's close (`daemon.ts#Daemon.queueChange`).
    */

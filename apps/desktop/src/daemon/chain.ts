@@ -2,7 +2,7 @@
 // chain's modules, which this file re-exports (the last paragraph), hold
 // what the run decides and says and none of its sessions: the step the
 // records owe, each stage's prompt, the reading of each stage's answer, and
-// the chain as the store keeps it. `Daemon#runChain` starts the sessions, and
+// the chain as the store keeps it. `daemon-chain-run.ts#ChainRunSubject.runChain` starts the sessions, and
 // `stage-records.ts` turns each stage's answer into a committed record, for
 // the daemon's chain and for the chain command a pane's session runs
 // (`chain-command.ts`), which reads the same order through this file.
@@ -17,13 +17,13 @@
 // orchestrator judges").
 //
 // Once the rounds settle the chain owes the repository's broad gate, which
-// is no session: `Daemon#runGate` runs the command, and the chain reads
+// is no session: `daemon-gate.ts#GateSubject.runGate` runs the command, and the chain reads
 // whether the gate holds at the branch's head, where no path of the gate's
 // input, as `Check inputs` of the records root's `config.json` names it
 // (`records-place.ts#gateInputOf`), differs since its newest run. Where it
 // holds the chain owes the inspection, an inspector's session on the newest
 // commit that only the closing records follow (`Standing.inspected`,
-// `Daemon#runInspection`), until the newest verdict block of the work item's
+// `daemon-chain-run.ts#ChainRunSubject.runInspection`), until the newest verdict block of the work item's
 // inspection clears that commit, or a commit before it whose inspection
 // holds at the head, as after a merge of the base that brought the base's
 // own content. The step `cleared` then owes the pull request stage where the work item's

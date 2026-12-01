@@ -86,7 +86,7 @@ export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the wo
  * `#recordIssue`, `#recordRound` and `#recordFixPass`, and `daemon.ts`'s
  * subjects of the person's words (`wordSubject`), of a renamed branch's
  * routing, of the judgment of convergence, of a ruling and of a failed
- * stage's edit of an ignored `.env` (`Daemon#runStage`). A build reads
+ * stage's edit of an ignored `.env` (`daemon-chain-stage.ts#ChainStageSubject.runStage`). A build reads
  * the commits of its phase through it (`stage-records.ts#phaseCommits`): a
  * commit that carries such a subject and changes no path outside the work
  * item's directory is Owlery's own, and no commit of the crafter's. A

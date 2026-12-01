@@ -539,7 +539,7 @@ export class RoleSessionsSubject {
    * entry in the ledger, and where more sessions have ended than the daemon
    * keeps, the one that ended first leaves the list and every client is
    * told. A session that waits for the machine has not ended. Every chain's
-   * wait is asked again (`daemon.ts#Daemon.sessionsIdle`), so the end of a session that alone
+   * wait is asked again (`daemon-chain-run.ts#ChainRunSubject.sessionsIdle`), so the end of a session that alone
    * held a chain starts its next stage at once. The count and the queue are
    * told after it.
    */

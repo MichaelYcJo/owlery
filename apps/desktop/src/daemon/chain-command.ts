@@ -806,7 +806,7 @@ async function fixPass(context: CommandContext, args: readonly string[]): Promis
  * turn ends when the command does, and the command tells the daemon how it
  * ended. Where the daemon reads the run as over the machine's load and the
  * command ended with a code or a signal, the gate runs once more, alone, as
- * the daemon's chain does (`daemon.ts#runGate`). A pass commits one run
+ * the daemon's chain does (`daemon-gate.ts#GateSubject.runGate`). A pass commits one run
  * block, below the sentence of the earlier run where there was one. Every
  * other end is refused with what the last run printed after the sentence,
  * which names both runs where there were two, and commits nothing.

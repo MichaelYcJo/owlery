@@ -7,6 +7,7 @@ import type { WebSocket } from "ws";
 import type { ClientMessage } from "../shared/protocol";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { CreationSubject } from "./daemon-creation";
+import type { GateSubject } from "./daemon-gate";
 import type { MachineSubject } from "./daemon-machine";
 import type { PanesSubject } from "./daemon-panes";
 import type { RepositoriesSubject } from "./daemon-repositories";
@@ -39,10 +40,11 @@ export interface Subjects {
   repositories: RepositoriesSubject;
   workItems: WorkItemsSubject;
   creation: CreationSubject;
+  gate: GateSubject;
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, roleSessions, word, route, repositories, workItems, creation }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, roleSessions, word, route, repositories, workItems, creation, gate }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -92,6 +94,8 @@ export function handlerTable({ machine, accounts, panes, roleSessions, word, rou
     restoreWorkItem: (socket, message) => workItems.restoreWorkItem(socket, message),
     readLoss: (socket, message) => workItems.readLoss(socket, message),
     deleteWorkItem: (socket, message) => workItems.deleteWorkItem(socket, message),
+    stopGate: (socket, message) => gate.stopAtRequest(socket, message),
+    readGateOutput: (socket, message) => gate.readGateOutput(socket, message),
   };
 }
 

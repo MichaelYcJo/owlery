@@ -207,7 +207,7 @@ export function framedSays(): string {
 /**
  * The sentence of a chain that keeps running and starts no stage while a
  * session of its work item works, or, given the worktree's setup command,
- * while that command runs and no session works (`Daemon#runChain`). The
+ * while that command runs and no session works (`daemon-chain-run.ts#ChainRunSubject.runChain`). The
  * setup's sentence names the command, which a person who handed the work
  * over never saw run, says the wait has no end but the command's, and that
  * ending the command lets the chain go on.
