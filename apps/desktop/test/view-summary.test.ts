@@ -64,6 +64,16 @@ describe("changesSince", () => {
     const before = look([{ ...LOGIN, newCommits: 2 }, { ...SEARCH, newCommits: 0 }]);
     const changes = changesSince(before, [{ ...LOGIN, newCommits: 3 }, { ...SEARCH, newCommits: 4 }], [], KINDS);
     expect(changes.map((change) => change.sentence)).toEqual(["No agent is running. 1 new commit since you were last here.", "No agent is running. 4 new commits since you were last here."]);
+    // The rise counts every commit, a commit of the records among them, whatever the count of the build's commits (#570 S7).
+    const records = changesSince(look([{ ...LOGIN, newCommits: 2, buildCommits: 1 }]), [{ ...LOGIN, newCommits: 5, buildCommits: 1 }], [], KINDS);
+    expect(records.map((change) => change.sentence)).toEqual(["No agent is running. 3 new commits since you were last here."]);
+  });
+
+  it("names a work item changed where its count of every commit rose since a look, which keeps no count of the build's commits, and never for that count's sake (#570 S9)", () => {
+    const before = look([{ ...LOGIN, newCommits: 2 }]);
+    expect(changesSince(before, [{ ...LOGIN, newCommits: 2, buildCommits: 0 }], [], KINDS)).toEqual([]);
+    expect(changesSince(before, [{ ...LOGIN, newCommits: 2, buildCommits: 2 }], [], KINDS)).toEqual([]);
+    expect(changesSince(before, [{ ...LOGIN, newCommits: 3, buildCommits: 0 }], [], KINDS).map((change) => change.sentence)).toEqual(["No agent is running. 1 new commit since you were last here."]);
   });
 
   it("gives a work item whose count fell as changed, and names no rise", () => {
