@@ -55,4 +55,4 @@ None. The texts ship inside the app's role bundle at the next build. A role sess
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-01 | What did the reading at the spawn propose? 0 proposals: 0 agree, 0 agree with a change, 0 reject. *Scope* items 2 and 4 with S2 and S3 hold #541's first and second *Done when* items, item 5 its third, and item 1 with S1 holds #529's fix. | The frame at `477231ce`, read against `gh issue view 529` and `gh issue view 541` on 2026-12-01 | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*, of the AgenticSeal plugin 0.45.0 |
