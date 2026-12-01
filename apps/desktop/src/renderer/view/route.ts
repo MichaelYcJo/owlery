@@ -24,13 +24,13 @@ export interface RouteFields {
  * "When it is done" offers "Open the pull request", which it holds when the
  * form opens, "Stop at the branch", and "Merge into <base>" where the base,
  * without a remote's name, is not the default branch and matches none of the
- * patterns of the branches the person merges (`shared/protocol.ts#mergesInto`),
- * the base named without the remote's name, as GitHub names the branch the
- * pull request merges into. The merge's hint names the default branch first
- * among the branches the person merges, whatever the patterns hold. Under the
- * review alone it offers "Stop at the branch" alone, and
- * under the direct route it does not stand. A destination the field no
- * longer offers gives way to the first one offered.
+ * patterns of the branches the person merges
+ * (`shared/protocol-route.ts#mergesInto`), the base named without the remote's
+ * name, as GitHub names the branch the pull request merges into. The merge's
+ * hint names the default branch first among the branches the person merges,
+ * whatever the patterns hold. Under the review alone it offers "Stop at the
+ * branch" alone, and under the direct route it does not stand. A destination
+ * the field no longer offers gives way to the first one offered.
  */
 export function routeFields(plan: FormPlan | null, repo: string, only: boolean, route: RouteName, destination: DestinationChoice | null, base: string | null): RouteFields {
   const shown = planOf(plan, repo);
