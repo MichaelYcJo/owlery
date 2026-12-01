@@ -44,7 +44,7 @@ import { readRecordsPlace } from "./records-place";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, inspectionText, readInspection, sectionOf } from "./inspection-records";
 import { routeRows } from "./routing-declaration";
 import { AT_ONCE, type InTurn, type Place, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
-import { diffBetween, fileAt, holdsCommit, trailerValues, worktreeHead } from "./worktrees";
+import { diffBetween, fileAt, holdsCommit, trailerValues, worktreeHead } from "./commit-reads";
 
 export {
   type Lists,

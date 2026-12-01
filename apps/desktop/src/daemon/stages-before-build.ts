@@ -59,7 +59,9 @@ import { rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { routeRows } from "./routing-declaration";
 import { AT_ONCE, type InTurn, type Place, commitRecords } from "./stage-commit";
-import { type CommitBounds, changedOutside, commitPaths, fileAt, slugFor, uncommittedPaths, worktreeHead } from "./worktrees";
+import { changedOutside, fileAt, uncommittedPaths, worktreeHead } from "./commit-reads";
+import { type CommitBounds, commitPaths } from "./worktree-stands";
+import { slugFor } from "./worktrees";
 
 // ---------------------------------------------------------------------------
 // The batch: the questions for the person of a work item handed over from an
@@ -239,7 +241,7 @@ function newDirectory(worktree: string, root: string, branch: string, now: numbe
  * framer with its frame (`recordFrame`).
  * It commits the files it wrote together and nothing else, on the branch,
  * with the trailer `IADD-Routing:` that names the directory, under the bounds
- * given (`worktrees.ts#commitPaths`), and gives the directory. It throws,
+ * given (`worktree-stands.ts#commitPaths`), and gives the directory. It throws,
  * with a sentence, where the worktree holds no records root, where two
  * directories name the branch, where the directory holds an `issue.md`
  * already, where the new directory's name is taken, where a write is
@@ -431,7 +433,7 @@ function frameFolder(standing: Pick<Standing, "directory">): string {
 /**
  * Why the frame's commit refuses the worktree, or null where it does not:
  * `loose`, the worktree's uncommitted paths from its top
- * (`worktrees.ts#uncommittedPaths`), holds a path outside `frame`, the
+ * (`commit-reads.ts#uncommittedPaths`), holds a path outside `frame`, the
  * `frame/` folder from the worktree's top, that is neither the place's
  * record of decisions nor its record of refused calls, which the commit takes
  * as every record's commit does (`stage-commit.ts#commitRecords`). `frameStage` reads it

@@ -23,9 +23,10 @@ import {
 import { RECORD_FILE, changedRecord } from "./decision-record";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
-import { type CommitBounds, commitPaths, uncommittedPaths } from "./worktrees";
+import { uncommittedPaths } from "./commit-reads";
+import { type CommitBounds, commitPaths } from "./worktree-stands";
 
-/** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktrees.ts#commitPaths`), the default limit and no signal where none are given. */
+/** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktree-stands.ts#commitPaths`), the default limit and no signal where none are given. */
 export interface Place {
   worktree: string;
   branch: string;
@@ -55,7 +56,7 @@ export const AT_ONCE: InTurn = (act) => act();
  * rule refused (`chain.ts#refusalsText`), then commits the files given, each
  * a file of the work item's directory, with the work item's record of
  * decisions and its refusals where each stands, together and nothing else
- * (`worktrees.ts#commitPaths`) under the place's bounds, with the subject given, the trailer
+ * (`worktree-stands.ts#commitPaths`) under the place's bounds, with the subject given, the trailer
  * `IADD-Routing:` that names the directory, and below it each trailer the
  * stage gives. It throws a `ChainStop` with what a write refused, or with
  * git's first words where the commit failed, a hook's refusal among them:

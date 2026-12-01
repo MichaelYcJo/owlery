@@ -53,7 +53,7 @@ import { CHECK_INPUTS_KEY, defaultGateInput, heavyCommandsFrom, heavyInputsOf, t
 import { repositoryFileText } from "./repository-file";
 import { INSPECTION_FILE } from "./inspection-records";
 import { AT_ONCE, type InTurn, type Place, commitRecords, noChangeOutside } from "./stage-commit";
-import { commitNamed, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, lineSubjects, pathsBetween, sharedCommit, uncommittedPaths, worktreeHead } from "./worktrees";
+import { commitNamed, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, lineSubjects, pathsBetween, sharedCommit, uncommittedPaths, worktreeHead } from "./commit-reads";
 
 /**
  * What a caller gives a crafter's stage to run the command of `Tests
@@ -109,7 +109,7 @@ export async function runsSince(worktree: string, standing: Standing, base: Chai
  * root being the folder that holds `threads/`, as `chain.ts#standingOf`
  * reads it; the commit `runsSince` gives; for each heavy command whose input
  * `records-place.ts#heavyInputsOf` reads, the paths git selects by its
- * pathspecs between that commit and the head (`worktrees.ts#pathsBetween`),
+ * pathspecs between that commit and the head (`commit-reads.ts#pathsBetween`),
  * with every path outside the work item's directory as the input where its
  * entry did not read or git refuses a pathspec of it, and the files the head
  * holds in the folder of the work item's directory named as the command;
@@ -191,7 +191,7 @@ function looseRecords(loose: readonly string[], directory: string, phase: number
 
 /**
  * A phase's start and its commits up to `head`, read on `head`'s own line
- * (`worktrees.ts#lineCommits`), so the commits every stage of the phase
+ * (`commit-reads.ts#lineCommits`), so the commits every stage of the phase
  * made are read, one that failed or asked among them, and not those of the
  * stage alone. The start is Owlery's record commit of the nearest phase
  * before it that a commit closed: the commit after the one that phase's
@@ -252,7 +252,7 @@ async function phaseCommits(worktree: string, standing: Standing, phase: number,
  * the base for a phase with none before it, the records that stand, each
  * commit of the phase an earlier stage of it made (`phaseCommits`), and
  * each path of the worktree no commit holds, which an earlier stage of this
- * phase left (`worktrees.ts#uncommittedPaths`), and the heavy runs its
+ * phase left (`commit-reads.ts#uncommittedPaths`), and the heavy runs its
  * change owes, read against the chain's base with `lists` (`heavyRunsOf`).
  * It throws a `ChainStop` before the prompt is built, so no session starts,
  * where such a path or such a commit touches a record the build does not
@@ -379,7 +379,7 @@ export async function fixPassCommitted(place: Place, standing: Standing, step: E
   return (await fileAt(place.worktree, standing.head, relative(place.worktree, file))) ?? "";
 }
 
-/** A fix pass's prompt (`chain.ts#fixPassPrompt`), with each path of the worktree no commit holds but the record of decisions, which a fix pass the daemon's end cut left (`worktrees.ts#uncommittedPaths`), the heavy runs it owes read against the chain's base (`heavyRunsOf`), and the round record the pass's record is read against (`fixPassCommitted`). */
+/** A fix pass's prompt (`chain.ts#fixPassPrompt`), with each path of the worktree no commit holds but the record of decisions, which a fix pass the daemon's end cut left (`commit-reads.ts#uncommittedPaths`), the heavy runs it owes read against the chain's base (`heavyRunsOf`), and the round record the pass's record is read against (`fixPassCommitted`). */
 export async function fixPassStage(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, base: ChainBase, lists: Lists): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await fixPassCommitted(place, standing, step);
   // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.

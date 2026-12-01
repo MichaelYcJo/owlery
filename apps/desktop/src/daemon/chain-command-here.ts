@@ -21,7 +21,8 @@ import { earlierRecordsSays } from "./records-migration";
 import { routedModels } from "./stage-models";
 import { type Workflow, loadWorkflow } from "./workflow";
 import { TURN_SOCKET } from "./turn-socket";
-import { readsAt, standsAt, whyNoCommitFrom, worktreeHead } from "./worktrees";
+import { readsAt, worktreeHead } from "./commit-reads";
+import { standsAt, whyNoCommitFrom } from "./worktree-stands";
 
 /** What a run of the command is given: the folder it is run in, its environment, the bundle the build put beside its script, the version the build wrote into it, and its clock. */
 export interface CommandContext {
@@ -116,10 +117,10 @@ export const NO_BRANCH_HERE = "The worktree's HEAD names no branch yet. Owlery m
 /**
  * Reads where the command is run: the worktree's top, the branch its HEAD
  * names, and the work item's directory. It reads the branch, the head and
- * what is under way with one `worktrees.ts#standsAt`, and with the commands
+ * what is under way with one `worktree-stands.ts#standsAt`, and with the commands
  * of today where that read gives nothing. It throws a `Refusal` where the
  * folder is in no worktree, where HEAD names no branch, where the worktree
- * cannot take a commit (`worktrees.ts#whyNoCommit`), where its records
+ * cannot take a commit (`worktree-stands.ts#whyNoCommit`), where its records
  * stand in the earlier form (`records-migration.ts#earlierRecordsSays`),
  * with the sentence that names `migrate`, where it holds no records root,
  * and where two directories name the branch, as the daemon refuses a start

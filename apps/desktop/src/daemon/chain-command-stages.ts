@@ -31,7 +31,8 @@ import { recordRouteJudgment, routeStage } from "./stages-before-build";
 import { type Lists, fixPassCommitted, fixPassStage, recordFixPass, recordRound, roundStage } from "./build-stages";
 import { gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
 import { writeWholeFile } from "./whole-file";
-import { repositoryOf, worktreeHead } from "./worktrees";
+import { worktreeHead } from "./commit-reads";
+import { repositoryOf } from "./worktree-repository";
 import { type CommandContext, type Here, Refusal, USAGE, baseHere, here, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
 import { inTurn } from "./chain-command-own-ends";
 
