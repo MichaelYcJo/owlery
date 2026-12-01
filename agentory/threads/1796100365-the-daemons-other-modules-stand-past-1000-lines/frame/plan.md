@@ -33,7 +33,7 @@ The commands the phases cite, each run in `apps/desktop` unless it says otherwis
 | Which unit goes to which module, where a subject's cut runs, and which subject stays in the file at an old path | none | left to the build: H1 holds every name at its old path whatever the cut, so no importer, program or later phase reads it. `frame/design.md` *Scope* names the subjects the framer read, and issue #532 lets the code show others. |
 | The names and the folders of the new files | none | left to the build: no program reads a new file's name but the lists H3 names, which the same phase writes. The tree's convention is a flat folder and a test file named for the source its cases read. |
 | The form of a re-export at an old path, by name or as a whole module | none | left to the build: H1 states what the path exports, and both forms give it. |
-| Which cases stay in the file at an original test path | none | left to the build: H4 asks that the file holds cases. The cases of the subject that stays at the source's old path keep the most `check:` lines true. |
+| Which cases stay in the file at an original test path | none | left to the build: H4 asks that the file holds cases. |
 | How the two listings and the comparison of H2 are produced | none | left to the build: the proofer reruns the commands the phase's record gives. vitest's JSON reporter, passed through the launcher's words, is one way to list full names; the framer did not run it. |
 
 ## Phases
