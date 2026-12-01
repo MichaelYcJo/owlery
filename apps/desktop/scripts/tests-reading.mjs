@@ -37,13 +37,15 @@ const SIZE_CASE = "apps/desktop/test/file-sizes.test.ts";
  * The test files under `desktop` that read `paths`, each from `top`, once each
  * and sorted: those vitest's graph lists for the paths, those each map of
  * `readers` names for a path, and those `within` names for a folder a path
- * stands under. Each path and each folder is from `top`.
+ * stands under. Each path and each folder is from `top`. Where `readers` or
+ * `within` is not given, it is the command's own: the two maps of
+ * `scripts/suite-reads.mjs`, and `SIZE_CASE` for each folder of `FOLDERS`.
  *
  * @param {readonly string[]} paths
- * @param {{ desktop: string, top: string, readers: readonly Readonly<Record<string, readonly string[]>>[], within: Readonly<Record<string, readonly string[]>> }} where
+ * @param {{ desktop: string, top: string, readers?: readonly Readonly<Record<string, readonly string[]>>[], within?: Readonly<Record<string, readonly string[]>> }} where
  * @returns {Promise<string[]>}
  */
-export async function testsReading(paths, { desktop, top, readers, within }) {
+export async function testsReading(paths, { desktop, top, readers = [SUITE_READERS, SCRIPT_READERS], within = Object.fromEntries(FOLDERS.map((folder) => [folder, [SIZE_CASE]])) }) {
   // The loader `runner` reads the configuration in place, where the default one writes a bundle of it under `node_modules`.
   const vitest = await createVitest("test", { root: desktop, related: paths.map((path) => resolve(top, path)), watch: false, run: true, cache: false, configLoader: "runner" });
   try {
@@ -57,7 +59,6 @@ export async function testsReading(paths, { desktop, top, readers, within }) {
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const within = Object.fromEntries(FOLDERS.map((folder) => [folder, [SIZE_CASE]]));
-  const files = await testsReading(process.argv.slice(2), { desktop: DESKTOP, top: TOP, readers: [SUITE_READERS, SCRIPT_READERS], within });
+  const files = await testsReading(process.argv.slice(2), { desktop: DESKTOP, top: TOP });
   for (const file of files) process.stdout.write(`${file}\n`);
 }

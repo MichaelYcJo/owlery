@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { GATE_AGAIN_SAYS, earlierRunSays, stoppedSays, twiceFailedWhy } from "../src/daemon/chain";
 import { readHeavyRuns } from "../src/daemon/heavy-runs";
@@ -251,8 +251,8 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
       }
     });
 
-    /** A command that fails on its first run in a worktree, once `go` stands in `$OUT`, and passes on every later one. */
-    const FAILS_ONCE = 'if [ -e "$OUT/$(basename "$PWD").failed" ]; then exit 0; fi; touch "$OUT/$(basename "$PWD").failed"; while [ ! -e "$OUT/go" ]; do sleep 0.05; done; exit 3';
+    /** A command that fails on its first run in a worktree, once `go` stands in `$OUT`, and passes on every later one, each run leaving a note of its own. */
+    const FAILS_ONCE = 'if [ -e "$OUT/$(basename "$PWD").failed" ]; then echo "The second run passed over a file." > "$OWLERY_GATE_NOTES"; exit 0; fi; echo "The first run failed." > "$OWLERY_GATE_NOTES"; touch "$OUT/$(basename "$PWD").failed"; while [ ! -e "$OUT/go" ]; do sleep 0.05; done; exit 3';
 
     it("runs a broad gate that failed while the machine was over its load once more, alone, once the command that took the turn meanwhile has ended and the load is at or under the cores, and records the pass with a sentence that names the earlier run above its run block, each run a stage and an entry of the ledger of its own (scenario F)", async () => {
       const out = outside();
@@ -281,7 +281,9 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
       held?.end();
       expect(kinds(await c.chain(item.id, "rested"))).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
       const record = readFileSync(join(item.worktree, GATE_PATH), "utf8");
-      expect(record).toContain(`\n\n${earlierRunSays({ commit: /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "", ended: "exit code 3", load: 9, cores: 4, beside: 0 })}\n\n\`\`\`iadd\nrun: `);
+      // The second run's note stands between the earlier run's sentence and the run block, and the first run's, which failed, is dropped.
+      expect(record).toContain(`\n\n${earlierRunSays({ commit: /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "", ended: "exit code 3", load: 9, cores: 4, beside: 0 })}\n\nThe second run passed over a file.\n\n\`\`\`iadd\nrun: `);
+      expect(record).not.toContain("The first run failed.");
       expect(await gateEntries(c, item.id, 11)).toMatchObject([{ state: "failed" }, { state: "finished" }]);
       // Each run has its line in the runs' file: the first over the load it started at, with the memory read while it waited for `go`, and the second alone, which ends too soon for a reading to be sure.
       expect(readHeavyRuns(stood.runDir).filter((run) => run.name === BROAD_GATE_NAME)).toMatchObject([
@@ -487,6 +489,34 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     expect((await again(c, a.id, "rested")).stages.at(-3)).toMatchObject({ kind: "gate", state: "finished", gate: { exitCode: 0, output: false } });
     expect(await output(c, a.id, 6)).toBe("Owlery keeps no output of a broad gate of work item 1.");
     expect(existsSync(join(runDir, "gate-output", `${String(a.id)}.txt`))).toBe(false);
+  });
+
+  it("gives the command `OWLERY_GATE_NOTES`, a file that does not stand when it starts, in a folder of its own outside the worktree, fails the stage with the reader's sentence where the reader refuses a line of the text a passing run left there, commits the text directly above the run block once the reader takes it, and removes the file and its folder after each run (H3, S8)", async () => {
+    const out = outside();
+    // The command says in `$OUT` where its notes file is and whether it stood, and writes into it the note `$OUT/note` holds.
+    const gate = 'if [ -e "$OWLERY_GATE_NOTES" ]; then echo stood >> "$OUT/stood"; fi; echo "$OWLERY_GATE_NOTES" >> "$OUT/files"; cat "$OUT/note" > "$OWLERY_GATE_NOTES"';
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
+    const a = workItems[0]!;
+    const base = a.baseCommit ?? "";
+    writeFileSync(join(out, "note"), "A note.\n<!-- hidden -->\n");
+    expect(await c.startChain(a.id)).toBe("done");
+    const refused = await c.chain(a.id, "stopped");
+    expect(refused.says).toBe(stoppedSays("gate", 1, "the notes the broad gate's command left hold a line Owlery cannot read, line 2: the line begins with `<!--`, and a record carries no HTML comment: the check reads one as text, so delete the comment"));
+    expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
+    expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
+    const at = head(a.worktree);
+
+    writeFileSync(join(out, "note"), "The file `a.test.ts` failed in the whole run and passed alone.\n\n");
+    expect(kinds(await again(c, a.id, "rested"))).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(`# Broad gate: ${NAME}\n\nThe file \`a.test.ts\` failed in the whole run and passed alone.\n\n\`\`\`iadd\nrun: ${at} against ${base}\n\`\`\`\n`);
+    const files = readFileSync(join(out, "files"), "utf8").trim().split("\n");
+    expect(files).toHaveLength(2);
+    expect(new Set(files).size).toBe(2);
+    for (const file of files) {
+      expect(file.startsWith(`${a.worktree}/`) || file.startsWith(`${realpathSync(a.worktree)}/`)).toBe(false);
+      expect([existsSync(file), existsSync(dirname(file))]).toEqual([false, false]);
+    }
+    expect(existsSync(join(out, "stood"))).toBe(false);
   });
 
   it("says which signal ended a command that no stop ended, and records no run of it", async () => {
