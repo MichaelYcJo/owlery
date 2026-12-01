@@ -19,6 +19,7 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { TODAY, commitAll, write } from "./chain-run";
 import { cleanups, client, daemon, logged, watchedGit } from "./daemon-run";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
+import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
 const RECORDS = "1796125400-show-the-dates-in-the-persons-time-zone";
@@ -125,5 +126,21 @@ describe("the build's commits", () => {
     const read = await listed((item) => item.buildCommits !== undefined);
     expect(read).toMatchObject({ buildCommits: null, roles: { planning: "framer", implementation: "crafter" } });
     expect(said.filter((line) => line.startsWith("the build's commits of work item 1 were not read:"))).toEqual([expect.stringContaining("0".repeat(40))]);
+  });
+
+  it("gives a null count, and not the count of every commit, where git counts the commits and refuses their paths (scenario 10)", async () => {
+    const said = logged();
+    const path = process.env.PATH ?? "";
+    const { listed } = await started({}, ({ base }) => {
+      // A git first on the path that refuses the log of the paths alone, as git refuses one past the daemon's bound, and runs every other command.
+      mkdirSync(join(base, "refusing-bin"));
+      standIn(join(base, "refusing-bin", "git"), `if [ "$1" = log ] && [ "$2" = -z ]; then echo "fatal: the case's git refuses the log" >&2; exit 128; fi\nPATH='${path}' exec git "$@"`);
+      process.env.PATH = `${join(base, "refusing-bin")}:${path}`;
+      cleanups.push(() => {
+        process.env.PATH = path;
+      });
+    });
+    expect(await listed((item) => item.buildCommits !== undefined)).toMatchObject({ newCommits: 2, buildCommits: null });
+    expect(said.filter((line) => line.startsWith("the build's commits of work item 1 were not read:"))).toEqual([expect.stringContaining("the case's git refuses the log")]);
   });
 });
