@@ -1,0 +1,286 @@
+// The reads of a worktree the order stands on: the base a chain reads the
+// branch against, a branch that took another work item's commit, and the
+// standing the records give at the branch's head (`standingOf`), which
+// `step.ts#stepOwed` reads. `chain.ts` re-exports each name.
+import { join, posix, relative } from "node:path";
+import type { TakenWork } from "../../shared/protocol";
+import { RECORD_FILE, ROUTING_FILE, readDecisionRecord, routeRows } from "../decision-record";
+import { ROUND_BASE } from "../record-blocks";
+import { repositoryFileText } from "../repository-file";
+import { readRoundRecord } from "../round-record";
+import { GATE_FILE, INSPECTION_FILE, readGate, readInspection } from "../inspection-records";
+import { CHECK_INPUTS_KEY, GATE_INPUT_KEY, defaultGateInput, gateInputOf } from "../records-place";
+import { PhasesUnread, type Phase, readPhases } from "../plan-record";
+import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, newestCommitOutside, pathsBetween, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../worktrees";
+import { foldsOf } from "./judgments";
+import { CLOSING_RECORDS, DESIGN_FILE, EARLIER_ROUTING_TRAILER, FRAME_FOLDER, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, frameFoot, roundFile, roundNumber } from "./record-names";
+import { ChainStop, firstRefusal } from "./says";
+import { type RoundStanding, type Standing, closingRecord, inFolder } from "./step";
+
+/**
+ * What round 1's target names the branch against: the work item's base
+ * branch where the round block's `target:` line takes its name
+ * (`record-blocks.ts#ROUND_BASE`), and otherwise the commit the work
+ * starts from (`baseCommit`), or the branch's head where the work item
+ * records none. A record
+ * whose target named a base the line does not take would be refused by the
+ * daemon's reader and by the pull request check at every round 1, and a
+ * commit is always a word the line takes.
+ */
+export function roundBase(baseBranch: string | null, baseCommit: string | null, head: string): string {
+  return baseBranch !== null && ROUND_BASE.test(baseBranch) ? baseBranch : (baseCommit ?? head);
+}
+
+/**
+ * The base a chain reads a branch against, in the three forms its stages
+ * take it in, and as a branch where it is one.
+ */
+export interface ChainBase {
+  /** What round 1's target and a verdict's name the branch against: a base's name the `target:` line takes, or a commit. */
+  named: string;
+  /** The base's commit, whole, which a run of the broad gate names and the commits of the base stand at or before. Null where the chain has none. */
+  commit: string | null;
+  /** What git reads the branch against for round 1's diff and the inspector's: a name that names a commit in the worktree. */
+  reads: string;
+  /** The base as a branch's name, which a pull request is opened against, or null where the base is no branch. */
+  branch: string | null;
+}
+
+/**
+ * The base round 1's record names, as the commit `head` holds the record in
+ * the work item's directory, a folder of the worktree: what follows
+ * `against` on its `target:` line. Null where the head holds no such record
+ * or the record's round block does not read.
+ */
+export async function recordedBase(worktree: string, directory: string, head: string): Promise<string | null> {
+  const text = await fileAt(worktree, head, join(relative(worktree, directory), ROUNDS_FOLDER, roundFile(1)));
+  return text === null ? null : (readRoundRecord(text).target?.base ?? null);
+}
+
+/**
+ * The base a chain reads the branch against at the commit `head`: the base
+ * round 1's record names (`recorded`), where the head holds that record and
+ * the name still names a commit, and otherwise `stated`, the base the
+ * caller holds, from the work item the daemon stores or from the chain
+ * command's option. So a branch that was moved onto another base is read
+ * against the base its first round read it against, whatever the work item
+ * stores. A base recorded as a branch's name is read from the commit it and
+ * the head last shared, and a base recorded as a commit is that commit, so
+ * `whyNoBase` refuses a branch that no longer holds it. It is a branch where
+ * a base of that name stands (`worktrees.ts#baseRef`). Git is asked through
+ * `reads`, the caller's reads at the head (`worktrees.ts#readsAt`).
+ */
+export async function baseOf(reads: BaseReads, head: string, recorded: string | null, stated: ChainBase): Promise<ChainBase> {
+  const commit = recorded === null ? null : await reads.commitNamed(recorded);
+  if (recorded === null || commit === null) return stated;
+  const branch = (await reads.baseRef(recorded)) === null ? null : recorded;
+  return { named: recorded, commit: branch === null ? commit : await reads.sharedCommit(recorded, head), reads: recorded, branch: branch ?? stated.branch };
+}
+
+/**
+ * Why a chain has no base to read the branch against at the commit `head`,
+ * as a sentence, or null where it has one: the base's commit is no ancestor
+ * of the head, as after the branch was reset onto another line, or the base
+ * and the head share no commit. `how` is the sentence that says how another
+ * base is named, which ends the reason. A base with no commit is refused by
+ * the stage that needs one. Git is asked through `reads`, as `baseOf` asks it.
+ */
+export async function whyNoBase(reads: BaseReads, head: string, base: ChainBase, how: string): Promise<string | null> {
+  if (base.commit !== null && !(await reads.holdsCommit(head, base.commit))) return `The branch no longer holds ${base.commit.slice(0, 7)}, the commit its chain reads it against, so a round has no base to read the branch against. ${how}`;
+  if ((await reads.commitNamed(base.reads)) !== null && (await reads.sharedCommit(base.reads, head)) === null) return `The branch and its base ${base.named} share no commit, so a round has no base to read the branch against. ${how}`;
+  return null;
+}
+
+/** How another base is named for a chain of the daemon whose branch left its stored base, before round 1's record stands: the sentence that ends `whyNoBase`'s reason there. */
+export const BASE_NAMED_IN_A_PANE = "Name the base in a Claude Code pane of the work item, with `--base <branch or commit>` on the chain command's `owed` and `round`: round 1's record then names it, and every later start follows that record.";
+
+/** What ends `whyNoBase`'s reason where round 1's record names the base the branch left. */
+export const BASE_RECORDED = "Round 1's record names that base, and a chain follows the record: bring the branch back onto it.";
+
+/**
+ * What a work item's line and both chains say of a branch that took
+ * another work item's commit before its base held it
+ * (`worktrees.ts#takenWork`), each commit cut to 7 characters: the commit
+ * that took it, or that the branch holds it where it stands on the
+ * branch's own line, the work item it names, and how the branch is
+ * rebuilt.
+ */
+export function takenWorkSays(taken: Omit<TakenWork, "says">): string {
+  const [at, commit] = [taken.at.slice(0, 7), taken.commit.slice(0, 7)];
+  const opening = taken.at === taken.commit ? `The branch holds ${commit}` : `Commit ${at} took ${commit}`;
+  return `${opening}, a commit of the work item ${taken.workItem} that the base does not hold, and the pull request check refuses its trailer. Rebuild the branch without ${at}: read that work with \`git show <branch>:<path>\`, and merge the base once that work has squash-merged.`;
+}
+
+/**
+ * Why a chain does not start on a branch whose commit `head` took another
+ * work item's commit before its base held it, as `takenWorkSays` says it,
+ * or null where it took none: `worktrees.ts#takenWork` of the commits the
+ * head holds and neither the base's commit nor what git reads the branch
+ * against holds, with `own` the work item's directory's name, or null
+ * where no directory names the branch. A base with no commit is read from
+ * `base.reads` alone. It throws git's words where a name names no commit.
+ */
+export async function whyTookUnmerged(worktree: string, head: string, base: ChainBase, own: string | null): Promise<string | null> {
+  const taken = await takenWork(worktree, [...(base.commit === null ? [] : [base.commit]), base.reads], head, own, [ROUTING_TRAILER, EARLIER_ROUTING_TRAILER]);
+  return taken === null ? null : takenWorkSays(taken);
+}
+
+/**
+ * What the order reads of a work item, in its worktree: each round record of
+ * the directory as the commit `head` holds it, the record of decisions and
+ * questions where `decisionsAt` says, the base, which is the one round 1's
+ * record names where the head holds that record and `base` otherwise, the
+ * paths the branch's own commits after the last record's target changed,
+ * the commits of the base a merge brought left out, the gate's commit with
+ * the paths of the gate's input that differ between it and the head and
+ * those at which a merge of the base after it left the head without the
+ * base's content, from the gate's record as the commit `head` holds it and
+ * the gate's input as that commit's records root's `config.json` names it,
+ * the commit the inspection is owed on, the verdicts of the
+ * inspection as that commit holds it with the paths at which the
+ * inspection of the cleared commit lapsed by the head, and the
+ * route's `Review`, `Inspection`, `Planning`, `Implementation` and `route` block from the routing as that
+ * commit holds it (`decision-record.ts#routeRows`), so a route edited and
+ * not committed changes no step. Where `Planning` names a framer, whether
+ * that commit holds `frame/design.md` is read. Where `Implementation` names
+ * a crafter and that commit holds no round record, the phases of the
+ * `frame/plan.md` it holds are read (`plan-record.ts#readPhases`), so a plan
+ * whose Status cells another builder wrote stops no step after the rounds.
+ * Where the block stands, `Planning` names a
+ * framer or `Implementation` a crafter, whether the branch
+ * holds a build is read too: whether the head's tree differs from the
+ * commit it last shared with the base at a path outside the work item's
+ * directory, as the judgment's prompt reads it, and a base that names no
+ * commit reads as built. A
+ * round record that only the worktree holds is not read: a round reads a
+ * committed tree, and the next round reads what a commit holds. The record
+ * of decisions is read as the worktree holds it, committed or not, where
+ * `decisionsAt` is `worktree`, which is how a chain's run reads it, and as
+ * the commit `head` holds it where it is `head`, which is how the inspection
+ * at the head is read (`inspection-state.ts`). It throws a `ChainStop` where a
+ * round record the head holds does not read whole or names no target,
+ * where its target names no commit, where the plan the head holds under a
+ * crafter does not read before the first round record, and where the reader refuses a line of
+ * the gate's record or of the inspection, with the file and the line, and what
+ * `repository-file.ts#repositoryFileText` throws where the record of
+ * decisions stands in the worktree and cannot be read.
+ */
+export async function standingOf(worktree: string, directory: string, head: string, base: string, decisionsAt: "worktree" | "head"): Promise<Standing> {
+  const from = (path: string): string => relative(worktree, path);
+  const folder = join(from(directory), ROUNDS_FOLDER);
+  const numbered = (await filesAt(worktree, head, folder)).flatMap((path) => {
+    const round = roundNumber(path.slice(path.lastIndexOf("/") + 1));
+    return round === null ? [] : [{ round, path }];
+  });
+  numbered.sort((a, b) => a.round - b.round);
+  const rounds: RoundStanding[] = [];
+  for (const { round, path } of numbered) {
+    const record = readRoundRecord((await fileAt(worktree, head, path)) ?? "");
+    const refused = firstRefusal(record, path);
+    if (refused !== null) throw new ChainStop(refused);
+    if (record.target === null) throw new ChainStop(`${path} holds no round block`);
+    rounds.push({ round, target: record.target, findings: record.findings });
+  }
+  const text = decisionsAt === "head" ? await fileAt(worktree, head, join(from(directory), RECORD_FILE)) : repositoryFileText(join(directory, RECORD_FILE));
+  const decisions = text === null ? null : readDecisionRecord(text);
+  // The base follows the records: once round 1's record stands, the base it names is the chain's, whatever the caller holds.
+  const against = rounds.find(({ round }) => round === 1)?.target.base ?? base;
+  const last = rounds.at(-1);
+  let changed: string[] = [];
+  if (last !== undefined) {
+    if ((await commitNamed(worktree, last.target.commit)) === null) throw new ChainStop(`${join(folder, roundFile(last.round))} names the target ${last.target.commit}, and the repository holds no such commit`);
+    // The commits a merge of the base brought are the base's, which its own rounds read: the commit the head last shared with the base holds each of them.
+    changed = await pathsOfCommits(worktree, last.target.commit, head, await sharedCommit(worktree, head, against));
+  }
+  const gateFile = join(from(directory), GATE_FILE);
+  const gate = readGate((await fileAt(worktree, head, gateFile)) ?? "");
+  const unread = firstRefusal(gate, gateFile);
+  if (unread !== null) throw new ChainStop(unread);
+  const newest = gate.runs.at(-1);
+  // A run that names a commit the repository does not hold is no run of this branch, and the gate is owed.
+  const gateCommit = newest === undefined ? null : await commitNamed(worktree, newest.commit);
+  const inspectionFile = join(from(directory), INSPECTION_FILE);
+  const inspection = readInspection((await fileAt(worktree, head, inspectionFile)) ?? "");
+  const unreadVerdict = firstRefusal(inspection, inspectionFile);
+  if (unreadVerdict !== null) throw new ChainStop(unreadVerdict);
+  const verdict = inspection.verdicts.at(-1);
+  const route = routeRows((await fileAt(worktree, head, join(from(directory), ROUTING_FILE))) ?? "");
+  const left = route?.left ?? null;
+  const planning = route?.planning ?? null;
+  const implementation = route?.implementation ?? null;
+  // The build is read where a step reads it: the judgment of a route left to the orchestrator, the frame and the build.
+  const reads = left !== null || planning === "framer" || implementation === "crafter";
+  // A base that names no commit leaves the build unknown, which is read as built, so a judgment that skipped the rounds is made again rather than kept, and no frame is asked of a branch that may hold one.
+  const forked = reads ? await commitNamed(worktree, against) : null;
+  const built = reads && (forked === null || (await pathsSinceFork(worktree, forked, head)).some((path) => !inFolder(path, from(directory))));
+  const design = planning === "framer" ? await fileAt(worktree, head, join(from(directory), FRAME_FOLDER, DESIGN_FILE)) : null;
+  const framed = design !== null;
+  // The rounds a reframe followed, by the lines the pull request check reads under the mark.
+  const reframed = design === null ? [] : frameFoot(design).reframes.flatMap(({ round }) => (/^[1-9][0-9]*$/u.test(round) ? [Number(round)] : []));
+  const planFile = join(from(directory), FRAME_FOLDER, PLAN_FILE);
+  const plan = implementation === "crafter" && rounds.length === 0 ? await fileAt(worktree, head, planFile) : null;
+  let phases: Phase[] | null = null;
+  try {
+    phases = plan === null ? null : readPhases(plan);
+  } catch (error) {
+    if (!(error instanceof PhasesUnread)) throw error;
+    throw new ChainStop(`the reader refuses ${error.line === 0 ? "" : `line ${String(error.line)} of `}${planFile}: ${error.why}`);
+  }
+  const clearedCommit = verdict?.is === "cleared" ? await commitNamed(worktree, verdict.commit) : null;
+  // The gate's input as the records root's config.json at the head names it, the root being the folder that holds `threads/`, which holds the directory.
+  const root = posix.dirname(posix.dirname(from(directory).split("\\").join("/")));
+  const config = posix.join(root, "config.json");
+  let input = gateInputOf(await fileAt(worktree, head, config), from(directory));
+  let sinceGate: string[] = [];
+  let droppedSinceGate: string[] = [];
+  let inspected: string | null = null;
+  if (gateCommit !== null) {
+    let selected: string[];
+    try {
+      selected = await pathsBetween(worktree, gateCommit, head, input.pathspecs);
+    } catch (error) {
+      // A declaration git refuses costs a run and never skips one: the input is then every path outside the work item's directory.
+      input = { pathspecs: defaultGateInput(from(directory)), unread: `git refuses a pathspec of \`${GATE_INPUT_KEY}\` of \`${CHECK_INPUTS_KEY}\` (${(error instanceof Error ? error.message : String(error)).split("\n")[0] ?? ""})` };
+      selected = await pathsBetween(worktree, gateCommit, head, input.pathspecs);
+    }
+    const between = await pathsBetween(worktree, gateCommit, head);
+    // The config holds the gate's command and the declaration, so it is input whatever the declaration selects.
+    sinceGate = between.includes(config) && !selected.includes(config) ? [...selected, config] : selected;
+    // What a merge of the base after the gate's commit left of an inspection of it, at the gate's input.
+    droppedSinceGate = (await pathsSinceCleared(worktree, gateCommit, head, against, from(directory), input.pathspecs)).flatMap(({ path, on }) => (on === "base" ? [path] : []));
+    const closing = CLOSING_RECORDS.map((file) => posix.join(from(directory).split("\\").join("/"), file.split("\\").join("/")));
+    inspected = between.every((path) => closingRecord(path, from(directory))) ? gateCommit : ((await newestCommitOutside(worktree, gateCommit, head, closing)) ?? head);
+  }
+  const sinceCleared = clearedCommit === null || gateCommit === null ? null : clearedCommit === inspected ? [] : (await holdsCommit(worktree, head, clearedCommit)) ? (await pathsSinceCleared(worktree, clearedCommit, head, against, from(directory))).map(({ path }) => path) : null;
+  return {
+    rounds,
+    openQuestion: decisions?.questions.some((question) => question.state.is === "open") ?? false,
+    reversals: (decisions?.decisions ?? []).flatMap(({ id, decided, state }) => (state.is === "reversed" ? [{ id, decided, message: state.message }] : [])),
+    head,
+    base: against,
+    changed,
+    directory: from(directory),
+    gateCommit,
+    sinceGate,
+    droppedSinceGate,
+    inspected,
+    gateInputUnread: input.unread,
+    verdicts: inspection.verdicts,
+    clearedCommit,
+    sinceCleared,
+    review: route?.review ?? "through the review chain",
+    inspection: route?.inspection ?? "the inspector",
+    left,
+    planning,
+    implementation,
+    phases,
+    framed,
+    folds: foldsOf(decisions?.decisions ?? []),
+    reframed,
+    converged: (decisions?.decisions ?? []).flatMap(({ kind, decided }) => {
+      const said = /^The review rounds are converging after round ([1-9][0-9]*), so the fix pass on its record runs\.$/u.exec(decided);
+      return kind === "route" && said !== null ? [Number(said[1])] : [];
+    }),
+    built,
+  };
+}
