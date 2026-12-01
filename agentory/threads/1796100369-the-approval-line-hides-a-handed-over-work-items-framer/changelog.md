@@ -1,0 +1,8 @@
+# Changelog: the approval line hides a handed-over work item's framer
+
+Issue #558. A work item handed over in the "New work item" form has a routing whose `Planning` row names the framer, so its chain runs a frame stage before the build. Its approval line drew no framer's place until that stage started, and began at Crafter. Under a routing whose `Implementation` row names the person's session, the line drew a crafter's place that said "Not started" for a crafter the daemon never starts.
+
+- **The daemon sends who plans and who builds with each work item.** It reads the `Planning` and `Implementation` rows of the routing at the branch's head, in the same read as the route, and sends them as `roles`. It keeps sending them while the person's change of the route waits for its commit. A head with no routing sends none, and a daemon of an earlier build sends no field, which a window reads as no rows.
+- **The line holds the framer's place first, from the start, where the routing names the framer.** It says "Not started" and is no button until the frame stage runs, fails, asks or is recorded, under every route that draws a line. A routing whose `Planning` row names the session draws the framer's place only where something says of it, as before.
+- **The crafter's place says "Your session" where the routing names the session and nothing else says of the place.** Its mark says "Crafter: Your session builds the work", it takes the mark of a place not started, and it is no button. A question, a stage or a commit of the branch says the place as before.
+- **The screenshot scene's request is written as a hand-over writes it.** Both of its work items' routings name the framer and the crafter, and the view `batch` shows the framer's place first, not started.

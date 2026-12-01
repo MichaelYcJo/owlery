@@ -188,16 +188,18 @@ export const BUILDING_MARK = "1 heavy, 1 step for you";
  * items. The run stores both before the app starts under one request, and
  * commits in each worktree the records a hand-over and its stages write
  * there, through the writers those stages call: the routing and `issue.md`
- * in one commit, as the creation commits them, then the batch. The first's
- * route was left to the orchestrator, which judged the whole Owl Chain, so
- * its judgment's commit holds the judgment and the route question
- * (`chain.ts#routeQuestion`). The second's routing names a framer, so its
- * frame's commit holds `frame/questions.md` and a question of the batch for
- * each of its rows a person answers (`stage-records.ts#batchAtFrame`). Both
- * hold their batch, so the request is ready and its questions wait: each
- * line says it waits for answers, the sidebar's "Questions" counts the
- * request, the view "batch" is the first's view, and the view "questions"
- * is the question screen at the request.
+ * in one commit, as the creation commits them, then the batch. Each routing
+ * is in the form a hand-over writes, which names the framer and the crafter.
+ * The first's route was left to the orchestrator, which judged the whole
+ * Owl Chain, so its judgment's commit holds the judgment and the route
+ * question (`chain.ts#routeQuestion`), and its frame has not started. The
+ * second's frame's commit holds `frame/questions.md` and a question of the
+ * batch for each of its rows a person answers
+ * (`stage-records.ts#batchAtFrame`). Both hold their batch, so the request
+ * is ready and its questions wait: each line says it waits for answers, the
+ * sidebar's "Questions" counts the request, the view "batch" is the first's
+ * view, whose approval line holds the framer's place first and not
+ * started, and the view "questions" is the question screen at the request.
  */
 export const HANDED_OVER = [
   {

@@ -9,7 +9,7 @@
 // it alone reads and writes stands here.
 import type { WebSocket } from "ws";
 import { basename, isAbsolute, join, relative } from "node:path";
-import type { BackRecords, ClientMessage, CommitMark, Inspection, ServerMessage, TakenWork, WorkItemRoute } from "../shared/protocol";
+import type { BackRecords, ClientMessage, CommitMark, Inspection, ServerMessage, TakenWork, WorkItemRoles, WorkItemRoute } from "../shared/protocol";
 import { EARLIER_ROUTING_TRAILER, ROUTING_TRAILER, takenWorkSays } from "./chain";
 import type { RecordSubject } from "./daemon-record";
 import type { RepositoriesSubject } from "./daemon-repositories";
@@ -267,8 +267,8 @@ export class ReadsSubject {
     }
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
     const inspected = this.inspectionOf(item, head);
-    const [commits, changes, inspection, marks, { route, reviewed }, took] = await Promise.all([branchCommits(repo, baseCommit, head), branchChanges(repo, baseCommit, head), inspected, inspected.then((read) => this.marksOf(item, head, read)), this.routeOf(item, head), this.tookOf(item, baseCommit, head, item.baseBranch !== null && distance !== null)]);
-    this.branches.set(item.id, { head, commits, changes, inspection, marks, route, reviewed, took });
+    const [commits, changes, inspection, marks, { route, reviewed, roles }, took] = await Promise.all([branchCommits(repo, baseCommit, head), branchChanges(repo, baseCommit, head), inspected, inspected.then((read) => this.marksOf(item, head, read)), this.routeOf(item, head), this.tookOf(item, baseCommit, head, item.baseBranch !== null && distance !== null)]);
+    this.branches.set(item.id, { head, commits, changes, inspection, marks, route, reviewed, roles, took });
     return true;
   }
 
@@ -359,13 +359,13 @@ export class ReadsSubject {
     }
   }
 
-  /** What the routing a head of the work item's branch holds says of its route (`inspection-state.ts#routeAt`), and none where git could not say, which the log then says. */
-  private async routeOf(item: Held["item"], head: string): Promise<{ route: WorkItemRoute | null; reviewed: string | null }> {
+  /** What the routing a head of the work item's branch holds says of its route and of who plans and who builds it (`inspection-state.ts#routeAt`), and none of either where git could not say, which the log then says. */
+  private async routeOf(item: Held["item"], head: string): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null }> {
     try {
       return await routeAt(item, head);
     } catch (error) {
       console.error(`the route of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
-      return { route: null, reviewed: null };
+      return { route: null, reviewed: null, roles: null };
     }
   }
 

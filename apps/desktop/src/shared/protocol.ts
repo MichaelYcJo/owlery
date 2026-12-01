@@ -40,7 +40,7 @@ export { type BaseFetch, type Group, type RecordsPlace, type RecordsPlan, type R
 export { type PairKey, type QuestionSets, type RoleStage, ROLE_STAGES, pairKey, roleStageOf } from "./protocol-roles";
 export { type DestinationChoice, type RouteChoice, type RouteJudgment, type RouteName, type WorkItemRoute, DEFAULT_BRANCH_PATTERN, DESTINATION_LABELS, JUDGED_LABEL, PERSON_MERGES_DEFAULT, ROUTE_OPTIONS, isRouteChoice, matchesBranch, mergesInto, unreadPattern } from "./protocol-route";
 export { type AgentEvent, type AgentState, type AskedQuestion, type HeadlessInfo, type HeadlessState, type PaneKind, type PaneKindInfo, type Running, type SessionInfo, type TabColour, PANE_NAME_CHARS, TAB_COLOURS } from "./protocol-sessions";
-export { type Changes, type CommitInfo, type CommitMark, type FileChange, type MachineWait, type PaneStage, type WordOwed, type WorkItem, type WorkItemLoss, type WorktreeSetup, losesWork } from "./protocol-work-item";
+export { type Changes, type CommitInfo, type CommitMark, type FileChange, type MachineWait, type PaneStage, type WordOwed, type WorkItem, type WorkItemLoss, type WorkItemRoles, type WorktreeSetup, losesWork } from "./protocol-work-item";
 
 /**
  * When a person last looked, and what the daemon listed then: `at` is the

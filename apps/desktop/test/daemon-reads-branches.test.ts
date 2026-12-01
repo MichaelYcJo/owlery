@@ -198,8 +198,8 @@ describe("the inbox", () => {
     git(repo, "worktree", "remove", "--force", workItem.worktree);
     git(repo, "branch", "--quiet", "-D", branchOf(workItem));
     const gone = await c.message("inbox", (m) => m.workItems[0]?.newCommits === null);
-    // Nor an inspection, nor the work it took: what was read of the branch went with it, so the work item carries no `inspection` and no `took`.
-    const { inspection: _inspection, took: _took, ...read } = workItem;
+    // Nor an inspection, nor the work it took, nor who plans and who builds: what was read of the branch went with it, so the work item carries no `inspection`, no `took` and no `roles`.
+    const { inspection: _inspection, took: _took, roles: _roles, ...read } = workItem;
     expect(gone.workItems).toEqual([{ ...read, aheadOfBase: null, behindBase: null, newCommits: null, commits: null, changes: null }]);
     expect("inspection" in gone.workItems[0]!).toBe(false);
   });
