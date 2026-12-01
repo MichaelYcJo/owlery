@@ -78,4 +78,4 @@ No migration, no environment variable and no dependency: the command reads with 
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-01 | What did the reading at the spawn propose? 0 proposals: 0 agree, 0 agree with a change, 0 reject. Scope items 1 and 2 with S1 and S2 hold the issue's first *Done when* item, items 3 and 4 with S8 and S11 its second, and H1 with S8 and S9 its third. The prerequisite *Overlap with the release* names, the bound's part of #532, merged as `33026bf7` into release 0.3.1, which `release/v0.3.2` holds, so the build stands on it with no branch read. | The frame at `7936f7a4`, read against `gh issue view 564` on 2026-12-01; `git log origin/release/v0.3.2` | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*, of the AgenticSeal plugin 0.45.0 |
