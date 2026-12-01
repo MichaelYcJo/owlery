@@ -34,6 +34,11 @@ This round does not choose the outcome. Closing on the guide's reading, or leavi
 Whether this pull request closes #532 or is a part of it, which round 1's finding 2 asks: it closes it. `routing.md` gives the bound the part that finishes #532 and merges after the four splits, which merged as #565, #567, #568 and #569. No file under the two folders stands past 1,000 lines but the listed `index.html`, the case holds the limit, and the gate and `check` name each file past 800 that a change grew. Five files stand past 800 and under 1,000: `daemon.ts` at 834 and `role-session.test.ts` at 863, which the splits left there, and `chain-run.ts` at 955, `chain-judgments.test.ts` at 928 and `repositories.test.ts` at 925, which no split touched; "no file stands much past 800" is read as the issue's own guide, a file that "stands around 800" and no hard cut, as `frame/design.md` *Scope* leaves such a file standing until a change grows it and a round judges it [, and the three no split touched stand as they are | , and the three no split touched go to #<the follow-up issue>]. `Daemon` wires the subjects and one table carries every kind (#569), and a diff of one method of the daemon carries that method's file as its context. The frame rule stands in the framer text and the frame stage's prompt, each with its case; the policy section stands in `frame/design.md` *Rule changes* and reaches `docs/architecture.md` at the release's settle. The broad gate's pass is the orchestrator's broad run, and the suite keeps every case of the cut under its name (`trail/phases/phase-4.md`).
 ```
 
+```iadd
+verdict: fixed f4c842f5
+answer: The orchestrator replaced the row's `Judgment` cell at `frame/plan.md:118` with the round's text and kept its second ending: the three files no split touched, `chain-run.ts`, `chain-judgments.test.ts` and `repositories.test.ts`, go to #572, filed 2026-12-01 in this milestone, which asks each to stand around 500 lines and under 800 and the chain's `pty` files past the layer's budget to come under it. The row's `Grounds` cell adds this round's finding and #572. `pr.md:1` keeps `Closes #532`. The fix touches the work item's records alone, so no test file reads it and no run is owed.
+```
+
 ## Confirmations
 
 ```iadd
@@ -65,8 +70,3 @@ What matched: the fix range leaves nothing in the tree. Executed: `git status --
 |---|---|
 | `node scripts/test-in-electron.mjs test/file-sizes.test.ts test/file-sizes-notice.test.ts test/repository-gate.test.ts` in `apps/desktop` at `ac4d338d` | 3 files, 36 cases passed, exit 0 |
 | `node scripts/file-sizes-notice.mjs --grew origin/release/v0.3.1` at the worktree's top at `ac4d338d` | the one line that no file grew past the guide, exit 0 |
-
-```iadd
-verdict: fixed f4c842f5
-answer: The orchestrator replaced the row's `Judgment` cell at `frame/plan.md:118` with the round's text and kept its second ending: the three files no split touched, `chain-run.ts`, `chain-judgments.test.ts` and `repositories.test.ts`, go to #572, filed 2026-12-01 in this milestone, which asks each to stand around 500 lines and under 800 and the chain's `pty` files past the layer's budget to come under it. The row's `Grounds` cell adds this round's finding and #572. `pr.md:1` keeps `Closes #532`. The fix touches the work item's records alone, so no test file reads it and no run is owed.
-```
