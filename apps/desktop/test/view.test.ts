@@ -6755,7 +6755,7 @@ describe("the batch of a request", () => {
 
   it("leaves out a work item that is archived, so it holds no other, and reads no chain's state: a work item that still names the request is one of it, stopped or not", () => {
     const asked = of(1, { questions: [ROUTE_QUESTION] });
-    // A work item whose chain stopped before its batch names a request of its own from that stop on (`Daemon#chainSet`), so one that still names this request is framing in it.
+    // A work item whose chain stopped before its batch names a request of its own from that stop on (`daemon-chain-start.ts#ChainStartSubject.chainSet`), so one that still names this request is framing in it.
     const stopped = of(2, { chain: STOPPED_CHAIN });
     const archived = of(3, { archivedAt: 40, questions: [FRAMERS] });
     const stoppedAfter = of(4, { chain: STOPPED_CHAIN, questions: [FRAMERS] });

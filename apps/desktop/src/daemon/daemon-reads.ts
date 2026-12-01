@@ -2,13 +2,14 @@
 // each work item's new commits and of its branch, with its record and what
 // its owed words wait for, at an interval while a client is connected and at
 // once where a chain's end or a restore asks for it, and the branch such a
-// read gives a work item with no branch yet. The root (`daemon.ts#Daemon`)
+// read gives a work item with no branch yet, and the records a client reads
+// at a work item's head for its inspection sheet. The root (`daemon.ts#Daemon`)
 // builds it once, and passes it by name the state it reads that other
 // subjects share and the acts of other subjects it calls (`ReadsUses`). What
 // it alone reads and writes stands here.
 import type { WebSocket } from "ws";
-import { basename } from "node:path";
-import type { CommitMark, Inspection, TakenWork, WorkItemRoute } from "../shared/protocol";
+import { basename, isAbsolute, join, relative } from "node:path";
+import type { BackRecords, ClientMessage, CommitMark, Inspection, ServerMessage, TakenWork, WorkItemRoute } from "../shared/protocol";
 import { EARLIER_ROUTING_TRAILER, ROUTING_TRAILER, takenWorkSays } from "./chain";
 import type { RecordSubject } from "./daemon-record";
 import type { RepositoriesSubject } from "./daemon-repositories";
@@ -16,10 +17,11 @@ import { cutText } from "./daemon-text";
 import type { WordSubject } from "./daemon-word";
 import type { BranchReading } from "./daemon-work-items";
 import { workItemDirectory } from "./decision-record";
-import { commitMarks } from "./inspection-sheet-records";
+import { GATE_OUTPUT_CHARS } from "./gate";
+import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-records";
 import { routeAt, workItemInspection } from "./inspection-state";
 import type { Held, RepositoryStore } from "./repositories";
-import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchName, headCounts, headStands, makeBranch, readBranches, takenWork } from "./worktrees";
+import { type BranchAsk, type BranchRead, baseDistance, blobAt, branchChanges, branchCommits, branchHead, branchName, headCounts, headStands, makeBranch, readBranches, takenWork, worktreeHead } from "./worktrees";
 
 /** What a read of a repository's branches (`worktrees.ts#readBranches`) asked of one work item, and what it gave. */
 interface BranchReadOf {
@@ -30,6 +32,43 @@ interface BranchReadOf {
 /** The options of the daemon the reads read, each as `daemon.ts#DaemonOptions` states it. */
 export interface ReadsOptions {
   commitPollMs?: number;
+  gateOutputChars?: number;
+}
+
+/** What the records say for the inspection sheet as a client is sent it: each string cut at `daemon-text.ts#STATE_TEXT_CHARS`. */
+function backRecordsOf(records: BackRecords): BackRecords {
+  const { record, lapsedBy } = records;
+  return {
+    head: records.head,
+    record: record === null ? null : { ...record, commit: cutText(record.commit), branch: cutText(record.branch), base: cutText(record.base), item: cutText(record.item), gate: cutText(record.gate), builtBy: record.builtBy.map(cutText), inspectedBy: cutText(record.inspectedBy), model: cutText(record.model), rules: cutText(record.rules) },
+    lapsedBy: lapsedBy === null ? null : { commit: lapsedBy.commit, subject: cutText(lapsedBy.subject) },
+    rounds: records.rounds.map((round) => ({
+      ...round,
+      findings: round.findings.map((finding) => ({
+        ...finding,
+        says: cutText(finding.says),
+        severity: cutText(finding.severity),
+        places: finding.places.map(({ path, lines }) => ({ path: cutText(path), lines: cutText(lines) })),
+        close: finding.close === null ? null : { ...finding.close, home: cutText(finding.close.home), answer: cutText(finding.close.answer) },
+      })),
+    })),
+    refusals: records.refusals,
+    unreadRefusals: records.unreadRefusals,
+    left: records.left.map((stage) => ({ ...stage, paths: stage.paths.map(cutText), read: cutText(stage.read) })),
+  };
+}
+
+/** The commit a work item's records are read at for its inspection sheet: its branch's head, or its worktree's `HEAD` for a work item with no branch yet. It throws the sentence that names the head it cannot read. */
+async function recordsHead({ item, repository }: Held): Promise<string> {
+  // A work item with no branch yet is read at its worktree's `HEAD`, and no routing names its directory, so it holds no records of an inspection.
+  const head = item.branch === null ? await worktreeHead(item.worktree).catch(() => null) : await branchHead(repository.folder, item.branch);
+  if (head === null) throw new Error(item.branch === null ? `Owlery cannot read the head of the worktree ${item.worktree}.` : `Owlery cannot read the head of the branch ${item.branch}.`);
+  return head;
+}
+
+/** Whether a client's path names a place inside a work item's directory: a path from the directory with no empty start, so not from the disk's top, and no `..` part. */
+function insideDirectory(path: unknown): path is string {
+  return typeof path === "string" && path !== "" && !isAbsolute(path) && !path.split(/[\\/]/u).includes("..");
 }
 
 /** The state of the daemon the reads read and write that other subjects share, and the acts of other subjects they call, each by name. */
@@ -54,6 +93,8 @@ export interface ReadsUses {
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
   repositories: Pick<RepositoriesSubject, "readRecords">;
   word: Pick<WordSubject, "readOwedAt">;
+  /** Sends one client a message. */
+  send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
   /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
@@ -76,6 +117,7 @@ export class ReadsSubject {
   private readonly record: ReadsUses["record"];
   private readonly repositories: ReadsUses["repositories"];
   private readonly word: ReadsUses["word"];
+  private readonly send: ReadsUses["send"];
   private readonly broadcastInbox: ReadsUses["broadcastInbox"];
   private readonly queueChange: ReadsUses["queueChange"];
 
@@ -91,6 +133,7 @@ export class ReadsSubject {
     this.record = uses.record;
     this.repositories = uses.repositories;
     this.word = uses.word;
+    this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
     this.queueChange = uses.queueChange;
   }
@@ -345,5 +388,50 @@ export class ReadsSubject {
     this.branchReads.add(read);
     // The set lets the read go once it has ended.
     void read.finally(() => this.branchReads.delete(read));
+  }
+
+  /** Sends a client the records of a work item's inspection sheet, read at its head, at its `readBackRecords`. */
+  readBackRecords(socket: WebSocket, message: Extract<ClientMessage, { type: "readBackRecords" }>): void {
+    const answer = async (): Promise<void> => {
+      try {
+        const held = this.store.workItem(message.workItemId);
+        if (!held) throw new Error(`no work item ${String(message.workItemId)}`);
+        const { item } = held;
+        const head = await recordsHead(held);
+        const directory = workItemDirectory(item.worktree, item.branch);
+        // The inspection the records are read with is the one the head holds, read again, so the commit that lapsed it is named for that head.
+        const records = directory === null ? noBackRecords(head) : await backRecords(item.worktree, directory, head, await workItemInspection(item, head));
+        this.send(socket, { type: "backRecords", requestId: message.requestId, workItemId: item.id, records: backRecordsOf(records) });
+      } catch (error) {
+        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    void answer();
+  }
+
+  /** Sends a client the text of one file of a work item's directory, read at its head, at its `readRecordFile`. */
+  readRecordFile(socket: WebSocket, message: Extract<ClientMessage, { type: "readRecordFile" }>): void {
+    const answer = async (): Promise<void> => {
+      try {
+        const held = this.store.workItem(message.workItemId);
+        if (!held) throw new Error(`no work item ${String(message.workItemId)}`);
+        const { item } = held;
+        // The path is a client's, so it is read as whatever arrived.
+        const path: unknown = message.path;
+        if (!insideDirectory(path)) throw new Error(`Owlery reads a record only inside the work item's directory, and \`${String(path)}\` is not inside it.`);
+        const directory = workItemDirectory(item.worktree, item.branch);
+        if (directory === null) throw new Error(`The worktree of work item ${String(item.id)} holds no directory of its own, so it holds no record.`);
+        const head = await recordsHead(held);
+        // A read whose head git named after the daemon's close reads no record's text, and the close ended the client it would answer.
+        if (this.closed) return;
+        const text = await blobAt(item.worktree, head, join(relative(item.worktree, directory), path));
+        if (text === null) throw new Error(`The head \`${head.slice(0, 7)}\` holds no file at \`${path}\` in the work item's directory.`);
+        const chars = this.options.gateOutputChars ?? GATE_OUTPUT_CHARS;
+        this.send(socket, { type: "recordFile", requestId: message.requestId, workItemId: item.id, path, text: text.slice(0, chars), cut: text.length > chars });
+      } catch (error) {
+        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    void answer();
   }
 }

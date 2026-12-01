@@ -1,15 +1,19 @@
 // The table of handlers: each kind of message a client sends after its hello,
 // mapped to the one handler of the subject that answers it. The root
-// (`daemon.ts#Daemon`) builds the table from its subjects once, and hands
-// each message to `dispatch`. A kind whose subject has not left the root yet
-// has no entry here, and falls to the root's `switch` (`daemon.ts#Daemon.handle`).
+// (`daemon.ts#Daemon`) builds the table from its subjects once, and the
+// clients' connection hands each message to `dispatch`
+// (`daemon-clients.ts#ClientsSubject.accept`). The table's type names every
+// kind but the hello, which the clients' connection answers before any
+// message reaches the table, so a kind with no handler fails the typecheck.
 import type { WebSocket } from "ws";
-import type { ClientMessage } from "../shared/protocol";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { AccountsSubject } from "./daemon-accounts";
+import type { ClientsSubject } from "./daemon-clients";
 import type { CreationSubject } from "./daemon-creation";
 import type { GateSubject } from "./daemon-gate";
 import type { MachineSubject } from "./daemon-machine";
 import type { PanesSubject } from "./daemon-panes";
+import type { ReadsSubject } from "./daemon-reads";
 import type { RepositoriesSubject } from "./daemon-repositories";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
 import type { RouteSubject } from "./daemon-route";
@@ -22,11 +26,11 @@ export type MessageKind = ClientMessage["type"];
 /** The handler of one kind: it is given the client's socket and the message, narrowed to its kind. */
 export type Handler<K extends MessageKind> = (socket: WebSocket, message: Extract<ClientMessage, { type: K }>) => void;
 
-/** What a message goes to where the table holds no handler of its kind. */
-export type Otherwise = (socket: WebSocket, message: ClientMessage) => void;
+/** How a client is sent a message. */
+export type Send = (socket: WebSocket, message: ServerMessage) => void;
 
-/** The table: the handler of each kind a subject answers. */
-export type Handlers = { readonly [K in MessageKind]?: Handler<K> };
+/** The table: the handler of each kind a client sends after its hello. */
+export type Handlers = { readonly [K in Exclude<MessageKind, "hello">]: Handler<K> };
 
 /** The subjects whose handlers the table holds, as the root built them. */
 export interface Subjects {
@@ -41,10 +45,13 @@ export interface Subjects {
   workItems: WorkItemsSubject;
   creation: CreationSubject;
   gate: GateSubject;
+  reads: ReadsSubject;
+  /** The clients' connection's handlers, which the root builds after the table. */
+  clients: Pick<ClientsSubject, "looked" | "readLists">;
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, roleSessions, word, route, repositories, workItems, creation, gate }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, roleSessions, word, route, repositories, workItems, creation, gate, reads, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -96,21 +103,33 @@ export function handlerTable({ machine, accounts, panes, roleSessions, word, rou
     deleteWorkItem: (socket, message) => workItems.deleteWorkItem(socket, message),
     stopGate: (socket, message) => gate.stopAtRequest(socket, message),
     readGateOutput: (socket, message) => gate.readGateOutput(socket, message),
+    readBackRecords: (socket, message) => reads.readBackRecords(socket, message),
+    readRecordFile: (socket, message) => reads.readRecordFile(socket, message),
+    looked: () => clients.looked(),
+    readLists: (socket, message) => clients.readLists(socket, message),
   };
 }
 
 /**
  * Hands a client's message to the handler the table holds for its kind,
  * inside the socket's message event: it awaits nothing and catches nothing.
- * A message whose kind the table holds no handler of goes to `otherwise`.
- * The table holds a kind only as text and only among its own entries, so a
- * kind that is no text, as a list whose one item names a kind, and a kind
- * every object holds a property of, as `constructor`, go to `otherwise`, as
- * the `switch` they reached before the table sent each to its `default` arm.
+ * A message whose kind the table holds no handler of is refused as a kind
+ * this daemon does not know (`refuseUnknown`). The table holds a kind only as
+ * text and only among its own entries, so a kind that is no text, as a list
+ * whose one item names a kind, a kind every object holds a property of, as
+ * `constructor`, and a second hello are refused so, as the `switch` the
+ * table replaced refused each in its `default` arm.
  */
-export function dispatch(table: Handlers, socket: WebSocket, message: ClientMessage, otherwise: Otherwise): void {
+export function dispatch(table: Handlers, socket: WebSocket, message: ClientMessage, send: Send): void {
   const { type } = message as { type?: unknown };
-  const handler = typeof type === "string" && Object.hasOwn(table, type) ? (table[type as MessageKind] as Otherwise | undefined) : undefined;
-  if (handler === undefined) otherwise(socket, message);
+  const handler = typeof type === "string" && Object.hasOwn(table, type) ? (table[type as Exclude<MessageKind, "hello">] as ((socket: WebSocket, message: ClientMessage) => void) | undefined) : undefined;
+  if (handler === undefined) refuseUnknown(socket, message, send);
   else handler(socket, message);
+}
+
+/** Answers a message of a kind the table holds no handler of. */
+function refuseUnknown(socket: WebSocket, message: ClientMessage, send: Send): void {
+  // A window of a later build sends requests this daemon does not know. It is refused at once, through the path every refusal takes, so nothing in the window waits for it, and `unknown` lets the window say that a restart of the daemon brings the request in. A message of such a type with no numeric `requestId` names nothing to answer, and is dropped.
+  const { type, requestId } = message as { type?: unknown; requestId?: unknown };
+  if (typeof requestId === "number") send(socket, { type: "error", requestId, unknown: true, message: `This daemon does not know the request "${String(type)}".` });
 }

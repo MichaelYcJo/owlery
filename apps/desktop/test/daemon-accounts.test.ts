@@ -1,5 +1,5 @@
 // layer: pty
-// The accounts as the daemon keeps them (`src/daemon/daemon.ts`): the account
+// The accounts as the daemon keeps them (`src/daemon/daemon-accounts.ts`): the account
 // each session launches under, and a refresh of an account's usage. Each case
 // starts a daemon.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";

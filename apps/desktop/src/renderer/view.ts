@@ -294,7 +294,7 @@ export interface BatchWait {
  * request, one that is archived, and one whose request is not ready and
  * holds no work item being framed, since every question of it is answered.
  * A work item whose chain stopped before its batch names a request of its
- * own from that stop on (`Daemon#chainSet`), or from the next daemon's start
+ * own from that stop on (`daemon-chain-start.ts#ChainStartSubject.chainSet`), or from the next daemon's start
  * where its daemon ended during the stage, so it is read in that request,
  * which is not ready while it holds no batch.
  */
@@ -1386,7 +1386,7 @@ export function daemonNotice(otherBuild: boolean): string {
 export const UNKNOWN_REQUEST_SAYS = `Owlery's background process is from another build and does not know this request. Choose "Restart Daemon…" from the menu to replace it.`;
 /** What the window shows where a request's refusal goes, once the wait of `answerWaits` ended a request the daemon has not answered. */
 export const NOT_ANSWERED_SAYS = `Owlery's background process is from another build and has not answered. Choose "Restart Daemon…" from the menu to replace it.`;
-/** How long the window waits for the answer to a request, against a daemon whose `ready` holds no `answersUnknown`. It is the time the daemon gives a silent pane before the window says it waits (src/daemon/daemon.ts, `SILENT_START_MS`). */
+/** How long the window waits for the answer to a request, against a daemon whose `ready` holds no `answersUnknown`. It is the time the daemon gives a silent pane before the window says it waits (src/daemon/daemon-panes.ts, `SILENT_START_MS`). */
 export const ANSWER_WAIT_MS = 10_000;
 
 /** The sentence the window shows for a refusal: its own, which names "Restart Daemon…", where the daemon said it does not know the request (`unknown`), and the daemon's otherwise. */

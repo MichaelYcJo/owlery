@@ -491,7 +491,7 @@ export class RepositoryStore {
    * beside it the change no commit holds yet, with the grounds and the same
    * time, in place of any that waited, writes the store and answers with the
    * work item. Undefined where no work item has the id. Whether the choice
-   * is one the view takes is the caller's (`Daemon`'s `changeRoute`).
+   * is one the view takes is the caller's (`daemon-route.ts#RouteSubject.changeRoute`).
    */
   setRoute(id: number, choice: RouteChoice, grounds: string): Held | undefined {
     const held = this.workItem(id);

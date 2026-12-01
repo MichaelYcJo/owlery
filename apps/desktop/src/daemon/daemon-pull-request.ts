@@ -367,7 +367,7 @@ export class PullRequestSubject {
    * pushed commit, and after `prRestPollMs` otherwise. Where the call fails
    * or its answer does not read, the stored pull request keeps what the
    * last read gave, its `failure` holds the sentence that says why, and the
-   * next read is due after `prRestPollMs`. Where `daemon.ts#Daemon.readOutside` made every
+   * next read is due after `prRestPollMs`. Where `daemon-clients.ts#ClientsSubject.readOutside` made every
    * pull request due while `gh` was asked, the next read stays due now. A
    * work item that left the watch while `gh` was asked, or whose pull
    * request the stage replaced, keeps what it holds. A work item that stores

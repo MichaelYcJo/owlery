@@ -562,7 +562,7 @@ export class RoleSessionsSubject {
         this.broadcast({ type: "headlessDropped", id });
       }
     }
-    // A headless session's change does not end in `daemon.ts#Daemon.broadcastInbox`, so its own asks of the waits stand here.
+    // A headless session's change does not end in `daemon-clients.ts#ClientsSubject.broadcastInbox`, so its own asks of the waits stand here.
     for (const ask of [...this.idleWaits]) ask();
     this.machine.settleHold();
     this.machine.agentsCounted();

@@ -222,7 +222,7 @@ function newDirectory(worktree: string, root: string, branch: string, now: numbe
 /**
  * Writes the record of the issue a work item is made from into the work
  * item's directory in its worktree, and commits it, at the work item's
- * creation (`Daemon`'s `createWorkItem`). Where no directory names the
+ * creation (`daemon-creation.ts#CreationSubject.createWorkItem`). Where no directory names the
  * branch, it makes one, `<root>/threads/<seconds>-<slug>/` as
  * `declaredDirectory` names one, with a `routing.md` (`chain.ts#routingText`)
  * of the person's answer on the route where `route` gives one, and of the

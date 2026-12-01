@@ -1,11 +1,7 @@
-import { timingSafeEqual } from "node:crypto";
 import type { AddressInfo } from "node:net";
-import { isAbsolute, join, relative } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
-import { type Changes, type ClientMessage, type CommitInfo, type CommitMark, type Decision, type DecisionKind, type HeadlessInfo, type PaneKind, type PaneKindInfo, type Repository, type RoleStage, type Inspection, type TakenWork, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, UNAUTHORIZED, type WorkItem, type WorkItemRoute } from "../shared/protocol";
+import { type Changes, type CommitInfo, type CommitMark, type Decision, type DecisionKind, type HeadlessInfo, type PaneKind, type PaneKindInfo, type RoleStage, type Inspection, type TakenWork, type WorkItemRoute } from "../shared/protocol";
 import type { RoleAdapter } from "./adapters/adapter";
-import { workItemDirectory } from "./decision-record";
-import { GATE_OUTPUT_CHARS } from "./gate";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { StageModelsStore } from "./stage-models";
 import { type Workflow, loadWorkflow } from "./workflow";
@@ -13,7 +9,7 @@ import { LastLook } from "./last-look";
 import { type RouteLine, type RouteReply, type StageLine, type TurnGiver } from "./turn-socket";
 import type { MachineReader } from "./machine";
 import { MachineSubject } from "./daemon-machine";
-import { type Handlers, dispatch, handlerTable } from "./daemon-handlers";
+import { type Handlers, handlerTable } from "./daemon-handlers";
 import { AccountStore } from "./accounts";
 import { AccountsSubject } from "./daemon-accounts";
 import { type PaneCommand, type PaneStart, PanesSubject, type Session } from "./daemon-panes";
@@ -30,52 +26,12 @@ import { ChainStartSubject } from "./daemon-chain-start";
 import { ChainStageSubject } from "./daemon-chain-stage";
 import { ChainRunSubject } from "./daemon-chain-run";
 import { GateSubject } from "./daemon-gate";
-import { cutText } from "./daemon-text";
+import { ClientsSubject } from "./daemon-clients";
 import { Ledger } from "./ledger";
 import { RecordTimes } from "./record-times";
-import { type Held, RepositoryStore, setAsideNotice } from "./repositories";
-import type { Verdict } from "./inspection-records";
-import { noBackRecords, backRecords } from "./inspection-sheet-records";
-import { workItemInspection } from "./inspection-state";
+import { RepositoryStore } from "./repositories";
 import type { StopCounts } from "./stop-record";
-import { BaseFetches, blobAt, branchHead, type CommitBounds, commitNamed, whyNoCommit, worktreeHead } from "./worktrees";
-
-/** What the records say for the inspection sheet as a client is sent it: each string cut at `daemon-text.ts#STATE_TEXT_CHARS`. */
-function backRecordsOf(records: BackRecords): BackRecords {
-  const { record, lapsedBy } = records;
-  return {
-    head: records.head,
-    record: record === null ? null : { ...record, commit: cutText(record.commit), branch: cutText(record.branch), base: cutText(record.base), item: cutText(record.item), gate: cutText(record.gate), builtBy: record.builtBy.map(cutText), inspectedBy: cutText(record.inspectedBy), model: cutText(record.model), rules: cutText(record.rules) },
-    lapsedBy: lapsedBy === null ? null : { commit: lapsedBy.commit, subject: cutText(lapsedBy.subject) },
-    rounds: records.rounds.map((round) => ({
-      ...round,
-      findings: round.findings.map((finding) => ({
-        ...finding,
-        says: cutText(finding.says),
-        severity: cutText(finding.severity),
-        places: finding.places.map(({ path, lines }) => ({ path: cutText(path), lines: cutText(lines) })),
-        close: finding.close === null ? null : { ...finding.close, home: cutText(finding.close.home), answer: cutText(finding.close.answer) },
-      })),
-    })),
-    refusals: records.refusals,
-    unreadRefusals: records.unreadRefusals,
-    left: records.left.map((stage) => ({ ...stage, paths: stage.paths.map(cutText), read: cutText(stage.read) })),
-  };
-}
-
-/** The commit a work item's records are read at for its inspection sheet: its branch's head, or its worktree's `HEAD` for a work item with no branch yet. It throws the sentence that names the head it cannot read. */
-async function recordsHead({ item, repository }: Held): Promise<string> {
-  // A work item with no branch yet is read at its worktree's `HEAD`, and no routing names its directory, so it holds no records of an inspection.
-  const head = item.branch === null ? await worktreeHead(item.worktree).catch(() => null) : await branchHead(repository.folder, item.branch);
-  if (head === null) throw new Error(item.branch === null ? `Owlery cannot read the head of the worktree ${item.worktree}.` : `Owlery cannot read the head of the branch ${item.branch}.`);
-  return head;
-}
-
-/** Whether a client's path names a place inside a work item's directory: a path from the directory with no empty start, so not from the disk's top, and no `..` part. */
-function insideDirectory(path: unknown): path is string {
-  return typeof path === "string" && path !== "" && !isAbsolute(path) && !path.split(/[\\/]/u).includes("..");
-}
-
+import { BaseFetches, type CommitBounds } from "./worktrees";
 export interface DaemonOptions {
   token: string;
   /** The kinds of pane a client may open, as `ready` offers them. */
@@ -181,12 +137,9 @@ export class Daemon {
   private readonly sessions = new Map<number, Session>();
   // Each client, with the sessions whose output it receives: the ones it opened or attached and has not detached since.
   private readonly clients = new Map<WebSocket, Set<number>>();
-  // The clients that said hello and were not yet sent `ready`. Nothing is sent to one before its `ready`, which carries the lists whole.
-  private readonly greeting = new Set<WebSocket>();
   private server: WebSocketServer | undefined;
   // The headless sessions, by an id counted apart from the panes'. They live in memory alone.
   private readonly headless = new Map<number, HeadlessSession>();
-  private idleTimer: NodeJS.Timeout | undefined;
   private readonly store: RepositoryStore;
   // The logins of the person's agent and the default one.
   private readonly accounts: AccountStore;
@@ -211,7 +164,7 @@ export class Daemon {
   private readonly workItems: WorkItemsSubject;
   // The creation of a work item, from issues and by hand-over among it, its plan, the fetch of its base, and the reads of the issues it picks from.
   private readonly creation: CreationSubject;
-  // The reads from outside: the read from git of each work item's new commits and of its branch, with its record, and the branch such a read gives a work item with no branch yet.
+  // The reads from outside: the read from git of each work item's new commits and of its branch, with its record, the branch such a read gives a work item with no branch yet, and the records a client reads at a work item's head for its inspection sheet.
   private readonly reads: ReadsSubject;
   // The pull request: the chain's stage that opens it, the watch that reads it again from GitHub, and the merge Owlery makes, with the environment and the person's `gh` these run with.
   private readonly pullRequest: PullRequestSubject;
@@ -223,8 +176,10 @@ export class Daemon {
   private readonly gate: GateSubject;
   // The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs.
   private readonly chainRun: ChainRunSubject;
-  // The handler of each kind of message a subject answers. A kind the table holds no handler of falls to `handle`.
+  // The handler of each kind of message a client sends after its hello.
   private readonly handlers: Handlers;
+  // The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look, the adapter's notice, the send to one client and to every client, and the idle exit.
+  private readonly clientsSubject: ClientsSubject;
   private readonly stageModels: StageModelsStore;
   // The work items whose chain started a stage in its run, which a later stage of the run waits for the machine as.
   private readonly chainStaged = new Set<number>();
@@ -264,12 +219,6 @@ export class Daemon {
   private readonly archiving = new Set<number>();
   // The work items a delete is under way for, by their ids, from its first read of the loss until it has removed them or was refused: one delete's, or every work item of a repository whose removal deletes them. No pane and no headless session starts in one meanwhile, in a folder git is about to remove, and no archive ends its sessions beside the delete.
   private readonly deleting = new Set<number>();
-  // What the adapter last said a person should know of its agent, or null where it said nothing or has not answered yet.
-  private agentNotice: string | null = null;
-  // How many times the adapter was asked for its notice. The answer of the last ask is the one kept.
-  private noticeAsks = 0;
-  // What the store did with a `repositories.json` it could not read at the daemon's start, as the sentence a person reads, or null where it read its file or found none. It does not change while the daemon runs.
-  private readonly storeNotice: string | null;
   // The work items whose chain is running, by their ids, each with the promise of its run's end. A chain is here from its start until it rests, between two stages too, when no session of it works.
   private readonly chains = new Map<number, Promise<void>>();
   // Settled once the daemon closes, so a chain that waits for a stage's session waits no longer.
@@ -281,9 +230,7 @@ export class Daemon {
   private readonly branchReads = new Set<Promise<void>>();
   // When the watch next reads each work item's open pull request, by the work item's id, on the system's clock. A pull request with no time here is read at the watch's next turn.
   private readonly pullRequestDue = new Map<number, number>();
-  // How many times `readOutside` made every watched pull request due at once. A read that began before the latest of them leaves its pull request due.
-  private pullRequestAsks = 0;
-  // What waits on the watch: each settles once the turn that starts after it was added has ended, which is the turn that reads what `readOutside` made due.
+  // What waits on the watch: each settles once the turn that starts after it was added has ended, which is the turn that reads what `daemon-clients.ts#ClientsSubject.readOutside` made due.
   private readonly turnWaits: (() => void)[] = [];
   private closed = false;
 
@@ -294,8 +241,6 @@ export class Daemon {
 
   constructor(private readonly options: DaemonOptions) {
     this.store = new RepositoryStore(options.runDir, options.now);
-    const setAside = this.store.setAside();
-    this.storeNotice = setAside === null ? null : setAsideNotice(setAside);
     this.accounts = new AccountStore(options.runDir);
     this.accountsSubject = new AccountsSubject<Session>(options, {
       store: this.store,
@@ -304,9 +249,9 @@ export class Daemon {
       headless: this.headless,
       clients: this.clients,
       isClosed: () => this.closed,
-      send: (socket, message) => this.send(socket, message),
-      broadcast: (message) => this.broadcast(message),
-      broadcastInbox: () => this.broadcastInbox(),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+      broadcast: (message) => this.clientsSubject.broadcast(message),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       startSession: (socket, pane, cwd, workItemId, continueLatest, own, commandOf, signsIn) => this.panes.startSession(socket, pane, cwd, workItemId, continueLatest, own, commandOf, signsIn),
       closePane: (session) => this.panes.closePane(session),
     });
@@ -321,7 +266,7 @@ export class Daemon {
       wordCommits: this.wordCommits,
       isClosed: () => this.closed,
       workItems: { whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId), works: (workItemId) => this.workItems.works(workItemId) },
-      broadcastInbox: () => this.broadcastInbox(),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
       runChain: (workItemId, byPerson, routeOnly) => this.chainRun.runChain(workItemId, byPerson, routeOnly),
       chainBase: (item, directory, head, reads) => this.chainRun.chainBase(item, directory, head, reads),
@@ -336,13 +281,13 @@ export class Daemon {
       chains: this.chains,
       ending: this.ending,
       isClosed: () => this.closed,
-      send: (socket, message) => this.send(socket, message),
-      broadcast: (message) => this.broadcast(message),
-      broadcastInbox: () => this.broadcastInbox(),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+      broadcast: (message) => this.clientsSubject.broadcast(message),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueNow: () => this.roleSessions.queueNow(),
       drainQueue: () => this.roleSessions.drainQueue(),
-      sessionList: () => this.sessionList(),
-      headlessList: () => this.headlessList(),
+      sessionList: () => this.clientsSubject.sessionList(),
+      headlessList: () => this.clientsSubject.headlessList(),
       worktreeNamed: (folder) => this.workItems.worktreeNamed(folder),
     });
     this.times = new RecordTimes(options.runDir);
@@ -355,11 +300,11 @@ export class Daemon {
       accountsSubject: this.accountsSubject,
       machine: this.machine,
       isClosed: () => this.closed,
-      send: (socket, message) => this.send(socket, message),
-      broadcast: (message) => this.broadcast(message),
-      broadcastInbox: () => this.broadcastInbox(),
-      sendOutput: (id, data) => this.sendOutput(id, data),
-      checkIdle: () => this.checkIdle(),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+      broadcast: (message) => this.clientsSubject.broadcast(message),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
+      sendOutput: (id, data) => this.clientsSubject.sendOutput(id, data),
+      checkIdle: () => this.clientsSubject.checkIdle(),
       whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
       queueChange: (step) => this.queueChange(step),
       dropStageOf: (paneId) => this.workItems.dropStageOf(paneId),
@@ -374,9 +319,9 @@ export class Daemon {
       accountsSubject: this.accountsSubject,
       machine: this.machine,
       isClosed: () => this.closed,
-      send: (socket, message) => this.send(socket, message),
-      broadcast: (message) => this.broadcast(message),
-      checkIdle: () => this.checkIdle(),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+      broadcast: (message) => this.clientsSubject.broadcast(message),
+      checkIdle: () => this.clientsSubject.checkIdle(),
       whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
       workflowNow: () => this.workflowNow(),
     });
@@ -384,7 +329,7 @@ export class Daemon {
       store: this.store,
       recordsRead: this.recordsRead,
       times: this.times,
-      broadcastInbox: () => this.broadcastInbox(),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
     });
     this.route = new RouteSubject(options, {
       store: this.store,
@@ -397,9 +342,9 @@ export class Daemon {
       branches: this.branches,
       ending: this.ending,
       isClosed: () => this.closed,
-      send: (socket, message) => this.send(socket, message),
-      broadcast: (message) => this.broadcast(message),
-      broadcastInbox: () => this.broadcastInbox(),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+      broadcast: (message) => this.clientsSubject.broadcast(message),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
       resumeChain: (workItemId, from) => this.chainStart.resumeChain(workItemId, from),
       readBranchNow: (workItemId) => this.reads.readBranchNow(workItemId),
@@ -424,8 +369,8 @@ export class Daemon {
       branches: this.branches,
       ending: this.ending,
       isClosed: () => this.closed,
-      send: (socket, message) => this.send(socket, message),
-      broadcastInbox: () => this.broadcastInbox(),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
       resumeChain: (workItemId, from) => this.chainStart.resumeChain(workItemId, from),
       startRequest: (request) => this.chainStart.startRequest(request),
@@ -463,9 +408,9 @@ export class Daemon {
       record: this.record,
       word: this.word,
       route: this.route,
-      send: (socket, message) => this.send(socket, message),
-      broadcastInbox: () => this.broadcastInbox(),
-      checkIdle: () => this.checkIdle(),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
+      checkIdle: () => this.clientsSubject.checkIdle(),
       queueChange: (step) => this.queueChange(step),
       readBranchNow: (workItemId) => this.reads.readBranchNow(workItemId),
       dropGateOutput: (workItemId) => this.gate.dropGateOutput(workItemId),
@@ -478,9 +423,9 @@ export class Daemon {
       archiving: this.archiving,
       deleting: this.deleting,
       accountsSubject: this.accountsSubject,
-      send: (socket, message) => this.send(socket, message),
-      broadcastInbox: () => this.broadcastInbox(),
-      checkIdle: () => this.checkIdle(),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
+      checkIdle: () => this.clientsSubject.checkIdle(),
       queueChange: (step) => this.queueChange(step),
       endSessions: (workItemIds, told, why, late) => this.workItems.endSessions(workItemIds, told, why, late),
       dropWorkItems: (ids) => this.workItems.dropWorkItems(ids),
@@ -499,8 +444,8 @@ export class Daemon {
       machine: this.machine,
       panes: this.panes,
       record: this.record,
-      send: (socket, message) => this.send(socket, message),
-      broadcastInbox: () => this.broadcastInbox(),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
       readBranch: (held) => this.reads.readBranch(held),
       dropGateOutput: (workItemId) => this.gate.dropGateOutput(workItemId),
@@ -527,7 +472,8 @@ export class Daemon {
       record: this.record,
       repositories: this.repositories,
       word: this.word,
-      broadcastInbox: () => this.broadcastInbox(),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
     });
     this.pullRequest = new PullRequestSubject(options, {
@@ -540,13 +486,13 @@ export class Daemon {
       clients: this.clients,
       pullRequestDue: this.pullRequestDue,
       turnWaits: this.turnWaits,
-      pullRequestAsksNow: () => this.pullRequestAsks,
+      pullRequestAsksNow: () => this.clientsSubject.pullRequestAsks,
       ending: this.ending,
       isClosed: () => this.closed,
       workItems: this.workItems,
       word: this.word,
       repositories: this.repositories,
-      broadcastInbox: () => this.broadcastInbox(),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       chainSet: (workItemId, chain) => this.chainStart.chainSet(workItemId, chain),
       inspectionOf: (item, head) => this.reads.inspectionOf(item, head),
     });
@@ -571,7 +517,7 @@ export class Daemon {
       pullRequest: this.pullRequest,
       workItems: this.workItems,
       chainStart: this.chainStart,
-      send: (socket, message) => this.send(socket, message),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
       placeOf: (item, directory) => this.chainStage.placeOf(item, directory),
       turnOf: (item) => this.chainStage.turnOf(item),
     });
@@ -592,7 +538,7 @@ export class Daemon {
       pullRequest: this.pullRequest,
       chainStart: this.chainStart,
       decided: (workItemId, decision) => this.record.decided(workItemId, decision),
-      checkIdle: () => this.checkIdle(),
+      checkIdle: () => this.clientsSubject.checkIdle(),
       commitBounds: () => this.commitBounds(),
       runStage: (workItemId, kind, round, role, worktree, prompt, after) => this.chainStage.runStage(workItemId, kind, round, role, worktree, prompt, after),
       chainCommit: (item, directory, files, subject, stage) => this.chainStage.chainCommit(item, directory, files, subject, stage),
@@ -601,22 +547,44 @@ export class Daemon {
       listing: () => this.chainStage.listing(),
       runGate: (held, directory, standing, round, base) => this.gate.runGate(held, directory, standing, round, base),
     });
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, workItems: this.workItems, creation: this.creation, gate: this.gate });
+    // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, workItems: this.workItems, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
+    this.clientsSubject = new ClientsSubject(options, {
+      store: this.store,
+      clients: this.clients,
+      sessions: this.sessions,
+      headless: this.headless,
+      chains: this.chains,
+      idleWaits: this.idleWaits,
+      lastLook: this.lastLook,
+      pullRequestDue: this.pullRequestDue,
+      turnWaits: this.turnWaits,
+      handlers: this.handlers,
+      isClosed: () => this.closed,
+      accountsSubject: this.accountsSubject,
+      machine: this.machine,
+      route: this.route,
+      repositories: this.repositories,
+      workItems: this.workItems,
+      reads: this.reads,
+      pullRequest: this.pullRequest,
+    });
     this.chainStart.resumeCuts();
   }
 
   listen(port: number): Promise<number> {
     const server = new WebSocketServer({ host: "127.0.0.1", port });
     this.server = server;
-    server.on("connection", (socket) => this.accept(socket));
+    server.on("connection", (socket) => this.clientsSubject.accept(socket));
     return new Promise((resolve, reject) => {
       server.once("error", reject);
       server.once("listening", () => {
         // A daemon whose choice is `always` holds from its start.
         this.machine.settleHold();
-        this.checkIdle();
+        this.clientsSubject.checkIdle();
         // Read in the background: the adapter may take seconds to find its agent, and no client waits for it.
-        void this.readAgentNotice();
+        void this.clientsSubject.readAgentNotice();
         // No pane outlives a daemon, so a folder whose first sign-in had not ended when the last one stopped is decided now.
         for (const { id } of this.accounts.adding()) void this.accountsSubject.endAdd(id);
         // A merge the person delegated is read whether or not a client ever connects.
@@ -694,7 +662,7 @@ export class Daemon {
     clearTimeout(this.reads.commitTimer);
     clearInterval(this.word.wordTimer);
     clearTimeout(this.pullRequest.watchTimer);
-    clearTimeout(this.idleTimer);
+    clearTimeout(this.clientsSubject.idleTimer);
     this.machine.endTimers();
     this.roleSessions.queued.clear();
     for (const session of this.sessions.values()) {
@@ -748,220 +716,11 @@ export class Daemon {
     return queued;
   }
 
-  private accept(socket: WebSocket): void {
-    let authorized = false;
-    // What the client sent between its hello and its `ready`, in the order it arrived.
-    const early: ClientMessage[] = [];
-    const helloTimer = setTimeout(() => socket.close(UNAUTHORIZED, "unauthorized"), this.options.helloTimeoutMs ?? 2000);
-    socket.on("message", (raw) => {
-      let message: ClientMessage;
-      try {
-        message = JSON.parse(String(raw)) as ClientMessage;
-      } catch {
-        socket.close(UNAUTHORIZED, "unauthorized");
-        return;
-      }
-      if (!authorized) {
-        clearTimeout(helloTimer);
-        if (message.type !== "hello" || !this.tokenMatches(message.token)) {
-          socket.close(UNAUTHORIZED, "unauthorized");
-          return;
-        }
-        authorized = true;
-        this.clients.set(socket, new Set());
-        this.greeting.add(socket);
-        this.checkIdle();
-        void this.greet(socket, early, this.readOutside().commits);
-        return;
-      }
-      if (this.greeting.has(socket)) early.push(message);
-      else dispatch(this.handlers, socket, message, (socket, message) => this.handle(socket, message));
-    });
-    socket.on("close", () => {
-      clearTimeout(helloTimer);
-      this.clients.delete(socket);
-      this.greeting.delete(socket);
-      this.checkIdle();
-    });
-    socket.on("error", () => socket.terminate());
-  }
-
-  /**
-   * Reads again what the daemon holds from outside: the one list a client's
-   * hello and a `readLists` both read, so a press reads what a window that
-   * connects reads. It reads the adapter's notice where one stands, makes
-   * every watched pull request due now, and reads git (`daemon-reads.ts#ReadsSubject.readCommitsNow`). It
-   * gives that read of git, and what settles once the watch's turn that
-   * reads those pull requests has ended, at once where the watch reads none.
-   */
-  private readOutside(): { commits: Promise<void>; pullRequests: Promise<void> } {
-    // A notice that stands is read again as a window connects and at a `readLists`, so it goes once the person did what it asks. The daemon outlives the app for days, and a notice read once would stay.
-    if (this.agentNotice !== null) void this.readAgentNotice();
-    // Each open pull request is read again at a hello and at a `readLists`, which is when a person looks.
-    this.pullRequestDue.clear();
-    this.pullRequestAsks++;
-    const pullRequests = new Promise<void>((resolve) => this.turnWaits.push(resolve));
-    this.pullRequest.scheduleWatch();
-    return { commits: this.reads.readCommitsNow(), pullRequests };
-  }
-
-  /**
-   * Answers a hello. The counts of new commits are read from git first
-   * (`commits`, which `readOutside` started), so `ready` carries the commits
-   * that landed while no client was connected and a daemon that just started
-   * sends counts. Where the read takes longer than the wait, `ready` carries
-   * the counts the daemon holds and the read's result follows in an inbox.
-   * What the client sent meanwhile is handled after its `ready`.
-   */
-  private async greet(socket: WebSocket, early: ClientMessage[], commits: Promise<void>): Promise<void> {
-    let waitTimer: NodeJS.Timeout | undefined;
-    const waited = new Promise<void>((resolve) => {
-      waitTimer = setTimeout(resolve, this.options.readyWaitMs ?? 500);
-    });
-    await Promise.race([commits, waited]);
-    clearTimeout(waitTimer);
-    // The client left, or the daemon closed, while the counts were read.
-    if (!this.greeting.delete(socket)) return;
-    // A client that connects reads the load and the free disk as they are now.
-    this.machine.readMachineNow();
-    const machine = this.machine.machineNow();
-    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.accountsSubject.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.route.stageModelsNow(), answersUnknown: true });
-    for (const message of early) dispatch(this.handlers, socket, message, (socket, message) => this.handle(socket, message));
-  }
-
-  /**
-   * Answers a `readLists`: reads again what a hello reads (`readOutside`),
-   * once the read of git under way has ended, since that read began before
-   * the message arrived. Once git has been read and the watch's reads of the
-   * pull requests have ended, or `listsWaitMs` has passed since they were
-   * asked for, the client that asked is sent the four lists in an `inbox`,
-   * whether or not anything changed, and then `done`. Where a read throws, it
-   * is sent an `error` with the read's sentence and no `inbox`. A client that
-   * left meanwhile is sent nothing.
-   */
-  private async answerReadLists(socket: WebSocket, requestId: number): Promise<void> {
-    let waitTimer: NodeJS.Timeout | undefined;
-    try {
-      // What a read under way throws is not this request's to say: the read that follows reads the same, and says why.
-      await this.readingCommits?.catch(() => undefined);
-      const { commits, pullRequests } = this.readOutside();
-      const waited = new Promise<void>((resolve) => {
-        waitTimer = setTimeout(resolve, this.options.listsWaitMs ?? 5000);
-      });
-      await Promise.all([commits, Promise.race([pullRequests, waited])]);
-    } catch (error) {
-      if (!this.closed && this.clients.has(socket)) this.send(socket, { type: "error", requestId, message: `The work items were not read again: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.` });
-      return;
-    } finally {
-      clearTimeout(waitTimer);
-    }
-    if (this.closed || !this.clients.has(socket)) return;
-    this.send(socket, { type: "inbox", ...this.lists() });
-    this.send(socket, { type: "done", requestId });
-  }
-
-  private handle(socket: WebSocket, message: ClientMessage): void {
-    switch (message.type) {
-      case "readBackRecords": {
-        const answer = async (): Promise<void> => {
-          try {
-            const held = this.store.workItem(message.workItemId);
-            if (!held) throw new Error(`no work item ${String(message.workItemId)}`);
-            const { item } = held;
-            const head = await recordsHead(held);
-            const directory = workItemDirectory(item.worktree, item.branch);
-            // The inspection the records are read with is the one the head holds, read again, so the commit that lapsed it is named for that head.
-            const records = directory === null ? noBackRecords(head) : await backRecords(item.worktree, directory, head, await workItemInspection(item, head));
-            this.send(socket, { type: "backRecords", requestId: message.requestId, workItemId: item.id, records: backRecordsOf(records) });
-          } catch (error) {
-            this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
-          }
-        };
-        void answer();
-        return;
-      }
-      case "readRecordFile": {
-        const answer = async (): Promise<void> => {
-          try {
-            const held = this.store.workItem(message.workItemId);
-            if (!held) throw new Error(`no work item ${String(message.workItemId)}`);
-            const { item } = held;
-            // The path is a client's, so it is read as whatever arrived.
-            const path: unknown = message.path;
-            if (!insideDirectory(path)) throw new Error(`Owlery reads a record only inside the work item's directory, and \`${String(path)}\` is not inside it.`);
-            const directory = workItemDirectory(item.worktree, item.branch);
-            if (directory === null) throw new Error(`The worktree of work item ${String(item.id)} holds no directory of its own, so it holds no record.`);
-            const head = await recordsHead(held);
-            // A read whose head git named after the daemon's close reads no record's text, and the close ended the client it would answer.
-            if (this.closed) return;
-            const text = await blobAt(item.worktree, head, join(relative(item.worktree, directory), path));
-            if (text === null) throw new Error(`The head \`${head.slice(0, 7)}\` holds no file at \`${path}\` in the work item's directory.`);
-            const chars = this.options.gateOutputChars ?? GATE_OUTPUT_CHARS;
-            this.send(socket, { type: "recordFile", requestId: message.requestId, workItemId: item.id, path, text: text.slice(0, chars), cut: text.length > chars });
-          } catch (error) {
-            this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
-          }
-        };
-        void answer();
-        return;
-      }
-      case "looked": {
-        // No client is told: the look reaches a client in its `ready`, and an inbox sent here would redraw every window as one loses focus.
-        try {
-          this.lastLook.record((this.options.now ?? Date.now)(), this.sessionList(), this.workItemList());
-        } catch (error) {
-          // The message has no answer to carry an error, and the look is held in memory whether or not it was written.
-          console.error(`the last look was not written: ${error instanceof Error ? error.message : String(error)}`);
-        }
-        return;
-      }
-      case "readLists":
-        void this.answerReadLists(socket, message.requestId);
-        return;
-      default: {
-        // A window of a later build sends requests this daemon does not know. It is refused at once, through the path every refusal takes, so nothing in the window waits for it, and `unknown` lets the window say that a restart of the daemon brings the request in. A message of such a type with no numeric `requestId` names nothing to answer, and is dropped.
-        const { type, requestId } = message as { type?: unknown; requestId?: unknown };
-        if (typeof requestId === "number") this.send(socket, { type: "error", requestId, unknown: true, message: `This daemon does not know the request "${String(type)}".` });
-        return;
-      }
-    }
-  }
-
-  private tokenMatches(token: unknown): boolean {
-    if (typeof token !== "string") return false;
-    const given = Buffer.from(token);
-    const expected = Buffer.from(this.options.token);
-    return given.length === expected.length && timingSafeEqual(given, expected);
-  }
-
-  private sessionList(): SessionInfo[] {
-    return [...this.sessions.values()].map((s) => s.info);
-  }
-
-  private headlessList(): HeadlessInfo[] {
-    return [...this.headless.values()].map((s) => s.info);
-  }
-
   /** What the line of the daemon's stop counts (./stop-record): the panes alive, and the agents working, a pane alive whose state is `working` and a headless session that is. A stop reads it before it closes the daemon, which ends the panes. */
   stopCounts(): StopCounts {
     const panes = [...this.sessions.values()].filter((session) => session.info.alive);
     const headless = [...this.headless.values()].filter((session) => session.info.state === "working");
     return { panesAlive: panes.length, agentsWorking: panes.filter((session) => session.info.state === "working").length + headless.length };
-  }
-
-  /** The work items that are not archived, as an `inbox` and a look list them. */
-  private workItemList(): WorkItem[] {
-    return this.store.workItems().filter(({ item }) => item.archivedAt === null).map((held) => this.workItems.workItemOf(held));
-  }
-
-  /** The four lists a `ready` and an `inbox` carry: the sessions, every repository, the work items that are not archived, and the archived ones. */
-  private lists(): { sessions: SessionInfo[]; repositories: Repository[]; workItems: WorkItem[]; archived: WorkItem[] } {
-    return {
-      sessions: this.sessionList(),
-      repositories: this.store.repositories().map((repository) => this.repositories.repositoryOf(repository)),
-      workItems: this.workItemList(),
-      archived: this.store.workItems().filter(({ item }) => item.archivedAt !== null).map((held) => this.workItems.workItemOf(held)),
-    };
   }
 
   /**
@@ -1063,15 +822,6 @@ export class Daemon {
     this.chainStart.startRequest(request);
   }
 
-  /** Sends every client the whole of the four lists, after one of them changed. */
-  private broadcastInbox(): void {
-    this.broadcast({ type: "inbox", ...this.lists() });
-    // Every change of a pane's `alive` or `state` ends here.
-    this.machine.settleHold();
-    this.machine.agentsCounted();
-    for (const ask of [...this.idleWaits]) ask();
-  }
-
   /** The bundle's workflow as it stands, or null where the daemon was given no bundle or the loader refuses its files, which a launch then says (`adapters/claude.ts`). */
   private workflowNow(): Workflow | null {
     if (this.options.bundleDir === undefined) return null;
@@ -1080,48 +830,5 @@ export class Daemon {
     } catch {
       return null;
     }
-  }
-
-  /**
-   * Asks the adapter what a person should know of its agent, and tells every
-   * client where the answer differs from the one the daemon holds. A client
-   * that has not been sent its `ready` yet reads the answer there. Where the
-   * adapter was asked again meanwhile, this answer is dropped: the later
-   * ask's is the newer reading. The notice waits on the adapter's lookup,
-   * which finds System default's folder, so where that changed where
-   * System default keeps its conversations, every client is sent the
-   * accounts again.
-   */
-  private async readAgentNotice(): Promise<void> {
-    const ask = ++this.noticeAsks;
-    const before = this.accountsSubject.conversationsOf(SYSTEM_DEFAULT_ID);
-    const notice = await this.options.roleAdapter.notice();
-    // A window told no place for System default before the lookup answered is told it now.
-    if (this.accountsSubject.conversationsOf(SYSTEM_DEFAULT_ID) !== before) this.accountsSubject.broadcastAccounts();
-    if (ask !== this.noticeAsks || notice === this.agentNotice) return;
-    this.agentNotice = notice;
-    this.broadcast({ type: "agentNotice", notice });
-  }
-
-  private send(socket: WebSocket, message: ServerMessage): void {
-    socket.send(JSON.stringify(message));
-  }
-
-  private broadcast(message: ServerMessage): void {
-    const text = JSON.stringify(message);
-    for (const client of this.clients.keys()) if (!this.greeting.has(client)) client.send(text);
-  }
-
-  private sendOutput(id: number, data: string): void {
-    const text = JSON.stringify({ type: "output", id, data } satisfies ServerMessage);
-    for (const [client, sessions] of this.clients) if (sessions.has(id)) client.send(text);
-  }
-
-  private checkIdle(): void {
-    clearTimeout(this.idleTimer);
-    // A running chain keeps the daemon between two stages too, when no session of it works.
-    const busy = this.clients.size > 0 || [...this.sessions.values()].some((s) => s.info.alive) || [...this.headless.values()].some((s) => s.info.state === "working") || this.chains.size > 0;
-    if (busy || !this.options.onIdle) return;
-    this.idleTimer = setTimeout(() => this.options.onIdle?.(), this.options.idleExitMs ?? 60_000);
   }
 }
