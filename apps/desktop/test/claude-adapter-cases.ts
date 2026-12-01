@@ -1,0 +1,43 @@
+// What the cases of the Claude adapter's test files share: the role bundle
+// of the tree and the stage of each pair in its Owl Chain, the cleanups each
+// file runs after a case, a temporary folder and a stand-in script that a
+// cleanup removes, and a scratch role bundle that rules files are read from.
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { roleDocuments } from "../src/daemon/adapters/claude-roles";
+import { loadWorkflow, stageFor, type Stage } from "../src/daemon/workflow";
+import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
+import { standIn } from "./stand-ins";
+
+/** The role bundle of the tree, which the build copies to `dist/bundle`. */
+const BUNDLE = join(__dirname, "..", "role-bundle");
+
+/** The stage of the tree's Owl Chain that runs as a pair. */
+export const stageOf = (pair: RoleStage): Stage => stageFor(loadWorkflow(BUNDLE), pair);
+
+export const cleanups: (() => void)[] = [];
+
+export function temporaryFolder(): string {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-adapter-")));
+  cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+  return folder;
+}
+
+export function script(folder: string, name: string, body: string): string {
+  return standIn(join(folder, name), body);
+}
+
+/** A folder that stands for the role bundle: the tree's workflow file and inspector module, each file they name, and each document a rules file can hold, with a frontmatter and a body that names it. */
+export function scratchBundle(folder: string): string {
+  const bundle = join(folder, "bundle");
+  for (const file of ["workflows/owl-chain.json", "inspectors/owl-chain.json", "templates/records/sdd-inspection.md", ...ROLE_STAGES.map((pair) => stageOf(pair).agent)]) {
+    mkdirSync(dirname(join(bundle, file)), { recursive: true });
+    writeFileSync(join(bundle, file), readFileSync(join(BUNDLE, file)));
+  }
+  for (const document of new Set(ROLE_STAGES.flatMap((pair) => roleDocuments(stageOf(pair))))) {
+    mkdirSync(dirname(join(bundle, document)), { recursive: true });
+    writeFileSync(join(bundle, document), `---\nname: taken\ndescription: |\n  Read by the harness.\n---\n\n# The body of ${document}\n\n---\n\nIts last line.\n`);
+  }
+  return bundle;
+}

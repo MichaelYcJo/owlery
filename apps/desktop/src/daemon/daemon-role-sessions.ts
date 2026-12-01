@@ -1,0 +1,609 @@
+// The role sessions, one subject of the daemon: a headless session's start,
+// its time limit and its stop, its scratch folder and the folder its file
+// tools may write in, the queue for a place under the cap on agents, and the
+// session's entry of the ledger. The root (`daemon.ts#Daemon`) builds it
+// once, and passes it by name the state it reads that other subjects share
+// and the acts of other subjects it calls (`RoleSessionsUses`). What it alone
+// reads and writes stands here.
+import type { WebSocket } from "ws";
+import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ModelChoice } from "../shared/stage-models";
+import { accountFor, type ClientMessage, type HeadlessInfo, type LedgerEntry, type RoleStage, type ServerMessage, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol";
+import type { RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
+import { placesFree, type QueueRank, queueOrder } from "./agent-queue";
+import type { AccountStore } from "./accounts";
+import { FRAME_FOLDER, type RefusedCall } from "./chain";
+import type { AccountsSubject } from "./daemon-accounts";
+import type { MachineSubject } from "./daemon-machine";
+import { workItemDirectory } from "./decision-record";
+import { shellQuote } from "./hooks";
+import type { Ledger } from "./ledger";
+import type { Held, RepositoryStore } from "./repositories";
+import { grantOf, verdictOn } from "./role-grants";
+import { type Rung, type StageModelsStore, modelFor, routedModels } from "./stage-models";
+import { type Workflow, stageFor } from "./workflow";
+import { gitFolderOf, worktreeHead } from "./worktrees";
+
+/** Why a session of a role that writes the frame does not start: its file tools would have no folder to write in. A clause with no capital and no full stop, as a chain's stop and a refused start both take one. */
+export const NO_FRAME_FOLDER = "the framer writes only in the frame/ folder of the work item's directory, and the worktree holds no directory whose routing.md names the work item's branch";
+
+/** How long a headless session may work, from its start, before the daemon stops it, where the options name no time. */
+export const HEADLESS_LIMIT_MS = 60 * 60_000;
+
+/** How many of the headless sessions that ended the daemon keeps, where the options name no number. */
+export const HEADLESS_KEPT = 50;
+
+/** The folder of the run folder that holds a scratch folder for each headless session whose commands write in one, named by the session's id. */
+const SCRATCH_FOLDER = "scratch";
+
+/**
+ * The prompt the adapter is given for a session whose commands write in the
+ * scratch folder `folder`: the session's own, then one paragraph that names
+ * the folder and says, by the place the role's grant gives its commands,
+ * what goes there: for `scratch`, that the system refuses a write to the
+ * worktree, and for `worktree`, that the commands also write the worktree
+ * and its repository's git folder. The paragraph then says that a command
+ * binds a Unix socket in that folder alone, and that a test that binds one
+ * runs with `TMPDIR` set to it, quoted for a POSIX shell
+ * (`hooks.ts#shellQuote`), because Claude Code sets each command's
+ * `TMPDIR` to its own temporary folder whatever the launch's environment
+ * holds; and last that the folder goes with the session. The chain's
+ * prompts name no such place, because the folder is made only when the
+ * session starts, after the prompt was built.
+ */
+function withScratch(prompt: string, folder: string, place: "worktree" | "scratch"): string {
+  const what = place === "worktree" ? "Your commands write there as well as in the worktree and its repository's git folder: put a probe and what it prints in it." : "Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree.";
+  return `${prompt.replace(/\n+$/u, "")}\n\nYour scratch folder is \`${folder}\`, made new for this session. ${what} A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR=${shellQuote(folder)} <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`;
+}
+
+/** The options of the daemon the role sessions read, each as `daemon.ts#DaemonOptions` states it. */
+export interface RoleSessionsOptions {
+  roleAdapter: RoleAdapter;
+  runDir?: string;
+  now?: () => number;
+  headlessLimitMs?: number;
+  keptHeadless?: number;
+}
+
+/** The state of the daemon the role sessions read and write that other subjects share, and the acts of other subjects they call, each by name. */
+export interface RoleSessionsUses {
+  /** The repositories and their work items. */
+  store: RepositoryStore;
+  /** The logins of the person's agent and the default one. */
+  accounts: AccountStore;
+  /** The headless sessions, by their ids. */
+  headless: Map<number, HeadlessSession>;
+  /** The cost ledger, which each session that ran gets one entry of. */
+  ledger: Ledger;
+  /** The person's default model of each stage. */
+  stageModels: Pick<StageModelsStore, "get">;
+  /** What each chain that waits for its sessions to end asks again at each change of a session. */
+  idleWaits: ReadonlySet<() => void>;
+  /** The acts of the accounts the role sessions call. */
+  accountsSubject: Pick<AccountsSubject, "accountSetting" | "furnish" | "broadcastAccounts">;
+  /** The acts of the machine the role sessions call. */
+  machine: Pick<MachineSubject, "agentsCap" | "agentsRunning" | "settleHold" | "agentsCounted">;
+  /** Whether the daemon closed. */
+  isClosed: () => boolean;
+  /** Sends one client a message. */
+  send: (socket: WebSocket, message: ServerMessage) => void;
+  /** Sends every client a message. */
+  broadcast: (message: ServerMessage) => void;
+  /** Arranges the daemon's exit where nothing keeps it, and cancels it where something does. */
+  checkIdle: () => void;
+  /** Why nothing starts in a work item now, or null where something can. */
+  whyNoRun: (workItemId: number) => string | null;
+  /** The bundle's workflow as it stands now, or null where the daemon loads none. */
+  workflowNow: () => Workflow | null;
+}
+
+export interface HeadlessSession {
+  info: HeadlessInfo;
+  /** The role the session was launched as, which `info.role` carries to the clients, and whose grant answers each request of the session. */
+  role: RoleStage;
+  /** What the session's agent is given: `info.prompt`, and for a stage of a chain the diff after it. Where the session has a scratch folder, the adapter is given it with the paragraph that names the folder after it (`withScratch`). */
+  prompt: string;
+  /** The adapter's run, once it has started. */
+  run: RoleRun | undefined;
+  /** Settled once the adapter has started the run or refused to: the run, or nothing where none started. It never rejects. */
+  started: Promise<RoleRun | undefined>;
+  /** Settled once the session is no longer working. */
+  ended: Promise<void>;
+  /** Settles `ended`. */
+  end: () => void;
+  /** The calls of the session its role's rule refused, in their order: each one's tool, what it does and the rule's name. */
+  refusals: RefusedCall[];
+  /** The session's own id and its model, as its adapter reported them, and null until it does and for a session whose agent names no id. The id reaches the session's entry of the ledger, which the `ledger` message carries, and the model the adapter reported stays in the daemon: no message carries it. */
+  named: { id: string; model: string | null } | null;
+  /** The commit the worktree's head named when the session's run started, after any wait for the machine and before the adapter was asked to start it, and null until then and where git named none, which the session's entry of the ledger names. */
+  head: string | null;
+  /** The agent's definition and the documents the stage of the bundle's workflow gave the launch, as the workflow stood when the session began, or null where the daemon loaded no workflow, which the session's entry of the ledger names. */
+  given: LedgerEntry["given"];
+  /** The wait for the session's time limit. Its end and the daemon's close each cancel it. */
+  limit: NodeJS.Timeout | undefined;
+  /** The top-level folder of the repository's main checkout and the work item's branch, null where it had none yet, as the store held them when the session began, which the session's entry of the ledger names. */
+  repo: string;
+  branch: string | null;
+  /** The kind and the round of the chain's stage the session was started for, or null for a session no chain started (`startRoleSession`), which its entry of the ledger names. */
+  chain: LedgerEntry["chain"];
+  /** The account the session was launched under, by its id and its name as they stood at its start, which its entry of the ledger names, or null for a session launched under none, through an adapter that declares no accounts. */
+  account: { id: number; name: string } | null;
+  /** Whether the session's entry is in the ledger, or the session gets none: one whose adapter rejected its start, and one that ended while it waited for the machine, so that nothing ran. A session gets one entry at most. */
+  entered: boolean;
+  /** The scratch folder the daemon made for the session's commands to write in, from its start until its process has ended and the folder is being removed, and null otherwise and for a session whose grant names none. */
+  scratch: string | null;
+  /** The model the session is launched on and the rung of the order of precedence it came from (`stage-models.ts#modelFor`), as they stood when the session began. A model from the CLI's own default is given to the adapter as none, so it reads its stage's. */
+  launchedOn: { model: string | null; from: Rung };
+  /** The folder a write of the session's file tools may land in, which its role's rule reads (`role-grants.ts#verdictOn`), resolved as the session began (`writableOf`). */
+  writable: string;
+}
+
+/** A headless session that waits for a place under the cap on agents: what it waits as, the order it joined in, and what starts it. */
+interface QueuedSession {
+  rank: QueueRank;
+  joined: number;
+  start: () => void;
+}
+
+/** The features an adapter declares to launch a role: without the first a role session would hold every tool, and without the second no call of it would be answered by its role's rule. */
+export const ROLE_FEATURES: readonly RoleFeature[] = ["role-tools", "permission-requests"];
+
+export class RoleSessionsSubject {
+  private nextHeadlessId = 1;
+  // The ids of the headless sessions that ended, in the order they ended. The first leaves the list where more ended than the daemon keeps.
+  readonly endedHeadless = new Set<number>();
+  // The headless sessions that wait for a place under the cap on agents, by their ids, how many have joined the queue in the daemon's life, which orders two that joined in one millisecond, and whether the queue is being drained, so a start the drain makes drains nothing again.
+  readonly queued = new Map<number, QueuedSession>();
+  private queueJoins = 0;
+  private draining = false;
+  private readonly store: RepositoryStore;
+  private readonly accounts: AccountStore;
+  private readonly headless: Map<number, HeadlessSession>;
+  private readonly ledger: Ledger;
+  private readonly stageModels: Pick<StageModelsStore, "get">;
+  private readonly idleWaits: ReadonlySet<() => void>;
+  private readonly accountsSubject: RoleSessionsUses["accountsSubject"];
+  private readonly machine: RoleSessionsUses["machine"];
+  private readonly isClosed: () => boolean;
+  private readonly send: (socket: WebSocket, message: ServerMessage) => void;
+  private readonly broadcast: (message: ServerMessage) => void;
+  private readonly checkIdle: () => void;
+  private readonly whyNoRun: (workItemId: number) => string | null;
+  private readonly workflowNow: () => Workflow | null;
+
+  constructor(private readonly options: RoleSessionsOptions, uses: RoleSessionsUses) {
+    this.store = uses.store;
+    this.accounts = uses.accounts;
+    this.headless = uses.headless;
+    this.ledger = uses.ledger;
+    this.stageModels = uses.stageModels;
+    this.idleWaits = uses.idleWaits;
+    this.accountsSubject = uses.accountsSubject;
+    this.machine = uses.machine;
+    this.isClosed = uses.isClosed;
+    this.send = uses.send;
+    this.broadcast = uses.broadcast;
+    this.checkIdle = uses.checkIdle;
+    this.whyNoRun = uses.whyNoRun;
+    this.workflowNow = uses.workflowNow;
+  }
+
+  /** Whether the daemon closed (`RoleSessionsUses.isClosed`). */
+  private get closed(): boolean {
+    return this.isClosed();
+  }
+
+  /** Stops a headless session at a client's request, its `stopHeadless`, and answers it. */
+  stopAtRequest(socket: WebSocket, message: Extract<ClientMessage, { type: "stopHeadless" }>): void {
+    const session = this.headless.get(message.id);
+    if (!session) {
+      this.send(socket, { type: "error", requestId: message.requestId, message: `no headless session ${String(message.id)}` });
+      return;
+    }
+    // The answer first, so the client that asked knows its request was carried out when every client is told of the session.
+    this.send(socket, { type: "done", requestId: message.requestId });
+    if (session.info.state === "working" || session.info.state === "queued") void this.stopHeadless(session, "the session was stopped at a request before it finished", "request");
+  }
+
+  /** Sends a client the ledger's entries of a work item, at its `readLedger`. */
+  readLedger(socket: WebSocket, message: Extract<ClientMessage, { type: "readLedger" }>): void {
+    const held = this.store.workItem(message.workItemId);
+    if (!held) {
+      this.send(socket, { type: "error", requestId: message.requestId, message: `no work item ${String(message.workItemId)}` });
+      return;
+    }
+    // From the work item's creation on, so the entries of an earlier work item that had its id, before `repositories.json` was lost or was refused stating no counts, are not read as its own.
+    const { entries, unread } = this.ledger.read(held.item.id, held.item.createdAt);
+    this.send(socket, { type: "ledger", requestId: message.requestId, workItemId: held.item.id, entries, unread });
+  }
+
+  /** Starts a headless session of a role outside any chain (`daemon.ts#Daemon.startRoleSession`). */
+  async startRoleSession(workItemId: number, prompt: string, role: RoleStage, accountId?: number | null): Promise<HeadlessInfo> {
+    // The sentences the `ask` message was refused with, before release 0.0.5, in the order it read them.
+    if (prompt.trim() === "") throw new Error("asking needs a work item and a prompt");
+    // A role session's tools and its answers are its adapter's to keep, so an adapter that declares less launches none.
+    const lacks = ROLE_FEATURES.filter((feature) => !this.options.roleAdapter.features.includes(feature));
+    if (lacks.length > 0) throw new Error(`the ${this.options.roleAdapter.name} adapter cannot launch a role: it does not declare ${lacks.join(" and ")}`);
+    // The session's own account, where it names one, System default among them.
+    const own = this.accountsSubject.accountSetting(accountId) ?? null;
+    // A headless session runs in a work item's worktree and nowhere else: in the daemon's own folder it would read whatever instructions that folder holds.
+    const gone = this.whyNoRun(workItemId);
+    if (gone !== null) throw new Error(gone);
+    const found = this.store.workItem(workItemId);
+    if (!found) throw new Error(`no work item ${String(workItemId)}`);
+    // A work item with no directory chooses no model, and its session starts in this turn of the event loop.
+    const directory = workItemDirectory(found.item.worktree, found.item.branch);
+    // A worktree whose repository's folder git cannot find has no head to read the routing at, so the session chooses no model, and `beginHeadless` fails it with the sentence that says so (#127). A `Models` row that does not read still refuses the session.
+    const head = directory === null ? null : await worktreeHead(found.item.worktree).catch(() => null);
+    const routed = directory === null || head === null ? null : ((await routedModels(found.item.worktree, directory, head)).get(role.stage) ?? null);
+    // The read of the routing waited on git, and the work item can have gone meanwhile.
+    const again = this.whyNoRun(workItemId);
+    if (again !== null) throw new Error(again);
+    const held = this.store.workItem(workItemId);
+    if (!held) throw new Error(`no work item ${String(workItemId)}`);
+    const writable = this.writableOf(role, held.item.worktree, held.item.branch);
+    if (writable === null) throw new Error(NO_FRAME_FOLDER);
+    return { ...this.beginHeadless(held, { shown: prompt, given: prompt }, role, null, held.item.worktree, writable, own, "first-stage", routed).info };
+  }
+
+  /**
+   * Stops a headless session that works or waits for the machine: it stops its run, and the session is
+   * `failed` with the error `why` and says what stopped it. It gives the
+   * promise of the run's end, and nothing where the adapter is still
+   * starting, whose run is stopped once it has started. A session that
+   * waits for the machine leaves the queue with no run to stop, and gets no
+   * entry in the ledger, since nothing ran.
+   */
+  stopHeadless(session: HeadlessSession, why: string, stopped: "limit" | "request"): Promise<void> | undefined {
+    if (session.info.state === "queued") session.entered = true;
+    const stopping = session.run?.stop();
+    session.info.state = "failed";
+    session.info.error = why;
+    session.info.stopped = stopped;
+    this.headlessChanged(session);
+    return stopping;
+  }
+
+  /**
+   * The folder a write of a session of `role`'s file tools may land in, by
+   * its grant: the `frame/` folder of the work item's directory in the
+   * worktree under `frame`, which the branch's `routing.md` names
+   * (`decision-record.ts#workItemDirectory`), and the worktree under every
+   * other grant. Null under `frame` where the worktree holds no directory for
+   * the branch, so the framer would have nowhere to write.
+   */
+  writableOf(role: RoleStage, worktree: string, branch: string | null): string | null {
+    if (grantOf(role).writes !== "frame") return worktree;
+    const directory = workItemDirectory(worktree, branch);
+    return directory === null ? null : join(directory, FRAME_FOLDER);
+  }
+
+  /**
+   * The folders a role session's commands may write in and are refused, by
+   * the role's grant, as real paths, and the scratch folder made for it, or
+   * null where the grant names none. A crafter's commands write in the
+   * worktree and the repository's git folder, which a commit in a linked
+   * worktree writes, and in a scratch folder of the session's own, and are
+   * refused the git folder's `hooks` and `config`, so a command plants no
+   * hook through either. A framer's, a proofer's and an inspector's are given the
+   * scratch folder alone, and the orchestrator's no folder; each of those
+   * is refused the worktree and the repository's git folder, which Claude
+   * Code 2.1.332's sandbox let a command write by
+   * default in a session of a linked worktree, and through which a command
+   * would move the branch under judgment. Each refused folder is
+   * named, so the bound holds whatever the sandbox lets a command write by
+   * default. Every role's commands read no file of the run folder, where
+   * the daemon has one, but of the session's scratch folder inside it and of
+   * what the adapter gives back for its agent's own start of each command
+   * (`RoleAdapter.start`): the folder's `daemon.json` names the port and the
+   * token with which a client on the loopback, which the sandbox lets a
+   * command reach, has the daemon act outside the sandbox as a window
+   * would. It rejects, with a sentence a person reads, where git names no
+   * repository's folder for the worktree.
+   */
+  private async commandsOf(session: HeadlessSession, cwd: string): Promise<{ commands: { write: string[]; refuse: string[]; unread: string[] }; scratch: string | null }> {
+    const worktree = realpathSync.native(cwd);
+    const unread = this.options.runDir === undefined ? [] : [realpathSync.native(this.options.runDir)];
+    const { commands } = grantOf(session.role);
+    let gitFolder: string;
+    try {
+      gitFolder = await gitFolderOf(cwd);
+    } catch (error) {
+      const bound = commands === "worktree" ? "have no place to write" : "cannot be refused the repository's git folder";
+      throw new Error(`git named no repository's folder for the worktree, so the ${session.role.role}'s commands ${bound}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (commands === "nowhere") return { commands: { write: [], refuse: [worktree, gitFolder], unread }, scratch: null };
+    session.scratch = this.makeScratch(session.info.id);
+    if (commands === "worktree") return { commands: { write: [worktree, gitFolder, session.scratch], refuse: [join(gitFolder, "hooks"), join(gitFolder, "config")], unread }, scratch: session.scratch };
+    return { commands: { write: [session.scratch], refuse: [worktree, gitFolder], unread }, scratch: session.scratch };
+  }
+
+  /**
+   * Makes a new, empty scratch folder for the headless session `id`,
+   * readable by the person alone, and gives its real path: a folder of
+   * `scratch/` of the run folder whose name opens with the id, or one under
+   * the system's temporary folder where the daemon has no run folder. Its
+   * name ends with characters of its own, because the ids count from 1 in
+   * each daemon process and a folder an earlier one left may still be
+   * written by a session that outlived it.
+   */
+  private makeScratch(id: number): string {
+    const { runDir } = this.options;
+    if (runDir === undefined) return realpathSync.native(mkdtempSync(join(tmpdir(), "owlery-scratch-")));
+    mkdirSync(join(runDir, SCRATCH_FOLDER), { recursive: true, mode: 0o700 });
+    return realpathSync.native(mkdtempSync(join(runDir, SCRATCH_FOLDER, `${String(id)}-`)));
+  }
+
+  /** Removes the session's scratch folder, once: the session's process has ended, or never started. A folder that cannot be removed is named in the daemon's log. */
+  private dropScratch(session: HeadlessSession): Promise<void> {
+    const { scratch } = session;
+    if (scratch === null) return Promise.resolve();
+    session.scratch = null;
+    return rm(scratch, { recursive: true, force: true }).catch((error: unknown) => {
+      console.error(`the scratch folder ${scratch} was not removed: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  }
+
+  /** Starts a headless session's run through the adapter, under the account's folder where one is given, with the places its commands write in and a prompt that names its scratch folder where it has one, and keeps what its events say of it. */
+  private startHeadless(session: HeadlessSession, cwd: string, accountDir: string | undefined): void {
+    const { info } = session;
+    const failed = (message: string): void => {
+      info.state = "failed";
+      info.error = message;
+      this.headlessChanged(session);
+    };
+    const onEvent = (event: RoleEvent): void => {
+      // What a session says of its account's limit is kept whenever it says it, so an account that runs sessions shows its values with no refresh.
+      if (event.type === "limit") {
+        // A session launched under none ran under the default login, whose values these are.
+        if (this.accounts.setLimit(session.account?.id ?? SYSTEM_DEFAULT_ID, event, (this.options.now ?? Date.now)())) this.accountsSubject.broadcastAccounts();
+        return;
+      }
+      if (event.type === "exit") {
+        // The process has ended, so nothing writes in the scratch folder any more.
+        void this.dropScratch(session);
+        // A session that left the list is told to nobody again.
+        if (this.headless.get(info.id) !== session) return;
+        const printed = info.errorOutput !== event.errorOutput;
+        info.errorOutput = event.errorOutput;
+        if (info.state === "working") failed(`the session exited with code ${event.exitCode} and gave no result`);
+        else if (printed) this.headlessChanged(session);
+        return;
+      }
+      // The result closes the answer: nothing that arrives after it changes the session.
+      if (info.state !== "working") return;
+      if (event.type === "session") {
+        session.named = { id: event.id, model: event.model };
+        return;
+      }
+      if (event.type === "permission") {
+        // The adapter reports no event before its run is held (`RoleAdapter.start`), so the answer has a run to go to.
+        const verdict = verdictOn(session.role, event, cwd, session.writable);
+        if (verdict.answer === "allow") session.run?.answer(event.id, { allow: true });
+        else {
+          session.refusals.push({ tool: event.tool, action: event.action, rule: verdict.rule });
+          session.run?.answer(event.id, { allow: false, reason: verdict.reason });
+        }
+        return;
+      }
+      // Each request was answered by the grant as it arrived, so its withdrawal leaves nothing to take back.
+      if (event.type === "permission-withdrawn") return;
+      if (event.type === "text") {
+        info.answer += event.text;
+        this.headlessChanged(session);
+        return;
+      }
+      info.usage = event.usage;
+      if (event.isError) {
+        failed(event.text || "the session ended with an error");
+        return;
+      }
+      info.state = "finished";
+      info.answer = event.text;
+      this.headlessChanged(session);
+    };
+    const given = this.commandsOf(session, cwd).then(async ({ commands, scratch }) => {
+      // A daemon that closed while git named the session's folders starts nothing more: no git reads the head and the adapter starts no run.
+      if (this.closed) throw new Error("the daemon closed");
+      // The head the run starts on, read once the session's wait for the machine is over, which its entry of the ledger names.
+      session.head = await worktreeHead(cwd).catch(() => null);
+      if (this.closed) throw new Error("the daemon closed");
+      return this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }), ...(session.launchedOn.from === "cli" ? {} : { model: session.launchedOn.model }) }, onEvent);
+    });
+    session.started = given.then(
+      (adapted) => {
+        // Whoever stops the run, its process has ended once the stop settles, and the scratch folder goes with it. A second stop gives the same promise.
+        let stopping: Promise<void> | undefined;
+        const run: RoleRun = { ...adapted, stop: () => (stopping ??= adapted.stop().then(() => this.dropScratch(session))) };
+        // A daemon that closed while the adapter was starting stopped no run of this session, and neither did what ended the session meanwhile.
+        if (this.closed || info.state !== "working") void run.stop();
+        else session.run = run;
+        return run;
+      },
+      (error: unknown) => {
+        // No process started, so nothing writes in the scratch folder.
+        void this.dropScratch(session);
+        // A session that ended while its adapter was starting keeps what ended it, and is told to nobody again. One the
+        // list no longer holds ended first: the bound drops only ended sessions, and a delete or a removal stops its
+        // working ones before it drops them. The daemon's close entered a session still working, and changes no session's state.
+        if (info.state === "working" && !this.closed) {
+          // Nothing ran, so the session gets no entry in the ledger.
+          session.entered = true;
+          failed(error instanceof Error ? error.message : String(error));
+        }
+        return undefined;
+      },
+    );
+  }
+
+  /**
+   * Begins a headless session in a work item's worktree: lists it, starts
+   * its time limit, tells every client of it and starts its run through the
+   * adapter. A stage of a chain and `startRoleSession` both begin here, so
+   * the limit, the stop, the bound of the ended sessions and the answers by
+   * the role's grant are one for both. `prompt.given` is what the agent is
+   * given and `prompt.shown` what the session lists as its prompt, and
+   * `writable` the folder its file tools' writes may land in
+   * (`writableOf`). Where the
+   * daemon keeps a cap on agents and the agents that run are at it or over
+   * it, the session is listed `queued` as `rank`, with no limit and no run,
+   * and `started` is called with it once a place frees and it starts
+   * (`drainQueue`): its limit and its `startedAt` count from there. The
+   * session keeps the repository's folder and the branch as the store holds
+   * them now, and `chain`, the kind and the round of the chain's stage it
+   * begins for or null for one no chain begins, which its entry of the
+   * ledger names. It runs under the account `accountFor` gives now
+   * from `own`, the session's own account or null where it names none, the
+   * work item's, the repository's and the default, and the adapter is given
+   * that account's folder where it has one. Through an adapter that does not
+   * declare `accounts` it runs under none: it is given no folder, carries no
+   * account and names none in its entry, and its limit values are kept as
+   * System default's. It is launched on the model the order of precedence
+   * gives its stage now (`stage-models.ts#modelFor`): the work item's choice
+   * `routed` (`daemon-route.ts#RouteSubject.routedModel`), the person's default of the stage, then the
+   * stage's model in the bundle's workflow, and its entry names that model.
+   */
+  beginHeadless({ item, repository }: Held, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, writable: string, own: number | null, rank: QueueRank, routed: ModelChoice | null, started?: (info: HeadlessInfo) => void): HeadlessSession {
+    let end = (): void => {};
+    const ended = new Promise<void>((resolve) => {
+      end = resolve;
+    });
+    // Through an adapter that declares no accounts a session runs under the agent's default login whatever setting is nearest, so it is launched under none.
+    const accountId = this.options.roleAdapter.features.includes("accounts") ? accountFor(own, item, repository, this.accounts.defaultId()) : null;
+    // Undefined for System default, which has no folder, and for none.
+    const account = accountId === null ? undefined : this.accounts.account(accountId);
+    const accountDir = account?.folder;
+    this.accountsSubject.furnish(accountId);
+    // The stage's model in the bundle's workflow as it stands now, under the person's default of the stage and the work item's choice.
+    const workflow = this.workflowNow();
+    const stage = workflow === null ? null : stageFor(workflow, role);
+    const launchedOn = modelFor(stage ?? { model: null }, routed, this.stageModels.get(role.stage));
+    const session: HeadlessSession = {
+      info: { id: this.nextHeadlessId++, workItemId: item.id, prompt: prompt.shown, state: "working", answer: "", error: null, usage: null, startedAt: (this.options.now ?? Date.now)(), errorOutput: "", stopped: null, role, accountId },
+      role,
+      prompt: prompt.given,
+      run: undefined,
+      started: Promise.resolve(undefined),
+      ended,
+      end,
+      refusals: [],
+      named: null,
+      head: null,
+      given: stage === null ? null : { agent: stage.agent, documents: [...stage.documents] },
+      limit: undefined,
+      repo: repository.folder,
+      branch: item.branch,
+      chain,
+      account: accountId === null ? null : { id: accountId, name: account?.name ?? SYSTEM_DEFAULT_NAME },
+      entered: false,
+      scratch: null,
+      launchedOn,
+      writable,
+    };
+    const start = (): void => {
+      session.limit = setTimeout(() => void this.stopHeadless(session, "the session reached its time limit and was stopped", "limit"), this.options.headlessLimitMs ?? HEADLESS_LIMIT_MS);
+      this.startHeadless(session, worktree, accountDir);
+    };
+    const cap = this.machine.agentsCap();
+    // The count is read before the session is listed: it is listed as working, and would count itself.
+    const full = cap !== null && this.machine.agentsRunning() >= cap;
+    this.headless.set(session.info.id, session);
+    if (full) {
+      session.info.state = "queued";
+      session.info.queuedAt = session.info.startedAt;
+      this.queued.set(session.info.id, {
+        rank,
+        joined: this.queueJoins++,
+        start: () => {
+          session.info.state = "working";
+          session.info.startedAt = (this.options.now ?? Date.now)();
+          start();
+          this.headlessChanged(session);
+          started?.(session.info);
+        },
+      });
+      this.headlessChanged(session);
+      return session;
+    }
+    this.headlessChanged(session);
+    start();
+    return session;
+  }
+
+  /**
+   * Sends every client one headless session whole, after it changed. A
+   * session that has just ended no longer waits for its limit and gets its
+   * entry in the ledger, and where more sessions have ended than the daemon
+   * keeps, the one that ended first leaves the list and every client is
+   * told. A session that waits for the machine has not ended. Every chain's
+   * wait is asked again (`daemon-chain-run.ts#ChainRunSubject.sessionsIdle`), so the end of a session that alone
+   * held a chain starts its next stage at once. The count and the queue are
+   * told after it.
+   */
+  private headlessChanged(session: HeadlessSession): void {
+    this.broadcast({ type: "headless", headless: session.info });
+    // A session that works or waits for the machine has not ended.
+    const { state } = session.info;
+    const ended = state === "finished" || state === "failed";
+    if (ended && !this.endedHeadless.has(session.info.id)) {
+      this.queued.delete(session.info.id);
+      clearTimeout(session.limit);
+      this.enter(session, state, session.info.stopped);
+      session.end();
+      this.endedHeadless.add(session.info.id);
+      const kept = this.options.keptHeadless ?? HEADLESS_KEPT;
+      for (const id of this.endedHeadless) {
+        if (this.endedHeadless.size <= kept) break;
+        this.endedHeadless.delete(id);
+        this.headless.delete(id);
+        this.broadcast({ type: "headlessDropped", id });
+      }
+    }
+    // A headless session's change does not end in `daemon-clients.ts#ClientsSubject.broadcastInbox`, so its own asks of the waits stand here.
+    for (const ask of [...this.idleWaits]) ask();
+    this.machine.settleHold();
+    this.machine.agentsCounted();
+    this.checkIdle();
+  }
+
+  /**
+   * Adds a session's entry to the ledger, once: how it ended, what stopped it,
+   * the daemon's clock now, the usage its result reported, which is null
+   * for a session that ended with no result, the model it was launched
+   * on, which is null for the CLI's own default, the head its run started
+   * on, its own id as its agent named it, and what its stage of the
+   * workflow gave its launch.
+   */
+  enter(session: HeadlessSession, state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): void {
+    if (session.entered) return;
+    session.entered = true;
+    const { info } = session;
+    this.ledger.add({ workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: info.usage, account: session.account, model: session.launchedOn.model, head: session.head, session: session.named?.id ?? null, given: session.given });
+  }
+
+  /** The ids of the sessions that wait for the machine, in the order they start (`agent-queue.ts#queueOrder`). */
+  queueNow(): number[] {
+    return queueOrder([...this.queued].map(([id, { rank, joined }]) => ({ id, rank, joined })));
+  }
+
+  /** Starts the sessions that wait for the machine, the first in the queue first, while the agents that run leave a place under the cap. A start drains nothing again. */
+  drainQueue(): void {
+    const cap = this.machine.agentsCap();
+    if (this.draining || cap === null || this.closed) return;
+    this.draining = true;
+    try {
+      for (;;) {
+        const [next] = this.queueNow();
+        const waiting = next === undefined ? undefined : this.queued.get(next);
+        if (next === undefined || waiting === undefined || placesFree(this.machine.agentsRunning(), cap) === 0) break;
+        this.queued.delete(next);
+        waiting.start();
+      }
+    } finally {
+      this.draining = false;
+    }
+  }
+}

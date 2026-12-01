@@ -1,0 +1,306 @@
+// The reading of a stage's answer: the blocks it holds, what it asks
+// (`asksOf`) and the steps it leaves (`leftStepsOf`), the record of the calls
+// a role's rule refused (`trail/refusals.md`), the round record a proofer's
+// answer holds (`roundRecordOf`), and what a fix pass left of a round record
+// (`fixPassRecord`), with the commits its close blocks name and what it is
+// stopped with. `chain.ts` re-exports each name.
+import type { ChainStageKind, LeftStep } from "../../shared/protocol";
+import { CHAIN_STAGE_KINDS } from "../../shared/protocol";
+import type { PermissionAction } from "../adapters/adapter";
+import { ASK_BLOCK, LEAVES_BLOCK, type Block, type Kind, field, gfmLines, read, stripped } from "../record-blocks";
+import { REFUSAL_RULES, type RefusalRule } from "../role-grants";
+import { type Close, type Reference, type RoundRecord, readRoundRecord } from "../round-record";
+import { INSPECTION_FILE } from "../inspection-records";
+import { commitNamed, holdsCommit, pathsOfCommit } from "../worktrees";
+import { roundHeading } from "./prompts";
+import { roundFile } from "./record-names";
+import { ChainStop, firstRefusal, listed } from "./says";
+import type { RoundStanding } from "./step";
+
+/** A question a stage asks in its answer. */
+export interface Ask {
+  asks: string;
+  grounds: string;
+  options: { label: string; implies: string }[];
+  default: string | null;
+}
+
+/** The question of an inspector's `undecided` verdict as a stage's question: the verdict's question, grounds that name the run of the inspection it stands in, and no option. */
+export function undecidedAsk(run: number, question: string): Ask {
+  return { asks: question, grounds: `The inspector asked it in place of a verdict, in run ${String(run)} of ${INSPECTION_FILE}.`, options: [], default: null };
+}
+
+/** An action a stage's answer leaves for the person, as `decision-record.ts#withStep` writes it with who left it. */
+export type LeavesStep = Omit<LeftStep, "id" | "state" | "by">;
+
+/**
+ * The blocks of one kind an answer holds, in its order. An answer is prose
+ * around its blocks, so what the reader says of the rest of it is not read:
+ * another `iadd` block, a comment's line, a fence it cannot place. It throws
+ * a `ChainStop` where the reader refuses a block that opens as this kind
+ * does, with the line and the reader's reason.
+ */
+export function blocksOf(answer: string, kind: Kind, what: string): Block[] {
+  const got = read(answer, [kind]);
+  const lines = gfmLines(answer);
+  const refused = got.refusals.find(({ block }) => {
+    const head = block === null ? "" : (lines[block] ?? "");
+    return head === kind.opener || head.startsWith(`${kind.opener} `);
+  });
+  if (refused !== undefined) throw new ChainStop(`the reader refuses line ${String(refused.line)} of ${what}: ${refused.why}`);
+  return got.blocks;
+}
+
+/**
+ * The questions a stage's answer asks, each an `asks:` block, in the
+ * answer's order. A question written in prose is none: it stays in the
+ * answer, which the work item's view shows. A proofer's stand above its
+ * record's heading: the record's reader refuses a record that holds one
+ * (`roundRecordOf`). It throws a `ChainStop` where the reader refuses an
+ * `asks:` block.
+ */
+export function asksOf(answer: string): Ask[] {
+  return blocksOf(answer, ASK_BLOCK, "its answer's question").map((block) => ({
+    asks: field(block, "asks:")?.value ?? "",
+    grounds: field(block, "grounds:")?.value ?? "",
+    options: (block.fields.get("option:") ?? []).map((option) => ({ label: option.groups.label ?? "", implies: option.groups.implies ?? "" })),
+    default: field(block, "default:")?.groups.label ?? null,
+  }));
+}
+
+/**
+ * The actions that leave the machine a stage's answer prepares and leaves
+ * for the person, each a `leaves:` block, in the answer's order: what each
+ * does, how the person takes it and why. It throws a `ChainStop` where the
+ * reader refuses such a block.
+ */
+export function leftStepsOf(answer: string): LeavesStep[] {
+  return blocksOf(answer, LEAVES_BLOCK, "its answer's step").map((block) => ({ does: field(block, "leaves:")?.value ?? "", how: field(block, "how:")?.value ?? "", grounds: field(block, "grounds:")?.value ?? "" }));
+}
+
+/** One call of a stage's session that its role's rule refused: the tool's name, what the call does and the rule's name, and nothing of the call's text. */
+export interface RefusedCall {
+  tool: string;
+  action: PermissionAction;
+  rule: RefusalRule;
+}
+
+/** The refused calls of one stage, with the stage and its role. */
+export interface StageRefusals {
+  kind: ChainStageKind;
+  round: number;
+  role: string;
+  calls: readonly RefusedCall[];
+}
+
+/** A kind of a stage as a row of the refusals names it: `fix pass` for `fix-pass`, and the kind's own word for every other. */
+function kindCell(kind: ChainStageKind): string {
+  return kind === "fix-pass" ? "fix pass" : kind;
+}
+
+/** A stage as a row of the refusals names it: `round 2`, `fix pass 1`, `judgment 2`, `ruling 2`, `inspection 2`. */
+function stageCell(kind: ChainStageKind, round: number): string {
+  return `${kindCell(kind)} ${String(round)}`;
+}
+
+/** The stage a row's cell names, as `stageCell` writes it, or null where it names none. */
+function cellStage(cell: string): { kind: ChainStageKind; round: number } | null {
+  const [, word, digits] = /^(.+) (0|[1-9][0-9]*)$/u.exec(cell) ?? [];
+  const kind = CHAIN_STAGE_KINDS.find((each) => kindCell(each) === word);
+  return kind === undefined || digits === undefined ? null : { kind, round: Number(digits) };
+}
+
+/** The heading row and the delimiter row of the table `refusalsText` writes. */
+const REFUSALS_HEAD = ["| Stage | Role | Tool | What the call does | Rule |", "|---|---|---|---|---|"];
+
+/** What a call does, as a row of the refusals says it. */
+const CALL_DOES: Record<PermissionAction, string> = { read: "reads a file", write: "writes a file", run: "runs a command", other: "something else" };
+
+/** A tool's name as a table's cell holds it: on one line, with no `|` that would end the cell, and 100 characters of it at most. The name is the agent's own word for its tool. */
+function toolCell(tool: string): string {
+  return [...tool.replace(/\s+/gu, " ").replaceAll("|", "/").trim()].slice(0, 100).join("");
+}
+
+/**
+ * The text of a work item's `trail/refusals.md` with one row more for each
+ * call given, in their order: a heading and one table of the columns
+ * `Stage`, `Role`, `Tool`, `What the call does` and `Rule`. `before` is the
+ * file as it stands, or null where none does. No row holds the call's text,
+ * a path or a command.
+ */
+export function refusalsText(before: string | null, workItem: string, refused: StageRefusals): string {
+  const head = [`# Refused calls: ${workItem}`, "", ...REFUSALS_HEAD, ""].join("\n");
+  const stood = before ?? head;
+  const rows = refused.calls.map((call) => `| ${stageCell(refused.kind, refused.round)} | ${refused.role} | ${toolCell(call.tool)} | ${CALL_DOES[call.action]} | ${call.rule} |\n`);
+  return `${stood}${stood.endsWith("\n") ? "" : "\n"}${rows.join("")}`;
+}
+
+/**
+ * The refused calls a work item's `trail/refusals.md` holds, as
+ * `refusalsText` writes them: each row's stage, the kind and the round its
+ * cell names as `stageCell` writes it, and its rule's name, in the file's
+ * order, and how many rows were not read. A line that opens with `|` and is
+ * neither the heading row nor the delimiter row is a row. A row that does not hold the five cells, whose stage is none
+ * `stageCell` writes, or whose rule is none of `REFUSAL_RULES`, is counted as
+ * not read and gives nothing.
+ */
+export function readRefusals(text: string): { refusals: { kind: ChainStageKind; round: number; rule: RefusalRule }[]; unread: number } {
+  const refusals: { kind: ChainStageKind; round: number; rule: RefusalRule }[] = [];
+  let unread = 0;
+  for (const line of text.split("\n").map((each) => each.replace(/\r$/u, ""))) {
+    if (!line.startsWith("|") || REFUSALS_HEAD.includes(line)) continue;
+    const cells = line.endsWith("|") ? line.slice(1, -1).split("|").map((cell) => cell.trim()) : [];
+    const [cell = "", , , , rule = ""] = cells;
+    const stage = cellStage(cell);
+    const known = REFUSAL_RULES.find((each) => each === rule);
+    if (cells.length !== 5 || stage === null || known === undefined) unread += 1;
+    else refusals.push({ ...stage, rule: known });
+  }
+  return { refusals, unread };
+}
+
+/** Every reference a record makes to an earlier record: its `confirms:` lines, and each finding's `reopens:` and `regression:` lines, in the record's order. */
+function references(record: RoundRecord): Reference[] {
+  return [...record.confirmations, ...record.findings.flatMap((finding) => [finding.reopens, finding.regression].filter((reference) => reference !== null))].sort((a, b) => a.line - b.line);
+}
+
+/**
+ * The round record a proofer's answer holds: the answer from its first line
+ * that opens with `# Review round ` to its end, unchanged. It throws a
+ * `ChainStop`, which says which, where the answer holds no such line, where
+ * that heading names another round or another directory, where the reader
+ * refuses a line, where the `target:` line is not the one the prompt gave,
+ * where a finding holds a close block, where a `confirms:`, a `reopens:` or
+ * a `regression:` line names anything in the first record, a round that is
+ * no earlier record of the work item, or a finding the record it names
+ * does not hold, and, in a verifying round, where a `fixed` or `rejected`
+ * finding of the record before it is named by no such line. `earlier` are
+ * the records the branch's head holds, the lowest round first, each read
+ * whole (`standingOf`), so its findings are every finding it holds. The
+ * rules on a reference are `channel`'s of
+ * `pr-check/skills/code-review/scripts/chain_check.py`.
+ */
+export function roundRecordOf(answer: string, given: { round: number; workItem: string; target: string; earlier: readonly RoundStanding[] }): string {
+  const heading = roundHeading(given.round, given.workItem);
+  const lines = answer.split("\n");
+  const at = lines.findIndex((line) => line.startsWith("# Review round "));
+  if (at === -1) throw new ChainStop(`its answer holds no round record: no line of it reads \`${heading}\``);
+  const headed = (lines[at] ?? "").replace(/\r$/u, "");
+  if (headed !== heading) throw new ChainStop(`its record is headed \`${headed}\`, and the round was given \`${heading}\``);
+  const text = lines.slice(at).join("\n");
+  const record = readRoundRecord(text);
+  const refused = firstRefusal(record, "its record");
+  if (refused !== null) throw new ChainStop(refused);
+  if (record.target?.said !== given.target) throw new ChainStop(`its record's target line reads \`${record.target?.said ?? ""}\`, and the round was given \`${given.target}\``);
+  const closed = record.findings.find((finding) => finding.close !== null);
+  if (closed !== undefined) throw new ChainStop(`its record holds a close block under finding ${String(closed.number)}, and a round writes none: the fix pass closes a finding`);
+  const named = references(record);
+  for (const reference of named) {
+    const said = `its record names \`round-${String(reference.round)}${reference.finding === null ? "" : `#${String(reference.finding)}`}\` at line ${String(reference.line)}`;
+    if (given.earlier.length === 0) throw new ChainStop(`${said}, and the first record names no earlier round: what it confirms is prose`);
+    const holder = given.earlier.find((each) => each.round === reference.round);
+    if (holder === undefined) throw new ChainStop(`${said}, which is not an earlier record of this work item`);
+    if (reference.finding !== null && !holder.findings.some((finding) => finding.number === reference.finding)) throw new ChainStop(`${said}, and ${roundFile(reference.round)} holds no finding ${String(reference.finding)}`);
+  }
+  const before = given.earlier.at(-1);
+  if (before !== undefined) {
+    const unnamed = before.findings.filter((finding) => (finding.close?.verdict === "fixed" || finding.close?.verdict === "rejected") && !named.some((reference) => reference.round === before.round && reference.finding === finding.number)).map((finding) => finding.number);
+    if (unnamed.length > 0) {
+      throw new ChainStop(`its record names no \`confirms:\`, \`reopens:\` or \`regression:\` line for ${unnamed.length === 1 ? "finding" : "findings"} ${listed(unnamed)} of round ${String(before.round)}, which the fix pass closed`);
+    }
+  }
+  return text;
+}
+
+/** The lines of `after` that are blank and stand directly above or below one of the blocks, with no other line between. */
+function padding(lines: readonly string[], blocks: readonly Close[]): Set<number> {
+  const found = new Set<number>();
+  for (const block of blocks) {
+    for (let index = block.line - 2; index >= 0 && stripped(lines[index] ?? "") === ""; index -= 1) found.add(index);
+    for (let index = block.end; index < lines.length && stripped(lines[index] ?? "") === ""; index += 1) found.add(index);
+  }
+  return found;
+}
+
+/** A close block a fix pass appended: its finding's number, the paths the finding's own `location:` names, and the block. */
+export interface ClosedFinding {
+  finding: number;
+  located: string[];
+  close: Close;
+}
+
+/**
+ * What a fix pass left of a round record, read against the record as it was
+ * committed before the pass: the close blocks the pass appended, each with
+ * its finding's number and places, and the numbers of the findings still open. It
+ * throws a `ChainStop` where the record differs from the committed one by
+ * more than close blocks, each under a finding that was open, and the blank
+ * lines around them, and where the reader refuses a line.
+ */
+export function fixPassRecord(before: string, after: string): { closes: ClosedFinding[]; open: number[] } {
+  const was = readRoundRecord(before);
+  const now = readRoundRecord(after);
+  const refused = firstRefusal(now, "the round record it left");
+  if (refused !== null) throw new ChainStop(refused);
+  const wasOpen = new Set(was.findings.filter((finding) => finding.close === null).map((finding) => finding.number));
+  const closes = now.findings.flatMap((finding) => (finding.close !== null && wasOpen.has(finding.number) ? [{ finding: finding.number, located: finding.located, close: finding.close }] : []));
+  const committed = gfmLines(before);
+  const left = gfmLines(after);
+  const appended = new Set<number>();
+  for (const { close } of closes) for (let index = close.line - 1; index < close.end; index += 1) appended.add(index);
+  const around = padding(left, closes.map(({ close }) => close));
+  let next = 0;
+  for (const [index, line] of left.entries()) {
+    if (appended.has(index)) continue;
+    if (next < committed.length && committed[next] === line) next += 1;
+    else if (!around.has(index)) throw new ChainStop(`the round record it left differs from the committed one at line ${String(index + 1)} by more than a close block`);
+  }
+  if (next < committed.length) throw new ChainStop(`the round record it left lacks line ${String(next + 1)} of the committed one`);
+  return { closes, open: now.findings.filter((finding) => finding.close === null).map((finding) => finding.number) };
+}
+
+/**
+ * Whether a path a commit changed is a place a `location:` line names, or
+ * lies under it, as `under` of
+ * `pr-check/skills/code-review/scripts/chain_check.py` reads the two: the
+ * place as the record writes it, its trailing `/` dropped. A place written
+ * with a `\` names no path git prints with a `/`.
+ */
+function underPlace(path: string, place: string): boolean {
+  const stem = place.replace(/\/+$/u, "");
+  return path === stem || path.startsWith(`${stem}/`);
+}
+
+/**
+ * Holds each `fixed <commit>` a fix pass wrote to the branch: the commit is
+ * one the branch's head holds and the round's target does not, so it is a
+ * commit of the pass or of an earlier one, which the next round reads, and
+ * it changed a path the finding's `location:` or the close block's names,
+ * or a path under one, as `verdict_problems` of
+ * `pr-check/skills/code-review/scripts/chain_check.py` asks. It throws a
+ * `ChainStop` that names the first finding whose commit does not hold.
+ */
+export async function fixedCommitsHeld(worktree: string, closes: readonly ClosedFinding[], head: string, target: string): Promise<void> {
+  for (const { finding, located, close } of closes) {
+    // Only a `fixed` verdict names a commit.
+    if (close.commit === null) continue;
+    const commit = await commitNamed(worktree, close.commit);
+    if (commit === null || !(await holdsCommit(worktree, head, commit))) throw new ChainStop(`finding ${String(finding)} is closed \`fixed ${close.commit}\`, and the branch holds no such commit`);
+    if (await holdsCommit(worktree, target, commit)) throw new ChainStop(`finding ${String(finding)} is closed \`fixed ${close.commit}\`, and the round's target already held that commit`);
+    const places = [...located, ...close.located];
+    const changed = await pathsOfCommit(worktree, commit);
+    if (!changed.some((path) => places.some((place) => underPlace(path, place)))) {
+      throw new ChainStop(`finding ${String(finding)} is closed \`fixed ${close.commit}\`, and that commit changed no path its \`location:\` lines name: a fix that went elsewhere names its path on a \`location:\` line of the close block`);
+    }
+  }
+}
+
+/** What a fix pass that leaves findings open is stopped with. */
+export function leftOpen(open: readonly number[]): string {
+  return `it left ${open.length === 1 ? "finding" : "findings"} ${listed(open)} open and raised no question`;
+}
+
+/** What a second fix pass on one record that leaves findings open is stopped with, whatever it asks: the pass before it left them open too, and its question was decided or answered. */
+export function leftOpenAgain(open: readonly number[]): string {
+  return `it left ${open.length === 1 ? "finding" : "findings"} ${listed(open)} open, as the fix pass before it on this record did`;
+}

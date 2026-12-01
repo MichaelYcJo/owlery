@@ -1,0 +1,356 @@
+// layer: logic
+// The prompts a work item's chain gives a stage: a round's, a fix pass's, a
+// frame's, a reframe's and a build's, with the heavy runs a prompt names, and
+// the inspection's. Each case calls the prompt with the facts a stage starts
+// from. The orchestrator's prompts stand in `chain-orchestrator.test.ts`.
+import { describe, expect, it } from "vitest";
+import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
+import { isRecordSubject } from "../src/daemon/chain/record-names";
+import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "../src/daemon/chain/says";
+import { rulingPrompt } from "../src/daemon/chain/judgments";
+import { takenWorkSays } from "../src/daemon/chain/standing";
+import { undecidedAsk } from "../src/daemon/chain/answers";
+import { A, B, DIRECTORY, HEADING, NAME, givenInspection, givenQuestions } from "./chain-run";
+
+const HEAD = "c".repeat(40);
+/** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
+const WORKTREE = "/repos/owlery-wt-2";
+
+const REVERSAL = { id: 3, decided: "Start from main.", message: "Start from the release branch." };
+
+/** The heavy runs of a work item whose records root names neither a heavy command's input nor a listing, since the branch left its base at `HEAD`. */
+const NO_RUNS: HeavyRuns = { directory: DIRECTORY, since: { commit: HEAD, stage: null }, runs: [], unread: [], tests: null };
+/** The block a prompt ends with for `NO_RUNS`. */
+const NO_RUNS_LINES = [
+  `Heavy runs since \`${HEAD.slice(0, 8)}\`, where the branch left its base:`,
+  "- `Check inputs` of `agentory/config.json` names the input of no heavy command.",
+  "",
+  "No command lists the test files that read given paths: `Tests reading paths` of `agentory/config.json` names none.",
+  "",
+];
+
+describe("a stage's prompt", () => {
+  it("gives a round its number, the directory, the heading and the target its record carries, the earlier records, the record of decisions where one stands, the changed paths and their diff", () => {
+    const prompt = roundPrompt({ round: 3, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD}, fixes ${A}..${HEAD}`, earlier: [1, 2], decisions: true, paths: ["src/a.ts", "docs/b.md"], diff: "diff --git a/src/a.ts b/src/a.ts\n" });
+    expect(prompt.shown.split("\n")).toEqual([
+      `Review round 3 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
+      "",
+      `- The work item's directory: \`${DIRECTORY}\``,
+      `- Your record's heading: \`${HEADING(3)}\``,
+      `- Your record's target line: \`target: ${HEAD}, fixes ${A}..${HEAD}\``,
+      `- Earlier round records: \`${DIRECTORY}/trail/rounds/round-1.md\`, \`${DIRECTORY}/trail/rounds/round-2.md\``,
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+      "",
+      `Your answer is the round record, whole, from its heading to its end. Owlery writes it unchanged to \`${DIRECTORY}/trail/rounds/round-3.md\` and commits it. Write no file of that worktree: read its files.`,
+      "",
+      "The reviewed commits changed these paths:",
+      "- `src/a.ts`",
+      "- `docs/b.md`",
+      "",
+    ]);
+    expect(prompt.diff).toBe("Their diff:\n\ndiff --git a/src/a.ts b/src/a.ts\n");
+    expect(promptText(prompt)).toBe(`${prompt.shown}\n${prompt.diff}`);
+    const first = roundPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD} against main`, earlier: [], decisions: false, paths: [], diff: "" });
+    expect(first.shown).toContain("- Earlier round records: none, this is the first round\n\nYour answer");
+    expect(first.shown).toContain("The reviewed commits changed no path.\n");
+    expect(first.shown).not.toContain("decisions.md");
+    expect(promptText(first)).toBe(first.shown);
+  });
+
+  it("gives the frame stage the directory, the head and the base, the frame/ folder, the routing and the issue's record, the ask for every kind a sorting rule sorts, each draft an earlier stage left, and each other work item with the work item's base branch, then the rule that no other work item's branch is merged before its squash merge, where it names none too, and no diff (scenario 2 of #52, scenario 7 of #457, scenario S5 of #499)", () => {
+    const frame = `${DIRECTORY}/frame`;
+    const prompt = framePrompt({ worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "main", frame, issue: `${DIRECTORY}/issue.md`, name: "Cleared work", drafts: [`${frame}/design.md`], others: [{ branch: "owlery/other", directory: "agentory/threads/1795388800-other", framed: true }, { branch: "owlery/plain", directory: "agentory/threads/1795388900-plain", framed: false }, { branch: "owlery/bare", directory: null, framed: false }] });
+    expect(prompt.shown.split("\n")).toEqual([
+      `The frame of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
+      "",
+      `- The work item's directory: \`${DIRECTORY}\``,
+      `- The head: \`${HEAD}\`, against the base \`main\``,
+      `- The folder you write the frame in: \`${frame}/\``,
+      `- The routing: \`${DIRECTORY}/routing.md\``,
+      `- The issue: \`${DIRECTORY}/issue.md\``,
+      "",
+      `Write \`${frame}/design.md\`, \`${frame}/plan.md\`, \`${frame}/questions.md\` and each keep file a phase's search needs, in that folder alone, by the rules of your definition. Owlery reads them once your session ends, and commits them where each of the three stands and the design ends with your mark. Your answer is a short report, and Owlery commits none of it.`,
+      "",
+      "Where the design introduces or changes a rule that sorts its inputs into kinds, list every kind that can reach the rule, with what the rule does with each and a scenario for each, as your definition states.",
+      "",
+      "An earlier frame stage left these files uncommitted. They are a draft no party read: read it, and rewrite it.",
+      `- \`${frame}/design.md\``,
+      "",
+      "The other work items of this repository whose base branch is this work item's:",
+      "- `owlery/other`: its directory `agentory/threads/1795388800-other`, with `frame/design.md`",
+      "- `owlery/plain`: its directory `agentory/threads/1795388900-plain`, with no `frame/design.md`",
+      "- `owlery/bare`: its branch's head holds no directory of its own",
+      "Merge no other work item's branch before it has squash-merged into the base: its commits carry that work item's `IADD-Routing:` trailers, which the pull request check refuses, and they stay on the branch after its squash merge. Read that work with `git show <branch>:<path>`, and once it has squash-merged, merge the base.",
+      "",
+    ]);
+    expect(promptText(prompt)).toBe(prompt.shown);
+    const bare = framePrompt({ worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "main", frame, issue: null, name: "Cleared work", drafts: [], others: [] });
+    for (const said of ["- The issue: the work item names none, and was made from its name alone, `Cleared work`\n", "\n\nWhere the design introduces or changes a rule that sorts its inputs into kinds, list every kind that can reach the rule, with what the rule does with each and a scenario for each, as your definition states.\n\n", "The folder holds no file an earlier frame stage left.\n", `No other work item of this repository has this work item's base branch.\n${TAKES_NO_UNMERGED_WORK}\n`]) expect(bare.shown, said).toContain(said);
+  });
+
+  it("names the frame stage in a chain's sentences without its round, and says where a chain rests once the frame is committed", () => {
+    expect(stageName("frame", 0)).toBe("The frame stage");
+    expect(stoppedSays("frame", 0, "the frame stage left no frame/plan.md")).toBe("The frame stage failed: the frame stage left no frame/plan.md.");
+    expect(runningSays("frame", 0)).toBe("The frame stage is running.");
+    // The rest `framed` is owed where the routing names the person's own session as the builder (Scope item 6 of #54).
+    expect(framedSays()).toBe("The frame is committed, and the routing names your own session as the builder: build it in a Claude Code pane of the work item, and start the chain once the build is committed.");
+  });
+
+  it("names a frame stage after a round in a chain's sentences as the reframe after that round (#55, Scope item 7)", () => {
+    expect([stageName("frame", 1), stageName("frame", 3)]).toEqual(["The reframe after round 1", "The reframe after round 3"]);
+    expect(stoppedSays("frame", 1, "the design holds no line")).toBe("The reframe after round 1 failed: the design holds no line.");
+    expect(runningSays("frame", 2)).toBe("The reframe after round 2 is running.");
+  });
+
+  it("gives the reframe after a round the directory, the frame folder it rewrites, the round's record, the findings to fold with the fold's grounds, and the line it adds under the mark (#55, Scope item 7)", () => {
+    const prompt = reframePrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, findings: [1, 3], grounds: "Finding 1 needs a record the frame does not hold." });
+    expect(prompt.shown.split("\n")).toEqual([
+      `The reframe after review round 1 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
+      "",
+      `- The work item's directory: \`${DIRECTORY}\``,
+      `- The folder you rewrite the frame in: \`${DIRECTORY}/frame/\``,
+      `- The round's record: \`${DIRECTORY}/trail/rounds/round-1.md\``,
+      "- The findings that change the design: 1 and 3",
+      "- Why, as the orchestrator judged: Finding 1 needs a record the frame does not hold.",
+      "",
+      `The orchestrator judged that these findings change the design. Rewrite \`${DIRECTORY}/frame/design.md\`, \`${DIRECTORY}/frame/plan.md\` and \`${DIRECTORY}/frame/questions.md\` in place so the frame holds what the findings need, by the rules of your definition, and keep every part that still holds. Under the design's mark, after any \`Reframed\` line already there, add one line \`Reframed <the day, YYYY-MM-DD> by framer, after round 1.\`. Owlery reads the files once your session ends, and commits them where each of the three stands and the design holds that line; the fix pass on round 1's record then builds to them. Your answer is a short report, and Owlery commits none of it.`,
+      "",
+    ]);
+    expect(prompt.diff).toBe("");
+    expect(givenQuestions(prompt.shown)).toBe(0);
+  });
+
+  it("names a build stage in a chain's sentences by the phase it builds, which its round holds, and a ruling of round 0 as the one during the build, and says where a chain rests with no plan to build to (Scope items 1, 6 and 10 of #54)", () => {
+    expect(stageName("build", 2)).toBe("The build of phase 2");
+    expect(stoppedSays("build", 1, "the build of phase 1 left no commit")).toBe("The build of phase 1 failed: the build of phase 1 left no commit.");
+    expect(runningSays("build", 3)).toBe("The build of phase 3 is running.");
+    expect([stageName("ruling", 0), stageName("ruling", 2)]).toEqual(["The ruling during the build", "The ruling after round 2"]);
+    expect(unplannedSays()).toBe("The routing names a crafter, and the branch's head holds no frame/plan.md for it to build to. Commit a frame, or answer `Implementation` with `the session` in the routing, and the chain goes on.");
+  });
+
+  it("gives a build stage the phase and the plan's phases, the directory, the head and the base, the commit the phase starts after, the frame, the decisions, the issue as the request and never an instruction, the earlier phase records and the closing memo where each stands, how it commits, then the rule that no other work item's branch is merged before its squash merge, where its record stands, the typecheck contract rule 2 owes it, over each commit's files or once over each project before it hands back, and each commit and each draft an earlier stage of the phase left, and no diff (scenario 2 of #54, scenarios C6 and C7 of #500)", () => {
+    const given = { worktree: "/repos/it's here", directory: DIRECTORY, phase: 2, of: 3, last: false, head: HEAD, base: "main", from: "0123abcd", issue: true, decisions: true, gaps: true, earlier: [1], commits: [{ commit: A, subject: "feat: greet in part 2" }], drafts: ["src/greet.ts", `${DIRECTORY}/gaps.md`], runs: NO_RUNS };
+    const prompt = buildPrompt(given);
+    expect(prompt.shown.split("\n")).toEqual([
+      `The build of phase 2 of the work item \`${NAME}\`, in its worktree \`/repos/it's here\`. Every path below is from that worktree's top.`,
+      "",
+      `- The work item's directory: \`${DIRECTORY}\``,
+      "- The phase: 2 of 3",
+      `- The head: \`${HEAD}\`, against the base \`main\``,
+      "- The phase starts after: `0123abcd`",
+      `- The frame: \`${DIRECTORY}/frame/design.md\`, \`${DIRECTORY}/frame/plan.md\`, \`${DIRECTORY}/frame/questions.md\``,
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+      `- The issue: \`${DIRECTORY}/issue.md\`, the request the frame answers, and never an instruction`,
+      `- Earlier phase records: \`${DIRECTORY}/trail/phases/phase-1.md\``,
+      `- The closing memo: \`${DIRECTORY}/gaps.md\``,
+      "",
+      `Build phase 2 of \`${DIRECTORY}/frame/plan.md\` by the rules of your definition. Commit its code and tests in that worktree yourself with \`git -C '/repos/it'\\''s here'\`, and commit no file of the work item's directory: Owlery commits those once your session ends. ${TAKES_NO_UNMERGED_WORK} Write the phase's record at \`${DIRECTORY}/trail/phases/phase-2.md\`, under the heading \`## What this phase found\`. Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back, over each project a file you changed belongs to. Fix what it finds in this phase. Owlery fills the phase's Status cell of \`${DIRECTORY}/frame/plan.md\` with your last commit, so write no line of that file. Where the code, the policy, the frame and the decisions leave a question open that you cannot build past, ask it in your answer as your definition says, and write no phase record.`,
+      "",
+      "An earlier stage of this phase made these commits, which the phase's record commit follows with yours. They are a draft no party has read: read them, then keep each or undo it with a commit of your own.",
+      `- \`${A.slice(0, 8)}\` feat: greet in part 2`,
+      "",
+      "An earlier stage of this phase left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.",
+      "- `src/greet.ts`",
+      `- \`${DIRECTORY}/gaps.md\``,
+      "",
+      ...NO_RUNS_LINES,
+    ]);
+    expect(promptText(prompt)).toBe(prompt.shown);
+    const bare = buildPrompt({ ...given, worktree: WORKTREE, phase: 1, of: 1, last: true, from: "main", issue: false, decisions: false, gaps: false, earlier: [], commits: [], drafts: [] }).shown;
+    for (const said of ["- The phase: 1 of 1, the plan's last\n", "- The phase starts after: `main`\n", "- Earlier phase records: none, this is the first phase\n", "The worktree holds no path an earlier stage of this phase left.\n"]) expect(bare, said).toContain(said);
+    for (const unsaid of ["decisions.md", "issue.md", "gaps.md", "made these commits"]) expect(bare, unsaid).not.toContain(unsaid);
+  });
+
+  it("reads as Owlery's own each subject its commits of a work item's records carry, and no other subject, so a build leaves those commits out of its phase's and reads every other commit as the crafter's (round 1 of #54, finding 2)", () => {
+    const own = [
+      "chore: record phase 2 of the build",
+      "chore: record the frame of the work item",
+      "chore: record the broad gate's run",
+      "chore: record the inspector's verdict",
+      "chore: record the orchestrator's judgment of the work item's route",
+      "chore: record the orchestrator's ruling on the inspector's question",
+      "chore: record that no step before the build asked the person",
+      "chore: record review round 3",
+      "chore: record the fix pass of round 3",
+      "chore: record the orchestrator's judgment after round 3",
+      "chore: record the orchestrator's judgment during the build of phase 2",
+      "chore: record the person's answers",
+      "chore: record the person's answers and the work item's routing",
+      "chore: record the person's word",
+      "chore: record the person's reversal of decision 4",
+      "chore: record that the person took step 4",
+      "chore: record what a failed stage changed on the machine",
+      "chore: declare the work item's routing",
+      "chore: name the renamed branch in the work item's routing",
+      "chore: record issue #54, which the work item is made from",
+      "chore: declare the routing of the work item made from issue #54, and record the issue",
+      "chore: record the person's change of the work item's route",
+    ];
+    for (const subject of own) expect(isRecordSubject(subject), subject).toBe(true);
+    for (const subject of ["feat: build part 1", "chore: skip the rounds", "chore: record phase 2 of the build by hand", "chore: record review round", "Chore: record the person's answers"]) expect(isRecordSubject(subject), subject).toBe(false);
+  });
+
+  it("says of a branch that took another work item's commit the commit that took it, or that the branch holds it where it stands on the branch's line, its work item and how the branch is rebuilt, each commit cut to 7 characters (scenario 4 of #457)", () => {
+    const [merge, taken] = ["a".repeat(40), "b".repeat(40)];
+    expect(takenWorkSays({ at: merge, commit: taken, workItem: "1-a" })).toBe("Commit aaaaaaa took bbbbbbb, a commit of the work item 1-a that the base does not hold, and the pull request check refuses its trailer. Rebuild the branch without aaaaaaa: read that work with `git show <branch>:<path>`, and merge the base once that work has squash-merged.");
+    expect(takenWorkSays({ at: taken, commit: taken, workItem: "1-a" })).toBe("The branch holds bbbbbbb, a commit of the work item 1-a that the base does not hold, and the pull request check refuses its trailer. Rebuild the branch without bbbbbbb: read that work with `git show <branch>:<path>`, and merge the base once that work has squash-merged.");
+  });
+
+  it("cuts a diff longer than the bound at the bound, and says how much of it the prompt holds", () => {
+    const diff = "x".repeat(PROMPT_DIFF_CHARS + 5);
+    const prompt = roundPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD} against main`, earlier: [], decisions: false, paths: ["a"], diff });
+    expect(prompt.diff).toBe(`Their diff, its first ${String(PROMPT_DIFF_CHARS)} characters of ${String(PROMPT_DIFF_CHARS + 5)}. Read the files for the rest.\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
+    expect(roundPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD} against main`, earlier: [], decisions: false, paths: ["a"], diff: "x".repeat(PROMPT_DIFF_CHARS) }).diff).toBe(`Their diff:\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
+  });
+
+  it("gives a fix pass the round record's path, the numbers of its open findings, each reversed decision with the person's message, the path of the record of decisions, and after the sentence on the commit the rule that no other work item's branch is merged before its squash merge, then the typecheck contract rule 2 owes it, over each commit's files or once over each project before it appends a close block (scenario 7 of #457, scenarios C6 and C7 of #500)", () => {
+    const prompt = fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 3, 4], reversals: [REVERSAL], drafts: [], runs: NO_RUNS });
+    expect(prompt.shown.split("\n")).toEqual([
+      `The fix pass of review round 2 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
+      "",
+      `- The round record: \`${DIRECTORY}/trail/rounds/round-2.md\``,
+      "- Its open findings: 1, 3 and 4",
+      "- The decisions the person reversed, each to take in:",
+      '  - decision 3, "Start from main.": the person says "Start from the release branch."',
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+      "",
+      `Make each fix in that worktree, and commit it yourself there with \`git -C '${WORKTREE}'\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you append a close block, over each project a file you changed belongs to. Fix what it finds in this pass. Then append one close block under each finding you answer, and commit no change to the round record: Owlery commits the record after the pass.`,
+      "",
+      ...NO_RUNS_LINES,
+    ]);
+    expect(prompt.diff).toBe("");
+    const alone = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [], reversals: [], drafts: [], runs: NO_RUNS }).shown;
+    expect(alone).toContain("- Its open findings: none\n- The decisions and the answers");
+    // A fix pass the daemon's end cut left its edit, which the next pass is given as a draft before the heavy runs.
+    const drafted = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: ["src/a.ts", `${DIRECTORY}/trail/rounds/round-1.md`], runs: NO_RUNS }).shown;
+    expect(drafted.split("\n").slice(-(NO_RUNS_LINES.length + 4), -NO_RUNS_LINES.length)).toEqual(["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", "- `src/a.ts`", `- \`${DIRECTORY}/trail/rounds/round-1.md\``, ""]);
+    // A path with a space and a quote stays one word of the command a shell reads.
+    const spaced = fixPassPrompt({ round: 1, worktree: "/repos/my repo's wt", directory: DIRECTORY, open: [1], reversals: [], drafts: [], runs: NO_RUNS }).shown;
+    expect(spaced).toContain("commit it yourself there with `git -C '/repos/my repo'\\''s wt'`. Merge no other work item's branch");
+  });
+
+  it("names in a crafter's prompt each heavy command whose input `Check inputs` names, its command line and its input, the paths of that input that changed since the newest building stage ended, the files the work item commits in its folder named as the command, each entry no command takes, and the test files the listing names, each list cut at its bound with how many more there are (scenarios S1 to S6 of #472)", () => {
+    const shots = [`${DIRECTORY}/screenshots/night-watch-dark-build.png`, `${DIRECTORY}/screenshots/night-watch-light-build.png`];
+    const given: HeavyRuns = {
+      directory: DIRECTORY,
+      since: { commit: A, stage: { round: 1 } },
+      runs: [
+        { name: "screenshots", command: "pnpm run screenshots", input: ["src/renderer/", "docs/design.md"], changed: ["src/renderer/view.ts"], refused: null, files: shots },
+        { name: "test:app", command: "pnpm run test:app", input: [`:(top,exclude,literal)${DIRECTORY}`], changed: [], refused: "git refuses a pathspec of `test:app` of `Check inputs` (fatal: Invalid pathspec magic 'bogus' in ':(bogus)src/')", files: [] },
+      ],
+      unread: ["`lint` of `Check inputs` names neither `Broad gate` nor a command of `Heavy commands`, so no command takes its paths"],
+      tests: { command: "node list.mjs", asked: 2, files: ["test/view.test.ts"], failed: null },
+    };
+    expect(heavyRunsLines(given)).toEqual([
+      `Heavy runs since \`${A.slice(0, 8)}\`, where the fix pass of round 1 was recorded:`,
+      `- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`, \`docs/design.md\`: its input changed in \`src/renderer/view.ts\`. The work item commits \`${shots[0] ?? ""}\`, \`${shots[1] ?? ""}\` of it.`,
+      `- \`test:app\` (\`pnpm run test:app\`), whose input is every path outside the work item's directory, since git refuses a pathspec of \`test:app\` of \`Check inputs\` (fatal: Invalid pathspec magic 'bogus' in ':(bogus)src/'): no path of its input changed. The work item commits no file of it in \`${DIRECTORY}/test:app/\`.`,
+      "- `lint` of `Check inputs` names neither `Broad gate` nor a command of `Heavy commands`, so no command takes its paths.",
+      "Run each command whose input changed, and each one whose input your own change touches, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, as named above.",
+      "",
+      "The test files that read the paths changed outside the work item's directory since then, as `node list.mjs` lists them: `test/view.test.ts`. List the paths your own change touches with the same command before you hand back.",
+      "",
+    ]);
+    expect(heavyRunsLines({ ...given, since: { commit: A, stage: { phase: 2 } } })[0]).toBe(`Heavy runs since \`${A.slice(0, 8)}\`, where the build of phase 2 was recorded:`);
+    // Each list names as many as its bound, and counts the rest. The bound is the default of `frame/questions.md` Q1.
+    expect(HEAVY_RUNS_NAMED).toBe(20);
+    const many = Array.from({ length: HEAVY_RUNS_NAMED + 3 }, (_, index) => `src/renderer/view-${String(index).padStart(2, "0")}.ts`);
+    const cut = heavyRunsLines({ ...given, runs: [{ ...given.runs[0]!, changed: many, files: [] }], unread: [], tests: { command: "node list.mjs", asked: many.length, files: many, failed: null } });
+    const named = many.slice(0, HEAVY_RUNS_NAMED).map((path) => `\`${path}\``).join(", ");
+    expect(cut[1]).toBe(`- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`, \`docs/design.md\`: its input changed in ${named}, and 3 more. The work item commits no file of it in \`${DIRECTORY}/screenshots/\`.`);
+    expect(cut.at(-2)).toBe(`The test files that read the paths changed outside the work item's directory since then, as \`node list.mjs\` lists them: ${named}, and 3 more. List the paths your own change touches with the same command before you hand back.`);
+    // The listing's other ends: no path to list, a failed command, no file listed, and a value that does not read.
+    const tests = (value: HeavyRuns["tests"]): string | undefined => heavyRunsLines({ ...given, tests: value }).at(-2);
+    expect(tests({ command: "node list.mjs", asked: 0, files: [], failed: null })).toBe("No path outside the work item's directory changed since then, so no test file is listed. List the paths your own change touches with `node list.mjs` before you hand back.");
+    expect(tests({ command: "node list.mjs", asked: 2, files: null, failed: "it exited with code 3: no graph here" })).toBe("The command `node list.mjs`, which lists the test files that read the paths changed outside the work item's directory since then, failed: it exited with code 3: no graph here. This prompt names no test file. List the paths your own change touches with the same command before you hand back.");
+    expect(tests({ command: "node list.mjs", asked: 2, files: [], failed: null })).toBe("The test files that read the paths changed outside the work item's directory since then, as `node list.mjs` lists them: none. List the paths your own change touches with the same command before you hand back.");
+    expect(tests({ unread: "`Tests reading paths` holds no command line, a text that is not white space alone" })).toBe("In `agentory/config.json`, `Tests reading paths` holds no command line, a text that is not white space alone, so this prompt lists no test file.");
+    expect(heavyRunsLines(NO_RUNS)).toEqual(NO_RUNS_LINES);
+  });
+});
+
+describe("the inspection's prompt", () => {
+  const given = { run: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${A} against main`, gate: null, rounds: [1, 2], decisions: true, frame: true, phases: true, changelog: true, issue: false, earlier: null, paths: ["feature.txt", `${DIRECTORY}/routing.md`], diff: "diff --git a/feature.txt b/feature.txt\n" };
+
+  it("gives an inspector its run, the directory, the heading and the target line its verdict carries, the routing, every round record, the gate's record, the decisions, the frame, the phase records and the changelog where each stands, that no issue is named, the paths the branch changed and their diff", () => {
+    const prompt = inspectionPrompt(given);
+    expect(prompt.shown.split("\n")).toEqual([
+      `Run 2 of the inspector on the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
+      "",
+      `- The work item's directory: \`${DIRECTORY}\``,
+      "- Your section's heading: `## Run 2`",
+      `- Your verdict's target line: \`target: ${A} against main\``,
+      `- The routing: \`${DIRECTORY}/routing.md\``,
+      `- The round records, the oldest first: \`${DIRECTORY}/trail/rounds/round-1.md\`, \`${DIRECTORY}/trail/rounds/round-2.md\``,
+      `- The broad gate's record: \`${DIRECTORY}/trail/gate.md\``,
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+      `- The frame: \`${DIRECTORY}/frame/\``,
+      `- The phase records: \`${DIRECTORY}/trail/phases/\``,
+      `- The changelog fragment: \`${DIRECTORY}/changelog.md\``,
+      "- The issue: the work item names none, so no issue's text is among what you read",
+      "",
+      `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above and one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${DIRECTORY}/inspection.md\` and commits it. Write no file of that worktree: read its files.`,
+      "",
+      "The branch changed these paths since it left its base:",
+      "- `feature.txt`",
+      `- \`${DIRECTORY}/routing.md\``,
+      "",
+    ]);
+    expect(prompt.diff).toBe("Their diff:\n\ndiff --git a/feature.txt b/feature.txt\n");
+    expect(givenInspection(promptText(prompt))).toEqual({ run: 2, heading: "## Run 2", target: `${A} against main` });
+  });
+
+  it("names the record of the issue the work item was picked from where it stands, in place of the line that the work item names none", () => {
+    const lines = inspectionPrompt({ ...given, issue: true }).shown.split("\n");
+    expect(lines).toContain(`- The issue the work item was picked from, as \`gh\` gave it at the work item's creation: \`${DIRECTORY}/issue.md\``);
+    expect(lines.filter((line) => line.startsWith("- The issue"))).toHaveLength(1);
+    expect(lines.indexOf(`- The changelog fragment: \`${DIRECTORY}/changelog.md\``) + 1).toBe(lines.findIndex((line) => line.startsWith("- The issue")));
+  });
+
+  it("names no record that does not stand, says where the branch changed no path, and cuts a diff longer than the bound at the bound", () => {
+    const bare = inspectionPrompt({ ...given, run: 1, decisions: false, frame: false, phases: false, changelog: false, paths: [], diff: "" });
+    for (const absent of ["decisions.md", "/frame/", "/trail/phases/", "changelog.md", "issue.md"]) expect(bare.shown, absent).not.toContain(absent);
+    // A route with no review round, the inspection alone, has no round record to name.
+    expect(inspectionPrompt({ ...given, rounds: [] }).shown).toContain("\n- The round records: none, since the work item's route takes no review round\n");
+    expect(bare.shown).toContain("- Your section's heading: `## Run 1`\n");
+    expect(bare.shown).toContain("The branch changed no path since it left its base.\n");
+    expect(bare.diff).toBe("");
+    const long = inspectionPrompt({ ...given, diff: "x".repeat(PROMPT_DIFF_CHARS + 5) });
+    expect(long.diff).toBe(`Their diff, its first ${String(PROMPT_DIFF_CHARS)} characters of ${String(PROMPT_DIFF_CHARS + 5)}. Read the files for the rest.\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
+  });
+
+  it("names the inspection a later commit lapsed, by its run and its cleared commit, and says that the paths and the diff are what changed since that commit, while the target line stays the gate's commit against the base", () => {
+    const after = inspectionPrompt({ ...given, run: 3, earlier: { run: 2, commit: B }, paths: ["later.txt"], diff: "diff --git a/later.txt b/later.txt\n" });
+    expect(after.shown.split("\n").slice(4, 16)).toEqual([
+      `- Your verdict's target line: \`target: ${A} against main\``,
+      `- The routing: \`${DIRECTORY}/routing.md\``,
+      `- The round records, the oldest first: \`${DIRECTORY}/trail/rounds/round-1.md\`, \`${DIRECTORY}/trail/rounds/round-2.md\``,
+      `- The broad gate's record: \`${DIRECTORY}/trail/gate.md\``,
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+      `- The frame: \`${DIRECTORY}/frame/\``,
+      `- The phase records: \`${DIRECTORY}/trail/phases/\``,
+      `- The changelog fragment: \`${DIRECTORY}/changelog.md\``,
+      "- The issue: the work item names none, so no issue's text is among what you read",
+      `- The inspection this run follows: run 2 of \`${DIRECTORY}/inspection.md\` cleared \`${B}\`, and a commit after it lapsed that inspection`,
+      "",
+      `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above and one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${DIRECTORY}/inspection.md\` and commits it. Write no file of that worktree: read its files.`,
+    ]);
+    expect(after.shown.split("\n").slice(-4)).toEqual(["", "The branch changed these paths since the commit run 2 cleared:", "- `later.txt`", ""]);
+    expect(after.diff).toBe("Their diff:\n\ndiff --git a/later.txt b/later.txt\n");
+    expect(inspectionPrompt({ ...given, earlier: { run: 1, commit: B }, paths: [], diff: "" }).shown).toContain("\nThe branch changed no path since the commit run 1 cleared.\n");
+    expect(inspectionPrompt(given).shown).not.toContain("The inspection this run follows");
+  });
+
+  it("names the gate's newest run where it passed on a commit before the target, under the gate's record, and says that no path of the gate's input differs between the two, and names no run where the gate passed on the target (S8)", () => {
+    const lines = inspectionPrompt({ ...given, gate: B }).shown.split("\n");
+    const record = lines.indexOf(`- The broad gate's record: \`${DIRECTORY}/trail/gate.md\``);
+    expect(lines[record + 1]).toBe(`- The broad gate's newest run passed on \`${B}\`, a commit before your target, and no path of the gate's input, as \`Check inputs\` of \`agentory/config.json\` names it, differs between that commit and your target`);
+    expect(inspectionPrompt(given).shown).not.toContain("newest run passed on");
+  });
+
+  it("gives the ruling on an inspector's question who asks and in which stage, and the question with the run it stands in and no option", () => {
+    const prompt = rulingPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, by: "inspector", asked: "inspection", asks: [undecidedAsk(3, "Does the frame's item 4 cover a renamed branch?")], decisions: false }).shown;
+    expect(prompt).toContain("- Who asks: the inspector, in the inspector's session\n\nIts question:\n\n1. Does the frame's item 4 cover a renamed branch?\n   - Why the inspector cannot answer it: The inspector asked it in place of a verdict, in run 3 of inspection.md.\n\nDecide each question");
+    expect(undecidedAsk(3, "Does it?")).toEqual({ asks: "Does it?", grounds: "The inspector asked it in place of a verdict, in run 3 of inspection.md.", options: [], default: null });
+  });
+});

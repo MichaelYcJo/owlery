@@ -1,10 +1,10 @@
 // The question screen: the batch of each ready request, the questions for
 // the person of the work items one creation hands over, each request sent at
 // once with "Send answers" or ⌘Return. What it lists and the words it says are
-// worked out in ./view (`questionScreen`); this module draws them, keeps what
+// worked out in ./view/questions (`questionScreen`); this module draws them, keeps what
 // the person chose and typed through every redraw, and reads the keys.
 import { byId, held, part, request, send } from "./shared";
-import { batchAnswers, type BatchQuestionLine, questionKey, questionScreen, type ScreenRequest } from "./view";
+import { batchAnswers, type BatchQuestionLine, questionKey, questionScreen, type ScreenRequest } from "./view/questions";
 
 export interface QuestionScreenActions {
   openInbox(): void;
@@ -21,7 +21,7 @@ let actions: QuestionScreenActions;
 let mac = true;
 // The request of the batch each `answerBatch` the daemon has not answered sends, by the window's request.
 const sending = new Map<number, number>();
-// The key each request's section was drawn with (./view, `ScreenRequest.key`), by the request.
+// The key each request's section was drawn with (./view/questions, `ScreenRequest.key`), by the request.
 const drawn = new Map<number, string>();
 
 export function initQuestionScreen(given: QuestionScreenActions, isMac: boolean): void {
@@ -90,7 +90,7 @@ export function takeBatchAnswers(requestId: number, refusal: string | null): boo
 }
 
 /**
- * Draws the screen from the lists the window holds (./view, `questionScreen`):
+ * Draws the screen from the lists the window holds (./view/questions, `questionScreen`):
  * its sentence, and each ready request in its order. A request whose key is
  * the one it was drawn with keeps its section, so a choice, a typed answer
  * and a composition under way stay, and only its head is said anew; any
@@ -192,7 +192,7 @@ function questionElement(workItemId: number, question: BatchQuestionLine): HTMLE
 /**
  * Sends the answers of a request as "Send answers" and ⌘Return ask: for each
  * question the option chosen or the words typed as another answer
- * (./view, `batchAnswers`). One request at a time for each: a second press
+ * (./view/questions, `batchAnswers`). One request at a time for each: a second press
  * before the daemon has answered sends nothing.
  */
 function sendAnswers(batch: number): void {
@@ -225,7 +225,7 @@ function nextQuestion(field: Element): Element | null {
   return all[all.indexOf(field) + 1] ?? null;
 }
 
-/** Acts on a key the screen reads (./view, `questionKey`): ⌘Return sends the request the keyboard stands in, and Return in a field or Tab on an option moves to the next question, or to "Send answers" after the last. A key during a composition is left alone. */
+/** Acts on a key the screen reads (./view/questions, `questionKey`): ⌘Return sends the request the keyboard stands in, and Return in a field or Tab on an option moves to the next question, or to "Send answers" after the last. A key during a composition is left alone. */
 function onKey(event: KeyboardEvent): void {
   const target = event.target instanceof HTMLElement ? event.target : null;
   const input = target instanceof HTMLInputElement ? target : null;
