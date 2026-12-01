@@ -29,6 +29,11 @@ The fix is the orchestrator's choice between the two readings the clause allows.
 
 `pr.md` then quotes the row's `Judgment` cell beside the title's, as it quotes that one.
 
+```iadd
+verdict: fixed 17f16c09
+answer: The orchestrator took the first reading the finding allows, `Closes #546`, and wrote the judgment of the pull request's close as a row of `frame/plan.md` *Judgments of the run*, in the finding's own words: it reads each *Done when* item and says the second item's run on GitHub is the release's next pull request's, which `gaps.md` `## Not verified` holds open for the orchestrator. `pr.md` now quotes that row's `Judgment` cell beside the title's, as it quotes the title's. Both paths of the finding's `location:` changed in the commit. The finding's `evidence:` names no command that lists the places stating a fact, so no list is rerun.
+```
+
 ### 2. *Scope* item 3 promises a new fixture of a finding block holding neither line, which the build rightly did not add
 
 ```iadd
@@ -44,6 +49,11 @@ The sentence is the framer's, folded by the orchestrator for a sentence a crafte
 
 ```markdown
 `apps/desktop/test/record-blocks.test.ts` gains `ROUND_FIXTURES` for each line and for each refusal of H1, and keeps the fixtures of a finding block holding neither line that it held before this work (S3, S4).
+```
+
+```iadd
+verdict: fixed 8bb1af35
+answer: The framer folded *Scope* item 3 of `frame/design.md` with the replacement sentence the finding gives: the item no longer promises a new fixture of a block holding neither line, and says that the fixtures of such a block held before this work stay (S3, S4). No fixture was added, so the build stands as it was. The finding's `evidence:` names no command that lists the places stating a fact, so no list is rerun.
 ```
 
 ### 3. `record-blocks.ts` grew past the guide of 800 lines and holds two subjects: the Markdown walk and the grammar of `iadd` blocks
@@ -77,6 +87,11 @@ import { NOT_SPACE, SPACE, gfmLines, stripped, walk } from "./markdown-walk";   
 ```
 
 `origin/refactor/564-importers-and-comments-still-name-the-old-paths` changes the import lines of many of the same importers. The orchestrator weighs whether the split is this work item's or an issue of its own that follows #564. Either way, the close names where it went.
+
+```iadd
+verdict: deferred #582
+answer: The split is the issue #582, in the milestone `release: 0.3.2`, which moves the Markdown walk of `apps/desktop/src/daemon/record-blocks.ts` to a module of its own after #564 re-points the importers, so this pull request, which the release's other work items wait on, stays small. The grounds are in `frame/plan.md` *Judgments of the run*, the row of the fold after round 1. The finding's `evidence:` command, `node scripts/file-sizes-notice.mjs --grew origin/release/v0.3.2`, was run again at this head and still prints one line, `apps/desktop/src/daemon/record-blocks.ts: 807 lines, past the guide of 800, and 797 at the merge base`; that place stands until #582 merges.
+```
 
 ## Confirmations
 
