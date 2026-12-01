@@ -19,7 +19,8 @@
 // ends it at 2 with one line on the error output.
 //
 // The case `apps/desktop/test/citations.test.ts` holds the judgment `stale`
-// on given texts, and the listing `apps/desktop/scripts/tests-reading.mjs`
+// on given texts and on this repository's working tree, the files at the
+// places of `CASE_READS` read by `treeTexts`, and the listing `apps/desktop/scripts/tests-reading.mjs`
 // names that case for a path that is or stands under a place of `CASE_READS`.
 // The case reads no document under `docs/`, since a change of documents alone
 // runs no suite (docs/testing.md *A document the suite reads*), so this

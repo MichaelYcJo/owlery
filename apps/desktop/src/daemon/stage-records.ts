@@ -6,8 +6,8 @@
 // the stage, and the daemon's reader of an inspection and the pull request check
 // read the same records from both (docs/architecture.md, "Records are
 // committed to the repository"). The daemon's creation of a work item from an
-// issue calls it too, for the issue's record, its routing and its batch
-// (`stages-before-build.ts#recordIssue`).
+// issue commits the issue's record, its routing and its batch the same way,
+// through `stages-before-build.ts#recordIssue`.
 //
 // This module holds the run of the broad gate and the inspection. The commit
 // of a stage's records with the checks before it is `stage-commit.ts`'s, the
