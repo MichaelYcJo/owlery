@@ -40,7 +40,7 @@ It read 2,070 added lines and 1,999 removed lines. The lines added and not remov
 | An import line | 24 |
 | A name of a re-export list, with the list's `export {` and `} from` lines | 24 |
 | `export` added to a unit another new file reads: the four units of `decision-record-text.ts` that `routing-declaration.ts` imports, and the 18 texts of `test/record-texts.ts` | 22 |
-| A blank line between a new file's head and its first unit | 3 |
+| A blank line: the seven files hold three more than the two old files held | 3 |
 | A layer line, `// layer: process`, opening each new test file as the file its cases came from opens | 2 |
 | A group's opening line repeated in the file that takes some of its cases, and that group's closing `});` | 4 |
 
@@ -50,7 +50,7 @@ The lines removed and not added, by kind:
 |---|---|
 | The two old files' head comments | 27 |
 | The same 22 units without `export` | 22 |
-| The test file's old import lines, with the members of its one import list that are not names of a new list | 9 |
+| The two old files' import lines, with the members of the test file's one import list that stand in no new list | 9 |
 
 No line of a unit's body or signature is among either set.
 
