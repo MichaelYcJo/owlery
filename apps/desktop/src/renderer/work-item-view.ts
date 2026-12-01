@@ -19,50 +19,15 @@ import { openMenu as openItemMenu } from "./menu";
 import type { StageLine } from "../shared/inspection-sheet";
 import { backParts, byId, detail, drawMark, entries, headlessIcon, held, part, type RecordShown, request, row, markPlace, send, showState, stageKey, stateClass } from "./shared";
 import { tell } from "./sidebar";
-import {
-  CARD_LEAVE_MS,
-  CARD_SHOW_MS,
-  cardStaysAt,
-  closeAsks,
-  closeSays,
-  droppedText,
-  FIND_LIMIT,
-  findCount,
-  findQuery,
-  type LinkAct,
-  linkCard,
-  linkClick,
-  type LinkTarget,
-  paneCap,
-  paneScrollback,
-  PANE_KEY_BYTES,
-  paneChoices,
-  paneKey,
-  paneMenu,
-  type PaneMenuAct,
-  pasteAct,
-  pathCandidates,
-  pathTarget,
-  recentKept,
-  replayStep,
-  screenMoves,
-  sideBySideTitle,
-  stageGrid,
-  type ScreenTurns,
-  screenTurns,
-  stageOf,
-  tabMenu,
-  tabSays,
-  tellsSize,
-  webTarget,
-} from "./view";
 import { paneAccountChange, newPaneMenu, paneButtonTitle, offersAccounts, tabAccount, viewAccount } from "./view/accounts";
 import { chainList, chainSays, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, pullRequestFacts, viewFacts, withHeadless, withoutHeadless } from "./view/facts";
 import { BACK_READING, BACK_TAB, backKey, backShown, hasBack, noStageSays, opensToBack, untakenSays } from "./view/inspection";
 import { inspectionShown } from "./view/inspection-words";
 import { branchPlace, lineSince, stateWithAge } from "./view/line";
 import { stageAhead } from "./view/machine";
+import { CARD_LEAVE_MS, CARD_SHOW_MS, cardStaysAt, closeAsks, closeSays, droppedText, FIND_LIMIT, findCount, findQuery, type LinkAct, linkCard, linkClick, type LinkTarget, PANE_KEY_BYTES, paneKey, paneMenu, type PaneMenuAct, pasteAct, pathCandidates, pathTarget, webTarget } from "./view/pane";
 import { answersFor, askedSection, batchSection } from "./view/questions";
+import { paneCap, paneScrollback, paneChoices, recentKept, replayStep, screenMoves, sideBySideTitle, stageGrid, type ScreenTurns, screenTurns, stageOf, tabMenu, tabSays, tellsSize } from "./view/stage";
 import { GATE_HEAD, type Role } from "./view/stages";
 import { tabLabel } from "./view/words";
 import { paneTabs, repoNameOf } from "./view/work-item";
@@ -252,7 +217,7 @@ function screenOf(pane: number | undefined): Screen | undefined {
 }
 
 /**
- * Does with a link's target what a click or a row of the card chose (./view,
+ * Does with a link's target what a click or a row of the card chose (./view/pane,
  * `LinkAct`). The main process decides whether an address is one it opens,
  * and reads the disk again before it shows a path or opens a file. A file
  * opens in the editor the person chose, and where none was chosen the
@@ -274,7 +239,7 @@ function act(chosen: LinkAct, target: LinkTarget): void {
   } else void window.owlery.showInFinder(target.path);
 }
 
-/** Answers a click on a link the terminal found as an address, printed as text or behind a name: it opens outside Owlery where the click held the key that opens one (./view, `linkClick`). An address that is no web address is handed on as it is, and the main process opens nothing for it. */
+/** Answers a click on a link the terminal found as an address, printed as text or behind a name: it opens outside Owlery where the click held the key that opens one (./view/pane, `linkClick`). An address that is no web address is handed on as it is, and the main process opens nothing for it. */
 function clickAddress(event: MouseEvent, address: string): void {
   if (linkClick("web", { meta: event.metaKey, ctrl: event.ctrlKey, shift: event.shiftKey }, mac) === "browser") void window.owlery.openLink(address);
 }
@@ -295,7 +260,7 @@ function cardLeaves(): void {
 }
 
 /**
- * Draws the card of a link's target (./view, `linkCard`) under the row of
+ * Draws the card of a link's target (./view/pane, `linkCard`) under the row of
  * the terminal the pointer is on, with its left edge at the pointer, and
  * moved to stand inside the window where it would pass an edge. Each row is
  * a button that does what it names and takes the card away.
@@ -372,7 +337,7 @@ function wholeLine(term: Terminal, row: number): { text: string; cells: { x: num
 /**
  * Has a terminal find the paths a pane printed, beside the addresses the
  * link add-on finds. For the line under the pointer, the main process is
- * asked once what stands at each candidate of the line (./view,
+ * asked once what stands at each candidate of the line (./view/pane,
  * `pathCandidates`), read from the worktree of the pane's work item, and a
  * candidate is a link only where a file or a folder stands there. A file's
  * link carries the line and the column the pane printed after its path.
@@ -482,7 +447,7 @@ function menuAct(chosen: PaneMenuAct, screen: Screen): void {
 /**
  * Opens the menu of the pane a screen holds, with its corner at a place in
  * the window, moved to stand inside the window where it would pass an edge.
- * Its items are `paneMenu`'s (./view). The menu takes the keyboard: the up
+ * Its items are `paneMenu`'s (./view/pane). The menu takes the keyboard: the up
  * and down arrows move through the items that can be pressed, and Escape
  * closes it. A press of an item closes the menu, gives the keyboard back to
  * the terminal and does what the item names. No menu is open when this is
@@ -541,7 +506,7 @@ function openMenu(screen: Screen, at: { x: number; y: number }): void {
 
 /**
  * The search add-on of a screen's terminal, loaded at the screen's first
- * find. It counts one match past `FIND_LIMIT` (./view), so the bar can say
+ * find. It counts one match past `FIND_LIMIT` (./view/pane), so the bar can say
  * that more matched, and each count it gives reaches the bar while the bar
  * searches that screen.
  */
@@ -573,7 +538,7 @@ function selectedByFind(term: Terminal): boolean {
 }
 
 /**
- * Searches the terminal of the bar's screen for what the bar holds (./view,
+ * Searches the terminal of the bar's screen for what the bar holds (./view/pane,
  * `findQuery`), from the newest output to the oldest: `fresh` from the end
  * of the output, as where the field or a choice changed, so the match in
  * front is the newest one, `older` to the next older match, which is what
@@ -674,7 +639,7 @@ function pasteImage({ term, turns }: Screen): void {
 
 /**
  * Has the screen read a paste into its terminal before the terminal does
- * (./view, `pasteAct`): files that are on a disk are pasted as their paths,
+ * (./view/pane, `pasteAct`): files that are on a disk are pasted as their paths,
  * as dropped files are, a paste that holds text is left to the terminal,
  * and an image with no text is pasted as the path of the file the main
  * process writes from the clipboard (`pasteImage`). A paste that holds none
@@ -708,7 +673,7 @@ function takesPastes(screen: Screen): void {
 /**
  * Has an element take the files a person drops on it, for the terminal of
  * the screen it holds: the terminal is handed the files' paths as a paste
- * (./view, `droppedText`), so a program that asked for pastes in brackets
+ * (./view/pane, `droppedText`), so a program that asked for pastes in brackets
  * receives one, and it takes the keyboard, so its pane is in front. A drag
  * that carries no file is not taken, and neither is a drop anywhere else in
  * the window. The drop's own default is left alone: Electron starts no
@@ -735,7 +700,7 @@ function takesDrops(element: HTMLElement, term: Terminal): void {
  * the scrollback the daemon said (`showScrollback`). Each size the screen takes goes to the pane
  * that holds it at that moment where that pane's process runs, and a free
  * screen sends nothing. What a person types and what the terminal answers
- * go where the screen's turns say (./view, `screenTurns`), and so do the
+ * go where the screen's turns say (./view/stage, `screenTurns`), and so do the
  * line feed of Shift+Enter, the bytes of the three editing keys, the
  * paths of dropped files and what a paste hands the pane (`takesPastes`). A press inside
  * the screen gives its pane the keyboard, so that pane is in front. A link
@@ -779,7 +744,7 @@ function newScreen(): Screen {
     const id = turns.receiver();
     if (id !== undefined) send({ type: "input", id, data });
   });
-  // Read before the terminal reads the key. Where it is the window's, the terminal sends nothing for the press, and the key's byte goes the way a typed key goes: a line feed, or the byte of an editing key (./view, `paneKey`).
+  // Read before the terminal reads the key. Where it is the window's, the terminal sends nothing for the press, and the key's byte goes the way a typed key goes: a line feed, or the byte of an editing key (./view/pane, `paneKey`).
   term.attachCustomKeyEventHandler((event) => {
     const key = paneKey({ key: event.key, shift: event.shiftKey, ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey, isComposing: event.isComposing, keyCode: event.keyCode }, mac);
     if (key === null) return true;
@@ -818,7 +783,7 @@ function newScreen(): Screen {
  * runs, and the window asks for the pane's output so far, which is written
  * into the emptied terminal when it arrives. A pane this window drew before
  * is sent nothing a person types or pastes until that replay is drawn
- * (./view, `screenTurns`).
+ * (./view/stage, `screenTurns`).
  */
 function take(screen: Screen, pane: number): void {
   // Fitted while the screen is still free, so the size is sent once, below, whether or not the fit changed it.
@@ -876,7 +841,7 @@ function stageShows(shown: readonly number[]): void {
   for (const { screen, pane } of taken) take(screen, pane);
 }
 
-/** Gives every terminal of the pool the scrollback the daemon last said (./view, `paneScrollback`). A smaller one drops the oldest lines a terminal holds. */
+/** Gives every terminal of the pool the scrollback the daemon last said (./view/stage, `paneScrollback`). A smaller one drops the oldest lines a terminal holds. */
 export function showScrollback(): void {
   const lines = paneScrollback(held.machine);
   for (const { term } of pool) if (term.options.scrollback !== lines) term.options.scrollback = lines;
@@ -900,7 +865,7 @@ export function dropClosed(listed: ReadonlySet<number>): void {
   if (accountChange !== undefined && !listed.has(accountChange.pane)) paneAccountDialog.close();
   // The pane the rename dialog names is gone, so the dialog closes and sends nothing.
   if (paneNaming !== undefined && !listed.has(paneNaming.pane)) paneNameDialog.close();
-  // The closed pane that was in front stays as the last in front, so the live pane with the highest id follows it, and with "Side by side" pressed the live one with the highest id of the first panes of the stage order, as many as the cap on panes side by side, which hold tabs never in front where fewer than the cap of the tabs were in front, or the one of those with the highest id where none of them runs (./view, `recentKept` and `stageOf`).
+  // The closed pane that was in front stays as the last in front, so the live pane with the highest id follows it, and with "Side by side" pressed the live one with the highest id of the first panes of the stage order, as many as the cap on panes side by side, which hold tabs never in front where fewer than the cap of the tabs were in front, or the one of those with the highest id where none of them runs (./view/stage, `recentKept` and `stageOf`).
   for (const [workItemId, panes] of recent) recent.set(workItemId, recentKept(panes, listed));
   for (const pane of [...awaited.keys()]) if (!listed.has(pane)) awaited.delete(pane);
   for (const pane of [...replayed]) if (!listed.has(pane)) replayed.delete(pane);
@@ -1272,9 +1237,9 @@ export function takeAnswers(requestId: number, refusal: string | null): boolean 
  * a tab's "×", ⌘W, "Close Pane" of a pane's menu and each close item of a
  * tab's menu ask. The daemon ends each process and takes its session off its
  * lists, and each tab goes at the `inbox` that follows. Where the session of
- * any of them is working (./view, `closeAsks`), none is closed here: one
+ * any of them is working (./view/pane, `closeAsks`), none is closed here: one
  * dialog names each working pane by its tab's label and says how many panes
- * the close ends (./view, `closeSays`), with the keyboard on "Cancel", and
+ * the close ends (./view/pane, `closeSays`), with the keyboard on "Cancel", and
  * only its main button sends the closes, one for each pane.
  */
 function closePanes(sessions: readonly SessionInfo[]): void {
@@ -1395,7 +1360,7 @@ export function closeFront(): void {
 
 /**
  * Opens the menu of a pane's tab with its corner at `at`, named to a screen
- * reader for the tab's label (./view, `tabMenu`). Its items act on the panes
+ * reader for the tab's label (./view/stage, `tabMenu`). Its items act on the panes
  * the daemon lists at the press, by their ids, since the strip of tabs is
  * drawn anew at each `inbox`. "Rename…" opens the rename dialog, and a
  * swatch of the row sends the tab's colour, which the next `inbox` draws,
@@ -1781,7 +1746,7 @@ export function requestRefused(requestId: number): void {
  * A pane that came back onto the stage is sent nothing from its take until
  * the terminal has drawn that later replay: the screen it took was emptied,
  * and until the replay is drawn the terminal holds none of the modes the
- * pane's program set (./view, `screenTurns`).
+ * pane's program set (./view/stage, `screenTurns`).
  */
 export function write(id: number, kind: "replay" | "output", data: string): void {
   const step = replayStep(awaited.get(id) ?? 0, kind);
@@ -1814,7 +1779,7 @@ export function initView(onLeave: () => void, isMac: boolean, openView: (workIte
     },
     { capture: true, passive: true },
   );
-  // A key, and a press of the mouse anywhere but on the card, take the card away at once. Every dialog of the page opens at one of the two. A modifier key pressed by itself is no such key (./view, `cardStaysAt`): the card's rows name clicks made with one held.
+  // A key, and a press of the mouse anywhere but on the card, take the card away at once. Every dialog of the page opens at one of the two. A modifier key pressed by itself is no such key (./view/pane, `cardStaysAt`): the card's rows name clicks made with one held.
   document.addEventListener(
     "keydown",
     (event) => {

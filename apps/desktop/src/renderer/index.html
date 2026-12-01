@@ -506,7 +506,7 @@
       #back .back-foot { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-7); }
       #back .back-foot .converted-says, #back .back-foot .refused { color: var(--ink-muted); }
       #back .unread { color: var(--state-failed); overflow-wrap: anywhere; }
-      /* "Side by side": the stage's panes are tiles in the tabs' order, row by row, in two columns for 2 to 4 tiles, three for 5 to 9 and four for 10 to 16, the last tile spanning what is left of its row (./view.ts, `stageGrid`). Each tile stands where its grid area places it. A rule stands between the tiles: each tile draws the one at its left, and the one above it, in the middle of the margin between it and its neighbour. */
+      /* "Side by side": the stage's panes are tiles in the tabs' order, row by row, in two columns for 2 to 4 tiles, three for 5 to 9 and four for 10 to 16, the last tile spanning what is left of its row (./view/stage.ts, `stageGrid`). Each tile stands where its grid area places it. A rule stands between the tiles: each tile draws the one at its left, and the one above it, in the middle of the margin between it and its neighbour. */
       #stage:is([data-columns="2"], [data-columns="3"], [data-columns="4"]) { display: grid; grid-auto-rows: minmax(0, 1fr); }
       #stage[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       #stage[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }

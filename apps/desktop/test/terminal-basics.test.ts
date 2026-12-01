@@ -30,7 +30,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
-import { CARD_LEAVE_MS, CARD_SHOW_MS } from "../src/renderer/view";
+import { CARD_LEAVE_MS, CARD_SHOW_MS } from "../src/renderer/view/pane";
 import { deleteSays } from "../src/renderer/view/removal";
 import { ROLE_STAGES } from "../src/shared/protocol";
 import { alive, atRestAfterFailure, BuiltApp, formPlanOf, STOP_MS, untilGone } from "./built-app";
@@ -642,7 +642,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
    * Waits until the link on the first row of a tile, the first tile not
    * hidden where none is named, is drawn again, and takes the pointer off
    * it. A pane that came back onto the stage is sent nothing until its
-   * terminal has drawn its replay (src/renderer/view.ts, `screenTurns`), and
+   * terminal has drawn its replay (src/renderer/view/stage.ts, `screenTurns`), and
    * a shell pane asks for pastes in brackets in the `printf` that prints that
    * link, the mode first (./fixtures/basics-shell.sh). So a key or a drop
    * after this reaches the pane, a paste in brackets. It presses nothing,
@@ -1579,7 +1579,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
       await app.click("#tabs .tab:nth-child(2) .label");
       await app.until(`${TAB_IN_FRONT} === "Shell 2" && ${PANE_HAS_KEYBOARD}`, "the pane of the menu in front again");
     };
-    /** Presses the menu's "Paste" after the pane came back, and answers what the pane's process was handed. The screen of a pane that came back sends it nothing until its terminal has drawn the pane's replay (src/renderer/view.ts, `screenTurns`), so a press made before that hands the process nothing. The press is made again after a second without a byte, until fifteen seconds have passed, the bound `BuiltApp.until` waits. */
+    /** Presses the menu's "Paste" after the pane came back, and answers what the pane's process was handed. The screen of a pane that came back sends it nothing until its terminal has drawn the pane's replay (src/renderer/view/stage.ts, `screenTurns`), so a press made before that hands the process nothing. The press is made again after a second without a byte, until fifteen seconds have passed, the bound `BuiltApp.until` waits. */
     const pasteOnceBack = async (): Promise<string> => {
       const deadline = Date.now() + 15_000;
       for (;;) {
@@ -1796,7 +1796,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await heldLines(3000)).toHaveLength(3000);
     await app.click("#tabs .tab:nth-child(1) .label");
     await app.until(`${TAB_IN_FRONT} === "Shell 1" && ${PANE_HAS_KEYBOARD}`, "the first pane in front");
-    // The screen of a pane that came back sends nothing a person types until its terminal has drawn the replay (src/renderer/view.ts, `screenTurns`), so the first key the pane's process receives marks the return.
+    // The screen of a pane that came back sends nothing a person types until its terminal has drawn the replay (src/renderer/view/stage.ts, `screenTurns`), so the first key the pane's process receives marks the return.
     const handed = `${receivedFile}-${String(pane)}`;
     const before = readFileSync(handed).length;
     const clicked = Date.now();

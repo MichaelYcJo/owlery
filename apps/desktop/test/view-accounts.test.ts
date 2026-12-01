@@ -2,9 +2,9 @@
 import { describe, expect, it } from "vitest";
 import { accountChoices, accountName, accountRemoval, accountRows, heldAccounts, type HeldAccounts, lineAccount, newPaneMenu, offersAccounts, paneAccountChange, paneButtonTitle, REFRESH_SAYS, tabAccount, viewAccount } from "../src/renderer/view/accounts";
 import { inboxLine } from "../src/renderer/view/line";
+import { paneMenu } from "../src/renderer/view/pane";
 import { runningSessions } from "../src/renderer/view/removal";
 import { paneTabs } from "../src/renderer/view/work-item";
-import { paneMenu } from "../src/renderer/view";
 import { type Account, type HeadlessInfo, type PaneKindInfo, type SessionInfo } from "../src/shared/protocol";
 import { headless, KINDS, LOGIN, NOW, PROJECT, SEARCH, session } from "./view-fixtures";
 
