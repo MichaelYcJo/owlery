@@ -1142,7 +1142,7 @@ def since_cleared(root, sha, item, base):
     reads the tree the merge left (`broad_gate`); the branch's own commits
     after `sha` are read by the rounds arm and the broad gate arm as well
     (`follows`). Owlery's daemon reads
-    the same paths (`worktrees.ts#pathsSinceCleared`). `base` is the check's
+    the same paths (`commit-reads.ts#pathsSinceCleared`). `base` is the check's
     baseline, a ref the checkout resolves; where git names no fork of HEAD
     or of `sha` with it, every path but a closing record at which the trees
     of `sha` and HEAD differ lapses the inspection. `("unseen", sha, "")`
@@ -1860,7 +1860,7 @@ def since_run(root, sha, item, pathspecs, config):
     whatever they select. It reads the tree a merge of the base after the
     run left, which `follows` walks no commit of, so an inspection that
     `since_cleared` keeps across such a merge stands on a tree the broad
-    gate passed at its input, as Owlery's daemon's `chain.ts#gateHolds`
+    gate passed at its input, as Owlery's daemon's `chain/step.ts#gateHolds`
     compares the two trees."""
     closing = closing_records(item)
     selected = () if pathspecs is None else ("--", *pathspecs)
@@ -1875,7 +1875,7 @@ def since_run(root, sha, item, pathspecs, config):
 
 # What a reader says of a declaration of the broad gate's input it did not
 # read, after `the broad gate's input was not read: `, as Owlery's daemon
-# says it (`chain.ts#withGateInput`).
+# says it (`chain/says.ts#withGateInput`).
 GATE_INPUT_UNREAD = "{why}, so it is every path outside the work item's directory"
 GATE_INPUT_REFUSED = (
     "git refuses a pathspec of `{entry}` of `{key}`"

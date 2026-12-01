@@ -154,8 +154,9 @@ function lastRun(/** @type {string} */ text) {
  * does not hold the run's commit. The routing is read from the working tree,
  * as the daemon finds a work item (`decision-record.ts#workItemDirectories`),
  * and the record as HEAD holds it, as the daemon reads a run
- * (`chain.ts#standingOf`). Each is read in the one spelling its writer gives,
- * and anything else is no run, so the gate decides from the nearest base.
+ * (`chain/standing.ts#standingOf`). Each is read in the one spelling its
+ * writer gives, and anything else is no run, so the gate decides from the
+ * nearest base.
  */
 function newestRun() {
   const branch = asked(["symbolic-ref", "--quiet", "--short", "HEAD"])?.trim();

@@ -16,4 +16,4 @@ The refusals of the broad gate's arm, of the inspection's arm and of the body's 
 
 ## The cases
 
-`apps/desktop/test/pr-check.test.ts` runs the check as GitHub does, with `python3` in temporary repositories and a pull request's payload in `GITHUB_EVENT_PATH`. A change to a script here runs with those cases.
+`apps/desktop/test/pr-check.test.ts`, `pr-check-gate.test.ts`, `pr-check-body.test.ts` and `pr-check-post.test.ts` run the check as GitHub does, with `python3` in temporary repositories and a pull request's payload in `GITHUB_EVENT_PATH`. A change to a script here runs with those cases.
