@@ -21,7 +21,7 @@
 import { chmodSync, existsSync, rmSync } from "node:fs";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { basename, dirname } from "node:path";
-import { type RouteChoice, isRouteChoice } from "../shared/protocol";
+import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
 import { inside } from "./hooks";
 import { CALM_WAIT_MS, LOAD_EVERY_MS, type MachineTurns, TURN_PLACES, type Turn, type TurnAsk, type TurnPlace, overLoad, untilCalm } from "./machine-turns";
 

@@ -5,7 +5,7 @@
 // plugin", the row "Each party judges only its own subject").
 import { lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { type PairKey, pairKey, type RoleStage } from "../shared/protocol";
+import { type PairKey, pairKey, type RoleStage } from "../shared/protocol-roles";
 import type { PermissionAction } from "./adapters/adapter";
 
 /**

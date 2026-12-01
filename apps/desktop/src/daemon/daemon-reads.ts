@@ -9,8 +9,15 @@
 // it alone reads and writes stands here.
 import type { WebSocket } from "ws";
 import { basename, isAbsolute, join, relative } from "node:path";
-import type { BackRecords, ClientMessage, CommitMark, Inspection, ServerMessage, TakenWork, WorkItemRoles, WorkItemRoute } from "../shared/protocol";
-import { EARLIER_ROUTING_TRAILER, ROUTING_TRAILER, takenWorkSays } from "./chain";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { BackRecords } from "../shared/protocol-back-records";
+import type { Inspection, TakenWork } from "../shared/protocol-chain";
+import type { WorkItemRoute } from "../shared/protocol-route";
+import type { CommitMark, WorkItemRoles } from "../shared/protocol-work-item";
+import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, headCounts, readBranches } from "./branch-since-base";
+import { EARLIER_ROUTING_TRAILER, ROUTING_TRAILER } from "./chain/record-names";
+import { takenWorkSays } from "./chain/standing";
+import { blobAt, takenWork, worktreeHead } from "./commit-reads";
 import type { RecordSubject } from "./daemon-record";
 import type { RepositoriesSubject } from "./daemon-repositories";
 import { cutText } from "./daemon-text";
@@ -21,7 +28,7 @@ import { GATE_OUTPUT_CHARS } from "./gate";
 import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-records";
 import { routeAt, workItemInspection } from "./inspection-state";
 import type { Held, RepositoryStore } from "./repositories";
-import { type BranchAsk, type BranchRead, baseDistance, blobAt, branchChanges, branchCommits, branchHead, branchName, headCounts, headStands, makeBranch, readBranches, takenWork, worktreeHead } from "./worktrees";
+import { branchName, headStands, makeBranch } from "./worktrees";
 
 /** What a read of a repository's branches (`worktrees.ts#readBranches`) asked of one work item, and what it gave. */
 interface BranchReadOf {

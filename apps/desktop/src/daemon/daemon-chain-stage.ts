@@ -8,8 +8,12 @@
 // the broad gate (`daemon-gate.ts`) call it.
 import { join } from "node:path";
 import type { ModelChoice } from "../shared/stage-models";
-import type { ChainStage, ChainStageKind, RoleStage } from "../shared/protocol";
-import { CHAIN_STAGES_KEPT, ChainStop, ENV_HEAVY, type StagePrompt, type StageRefusals, StageStopped, envDecided, envEdits, leftStepsOf, promptText, runningSays, stageName, stoppedSays } from "./chain";
+import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
+import type { RoleStage } from "../shared/protocol-roles";
+import { CHAIN_STAGES_KEPT } from "./chain/store";
+import { ChainStop, ENV_HEAVY, StageStopped, envDecided, envEdits, runningSays, stageName, stoppedSays } from "./chain/says";
+import { type StagePrompt, promptText } from "./chain/prompts";
+import { type StageRefusals, leftStepsOf } from "./chain/answers";
 import type { QueueRank } from "./agent-queue";
 import { chainBranch } from "./daemon-chain-branch";
 import { type ChainStartSubject, withoutPid } from "./daemon-chain-start";
@@ -17,12 +21,16 @@ import type { PullRequestSubject } from "./daemon-pull-request";
 import { type HeadlessSession, NO_FRAME_FOLDER, type RoleSessionsSubject } from "./daemon-role-sessions";
 import type { RouteSubject } from "./daemon-route";
 import type { WordSubject } from "./daemon-word";
-import { ModelsRowRefusal, RECORD_FILE, withDecision, withStep, workItemDirectory } from "./decision-record";
+import { RECORD_FILE, workItemDirectory } from "./decision-record";
+import { ModelsRowRefusal } from "./routing-declaration";
+import { withDecision, withStep } from "./decision-record-text";
 import { runListing } from "./gate";
 import type { Held, RepositoryStore } from "./repositories";
 import { grantOf } from "./role-grants";
-import { type InTurn, type Lists, type Place, type RecordChange, commitRecords } from "./stage-records";
-import { type CommitBounds, ignoredEnvFiles } from "./worktrees";
+import { type InTurn, type Place, type RecordChange, commitRecords } from "./stage-commit";
+import type { Lists } from "./build-stages";
+import type { CommitBounds } from "./worktree-stands";
+import { ignoredEnvFiles } from "./commit-reads";
 
 /** Who a decision of the kind `local` names as having made it: Owlery's own read of the worktree, and no role's. */
 const OWLERY_DECIDES = "owlery";

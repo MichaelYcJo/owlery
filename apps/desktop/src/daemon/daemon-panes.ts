@@ -7,12 +7,18 @@
 // (`PanesUses`). What it alone reads and writes stands here.
 import type { WebSocket } from "ws";
 import { join, relative } from "node:path";
-import { accountFor, type ClientMessage, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type RouteChoice, type ServerMessage, type SessionInfo, TAB_COLOURS, type TabColour, type WorkItemIssue, type WorktreeSetup } from "../shared/protocol";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import { accountFor } from "../shared/protocol-accounts";
+import type { WorkItemIssue } from "../shared/protocol-github";
+import type { RouteChoice } from "../shared/protocol-route";
+import { PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type SessionInfo, TAB_COLOURS, type TabColour } from "../shared/protocol-sessions";
+import type { WorktreeSetup } from "../shared/protocol-work-item";
 import type { AccountStore } from "./accounts";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
 import { agentStateAfter } from "./agent-state";
 import { OutputBuffer } from "./buffer";
-import { dayOf, roundBase } from "./chain";
+import { dayOf } from "./chain/routing";
+import { roundBase } from "./chain/standing";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
 import { cutText } from "./daemon-text";

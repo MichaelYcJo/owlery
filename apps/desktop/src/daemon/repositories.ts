@@ -1,11 +1,15 @@
 import { lstatSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import { type Chain, type Group, type PullRequest, type RouteChoice, type WorktreeSetup, isRouteChoice } from "../shared/protocol";
-import { type WrittenChain, chainRead, isChain } from "./chain";
+import type { Chain } from "../shared/protocol-chain";
+import type { PullRequest } from "../shared/protocol-github";
+import type { Group } from "../shared/protocol-repository";
+import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
+import type { WorktreeSetup } from "../shared/protocol-work-item";
+import { type WrittenChain, chainRead, isChain } from "./chain/store";
 import { isPullRequest, pullRequestOf } from "./github";
 import { writeWholeFile } from "./whole-file";
+import { repositoryOfSync } from "./worktree-repository";
 import { DAEMON_STOPPED, isWorktreeSetup, setupOf } from "./worktree-setup";
-import { repositoryOfSync } from "./worktrees";
 
 const FILE = "repositories.json";
 /** The list a build before the repositories kept, of work items alone. It is read where `FILE` does not exist, and never written. */

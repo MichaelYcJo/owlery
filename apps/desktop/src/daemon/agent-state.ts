@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentState } from "../shared/protocol";
+import type { AgentEvent, AgentState } from "../shared/protocol-sessions";
 
 /**
  * What a session's agent is doing, judged from its last event: working once

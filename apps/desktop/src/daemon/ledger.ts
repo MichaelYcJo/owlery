@@ -1,7 +1,7 @@
 import { appendFileSync, closeSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { join } from "node:path";
-import type { LedgerEntry, LedgerStage, ModelUsage, Usage } from "../shared/protocol";
-import { storedKind, storedRoleStage } from "./chain";
+import type { LedgerEntry, LedgerStage, ModelUsage, Usage } from "../shared/protocol-ledger";
+import { storedKind, storedRoleStage } from "./chain/store";
 
 const FILE = "ledger.jsonl";
 

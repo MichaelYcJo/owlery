@@ -6,7 +6,7 @@
 // launched as. The orchestrator's prompts stand in `judgments.ts`.
 // `chain.ts` re-exports each name.
 import { posix } from "node:path";
-import type { RoleStage } from "../../shared/protocol";
+import type { RoleStage } from "../../shared/protocol-roles";
 import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
 import { shellQuote } from "../hooks";
 import { ISSUE_FILE } from "../issue-record";

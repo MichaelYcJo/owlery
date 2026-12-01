@@ -1,6 +1,11 @@
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
-import { type Changes, type CommitInfo, type CommitMark, type Decision, type DecisionKind, type HeadlessInfo, type PaneKind, type PaneKindInfo, type RoleStage, type Inspection, type TakenWork, type WorkItemRoles, type WorkItemRoute } from "../shared/protocol";
+import type { Changes, CommitInfo, CommitMark, WorkItemRoles } from "../shared/protocol-work-item";
+import type { Decision, DecisionKind } from "../shared/protocol-decisions";
+import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-sessions";
+import type { RoleStage } from "../shared/protocol-roles";
+import type { Inspection, TakenWork } from "../shared/protocol-chain";
+import type { WorkItemRoute } from "../shared/protocol-route";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { StageModelsStore } from "./stage-models";
@@ -31,7 +36,8 @@ import { Ledger } from "./ledger";
 import { RecordTimes } from "./record-times";
 import { RepositoryStore } from "./repositories";
 import type { StopCounts } from "./stop-record";
-import { BaseFetches, type CommitBounds } from "./worktrees";
+import { BaseFetches } from "./worktree-bases";
+import type { CommitBounds } from "./worktree-stands";
 export interface DaemonOptions {
   token: string;
   /** The kinds of pane a client may open, as `ready` offers them. */

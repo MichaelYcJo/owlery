@@ -3,8 +3,8 @@
 // chain does before a fix pass (`gateBefore`), and the ceilings that stop
 // it. Nothing here reads a worktree: `standing.ts` reads the standing.
 // `chain.ts` re-exports each name.
-import type { ChainStage } from "../../shared/protocol";
-import type { RouteRows } from "../decision-record";
+import type { ChainStage } from "../../shared/protocol-chain";
+import type { RouteRows } from "../routing-declaration";
 import type { Finding, Target } from "../round-record";
 import type { Verdict } from "../inspection-records";
 import type { Phase } from "../plan-record";

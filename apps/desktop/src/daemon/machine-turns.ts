@@ -8,7 +8,7 @@
 // `stage-records.ts#InTurn`, which puts the commits of one worktree in order.
 // The queue lives in memory alone: a daemon that starts again holds none, and
 // each command that still waits asks again.
-import type { MachineWait } from "../shared/protocol";
+import type { MachineWait } from "../shared/protocol-work-item";
 
 /**
  * Where an ask stands in the order of those that wait, by what the person

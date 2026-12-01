@@ -7,7 +7,8 @@
 // where it runs is `chain-command-here.ts`'s.
 import { join, relative } from "node:path";
 import { DESTINATION_LABELS, type DestinationChoice, JUDGED_LABEL, ROUTE_OPTIONS, type RouteChoice, type RouteName } from "../shared/protocol-route";
-import { APART_LABEL, type RouteAnswer, inFolder, routeAnswerOf, routeChoiceOf, routeQuestions } from "./chain";
+import { APART_LABEL, type RouteAnswer, routeAnswerOf, routeChoiceOf, routeQuestions } from "./chain/routing";
+import { inFolder } from "./chain/step";
 import { ROUTING_FILE, workItemDirectories } from "./decision-record";
 import { modelsOf, modelsValue, routeRows, routingAnswer } from "./routing-declaration";
 import { readRecordsPlace, rootOf } from "./records-place";

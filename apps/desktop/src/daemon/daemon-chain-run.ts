@@ -9,8 +9,17 @@
 // stands here.
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
-import type { Chain } from "../shared/protocol";
-import { type Ask, type ChainBase, ChainStop, INSPECTION_RULING_SUBJECT, INSPECTOR, ORCHESTRATOR, PARKED_SAYS, ROUNDS_CEILING, ROUTE_NOT_OWED_SAYS, StageStopped, type Standing, type Step, UNDECIDED_CEILING, baseOf, ceilingSays, chainStoppedSays, clearedSays, convergenceDecided, convergenceOf, convergencePrompt, dayOf, DESIGN_FILE, type Fold, foldDecided, foldOf, foldPrompt, FRAME_FOLDER, framedSays, gateBefore, leftOpen, leftOpenAgain, notConvergingSays, type OrchestratorRoute, paneWorksSays, passedBefore, recordedBase, reviewedSays, routeHistory, routeJudgedSays, routeJudgmentOf, type RouteAnswer, roundBase, rulingPrompt, rulingsOf, standingOf, stepOwed, undecidedAsk, undecidedCeilingSays, unplannedSays, withheldSays } from "./chain";
+import type { Chain } from "../shared/protocol-chain";
+import { buildStage, fixPassStage, recordBuild, recordFixPass, recordRound, roundStage } from "./build-stages";
+import { type Ask, leftOpen, leftOpenAgain, undecidedAsk } from "./chain/answers";
+import { ORCHESTRATOR, convergenceDecided, convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, type OrchestratorRoute, routeHistory, routeJudgedSays, routeJudgmentOf, rulingPrompt, rulingsOf } from "./chain/judgments";
+import { INSPECTOR } from "./chain/prompts";
+import { INSPECTION_RULING_SUBJECT, DESIGN_FILE, FRAME_FOLDER } from "./chain/record-names";
+import { dayOf, type RouteAnswer } from "./chain/routing";
+import { ChainStop, PARKED_SAYS, ROUTE_NOT_OWED_SAYS, StageStopped, ceilingSays, chainStoppedSays, clearedSays, framedSays, notConvergingSays, paneWorksSays, reviewedSays, undecidedCeilingSays, unplannedSays, withheldSays } from "./chain/says";
+import { type ChainBase, baseOf, recordedBase, roundBase, standingOf } from "./chain/standing";
+import { ROUNDS_CEILING, type Standing, type Step, UNDECIDED_CEILING, type Fold, gateBefore, passedBefore, stepOwed } from "./chain/step";
+import { type BaseReads, fileAt, worktreeHead } from "./commit-reads";
 import { chainBranch } from "./daemon-chain-branch";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import { type ChainStartSubject, baseReads } from "./daemon-chain-start";
@@ -25,8 +34,9 @@ import type { WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, ROUTING_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
 import type { Ledger } from "./ledger";
 import type { Held, RepositoryStore } from "./repositories";
-import { buildStage, declaredDirectory, fixPassStage, frameStage, inspectionStage, recordBuild, recordFixPass, recordFrame, recordNoBatch, recordRound, recordRouteJudgment, recordVerdict, reframeStage, roundStage, routeStage } from "./stage-records";
-import { type BaseReads, type CommitBounds, fileAt, standsAt, whyNoCommitFrom, worktreeHead } from "./worktrees";
+import { inspectionStage, recordVerdict } from "./stage-records";
+import { declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage } from "./stages-before-build";
+import { type CommitBounds, standsAt, whyNoCommitFrom } from "./worktree-stands";
 
 /** The options of the daemon the chain's run reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface ChainRunOptions {

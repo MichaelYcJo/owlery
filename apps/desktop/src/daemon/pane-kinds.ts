@@ -1,4 +1,4 @@
-import type { PaneKindInfo } from "../shared/protocol";
+import type { PaneKindInfo } from "../shared/protocol-sessions";
 
 /**
  * The kinds of pane the daemon offers, in the order a client shows them. A

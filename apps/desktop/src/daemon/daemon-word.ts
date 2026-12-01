@@ -9,17 +9,21 @@
 import type { WebSocket } from "ws";
 import { basename, join, relative } from "node:path";
 import type { StageName } from "../shared/stage-models";
-import type { ClientMessage, PaneStage, ServerMessage, WordOwed } from "../shared/protocol";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { PaneStage, WordOwed } from "../shared/protocol-work-item";
 import { type BatchItem, requestBatch } from "../shared/batch";
-import { ROUTING_TRAILER, dayOf } from "./chain";
+import { ROUTING_TRAILER } from "./chain/record-names";
+import { dayOf } from "./chain/routing";
 import type { RecordSubject } from "./daemon-record";
 import type { RouteSubject } from "./daemon-route";
 import { cutText, joinedWithAnd } from "./daemon-text";
-import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, withAnswer, withReversal, withStepTaken, workItemDirectory, writeRecord } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, workItemDirectory, writeRecord } from "./decision-record";
+import { type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, withAnswer, withReversal, withStepTaken } from "./decision-record-text";
 import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
-import { type CommitBounds, commitPaths, fileAt, whyNoCommit } from "./worktrees";
+import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
+import { fileAt } from "./commit-reads";
 
 /** How long the daemon's close waits for the commits under way in the worktrees before it ends each one that still runs, where the options name no time. */
 export const COMMIT_CLOSE_WAIT_MS = 3000;

@@ -12,7 +12,7 @@
 import { execFile } from "node:child_process";
 import { basename, dirname, join, relative } from "node:path";
 import type { ModelChoice, StageName } from "../shared/stage-models";
-import { BASE_RECORDED, type ChainBase, baseOf, recordedBase, whyNoBase, whyTookUnmerged } from "./chain";
+import { BASE_RECORDED, type ChainBase, baseOf, recordedBase, whyNoBase, whyTookUnmerged } from "./chain/standing";
 import { workItemDirectories } from "./decision-record";
 import { ModelsRowRefusal } from "./routing-declaration";
 import { ROUND_BASE } from "./record-blocks";

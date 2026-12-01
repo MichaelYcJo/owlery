@@ -8,21 +8,28 @@
 // (`ChainStartUses`). What it alone reads and writes stands here.
 import { execFile } from "node:child_process";
 import { basename, join, relative } from "node:path";
-import type { Chain, ChainStage, ChainStageKind, LedgerEntry } from "../shared/protocol";
+import type { Chain, ChainStage, ChainStageKind } from "../shared/protocol-chain";
+import type { LedgerEntry } from "../shared/protocol-ledger";
 import { type BatchItem, type RequestBatch, holdsBatch, openInBatch, requestBatch } from "../shared/batch";
 import type { RoleAdapter } from "./adapters/adapter";
-import { BASE_NAMED_IN_A_PANE, BASE_RECORDED, type ChainBase, DAEMON_ENDED, READING_SAYS, chainStoppedSays, cutNotResumedSays, cutStageRuns, inFolder, notResumedSays, notRestartedSays, recordedBase, whyNoBase, whyTookUnmerged } from "./chain";
+import { BASE_NAMED_IN_A_PANE, BASE_RECORDED, type ChainBase, recordedBase, whyNoBase, whyTookUnmerged } from "./chain/standing";
+import { DAEMON_ENDED, cutStageRuns } from "./chain/store";
+import { READING_SAYS, chainStoppedSays, cutNotResumedSays, notResumedSays, notRestartedSays } from "./chain/says";
+import { inFolder } from "./chain/step";
 import { NO_BRANCH_FOR_CHAIN } from "./daemon-chain-branch";
 import { ROLE_FEATURES } from "./daemon-role-sessions";
 import { joinedWithAnd } from "./daemon-text";
 import type { WorkItemsSubject } from "./daemon-work-items";
-import { RECORD_FILE, type DecisionRecord, readDecisionRecord, workItemDirectories, workItemDirectory } from "./decision-record";
+import { RECORD_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
+import { type DecisionRecord, readDecisionRecord } from "./decision-record-text";
 import type { Ledger } from "./ledger";
 import { readRecordsPlace, rootOf } from "./records-place";
 import { earlierRecordsSays } from "./records-migration";
 import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import { repositoryFileText } from "./repository-file";
-import { type BaseReads, newCommits, readsAt, type Stands, standsAt, uncommittedPaths, whyNoCommitFrom, worktreeHead } from "./worktrees";
+import { type BaseReads, readsAt, uncommittedPaths, worktreeHead } from "./commit-reads";
+import { newCommits } from "./branch-since-base";
+import { type Stands, standsAt, whyNoCommitFrom } from "./worktree-stands";
 
 /** Why no chain runs for a work item whose person chose the direct route, in the "New work item" form, in a Claude Code pane or in the work item's view, where no directory of the records names its branch. */
 export const DIRECT_NO_CHAIN = "The work item's route makes no IADD records, so no chain runs for it.";

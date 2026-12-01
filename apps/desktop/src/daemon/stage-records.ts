@@ -23,19 +23,12 @@
 // function says otherwise.
 import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import {
-  BUILT_BY_TRAILER,
-  EARLIER_BUILT_BY_TRAILER,
-  type ChainBase,
-  ChainStop,
-  GATE_SUBJECT,
-  type StagePrompt,
-  type StageRefusals,
-  type Standing,
-  type Step,
-  VERDICT_SUBJECT,
-  inspectionPrompt,
-} from "./chain";
+import { BUILT_BY_TRAILER, EARLIER_BUILT_BY_TRAILER, GATE_SUBJECT, VERDICT_SUBJECT } from "./chain/record-names";
+import type { ChainBase } from "./chain/standing";
+import { ChainStop } from "./chain/says";
+import { type StagePrompt, inspectionPrompt } from "./chain/prompts";
+import type { StageRefusals } from "./chain/answers";
+import type { Standing, Step } from "./chain/step";
 import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
 import { THE_SESSION, isSessionId } from "./record-blocks";

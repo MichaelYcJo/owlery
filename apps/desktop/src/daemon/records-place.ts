@@ -11,9 +11,9 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/protocol";
+import { MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
 import { repositoryFileText } from "./repository-file";
-import { commitRunner } from "./worktrees";
+import { commitRunner } from "./worktree-stands";
 
 // The marker and the root's name are declared once, beside `RecordsPlace` in `shared/protocol.ts`, which the renderer reads too; the daemon's readers import them from here.
 export { MARKER, ROOT };

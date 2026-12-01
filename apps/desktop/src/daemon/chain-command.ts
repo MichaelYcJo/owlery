@@ -40,7 +40,7 @@
 // `chain-command-own-ends.ts`. This module exports again each name that
 // moved from it into those four, so an import of one from this path resolves
 // as it did.
-import { chainStoppedSays } from "./chain";
+import { chainStoppedSays } from "./chain/says";
 import { type CommandContext, type CommandEnd, Refusal, USAGE } from "./chain-command-here";
 import { chooseRoute, migrate, models, start } from "./chain-command-setup";
 import { body, fixPass, gate, inspect, owed, round, route } from "./chain-command-stages";

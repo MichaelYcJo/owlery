@@ -10,23 +10,31 @@ import type { WebSocket } from "ws";
 import { readdirSync, rmdirSync, rmSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
-import { type ClientMessage, type PaneStage, type ServerMessage, type WordOwed, JUDGED_LABEL, ROLE_STAGES, ROUTE_OPTIONS, isRouteChoice } from "../shared/protocol";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { PaneStage, WordOwed } from "../shared/protocol-work-item";
+import { JUDGED_LABEL, ROUTE_OPTIONS, isRouteChoice } from "../shared/protocol-route";
+import { ROLE_STAGES } from "../shared/protocol-roles";
 import type { BatchItem } from "../shared/batch";
-import { type BatchRoute, OPEN_PULL_REQUEST, ROUTE_CHANGE_SUBJECT, ROUTING_TRAILER, changedInView, dayOf, rerouted, routeChoiceOf, viewWords } from "./chain";
+import { type BatchRoute, changedInView, dayOf, rerouted, routeChoiceOf, viewWords } from "./chain/routing";
+import { OPEN_PULL_REQUEST } from "./chain/pull-request";
+import { ROUTE_CHANGE_SUBJECT, ROUTING_TRAILER } from "./chain/record-names";
 import { NO_BRANCH_TO_WRITE, WORD_RETRY_MAX_MS, WORD_RETRY_MS, type WordSubject, type WordTries, failedWhy } from "./daemon-word";
 import { realPathOf } from "./daemon-folders";
 import { cutText } from "./daemon-text";
-import { ROUTING_FILE, type DecisionRecord, type RouteRows, chosenModels, routeRows, withModels, workItemDirectories, workItemDirectory } from "./decision-record";
+import { ROUTING_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
+import type { DecisionRecord } from "./decision-record-text";
+import { type RouteRows, chosenModels, routeRows, withModels } from "./routing-declaration";
 import type { Ledger } from "./ledger";
 import { onOwlChain } from "./records-place";
 import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { type RouteModels, type StageModelsStore, modelFor, modelRecord, noChoiceSays, noStageSays, routedModels, stageModelsOf, stagesInForce } from "./stage-models";
-import { declaredDirectory } from "./stage-records";
+import { declaredDirectory } from "./stages-before-build";
 import type { RouteLine, RouteReply } from "./turn-socket";
 import { type Workflow, stageFor } from "./workflow";
-import { type CommitBounds, commitPaths, whyNoCommit, worktreeHead } from "./worktrees";
+import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
+import { worktreeHead } from "./commit-reads";
 
 /**
  * Whether two readings of a routing hold the same route, as the work item's

@@ -7,8 +7,9 @@
 // subjects share and the acts of other subjects it calls (`CreationUses`).
 import type { WebSocket } from "ws";
 import { basename, isAbsolute } from "node:path";
-import { type ClientMessage, type RouteChoice, type ServerMessage, isRouteChoice } from "../shared/protocol";
-import { type RouteAnswer, dayOf } from "./chain";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
+import { type RouteAnswer, dayOf } from "./chain/routing";
 import type { MachineSubject } from "./daemon-machine";
 import { type PanesSubject, shownCommand } from "./daemon-panes";
 import type { RecordSubject } from "./daemon-record";
@@ -19,9 +20,13 @@ import { type PickedIssue, listIssues, readIssue, readPickedIssue, searchIssues 
 import type { RecordTimes } from "./record-times";
 import { onOwlChain, rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
-import { recordIssue } from "./stage-records";
+import { recordIssue } from "./stages-before-build";
+import type { BaseFetches } from "./worktree-bases";
+import { removeBranch, removeWorktree } from "./worktree-loss";
+import { repositoryOf } from "./worktree-repository";
 import { beginSetup, readSetup } from "./worktree-setup";
-import { type BaseFetches, type CommitBounds, type Worktree, branchName, createWorktree, makeBranch, planWorktree, removeBranch, removeWorktree, repositoryOf, worktreesRoot } from "./worktrees";
+import type { CommitBounds } from "./worktree-stands";
+import { type Worktree, branchName, createWorktree, makeBranch, planWorktree, worktreesRoot } from "./worktrees";
 
 /**
  * Refuses the fields that name a work item, in a creation and in a plan, where

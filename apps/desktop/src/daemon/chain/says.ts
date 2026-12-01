@@ -3,7 +3,7 @@
 // decision a stage's edit of an ignored `.env` file is recorded as, with the
 // errors that carry a stop and the lists a sentence names. `chain.ts`
 // re-exports each name the rest of the app imports.
-import type { ChainStageKind } from "../../shared/protocol";
+import type { ChainStageKind } from "../../shared/protocol-chain";
 import type { RoundRecord } from "../round-record";
 
 /** What stops a chain: a sentence's second half, which says why, with no capital and no full stop. */

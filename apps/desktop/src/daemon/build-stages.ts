@@ -12,37 +12,12 @@
 // function says otherwise.
 import { existsSync, lstatSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
-import {
-  type Ask,
-  BUILT_BY_TRAILER,
-  PHASE_FOUND,
-  PHASES_FOLDER,
-  PLAN_FILE,
-  buildPrompt,
-  buildSubject,
-  isRecordSubject,
-  phaseFile,
-  type ChainBase,
-  ChainStop,
-  FRAME_FILES,
-  FRAME_FOLDER,
-  ROUNDS_FOLDER,
-  type StagePrompt,
-  type StageRefusals,
-  type Standing,
-  type Step,
-  asksOf,
-  fixPassPrompt,
-  fixPassRecord,
-  fixPassSubject,
-  type HeavyRuns,
-  fixedCommitsHeld,
-  inFolder,
-  issueRecordPath,
-  roundFile,
-  roundPrompt,
-  roundRecordOf,
-} from "./chain";
+import { type Ask, type StageRefusals, asksOf, fixPassRecord, fixedCommitsHeld, roundRecordOf } from "./chain/answers";
+import { BUILT_BY_TRAILER, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, fixPassSubject, roundFile } from "./chain/record-names";
+import { buildPrompt, type StagePrompt, fixPassPrompt, type HeavyRuns, issueRecordPath, roundPrompt } from "./chain/prompts";
+import type { ChainBase } from "./chain/standing";
+import { ChainStop } from "./chain/says";
+import { type Standing, type Step, inFolder } from "./chain/step";
 import { withApplied } from "./decision-record-text";
 import { RECORD_FILE, ROUTING_FILE, writeRecord } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";

@@ -3,15 +3,17 @@
 // standing the records give at the branch's head (`standingOf`), which
 // `step.ts#stepOwed` reads. `chain.ts` re-exports each name.
 import { join, posix, relative } from "node:path";
-import type { TakenWork } from "../../shared/protocol";
-import { RECORD_FILE, ROUTING_FILE, readDecisionRecord, routeRows } from "../decision-record";
+import type { TakenWork } from "../../shared/protocol-chain";
+import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
+import { readDecisionRecord } from "../decision-record-text";
+import { routeRows } from "../routing-declaration";
 import { ROUND_BASE } from "../record-blocks";
 import { repositoryFileText } from "../repository-file";
 import { readRoundRecord } from "../round-record";
 import { GATE_FILE, INSPECTION_FILE, readGate, readInspection } from "../inspection-records";
 import { CHECK_INPUTS_KEY, GATE_INPUT_KEY, defaultGateInput, gateInputOf } from "../records-place";
 import { PhasesUnread, type Phase, readPhases } from "../plan-record";
-import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, newestCommitOutside, pathsBetween, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../worktrees";
+import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, newestCommitOutside, pathsBetween, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
 import { foldsOf } from "./judgments";
 import { CLOSING_RECORDS, DESIGN_FILE, EARLIER_ROUTING_TRAILER, FRAME_FOLDER, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, frameFoot, roundFile, roundNumber } from "./record-names";
 import { ChainStop, firstRefusal } from "./says";

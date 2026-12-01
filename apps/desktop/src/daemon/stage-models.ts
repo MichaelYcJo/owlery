@@ -8,12 +8,14 @@
 // names.
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { type LedgerEntry, ROLE_STAGES, type RoleStage } from "../shared/protocol";
+import type { LedgerEntry } from "../shared/protocol-ledger";
+import { ROLE_STAGES, type RoleStage } from "../shared/protocol-roles";
 import { MODEL_CHOICES, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
-import { ROUTING_FILE, chosenModels, routeRows } from "./decision-record";
+import { ROUTING_FILE } from "./decision-record";
+import { chosenModels, routeRows } from "./routing-declaration";
 import { type Stage, type Workflow, stageFor } from "./workflow";
 import { writeWholeFile } from "./whole-file";
-import { fileAt } from "./worktrees";
+import { fileAt } from "./commit-reads";
 
 /** The items of a list as a sentence names them: joined by commas, the last by `last`. */
 export function listed(items: readonly string[], last: "and" | "or"): string {

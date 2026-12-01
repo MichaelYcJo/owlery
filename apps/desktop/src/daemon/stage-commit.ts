@@ -12,14 +12,10 @@
 // nothing written, unless the function says otherwise.
 import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import {
-  ROUTING_TRAILER,
-  ChainStop,
-  REFUSALS_FILE,
-  type StageRefusals,
-  inFolder,
-  refusalsText,
-} from "./chain";
+import { ROUTING_TRAILER, REFUSALS_FILE } from "./chain/record-names";
+import { ChainStop } from "./chain/says";
+import { type StageRefusals, refusalsText } from "./chain/answers";
+import { inFolder } from "./chain/step";
 import { RECORD_FILE, changedRecord } from "./decision-record";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";

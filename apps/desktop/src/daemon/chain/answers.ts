@@ -4,14 +4,14 @@
 // answer holds (`roundRecordOf`), and what a fix pass left of a round record
 // (`fixPassRecord`), with the commits its close blocks name and what it is
 // stopped with. `chain.ts` re-exports each name.
-import type { ChainStageKind, LeftStep } from "../../shared/protocol";
-import { CHAIN_STAGE_KINDS } from "../../shared/protocol";
+import { type ChainStageKind, CHAIN_STAGE_KINDS } from "../../shared/protocol-chain";
+import type { LeftStep } from "../../shared/protocol-decisions";
 import type { PermissionAction } from "../adapters/adapter";
 import { ASK_BLOCK, LEAVES_BLOCK, type Block, type Kind, field, gfmLines, read, stripped } from "../record-blocks";
 import { REFUSAL_RULES, type RefusalRule } from "../role-grants";
 import { type Close, type Reference, type RoundRecord, readRoundRecord } from "../round-record";
 import { INSPECTION_FILE } from "../inspection-records";
-import { commitNamed, holdsCommit, pathsOfCommit } from "../worktrees";
+import { commitNamed, holdsCommit, pathsOfCommit } from "../commit-reads";
 import { roundHeading } from "./prompts";
 import { roundFile } from "./record-names";
 import { ChainStop, firstRefusal, listed } from "./says";

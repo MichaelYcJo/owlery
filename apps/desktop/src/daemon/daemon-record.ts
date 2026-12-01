@@ -6,14 +6,18 @@
 // by name the state it reads that other subjects share and the acts of
 // other subjects it calls (`RecordUses`).
 import { join } from "node:path";
-import type { Decision, DecisionKind, LeftStep, Question, Recorded, Unread, WorkItemIssue } from "../shared/protocol";
+import type { Recorded } from "../shared/protocol-chain";
+import type { Decision, DecisionKind, LeftStep, Question, Unread } from "../shared/protocol-decisions";
+import type { WorkItemIssue } from "../shared/protocol-github";
 import { NOTHING_RECORDED, readChainRecords } from "./chain-records";
 import { cutText } from "./daemon-text";
-import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, readDecisionRecord, routeUnread, withDecision, withStep, workItemDirectory, writeRecord } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, workItemDirectory, writeRecord } from "./decision-record";
+import { type DecisionRecord, readDecisionRecord, withDecision, withStep } from "./decision-record-text";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
 import type { RecordTimes } from "./record-times";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
+import { routeUnread } from "./routing-declaration";
 
 /** The kinds of a decision. */
 const DECISION_KINDS: readonly DecisionKind[] = ["route", "default", "scope", "answered", "chosen", "fold", "local"];

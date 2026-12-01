@@ -4,7 +4,8 @@
 // (docs/architecture.md, "Rules that keep it portable", rule 3).
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
-import type { RoleStage, Usage } from "../../shared/protocol";
+import type { Usage } from "../../shared/protocol-ledger";
+import type { RoleStage } from "../../shared/protocol-roles";
 import type { AccountLogins, PermissionAction, RoleAdapter, RoleEvent, RoleFeature, RoleStart } from "./adapter";
 
 /** One request a fake session raises. With `withdraw` the session withdraws it, and waits for no answer to it. */

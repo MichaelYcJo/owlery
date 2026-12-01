@@ -8,8 +8,13 @@
 import type { WebSocket } from "ws";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ChainStage, ClientMessage, GateRun, LedgerEntry, ServerMessage } from "../shared/protocol";
-import { CHAIN_STAGES_KEPT, type ChainBase, ChainStop, GATE_AGAIN_SAYS, GATE_STOPPED_BEFORE_START, GATE_WAITS_SAYS, StageStopped, type Standing, earlierRunSays, endedWith, gateNotRunSays, runningSays, stoppedSays, twiceFailedWhy, withGateInput } from "./chain";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { ChainStage, GateRun } from "../shared/protocol-chain";
+import type { LedgerEntry } from "../shared/protocol-ledger";
+import { ChainStop, GATE_AGAIN_SAYS, GATE_STOPPED_BEFORE_START, GATE_WAITS_SAYS, StageStopped, earlierRunSays, endedWith, gateNotRunSays, runningSays, stoppedSays, twiceFailedWhy, withGateInput } from "./chain/says";
+import type { ChainBase } from "./chain/standing";
+import type { Standing } from "./chain/step";
+import { CHAIN_STAGES_KEPT } from "./chain/store";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import { type ChainStartSubject, withoutPid } from "./daemon-chain-start";
 import type { MachineSubject } from "./daemon-machine";

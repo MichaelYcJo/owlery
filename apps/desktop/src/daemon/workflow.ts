@@ -24,9 +24,8 @@
 // (`writeDefinitionModels`).
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, normalize, sep } from "node:path";
-import type { RoleStage } from "../shared/protocol";
+import { type RoleStage, type PairKey, pairKey } from "../shared/protocol-roles";
 import { BROAD_GATE_NAME } from "./machine-turns";
-import { type PairKey, pairKey } from "./role-grants";
 
 /** The name of the Owl Chain as a workflow and as an inspector module, which a verdict block's `workflow:` and `inspector:` lines name. The pull request check titles a block of this workflow by it (`pr-check/skills/code-review/scripts/chain_check.py#OWL_CHAIN`). */
 export const OWL_CHAIN = "owl-chain";

@@ -4,11 +4,16 @@
 // (`routeHistory`), and what is said and recorded of what it judged, the
 // fold's sentence among them, which `foldsOf` reads back for the standing.
 // `chain.ts` re-exports each name.
-import type { ChainStageKind, LedgerEntry, LeftStep, RoleStage } from "../../shared/protocol";
-import { DESTINATION_LABELS } from "../../shared/protocol";
+import type { ChainStageKind } from "../../shared/protocol-chain";
+import type { LeftStep } from "../../shared/protocol-decisions";
+import type { LedgerEntry } from "../../shared/protocol-ledger";
+import type { RoleStage } from "../../shared/protocol-roles";
+import { DESTINATION_LABELS } from "../../shared/protocol-route";
 import { MODEL_CHOICES, type ModelRecommendation, isModelChoice } from "../../shared/stage-models";
-import { type DecisionBlock, RECORD_FILE, ROUTING_FILE, type RouteRows } from "../decision-record";
+import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
+import type { DecisionBlock } from "../decision-record-text";
 import { CONVERGENCE_BLOCK, FOLD_BLOCK, RECOMMEND_ANSWER_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, field } from "../record-blocks";
+import type { RouteRows } from "../routing-declaration";
 import { type RouteModels, type Rung, listed as namesListed, recordSays } from "../stage-models";
 import { type Ask, blocksOf } from "./answers";
 import { type StagePrompt, diffGiven, issueRecordPath, openingLine } from "./prompts";

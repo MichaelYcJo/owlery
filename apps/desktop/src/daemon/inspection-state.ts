@@ -17,12 +17,18 @@
 // rule of its own on what may follow an inspection, and stores nothing; the daemon
 // reads it again each time a branch's head moves and when it starts.
 import { join, relative } from "node:path";
-import type { Inspection, WorkItem, WorkItemRoles, WorkItemRoute } from "../shared/protocol";
-import { ChainStop, ROUTE_OWED_SAYS, type Step, closingRecord, roundBase, routeChoiceOf, stageName, standingOf, stepOwed } from "./chain";
+import type { Inspection } from "../shared/protocol-chain";
+import type { WorkItemRoute } from "../shared/protocol-route";
+import type { WorkItem, WorkItemRoles } from "../shared/protocol-work-item";
 import { lastVerdict } from "./chain-records";
-import { ROUTING_FILE, routeRows, workItemDirectory } from "./decision-record";
+import { routeChoiceOf } from "./chain/routing";
+import { ChainStop, ROUTE_OWED_SAYS, stageName } from "./chain/says";
+import { roundBase, standingOf } from "./chain/standing";
+import { type Step, closingRecord, stepOwed } from "./chain/step";
+import { type LapsedPath, commitNamed, fileAt, holdsCommit, pathsSinceCleared } from "./commit-reads";
+import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { INSPECTION_FILE } from "./inspection-records";
-import { type LapsedPath, commitNamed, fileAt, holdsCommit, pathsSinceCleared } from "./worktrees";
+import { routeRows } from "./routing-declaration";
 
 /** A commit as a sentence shows it: its first seven characters. */
 function shown(commit: string): string {
