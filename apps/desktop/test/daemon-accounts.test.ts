@@ -1,5 +1,5 @@
 // layer: pty
-// The accounts as the daemon keeps them (`src/daemon/daemon.ts`): the account
+// The accounts as the daemon keeps them (`src/daemon/daemon-accounts.ts`): the account
 // each session launches under, and a refresh of an account's usage. Each case
 // starts a daemon.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { AccountLogins, RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { AccountStore } from "../src/daemon/accounts";
-import { REFRESH_PROMPT } from "../src/daemon/daemon";
+import { REFRESH_PROMPT } from "../src/daemon/daemon-accounts";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import type { ServerMessage } from "../src/shared/protocol";
 import { type Account, SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";

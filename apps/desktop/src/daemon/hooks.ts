@@ -3,7 +3,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import { basename, dirname, join } from "node:path";
 import type { PaneKind } from "../shared/protocol";
 import { CONFIG_DIR_VARIABLE } from "./adapters/claude-accounts";
-import type { PaneCommand, PaneStart } from "./daemon";
+import type { PaneCommand, PaneStart } from "./daemon-panes";
 import { issueRecordSays } from "./issue-record";
 import { loginShell } from "./pty";
 

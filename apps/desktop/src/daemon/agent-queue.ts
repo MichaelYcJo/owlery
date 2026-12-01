@@ -28,3 +28,8 @@ export function queueOrder(queued: readonly Queued[]): number[] {
 export function placesFree(running: number, cap: number): number {
   return Math.max(0, cap - running);
 }
+
+/** What every client was last told of the agents: how many run, and the queue in its order. */
+export function agentsKey(running: number, queue: readonly number[]): string {
+  return `${String(running)}|${queue.join(",")}`;
+}

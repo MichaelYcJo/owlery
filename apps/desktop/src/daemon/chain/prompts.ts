@@ -66,7 +66,7 @@ export function openingLine(stage: string, worktree: string): string {
  * so. Every path but the worktree's is from the top of the worktree the
  * prompt names (`openingLine`). It says to write no file of that worktree,
  * and names no place for the proofer's commands: the daemon appends the
- * scratch folder it makes when the session starts (`daemon.ts#withScratch`).
+ * scratch folder it makes when the session starts (`daemon-role-sessions.ts#withScratch`).
  */
 export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -372,7 +372,7 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
  * worktree's is from the top of the worktree the prompt names
  * (`openingLine`). The stage is given no diff, and no place for its
  * commands: the daemon appends the scratch folder it makes when the session
- * starts (`daemon.ts#withScratch`), after the heavy runs the prompt ends
+ * starts (`daemon-role-sessions.ts#withScratch`), after the heavy runs the prompt ends
  * with (`heavyRunsLines`).
  */
 export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {

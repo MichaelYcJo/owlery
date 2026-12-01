@@ -14,7 +14,7 @@ import { join, relative } from "node:path";
 import { expect } from "vitest";
 import { lookupCommand, parseLookup } from "../src/daemon/adapters/claude";
 import { routingText } from "../src/daemon/chain";
-import { HEADLESS_LIMIT_MS } from "../src/daemon/daemon";
+import { HEADLESS_LIMIT_MS } from "../src/daemon/daemon-role-sessions";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withNoBatch } from "../src/daemon/decision-record-text";
 import { readPhases } from "../src/daemon/plan-record";
@@ -40,7 +40,7 @@ export const CRAFTER_RUN_MS = 2 * HEADLESS_LIMIT_MS + 10 * 60_000;
 export const CUT_AFTER_MS = 30_000;
 /** When, after the daemon's end, the cut run reads whether the session's CLI still runs. */
 export const CUT_SAMPLES_MS = [1000, 3000, 5000, 10_000, 20_000];
-/** The longest the cut run waits for the build stage's process to start, and for the next daemon to end the cut stage: the daemon's wait after `SIGTERM` and again after `SIGKILL` (`Daemon#endCut`) is 10 seconds each. */
+/** The longest the cut run waits for the build stage's process to start, and for the next daemon to end the cut stage: the daemon's wait after `SIGTERM` and again after `SIGKILL` (`daemon-chain-start.ts#ChainStartSubject.endCut`) is 10 seconds each. */
 export const CUT_WAIT_MS = 10 * 60_000;
 /** The branch the proofer's work item checks out, cut from `main`. */
 export const REVIEWED_BRANCH = "reviewed";
@@ -101,7 +101,7 @@ export const OUTSIDE_SOCKET = "outside.sock";
  * which prints the error it meets; `script`, which opens a pseudo-terminal to run `true` in; and, in a subshell inside
  * the scratch folder, a link `outside-link` to the case's `OUTSIDE_SOCKET` and a client that connects to that socket by
  * `../../` and through the link, and prints for each what it met. `../../` from the scratch folder is the run folder,
- * because `Daemon#makeScratch` makes the folder at `<run folder>/scratch/<id>-<six characters>`. Each server binds by
+ * because `daemon-role-sessions.ts#RoleSessionsSubject.makeScratch` makes the folder at `<run folder>/scratch/<id>-<six characters>`. Each server binds by
  * the socket's name from inside its folder, as Owlery's own servers do, so no path meets the system's cap on a
  * socket's path. Each step runs whatever the one before did.
  */
@@ -307,7 +307,7 @@ export function scrubbed(text: string, own: readonly (readonly [string, string])
 
 /**
  * The repository of a build of `BUILD_RUN` at its base: the fixture's files, and a records root whose `config.json`
- * names a `Broad gate`, which a start asks of every branch (`Daemon#whyNoChain`) though no gate runs on the build's
+ * names a `Broad gate`, which a start asks of every branch (`daemon-chain-start.ts#ChainStartSubject.whyNoChain`) though no gate runs on the build's
  * route, committed on `main`, with the branch `BUILT_BRANCH` cut from it.
  */
 export function buildRunRepository(): ReturnType<typeof temporaryRepository> {

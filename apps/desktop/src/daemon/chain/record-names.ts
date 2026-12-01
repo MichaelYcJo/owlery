@@ -75,7 +75,7 @@ export const INSPECTION_RULING_SUBJECT = "chore: record the orchestrator's rulin
 /** The subject of the commit of the batch the daemon writes before the first stage that builds (`stage-records.ts#recordNoBatch`). */
 export const BEFORE_BUILD_SUBJECT = "chore: record that no step before the build asked the person";
 
-/** The subject of the commit that holds the person's change of a work item's route in its view (`daemon.ts#Daemon#commitRouteChange`), which writes the work item's `routing.md` alone. */
+/** The subject of the commit that holds the person's change of a work item's route in its view (`daemon-route.ts#RouteSubject.commitRouteChange`), which writes the work item's `routing.md` alone. */
 export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the work item's route";
 
 /**
@@ -83,10 +83,10 @@ export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the wo
  * records carry: the subjects above, and those the modules that commit a
  * stage's record or a person's word write with a number or a word of their
  * own in them, each matched whole here: `stage-records.ts#declaredDirectory`,
- * `#recordIssue`, `#recordRound` and `#recordFixPass`, and `daemon.ts`'s
- * subjects of the person's words (`wordSubject`), of a renamed branch's
- * routing, of the judgment of convergence, of a ruling and of a failed
- * stage's edit of an ignored `.env` (`Daemon#runStage`). A build reads
+ * `#recordIssue`, `#recordRound` and `#recordFixPass`, and the daemon's
+ * subjects of the person's words (`daemon-word.ts#wordSubject`), of a renamed branch's
+ * routing (`daemon-work-items.ts#WorkItemsSubject.renameWorkItem`), of the judgment of convergence, of a ruling (`daemon-chain-run.ts#ChainRunSubject.runConvergence`, `#runRuling`) and of a failed
+ * stage's edit of an ignored `.env` (`daemon-chain-stage.ts#ChainStageSubject.runStage`). A build reads
  * the commits of its phase through it (`stage-records.ts#phaseCommits`): a
  * commit that carries such a subject and changes no path outside the work
  * item's directory is Owlery's own, and no commit of the crafter's. A

@@ -1,6 +1,6 @@
 // The commit of a stage's records of a work item, and the checks of the
 // worktree that stand before it. Each stage of the daemon's chain
-// (`Daemon#runChain`) and of the chain command (`chain-command.ts`) commits
+// (`daemon-chain-run.ts#ChainRunSubject.runChain`) and of the chain command (`chain-command.ts`) commits
 // its record through `commitRecords`, so a record is committed under one set
 // of checks whoever ran the stage (docs/architecture.md, "Records are
 // committed to the repository"). The stages themselves are
@@ -32,7 +32,7 @@ export interface Place {
   branch: string;
   directory: string;
   bounds?: CommitBounds;
-  /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person and the mark of its edit of an ignored `.env` file (`Daemon#runStage`). */
+  /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person and the mark of its edit of an ignored `.env` file (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
   left?: RecordChange | null;
 }
 

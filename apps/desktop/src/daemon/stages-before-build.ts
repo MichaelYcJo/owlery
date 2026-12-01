@@ -2,7 +2,7 @@
 // the record of the issue it is made from, the batch of questions for the
 // person, the orchestrator's judgment of a route left to it, and the frame.
 // It gives the prompts of the route's and the frame's stages, and commits
-// what each step leaves. The daemon's chain (`Daemon#runChain`) and the chain
+// what each step leaves. The daemon's chain (`daemon-chain-run.ts#ChainRunSubject.runChain`) and the chain
 // command (`chain-command.ts`) share them, and the daemon's creation of a
 // work item from an issue calls `recordIssue`. `recordIssue` commits the
 // files it writes itself, and every other step commits through
@@ -186,7 +186,7 @@ export function batchAtFrame(record: string, questions: string, routing: string)
  * (`chain.ts#routingText`), with the `Automation` row where an answer is
  * given, the rows of the person's route where `route` gives one, with the
  * person's grounds in *Why this way* where `grounds` gives them, as a change
- * in the work item's view does (`Daemon#commitRouteChange`), and the
+ * in the work item's view does (`daemon-route.ts#RouteSubject.commitRouteChange`), and the
  * `Models` row where `models` holds a stage, through the writer of a work
  * item's records and commits that file alone, under the bounds given, so
  * the first round's target holds it. It throws a `ChainStop` where two
@@ -222,7 +222,7 @@ function newDirectory(worktree: string, root: string, branch: string, now: numbe
 /**
  * Writes the record of the issue a work item is made from into the work
  * item's directory in its worktree, and commits it, at the work item's
- * creation (`Daemon`'s `createWorkItem`). Where no directory names the
+ * creation (`daemon-creation.ts#CreationSubject.createWorkItem`). Where no directory names the
  * branch, it makes one, `<root>/threads/<seconds>-<slug>/` as
  * `declaredDirectory` names one, with a `routing.md` (`chain.ts#routingText`)
  * of the person's answer on the route where `route` gives one, and of the

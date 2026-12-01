@@ -1,7 +1,7 @@
 // The stages that build a work item and read the build: a build stage of a
 // phase, a review round and a fix pass, each with the prompt it is handed and
 // the commit of the record it leaves, and the heavy runs a crafter's prompt
-// names (`heavyRunsOf`). The daemon's chain (`Daemon#runChain`) and the chain
+// names (`heavyRunsOf`). The daemon's chain (`daemon-chain-run.ts#ChainRunSubject.runChain`) and the chain
 // command (`chain-command.ts`) share them, and each record is committed
 // through `stage-commit.ts#commitRecords`.
 //

@@ -1,0 +1,416 @@
+// layer: pty
+// A role session, which the daemon runs headless
+// (`src/daemon/daemon-role-sessions.ts`): its start in the work item's
+// worktree, the places it may write and its scratch folder, the pair and the
+// model it is launched as, and what every client is told of its run and its
+// failure. Every daemon runs on the fake adapter, on a temporary repository,
+// and no case starts an agent.
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import type { RoleAdapter } from "../src/daemon/adapters/adapter";
+import { fakeAdapter } from "../src/daemon/adapters/fake";
+import { ROLE_STAGES, type ServerMessage, type Usage } from "../src/shared/protocol";
+import { pairKey } from "../src/daemon/role-grants";
+import { removeFolder } from "./remove-folder";
+import { cleanups, client, PROOFER, proofersAnswer, withScratch } from "./daemon-run";
+import { BUNDLE, pause, told, withWorkItem, withFramedWorkItem, watched } from "./daemon-role-sessions-cases";
+
+describe("headless sessions", () => {
+  type Headless = Extract<ServerMessage, { type: "headless" }>;
+
+  it("starts no session at a message of a client: a client that sends what a window of an earlier build sent to start one is refused as a request the daemon does not know, and the daemon lists no session", async () => {
+    const { adapter, seen } = watched();
+    const { c, url, workItem } = await withWorkItem({ roleAdapter: adapter });
+    c.send({ type: "ask", requestId: 1, workItemId: workItem.id, prompt: "Q" });
+    c.send({ type: "ask", requestId: 2, workItemId: workItem.id, prompt: "Q", role: PROOFER });
+    // A message the daemon refuses: every message it sent for the two before has then arrived.
+    c.send({ type: "stopHeadless", requestId: 3, id: 99 });
+    await c.message("error", (m) => m.requestId === 3);
+    // A wait that measures time on purpose: a message for the two requests before, or a headless session, would have arrived within it.
+    await pause(100);
+    expect(c.messages.filter((m) => "requestId" in m && (m.requestId === 1 || m.requestId === 2))).toEqual([1, 2].map((requestId) => ({ type: "error", requestId, unknown: true, message: `This daemon does not know the request "ask".` })));
+    expect(c.messages.some((m) => m.type === "headless")).toBe(false);
+    expect(seen.started).toEqual([]);
+    expect((await (await client(url)).message("ready")).headless).toEqual([]);
+  });
+
+  it("runs a session against the fake adapter: every client sees it working, its text as it grows, then finished with the whole answer", async () => {
+    const { daemon: d, clients, workItem } = await withWorkItem({ roleAdapter: fakeAdapter({ pieces: () => ["A barn ", "owl."] }) }, 2);
+    const working = { id: 1, workItemId: workItem.id, prompt: "Which owl?", state: "working", answer: "", error: null, usage: null, startedAt: 1234, errorOutput: "", stopped: null, role: PROOFER, accountId: 0 };
+    expect(await d.startRoleSession(workItem.id, "Which owl?", PROOFER)).toEqual(working);
+    for (const c of clients) {
+      await c.message("headless", (m) => m.headless.state === "finished");
+      expect(told(c)).toEqual([working, { ...working, answer: "A barn " }, { ...working, answer: "A barn owl." }, { ...working, state: "finished", answer: "A barn owl." }]);
+    }
+  });
+
+  it("launches a stage on the person's default that `setStageModel` set, and on its workflow's model where none is set; `ready` and the `stageModels` sent to every client after each change carry the defaults, which `stage-models.json` keeps; a stage or a model the daemon does not take is refused with a sentence and changes nothing (scenario 4)", async () => {
+    const runDir = mkdtempSync(join(tmpdir(), "owlery-stage-models-"));
+    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    const adapter = fakeAdapter();
+    const { daemon: d, url, clients, c, workItem } = await withWorkItem({ roleAdapter: adapter, runDir, bundleDir: BUNDLE }, 2);
+    const shipped = { stages: ROLE_STAGES.map((pair) => ({ pair, personal: null, workflow: "opus" })) };
+    expect((await c.message("ready")).stageModels).toEqual(shipped);
+    const launched = async (count: number): Promise<unknown> => {
+      await c.until(() => (adapter.starts.length >= count ? true : undefined));
+      return adapter.starts[count - 1]?.model;
+    };
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    expect(await launched(1)).toBe("opus");
+
+    c.send({ type: "setStageModel", requestId: 1, stage: "round", model: "sonnet" });
+    await c.message("done", (m) => m.requestId === 1);
+    const set = { stages: shipped.stages.map((each) => (each.pair.stage === "round" ? { ...each, personal: "sonnet" } : each)) };
+    for (const each of clients) expect((await each.message("stageModels")).stageModels).toEqual(set);
+    expect(readFileSync(join(runDir, "stage-models.json"), "utf8")).toBe('{"round":"sonnet"}');
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    expect(await launched(2)).toBe("sonnet");
+    // The default is the round's alone: a fix pass runs on the workflow's model.
+    await d.startRoleSession(workItem.id, "Q", { role: "crafter", stage: "fix-pass" });
+    expect(await launched(3)).toBe("opus");
+    expect((await (await client(url)).message("ready")).stageModels).toEqual(set);
+
+    c.send({ type: "setStageModel", requestId: 2, stage: "gate", model: "opus" });
+    c.send({ type: "setStageModel", requestId: 3, stage: "round", model: "gpt" });
+    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe('There is no stage "gate": the stages are frame, build, round, fix-pass, inspection and judgment.');
+    expect((await c.message("error", (m) => m.requestId === 3)).message).toBe('A stage runs on fable, opus, sonnet or haiku, and "gpt" is none of them.');
+    c.send({ type: "setStageModel", requestId: 4, stage: "round", model: null });
+    await c.message("done", (m) => m.requestId === 4);
+    // One message for each change, and none for a refusal.
+    expect(c.messages.filter((m) => m.type === "stageModels").map((m) => (m.type === "stageModels" ? m.stageModels : null))).toEqual([set, shipped]);
+    expect(readFileSync(join(runDir, "stage-models.json"), "utf8")).toBe("{}");
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    expect(await launched(4)).toBe("opus");
+    // Each session's entry of the ledger names the model it was launched on, in the order the sessions ended.
+    const ledger = join(runDir, "ledger.jsonl");
+    const models = await c.until(() => {
+      const lines = existsSync(ledger) ? readFileSync(ledger, "utf8").trim().split("\n") : [];
+      return lines.length === 4 ? lines.map((line) => (JSON.parse(line) as { stage: { stage: string }; model: unknown })).map(({ stage, model }) => [stage.stage, model]) : undefined;
+    });
+    expect(models).toEqual([["round", "opus"], ["round", "sonnet"], ["fix-pass", "opus"], ["round", "opus"]]);
+  });
+
+  it("reads no workflow where it is given no bundle: `ready` names no stage's workflow model, and a stage with no default is launched with no model, so the adapter reads its stage's", async () => {
+    const adapter = fakeAdapter();
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+    expect((await c.message("ready")).stageModels).toEqual({ stages: ROLE_STAGES.map((pair) => ({ pair, personal: null, workflow: null })) });
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    await c.until(() => (adapter.starts.length === 1 ? true : undefined));
+    expect("model" in (adapter.starts[0] ?? {})).toBe(false);
+    c.send({ type: "setStageModel", requestId: 1, stage: "round", model: "haiku" });
+    await c.message("done", (m) => m.requestId === 1);
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    await c.until(() => (adapter.starts.length === 2 ? true : undefined));
+    expect(adapter.starts[1]?.model).toBe("haiku");
+  });
+
+  /** Waits until `folder` is gone, five seconds at most, and says whether it is. */
+  async function gone(folder: string): Promise<boolean> {
+    const end = Date.now() + 5000;
+    while (existsSync(folder) && Date.now() < end) await pause(20);
+    return !existsSync(folder);
+  }
+
+  it("starts the session in the work item's worktree, with the prompt and the role it was given", async () => {
+    const { adapter, seen } = watched();
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+    await d.startRoleSession(workItem.id, "Where am I?", PROOFER);
+    await c.message("headless", (m) => m.headless.state === "finished");
+    expect(seen.started).toEqual([expect.objectContaining({ prompt: withScratch("Where am I?", seen.started[0]?.scratch ?? ""), cwd: workItem.worktree, role: PROOFER })]);
+  });
+
+  it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree, the git folder less its hooks and config, and a new scratch folder of its own, a framer, a proofer and an inspector a new scratch folder of their own alone, each under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder (scenarios 1 to 4 of #127, scenario 4 of #310)", async () => {
+    // The system's temporary folder is reached through a link on macOS, so the run folder's path is not its real one either.
+    const runDir = mkdtempSync(join(tmpdir(), "owlery-scratch-run-"));
+    cleanups.push(() => removeFolder(runDir));
+    // An earlier daemon's session 1, whose ids counted from 1 as this daemon's do, left its folder, which a session that outlived that daemon may still write.
+    mkdirSync(join(runDir, "scratch", "1-before"), { recursive: true });
+    writeFileSync(join(runDir, "scratch", "1-before", "clone.txt"), "left");
+    // The worktrees are made through a link, so the worktree's path is not its real one, and outside the run folder, as the daemon's are.
+    const roots = mkdtempSync(join(tmpdir(), "owlery-scratch-roots-"));
+    cleanups.push(() => removeFolder(roots));
+    mkdirSync(join(roots, "roots"));
+    symlinkSync(join(roots, "roots"), join(roots, "via"));
+    const { adapter, seen } = watched(fakeAdapter({ delayMs: 60_000 }));
+    const { daemon: d, c, workItem, repo } = await withFramedWorkItem({ roleAdapter: adapter, runDir, worktreesRoot: join(roots, "via") });
+    const worktree = realpathSync(workItem.worktree);
+    expect(worktree).not.toBe(workItem.worktree);
+    const common = realpathSync(join(repo, ".git"));
+    const unread = [realpathSync(runDir)];
+    for (const pair of ROLE_STAGES) await d.startRoleSession(workItem.id, "Q", pair);
+    await c.until(() => (seen.started.length === ROLE_STAGES.length ? true : undefined));
+    // Keyed by the pair, since the crafter holds two: the build and the fix pass (scenario 5 of #54).
+    const byPair = new Map(seen.started.map((started) => [started.role === undefined ? undefined : pairKey(started.role), started]));
+    const scratches = join(realpathSync(runDir), "scratch");
+    expect(scratches.startsWith(runDir)).toBe(false);
+    const framers = byPair.get("framer at frame")?.scratch ?? "";
+    const builders = byPair.get("crafter at build")?.scratch ?? "";
+    const proofers = byPair.get("proofer at round")?.scratch ?? "";
+    const crafters = byPair.get("crafter at fix-pass")?.scratch ?? "";
+    const inspectors = byPair.get("inspector at inspection")?.scratch ?? "";
+    expect([dirname(framers), dirname(builders), dirname(proofers), dirname(crafters), dirname(inspectors)]).toEqual([scratches, scratches, scratches, scratches, scratches]);
+    expect(basename(framers)).toMatch(/^1-[A-Za-z0-9]{6}$/u);
+    expect(basename(builders)).toMatch(/^2-[A-Za-z0-9]{6}$/u);
+    expect(basename(proofers)).toMatch(/^3-[A-Za-z0-9]{6}$/u);
+    expect(basename(crafters)).toMatch(/^4-[A-Za-z0-9]{6}$/u);
+    expect(basename(inspectors)).toMatch(/^5-[A-Za-z0-9]{6}$/u);
+    expect(byPair.get("framer at frame")).toEqual({ prompt: withScratch("Q", framers), cwd: workItem.worktree, role: { role: "framer", stage: "frame" }, commands: { write: [framers], refuse: [worktree, common], unread }, scratch: framers });
+    expect(byPair.get("crafter at build")).toEqual({ prompt: withScratch("Q", builders, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "build" }, commands: { write: [worktree, common, builders], refuse: [join(common, "hooks"), join(common, "config")], unread }, scratch: builders });
+    expect(byPair.get("proofer at round")).toEqual({ prompt: withScratch("Q", proofers), cwd: workItem.worktree, role: PROOFER, commands: { write: [proofers], refuse: [worktree, common], unread }, scratch: proofers });
+    expect(byPair.get("crafter at fix-pass")).toEqual({ prompt: withScratch("Q", crafters, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "fix-pass" }, commands: { write: [worktree, common, crafters], refuse: [join(common, "hooks"), join(common, "config")], unread }, scratch: crafters });
+    expect(byPair.get("inspector at inspection")).toEqual({ prompt: withScratch("Q", inspectors), cwd: workItem.worktree, role: { role: "inspector", stage: "inspection" }, commands: { write: [inspectors], refuse: [worktree, common], unread }, scratch: inspectors });
+    expect(byPair.get("orchestrator at judgment")).toEqual({ prompt: "Q", cwd: workItem.worktree, role: { role: "orchestrator", stage: "judgment" }, commands: { write: [], refuse: [worktree, common], unread } });
+    // A scratch folder for each session that writes in one, and for none other, each empty; the earlier daemon's is left as it was.
+    expect(readdirSync(scratches).sort()).toEqual(["1-before", basename(framers), basename(builders), basename(proofers), basename(crafters), basename(inspectors)].sort());
+    expect(readFileSync(join(scratches, "1-before", "clone.txt"), "utf8")).toBe("left");
+    for (const folder of [framers, builders, proofers, crafters, inspectors]) {
+      expect(readdirSync(folder)).toEqual([]);
+      expect(statSync(folder).mode & 0o777).toBe(0o700);
+    }
+  });
+
+  it("ends the prompt a framer's, a proofer's, a crafter's and an inspector's session give the adapter with one paragraph that names the session's scratch folder, says by the grant's place what goes there, that the system refuses a framer's, a proofer's and an inspector's write to the worktree, that a command binds a Unix socket in that folder alone and runs a test that binds one with `TMPDIR` quoted to it, and that the folder goes once the process has ended; the orchestrator's prompt holds none, and every session lists the prompt it was started with (scenario 7 of #127, scenarios 4 and 5 of #310)", async () => {
+    const { adapter, seen } = watched(fakeAdapter({ delayMs: 60_000 }));
+    // A run folder whose path holds a space, as the daemon's under `Application Support` does, so the `TMPDIR` form quotes the folder.
+    const runDir = mkdtempSync(join(tmpdir(), "owlery scratch run-"));
+    cleanups.push(() => removeFolder(runDir));
+    const { daemon: d, c, workItem } = await withFramedWorkItem({ roleAdapter: adapter, runDir });
+    const prompt = "Review it.\n\nThe paths:\n- `a.ts`\n";
+    const listed: string[] = [];
+    for (const pair of ROLE_STAGES) listed.push((await d.startRoleSession(workItem.id, prompt, pair)).prompt);
+    await c.until(() => (seen.started.length === ROLE_STAGES.length ? true : undefined));
+    expect(listed).toEqual(ROLE_STAGES.map(() => prompt));
+    const given = new Map(seen.started.map((started) => [started.role === undefined ? undefined : pairKey(started.role), started]));
+    for (const role of ["framer at frame", "proofer at round", "inspector at inspection"] as const) {
+      const scratch = given.get(role)?.scratch ?? "";
+      expect(scratch, role).toContain(" ");
+      expect(given.get(role)?.prompt, role).toBe(
+        `Review it.\n\nThe paths:\n- \`a.ts\`\n\nYour scratch folder is \`${scratch}\`, made new for this session. Write with your commands only there: put a clone, a probe and what they print in it, since the system refuses a write to the worktree. A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR='${scratch}' <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`,
+      );
+    }
+    // The crafter's two pairs, the build and the fix pass, are given the paragraph of a grant that writes the worktree (scenario 5 of #54).
+    for (const role of ["crafter at build", "crafter at fix-pass"] as const) {
+      const crafters = given.get(role)?.scratch ?? "";
+      expect(given.get(role)?.prompt, role).toBe(
+        `Review it.\n\nThe paths:\n- \`a.ts\`\n\nYour scratch folder is \`${crafters}\`, made new for this session. Your commands write there as well as in the worktree and its repository's git folder: put a probe and what it prints in it. A command binds and reaches a Unix socket in that folder and nowhere else. The system sets each command's \`TMPDIR\` to Claude Code's own temporary folder, so run a test that binds a socket as \`TMPDIR='${crafters}' <command>\`. Owlery removes the folder once this session's process has ended, so a path in it that your answer names is gone after the session.\n`,
+      );
+    }
+    expect(given.get("orchestrator at judgment")?.prompt).toBe(prompt);
+  });
+
+  it("removes a session's scratch folder once the session's process has ended: one that finished, one whose result failed, one that exited without a result, one whose start the adapter refused, and one stopped; and makes it under the system's temporary folder where it has no run folder (scenario 4 of #127)", async () => {
+    const temporary = realpathSync(tmpdir());
+    for (const fail of [undefined, "result", "exit", "start"] as const) {
+      const held: boolean[] = [];
+      const adapter = fakeAdapter({ ...(fail === undefined ? {} : { fail }), work: () => void held.push(existsSync(adapter.starts.at(-1)?.scratch ?? "")) });
+      const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+      await d.startRoleSession(workItem.id, "Q", PROOFER);
+      await c.message("headless", (m) => m.headless.state !== "working");
+      const scratch = adapter.starts[0]?.scratch ?? "";
+      expect(scratch.startsWith(join(temporary, "owlery-scratch-")), String(fail)).toBe(true);
+      expect(await gone(scratch), String(fail)).toBe(true);
+      // The finished session's work saw its folder.
+      if (fail === undefined) expect(held).toEqual([true]);
+    }
+    const adapter = fakeAdapter({ delayMs: 60_000 });
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+    const headless = await d.startRoleSession(workItem.id, "Q", { role: "inspector", stage: "inspection" });
+    await c.until(() => (adapter.starts.length === 1 ? true : undefined));
+    const scratch = adapter.starts[0]?.scratch ?? "";
+    expect(existsSync(scratch)).toBe(true);
+    c.send({ type: "stopHeadless", requestId: 2, id: headless.id });
+    await c.message("headless", (m) => m.headless.state === "failed");
+    expect(await gone(scratch)).toBe(true);
+  });
+
+  it("starts no role's session where git names no repository's folder for its worktree, and says so: a crafter's commands then have no place to write, and another role's cannot be refused that folder (#127)", async () => {
+    const adapter = fakeAdapter();
+    const { daemon: d, c, workItem } = await withFramedWorkItem({ roleAdapter: adapter });
+    rmSync(join(workItem.worktree, ".git"));
+    for (const pair of ROLE_STAGES) {
+      const started = await d.startRoleSession(workItem.id, "Q", pair);
+      const { headless } = await c.message("headless", (m) => m.headless.id === started.id && m.headless.state !== "working");
+      const bound = pair.role === "crafter" ? "have no place to write" : "cannot be refused the repository's git folder";
+      expect([headless.state, headless.error?.startsWith(`git named no repository's folder for the worktree, so the ${pair.role}'s commands ${bound}: `)], pair.role).toEqual(["failed", true]);
+    }
+    expect(adapter.starts).toEqual([]);
+  });
+
+  it("launches a role: the session starts as the pair it is given, every `headless` and a later `ready` carry the pair, and the answer names it", async () => {
+    const { adapter, seen } = watched();
+    const { daemon: d, clients, url, workItem } = await withWorkItem({ roleAdapter: adapter }, 2);
+    const role = { role: "crafter", stage: "fix-pass" } as const;
+    expect(await d.startRoleSession(workItem.id, "Which owl?", role)).toEqual({ id: 1, workItemId: workItem.id, prompt: "Which owl?", state: "working", answer: "", error: null, usage: null, startedAt: 1234, errorOutput: "", stopped: null, role, accountId: 0 });
+    for (const c of clients) {
+      const { headless } = await c.message("headless", (m) => m.headless.state === "finished");
+      expect(headless.answer).toBe(`As the crafter at the stage fix-pass, you asked: "${withScratch("Which owl?", seen.started[0]?.scratch ?? "", "worktree")}"`);
+      expect(told(c).map((h) => h.role)).toEqual([role, role, role]);
+    }
+    expect(seen.started).toEqual([expect.objectContaining({ prompt: withScratch("Which owl?", seen.started[0]?.scratch ?? "", "worktree"), cwd: workItem.worktree, role })]);
+    expect((await (await client(url)).message("ready")).headless.map((h) => h.role)).toEqual([role]);
+  });
+
+  it("launches each pair the protocol lists", async () => {
+    const { adapter, seen } = watched();
+    const { daemon: d, c, workItem } = await withFramedWorkItem({ roleAdapter: adapter });
+    expect(ROLE_STAGES).toEqual([
+      { role: "framer", stage: "frame" },
+      { role: "crafter", stage: "build" },
+      { role: "proofer", stage: "round" },
+      { role: "crafter", stage: "fix-pass" },
+      { role: "inspector", stage: "inspection" },
+      { role: "orchestrator", stage: "judgment" },
+    ]);
+    for (const pair of ROLE_STAGES) expect((await d.startRoleSession(workItem.id, "Q", pair)).role).toEqual(pair);
+    // Each run starts once git has named the repository's folder its commands write in or are refused, so the runs start in no set order.
+    await c.until(() => (seen.started.length === ROLE_STAGES.length ? true : undefined));
+    expect(seen.started.map((started) => started.role)).toEqual(expect.arrayContaining([...ROLE_STAGES]));
+  });
+
+  it("holds a role session to its limit and to a client's stop as any other", async () => {
+    const { adapter, seen } = watched(fakeAdapter({ delayMs: 60_000 }));
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter, headlessLimitMs: 150 });
+    const role = { role: "inspector", stage: "inspection" } as const;
+    await d.startRoleSession(workItem.id, "Q", role);
+    const limited = (await c.message("headless", (m) => m.headless.id === 1 && m.headless.state === "failed")).headless;
+    expect([limited.stopped, limited.error, limited.role]).toEqual(["limit", "the session reached its time limit and was stopped", role]);
+    const headless = await d.startRoleSession(workItem.id, "Q", role);
+    c.send({ type: "stopHeadless", requestId: 3, id: headless.id });
+    const stopped = (await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "failed")).headless;
+    expect([stopped.stopped, stopped.role]).toEqual(["request", role]);
+    // The stop can arrive while git still names the repository's folder the inspector's commands are refused, before the run has started; the run is stopped once it starts.
+    await vi.waitFor(() => expect(seen.stopped).toBe(2), { timeout: 5000, interval: 50 });
+  });
+
+  it("carries the usage the adapter reports, takes the result's text as the whole answer, and nothing after it", async () => {
+    const usage: Usage = { costUsd: 0.25, converted: false, models: [{ model: "owl-1", inputTokens: 10, outputTokens: 20, cacheReadTokens: null, cacheWriteTokens: 0, costUsd: 0.25 }] };
+    const roleAdapter: RoleAdapter = {
+      name: "priced",
+      features: ["role-tools", "permission-requests"],
+      notice: () => Promise.resolve(null),
+      start: (_options, listener) => {
+        setTimeout(() => {
+          listener({ type: "text", text: "Let me look. " });
+          listener({ type: "text", text: "An owl." });
+          listener({ type: "result", text: "An owl.", isError: false, usage });
+          listener({ type: "text", text: " And more." });
+          listener({ type: "exit", exitCode: 0, errorOutput: "" });
+        }, 0);
+        return Promise.resolve({ stop: () => Promise.resolve(), answer: () => {} });
+      },
+    };
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter });
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    const { headless } = await c.message("headless", (m) => m.headless.state === "finished");
+    expect(headless).toMatchObject({ answer: "An owl.", usage, error: null });
+    // A wait that measures time on purpose: the result closes the answer, and the text that arrives after it, within this wait, changes nothing.
+    await pause(100);
+    expect(told(c).map((h) => h.answer)).toEqual(["", "Let me look. ", "Let me look. An owl.", "An owl."]);
+  });
+
+  it("keeps the id and the model a session's adapter reports on its own record of the session, sends the id in the ledger's entry of the session alone, and the model in no message: not with the session, not in the ledger, and not in the lists of a client that connects later", async () => {
+    const { daemon: d, url, c, workItem } = await withWorkItem({ roleAdapter: fakeAdapter({ session: () => ({ id: "s-kept-7f3", model: "owl-judge-9" }) }) });
+    await d.startRoleSession(workItem.id, "Q", { role: "inspector", stage: "inspection" });
+    const { headless } = await c.message("headless", (m) => m.headless.state === "finished");
+    // No message carries the model the adapter reported, so the case reads the daemon's own record: the inspection's stage writes both values into the verdict block.
+    const kept = (d as unknown as { headless: Map<number, { named: { id: string; model: string | null } | null }> }).headless.get(headless.id)?.named;
+    expect(kept).toEqual({ id: "s-kept-7f3", model: "owl-judge-9" });
+    const late = await client(url);
+    expect((await late.message("ready")).headless.map((each) => each.id)).toEqual([headless.id]);
+    const sent = JSON.stringify([...c.messages, ...late.messages]);
+    for (const word of ["s-kept-7f3", "owl-judge-9"]) expect(sent, word).not.toContain(word);
+    c.send({ type: "readLedger", requestId: 2, workItemId: workItem.id });
+    const ledger = await c.message("ledger");
+    expect(ledger.entries.map(({ session }) => session)).toEqual(["s-kept-7f3"]);
+    expect(JSON.stringify(ledger)).not.toContain("owl-judge-9");
+  });
+
+  it("says a session failed, with the adapter's message, where the adapter does not start", async () => {
+    const { daemon: d, clients, workItem } = await withWorkItem({ roleAdapter: fakeAdapter({ fail: "start" }) }, 2);
+    expect((await d.startRoleSession(workItem.id, "Q", PROOFER)).state).toBe("working");
+    for (const c of clients) {
+      const { headless } = await c.message("headless", (m) => m.headless.state !== "working");
+      expect(headless).toMatchObject({ id: 1, state: "failed", answer: "", error: "the fake adapter was told not to start", usage: null });
+    }
+  });
+
+  it("says a session failed, with the result's text, where the result is an error", async () => {
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: fakeAdapter({ fail: "result" }) });
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    const { headless } = await c.message("headless", (m) => m.headless.state !== "working");
+    expect(headless).toMatchObject({ state: "failed", answer: "", error: "the fake adapter was told to fail" });
+    // A wait that measures time on purpose: the exit that follows the result changes nothing, and a message that told it would have arrived within it.
+    await pause(100);
+    expect(told(c).map((h) => h.state)).toEqual(["working", "failed"]);
+  });
+
+  it("says a session failed, with the exit code, where the process exits without a result", async () => {
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: fakeAdapter({ fail: "exit" }) });
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    const { headless } = await c.message("headless", (m) => m.headless.state !== "working");
+    expect(headless).toMatchObject({ state: "failed", answer: "", error: "the session exited with code 1 and gave no result" });
+  });
+
+  it("tells nobody of the exit that follows a result", async () => {
+    const { daemon: d, c, workItem } = await withWorkItem();
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    await c.message("headless", (m) => m.headless.state === "finished");
+    // A wait that measures time on purpose: a state told after `finished` would have arrived within it.
+    await pause(100);
+    expect(told(c).map((h) => h.state)).toEqual(["working", "working", "finished"]);
+  });
+
+  it("lists a finished session, with its answer, to a client that connects later", async () => {
+    const adapter = fakeAdapter();
+    const { daemon: d, c, url, workItem } = await withWorkItem({ roleAdapter: adapter });
+    await d.startRoleSession(workItem.id, "Remembered?", PROOFER);
+    const { headless } = await c.message("headless", (m) => m.headless.state === "finished");
+    c.socket.close();
+    const later = await client(url);
+    expect((await later.message("ready")).headless).toEqual([headless]);
+    expect(headless).toEqual({ id: 1, workItemId: workItem.id, prompt: "Remembered?", state: "finished", answer: proofersAnswer(withScratch("Remembered?", adapter.starts[0]?.scratch ?? "")), error: null, usage: null, startedAt: 1234, errorOutput: "", stopped: null, role: PROOFER, accountId: 0 });
+  });
+
+  it("lists no headless session where none was started, and counts them apart from the panes", async () => {
+    const { daemon: d, c, url, workItem } = await withWorkItem();
+    // The work item's pane already holds the pane id 1.
+    expect((await (await client(url)).message("ready")).headless).toEqual([]);
+    expect((await d.startRoleSession(workItem.id, "One", PROOFER)).id).toBe(1);
+    expect((await d.startRoleSession(workItem.id, "Two", PROOFER)).id).toBe(2);
+    await c.message("headless", (m) => m.headless.id === 2 && m.headless.state === "finished");
+    expect((await (await client(url)).message("ready")).headless.map((h) => [h.id, h.prompt, h.state])).toEqual([[1, "One", "finished"], [2, "Two", "finished"]]);
+  });
+
+  it("carries only the fields the protocol names, the adapter's name not among them, and a usage only with its mark", async () => {
+    const usage: Usage = { costUsd: 0.5, converted: true, models: [{ model: "owl-1", inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, costUsd: 0.5 }] };
+    const { daemon: d, c, url, workItem } = await withWorkItem({ roleAdapter: fakeAdapter({ usage: () => usage }) });
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    const changed = await c.message("headless", (m) => m.headless.state === "finished");
+    const ready = await (await client(url)).message("ready");
+    const fields = ["accountId", "answer", "error", "errorOutput", "id", "prompt", "role", "startedAt", "state", "stopped", "usage", "workItemId"];
+    expect(Object.keys(changed).sort()).toEqual(["headless", "type"]);
+    for (const info of [...told(c), ready.headless[0]!]) expect(Object.keys(info).sort()).toEqual(fields);
+    // The cost travels with whether it is a value converted at API prices, and nothing else of the agent's travels beside it.
+    for (const info of [changed.headless, ready.headless[0]!]) {
+      expect(info.usage).toEqual(usage);
+      expect(Object.keys(info.usage!).sort()).toEqual(["converted", "costUsd", "models"]);
+      expect(Object.keys(info.usage!.models[0]!).sort()).toEqual(["cacheReadTokens", "cacheWriteTokens", "costUsd", "inputTokens", "model", "outputTokens"]);
+    }
+    expect(JSON.stringify([changed, ...told(c), ready.headless])).not.toContain("fake");
+  });
+
+  it("refuses a session it cannot start with a sentence, and starts nothing", async () => {
+    const { adapter, seen } = watched();
+    const { daemon: d, c, url, workItem } = await withWorkItem({ roleAdapter: adapter });
+    await expect(d.startRoleSession(42, "Q", PROOFER)).rejects.toThrow("no work item 42");
+    await expect(d.startRoleSession(workItem.id, " \n", PROOFER)).rejects.toThrow("asking needs a work item and a prompt");
+    await expect(d.startRoleSession(workItem.id, "Q", PROOFER, 9)).rejects.toThrow("No account 9 is kept.");
+    rmSync(workItem.worktree, { recursive: true, force: true });
+    await expect(d.startRoleSession(workItem.id, "Q", PROOFER)).rejects.toThrow(`the folder of work item ${workItem.id} is gone: ${workItem.worktree}`);
+    expect(seen.started).toEqual([]);
+    expect(c.messages.some((m) => m.type === "headless")).toBe(false);
+    expect((await (await client(url)).message("ready")).headless).toEqual([]);
+  });
+});

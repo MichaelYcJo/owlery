@@ -154,7 +154,7 @@ export function cutStageRuns(printed: string | null, startedAt: number): boolean
  * the chain is stopped since `now`, the clock of the daemon that reads it:
  * nothing holds when the daemon before it ended. The store names each such
  * work item (`RepositoryStore#cutAtLoad`), and the daemon ends the stage's
- * process where it still runs and starts the chain again (`Daemon#resumeCut`).
+ * process where it still runs and starts the chain again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
  */
 export function chainRead(chain: WrittenChain | null | undefined, now: number): Chain | null {
   const copy = chain === undefined || chain === null ? null : chainOf(chain);

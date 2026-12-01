@@ -214,7 +214,7 @@ describe("a hand-over runs the route its rows say (#55, Scope items 3 and 5, sce
     const parked = await c.chain(id, "parked");
     expect([kinds(parked), parked.says]).toEqual([["route", "frame"], PARKED_SAYS]);
     const request = c.workItem(id)?.request ?? 0;
-    // The batch's answer starts the chain, with no other message (`startRequest`).
+    // The batch's answer starts the chain, with no other message (`daemon-chain-start.ts#ChainStartSubject.startRequest`).
     expect(await c.asked({ type: "answerBatch", requestId: 1, request, answers: [{ workItemId: id, questionId: 1, answer: "Inspection only" }] })).toMatchObject({ type: "done" });
     const chain = await c.chain(id, "rested");
     expect([kinds(chain), chain.atEnd]).toEqual([["route", "frame", "build", "route", "gate", "inspection"], true]);

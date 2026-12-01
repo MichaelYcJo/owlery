@@ -50,7 +50,7 @@ export interface ChainStage {
   refusals: number;
   /** The run of a broad gate, and null for every other kind of stage. */
   gate: GateRun | null;
-  /** The id of the stage's process while the stage works: its session's agent, or its broad gate's shell, each the leader of its own process group. Set once the process has started, kept where the daemon ended while the stage worked, so the next daemon ends that process before it starts the chain again (`Daemon#resumeCut`), and absent at every other time, for a pull request stage, for a session whose adapter runs no process of its own, and in a stage an earlier build stored. */
+  /** The id of the stage's process while the stage works: its session's agent, or its broad gate's shell, each the leader of its own process group. Set once the process has started, kept where the daemon ended while the stage worked, so the next daemon ends that process before it starts the chain again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`), and absent at every other time, for a pull request stage, for a session whose adapter runs no process of its own, and in a stage an earlier build stored. */
   pid?: number;
 }
 
@@ -74,7 +74,7 @@ export interface Chain {
   since: number;
   /** Set by the chain's rest `rested` at the end of its route: at the step `reviewed`, and at the step `cleared` once its pull request stage, where one is owed, ended well. A start of a run takes it away, and a stop with no run after the rest keeps it. Absent after every other rest, such as after the judgment of the route with nothing built, after a frame, or while another work item of its request holds it, and on a chain an earlier build stored. It is read on a `rested` chain alone: only such a chain that holds it starts again after a commit of the person's change of its route made outside the chain's run. */
   atEnd?: true;
-  /** Set by the chain's rest `rested` on its request's hold: before a build, a round, a fix pass, the gate, the inspection or the pull request stage, another work item of its request held an open question of its batch or no batch yet. The rest's sentence names them, and the daemon writes it again as they move. A start of a run takes it away. It is read on a `rested` chain alone: once no work item of the request is framing and no question of its batch stands open, the daemon starts each such chain of the request, as it starts each `parked` one whose record holds no open question (`Daemon#startRequest`). A daemon of an earlier build sends no such field. */
+  /** Set by the chain's rest `rested` on its request's hold: before a build, a round, a fix pass, the gate, the inspection or the pull request stage, another work item of its request held an open question of its batch or no batch yet. The rest's sentence names them, and the daemon writes it again as they move. A start of a run takes it away. It is read on a `rested` chain alone: once no work item of the request is framing and no question of its batch stands open, the daemon starts each such chain of the request, as it starts each `parked` one whose record holds no open question (`daemon-chain-start.ts#ChainStartSubject.startRequest`). A daemon of an earlier build sends no such field. */
   waits?: "request";
 }
 

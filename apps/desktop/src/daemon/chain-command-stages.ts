@@ -257,7 +257,7 @@ function listsHere(context: CommandContext): Lists {
  * record of the models the stages of the repository whose main checkout
  * holds the worktree ran on, from `ledger.jsonl` of the run folder, as the
  * judgment of a route is given them (`stages-before-build.ts#routeStage`) and as
- * the daemon's chain gives them (`Daemon#routeModelsOf`).
+ * the daemon's chain gives them (`daemon-route.ts#RouteSubject.routeModelsOf`).
  */
 async function routeModelsHere(context: CommandContext, worktree: string): Promise<RouteModels> {
   const store = new StageModelsStore(runFolder(context));
@@ -358,7 +358,7 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * turn ends when the command does, and the command tells the daemon how it
  * ended. Where the daemon reads the run as over the machine's load and the
  * command ended with a code or a signal, the gate runs once more, alone, as
- * the daemon's chain does (`daemon.ts#runGate`). A pass commits one run
+ * the daemon's chain does (`daemon-gate.ts#GateSubject.runGate`). A pass commits one run
  * block, below the sentence of the earlier run where there was one. Every
  * other end is refused with what the last run printed after the sentence,
  * which names both runs where there were two, and commits nothing.

@@ -521,7 +521,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     expect(stands.length).toBeGreaterThan(3);
     expect(stands.filter((args) => !args.includes("--symbolic-full-name"))).toEqual([]);
     expect(started.filter((args) => args[0] === "symbolic-ref")).toEqual([]);
-    // No process reads the base's commit of its own: the chain reads it through the reads above, and the read of the branch once the chain rests takes it from the read of where the branch stands (`Daemon#tookOf`).
+    // No process reads the base's commit of its own: the chain reads it through the reads above, and the read of the branch once the chain rests takes it from the read of where the branch stands (`daemon-reads.ts#ReadsSubject.tookOf`).
     expect(started.filter((args) => args.join(" ") === "rev-parse --verify --quiet main^{commit}")).toEqual([]);
   });
 

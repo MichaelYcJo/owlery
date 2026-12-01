@@ -112,13 +112,13 @@
 // its session's process id, as `kill -9` or a crash ends the app's daemon.
 // The case reads, over the next 20 seconds, whether the session's CLI and
 // its process group still run, then starts a daemon on the same run folder
-// whose adapter starts no session, so its `resumeCut` ends the cut stage's
+// whose adapter starts no session, so its `daemon-chain-start.ts#ChainStartSubject.resumeCut` ends the cut stage's
 // group where it still runs and signals nothing where it ended, before the
 // chain it starts again stops at no cost. The run keeps, in `run.json` in
 // the folder `OWLERY_ROLE_KEEP` names: the command, the date, the commit,
 // the CLI's version, what the CLI did after the daemon's end, the session's
 // id and tokens from the conversation Claude Code kept of it, and the
-// ledger's entry `resumeCut` wrote, with whether it signalled the group.
+// ledger's entry `daemon-chain-start.ts#ChainStartSubject.resumeCut` wrote, with whether it signalled the group.
 //
 // The sixth is a real proofer session on the person's login, and costs the
 // person's usage. The daemon's chain reviews, in its round 1, a branch that
@@ -527,7 +527,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       const storedChain = stored.repositories.flatMap((each) => each.workItems).find((item) => item.id === workItem.id)?.chain;
       expect([storedChain?.state, storedChain?.stages.at(-1)?.kind, storedChain?.stages.at(-1)?.pid]).toEqual(["running", "build", pid]);
 
-      // The next daemon on the same run folder. Its adapter starts no session, so the chain it starts again from the records costs nothing: its `resumeCut` ends the cut stage first, and that is what the run reads.
+      // The next daemon on the same run folder. Its adapter starts no session, so the chain it starts again from the records costs nothing: its `daemon-chain-start.ts#ChainStartSubject.resumeCut` ends the cut stage first, and that is what the run reads.
       const groupAtRestart = groupOf(pid).length;
       const real = claudeAdapter(process.env, { bundleDir, rulesDir: join(run, "roles") });
       const startedAfter: (RoleStage | null)[] = [];
@@ -540,7 +540,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       };
       const restartAt = Date.now();
       daemon = new Daemon({ token: TOKEN, runDir: run, paneKinds: PANE_KINDS, roleAdapter: adapter, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: repository.root, bundleDir });
-      // `resumeCut` enters the cut stage in the ledger once `endCut` has answered, and before the chain starts again.
+      // `daemon-chain-start.ts#ChainStartSubject.resumeCut` enters the cut stage in the ledger once `daemon-chain-start.ts#ChainStartSubject.endCut` has answered, and before the chain starts again.
       const entry = await waitFor(() => ledgerIn(run).find((each) => each.workItemId === workItem.id && each.chain?.kind === "build" && each.startedAt === stage.startedAt), CUT_WAIT_MS, "ledger entry of the cut stage");
       const enteredMs = Date.now() - restartAt;
       const groupAfter = groupOf(pid).length;
@@ -599,7 +599,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       const top = join(__dirname, "..", "..", "..");
       const commit = git(top, "rev-parse", "HEAD").trim();
       const found = await foundCli();
-      // The repository at its base, with a records root whose `config.json` names a `Broad gate`, which a start asks of every branch (`Daemon#whyNoChain`) though no gate runs on this route.
+      // The repository at its base, with a records root whose `config.json` names a `Broad gate`, which a start asks of every branch (`daemon-chain-start.ts#ChainStartSubject.whyNoChain`) though no gate runs on this route.
       const repository = temporaryRepository("review");
       made = repository;
       const { repo, base } = repository;

@@ -1,5 +1,5 @@
 // layer: pty
-// The accounts Owlery makes (`src/daemon/daemon.ts`): an account added with
+// The accounts Owlery makes (`src/daemon/daemon-accounts.ts`): an account added with
 // or without a folder, its sign-in in a pane, its name, its removal, and the
 // folders whose first sign-in had not ended when the daemon stopped. Each case
 // starts a daemon.

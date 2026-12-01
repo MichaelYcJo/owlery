@@ -80,7 +80,7 @@ export const READING_SAYS = "Owlery is reading the work item's records.";
 /** The sentence of a chain that waits for the person's answers. */
 export const PARKED_SAYS = "The chain waits for the answers to the work item's open questions.";
 
-/** The sentence of a chain run for the judgment of the route alone (`Daemon#judgeRoute`) where the records owe another step, as where the creation checked out a picked branch whose own routing holds no `route` block, or a person's edit took the block away before the run began. */
+/** The sentence of a chain run for the judgment of the route alone (`daemon-chain-start.ts#ChainStartSubject.judgeRoute`) where the records owe another step, as where the creation checked out a picked branch whose own routing holds no `route` block, or a person's edit took the block away before the run began. */
 export const ROUTE_NOT_OWED_SAYS = "The records owe no judgment of the route, so the chain ran no stage.";
 
 /** The sentence of a work item whose records owe the step `route`: no judgment of the orchestrator's stands, or the one that stands chose a route that skips the review rounds, the inspection alone or direct, before the branch held a build. */
@@ -172,7 +172,7 @@ export function notRestartedSays(why: string): string {
   return `The chain did not start again after the change of its route. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
 }
 
-/** The sentence of a chain the daemon's end cut that did not start again at the next daemon's start (`Daemon#resumeCut`): what refused the start, as a sentence of its own. */
+/** The sentence of a chain the daemon's end cut that did not start again at the next daemon's start (`daemon-chain-start.ts#ChainStartSubject.resumeCut`): what refused the start, as a sentence of its own. */
 export function cutNotResumedSays(why: string): string {
   return `The chain did not start again after the daemon's end. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
 }
@@ -207,7 +207,7 @@ export function framedSays(): string {
 /**
  * The sentence of a chain that keeps running and starts no stage while a
  * session of its work item works, or, given the worktree's setup command,
- * while that command runs and no session works (`Daemon#runChain`). The
+ * while that command runs and no session works (`daemon-chain-run.ts#ChainRunSubject.runChain`). The
  * setup's sentence names the command, which a person who handed the work
  * over never saw run, says the wait has no end but the command's, and that
  * ending the command lets the chain go on.

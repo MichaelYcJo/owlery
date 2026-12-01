@@ -43,7 +43,7 @@ export interface StoredWorkItem {
   route: StoredRoute | null;
   /** The person's change of the route in the work item's view that no commit of its `routing.md` holds yet, with the grounds the person gave and the daemon's clock at the change, which `RepositoryStore#routeWritten` clears once a commit holds it; null where none waits, and in every store an earlier build wrote. */
   routeChange: RouteChange | null;
-  /** The request its creation handed it over in, by the id `RepositoryStore#newRequest` gave, which the work items one creation hands over share, or null where its creation handed over none. The creation sets it. It changes once more where the work item's chain stops before its batch, which gives it a request of its own: at the write of the stopped chain (`Daemon#chainSet`), or at the next daemon's start where its daemon ended during the stage (the `Daemon` constructor). It changes at no other write. */
+  /** The request its creation handed it over in, by the id `RepositoryStore#newRequest` gave, which the work items one creation hands over share, or null where its creation handed over none. The creation sets it. It changes once more where the work item's chain stops before its batch, which gives it a request of its own: at the write of the stopped chain (`daemon-chain-start.ts#ChainStartSubject.chainSet`), or at the next daemon's start where its daemon ended during the stage (the constructor of `daemon-chain-start.ts#ChainStartSubject`). It changes at no other write. */
   request: number | null;
 }
 
@@ -387,7 +387,7 @@ export class RepositoryStore {
     this.countPast();
   }
 
-  /** The work items whose chain the store's load read `running`, which the daemon's end cut: the load read each as stopped (`chain.ts#chainRead`), and the daemon starts each again (`Daemon#resumeCut`). It does not change after the load. */
+  /** The work items whose chain the store's load read `running`, which the daemon's end cut: the load read each as stopped (`chain.ts#chainRead`), and the daemon starts each again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`). It does not change after the load. */
   cutAtLoad(): readonly number[] {
     return this.cut;
   }
@@ -491,7 +491,7 @@ export class RepositoryStore {
    * beside it the change no commit holds yet, with the grounds and the same
    * time, in place of any that waited, writes the store and answers with the
    * work item. Undefined where no work item has the id. Whether the choice
-   * is one the view takes is the caller's (`Daemon`'s `changeRoute`).
+   * is one the view takes is the caller's (`daemon-route.ts#RouteSubject.changeRoute`).
    */
   setRoute(id: number, choice: RouteChoice, grounds: string): Held | undefined {
     const held = this.workItem(id);
@@ -533,7 +533,7 @@ export class RepositoryStore {
    * account's id or null for none; and the setup of its
    * worktree, its chain, its pull request, its worktree's size, whether
    * Owlery made its branch, and its request where its chain stops before its
-   * batch (`Daemon#chainSet`, and the `Daemon` constructor's leave at the
+   * batch (`daemon-chain-start.ts#ChainStartSubject.chainSet`, and the leave of the constructor of `daemon-chain-start.ts#ChainStartSubject` at the
    * start), which the daemon sets. It answers whether
    * the work item is another than it was, and writes the store only where
    * it is. Undefined where no work item has the id. Whether a group is one

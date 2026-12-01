@@ -309,7 +309,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(await c.startChain(a.id)).toBe("done");
       expect(await c.chain(a.id, "stopped")).toMatchObject({ state: "stopped", says: stoppedSays("build", 1, `the build left no ${phaseRecord(1)}`) });
       const part = head(a.worktree);
-      // The person changes the route to "Review only" in the work item's view, and Owlery commits `routing.md` alone under the change's subject (`Daemon#commitRouteChange`).
+      // The person changes the route to "Review only" in the work item's view, and Owlery commits `routing.md` alone under the change's subject (`daemon-route.ts#RouteSubject.commitRouteChange`).
       const routing = `${DIRECTORY}/routing.md`;
       write(a.worktree, routing, changedInView(readFileSync(join(a.worktree, routing), "utf8"), { route: "review", destination: "stop" }, "The diff is one file of copy.", TODAY));
       git(a.worktree, "add", "--", routing);
