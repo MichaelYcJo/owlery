@@ -79,7 +79,7 @@ check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts
 | base로 머지 | Merge into `<base>` | `Destination` `open the pull request`, `Merge` `Owlery` | 같은 경로들에서, 작업의 base가 사람이 머지하는 브랜치의 어느 패턴에도 맞지 않을 때. 사람만 양식이나 작업 화면에서 고릅니다 |
 
 **사람이 머지하는 브랜치는 저장소마다 둔 설정이고, GitHub ruleset이 브랜치 이름을 쓰는 문법의 패턴 목록이며, 사람이 바꾸기 전까지는 `~DEFAULT_BRANCH` 하나입니다.** 패턴에서 `*`는 이름의 한 마디 안에서, `**`는 `/`를 넘어 맞고, `**/`는 온전한 마디 0개 이상에 맞으므로 GitHub이 읽는 대로 `qa/**/*`가 `qa/foo`에 맞습니다. `~DEFAULT_BRANCH`는 저장소의 기본 브랜치를 가리키므로 `main`, `release/*`, `hotfix/**`를 함께 둘 수 있습니다. Owlery는 ruleset 문법의 다른 부분을 읽지 않습니다. `?`, 대괄호 묶음, 백슬래시, `~ALL`처럼 `~DEFAULT_BRANCH`가 아닌 `~` 이름, `refs/heads/` 접두어를 담은 패턴은 설정이 거절하고, 그런 패턴이 그래도 머지에 이르면 모든 base에 맞으므로 머지를 통과시키지 않습니다. base는 리모트 이름을 빼고 읽습니다. 저장소의 기본 브랜치는 목록이 무엇을 담든 늘 사람이 머지하는 브랜치에 듭니다. `~DEFAULT_BRANCH`를 뺀 목록은 브랜치를 더할 뿐이고, 기본 브랜치를 빼지 않습니다. 머지 목적지는 작업의 base가 기본 브랜치가 아니고 어느 패턴에도 맞지 않을 때만 제공하고, Owlery가 머지하는 곳은 그 둘이 다 성립하는 base뿐입니다([모든 워크플로에 성립하는 것](#모든-워크플로에-성립하는-것) 7). Owlery가 기본 브랜치를 모르면 어느 base든 기본 브랜치일 수 있으므로, 머지는 제공되지도 이루어지지도 않습니다.
-check: apps/desktop/test/view.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/pull-request.test.ts
+check: apps/desktop/test/protocol.test.ts apps/desktop/test/view-settings.test.ts apps/desktop/test/view-route.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/pull-request.test.ts
 
 **`Inspection`은 `the inspector`나 `none`으로, `Merge`는 `the person`이나 `Owlery`로 답합니다.** 두 행은 `Planning`, `Implementation`, `Automation`처럼 있어도 없어도 됩니다. 행이 없거나, 두 번 적혔거나, 다른 답을 담으면 `the inspector`와 `the person`으로 읽으므로, 두 행이 생기기 전에 쓴 라우팅은 전과 같게 읽힙니다. `stop before the pull request` 아래의 `Merge` 행은 `the person`으로 읽습니다. 머지에는 PR이 있어야 하기 때문입니다.
 

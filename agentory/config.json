@@ -12,7 +12,7 @@
   "Check inputs": {
     "Broad gate": [":(exclude)agentory/threads/"],
     "test:app": ["apps/desktop/src/", "apps/desktop/role-bundle/", "apps/desktop/assets/", "apps/desktop/build.mjs", "apps/desktop/package.json", "pnpm-lock.yaml", "patches/"],
-    "screenshots": ["apps/desktop/src/renderer/", "apps/desktop/src/shared/", "apps/desktop/test/screenshots.ts", "apps/desktop/test/screenshots.test.ts", "docs/design.md"],
+    "screenshots": ["apps/desktop/src/renderer/", "apps/desktop/src/shared/", "apps/desktop/test/screenshots.ts", "apps/desktop/test/screenshots.test.ts", "apps/desktop/test/screenshots-scene.ts", "apps/desktop/test/screenshots-app.ts", "apps/desktop/test/screenshots-views.ts", "docs/design.md"],
     "install": [":(glob)**/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches/"]
   },
   "Tests reading paths": "node apps/desktop/scripts/tests-reading.mjs"

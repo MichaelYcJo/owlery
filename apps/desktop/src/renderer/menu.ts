@@ -5,8 +5,8 @@
 // is open. A row is an element with the role `group` whose items have the
 // role `menuitemradio`, one of them checked. The system draws none of it, so the page's
 // themes colour it and a case can read and press it. What a menu holds is a
-// function of ./view, one menu is open at a time, and one submenu of it.
-import { submenuPlace, type MenuAction, type MenuEntry, type MenuRow, type Submenu } from "./view";
+// function of a module of ./view/, one menu is open at a time, and one submenu of it.
+import { submenuPlace, type MenuAction, type MenuEntry, type MenuRow, type Submenu } from "./view/menus";
 
 /** How long an open submenu stays once the pointer has come onto another item of the menu. On its way from the submenu's item to a lower item of the submenu the pointer crosses the menu's next items, and the submenu waits for it. */
 export const SUBMENU_LEAVE_MS = 300;

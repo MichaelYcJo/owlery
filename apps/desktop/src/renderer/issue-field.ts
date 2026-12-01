@@ -5,12 +5,12 @@
 // it and that the daemon searches GitHub for once the typing pauses, a
 // number or an issue's address read on its own, and the pick of one issue
 // or several, each standing under the field with a button that takes it
-// out, which fills the name where it holds one. What the field says and which rows it shows are ./view's
+// out, which fills the name where it holds one. What the field says and which rows it shows are ./view/issue-field's
 // (`issueRows`, `issueSays`, `issueKey`, `issueToSearch`); this module draws
 // them and sends the requests.
 import type { ServerMessage, WorkItem } from "../shared/protocol";
 import { byId, part, request, send } from "./shared";
-import { type IssueList, type IssueRead, type IssueRow, type IssueSearch, issueActive, issueKey, issueListFoot, issueListHead, issuePick, issueRefusal, issueRowHead, issueRows, issueSays, issueToRead, issueToSearch } from "./view";
+import { type IssueList, type IssueRead, type IssueRow, type IssueSearch, issueActive, issueKey, issueListFoot, issueListHead, issuePick, issueRefusal, issueRowHead, issueRows, issueSays, issueToRead, issueToSearch } from "./view/issue-field";
 
 /** How long the field waits after a key before it reads the number typed or searches the words typed, so a number typed digit by digit is read once and words typed letter by letter are searched once. */
 const READ_WAIT_MS = 300;

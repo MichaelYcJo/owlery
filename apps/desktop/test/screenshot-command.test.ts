@@ -1,0 +1,155 @@
+// layer: app
+// The cases of the screenshot command's own functions (./screenshots.ts),
+// which start no app: the themes a run is asked for, the file of each view,
+// the run's folder, a PNG file's size, the pane a work item's events go to,
+// and the order of the scene's work items (./screenshots-scene.ts). The run
+// itself is ./screenshots.test.ts, and these cases are skipped where
+// `OWLERY_SCREENSHOTS` is `1`, as `pnpm run screenshots` sets it.
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { createdPane, pngSize, runFolder, shots, themesAsked } from "./screenshots";
+import { RUN, STORED, WORK_ITEMS } from "./screenshots-scene";
+
+describe.skipIf(RUN)("the screenshot command, without the app", () => {
+  it("captures the theme a first run opens in where no theme is asked for", () => {
+    expect(themesAsked(undefined)).toEqual(["night-watch"]);
+    expect(themesAsked("")).toEqual(["night-watch"]);
+  });
+
+  it("captures every theme where it is asked for all, and a named theme beside the first run's, in the themes' own order", () => {
+    expect(themesAsked("all")).toEqual(["night-watch", "register", "desk"]);
+    expect(themesAsked("desk")).toEqual(["night-watch", "desk"]);
+    expect(themesAsked("desk, register")).toEqual(["night-watch", "register", "desk"]);
+    expect(themesAsked("night-watch")).toEqual(["night-watch"]);
+  });
+
+  it("stands the stored work items first among the run's work items, in their order, so their ids count from 1", () => {
+    expect(WORK_ITEMS.slice(0, STORED.length).map(({ title }) => title)).toEqual(STORED);
+  });
+
+  it("refuses a name that is no theme's, and names it", () => {
+    expect(() => themesAsked("desk,letter")).toThrow("OWLERY_SCREENSHOT_THEMES names letter, and the themes are night-watch, register, desk, or all");
+  });
+
+  it("names one file for each view in each appearance of each theme", () => {
+    expect(shots(["night-watch"]).map((shot) => shot.file)).toEqual([
+      "night-watch-dark-summary.png",
+      "night-watch-dark-inbox.png",
+      "night-watch-dark-questions.png",
+      "night-watch-dark-view.png",
+      "night-watch-dark-find.png",
+      "night-watch-dark-parked.png",
+      "night-watch-dark-batch.png",
+      "night-watch-dark-finished.png",
+      "night-watch-dark-picked.png",
+      "night-watch-dark-lapsed.png",
+      "night-watch-dark-commits.png",
+      "night-watch-dark-reviewed.png",
+      "night-watch-dark-inspection-only.png",
+      "night-watch-dark-direct.png",
+      "night-watch-dark-judged-direct.png",
+      "night-watch-dark-frame.png",
+      "night-watch-dark-build.png",
+      "night-watch-dark-took.png",
+      "night-watch-dark-setup-failed.png",
+      "night-watch-dark-menu.png",
+      "night-watch-dark-route.png",
+      "night-watch-dark-tabs.png",
+      "night-watch-dark-rename.png",
+      "night-watch-dark-dialog.png",
+      "night-watch-dark-issues.png",
+      "night-watch-dark-issues-found.png",
+      "night-watch-dark-issues-picked.png",
+      "night-watch-dark-hand-over.png",
+      "night-watch-dark-settings.png",
+      "night-watch-dark-accounts.png",
+      "night-watch-dark-accounts-adding.png",
+      "night-watch-dark-accounts-added.png",
+      "night-watch-dark-machine.png",
+      "night-watch-dark-app-settings.png",
+      "night-watch-dark-delete.png",
+      "night-watch-dark-narrowed.png",
+      "night-watch-dark-check-move.png",
+      "night-watch-light-summary.png",
+      "night-watch-light-inbox.png",
+      "night-watch-light-questions.png",
+      "night-watch-light-view.png",
+      "night-watch-light-find.png",
+      "night-watch-light-parked.png",
+      "night-watch-light-batch.png",
+      "night-watch-light-finished.png",
+      "night-watch-light-picked.png",
+      "night-watch-light-lapsed.png",
+      "night-watch-light-commits.png",
+      "night-watch-light-reviewed.png",
+      "night-watch-light-inspection-only.png",
+      "night-watch-light-direct.png",
+      "night-watch-light-judged-direct.png",
+      "night-watch-light-frame.png",
+      "night-watch-light-build.png",
+      "night-watch-light-took.png",
+      "night-watch-light-setup-failed.png",
+      "night-watch-light-menu.png",
+      "night-watch-light-route.png",
+      "night-watch-light-tabs.png",
+      "night-watch-light-rename.png",
+      "night-watch-light-dialog.png",
+      "night-watch-light-issues.png",
+      "night-watch-light-issues-found.png",
+      "night-watch-light-issues-picked.png",
+      "night-watch-light-hand-over.png",
+      "night-watch-light-settings.png",
+      "night-watch-light-accounts.png",
+      "night-watch-light-accounts-adding.png",
+      "night-watch-light-accounts-added.png",
+      "night-watch-light-machine.png",
+      "night-watch-light-app-settings.png",
+      "night-watch-light-delete.png",
+      "night-watch-light-narrowed.png",
+      "night-watch-light-check-move.png",
+    ]);
+    const all = shots(["night-watch", "register", "desk"]);
+    expect(all).toHaveLength(222);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(222);
+    expect(all[221]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
+  });
+
+  it("writes into a folder named by the run's start, or into the folder it is given", () => {
+    expect(runFolder(undefined, "/app", new Date(Date.UTC(2026, 10, 22, 9, 15, 0, 123)))).toBe("/app/screenshots/20261122T091500Z");
+    expect(runFolder("", "/app", new Date(Date.UTC(2026, 0, 2, 3, 4, 5)))).toBe("/app/screenshots/20260102T030405Z");
+    expect(runFolder("/elsewhere/shots", "/app", new Date(0))).toBe("/elsewhere/shots");
+    expect(runFolder("shots", "/app", new Date(0))).toBe(resolve("shots"));
+  });
+
+  it("reads a PNG file's width and height, and refuses bytes that are not a PNG file's", () => {
+    // The first 24 bytes of a PNG file of 1440 by 900: its signature, and the length, the name and the first two fields of its header.
+    const head = Buffer.from("89504e470d0a1a0a0000000d49484452000005a000000384", "hex");
+    expect(pngSize(head)).toEqual({ width: 1440, height: 900 });
+    expect(() => pngSize(Buffer.from("not a PNG file, and long enough to hold a header"))).toThrow("the bytes are not a PNG file's");
+    expect(() => pngSize(head.subarray(0, 20))).toThrow("the bytes are not a PNG file's");
+    const noHeader = Buffer.from(head);
+    noHeader.write("IDAT", 12, "latin1");
+    expect(() => pngSize(noHeader)).toThrow("the bytes are not a PNG file's");
+    const noSignature = Buffer.from(head);
+    noSignature[0] = 0x88;
+    expect(() => pngSize(noSignature)).toThrow("the bytes are not a PNG file's");
+  });
+
+  it("feeds a work item's events to the pane its creation named, never to the setup pane that started before it, and refuses a work item without that pane", () => {
+    const workItems = [
+      { id: 1, title: "Rename the settings file", setup: null },
+      { id: 2, title: "Fix the login redirect", setup: { paneId: 3 } },
+      { id: 3, title: "Set up alone", setup: { paneId: 5 } },
+    ];
+    const sessions = [
+      { id: 1, workItemId: 1 },
+      { id: 3, workItemId: 2 },
+      { id: 4, workItemId: 2 },
+      { id: 5, workItemId: 3 },
+    ];
+    expect(createdPane({ workItems, sessions }, "Rename the settings file").id).toBe(1);
+    expect(createdPane({ workItems, sessions }, "Fix the login redirect").id).toBe(4);
+    expect(() => createdPane({ workItems, sessions }, "Set up alone")).toThrow("the daemon lists no pane of Set up alone");
+    expect(() => createdPane({ workItems, sessions }, "Add an export of the history")).toThrow("the daemon lists no pane of Add an export of the history");
+  });
+});

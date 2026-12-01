@@ -3,16 +3,19 @@
 // state and not the window's, so the dialog draws what the daemon last said,
 // a Save sends what the person changed, and the daemon's `machine` is what
 // the dialog then draws. Against a daemon that keeps no cap the button that
-// opens it is hidden.
+// opens it is hidden. The dialog's wait on the daemon's answer to a Save is
+// `MACHINE` (./dialog).
 import type { Cap } from "../shared/protocol";
 import { byId, held, send } from "./shared";
-import { capChanges, type CapRow, heavyQueue, heavyRanRows, machineDialog, machineQueue } from "./view";
+import { capChanges, type CapRow, heavyQueue, heavyRanRows, machineDialog, machineQueue } from "./view/machine";
+import { type Asking } from "./dialog";
 
 const button = byId<HTMLButtonElement>("machine-button");
 const dialog = byId<HTMLDialogElement>("machine-dialog");
 const readingPlace = byId("machine-reading");
 const capsPlace = byId("machine-caps");
 const refusal = byId("machine-error");
+export const MACHINE: Asking = { dialog: byId<HTMLDialogElement>("machine-dialog"), error: byId("machine-error"), button: byId<HTMLButtonElement>("machine-submit") };
 
 // The rows as the dialog last drew them, and what the person did to each field since the dialog opened: typed in it, or pressed "Use the default" after it.
 let drawn: CapRow[] = [];
@@ -166,6 +169,11 @@ export function openMachine(): void {
   showMachine();
   send({ type: "readMachine" });
   send({ type: "readHeavyRuns" });
+}
+
+/** Draws the Machine dialog where it is open, through the hold: at a `machine` message, whose draw replaces the rows of its lists, and at an `inbox`, which carries the chain's stage that names a session that waits. One function, so the hold keeps it once per press. The `heavyRuns` answer to the person's opening of the dialog draws it at once. */
+export function drawMachineDialog(): void {
+  if (MACHINE.dialog.open) showMachine();
 }
 
 /** Wires the dialog's two buttons. A Save sends the caps the person changed through `save`, says a value the daemon would refuse in the dialog, and closes the dialog where nothing changed. */
