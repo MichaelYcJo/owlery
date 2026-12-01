@@ -1,0 +1,8 @@
+# Changelog: the check refuses the kind and recurs lines
+
+Issue #546. The pull request check read a finding block of a round record by Owlery's own copy of the grammar, which took neither the `kind:` line nor the `recurs:` line that AgenticSeal 0.45.0's proofer writes under every finding. A round record that AgenticSeal's own gate read was refused by Owlery's check at the first such line, "no field of a finding block".
+
+- **The check reads `kind:` and `recurs:` as AgenticSeal 0.45.0 spells them.** `kind:` takes one of the six values of that release, at most once, and `recurs:` takes `round-<N>#<n>`, at most once. A block with neither line reads as before, and `confirms: none` still reads. A kind of none of the six values, a second line of either, and a `recurs:` that names a round alone are refused with 0.45.0's sentences. The check reads the shape of `recurs:` and does not look for the finding it names.
+- **The daemon reads the same two lines.** The reader of `apps/desktop/src/daemon/record-blocks.ts` takes them with the same values and the same sentences, so a round a proofer wrote reads the same in the work item's view and in the check. The parity case holds both readers to the same fixtures, and now compares each refusal's sentence as well as its line.
+- **The check's pin moves to the release that holds the reader.** The workflow clones Owlery 0.3.2, its tag or, until the tag exists, its branch, and the version of the desktop app moves to 0.3.2 with it, as the case that holds the two together asks.
+- **A daemon of an earlier build keeps its own reader** until the app replaces it, and a connected repository gets the reader when its workflow's pin moves at the app's update.
