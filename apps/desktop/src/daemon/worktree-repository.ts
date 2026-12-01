@@ -28,7 +28,7 @@ function checkoutOf(where: string): string | null {
 }
 
 /** What git lists of a repository's worktrees. The first is the main checkout's top-level folder where the git directory is that folder's `.git`, the git directory itself where it stands elsewhere, and a bare repository's folder, marked `bare`. */
-export const MAIN_CHECKOUT =["worktree", "list", "--porcelain"];
+export const MAIN_CHECKOUT = ["worktree", "list", "--porcelain"];
 
 /** The first worktree among what `git worktree list --porcelain` printed, which `MAIN_CHECKOUT` says what it is, and whether git marked it `bare`. Null where git printed none. */
 export function mainCheckout(listed: string): { folder: string; bare: boolean } | null {

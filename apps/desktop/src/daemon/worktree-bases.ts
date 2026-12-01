@@ -21,7 +21,7 @@ export async function baseRef(repo: string, base: string): Promise<string | null
 }
 
 /** What `for-each-ref` prints of each ref before any count: its name, the ref it names or nothing, and its commit. */
-export const REF_FIELDS ="%(refname) %(symref) %(objectname)";
+export const REF_FIELDS = "%(refname) %(symref) %(objectname)";
 
 /** One ref as `REF_FIELDS`, or its first fields alone, printed it, with the numbers of the `ahead-behind` atoms that follow them, in their order. */
 export interface RefLine {

@@ -13,7 +13,7 @@ import { execFile } from "node:child_process";
  * gives a child's output, a megabyte, ends the read of a branch that changed
  * some thousands of files, and of a repository that holds as many branches.
  */
-export const BRANCH_OUTPUT_BYTES =256 * 1024 * 1024;
+export const BRANCH_OUTPUT_BYTES = 256 * 1024 * 1024;
 
 export function git(cwd: string, args: string[], maxBuffer = 1024 * 1024): Promise<string> {
   return new Promise((resolve, reject) => {
