@@ -85,7 +85,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     return c.chain(id, state);
   }
 
-  it("runs the repository's command once the rounds settle and commits a passed run: the record names the head the command ran on against the work item's base commit, the inspector then clears that commit, the run has one entry of the ledger with no usage, which names the gate and its round, beside one for each session, a second start runs no stage, a later commit of the work item's directory that is no closing record owes the inspection on that commit and no gate and no round, so the gate ran once (S1), and a later change of a source file owes a round, then the gate and the inspection", async () => {
+  it("runs the repository's command once the rounds settle and commits a passed run: the record names the head the command ran on against the work item's base commit, the inspector then clears that commit, the run has one entry of the ledger with no usage, which names the gate and its round and the commit the command ran on, and no session and nothing given, beside one for each session, a second start runs no stage, a later commit of the work item's directory that is no closing record owes the inspection on that commit and no gate and no round, so the gate ran once (S1), and a later change of a source file owes a round, then the gate and the inspection", async () => {
     const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: settledWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     const base = a.baseCommit ?? "";
@@ -102,7 +102,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     // The ledger holds one entry for each stage: the gate, and the inspector's session, which no call of the inspection's own made.
     const ledger = await c.asked({ type: "readLedger", requestId: 20, workItemId: a.id });
     expect(ledger.type === "ledger" ? ledger.entries.map(({ stage, state }) => [stage, state]) : ledger).toEqual([[{ role: null, stage: "gate" }, "finished"], [{ role: "inspector", stage: "inspection" }, "finished"]]);
-    expect(await gateEntries(c, a.id, 2)).toEqual([{ workItemId: a.id, repo: made.repo, branch: a.branch, stage: { role: null, stage: "gate" }, chain: { kind: "gate", round: 1 }, startedAt: NOW, endedAt: NOW, state: "finished", stopped: null, usage: null, account: null, model: null }]);
+    expect(await gateEntries(c, a.id, 2)).toEqual([{ workItemId: a.id, repo: made.repo, branch: a.branch, stage: { role: null, stage: "gate" }, chain: { kind: "gate", round: 1 }, startedAt: NOW, endedAt: NOW, state: "finished", stopped: null, usage: null, account: null, model: null, head: read, session: null, given: null }]);
     // `true` printed nothing, so nothing is kept.
     expect(await output(c, a.id, 3)).toBe("Owlery keeps no output of a broad gate of work item 1.");
 

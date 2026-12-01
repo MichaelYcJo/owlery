@@ -6,7 +6,7 @@ import type { InstalledApp } from "../shared/ipc";
 import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
 import type { StageModels } from "../shared/stage-models";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, routeOwedSays, SETUP_HEAD, setupSection, stateHeading, stepLines, STEPS_HEAD, stateSays, stateWithAge, tookUnmerged, unreadLines, untakenSays, wordOwedSays, workItemEntries, type Change, type ChangedSet, type CommitLine, type Entry, type StateFilter } from "./view";
+import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, litBy, markedBy, matchWorkItems, placeStarted, placeWords, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, type Role, stageFacts, RUN_SETUP_SAYS, inspectionShown, routeOwedSays, SETUP_HEAD, setupSection, stateHeading, stepLines, STEPS_HEAD, stateSays, stateWithAge, tookUnmerged, unreadLines, untakenSays, wordOwedSays, workItemEntries, type Change, type ChangedSet, type CommitLine, type Entry, type StateFilter } from "./view";
 
 export const held = {
   /** True from the daemon's `ready` on. No screen is shown before it. */
@@ -308,12 +308,13 @@ function counts(text: string): HTMLElement {
  * branch's head name of it, then its lines. Each mark is its words, and says
  * its whole words to a pointer and to a screen reader; a verdict's mark that
  * the work item's inspection names carries the inspection's place, lit or
- * parted, before its words.
+ * parted, before its words. A mark whose commit a stage of the picked role
+ * named is lit (./view, `litBy`).
  */
-function commitTail(line: CommitLine, workItem: WorkItem): HTMLElement {
+function commitTail(line: CommitLine, workItem: WorkItem, picked: Role | null): HTMLElement {
   const tail = part("tail", "");
   for (const mark of line.marks) {
-    const element = part(`commit-mark ${mark.by}`, "");
+    const element = part(`commit-mark ${mark.by}${litBy(mark.by, picked) ? " lit" : ""}`, "");
     if (mark.inspection) element.append(markPlace("line", workItem.inspection, null));
     element.append(mark.words);
     element.setAttribute("role", "img");
@@ -361,9 +362,14 @@ function item(className: string, ...parts: HTMLElement[]): HTMLElement {
  * each name but the last place's joins it to the next place, where the
  * theme draws one, and the inspector's place holds the inspection's place
  * there. Under the places stands each place's line of text, plain text and
- * never markup, in the colour of a failure for a place that failed.
+ * never markup, in the colour of a failure for a place that failed. Where
+ * `pick` is given, as a view gives it, each place that has started
+ * (./view, `placeStarted`) holds its mark, its name and its note in a
+ * button whose words are the mark's, whose press hands `pick` the place's
+ * role, and the place of the `picked` role is drawn picked. A place not
+ * started stays a mark, as does every place where `pick` is not given.
  */
-function approvalSection(entry: Entry): HTMLElement | null {
+function approvalSection(entry: Entry, pick: ((role: Role) => void) | undefined, picked: Role | null): HTMLElement | null {
   const places = approvalPlaces(entry.workItem);
   if (places === null) return null;
   const now = Date.now();
@@ -372,8 +378,23 @@ function approvalSection(entry: Entry): HTMLElement | null {
   line.append(
     ...places.map((place, index) => {
       const after = place.role === "inspector" ? [markPlace("line", entry.workItem.inspection, untakenSays(entry.workItem))] : index < places.length - 1 ? [part("join", "")] : [];
-      const head = row(iconOf(place.state, placeWords(place, now)), part("name", place.name), ...after);
-      const element = item(`place ${place.state}`, head, part("note", place.note));
+      const words = placeWords(place, now);
+      const head = row(iconOf(place.state, words), part("name", place.name), ...after);
+      const note = part("note", place.note);
+      if (pick === undefined || !placeStarted(place)) {
+        const element = item(`place ${place.state}`, head, note);
+        element.dataset.role = place.role;
+        return element;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "press";
+      button.setAttribute("aria-label", words);
+      button.title = `Show the ${place.role}'s stages on the inspection sheet`;
+      if (place.role === picked) button.setAttribute("aria-current", "true");
+      button.append(head, note);
+      button.addEventListener("click", () => pick(place.role));
+      const element = item(place.role === picked ? `place ${place.state} picked` : `place ${place.state}`, button);
       element.dataset.role = place.role;
       return element;
     }),
@@ -423,21 +444,24 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * that the daemon did not read, and the section is drawn for those lines
  * alone where the record gave no decision. The first `gained` commits carry
  * the dot of a commit the branch gained since the person last looked. A
- * view gives both of `acts`, and a preview neither. Where `reverse` is
+ * view gives every one of `acts`, and a preview none. Where `reverse` is
  * given, each decision that stands offers "Reverse", whose press hands
  * `reverse` the decision's id. Where `take` is given, each step left offers
  * "Mark taken", whose press hands `take` the step's id, and a step taken
  * reads "Taken" in either place. Where `runSetup` is given, the setup offers
  * "Run setup again" while it does not run, whose press calls `runSetup`
  * with the command the section names, whole, the one the daemon may then
- * run.
+ * run. Where `pick` is given, each place of the approval line that has
+ * started is a button whose press hands `pick` its role, and `picked` is
+ * the role whose place is drawn picked and whose stages' marks of the
+ * commits are lit.
  */
-export function detail(entry: Entry, gained: number, { reverse, take, runSetup }: { reverse?: (decisionId: number) => void; take?: (stepId: number) => void; runSetup?: (command: string | null) => void } = {}): HTMLElement[] {
+export function detail(entry: Entry, gained: number, { reverse, take, runSetup, pick, picked }: { reverse?: (decisionId: number) => void; take?: (stepId: number) => void; runSetup?: (command: string | null) => void; pick?: (role: Role) => void; picked?: Role | null } = {}): HTMLElement[] {
   const parts: HTMLElement[] = [];
   const says = stateSays(entry.session, held.paneKinds);
   // The agent's words are plain text, never markup. Where the agent waits for the person the card says so by its class, and the theme gives that card its edge.
   if (says) parts.push(section(says.waiting ? "says waiting" : "says", heading(says.head), ...(says.questions.length > 0 ? says.questions.map(askedPart) : [part("said", says.text)])));
-  const approval = approvalSection(entry);
+  const approval = approvalSection(entry, pick, picked ?? null);
   if (approval) parts.push(approval);
   // The sentence of the commit the branch took from another work item's unmerged work, whole: the line cuts it at its width, and its second half says how to take that work. It is the daemon's words, plain text, never markup.
   const took = tookUnmerged(entry.workItem);
@@ -499,7 +523,7 @@ export function detail(entry: Entry, gained: number, { reverse, take, runSetup }
         mark.setAttribute("aria-label", "New since you were last here");
         mark.title = "New since you were last here";
       }
-      return item("commit", mark, part("hash", line.hash), part("subject", line.subject), commitTail(line, entry.workItem), part("age", line.age));
+      return item("commit", mark, part("hash", line.hash), part("subject", line.subject), commitTail(line, entry.workItem, picked ?? null), part("age", line.age));
     });
     parts.push(section("commits", heading("Commits"), ...(lines.length > 0 ? [listOf(lines)] : []), ...(commits.foot ? [part("hint foot", commits.foot)] : [])));
   }
@@ -528,26 +552,90 @@ export function detail(entry: Entry, gained: number, { reverse, take, runSetup }
   return parts;
 }
 
-/** One stage's line of the back: its name, how it ended, its time, its tokens, its cache and its cost, each in a cell under `STAGE_COLUMNS`. */
-function stageLine(line: StageLine): HTMLElement {
+/** A record's text as the sheet shows it under a stage's line: its path, and the text with whether the daemon cut it, or the daemon's refusal, or neither while the answer is awaited. */
+export interface RecordShown {
+  path: string;
+  text: string | null;
+  cut: boolean;
+  refusal: string | null;
+}
+
+/**
+ * What a work item's view draws its sheet with beyond the back: the role
+ * whose stages are marked, the sentence of a picked role with no stage on
+ * the sheet, the records shown under a line, or nothing where its record is
+ * hidden, and the act a press of a line's "Show the record" calls.
+ */
+export interface SheetActs {
+  picked: Role | null;
+  noStage: string | null;
+  shown: (line: StageLine) => readonly RecordShown[] | undefined;
+  show: (line: StageLine) => void;
+}
+
+/** A stage line's key in the sheet: its kind and its round, which name the records it left. */
+export function stageKey(line: StageLine): string {
+  return `${line.kind} ${String(line.round)}`;
+}
+
+/**
+ * One stage's line of the back: its name, how it ended, its time, its
+ * tokens, its cache and its cost, each in a cell under `STAGE_COLUMNS`, and
+ * under them, spanning them, its second row: the line's facts as sentences
+ * (./view, `stageFacts`), "Show the record" where the line names a record,
+ * and each record's text the person asked for, under its path where the line
+ * names more than one, whole and plain, never markup. A line of the picked
+ * role's kinds is marked.
+ */
+function stageLine(line: StageLine, acts: SheetActs | undefined): HTMLElement {
   const cost = part("cost", "");
   if (line.cost === "none") cost.append("No cost reported");
   else if (line.cost !== null) cost.append(line.cost.amount, ...(line.cost.converted ? [" ", part("converted", "converted")] : []));
-  return item(
-    "stage",
+  const element = item(
+    acts !== undefined && markedBy(line.kind, acts.picked) ? "stage marked" : "stage",
     part("name", line.name),
     part(line.failed ? "ended failed" : "ended", line.ended ?? ""),
-    part("time", line.time),
+    part("time", line.time ?? ""),
     part("tokens", line.tokens === null ? "" : `${line.tokens.input} / ${line.tokens.output}`),
     part("cache", line.tokens === null ? "" : `${line.tokens.cacheRead} / ${line.tokens.cacheWritten}`),
     cost,
   );
+  element.dataset.line = stageKey(line);
+  const facts = stageFacts(line);
+  const offers = acts !== undefined && line.record.length > 0;
+  if (facts.length === 0 && !offers) return element;
+  const second = document.createElement("div");
+  second.className = "second";
+  if (facts.length > 0) second.append(withCode("facts", facts.join(" ")));
+  if (offers) {
+    const shown = acts.shown(line);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "quiet show";
+    button.textContent = shown === undefined ? RECORD_SHOWS : RECORD_HIDES;
+    button.title = shown === undefined ? "Show the record this stage left, as the branch's head commit holds it" : "Hide the record this stage left";
+    button.setAttribute("aria-expanded", String(shown !== undefined));
+    button.addEventListener("click", () => acts.show(line));
+    second.append(button);
+    for (const record of shown ?? []) {
+      if (line.record.length > 1) second.append(withCode("record-path", `\`${record.path}\``, "p"));
+      if (record.refusal !== null) second.append(withCode("record-refused", record.refusal, "p"));
+      else if (record.text === null) second.append(part("record-reading", RECORD_READING));
+      else {
+        // The record's text is plain text, never markup, whole, with its line breaks kept by the style.
+        second.append(part("record-text", record.text));
+        if (record.cut) second.append(part("record-cut", recordCutSays(record.text)));
+      }
+    }
+  }
+  element.append(second);
+  return element;
 }
 
 /** A list of stages' lines under the words of their columns, or nothing where there is no stage. Every list of the back sets its cells in the same columns. */
-function stageLines(lines: readonly StageLine[]): HTMLElement[] {
+function stageLines(lines: readonly StageLine[], acts: SheetActs | undefined): HTMLElement[] {
   if (lines.length === 0) return [];
-  const list = listOf([item("columns", ...STAGE_COLUMNS.map((words) => part("caption", words))), ...lines.map(stageLine)]);
+  const list = listOf([item("columns", ...STAGE_COLUMNS.map((words) => part("caption", words))), ...lines.map((line) => stageLine(line, acts))]);
   list.className = "stages";
   return [list];
 }
@@ -563,10 +651,10 @@ function findingLine(line: FindingLine): HTMLElement {
   return item("finding", part("number", `${String(line.number)}.`), withCode("says", line.says), withCode(line.open ? "close open" : "close", line.close), row(part("severity", line.severity), places), ...(line.names === null ? [] : [part("names", line.names)]));
 }
 
-/** One round's part of the back: its title with the commit it read, its findings or the sentence of a round with none, the lines of its record not read, and the stages that ran for it. */
-function roundPart(round: RoundPart): HTMLElement {
+/** One round's part of the back: its title with the commit it read, its findings or the sentence of a round with none, the lines of its record not read, and the stages that ran for it. The part is marked where the proofer is picked, since its title and its findings are the round's record. */
+function roundPart(round: RoundPart, acts: SheetActs | undefined): HTMLElement {
   const element = document.createElement("section");
-  element.className = "round";
+  element.className = acts?.picked === "proofer" ? "round marked" : "round";
   element.append(withCode("caption", round.title, "h3"));
   if (round.findings.length > 0) {
     const list = document.createElement("ol");
@@ -576,7 +664,7 @@ function roundPart(round: RoundPart): HTMLElement {
   }
   if (round.says !== null) element.append(withCode("round-says", round.says, "p"));
   if (round.unread !== null) element.append(withCode("unread", round.unread, "p"));
-  element.append(...stageLines(round.stages));
+  element.append(...stageLines(round.stages, acts));
   return element;
 }
 
@@ -590,9 +678,12 @@ function roundPart(round: RoundPart): HTMLElement {
  * sums; the line of the sessions outside the chain; the sentence on a
  * converted cost; the refused calls; and the lines not read. Where `back` is
  * a sentence, as before the answers come and where one was refused, the
- * place holds that sentence alone. Every text is plain, never markup.
+ * place holds that sentence alone. Every text is plain, never markup. A
+ * view's `acts` mark the picked role's stages, put the sentence of a
+ * picked role with no stage first, and give each line that names a record
+ * its "Show the record".
  */
-export function backParts(back: Back | string, inspection: Inspection | null | undefined, untaken: string | null): HTMLElement[] {
+export function backParts(back: Back | string, inspection: Inspection | null | undefined, untaken: string | null, acts?: SheetActs): HTMLElement[] {
   if (typeof back === "string") return [part("back-waits", back)];
   const shown = inspectionShown(inspection, untaken);
   const words = part("words", "");
@@ -605,7 +696,7 @@ export function backParts(back: Back | string, inspection: Inspection | null | u
   const head = document.createElement("header");
   head.className = "back-head";
   head.append(markPlace("view", inspection, untaken), words);
-  const parts: HTMLElement[] = [head];
+  const parts: HTMLElement[] = [...(acts?.noStage ? [withCode("no-stage", acts.noStage, "p")] : []), head];
   if (back.record.length > 0) {
     const record = document.createElement("dl");
     record.className = "back-record";
@@ -622,14 +713,14 @@ export function backParts(back: Back | string, inspection: Inspection | null | u
     if (back.before.length > 0) {
       const before = document.createElement("section");
       before.className = "before";
-      before.append(...stageLines(back.before));
+      before.append(...stageLines(back.before, acts));
       chain.append(before);
     }
-    chain.append(...back.rounds.map(roundPart));
+    chain.append(...back.rounds.map((round) => roundPart(round, acts)));
     if (back.after.length > 0) {
       const after = document.createElement("section");
       after.className = "after";
-      after.append(...stageLines(back.after));
+      after.append(...stageLines(back.after, acts));
       chain.append(after);
     }
     parts.push(chain);

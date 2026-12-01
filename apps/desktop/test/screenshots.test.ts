@@ -22,8 +22,8 @@
 // questions wait for the person's answers,
 // and writes one PNG file for each view (the summary,
 // the inbox, the question screen at the request, a work item's view, the find bar over that view's pane, the
-// view of the parked work item, the view of the request's first work item, whose batch waits, the view of the finished work item, the
-// view of the lapsed one, that work item's commits in the inbox's preview, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose build of phase 2 failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the route dialog of the one made on "Review only", the view of the work item at
+// view of the parked work item, the view of the request's first work item, whose batch waits, the view of the finished work item, that view with its
+// proofer's place pressed and round 1's record shown, the view of the lapsed one, that work item's commits in the inbox's preview, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose build of phase 2 failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the route dialog of the one made on "Review only", the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
 // the dialog that renames that tab, the "New work item" form with "Review only" chosen, the
 // "New work item" form listing a repository's issues, the form with a word
@@ -212,9 +212,10 @@ import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { GATE_OUTPUT_FOLDER } from "../src/daemon/gate";
 import { MARKER, workflowText } from "../src/daemon/records-place";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
+import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { copyIncluded } from "../src/daemon/worktree-setup";
 import { WINDOW_SIZE } from "../src/main/window-size";
-import { type Chain, type ChainStage, type ClientMessage, JUDGED_LABEL, type Machine, type PullRequest, ROLE_STAGES, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type WorkItem, type WorktreeSetup } from "../src/shared/protocol";
+import { type Chain, type ChainStage, type ClientMessage, JUDGED_LABEL, type LedgerEntry, type Machine, type PullRequest, ROLE_STAGES, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type WorkItem, type WorktreeSetup } from "../src/shared/protocol";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { chainEntry, commitAll, commitInspection, commitClearedAfterAFix, parkedOnAQuestion, roundRecord, TODAY, write } from "./chain-run";
@@ -332,7 +333,7 @@ const GATE_SCRIPT = "#!/bin/sh\nprintf ' Test Files  2 passed\\n      Tests  12 
 /** Why the shown work item's broad gate failed, as the daemon writes it, and what that run printed, which the run stores as the output of the shown chain's gate. */
 const GATE_FAILURE = "the command exited with code 1";
 const GATE_FAILED_PRINTED = " FAIL  redirect.test.ts > keeps the query string\n AssertionError: expected '/login' to be '/login?next=%2Fhistory'\n Test Files  1 failed | 1 passed\n      Tests  1 failed | 11 passed\n";
-/** The finished work item, which the run stores with a rested chain and a pull request whose checks passed: the run commits the records of a chain that cleared it after one fix in its worktree, in the folder of the records this name gives, and appends that chain's stages to the daemon's ledger. Its view is the view "finished". */
+/** The finished work item, which the run stores with a rested chain and a pull request whose checks passed: the run commits the records of a chain that cleared it after one fix in its worktree, in the folder of the records this name gives, and appends that chain's stages to the daemon's ledger. Its view is the view "finished", and that view with its proofer's place pressed and round 1's record shown is the view "picked". */
 const FINISHED = "Add an export of the history";
 /** The work item whose chain's stage waits for the machine: the run stores it parked on one question, sets the cap on agents to the agents that run and answers the question, so the daemon resumes the chain and its first stage, round 1, waits for the machine and never starts. */
 const QUEUED = "Rename the settings file";
@@ -458,6 +459,16 @@ const CHECKS = ["records", "inspection"];
 const FINISHED_RECORDS = "1795396352-add-an-export-of-the-history";
 /** The stages of the finished work item's chain, in the order they ended: four agents' turns and the gate. */
 const FINISHED_STAGES = [["round", 1], ["fix-pass", 1], ["round", 2], ["gate", 2], ["inspection", 2]] as const;
+/** The session each agent's stage of the finished chain ran in, as its agent named it, by the stage's place in `FINISHED_STAGES`: invented ids of the form Claude Code gives a conversation. The gate runs no agent and names none. */
+const FINISHED_SESSIONS = ["3b9d6f2e-41c8-4a7e-9f05-c2d81e6a4b73", "a7e04c91-6d2b-4f38-b1e9-5c3f8d2a0e67", "e52f8b3d-9a16-4c4e-8d27-1f6b0c9e3a85", null, "0c6a3e7f-b84d-4e19-a5f2-9d71e2c8b046"] as const;
+/** The bundle's workflow, which gives each agent's stage of the finished chain the model it was launched on and what it was given, as the daemon's `beginHeadless` reads it. */
+const WORKFLOW_OF_THE_BUNDLE = loadWorkflow(join(APP_DIR, "role-bundle"));
+/** An entry of the finished chain as a headless session's entry names it: an agent's stage under the account handed over, with its session, the model its stage in the bundle's workflow gives and the agent's definition and documents it was given; the gate's entry names none of them, as the gate's runner writes it. */
+function ranAs(entry: LedgerEntry, session: string | null): LedgerEntry {
+  if (entry.stage === null || entry.stage.role === null) return entry;
+  const stage = stageFor(WORKFLOW_OF_THE_BUNDLE, entry.stage);
+  return { ...entry, account: { id: HANDED_ID, name: HANDED }, model: stage.model, session, given: { agent: stage.agent, documents: [...stage.documents] } };
+}
 /** The work item whose inspection a later commit lapsed: the run commits the records of an inspection in its worktree, in the folder of the records this name gives, and one commit after them. Its view is the view "lapsed". */
 const LAPSED = "Cache the user avatars";
 const LAPSED_RECORDS = "1795396354-cache-the-user-avatars";
@@ -585,6 +596,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-parked.png",
       "night-watch-dark-batch.png",
       "night-watch-dark-finished.png",
+      "night-watch-dark-picked.png",
       "night-watch-dark-lapsed.png",
       "night-watch-dark-commits.png",
       "night-watch-dark-reviewed.png",
@@ -621,6 +633,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-parked.png",
       "night-watch-light-batch.png",
       "night-watch-light-finished.png",
+      "night-watch-light-picked.png",
       "night-watch-light-lapsed.png",
       "night-watch-light-commits.png",
       "night-watch-light-reviewed.png",
@@ -738,6 +751,9 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const ACCOUNT_NAMES = `[...document.querySelectorAll("#accounts-list li")].map((row) => row.querySelector(".account-name > span")?.textContent).join()`;
   /** A role's place of the approval line in the view's right column. */
   const place = (role: string): string => `#view-detail section.approval .place[data-role="${role}"]`;
+  /** Round 1's own line on the sheet, in its round's part, and the expression that reads it. */
+  const ROUND_ONE_SELECTOR = `#back .round .stage[data-line="round 1"]`;
+  const ROUND_ONE = `document.querySelector(${JSON.stringify(ROUND_ONE_SELECTOR)})`;
   /** The roles of the places the view's approval line holds, in its order, with commas between them. */
   const ROLES_DRAWN = `[...document.querySelectorAll("#view-detail section.approval .place")].map((place) => place.dataset.role).join()`;
   /** The route's words after the heading of the view's approval line. */
@@ -915,6 +931,18 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && !document.getElementById("view-pull-request").hidden && document.getElementById("pull-request-number").textContent === ${JSON.stringify(PULL_REQUEST)} && document.getElementById("pull-request-checks").textContent === "Checks passed" && [...document.querySelectorAll("#pull-request-list .name")].map((name) => name.textContent).join() === ${JSON.stringify(CHECKS.join())} && document.querySelector('${place("inspector")} .note')?.textContent === "Cleared" && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#tabs .tab.back.active") && document.querySelectorAll("#back .round").length === 2 && document.querySelector("#back .finding .close")?.textContent.startsWith("Fixed in ") && [...document.querySelectorAll("#back .stage .cost")].filter((cost) => cost.textContent.endsWith("converted")).length === 4`, "the finished work item's view with the inspection sheet in front, its finding fixed and its four turns' converted costs, its pull request with its number, its state and each check under the lit inspection's place, and its inspector's place cleared");
       // The approval line stands under what the agent says, so the column is scrolled until the line is the last thing in it, as in the view's shot.
       await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+    },
+    picked: async () => {
+      // The finished work item's view, with its proofer's place pressed: the sheet marks the two rounds and scrolls to the first, each line's second row names the session, the account, the model and what the stage was given, and the view's commits light the rounds' marks.
+      await show.finished();
+      await app.click(`${place("proofer")} button.press`);
+      const round = WORKFLOW_OF_THE_BUNDLE.stages["proofer at round"];
+      await app.until(`document.querySelector('${place("proofer")}.picked > button.press[aria-current="true"]') && document.querySelectorAll("#back .round.marked").length === 2 && ${ROUND_ONE}?.querySelector(".second .facts")?.textContent.startsWith(${JSON.stringify(`Session ${FINISHED_SESSIONS[0]} under ${HANDED}, on ${String(round.model)}. Given ${round.agent} and `)}) && [...document.querySelectorAll("#view-detail section.commits .commit-mark.lit")].map((mark) => mark.textContent).sort().join() === "Round 1,Round 2"`, "the finished work item's proofer's place picked, its two rounds marked on the sheet, round 1's session under the account on its model with what it was given, and the rounds' marks of its commits lit");
+      // "Show the record" on round 1's own line draws the round's record under its second row, once the daemon answers.
+      await app.click(`${ROUND_ONE_SELECTOR} .second .show`);
+      await app.until(`${ROUND_ONE}?.querySelector(".record-text")?.textContent.includes("# Review round 1: ${FINISHED_RECORDS}") && ${ROUND_ONE}.querySelector(".second .show").textContent === "Hide the record"`, "round 1's record under its line, and its button hiding it");
+      // The picked place stands at the right column's top, with the commits and their lit marks under it.
+      await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "start" })`);
     },
     lapsed: async () => {
       await app.click(`#repositories button[data-work-item="${LAPSED_ID}"]`);
@@ -1496,12 +1524,12 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
-    // The finished work item: its branch takes the commits of the chain that cleared it, made before the start, so its inspection is given after the look, and the entries of that chain's stages are appended to the daemon's ledger, which the daemon reads at each `readLedger`. The stored pull request names the cleared commit as the one pushed, and the daemon's next read of it through the stand-in for `gh` gives that commit as its head.
+    // The finished work item: its branch takes the commits of the chain that cleared it, made before the start, so its inspection is given after the look, and the entries of that chain's stages are appended to the daemon's ledger, which the daemon reads at each `readLedger`, each agent's entry with its session, its account, its model and what it was given, so the sheet's second rows name them. The stored pull request names the cleared commit as the one pushed, and the daemon's next read of it through the stand-in for `gh` gives that commit as its head.
     const finished = (await listed()).workItems.find((workItem) => workItem.title === FINISHED);
     if (!finished?.baseCommit) throw new Error(`the daemon lists no work item ${FINISHED} with its base commit`);
     git(finished.worktree, "merge", "--quiet", "--ff-only", clearedAt);
     const ended = Date.now();
-    appendFileSync(join(app.userData, "run", "ledger.jsonl"), FINISHED_STAGES.map(([kind, round], place) => `${JSON.stringify(chainEntry(finished, kind, round, ended + place * 5 * 60_000))}\n`).join(""), { mode: 0o600 });
+    appendFileSync(join(app.userData, "run", "ledger.jsonl"), FINISHED_STAGES.map(([kind, round], place) => `${JSON.stringify(ranAs(chainEntry(finished, kind, round, ended + place * 5 * 60_000), FINISHED_SESSIONS[place] ?? null))}\n`).join(""), { mode: 0o600 });
     const ofFinished = async (): Promise<WorkItem | undefined> => (await listed()).workItems.find((workItem) => workItem.id === finished.id);
     for (let deadline = Date.now() + 60_000, now = await ofFinished(); now?.inspection?.state !== "cleared" || now.pullRequest?.head !== clearedAt || now.pullRequest.checks !== "passed" || now.pullRequest.failure !== null; now = await ofFinished()) {
       if (Date.now() >= deadline) throw new Error(`${FINISHED} never read cleared with its pull request at the cleared commit: ${JSON.stringify({ inspection: now?.inspection, pullRequest: now?.pullRequest })}`);

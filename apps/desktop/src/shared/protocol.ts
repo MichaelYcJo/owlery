@@ -917,6 +917,12 @@ export interface LedgerEntry {
   account?: { id: number; name: string } | null;
   /** The model the stage was launched on, as the order of precedence gave it (`daemon/stage-models.ts#modelFor`), or null for the CLI's own default and for a broad gate. A line written before entries named the model holds none, and the daemon reads it as null. */
   model?: string | null;
+  /** The commit the worktree's head named when the stage's session started its run, after any wait for the machine, or the commit a broad gate's command ran on. Null where git named none, and in a line written before entries named it, which the daemon reads as null. */
+  head?: string | null;
+  /** The session's own id as its agent named it, or null for a broad gate, for a session whose agent named none before it ended, and in a line written before entries named it. */
+  session?: string | null;
+  /** The agent's definition and the documents the stage's launch carried after the ones every role is given, by their paths in the role bundle, as the workflow the daemon loaded gave the stage. Null for a broad gate, for a session begun where no workflow was loaded, and in a line written before entries named it. */
+  given?: { agent: string; documents: string[] } | null;
 }
 
 /** One place a finding names: a path from the repository's top, and the line or the span of lines its record writes after the colon, or null. */
@@ -979,6 +985,8 @@ export interface BackRecords {
   refusals: { kind: ChainStageKind; round: number; rule: string }[];
   /** How many rows of `trail/refusals.md` were not read. */
   unreadRefusals: number;
+  /** Each stage the head's records say ran, in the order the chain runs them: its kind, its round, or null where one file holds every run of its kind, the paths of the records it left from the work item's directory, and the commit its record says it read, as written there, or null where its form names none. */
+  left: { kind: ChainStageKind; round: number | null; paths: string[]; read: string | null }[];
 }
 
 /** What a headless session is doing: `queued` while it waits for a place under the cap on agents, with no process, then `working` until its result, then `finished`, or `failed` where it gave none or an error, or was stopped. A session the daemon begins under the cap never is `queued`. */
@@ -1222,6 +1230,8 @@ export type ClientMessage =
   | { type: "readLedger"; requestId: number; workItemId: number }
   // Asks for what the committed records of one work item, archived or not, say for its inspection sheet, read at its branch's head commit, and at its worktree's `HEAD` for a work item with no branch yet. The daemon answers with a `backRecords`, with the empty value for a work item whose worktree holds no directory of its own or two, a work item with no branch among them, and with an `error` for an id it lists no work item under and for a branch whose head it cannot read.
   | { type: "readBackRecords"; requestId: number; workItemId: number }
+  // Asks for the text of one record a stage left, by its path from the work item's directory, as `BackRecords.left` names it, read at the commit a `readBackRecords` reads at. The daemon answers with a `recordFile`, and with an `error` whose sentence says why for an id it lists no work item under, a path outside the directory or with a `..` part, a work item whose worktree holds no directory of its own, a head it cannot read and a path the head holds no file at. A daemon of an earlier build answers with an `error` whose `unknown` is true.
+  | { type: "readRecordFile"; requestId: number; workItemId: number; path: string }
   // Says that a person looked at what the client shows, now. The daemon records the look and answers nothing.
   | { type: "looked" }
   // Sets the daemon's choice of when to keep its machine awake. It has no answer of its own: the `keepAwake` message that follows a change is the answer. The daemon ignores a value that is none of the three, and a daemon that can hold nothing ignores them all.
@@ -1265,6 +1275,8 @@ export type ServerMessage =
   | { type: "ledger"; requestId: number; workItemId: number; entries: LedgerEntry[]; unread: number }
   // Answers a `readBackRecords`. A daemon of an earlier build answers a `readBackRecords` with nothing.
   | { type: "backRecords"; requestId: number; workItemId: number; records: BackRecords }
+  // Answers a `readRecordFile`: the record's text from its start, as many characters of it as the gate's output keeps at most (`GATE_OUTPUT_CHARS` of `src/daemon/gate.ts`), and whether the record is longer, so the text ends before the record does. The daemon keeps none of it.
+  | { type: "recordFile"; requestId: number; workItemId: number; path: string; text: string; cut: boolean }
   // Answers a `readGateOutput`: the last characters of what the command of the work item's newest broad gate printed on its two streams, in the order they arrived, as many as the daemon keeps at most (`GATE_OUTPUT_CHARS` of `src/daemon/gate.ts`). `cut` says that the text is as long as that bound, so the command printed that many characters or more and the text may open after the output's start. The daemon keeps the text in its run folder, so a daemon started later answers the same. A daemon of an earlier build answers a `readGateOutput` with nothing.
   | { type: "gateOutput"; requestId: number; workItemId: number; text: string; cut: boolean }
   // Answers a `planRecords` with what a setup of the repository `id` would do.

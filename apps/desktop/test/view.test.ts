@@ -86,6 +86,12 @@ import {
   gateLine,
   hasBack,
   headlessKey,
+  litBy,
+  markedBy,
+  noStageSays,
+  placeStarted,
+  recordCutSays,
+  stageFacts,
   headlessLines,
   hiddenRepositories,
   historyLines,
@@ -253,7 +259,7 @@ import {
 } from "../src/renderer/view";
 import { isRouteChoice, JUDGED_LABEL, type LeftStep, matchesBranch, mergesInto, ROUTE_OPTIONS, unreadPattern } from "../src/shared/protocol";
 import { type Account, type AskedQuestion, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitInfo, type CommitMark, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type ListedIssue, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type RouteName, type Inspection, type BackRecords, type SessionInfo, type TabColour, type TakenWork, type WorkItem, type WorkItemLoss, type WorktreeSetup } from "../src/shared/protocol";
-import { composeBack } from "../src/shared/inspection-sheet";
+import { composeBack, type StageLine } from "../src/shared/inspection-sheet";
 import { requestBatch } from "../src/shared/batch";
 
 const LOGIN: WorkItem = {
@@ -1711,6 +1717,24 @@ describe("the approval line", () => {
     expect(read({ ...EMPTY, newCommits: null })).toEqual(NONE_STARTED.slice(1));
   });
 
+  it("makes a button of each place that has started, the inspector's that says a gate's run among them, and of no place not started (#425)", () => {
+    const started = (workItem: WorkItem): [string, boolean][] | undefined => approvalPlaces(workItem)?.map((place) => [place.role, placeStarted(place)]);
+    expect(started(RECORDED)).toEqual([
+      ["framer", true],
+      ["crafter", true],
+      ["proofer", true],
+      ["inspector", true],
+    ]);
+    expect(started(EMPTY)).toEqual([
+      ["crafter", false],
+      ["proofer", false],
+      ["inspector", false],
+    ]);
+    // The inspector's place whose gate's run is recorded says "Gate passed" with the mark of a place asleep, and has started; one that waits on a question has too.
+    expect(started({ ...EMPTY, recorded: { ...NOTHING, gate: GATE } })?.at(-1)).toEqual(["inspector", true]);
+    expect(started({ ...EMPTY, questions: [ASKS] })?.find(([role]) => role === "proofer")).toEqual(["proofer", true]);
+  });
+
   it("marks the inspector's place failed at a withheld verdict and waiting at an undecided one, each with the verdict's commit and its reason or question under the line, and says a gate's run where no verdict stands", () => {
     const withheld: WorkItem = { ...EMPTY, recorded: { ...NOTHING, verdict: { is: "withheld", commit: TARGET, says: "The broad gate did not run at the head." } } };
     expect(read(withheld)?.at(-1)).toEqual(["inspector", "failed", "Withheld", "Inspector: Withheld at 2222222"]);
@@ -1863,7 +1887,7 @@ describe("the approval line", () => {
     expect(read(routed(framed, "review"))).toEqual([FRAMED, CRAFTED, PROOFED]);
     // A routing edited to the review alone after an inspection cleared keeps the inspector's place, with the inspection.
     expect(read(routed({ ...UNFRAMED, inspection: HOLDS }, "review"))).toEqual([CRAFTED, PROOFED, ["inspector", "finished", "Cleared", "Inspector: Cleared at 2222222"]]);
-    // A gate's run says the inspector's place though its state is that of a place not started.
+    // A gate's run says the inspector's place, which has started though it takes the mark of a place not started.
     expect(read(routed({ ...UNFRAMED, recorded: { ...NOTHING, rounds: 1, gate: GATE } }, "review"))).toEqual([CRAFTED, PROOFED, ["inspector", "no-agent", "Gate passed", "Inspector: Gate passed at 3333333"]]);
     // An open question of a role out of the route stands, with its text under the line.
     const asked = routed({ ...UNFRAMED, questions: [ASKS] }, "inspection");
@@ -2408,7 +2432,7 @@ describe("the inspection sheet in a work item's view", () => {
   const LAPSED: Inspection = { state: "lapsed", commit: COMMIT, why: "`src/app.ts` changed after the cleared commit `3f2a9c1`." };
   const ROUNDS: Recorded = { framed: false, rounds: 1, gate: null, verdict: null };
   const RESTS: Chain = { state: "rested", says: "The chain rests.", since: 5, stages: [] };
-  const RECORDS: BackRecords = { head: COMMIT, record: null, lapsedBy: null, rounds: [], refusals: [], unreadRefusals: 0 };
+  const RECORDS: BackRecords = { head: COMMIT, record: null, lapsedBy: null, rounds: [], refusals: [], unreadRefusals: 0, left: [] };
   const ENTRY: LedgerEntry = { workItemId: 1, repo: "/r/project", branch: "owlery/fix-the-login-bug", stage: null, chain: null, startedAt: 0, endedAt: 60_000, state: "finished", stopped: null, usage: { costUsd: 0.12, converted: true, models: [] } };
 
   it("gives the strip the back's tab where the work item's inspection is an inspection, cleared or lapsed, where its records count a round, or where the daemon sent its chain, and none where its inspection is null or was not sent and nothing else holds", () => {
@@ -2420,6 +2444,72 @@ describe("the inspection sheet in a work item's view", () => {
     expect(hasBack(LOGIN)).toBe(false);
     expect(hasBack({ ...LOGIN, inspection: null })).toBe(false);
     expect(hasBack({ ...LOGIN, inspection: null, recorded: { ...ROUNDS, rounds: 0 } })).toBe(false);
+  });
+
+  it("gives the strip the back's tab where the records hold a frame alone, a gate's run alone or a verdict alone (#425)", () => {
+    const NONE: Recorded = { ...ROUNDS, rounds: 0 };
+    expect(hasBack({ ...LOGIN, inspection: null, recorded: { ...NONE, framed: true } })).toBe(true);
+    expect(hasBack({ ...LOGIN, inspection: null, recorded: { ...NONE, gate: COMMIT } })).toBe(true);
+    expect(hasBack({ ...LOGIN, inspection: null, recorded: { ...NONE, verdict: { is: "withheld", commit: COMMIT, says: "A question." } } })).toBe(true);
+  });
+
+  it("gives the strip the back's tab where a place of the approval line has started and the records and the chain hold nothing of it, as the crafter's commits alone or a pane's stage at work, so every place a press can reach has a sheet to open, which says the role has no stage there (#425)", () => {
+    const NONE: Recorded = { ...ROUNDS, rounds: 0 };
+    expect(hasBack({ ...LOGIN, inspection: null, recorded: NONE, newCommits: 1 })).toBe(true);
+    expect(hasBack({ ...LOGIN, inspection: null, recorded: NONE, paneStage: { kind: "round", round: 1, since: 5 } })).toBe(true);
+  });
+
+  /** A stage's line of the sheet: round 1, which the ledger names, but for the fields given. */
+  const line = (fields: Partial<StageLine>): StageLine => ({ name: "Round 1", ended: null, failed: false, time: "4 min", tokens: null, cost: "none", kind: "round", round: 1, read: COMMIT, session: null, given: null, record: [], outside: false, ...fields });
+
+  it("marks the lines of a picked role's kinds by the place each kind marks, the gate's and the inspection's for the inspector, a build's and a fix pass's for the crafter, and none of the orchestrator's (#425)", () => {
+    expect((["frame", "build", "round", "fix-pass", "gate", "inspection"] as const).map((kind) => [kind, markedBy(kind, "framer"), markedBy(kind, "crafter"), markedBy(kind, "proofer"), markedBy(kind, "inspector")])).toEqual([
+      ["frame", true, false, false, false],
+      ["build", false, true, false, false],
+      ["round", false, false, true, false],
+      ["fix-pass", false, true, false, false],
+      ["gate", false, false, false, true],
+      ["inspection", false, false, false, true],
+    ]);
+    expect((["route", "judgment", "ruling", "pull-request"] as const).flatMap((kind) => (["framer", "crafter", "proofer", "inspector"] as const).filter((role) => markedBy(kind, role)))).toEqual([]);
+    expect(markedBy("round", null)).toBe(false);
+  });
+
+  it("says, in a stage line's second row, the commit it read, its session under its account on its model, what it was given and the record it left, each left out where it is null, and no commit read on a round's own line, whose part's title names it (#425)", () => {
+    const session = { id: "s-7f3", account: "Work", model: "claude-opus-4-1" };
+    const given = { agent: "agents/proofer.md", documents: ["skills/code-review/SKILL.md"] };
+    expect(stageFacts(line({ session, given, record: ["trail/rounds/round-1.md"] }))).toEqual(["Session `s-7f3` under Work, on `claude-opus-4-1`.", "Given `agents/proofer.md` and `skills/code-review/SKILL.md`.", "Record `trail/rounds/round-1.md`."]);
+    // A frame stage names the commit its session started on, and the frame's files as a sentence joins them; an entry with no model ends the session's sentence after the account, and one with no account leaves " under …" out.
+    expect(stageFacts(line({ name: "Framer", kind: "frame", round: 0, session: { ...session, model: null }, given: { agent: "agents/framer.md", documents: [] }, record: ["frame/design.md", "frame/plan.md", "frame/questions.md"] }))).toEqual([
+      "Read `3f2a9c1`.",
+      "Session `s-7f3` under Work.",
+      "Given `agents/framer.md`.",
+      "Records `frame/design.md`, `frame/plan.md` and `frame/questions.md`.",
+    ]);
+    expect(stageFacts(line({ kind: "fix-pass", session: { id: "s-1", account: null, model: "claude-sonnet-4-5" } }))).toEqual(["Read `3f2a9c1`.", "Session `s-1`, on `claude-sonnet-4-5`."]);
+    expect(stageFacts(line({ kind: "gate", read: null }))).toEqual([]);
+    // A stage the records alone name says it ran outside the daemon, after the commit it read and its records.
+    expect(stageFacts(line({ kind: "inspection", round: 0, time: null, cost: null, record: ["inspection.md"], outside: true }))).toEqual(["Read `3f2a9c1`.", "Record `inspection.md`.", "Ran outside Owlery's daemon, which read no session and no cost of it."]);
+  });
+
+  it("says after a record's text that the daemon cut how many characters of it the window shows (#425)", () => {
+    expect(recordCutSays("x".repeat(262_144))).toBe("Owlery shows the first 262,144 characters of this record.");
+    expect(recordCutSays("abc")).toBe("Owlery shows the first 3 characters of this record.");
+  });
+
+  it("says at the sheet's head, where a picked role has no stage on it, that the records at the head commit hold none, and nothing where one of its lines or, for the proofer, a round's part stands (#425)", () => {
+    const left: BackRecords["left"] = [
+      { kind: "round", round: 1, paths: ["trail/rounds/round-1.md"], read: COMMIT },
+      { kind: "gate", round: null, paths: ["trail/gate.md"], read: COMMIT },
+    ];
+    const back = composeBack({ ...RECORDS, left, rounds: [{ round: 1, target: COMMIT, findings: [], confirms: [], unread: 0 }] }, [], 0);
+    expect(noStageSays(back, COMMIT, "crafter")).toBe("The records at `3f2a9c1` hold no stage of the crafter's.");
+    expect(noStageSays(back, COMMIT, "framer")).toBe("The records at `3f2a9c1` hold no stage of the framer's.");
+    expect(noStageSays(back, COMMIT, "proofer")).toBeNull();
+    expect(noStageSays(back, COMMIT, "inspector")).toBeNull();
+    // A round's part counts for the proofer even where no line stands in it.
+    expect(noStageSays({ ...back, rounds: back.rounds.map((round) => ({ ...round, stages: [] })) }, COMMIT, "proofer")).toBeNull();
+    expect(noStageSays({ ...back, rounds: [] }, COMMIT, "proofer")).toBe("The records at `3f2a9c1` hold no stage of the proofer's.");
   });
 
   it("opens a view entered with no pane to the back where the work item's inspection is an inspection, cleared or lapsed, and to a pane where one is given or where no inspection is held", () => {
@@ -5657,6 +5747,11 @@ describe("commitLines", () => {
     ]);
     expect(marksOf({ ...LOGIN, commitMarks: [{ commit: whole("a1a1a1a"), by: "gate" }] })).toEqual([]);
     expect(marksOf(LOGIN)).toEqual([]);
+  });
+
+  it("lights a commit's mark where a picked role's stage named it: a round's for the proofer, the gate's, the verdict's and the lapse's for the inspector, and none for the framer, the crafter or no role (#425)", () => {
+    const BY = ["round", "gate", "verdict", "lapse"] as const;
+    expect((["framer", "crafter", "proofer", "inspector", null] as const).map((role) => BY.filter((by) => litBy(by, role)))).toEqual([[], [], ["round"], ["gate", "verdict", "lapse"], []]);
   });
 
   it("marks the commits the branch gained since the look, which are the newest ones", () => {

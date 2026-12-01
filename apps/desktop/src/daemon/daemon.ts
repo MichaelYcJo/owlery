@@ -149,7 +149,7 @@ import { refusedAt, routeAt, workItemInspection } from "./inspection-state";
 import type { StopCounts } from "./stop-record";
 import { writeWholeFile } from "./whole-file";
 import { INCLUDE_FILE, PANE_ENDED, SETUP_FILE, beginSetup, endedSetup, readSetup, signalEnded } from "./worktree-setup";
-import { BaseFetches, type BaseReads, type Worktree, baseDistance, branchChanges, branchCommits, branchHead, branchName, type BranchAsk, type BranchRead, type CommitBounds, commitNamed, commitPaths, createWorktree, fileAt, gitFolderOf, headCounts, ignoredEnvFiles, ignoredSent, headStands, makeBranch, newCommits, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, type Stands, standsAt, takenWork, uncommittedPaths, whyNoCommit, whyNoCommitFrom, worktreeHead, worktreesRoot } from "./worktrees";
+import { BaseFetches, type BaseReads, type Worktree, baseDistance, blobAt, branchChanges, branchCommits, branchHead, branchName, type BranchAsk, type BranchRead, type CommitBounds, commitNamed, commitPaths, createWorktree, fileAt, gitFolderOf, headCounts, ignoredEnvFiles, ignoredSent, headStands, makeBranch, newCommits, planBranchMaking, planBranchRename, planWorktree, readBranches, readLoss, readsAt, removeBranch, removeWorktree, renameBranch, repositoryOf, type Stands, standsAt, takenWork, uncommittedPaths, whyNoCommit, whyNoCommitFrom, worktreeHead, worktreesRoot } from "./worktrees";
 
 /** How much of a state's text the daemon keeps, of each text it writes into a work item's record, and of a lapsed inspection's sentence it sends. */
 const STATE_TEXT_CHARS = 2000;
@@ -512,7 +512,21 @@ function backRecordsOf(records: BackRecords): BackRecords {
     })),
     refusals: records.refusals,
     unreadRefusals: records.unreadRefusals,
+    left: records.left.map((stage) => ({ ...stage, paths: stage.paths.map(cutText), read: cutText(stage.read) })),
   };
+}
+
+/** The commit a work item's records are read at for its inspection sheet: its branch's head, or its worktree's `HEAD` for a work item with no branch yet. It throws the sentence that names the head it cannot read. */
+async function recordsHead({ item, repository }: Held): Promise<string> {
+  // A work item with no branch yet is read at its worktree's `HEAD`, and no routing names its directory, so it holds no records of an inspection.
+  const head = item.branch === null ? await worktreeHead(item.worktree).catch(() => null) : await branchHead(repository.folder, item.branch);
+  if (head === null) throw new Error(item.branch === null ? `Owlery cannot read the head of the worktree ${item.worktree}.` : `Owlery cannot read the head of the branch ${item.branch}.`);
+  return head;
+}
+
+/** Whether a client's path names a place inside a work item's directory: a path from the directory with no empty start, so not from the disk's top, and no `..` part. */
+function insideDirectory(path: unknown): path is string {
+  return typeof path === "string" && path !== "" && !isAbsolute(path) && !path.split(/[\\/]/u).includes("..");
 }
 
 /** What the records say of the chain as a client is sent it: a verdict's reason or question cut at `STATE_TEXT_CHARS`. */
@@ -683,8 +697,12 @@ interface HeadlessSession {
   end: () => void;
   /** The calls of the session its role's rule refused, in their order: each one's tool, what it does and the rule's name. */
   refusals: RefusedCall[];
-  /** The session's own id and its model, as its adapter reported them, and null until it does and for a session whose agent names no id. They stay in the daemon: no message carries either. */
+  /** The session's own id and its model, as its adapter reported them, and null until it does and for a session whose agent names no id. The id reaches the session's entry of the ledger, which the `ledger` message carries, and the model the adapter reported stays in the daemon: no message carries it. */
   named: { id: string; model: string | null } | null;
+  /** The commit the worktree's head named when the session's run started, after any wait for the machine and before the adapter was asked to start it, and null until then and where git named none, which the session's entry of the ledger names. */
+  head: string | null;
+  /** The agent's definition and the documents the stage of the bundle's workflow gave the launch, as the workflow stood when the session began, or null where the daemon loaded no workflow, which the session's entry of the ledger names. */
+  given: LedgerEntry["given"];
   /** The wait for the session's time limit. Its end and the daemon's close each cancel it. */
   limit: NodeJS.Timeout | undefined;
   /** The top-level folder of the repository's main checkout and the work item's branch, null where it had none yet, as the store held them when the session began, which the session's entry of the ledger names. */
@@ -2180,13 +2198,36 @@ export class Daemon {
             const held = this.store.workItem(message.workItemId);
             if (!held) throw new Error(`no work item ${String(message.workItemId)}`);
             const { item } = held;
-            // A work item with no branch yet is read at its worktree's `HEAD`, and no routing names its directory, so it holds no records of an inspection.
-            const head = item.branch === null ? await worktreeHead(item.worktree).catch(() => null) : await branchHead(held.repository.folder, item.branch);
-            if (head === null) throw new Error(item.branch === null ? `Owlery cannot read the head of the worktree ${item.worktree}.` : `Owlery cannot read the head of the branch ${item.branch}.`);
+            const head = await recordsHead(held);
             const directory = workItemDirectory(item.worktree, item.branch);
             // The inspection the records are read with is the one the head holds, read again, so the commit that lapsed it is named for that head.
             const records = directory === null ? noBackRecords(head) : await backRecords(item.worktree, directory, head, await workItemInspection(item, head));
             this.send(socket, { type: "backRecords", requestId: message.requestId, workItemId: item.id, records: backRecordsOf(records) });
+          } catch (error) {
+            this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+          }
+        };
+        void answer();
+        return;
+      }
+      case "readRecordFile": {
+        const answer = async (): Promise<void> => {
+          try {
+            const held = this.store.workItem(message.workItemId);
+            if (!held) throw new Error(`no work item ${String(message.workItemId)}`);
+            const { item } = held;
+            // The path is a client's, so it is read as whatever arrived.
+            const path: unknown = message.path;
+            if (!insideDirectory(path)) throw new Error(`Owlery reads a record only inside the work item's directory, and \`${String(path)}\` is not inside it.`);
+            const directory = workItemDirectory(item.worktree, item.branch);
+            if (directory === null) throw new Error(`The worktree of work item ${String(item.id)} holds no directory of its own, so it holds no record.`);
+            const head = await recordsHead(held);
+            // A read whose head git named after the daemon's close reads no record's text, and the close ended the client it would answer.
+            if (this.closed) return;
+            const text = await blobAt(item.worktree, head, join(relative(item.worktree, directory), path));
+            if (text === null) throw new Error(`The head \`${head.slice(0, 7)}\` holds no file at \`${path}\` in the work item's directory.`);
+            const chars = this.options.gateOutputChars ?? GATE_OUTPUT_CHARS;
+            this.send(socket, { type: "recordFile", requestId: message.requestId, workItemId: item.id, path, text: text.slice(0, chars), cut: text.length > chars });
           } catch (error) {
             this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
           }
@@ -3164,9 +3205,14 @@ export class Daemon {
       info.answer = event.text;
       this.headlessChanged(session);
     };
-    const given = this.commandsOf(session, cwd).then(({ commands, scratch }) =>
-      this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }), ...(session.launchedOn.from === "cli" ? {} : { model: session.launchedOn.model }) }, onEvent),
-    );
+    const given = this.commandsOf(session, cwd).then(async ({ commands, scratch }) => {
+      // A daemon that closed while git named the session's folders starts nothing more: no git reads the head and the adapter starts no run.
+      if (this.closed) throw new Error("the daemon closed");
+      // The head the run starts on, read once the session's wait for the machine is over, which its entry of the ledger names.
+      session.head = await worktreeHead(cwd).catch(() => null);
+      if (this.closed) throw new Error("the daemon closed");
+      return this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }), ...(session.launchedOn.from === "cli" ? {} : { model: session.launchedOn.model }) }, onEvent);
+    });
     session.started = given.then(
       (adapted) => {
         // Whoever stops the run, its process has ended once the stop settles, and the scratch folder goes with it. A second stop gives the same promise.
@@ -3182,8 +3228,8 @@ export class Daemon {
         void this.dropScratch(session);
         // A session that ended while its adapter was starting keeps what ended it, and is told to nobody again. One the
         // list no longer holds ended first: the bound drops only ended sessions, and a delete or a removal stops its
-        // working ones before it drops them.
-        if (info.state === "working") {
+        // working ones before it drops them. The daemon's close entered a session still working, and changes no session's state.
+        if (info.state === "working" && !this.closed) {
           // Nothing ran, so the session gets no entry in the ledger.
           session.entered = true;
           failed(error instanceof Error ? error.message : String(error));
@@ -3233,7 +3279,8 @@ export class Daemon {
     this.furnish(accountId);
     // The stage's model in the bundle's workflow as it stands now, under the person's default of the stage and the work item's choice.
     const workflow = this.workflowNow();
-    const launchedOn = modelFor(workflow === null ? { model: null } : stageFor(workflow, role), routed, this.stageModels.get(role.stage));
+    const stage = workflow === null ? null : stageFor(workflow, role);
+    const launchedOn = modelFor(stage ?? { model: null }, routed, this.stageModels.get(role.stage));
     const session: HeadlessSession = {
       info: { id: this.nextHeadlessId++, workItemId: item.id, prompt: prompt.shown, state: "working", answer: "", error: null, usage: null, startedAt: (this.options.now ?? Date.now)(), errorOutput: "", stopped: null, role, accountId },
       role,
@@ -3244,6 +3291,8 @@ export class Daemon {
       end,
       refusals: [],
       named: null,
+      head: null,
+      given: stage === null ? null : { agent: stage.agent, documents: [...stage.documents] },
       limit: undefined,
       repo: repository.folder,
       branch: item.branch,
@@ -3323,14 +3372,16 @@ export class Daemon {
   /**
    * Adds a session's entry to the ledger, once: how it ended, what stopped it,
    * the daemon's clock now, the usage its result reported, which is null
-   * for a session that ended with no result, and the model it was launched
-   * on, which is null for the CLI's own default.
+   * for a session that ended with no result, the model it was launched
+   * on, which is null for the CLI's own default, the head its run started
+   * on, its own id as its agent named it, and what its stage of the
+   * workflow gave its launch.
    */
   private enter(session: HeadlessSession, state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): void {
     if (session.entered) return;
     session.entered = true;
     const { info } = session;
-    this.ledger.add({ workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: info.usage, account: session.account, model: session.launchedOn.model });
+    this.ledger.add({ workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: info.usage, account: session.account, model: session.launchedOn.model, head: session.head, session: session.named?.id ?? null, given: session.given });
   }
 
   /**
@@ -6095,7 +6146,7 @@ export class Daemon {
       clearTimeout(gate.limit);
       this.gates.delete(item.id);
       const endedAt = now();
-      const enter = (state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): void => this.ledger.add({ workItemId: item.id, repo: repository.folder, branch: item.branch, stage: { role: null, stage: "gate" }, chain: { kind: "gate", round }, startedAt, endedAt, state, stopped, usage: null, account: null, model: null });
+      const enter = (state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): void => this.ledger.add({ workItemId: item.id, repo: repository.folder, branch: item.branch, stage: { role: null, stage: "gate" }, chain: { kind: "gate", round }, startedAt, endedAt, state, stopped, usage: null, account: null, model: null, head: owed.head, session: null, given: null });
       if (this.closed) {
         enter("failed", "daemon");
         throw new ChainStop("the daemon closed");

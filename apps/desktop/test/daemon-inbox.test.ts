@@ -2373,11 +2373,17 @@ describe("the records of the back of an inspection", { timeout: 60_000 }, () => 
     const cleared = await c.asked({ type: "readBackRecords", requestId: 1, workItemId: a.id });
     expect(cleared).toMatchObject({ type: "backRecords", requestId: 1, workItemId: a.id, records: { head: headOf(a.worktree), record: { commit: gate, branch: a.branch, item: NAME, gate, rounds: 1 }, lapsedBy: null, refusals: [], unreadRefusals: 0 } });
     expect(cleared.type === "backRecords" ? cleared.records.rounds.map(({ round, findings }) => [round, findings]) : null).toEqual([[1, []]]);
+    // Round 1 read the commit of the routing, the one below its own record's.
+    expect(cleared.type === "backRecords" ? cleared.records.left : null).toEqual([
+      { kind: "round", round: 1, paths: ["trail/rounds/round-1.md"], read: git(a.worktree, "rev-parse", `${gate}~1`).trim() },
+      { kind: "gate", round: null, paths: ["trail/gate.md"], read: gate },
+      { kind: "inspection", round: null, paths: ["inspection.md"], read: gate },
+    ]);
     expect(await c.asked({ type: "readBackRecords", requestId: 2, workItemId: b.id })).toEqual({
       type: "backRecords",
       requestId: 2,
       workItemId: b.id,
-      records: { head: headOf(b.worktree), record: null, lapsedBy: null, rounds: [], refusals: [], unreadRefusals: 0 },
+      records: { head: headOf(b.worktree), record: null, lapsedBy: null, rounds: [], refusals: [], unreadRefusals: 0, left: [] },
     });
     expect(await c.asked({ type: "readBackRecords", requestId: 3, workItemId: 99 })).toEqual({ type: "error", requestId: 3, message: "no work item 99" });
     git(made.repo, "update-ref", "-d", `refs/heads/${gone.branch}`);
@@ -2387,7 +2393,7 @@ describe("the records of the back of an inspection", { timeout: 60_000 }, () => 
   it("answers a `readBackRecords` of a work item with no branch yet with the empty value, read at its worktree's HEAD", async () => {
     const { c, lone } = await daemonWithoutBranch(noBranch);
     c.send({ type: "readBackRecords", requestId: 1, workItemId: 1 });
-    expect(await c.message("backRecords", (m) => m.requestId === 1)).toEqual({ type: "backRecords", requestId: 1, workItemId: 1, records: { head: lone, record: null, lapsedBy: null, rounds: [], refusals: [], unreadRefusals: 0 } });
+    expect(await c.message("backRecords", (m) => m.requestId === 1)).toEqual({ type: "backRecords", requestId: 1, workItemId: 1, records: { head: lone, record: null, lapsedBy: null, rounds: [], refusals: [], unreadRefusals: 0, left: [] } });
   });
 
   it("names the commit that lapsed an inspection, read with the inspection the head holds, and sends a finding's words cut at 2000 characters", async () => {

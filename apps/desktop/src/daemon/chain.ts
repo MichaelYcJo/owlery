@@ -99,6 +99,12 @@ export function phaseFile(phase: number): string {
   return `phase-${String(phase)}.md`;
 }
 
+/** The phase a file's name is the record of, the name `phaseFile` gives, or null where it is no phase's record. */
+export function phaseNumber(name: string): number | null {
+  const [, digits] = /^phase-([1-9][0-9]*)\.md$/u.exec(name) ?? [];
+  return digits === undefined ? null : Number(digits);
+}
+
 /** The heading a phase's record holds (`templates/records/sdd-phase.md` of the bundle). */
 export const PHASE_FOUND = "## What this phase found";
 
@@ -1523,10 +1529,14 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
  * decisions, and that each fix is made and committed in that worktree, with
  * `git -C` and its path quoted for a POSIX shell (`hooks.ts#shellQuote`), so
  * a path that holds a space or a quote stays one word of the command, with
- * `TAKES_NO_UNMERGED_WORK` after that sentence, each path no commit holds
- * that an earlier stage left (`drafts`), such as a fix pass the daemon's
- * end cut, as a draft no party has read, where one stands, and then the
- * heavy runs the pass owes (`heavyRunsLines`).
+ * `TAKES_NO_UNMERGED_WORK` after that sentence, then that the pass runs the
+ * typecheck contract rule 2 of the bundle owes it, over the files each
+ * commit changes where the checker takes files, and over each project a
+ * file it changed belongs to before it appends a close block where the
+ * checker reads a project, naming no command, then each path no commit
+ * holds that an earlier stage left (`drafts`), such as a fix pass the
+ * daemon's end cut, as a draft no party has read, where one stands, and
+ * then the heavy runs the pass owes (`heavyRunsLines`).
  */
 export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; reversals: readonly Reversal[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -1538,7 +1548,7 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     ...(given.reversals.length === 0 ? [] : ["- The decisions the person reversed, each to take in:", ...given.reversals.map((reversal) => `  - decision ${String(reversal.id)}, ${JSON.stringify(reversal.decided)}: the person says ${JSON.stringify(reversal.message)}`)]),
     `- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``,
     "",
-    `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Then append one close block under each finding you answer, and commit no change to the round record: Owlery commits the record after the pass.`,
+    `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you append a close block, over each project a file you changed belongs to. Fix what it finds in this pass. Then append one close block under each finding you answer, and commit no change to the round record: Owlery commits the record after the pass.`,
     "",
     ...(given.drafts.length === 0 ? [] : ["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``), ""]),
     ...heavyRunsLines(given.runs),
@@ -1823,9 +1833,12 @@ function modelsShown(models: RouteModels | null): string[] {
  * the commit the head stands at and the base, the `frame/` folder the
  * framer writes in, the routing, and the record of the issue the work item
  * was picked from where the head holds one (`issue`), or that the work item
- * was made from its name alone, with the name. It names each file of the
- * `frame/` folder an earlier frame stage left uncommitted (`drafts`) as a
- * draft no party read, and each other work item of the repository whose
+ * was made from its name alone, with the name. After the sentence that
+ * names the files to write, one sentence asks, where the design introduces
+ * or changes a rule that sorts its inputs into kinds, for every kind that
+ * can reach the rule, as the framer's definition states. It names each file
+ * of the `frame/` folder an earlier frame stage left uncommitted (`drafts`)
+ * as a draft no party read, and each other work item of the repository whose
  * base branch is the work item's (`others`), with its branch, the folder of
  * its directory where its branch's head holds one, and whether that head
  * holds `frame/design.md`, and ends that paragraph with
@@ -1845,6 +1858,8 @@ export function framePrompt(given: { worktree: string; directory: string; head: 
     given.issue !== null ? `- The issue: \`${given.issue}\`` : `- The issue: the work item names none, and was made from its name alone, \`${given.name}\``,
     "",
     `Write \`${FRAME_FILES.map((file) => `${given.frame}/${file}`).join("`, `")}\` and each keep file a phase's search needs, in that folder alone, by the rules of your definition. Owlery reads them once your session ends, and commits them where each of the three stands and the design ends with your mark. Your answer is a short report, and Owlery commits none of it.`,
+    "",
+    "Where the design introduces or changes a rule that sorts its inputs into kinds, list every kind that can reach the rule, with what the rule does with each and a scenario for each, as your definition states.",
     "",
     ...(given.drafts.length === 0
       ? [`The folder holds no file an earlier frame stage left.`]
@@ -2032,12 +2047,17 @@ export function unplannedSays(): string {
  * earlier stage committed closes it. It says to commit the code and tests in that
  * worktree with `git -C` and its path quoted for a POSIX shell
  * (`hooks.ts#shellQuote`), to commit no file of the work item's
- * directory, with `TAKES_NO_UNMERGED_WORK` after that sentence, and where
- * the phase's record stands. Every path but the worktree's is from the top
- * of the worktree the prompt names (`openingLine`). The stage is given no
- * diff, and no place for its commands: the daemon appends the scratch
- * folder it makes when the session starts (`daemon.ts#withScratch`), after
- * the heavy runs the prompt ends with (`heavyRunsLines`).
+ * directory, with `TAKES_NO_UNMERGED_WORK` after that sentence, where the
+ * phase's record stands, and that the stage runs the typecheck contract
+ * rule 2 of the bundle owes it, over the files each commit changes where
+ * the checker takes files, and over each project a file it changed belongs
+ * to before it hands back where the checker reads a project, naming no
+ * command: the repository's own configuration names it. Every path but the
+ * worktree's is from the top of the worktree the prompt names
+ * (`openingLine`). The stage is given no diff, and no place for its
+ * commands: the daemon appends the scratch folder it makes when the session
+ * starts (`daemon.ts#withScratch`), after the heavy runs the prompt ends
+ * with (`heavyRunsLines`).
  */
 export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -2057,7 +2077,7 @@ export function buildPrompt(given: { worktree: string; directory: string; phase:
     given.earlier.length === 0 ? "- Earlier phase records: none, this is the first phase" : `- Earlier phase records: ${given.earlier.map((each) => `\`${phases}/${phaseFile(each)}\``).join(", ")}`,
     ...(given.gaps ? [`- The closing memo: \`${given.directory}/gaps.md\``] : []),
     "",
-    `Build phase ${phase} of \`${frame}/${PLAN_FILE}\` by the rules of your definition. Commit its code and tests in that worktree yourself with \`git -C ${shellQuote(given.worktree)}\`, and commit no file of the work item's directory: Owlery commits those once your session ends. ${TAKES_NO_UNMERGED_WORK} Write the phase's record at \`${phases}/${phaseFile(given.phase)}\`, under the heading \`${PHASE_FOUND}\`. Owlery fills the phase's Status cell of \`${frame}/${PLAN_FILE}\` with your last commit, so write no line of that file. Where the code, the policy, the frame and the decisions leave a question open that you cannot build past, ask it in your answer as your definition says, and write no phase record.`,
+    `Build phase ${phase} of \`${frame}/${PLAN_FILE}\` by the rules of your definition. Commit its code and tests in that worktree yourself with \`git -C ${shellQuote(given.worktree)}\`, and commit no file of the work item's directory: Owlery commits those once your session ends. ${TAKES_NO_UNMERGED_WORK} Write the phase's record at \`${phases}/${phaseFile(given.phase)}\`, under the heading \`${PHASE_FOUND}\`. Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back, over each project a file you changed belongs to. Fix what it finds in this phase. Owlery fills the phase's Status cell of \`${frame}/${PLAN_FILE}\` with your last commit, so write no line of that file. Where the code, the policy, the frame and the decisions leave a question open that you cannot build past, ask it in your answer as your definition says, and write no phase record.`,
     "",
     ...(given.commits.length === 0 ? [] : ["An earlier stage of this phase made these commits, which the phase's record commit follows with yours. They are a draft no party has read: read them, then keep each or undo it with a commit of your own.", ...given.commits.map(({ commit, subject }) => `- \`${commit.slice(0, 8)}\` ${subject}`), ""]),
     ...(given.drafts.length === 0
