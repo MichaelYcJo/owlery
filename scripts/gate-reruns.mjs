@@ -14,12 +14,18 @@
 // path of the suite's harness, or a failing file, or a path under
 // `apps/desktop/test/` a failing file reads, as the listing
 // `apps/desktop/scripts/tests-reading.mjs` reads it. The harness is
-// `HARNESS` and each path the `install` entry of `Check inputs` in
-// `agentory/config.json` selects. Otherwise each failing file runs alone
+// `HARNESS`, each path the `install` entry of `Check inputs` in
+// `agentory/config.json` selects, and each module under `apps/desktop/test/`
+// that `apps/desktop/vitest.config.mts` loads for a layer, as its
+// `setupFiles`, `globalSetup` or `alias`, read from the projects vitest
+// resolves from it. A case reaches those modules and the fixtures through no
+// import, so the listing names none of their readers. Otherwise each failing file runs alone
 // once, in the record's order, through the app's `test` script, whose
 // launcher takes the machine's turn for a `pty` or built-app file. The first
 // that fails again ends the reruns, and the gate fails with the whole run's
-// code. Where each passes, the gate passes, with one note line for each file:
+// code. Where each passes, the gate passes, with one note line for each file,
+// which holds the load when the whole run ended and when the file's own run
+// ended:
 // in the file `NOTES_VARIABLE` names where the gate's runner gives one,
 // otherwise appended to the `trail/gate.md` of the work item whose routing
 // names HEAD's branch, and otherwise printed only. A signal that ends the
@@ -27,8 +33,9 @@
 // (apps/desktop/test/gate-reruns.test.ts).
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { loadavg } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 /** The variable that names the file of the whole run's failures (`apps/desktop/scripts/test-failures.mjs`). */
@@ -44,8 +51,14 @@ const APP_PACKAGE = "@owlery/desktop";
 /** The folder of the suite's test files and helpers, from the repository's top. */
 const TESTS = "apps/desktop/test/";
 
-/** The paths of the suite's harness beside the `install` entry, as pathspecs from the repository's top. */
-const HARNESS = ["apps/desktop/vitest.config.mts", "apps/desktop/scripts/"];
+/**
+ * The paths of the suite's harness beside the `install` entry and the modules
+ * the configuration loads, as pathspecs from the repository's top: the
+ * configuration, the app's scripts, and the scripts and data under
+ * `fixtures/`, which a case runs or reads where they stand (docs/testing.md
+ * *Stand-ins*).
+ */
+const HARNESS = ["apps/desktop/vitest.config.mts", "apps/desktop/scripts/", "apps/desktop/test/fixtures/"];
 
 /** The configuration that holds the `install` entry of `Check inputs`, from the repository's top. */
 const CONFIG = "agentory/config.json";
@@ -142,34 +155,59 @@ function failing(/** @type {string} */ path) {
   return { files };
 }
 
-/** The pathspecs of the suite's harness, or the sentence that says why the `install` entry could not be read. */
-function harness() {
+/**
+ * The pathspecs of the suite's harness, or the sentence that says why the
+ * `install` entry, or the modules the suite's configuration loads, could not
+ * be read. The modules are read only where `tested` says the change holds a
+ * path under `TESTS`, since each of them stands there, by vitest's own
+ * loader of the configuration, as the listing loads it: the configuration is
+ * TypeScript, which the Node.js the gate runs on may not load.
+ */
+async function harness(/** @type {boolean} */ tested) {
+  let install;
   try {
-    const install = JSON.parse(readFileSync(CONFIG, "utf8"))?.["Check inputs"]?.install;
-    if (Array.isArray(install) && install.every((spec) => typeof spec === "string")) return { specs: [...HARNESS, ...install] };
+    install = JSON.parse(readFileSync(CONFIG, "utf8"))?.["Check inputs"]?.install;
   } catch {
     // An absent or unparsed configuration names no harness, as an absent entry does.
   }
-  return { why: `The entry install of Check inputs in ${CONFIG} names no list of paths, so the suite's harness is not known` };
+  if (!Array.isArray(install) || !install.every((spec) => typeof spec === "string")) return { why: `The entry install of Check inputs in ${CONFIG} names no list of paths, so the suite's harness is not known` };
+  if (!tested) return { specs: [...HARNESS, ...install] };
+  const top = process.cwd();
+  try {
+    // This checkout's vitest, as the listing's, loads the configuration of the app at the working folder.
+    const { createVitest } = await import(pathToFileURL(createRequire(join(import.meta.dirname, "..", APP, "package.json")).resolve("vitest/node")).href);
+    const vitest = await createVitest("test", { root: join(top, APP), watch: false, run: true, cache: false, configLoader: "runner" });
+    try {
+      const folder = join(top, TESTS);
+      /** @type {unknown[]} */
+      const loaded = vitest.projects.flatMap((/** @type {{ config: { setupFiles?: unknown, globalSetup?: unknown, alias?: unknown } }} */ { config }) => [
+        ...[config.setupFiles ?? []].flat(),
+        ...[config.globalSetup ?? []].flat(),
+        ...(Array.isArray(config.alias) ? config.alias.map((/** @type {{ replacement?: unknown }} */ { replacement }) => replacement) : Object.values(config.alias ?? {})),
+      ]);
+      const modules = loaded.filter((path) => typeof path === "string" && path.startsWith(folder)).map((path) => relative(top, /** @type {string} */ (path)).split(sep).join("/"));
+      return { specs: [...HARNESS, ...install, ...new Set(modules)] };
+    } finally {
+      await vitest.close();
+    }
+  } catch (error) {
+    return { why: `The modules ${APP}vitest.config.mts loads for a layer could not be read: ${(error instanceof Error ? error.message : String(error)).split("\n").join(" ")}` };
+  }
 }
 
 /** The test files under `TESTS` that read `paths`, each from the repository's top, as the listing reads them for the repository at the working folder. */
 async function reading(/** @type {string[]} */ paths) {
   // Loaded where it is asked for: it loads vitest, which the job that runs the gate's `--decide` has not installed.
-  const [{ testsReading }, { FOLDERS }, { SCRIPT_READERS, SUITE_READERS }] = await Promise.all([
-    import(pathToFileURL(join(import.meta.dirname, "..", "apps", "desktop", "scripts", "tests-reading.mjs")).href),
-    import("./file-sizes.mjs"),
-    import("./suite-reads.mjs"),
-  ]);
+  const { testsReading } = await import(pathToFileURL(join(import.meta.dirname, "..", "apps", "desktop", "scripts", "tests-reading.mjs")).href);
   const top = process.cwd();
-  const within = Object.fromEntries(FOLDERS.map((/** @type {string} */ folder) => [folder, ["apps/desktop/test/file-sizes.test.ts"]]));
-  return /** @type {string[]} */ (await testsReading(paths, { desktop: join(top, APP), top, readers: [SUITE_READERS, SCRIPT_READERS], within }));
+  // The listing's own readers and folders, as the command `Tests reading paths` gives them.
+  return /** @type {string[]} */ (await testsReading(paths, { desktop: join(top, APP), top }));
 }
 
 /** The note of H2 for `file`, which passed alone: the commit, its failed cases and the two loads. */
 function noteOf(/** @type {{ head: string, file: string, cases: string[], whole: string, own: string }} */ given) {
   const cases = given.cases.length === 0 ? "outside any case" : `on ${given.cases.map((name) => JSON.stringify(name)).join(", ")}`;
-  return `The gate passed over ${given.file} at ${given.head.slice(0, 12)}: it failed in the whole run ${cases} and passed alone; the 1-minute load was ${given.whole} when the whole run started and ${given.own} when its own run started.`;
+  return `The gate passed over ${given.file} at ${given.head.slice(0, 12)}: it failed in the whole run ${cases} and passed alone; the 1-minute load was ${given.whole} when the whole run ended and ${given.own} when its own run ended.`;
 }
 
 /**
@@ -201,7 +239,7 @@ function written(/** @type {string[]} */ lines, /** @type {{ workItem: string | 
  * The gate's exit code after a whole run that exited `status`, not 0, and
  * whose record stands at `record`: 0 where each failing file passed alone
  * and the work's change reaches none of them, and `status` otherwise. `whole`
- * is the load when the whole run started. `base` gives the nearest base, or
+ * is the load when the whole run ended. `base` gives the nearest base, or
  * null, `changed` the paths the change since a ref holds, of the pathspecs
  * given where any is, `head` HEAD's commit, `where` the work item's
  * directory whose routing names HEAD's branch, and the branch, `run` runs a
@@ -222,7 +260,9 @@ export async function reruns(given) {
     return status;
   }
   const since = `the change since ${base.ref}`;
-  const suite = harness();
+  const paths = given.changed(base.ref);
+  const tests = paths.filter((path) => path.startsWith(TESTS));
+  const suite = await harness(tests.length > 0);
   if ("why" in suite) {
     say(`${suite.why}, ${stopped(status)}`);
     return status;
@@ -232,8 +272,6 @@ export async function reruns(given) {
     say(`The change since ${base.ref} holds ${touched}, a path of the suite's harness, ${stopped(status)}`);
     return status;
   }
-  const paths = given.changed(base.ref);
-  const tests = paths.filter((path) => path.startsWith(TESTS));
   let readers = /** @type {string[]} */ ([]);
   const held = [];
   for (const { file } of found.files) {
@@ -244,7 +282,7 @@ export async function reruns(given) {
     try {
       readers = await reading(tests);
     } catch (error) {
-      say(`The listing of the test files that read ${since} under ${TESTS} failed: ${error instanceof Error ? error.message : String(error)}, ${stopped(status)}`);
+      say(`The listing of the test files that read ${since} under ${TESTS} failed: ${(error instanceof Error ? error.message : String(error)).split("\n").join(" ")}, ${stopped(status)}`);
       return status;
     }
   }
@@ -260,8 +298,8 @@ export async function reruns(given) {
   for (const { file, cases } of found.files) {
     const args = ["--filter", APP_PACKAGE, "run", "test", file.slice(APP.length)];
     say(`${file} runs alone: pnpm ${args.join(" ")}.`);
-    const own = load();
     const ran = await given.run("pnpm", args, process.env);
+    const own = load();
     if (ran.error !== null) {
       say(`${file} could not run alone: ${ran.error.message}, so the gate fails with the whole run's code, ${status}.`);
       return status;

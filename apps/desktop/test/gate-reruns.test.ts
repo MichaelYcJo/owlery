@@ -11,8 +11,8 @@
 // the case gives it, and a run of one file alone fails where the case names
 // the file among those that fail alone.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ownScript } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
@@ -128,7 +128,7 @@ const STOP = "so no file runs alone and the gate fails with the whole run's code
 
 /** A note line of H2, with each load average as two decimals. */
 const note = (head: string, file: string, cases: string): RegExp =>
-  new RegExp(`^The gate passed over ${file.replaceAll(".", "\\.")} at ${head.slice(0, 12)}: it failed in the whole run ${cases.replaceAll(".", "\\.")} and passed alone; the 1-minute load was \\d+\\.\\d\\d when the whole run started and \\d+\\.\\d\\d when its own run started\\.$`, "u");
+  new RegExp(`^The gate passed over ${file.replaceAll(".", "\\.")} at ${head.slice(0, 12)}: it failed in the whole run ${cases.replaceAll(".", "\\.")} and passed alone; the 1-minute load was \\d+\\.\\d\\d when the whole run ended and \\d+\\.\\d\\d when its own run ended\\.$`, "u");
 
 describe("a file that failed in the whole run and passes alone (S1, S6)", () => {
   it("runs each failing file alone once, from the app's folder, and with OWLERY_GATE_NOTES set writes the note there alone, prints it, exits 0 and leaves no record behind", async () => {
@@ -204,6 +204,7 @@ describe("a file the work changed (S3)", () => {
         git(repo, "add", "apps/desktop/vitest.config.mts", "apps/desktop/src/x.ts");
         git(repo, "commit", "--quiet", "-m", "test: the configuration");
       }, `The change since ${RELEASE} holds apps/desktop/vitest.config.mts, a path of the suite's harness, ${STOP}\n`],
+      ["a fixture a case runs where it stands", (repo) => write(repo, "apps/desktop/test/fixtures/shell.sh", "exit 0\n"), `The change since ${RELEASE} holds apps/desktop/test/fixtures/shell.sh, a path of the suite's harness, ${STOP}\n`],
       ["a script of the app", (repo) => write(repo, "apps/desktop/scripts/tool.mjs", "export const tool = 1;\n"), `The change since ${RELEASE} holds apps/desktop/scripts/tool.mjs, a path of the suite's harness, ${STOP}\n`],
       ["a path of the install entry", (repo) => write(repo, "apps/desktop/package.json", '{ "name": "@owlery/desktop", "private": true }\n'), `The change since ${RELEASE} holds apps/desktop/package.json, a path of the suite's harness, ${STOP}\n`],
     ];
@@ -213,6 +214,43 @@ describe("a file the work changed (S3)", () => {
       const ran = gate(copy, record);
       expect([ran.status, ran.said, ran.pnpm], name).toEqual([3, said, ["-r run check"]]);
     }
+  });
+
+  // The real configuration, with the scripts it loads, stands in the copy's base, and the copy's app reaches this checkout's packages.
+  it("runs no file alone where the change holds a module the suite's configuration loads from its test folder for a layer, each read from the configuration's projects", async () => {
+    const app = join(__dirname, "..");
+    const { projectsOf } = await import("../vitest.config.mjs");
+    const loaded = projectsOf(app)
+      .flatMap(({ test }) => [...[test?.setupFiles ?? []].flat(), ...[test?.globalSetup ?? []].flat(), ...(Array.isArray(test?.alias) ? test.alias.map(({ replacement }: { replacement: string }) => replacement) : Object.values(test?.alias ?? {}))])
+      .filter((path): path is string => typeof path === "string" && path.startsWith(join(app, "test", "")))
+      .map((path) => `apps/desktop/${relative(app, path)}`);
+    // Each kind of module the configuration loads: a setup file, a module an alias gives, and a global setup.
+    expect(loaded).toEqual(expect.arrayContaining(["apps/desktop/test/process-guard.ts", "apps/desktop/test/pty-guard.ts", "apps/desktop/test/app-build.ts"]));
+    for (const module of loaded) {
+      const copy = await changed();
+      copyFileSync(join(app, "vitest.config.mts"), join(copy.repo, "apps/desktop/vitest.config.mts"));
+      for (const script of ["layers.mjs", "test-times.mjs", "test-failures.mjs"]) copyFileSync(join(app, "scripts", script), join(copy.repo, "apps/desktop/scripts", script));
+      for (const layer of ["logic", "process", "pty", "app"]) write(copy.repo, `apps/desktop/test/${layer}.test.ts`, `// layer: ${layer}\n`);
+      // The real configuration refuses a test file that opens with no layer line, the world's two among them.
+      for (const file of ["a", "b"]) write(copy.repo, `apps/desktop/test/${file}.test.ts`, "// layer: logic\n");
+      for (const each of loaded) write(copy.repo, each, "export default () => {};\n");
+      symlinkSync(join(app, "node_modules"), join(copy.repo, "apps/desktop/node_modules"));
+      write(copy.repo, ".git/info/exclude", "node_modules\n");
+      git(copy.repo, "add", "--all", "--", "apps/desktop/vitest.config.mts", "apps/desktop/scripts", "apps/desktop/test");
+      git(copy.repo, "commit", "--quiet", "-m", "test: the suite's configuration");
+      git(copy.repo, "update-ref", `refs/remotes/${RELEASE}`, "HEAD");
+      write(copy.repo, module, "export default () => { return; };\n");
+      const ran = gate(copy, failedOn({ "apps/desktop/test/logic.test.ts": ["waits"] }));
+      expect([ran.status, ran.said, ran.pnpm], module).toEqual([3, `The change since ${RELEASE} holds ${module}, a path of the suite's harness, ${STOP}\n`, ["-r run check"]]);
+    }
+  }, 120_000);
+
+  // The size case reads every file under the folders of `scripts/file-sizes.mjs`, which the listing names through its `within`.
+  it("runs no file alone where the failing file is the case of the bound on a file's size and the change holds a helper under apps/desktop/test/", async () => {
+    const copy = await changed();
+    write(copy.repo, "apps/desktop/test/helper.ts", "export const helper = 2;\n");
+    const ran = gate(copy, failedOn({ "apps/desktop/test/file-sizes.test.ts": ["bounds"] }));
+    expect([ran.status, ran.said, ran.pnpm]).toEqual([3, `apps/desktop/test/file-sizes.test.ts failed in the whole run, and it reads what the change since ${RELEASE} holds under apps/desktop/test/: apps/desktop/test/helper.ts, so the gate fails with the whole run's code, 3.\n`, ["-r run check"]]);
   });
 
   it("runs alone a failing file that reads nothing the change holds under apps/desktop/test/, though the change holds a helper another file reads", async () => {
@@ -247,6 +285,16 @@ describe("a failure placed on no file (S4) and no base (S5)", () => {
     write(unconfigured.repo, "agentory/config.json", '{ "Broad gate": "node scripts/gate.mjs" }\n');
     const ran = gate(unconfigured, record);
     expect([ran.status, ran.said, ran.pnpm]).toEqual([3, `The entry install of Check inputs in agentory/config.json names no list of paths, so the suite's harness is not known, ${STOP}\n`, ["-r run check"]]);
+    // A configuration vitest cannot load names none of the modules it loads, where the change holds a path of the test folder.
+    const unloadable = await changed();
+    write(unloadable.repo, "apps/desktop/vitest.config.mts", "export default {\n");
+    git(unloadable.repo, "add", "apps/desktop/vitest.config.mts");
+    git(unloadable.repo, "commit", "--quiet", "-m", "test: a configuration that does not load");
+    git(unloadable.repo, "update-ref", `refs/remotes/${RELEASE}`, "HEAD");
+    write(unloadable.repo, "apps/desktop/test/helper.ts", "export const helper = 2;\n");
+    const refused = gate(unloadable, record);
+    expect([refused.status, refused.pnpm]).toEqual([3, ["-r run check"]]);
+    expect(refused.said).toMatch(/^The modules apps\/desktop\/vitest\.config\.mts loads for a layer could not be read: .+, so no file runs alone and the gate fails with the whole run's code, 3\.\n$/su);
     const unwritable = await changed();
     const notes = join(unwritable.base, "no-such-folder", "notes.md");
     const failed = gate(unwritable, record, { OWLERY_GATE_NOTES: notes });

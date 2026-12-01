@@ -249,8 +249,9 @@ async function suite() {
   const folder = mkdtempSync(join(tmpdir(), "owlery-gate-failures-"));
   try {
     const record = join(folder, "record.json");
-    const whole = load();
     const ran = await runs.run("pnpm", ["-r", "run", "check"], { ...process.env, [FAILURES_VARIABLE]: record });
+    // Read once the run has ended, when its failures are known: a reading before it holds the machine's load before the gate ran.
+    const whole = load();
     if (ran.error !== null) throw new Refusal(`${SUITE} could not start: ${ran.error.message}`);
     if (ran.status === 0) return 0;
     return await reruns({
