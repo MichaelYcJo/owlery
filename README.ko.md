@@ -16,6 +16,8 @@ owlery는 올빼미가 사는 곳을 뜻합니다. 올빼미는 에이전트입�
 
 ## 설치
 
+**Owlery는 아직 완성되지 않은 미리보기입니다.** 마일스톤 3의 이슈 맡기기는 만들어지고 테스트를 거쳤지만, 실제 이슈로 처음부터 끝까지 돌려 본 적은 아직 없고, 첫 공개 릴리스 전에 앱의 여러 부분이 바뀝니다. 실패해도 잃을 것이 없는 저장소에서 쓰고, 깨지는 것은 이슈로 올려 주세요.
+
 Owlery는 Apple 실리콘, 곧 M1 칩 이후의 칩을 쓰고 macOS 13 Ventura 이후를 쓰는 Mac에서 돌아갑니다. Intel Mac이나 그보다 이전의 macOS에서는 열리지 않습니다.
 
 1. 최신 릴리스에서 `Owlery-arm64.dmg`를 내려받습니다: <https://github.com/MichaelYcJo/owlery/releases/latest/download/Owlery-arm64.dmg>. 릴리스마다의 다운로드는 [릴리스 페이지](https://github.com/MichaelYcJo/owlery/releases)에 있습니다.
@@ -25,7 +27,7 @@ Owlery는 Apple 실리콘, 곧 M1 칩 이후의 칩을 쓰고 macOS 13 Ventura �
 빌드가 Apple의 Developer ID 인증서로 서명되기 전까지는 macOS가 처음 열기를 막습니다. 알림은 Apple이 이 앱에 악성 소프트웨어가 있는지 확인할 수 없다고 말하고, 앱을 여는 단추는 보여 주지 않습니다. 알림의 문구는 macOS 버전마다 다릅니다. 앱은 이렇게 엽니다.
 
 4. 시스템 설정을 열고, 개인정보 보호 및 보안을 누른 뒤, 아래로 내립니다.
-5. Owlery에 관한 줄 옆의 "그래도 열기"(영어 화면에서는 "Open Anyway")를 누르고, "열기"로 확인합니다.
+5. Owlery에 관한 줄 옆의 "그래도 열기"(macOS 버전에 따라 "확인 없이 열기", 영어 화면에서는 "Open Anyway")를 누르고, "열기"로 확인합니다.
 
 Owlery는 작업함에서 열립니다. Owlery는 로그인 셸을 거쳐 사용자의 `claude`, `git`, `gh`를 실행합니다. 그래서 셋 다 설치되어 있고, 로그인 셸이 정하는 `PATH`에 있어야 합니다.
 

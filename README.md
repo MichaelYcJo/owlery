@@ -16,6 +16,8 @@ An owlery is a place where owls live. The owls are the agents. Owlery's emblem i
 
 ## Install
 
+**Owlery is an unfinished preview.** Milestone 3's hand-over of an issue is built and tested, but it has not yet been run end to end on a real issue, and parts of the app will change before the first public release. Use it on a repository where a failed run costs nothing, and file what breaks as an issue.
+
 Owlery runs on a Mac with Apple silicon, an M1 chip or later, and macOS 13 Ventura or later. It does not open on an Intel Mac or on an earlier macOS.
 
 1. Download `Owlery-arm64.dmg` from the newest release: <https://github.com/MichaelYcJo/owlery/releases/latest/download/Owlery-arm64.dmg>. Each release's download is on the [releases page](https://github.com/MichaelYcJo/owlery/releases).
