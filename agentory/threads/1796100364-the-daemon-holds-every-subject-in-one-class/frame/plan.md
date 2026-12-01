@@ -50,7 +50,7 @@ The promises are the *Done when* lines of #532 this part meets. Their runs on th
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1. The table, and the machine | nothing | *Scope* item 2 as far as the machine's kinds, the machine of item 3, and items 5 and 6 for what it moves; H1, H3; keeps H2 and H4 | R1, R2, R3 | |
+| 1. The table, and the machine | nothing | *Scope* item 2 as far as the machine's kinds, the machine of item 3, and items 5 and 6 for what it moves; H1, H3; keeps H2 and H4 | R1, R2, R3 | be752595 |
 | 2. The accounts | H1, H3 | the accounts of item 3, with items 5 and 6 for what it moves | R1, R2, R3 | |
 | 3. The panes and the role sessions | H1, H3 | the panes and the role sessions of item 3, item 4, and items 5 and 6 for what it moves; keeps H4 | R1, R2, R3. The search of G9 prints no line and exits 1. | |
 | 4. The record and the person's word, and the route | H1, H3 | those two subjects of item 3, with items 5 and 6 for what it moves | R1, R2, R3 | |
