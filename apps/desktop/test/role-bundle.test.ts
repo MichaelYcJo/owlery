@@ -243,7 +243,7 @@ describe("the role bundle", () => {
     }
   });
 
-  it("tells the crafter how it builds a phase apart from a fix pass: it writes the phase's record from the bundle's template and the keep file's lines, and not the plan's Status cell, which Owlery writes; it reads what the prompt names, a draft an earlier stage of the phase left among it, commits its code and tests in the worktree and no record; it breaks a unit by hand and runs a file under the suite it belongs to; it asks a build's question as a fix pass's; and it names no AgenticSeal command and no document the bundle does not ship in place of its steps (scenario 1 of #54)", () => {
+  it("tells the crafter how it builds a phase apart from a fix pass: it writes the phase's record from the bundle's template and the keep file's lines, and not the plan's Status cell, which Owlery writes; it reads what the prompt names, a draft an earlier stage of the phase left among it, commits its code and tests in the worktree and no record; it breaks a unit by hand and runs a file under the suite it belongs to; it asks a build's question as a fix pass's; and it names no AgenticSeal command and no document the bundle does not ship in place of its steps (scenario 1 of #54); and the fix pass cites step 4 for the heavy runs it owes, the gaps template names its case with no rung, and the contract's rule 2, the verify skill and the proofer's rule name Owlery as the broad gate's owner (S1 of #529, S2 and S3 of #541)", () => {
     const text = read("agents/crafter.md");
     const flat = text.replace(/\s+/gu, " ");
     for (const said of [
@@ -291,8 +291,9 @@ describe("the role bundle", () => {
     expect(read("skills/implement/fix-pass.md")).not.toContain("each heavy command whose input changed");
     // S2 of #541: the gaps template names its case as a work item with no plan.md, and no rung.
     expect(read("templates/records/sdd-gaps.md")).toContain("<only where the work item has no `plan.md`: the one line that replaces it; delete otherwise>");
-    // S3 of #541: one owner of the broad gate, Owlery, in the contract's rule 2 and the proofer's rule, and no text of the bundle names the orchestrator as that owner.
+    // S3 of #541: one owner of the broad gate, Owlery, in the contract's rule 2, the verify skill and the proofer's rule, and no text of the bundle names the orchestrator as that owner.
     expect(read("skills/agent-contract/SKILL.md")).toContain("## 2 Narrow and often; the broad gate is Owlery's\n");
+    for (const said of ["The broad gate is Owlery's to run, as `agents/inspector.md` *Owlery holds that the gate passed on the audited commit's input* states.", "The last row is Owlery's: it runs the broad gate, as `agents/inspector.md` *Owlery holds that the gate passed on the audited commit's input* states."]) expect(verify, said).toContain(said);
     expect(read("agents/proofer.md").replace(/\s+/gu, " ")).toContain("what comes due is Owlery's run of the broad gate, and the inspector's stage after it.");
     for (const file of filesOf(BUNDLE).filter((name) => name.endsWith(".md"))) {
       const text = read(file).replace(/\s+/gu, " ");
