@@ -23,7 +23,7 @@ Facts the scope, the decisions and the order of the phases stand on:
 | G5 | Cases reach members that `Daemon` declares private, each under its own name on the instance. Through a cast to an object type: `headless`, of whose entry cases read `named` and `info` (`apps/desktop/test/daemon.test.ts`); `startRequest`, which a case calls (`apps/desktop/test/chain-handover.test.ts`); and `changing` and `branchReads`, of which a case compares the first by identity with an earlier read of it and reads the second's `size` (`apps/desktop/test/chain.test.ts`). By a bracket, which the typecheck holds to a member the class declares: `clients`, whose `size` a case reads, and `readingCommits`, which it awaits (`apps/desktop/test/daemon-inbox.test.ts`). The suite's `spyOn` calls name no member of `Daemon`. | executed, at `39d33ea2` over `apps/desktop/test`: a `git grep -P` for a cast to an object type or a bracket that names a private member, with the members listed from the class's own declarations, and a `git grep` for `spyOn` and `Daemon.prototype` |
 | G6 | The four test files each open with `// layer: pty`, and each starts a `Daemon` through `apps/desktop/test/daemon-run.ts` or `chain-run.ts` and speaks to it over its socket. Two top-level groups stand past 1,000 lines by themselves: "headless sessions" of `daemon.test.ts` and "the inbox" of `daemon-inbox.test.ts`. | executed: `head -1`, `grep -nE '^\s*describe'` over the four files |
 | G7 | Nothing lists the daemon's source files or the suite's test files by name: `apps/desktop/build.mjs` bundles the daemon from the entry `src/daemon/main.ts`, `apps/desktop/tsconfig.json` includes the folders `src` and `test`, the suite's configuration places a test file by its layer line, and `scripts/suite-reads.mjs` names none of the four files. | read: those four files |
-| G8 | Comments across `apps/desktop/src` and `apps/desktop/test` cite units of the class as `Daemon#<member>`, in files of this work and in files the other parts of #532 move (`chain.ts`, `chain-command.ts`, `stage-records.ts`, `shared/protocol.ts`, `renderer/view.ts`, `chain.test.ts`, `role-session.test.ts`, `view.test.ts`). No document under `docs/` cites one. | executed: `git grep -nE 'Daemon#[A-Za-z]+' -- . ':!agentory/threads'` |
+| G8 | Comments across `apps/desktop/src` and `apps/desktop/test` cite units of the class as `Daemon#<member>`, in files of this work and in files the other parts of #532 move (`chain.ts`, `chain-command.ts`, `stage-records.ts`, `shared/protocol.ts`, `renderer/view.ts`, `chain.test.ts`, `role-session.test.ts`, `view.test.ts`). Under `docs/`, `docs/architecture.md` and `docs/architecture.ko.md` cite `Daemon#judgeRoute` and `Daemon#startChain`, each in a paragraph of the section *Code runs the order, the orchestrator judges*, in the Korean edition *순서는 코드가, 판단은 orchestrator가*. The documents name a unit of the class in no other form: they hold no citation of `daemon.ts`, and `docs/testing.md` and its Korean edition name the class alone. | executed, at `39d33ea2`: `git grep -nE 'Daemon#[A-Za-z]+' 39d33ea2 -- . ':!agentory/threads'`, and over `docs` alone `git grep -nE 'daemon\.ts' 39d33ea2 -- docs` and ``git grep -noE '`Daemon[`.#][^ ]*' 39d33ea2 -- docs`` |
 | G9 | The search of *Scope* item 4, `git grep --no-color --no-line-number -P 'from "\./daemon"' -- apps/desktop/src ':!apps/desktop/src/daemon/main.ts'`, run from the repository's top, prints the import lines of `hooks.ts` and `pane-chain.ts` and exits 0. Both lines are the ones item 4 changes, and the design keeps no line of it. | executed, at the branch's head over `39d33ea2` |
 | G10 | The launcher passes a reporter's words through to vitest: `apps/desktop/package.json` runs it with `--reporter=default`, and `docs/testing.md` *The budget* says a run given `--reporter` replaces the suite's own reporter. | read: both files |
 | G11 | On 2026-12-01 the branch of #558 held its frame at `f560cda6`, whose *Overlap with the release* has this work merge before it. The branch of each other part of #532 held its `routing.md` alone. | executed: `git ls-tree -r --name-only origin/<branch> -- agentory/threads` for each; read: `git show f560cda6:<its frame/plan.md>` |
@@ -52,7 +52,7 @@ In:
    Within a subject, the sentences a person reads and the functions that read no state of the daemon stand apart from the module that acts on git, `gh`, processes and the store. A module receives the state it reads and writes and the other subjects' acts it calls by name (H3). No unit goes into a file another part of #532 moves.
 4. **The two types `hooks.ts` and `pane-chain.ts` import** go to the panes' module, and no file under `apps/desktop/src` but `daemon/main.ts` imports from `./daemon` (G9).
 5. **Every other name a file imports from `daemon.ts`** (G3) is imported from the module that holds it after the move, in whichever file holds the import at the head the phase builds on.
-6. **A comment that cites a unit of the class** (G8) cites the unit where it stands after the move, in the form `<file>#<unit>` the tree's other citations take. A citation of a member H2 keeps stays as it reads.
+6. **A comment or a document that cites a unit of the class** (G8) cites the unit where it stands after the move, in the form `<file>#<unit>` the tree's other citations take. A citation of a member H2 keeps stays as it reads. A comment is rewritten by the phase that moves the unit. A document under `docs/` is re-pointed by an operation of `## Rule changes`, which the settle writes, and no phase of this work changes a file under `docs/` (`frame/plan.md` *Alternatives considered*, rows A19 to A21).
 7. **The four test files** `apps/desktop/test/daemon.test.ts`, `daemon-work-items.test.ts`, `daemon-inbox.test.ts` and `daemon-word.test.ts` are split along the modules of item 3 their cases read. Each case keeps its body and its full name, the titles of the groups around it with its own. Each of the four paths stays a file, holding the cases of the subject its name says. A file the split makes is named for the module its cases read and opens with its layer line.
 
 Out, with why:
@@ -61,7 +61,7 @@ Out, with why:
 - **Taking judgment out of a method's body into a new pure function.** A method that mixes a judgment with an act moves whole, as an act. Rewriting its body is where a change of behaviour would hide, and the cases that reach it run the daemon end to end and were not written to hold each branch of it (`frame/plan.md` *Alternatives considered*, row A4).
 - **The fields of `DaemonOptions`, `apps/desktop/src/shared/protocol.ts`, and the daemon's other modules**, beyond the import lines items 4 and 5 name. The other parts of #532 move them.
 - **The test helpers** `daemon-run.ts`, `chain-run.ts`, `cut-daemon.ts` and `interrupted-turn.ts`, beyond their import lines and what item 7 moves into a helper. Each stood under 1,000 lines at `39d33ea2`.
-- **The `check:` lines of the documents under `docs/`** that name the four test files. After the split a rule's case can stand in a file beside the one its line names. The other parts of #532 split test files that the same lines name beside these, so one hand re-points each line once, after those parts and this one have merged. This work keeps every such line naming a file (item 7) and changes none.
+- **The `check:` lines of the documents under `docs/`** that name the four test files. After the split a rule's case can stand in a file beside the one its line names. The other parts of #532 split test files that the same lines name beside these, so one hand re-points each line once, after those parts and this one have merged. This work keeps every such line naming a file (item 7) and changes none. A document's citation of a unit this work moves is not among them: it is item 6's.
 - **The files under `apps/desktop/measurements/`** that name the four test files. Each names them in a dated measurement.
 - **The case that fails a file past 1,000 lines, the notice past about 800, the policy section and the frame rule.** They are the part of #532 that finishes it.
 
@@ -95,8 +95,16 @@ Out, with why:
 
 ## Rule changes
 
-- nothing
-  why: the work moves code and cases and changes no rule; the check lines that name the four test files keep naming files of the tree, and their re-pointing is out of this work, as Scope says.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: as a run of the chain that runs that one stage and rests (`Daemon#judgeRoute`)
+  to: as a run of the chain that runs that one stage and rests (`daemon-chain-start.ts#ChainStartSubject.judgeRoute`)
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 만든 직후 그 한 단계만 돌리고 쉬는 체인 실행으로 판단을 내립니다(`Daemon#judgeRoute`).
+  to: 만든 직후 그 한 단계만 돌리고 쉬는 체인 실행으로 판단을 내립니다(`daemon-chain-start.ts#ChainStartSubject.judgeRoute`).
 
 ## Removes
 

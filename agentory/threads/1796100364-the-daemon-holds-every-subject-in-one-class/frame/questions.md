@@ -10,6 +10,7 @@ The judgments the issue left open that the tree answered, each with the row that
 - Whether the four test paths stay: A10 and A11.
 - Whether the test files are split before the source or after it: A12 and A13.
 - What `daemon.ts` exports: A15 and A16.
+- Whose a document's citation of a moved unit is, and how it is re-pointed: A19 to A21, and `frame/design.md` *Grounding*, G8.
 
 The frame opens no row: no question it met was left unanswered by the tree and by a read-only run.
 
