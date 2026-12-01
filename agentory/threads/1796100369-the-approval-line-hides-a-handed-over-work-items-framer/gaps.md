@@ -10,9 +10,11 @@
 
 ## Not done
 
-The shots of the view `batch`, which the work changed, at the commit that holds them:
+The shots of the view `batch`, which the work changed, in Night watch's two appearances and in Register's and Desk's, whose approval line takes a form of its own (`docs/design.md` *The themes*):
 
 - ![The view of a handed-over work item before its frame starts, Night watch dark](../blob/fef9c245fe2429bf5669279a351acc9960bd9646/agentory/threads/1796100369-the-approval-line-hides-a-handed-over-work-items-framer/screenshots/night-watch-dark-batch.png?raw=true)
 - ![The view of a handed-over work item before its frame starts, Night watch light](../blob/fef9c245fe2429bf5669279a351acc9960bd9646/agentory/threads/1796100369-the-approval-line-hides-a-handed-over-work-items-framer/screenshots/night-watch-light-batch.png?raw=true)
-
-No other theme draws the approval line's places differently from Night watch for this change: the framer's place takes the form of the other places, so the work commits Night watch's two appearances alone.
+- ![The view of a handed-over work item before its frame starts, Register dark](../blob/6b2716b456c2b67319a34d5a270006c443ca1dae/agentory/threads/1796100369-the-approval-line-hides-a-handed-over-work-items-framer/screenshots/register-dark-batch.png?raw=true)
+- ![The view of a handed-over work item before its frame starts, Register light](../blob/6b2716b456c2b67319a34d5a270006c443ca1dae/agentory/threads/1796100369-the-approval-line-hides-a-handed-over-work-items-framer/screenshots/register-light-batch.png?raw=true)
+- ![The view of a handed-over work item before its frame starts, Desk dark](../blob/6b2716b456c2b67319a34d5a270006c443ca1dae/agentory/threads/1796100369-the-approval-line-hides-a-handed-over-work-items-framer/screenshots/desk-dark-batch.png?raw=true)
+- ![The view of a handed-over work item before its frame starts, Desk light](../blob/6b2716b456c2b67319a34d5a270006c443ca1dae/agentory/threads/1796100369-the-approval-line-hides-a-handed-over-work-items-framer/screenshots/desk-light-batch.png?raw=true)
