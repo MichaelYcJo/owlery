@@ -7,9 +7,10 @@
 // the suite, since the commit of a newest run would name only what came after
 // that run. The notice decides nothing: where no such branch stands or the
 // notice fails, it says so in one line and the gate goes on, so the gate's
-// exit code is what it would be without it. It then takes a base and reads the change: each path
-// that differs between the base's merge base with HEAD and HEAD, with each
-// path the working tree changes or does not track. The base is the commit
+// exit code is what it would be without it. It then takes a base and reads
+// the change: each path that differs between the base's merge base with HEAD
+// and HEAD, with each path the working tree changes or does not track. The
+// base is the commit
 // of the work item's newest run, where the one routing of `agentory/threads/`
 // whose `Branch` row names HEAD's branch, in the spelling of the template
 // `| Branch | <name> |`, has a `trail/gate.md` whose last `iadd` block, as
@@ -32,7 +33,8 @@
 // `.github/workflows/check.yml` runs it, and runs the notice as a step of its own.
 // A call of git that fails ends the gate at 1 with the call and what git
 // wrote, but for the questions `newestRun` asks, where a failure is the
-// answer no (apps/desktop/test/repository-gate.test.ts).
+// answer no, and for the calls of the notice, which it names in one line and
+// goes past (apps/desktop/test/repository-gate.test.ts).
 import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, realpathSync, writeSync } from "node:fs";
 import { join } from "node:path";
