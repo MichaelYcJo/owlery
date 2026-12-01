@@ -97,7 +97,6 @@ import {
   FRAME_FOLDER,
   framedSays,
   paneWorksSays,
-  setupRunsSays,
   unplannedSays,
   type RouteAnswer,
   standingOf,
@@ -5319,9 +5318,8 @@ export class Daemon {
    * item was in, so the request's other work items start or say what they
    * wait for now. Before each step, while a session of the
    * work item works (`works`) or its worktree's setup command runs in its
-   * pane, the chain keeps `running` with `chain.ts#paneWorksSays`, or with
-   * `chain.ts#setupRunsSays` and the command where only the setup runs,
-   * starts nothing, and reads the records again once neither does
+   * pane, the chain keeps `running` with `chain.ts#paneWorksSays`, given
+   * the command where only the setup runs, starts nothing, and reads the records again once neither does
    * (`sessionsIdle`). The wait has no bound: a setup command that never
    * ends holds the chain until the person ends it.
    * No state of the chain says whether an inspection holds: `WorkItem.inspection`
@@ -5371,7 +5369,7 @@ export class Daemon {
         const working = this.works(workItemId);
         if (working || setup?.state === "running") {
           // Where the setup alone holds the chain, its line names the command, since a person who handed the work over opened no pane, and the wait lasts as long as the command runs.
-          const says = !working && setup?.command != null ? setupRunsSays(setup.command) : paneWorksSays();
+          const says = paneWorksSays(working ? null : (setup?.command ?? null));
           const chain = this.store.workItem(workItemId)?.item.chain;
           if (chain && chain.says !== says) this.chainSet(workItemId, { ...chain, says });
           await this.sessionsIdle(workItemId);

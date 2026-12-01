@@ -37,7 +37,7 @@ import {
   isRecordSubject,
   chainRead,
   cutNotResumedSays,
-  setupRunsSays,
+  paneWorksSays,
   cutStageRuns,
   changedInView,
   chainStoppedSays,
@@ -1908,8 +1908,9 @@ describe("a chain as the store reads it", () => {
     expect(ignoredSentSays(".env")).toBe("The branch commits .env, which the repository's ignore rules ignore, and Owlery sends no such file.");
   });
 
-  it("says that a chain waits for its worktree's setup command for as long as it runs, that ending it lets the chain go on, and names the command, where no pane of the work item works (#55, Scope item 6)", () => {
-    expect(setupRunsSays("pnpm install && pnpm run watch")).toBe("The chain waits for the worktree's setup command to end, for as long as it runs, before the next stage; end the command to go on: pnpm install && pnpm run watch");
+  it("says that a chain waits for a pane of its work item that works, and, given the worktree's setup command, that it waits for that command for as long as it runs, that ending it lets the chain go on, and names the command (#55, Scope item 6)", () => {
+    expect(paneWorksSays()).toBe("The chain waits for the work item's pane to finish before the next stage.");
+    expect(paneWorksSays("pnpm install && pnpm run watch")).toBe("The chain waits for the worktree's setup command to end, for as long as it runs, before the next stage; end the command to go on: pnpm install && pnpm run watch");
   });
 
   it("says why a chain the daemon's end cut did not start again at the next daemon's start, from a reason of either case and with or without its stop, ending on one stop (#55, Scope item 8)", () => {

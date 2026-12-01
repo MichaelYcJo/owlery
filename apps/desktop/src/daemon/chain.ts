@@ -1998,14 +1998,17 @@ export function framedSays(): string {
   return "The frame is committed, and the routing names your own session as the builder: build it in a Claude Code pane of the work item, and start the chain once the build is committed.";
 }
 
-/** The sentence of a chain that keeps running and starts no stage while a session of its work item works (`Daemon#runChain`). */
-export function paneWorksSays(): string {
+/**
+ * The sentence of a chain that keeps running and starts no stage while a
+ * session of its work item works, or, given the worktree's setup command,
+ * while that command runs and no session works (`Daemon#runChain`). The
+ * setup's sentence names the command, which a person who handed the work
+ * over never saw run, says the wait has no end but the command's, and that
+ * ending the command lets the chain go on.
+ */
+export function paneWorksSays(setupCommand: string | null = null): string {
+  if (setupCommand !== null) return `The chain waits for the worktree's setup command to end, for as long as it runs, before the next stage; end the command to go on: ${setupCommand}`;
   return "The chain waits for the work item's pane to finish before the next stage.";
-}
-
-/** The sentence of a chain that keeps running and starts no stage while its worktree's setup command runs and no session of its work item works (`Daemon#runChain`): it names the command, which a person who handed the work over never saw run, says the wait has no end but the command's, and that ending the command lets the chain go on. */
-export function setupRunsSays(command: string): string {
-  return `The chain waits for the worktree's setup command to end, for as long as it runs, before the next stage; end the command to go on: ${command}`;
 }
 
 /** The sentence of a chain that rests where the routing names a crafter and the branch's head holds no plan and no build. */
