@@ -70,4 +70,4 @@ None: the work moves test code and changes no dependency, environment variable, 
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-02 | Q1 of `frame/questions.md` is taken on its default (a), since the owner is asleep and the run answers each question on its default and records it: this work leaves `chain-pull-request.test.ts` and `chain-start.test.ts` as they stand, and the orchestrator filed #630 in *hardening* to cut where their cases' time stands. The default is also the policy in force, so it is no exception taken on the owner's behalf; (b) would add an exception to *The budget*. `pr.md` carries the issue's second *Done when* as met for `chain-judgments.test.ts` alone, citing Q1 and #630. The owner can change it before the build. | `docs/testing.md` *The budget*: "No file is split to pass its budget" and "The orchestrator files an issue for each file a whole run reports past its budget"; the owner's hand-over of the release on 2026-12-01 (`routing.md`) | `docs/testing.md` *The budget*; `docs/roadmap.md` *Releases and the tracker* |
