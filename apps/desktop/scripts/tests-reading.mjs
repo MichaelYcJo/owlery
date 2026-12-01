@@ -12,9 +12,11 @@
 // given paths, each test file `SUITE_READERS` of `scripts/suite-reads.mjs`
 // names for a given document, and each test file `SCRIPT_READERS` of the same
 // file names for a given script, which a case runs as a process by its path
-// and no import names. Vitest's Node API reads the graph by transforming each
-// module, and loads no test module, so no case runs. With its results cache
-// off and the configuration read in place, the listing writes no file.
+// and no import names, and `SIZE_CASE` for a given path under a folder of
+// `FOLDERS` of `scripts/file-sizes.mjs`, since that case counts every file
+// there and imports none. Vitest's Node API reads the graph by transforming
+// each module, and loads no test module, so no case runs. With its results
+// cache off and the configuration read in place, the listing writes no file.
 //
 // A built-app file reads the built app, which no import names, so this listing
 // names it only where its imports reach a path; its run is the heavy command
@@ -22,33 +24,40 @@
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createVitest } from "vitest/node";
+import { FOLDERS } from "../../../scripts/file-sizes.mjs";
 import { SCRIPT_READERS, SUITE_READERS } from "../../../scripts/suite-reads.mjs";
 
 const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOP = join(DESKTOP, "..", "..");
 
+/** The case of the bound on a file's size, from the repository's top, which reads every file under the folders of `FOLDERS`. */
+const SIZE_CASE = "apps/desktop/test/file-sizes.test.ts";
+
 /**
  * The test files under `desktop` that read `paths`, each from `top`, once each
- * and sorted: those vitest's graph lists for the paths, and those each map of
- * `readers` names for a path. Each path is from `top`.
+ * and sorted: those vitest's graph lists for the paths, those each map of
+ * `readers` names for a path, and those `within` names for a folder a path
+ * stands under. Each path and each folder is from `top`.
  *
  * @param {readonly string[]} paths
- * @param {{ desktop: string, top: string, readers: readonly Readonly<Record<string, readonly string[]>>[] }} where
+ * @param {{ desktop: string, top: string, readers: readonly Readonly<Record<string, readonly string[]>>[], within: Readonly<Record<string, readonly string[]>> }} where
  * @returns {Promise<string[]>}
  */
-export async function testsReading(paths, { desktop, top, readers }) {
+export async function testsReading(paths, { desktop, top, readers, within }) {
   // The loader `runner` reads the configuration in place, where the default one writes a bundle of it under `node_modules`.
   const vitest = await createVitest("test", { root: desktop, related: paths.map((path) => resolve(top, path)), watch: false, run: true, cache: false, configLoader: "runner" });
   try {
     const listed = (await vitest.getRelevantTestSpecifications()).map((spec) => relative(top, spec.moduleId).split(sep).join("/"));
     const named = paths.flatMap((path) => readers.flatMap((map) => map[path] ?? []));
-    return [...new Set([...listed, ...named])].sort();
+    const under = paths.flatMap((path) => Object.entries(within).flatMap(([folder, files]) => (path.startsWith(`${folder}/`) ? files : [])));
+    return [...new Set([...listed, ...named, ...under])].sort();
   } finally {
     await vitest.close();
   }
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const files = await testsReading(process.argv.slice(2), { desktop: DESKTOP, top: TOP, readers: [SUITE_READERS, SCRIPT_READERS] });
+  const within = Object.fromEntries(FOLDERS.map((folder) => [folder, [SIZE_CASE]]));
+  const files = await testsReading(process.argv.slice(2), { desktop: DESKTOP, top: TOP, readers: [SUITE_READERS, SCRIPT_READERS], within });
   for (const file of files) process.stdout.write(`${file}\n`);
 }

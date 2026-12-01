@@ -60,7 +60,7 @@ printf '#!/bin/sh\n:\n' > "$TMPDIR/first-run" && chmod 755 "$TMPDIR/first-run"
 첫 실행이 두 번째와 비슷하면 그 컴퓨터는 새 실행 파일을 검사하지 않는 것입니다. 반대쪽 변화는 시간 보고기가 보여 줍니다. 하드 링크도 새 파일처럼 검사하는 macOS 릴리스가 나오면, 아무것도 실패하지 않은 채 `claude-adapter.test.ts`가 다시 예산을 넘깁니다.
 
 **데몬의 어떤 제한 시간도, 그 제한이 테스트의 사실이 아닌 한, 테스트가 대역이 시작한 것을 읽기 전에 대역을 끝내지 않습니다.** 대역이 시작하는 일은 테스트가 확인하는 것이 아닌데, 전체 실행의 부하 아래에서는 1초 제한보다 오래 걸렸습니다. `gh` 호출을 붙잡아 둬야 하는 테스트는 그 호출에 `apps/desktop/test/chain-run.ts#GhAnswer`의 `held` 답을 주고, 대역이 호출을 적어 둘 때까지 기다린 뒤, `release`로 놓아 줍니다. 제한 자체가 사실인 테스트는 제한을 그대로 둡니다. 끝나지 않는 `gh`의 테스트가 2초를 그대로 두는 것이 그렇습니다.
-check: apps/desktop/test/daemon-word.test.ts apps/desktop/test/chain-pull-request.test.ts
+check: apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/chain-pull-request.test.ts
 
 **실행기가 아닌 방법으로 돌리면 대역은 모두 통째로 쓰입니다.** 실행기는 감싸개를 `OWLERY_TEST_STAND_IN`으로 알려 줍니다. 그것이 없으면 `standIn`은 스크립트를 모드 0o755로 통째로 쓰고, 그 스크립트는 같은 일을 하면서 첫 실행의 검사를 치릅니다.
 

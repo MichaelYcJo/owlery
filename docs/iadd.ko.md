@@ -31,7 +31,7 @@
 | 9. 메커니즘은 비용에 비춰 남긴다 | 역할 묶음의 core, 그리고 작업의 비용을 그 회차들이 찾은 것 옆에 보여 주는 검수 시트([상태는 세 곳에 둡니다](architecture.ko.md#상태는-세-곳에-둡니다)) |
 | 10. 문서는 누가 여는지에 따라 자른다 | Owl Chain의 두 파일은 단계마다 띄울 때 싣는 문서를 밝힙니다([세션마다 싣는 것](architecture.ko.md#세션마다-싣는-것)) |
 | 11. 기록은 임시이다 | settle. Owlery 자신의 명령은 settle이 남길 것을 보여 줄 뿐 아직 아무것도 지우지 않고(#139), 이 저장소는 플러그인으로 settle합니다 |
-check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/decision-record.test.ts apps/desktop/test/role-bundle.test.ts apps/desktop/test/settle.test.ts apps/desktop/test/gate.test.ts
+check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/role-bundle.test.ts apps/desktop/test/settle.test.ts apps/desktop/test/gate.test.ts
 
 ## 이름
 
@@ -60,7 +60,7 @@ check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/decision-recor
 ### 작업의 경로
 
 **작업의 경로는 그 작업에 Owl Chain의 어느 단계가 도는지를 정하고, 목적지는 실행이 어디서 끝나는지를 정합니다.** 사람은 둘을 작업을 만들 때 "New work item" 양식에서 고르거나, 경로를 간직하지 않은 작업이면 그 작업의 Claude Code 칸에서 칸이 처음 고치기 전에 같은 경로들 가운데서 고르며, 칸에는 머지가 없습니다. Owlery는 칸의 답을 양식의 답처럼 간직하고, `routing.md`의 행이 그것을 담습니다. 사람은 나중에 작업 메뉴의 "Route…"에서 바꾸는 까닭과 함께 둘을 바꿉니다. 작업 화면에서 바꾸는 것은 사람이 끼어드는 일입니다. Owlery는 그것을 사람의 답으로 간직하고, 까닭과 함께 `routing.md`에 써서 다음에 할 단계를 읽기 전에 그 파일만 커밋합니다. 단계가 도는 동안에는 커밋하지 않으므로, 순서는 그 단계부터 바뀐 경로를 따릅니다. 작업 디렉터리가 서기 전에 바꾸면 디렉터리를 선언합니다. 다만 기록을 만들지 않는 직접 경로로 바꿀 때는 선언하지 않고, 디렉터리가 선 뒤에는 직접 경로로 바꾸는 것을 거절합니다. 사람이 손으로, 또는 브랜치의 어느 세션이든 `routing.md`를 고치면 그것도 따릅니다. 그 편집은 머지를 거둘 수는 있어도 주지는 못합니다. Owlery가 머지하는 PR은 Owlery 창에서, 양식에서든 작업 화면에서든, 사람이 직접 한 답이 "Merge into <base>"인 작업의 것뿐이고, 그 답은 Owlery가 간직하며 브랜치의 어떤 파일도 바꾸지 못합니다.
-check: apps/desktop/test/decision-record.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-pull-request.test.ts
+check: apps/desktop/test/routing-declaration.test.ts apps/desktop/test/daemon-route-commit.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-route-change.test.ts apps/desktop/test/chain-pull-request.test.ts
 
 | 경로 | 창의 말 | 무엇이 도는지 | `routing.md` | 누가 고를 수 있는지 |
 |---|---|---|---|---|
@@ -70,7 +70,7 @@ check: apps/desktop/test/decision-record.test.ts apps/desktop/test/daemon-word.t
 | 직접 경로 | Direct, no records | 사람의 칸에서 에이전트 하나가 하고, `agentory/threads/` 아래에 디렉터리를 두지 않습니다. 커밋마다 `IADD-Routing: no work item`으로 끝나고, 검사는 그 PR을 `Not judged: no work item is declared`로 통과시킵니다 | `routing.md` 없음 | 사람만. orchestrator는 맡은 경로를 기록을 둔 채 직접으로 판단할 수 있으며, 그 방식은 아래 문단이 밝힙니다 |
 
 **orchestrator에게 맡긴** 경로("Leave it to the orchestrator")는 따로 선 경로가 아닙니다. orchestrator는 작업이 끝났는지를 누가 정하는지, 결과가 틀리면 무엇을 잃는지, 작업이 얼마나 크고 얼마나 분명히 적혀 있는지를 따져 Owl Chain 전체, 검수만, 리뷰만, 직접 가운데 하나를 고르고 그 근거를 적습니다. 판단하기 전까지 routing에는 Owl Chain 전체의 행과, 판단이 아직 없는 `route` 블록이 들어 있습니다. 판단은 `Review`와 `Inspection`을 고른 경로로 다시 쓰고(직접은 `Review` `straight to the PR`와 `Inspection` `none`), 블록에 그 날짜, 읽은 커밋 또는 `nothing built`, 근거를 채웁니다. 다른 행은 그대로 두며, 사람이 고른 목적지와 머지도 그렇습니다. 직접으로 판단한 작업은 작업 디렉터리를 그대로 두고 리뷰 회차도 전체 검사도 검수도 돌리지 않으며, 브랜치에 만든 것이 있으면 그 판단은 사람이 볼 일을 `decisions.md`에 단계로 남깁니다. 검수가 없는 경로는 목적지가 무엇이든 브랜치에서 끝납니다. Owlery는 검수가 통과한 head에서만 PR을 열고, 검수한 것만 머지하기 때문입니다. 만들기 전에 내린 검수만 판단과 직접 판단은, 만든 diff를 보고 다시 내립니다. 사람은 블록을 지우는 행 수정으로 끼어들거나, 묶음의 경로 질문에 판단과 다른 경로를 답해 끼어듭니다. 그 답은 행을 고쳐 쓰고 블록을 뺍니다. 블록이 없는 routing에는 판단이 요구되지 않습니다. 판단한 경로를 그대로 답하면 블록은 남고, 그 판단이 만든 뒤의 diff에서 다시 요구되면 그때 다시 내립니다.
-check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/decision-record.test.ts apps/desktop/test/chain-command.test.ts
+check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-orchestrator.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/routing-declaration.test.ts apps/desktop/test/chain-command-setup.test.ts apps/desktop/test/chain-command-stages.test.ts
 
 | 목적지 | 창의 말 | `routing.md` | 어디서 제공하는지 |
 |---|---|---|---|
@@ -79,12 +79,12 @@ check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts
 | base로 머지 | Merge into `<base>` | `Destination` `open the pull request`, `Merge` `Owlery` | 같은 경로들에서, 작업의 base가 사람이 머지하는 브랜치의 어느 패턴에도 맞지 않을 때. 사람만 양식이나 작업 화면에서 고릅니다 |
 
 **사람이 머지하는 브랜치는 저장소마다 둔 설정이고, GitHub ruleset이 브랜치 이름을 쓰는 문법의 패턴 목록이며, 사람이 바꾸기 전까지는 `~DEFAULT_BRANCH` 하나입니다.** 패턴에서 `*`는 이름의 한 마디 안에서, `**`는 `/`를 넘어 맞고, `**/`는 온전한 마디 0개 이상에 맞으므로 GitHub이 읽는 대로 `qa/**/*`가 `qa/foo`에 맞습니다. `~DEFAULT_BRANCH`는 저장소의 기본 브랜치를 가리키므로 `main`, `release/*`, `hotfix/**`를 함께 둘 수 있습니다. Owlery는 ruleset 문법의 다른 부분을 읽지 않습니다. `?`, 대괄호 묶음, 백슬래시, `~ALL`처럼 `~DEFAULT_BRANCH`가 아닌 `~` 이름, `refs/heads/` 접두어를 담은 패턴은 설정이 거절하고, 그런 패턴이 그래도 머지에 이르면 모든 base에 맞으므로 머지를 통과시키지 않습니다. base는 리모트 이름을 빼고 읽습니다. 저장소의 기본 브랜치는 목록이 무엇을 담든 늘 사람이 머지하는 브랜치에 듭니다. `~DEFAULT_BRANCH`를 뺀 목록은 브랜치를 더할 뿐이고, 기본 브랜치를 빼지 않습니다. 머지 목적지는 작업의 base가 기본 브랜치가 아니고 어느 패턴에도 맞지 않을 때만 제공하고, Owlery가 머지하는 곳은 그 둘이 다 성립하는 base뿐입니다([모든 워크플로에 성립하는 것](#모든-워크플로에-성립하는-것) 7). Owlery가 기본 브랜치를 모르면 어느 base든 기본 브랜치일 수 있으므로, 머지는 제공되지도 이루어지지도 않습니다.
-check: apps/desktop/test/protocol.test.ts apps/desktop/test/view-settings.test.ts apps/desktop/test/view-route.test.ts apps/desktop/test/daemon-work-items.test.ts apps/desktop/test/pull-request.test.ts
+check: apps/desktop/test/protocol.test.ts apps/desktop/test/view-settings.test.ts apps/desktop/test/view-route.test.ts apps/desktop/test/daemon-route-work-item.test.ts apps/desktop/test/pull-request.test.ts
 
 **`Inspection`은 `the inspector`나 `none`으로, `Merge`는 `the person`이나 `Owlery`로 답합니다.** 두 행은 `Planning`, `Implementation`, `Automation`처럼 있어도 없어도 됩니다. 행이 없거나, 두 번 적혔거나, 다른 답을 담으면 `the inspector`와 `the person`으로 읽으므로, 두 행이 생기기 전에 쓴 라우팅은 전과 같게 읽힙니다. `stop before the pull request` 아래의 `Merge` 행은 `the person`으로 읽습니다. 머지에는 PR이 있어야 하기 때문입니다.
 
 **직접 경로는 창의 작업을 그대로 두고, 기록에는 작업을 만들지 않습니다.** 창에서 작업은 브랜치, worktree, 그리고 inbox의 줄입니다. 기록에서 작업은 `agentory/threads/` 아래의 디렉터리이고, 직접 경로는 그것을 쓰지 않습니다. 그래서 트레일러 `IADD-Routing: no work item`과 검사의 제목 `Not judged: no work item is declared`는 기록의 작업을 말하고, 창은 이 경로를 "Direct, no records"라고 부릅니다.
-check: apps/desktop/test/pr-check.test.ts apps/desktop/test/decision-record.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-command.test.ts apps/desktop/test/role-bundle.test.ts
+check: apps/desktop/test/pr-check.test.ts apps/desktop/test/decision-record.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-command-setup.test.ts apps/desktop/test/role-bundle.test.ts
 
 ### 작업의 디렉터리
 
@@ -115,7 +115,7 @@ check: apps/desktop/test/pr-check.test.ts apps/desktop/test/decision-record.test
 - **`decisions.md`**에는 결정마다 `decision: <id> <kind>`로 여는 블록이 하나씩 있습니다. kind는 `route`, `default`, `scope`, `answered`, `chosen`, `fold`, `local` 가운데 하나입니다. 블록에는 `decided:`, `grounds:`, 결정을 되돌리기가 왜 비싼지 말하는 많아야 하나인 `heavy:`, 많아야 하나인 `by:`, `state:`(`decided`, `reversed`, `applied <commit>`, `carried <home>`), 그리고 `decided`가 아닌 상태에서는 `reversal:`이 있습니다. 질문은 `question: <id>`로 여는 블록이고, `asks:`, `grounds:`, 많아야 하나인 `by:`, 몇 개든 되는 `option:` 줄, 많아야 하나인 `default:`, `state:`(`open`이나 `answered`), 그리고 답한 뒤의 `answer:`가 있습니다. 처음에 묶음으로 물은 질문에는 `asked: batch`도 있고, 답이 작업의 경로를 고쳐 쓰는 질문에는 `sets: route`와 그 질문이 내놓는 경로마다 `option:`이 있습니다. 묶음에 사람에게 물을 질문이 없었던 기록에는 `batch: none`으로 여는 블록 하나와 그 `grounds:`가 있습니다. 이 블록들은 데몬만 읽습니다.
 - **사람의 몫으로 남긴 단계**는 `decisions.md`에서 `step: <id>`로 여는 블록이고, `does:`, `how:`, `grounds:`, 많아야 하나인 `by:`, `state:`(`left`나 `taken`)가 있습니다. 만든 브랜치에서 orchestrator가 직접으로 판단하면 하나를 쓰고, 그 `how:`는 사람이 무엇을 볼지 말합니다. 단계의 답이 컴퓨터 밖으로 나가는 행동마다 `leaves:`로 열고 `how:`와 `grounds:`를 담은 블록을 주면 하나씩 쓰고, orchestrator의 `step` 판단도 하나를 씁니다. 작업 화면에서 사람이 "Mark taken"을 누르면 `taken`이 됩니다.
 - **모델의 권고**는 `routing.md`의 판단된 블록 안에 `recommends: <stage> <model>: <grounds>` 줄로 서고, 줄의 수는 정해져 있지 않습니다. 이슈에서 넘겨받은 작업의 묶음이 쓰이기 전에 orchestrator의 판단이 씁니다. 답이 한 단계의 모델을 정하는 묶음의 질문은 `sets: model <stage>`를 담고, 선택지는 사람이 고를 수 있는 모델들이며, 그 답이 routing의 `Models` 행을 씁니다. 두 줄 모두 데몬과 체인 명령만 읽습니다.
-check: apps/desktop/test/chain.test.ts apps/desktop/test/decision-record.test.ts apps/desktop/test/daemon-inbox.test.ts
+check: apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-orchestrator.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/routing-declaration.test.ts apps/desktop/test/daemon-word-questions.test.ts
 
 ### Owlery가 읽는 세 상태
 
@@ -138,7 +138,7 @@ PR 검사는 `decisions.md`를 읽지 않습니다. 그래서 창에서 검수�
 ### 검수와 그 검사
 
 **검사 `inspection`은 PR의 head 커밋에 검수의 상태를 보입니다.** 이 검사는 앱 없이 GitHub에서 돌고, 앱과 같은 커밋된 기록을 읽습니다. 검사가 올리는 제목 하나하나는 `README.ko.md` *GitHub의 검수 검사*에 있습니다.
-check: apps/desktop/test/inspection-state.test.ts apps/desktop/test/pr-check.test.ts
+check: apps/desktop/test/inspection-state.test.ts apps/desktop/test/pr-check-post.test.ts
 
 ## 워크플로
 
@@ -152,10 +152,10 @@ check: apps/desktop/test/inspection-state.test.ts apps/desktop/test/pr-check.tes
 - **검수자 모듈**은 검수 전에 Owlery가 돌리는 검사들, 검수자 자신의 단계, 검수자가 답할 때 쓰는 기록의 템플릿을 가리키는 JSON 파일 하나입니다. 검사는 Owlery의 코드가 그 커밋에서 돌리고 종료 코드로 읽는 명령이고, 통과한 실행은 `trail/gate.md`의 블록 하나가 됩니다.
 
 Owl Chain의 두 파일 `workflows/owl-chain.json`과 `inspectors/owl-chain.json`은 역할 묶음에 들어 있고, `apps/desktop/role-bundle/README.md` *The Owl Chain's two files*가 둘을 설명합니다. Owlery의 데몬과 체인 명령은 두 가지로 띄울 때 모두 각 단계를 이 두 파일에서 읽고, 뼈대나 형식을 지키지 않는 파일은 그 파일과 키를 밝혀 거절합니다.
-check: apps/desktop/test/workflow.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/chain-command.test.ts
+check: apps/desktop/test/workflow.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/chain-command-stages.test.ts
 
 **단계는 다음 가운데 모델을 처음 밝히는 것의 모델로 돕니다.** 작업의 `routing.md`에 적힌 작업의 선택, 사람이 그 단계에 정한 기본 모델, 워크플로 파일이나 모듈 파일에서 그 단계의 `model`, 그리고 CLI의 기본 모델 순서입니다. 두 실행 모두 한 함수에서 이 모델을 받고, 장부의 항목은 그 단계를 띄운 모델을 밝힙니다. Owl Chain의 두 파일은 모든 단계에 `opus`를 밝히므로, 아무것도 정하지 않은 사람의 단계는 모두 Opus로 돕니다. 사람은 `fable`, `opus`, `sonnet`, `haiku` 가운데서 고릅니다. Claude Code 2.1.332가 읽고, 창의 세션이 서브에이전트를 띄울 때 받는 별칭 네 개입니다. 판정 블록의 `model:` 줄은 검수한 모델을 밝힙니다.
-check: apps/desktop/test/stage-models.test.ts apps/desktop/test/workflow.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/chain-command.test.ts apps/desktop/test/daemon.test.ts
+check: apps/desktop/test/stage-models.test.ts apps/desktop/test/workflow.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/chain-command-setup.test.ts apps/desktop/test/daemon-role-sessions.test.ts
 
 ### 워크플로를 두는 곳과 나누는 법
 
@@ -176,7 +176,7 @@ Owl Chain의 두 파일은 앱에 실려 나가고, 앱의 버전이 곧 두 파
 5. **선언한 검사는 검수한 커밋에서 성립한다.** Owl Chain의 검수자 모듈은 저장소의 `Broad gate` 명령을 유일한 검사로 밝힙니다. Owlery의 코드가 그것을 돌리고, 통과한 실행은 하나하나 `trail/gate.md`에 있습니다. 실행은 검수한 커밋에서 돌았거나, 그보다 앞선 커밋에서 돌았고 `config.json`의 `Check inputs`가 밝히는 전체 검사의 입력 가운데 두 커밋 사이에서 다른 경로가 없을 때 검수한 커밋에서 성립합니다.
 6. **검수는 무엇이 자신을 냈는지 밝힌다.** 판정 블록은 워크플로, 검수자 모듈, 작업을 만든 세션 하나하나, 검수한 세션, 그 모델, Owlery의 버전을 밝힙니다.
 7. **합격한 검수 없이는 PR이 없고, 판정은 검사다.** Owlery는 합격한 head에서만 PR을 열고, 검사 `inspection`을 올리며, 리뷰를 쓰지 않습니다. Owlery가 PR을 머지하는 것은 사람이 그 작업의 목적지로 머지를 골랐고, 그 PR이 사람이 그때 고른 base로 가고 그 base가 사람이 머지하는 브랜치가 아니며, PR의 head에서 검수가 합격이고 GitHub가 그 head에 늘어놓는 검사가 모두 통과했으며 그중 검사 `inspection`이 `SUCCESS`로 끝난 동안뿐입니다. `NEUTRAL`이나 `SKIPPED`로 끝난 `inspection`은 아무것도 판정하지 않았으므로 통과가 아닙니다. 사람이 머지하는 브랜치는 저장소의 기본 브랜치와, 저장소 설정이 담은 패턴에 맞는 브랜치이고, 기본 브랜치는 설정이 무엇을 담든 그 안에 듭니다.
-check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/claude-adapter.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/pull-request.test.ts
+check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/pr-check-post.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/pull-request.test.ts
 
 ### Owl Chain에만 있는 것
 
