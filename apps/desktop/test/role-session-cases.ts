@@ -1,5 +1,5 @@
 // What the cases of `role-session.test.ts` read beside the conditions that
-// select them: the timeouts and fixtures of each run, the pairs, the prompt
+// select them: the timeouts and fixtures of each run, the proofer's pair, the prompt
 // and the token of the sessions, the stand-in model's command and calls for
 // the refused write, the CLI as the login shell finds it with a shell that
 // copies its stream, the reads of processes, the ledger and Claude Code's
