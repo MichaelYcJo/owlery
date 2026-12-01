@@ -16,6 +16,6 @@ apps/desktop/test/chain.test.ts:     * `src/renderer/view.ts`. It gives each com
 apps/desktop/test/daemon-inbox.test.ts:  const ROUTE = { kind: "route", says: "Build it with no framer.", grounds: "The issue names one file, apps/desktop/src/renderer/view.ts." } as const;
 apps/desktop/test/pane-chain.test.ts:    const printed = execFileSync(runner, ["test", "--", "test/a view.test.ts", "it's"], { encoding: "utf8", env });
 apps/desktop/test/pane-chain.test.ts:    expect(JSON.parse(printed)).toEqual({ args: ["run", "test", "--", "test/a view.test.ts", "it's"], asNode: "1", runDir: dir });
-apps/desktop/test/view.test.ts:    const read = { workItemId: 1, startedAt: 5000, text: "FAIL test/view.test.ts\n1 failed\n", cut: false };
-apps/desktop/test/view.test.ts:    expect(gateLine(failed, read)?.printed).toEqual({ text: "FAIL test/view.test.ts\n1 failed\n", note: "" });
-apps/desktop/test/view.test.ts:    expect(gateLine(failed, { ...read, cut: true })?.printed).toEqual({ text: "FAIL test/view.test.ts\n1 failed\n", note: "Owlery kept the end of the output alone." });
+apps/desktop/test/view-facts.test.ts:    const read = { workItemId: 1, startedAt: 5000, text: "FAIL test/view.test.ts\n1 failed\n", cut: false };
+apps/desktop/test/view-facts.test.ts:    expect(gateLine(failed, read)?.printed).toEqual({ text: "FAIL test/view.test.ts\n1 failed\n", note: "" });
+apps/desktop/test/view-facts.test.ts:    expect(gateLine(failed, { ...read, cut: true })?.printed).toEqual({ text: "FAIL test/view.test.ts\n1 failed\n", note: "Owlery kept the end of the output alone." });

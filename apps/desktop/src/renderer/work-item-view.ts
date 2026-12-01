@@ -23,32 +23,19 @@ import {
   answersFor,
   askedSection,
   batchSection,
-  BACK_READING,
-  BACK_TAB,
-  backKey,
-  backShown,
   CARD_LEAVE_MS,
   CARD_SHOW_MS,
   cardStaysAt,
-  chainList,
-  chainSays,
   closeAsks,
   closeSays,
   droppedText,
   FIND_LIMIT,
   findCount,
   findQuery,
-  GATE_OUTPUT_SHOWS,
-  type GateLine,
-  type GateOutput,
-  hasBack,
-  headlessKey,
   type LinkAct,
   linkCard,
   linkClick,
   type LinkTarget,
-  noStageSays,
-  opensToBack,
   paneCap,
   paneScrollback,
   PANE_KEY_BYTES,
@@ -62,15 +49,12 @@ import {
   paneTabs,
   pasteAct,
   pathCandidates,
-  pullRequestFacts,
   pathTarget,
   recentKept,
   replayStep,
   repoNameOf,
   screenMoves,
-  inspectionShown,
   sideBySideTitle,
-  untakenSays,
   stageAhead,
   stageGrid,
   type ScreenTurns,
@@ -80,14 +64,14 @@ import {
   tabMenu,
   tabSays,
   tellsSize,
-  viewFacts,
   webTarget,
-  withHeadless,
-  withoutHeadless,
   offersAccounts,
   tabAccount,
   viewAccount,
 } from "./view";
+import { chainList, chainSays, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, pullRequestFacts, viewFacts, withHeadless, withoutHeadless } from "./view/facts";
+import { BACK_READING, BACK_TAB, backKey, backShown, hasBack, noStageSays, opensToBack, untakenSays } from "./view/inspection";
+import { inspectionShown } from "./view/inspection-words";
 import { branchPlace, lineSince, stateWithAge } from "./view/line";
 import { GATE_HEAD, type Role } from "./view/stages";
 
@@ -121,13 +105,13 @@ const recent = new Map<number, number[]>();
 let sideBySide = false;
 // The key of the section of questions as it is drawn (./view, `askedSection`). The section is drawn again only where the key differs, so what a person chose and typed in it stays through the lists the daemon sends meanwhile.
 let questionsDrawn: string | undefined;
-// The key of the lines of the list of the daemon's chain as they are drawn (./view, `headlessKey`). They are drawn again only where the key differs, so a button the keyboard is on stays through the lists the daemon sends meanwhile.
+// The key of the lines of the list of the daemon's chain as they are drawn (./view/facts, `headlessKey`). They are drawn again only where the key differs, so a button the keyboard is on stays through the lists the daemon sends meanwhile.
 let chainDrawn: string | undefined;
 // The request the section's answers are waiting on: "Send answers" stays off until the daemon answers.
 let answersRequest: number | undefined;
 // The address of the pull request the view shows, which a press of its row opens.
 let pullRequestUrl: string | undefined;
-// What the window last read of a broad gate's output (./view, `GateOutput`), which stands under the line of the run it was read of.
+// What the window last read of a broad gate's output (./view/facts, `GateOutput`), which stands under the line of the run it was read of.
 let gateRead: GateOutput | null = null;
 // The request a press of "Show output" is waiting on, with the work item and the run whose line was pressed.
 let gateRequest: { requestId: number; workItemId: number; startedAt: number } | undefined;
@@ -135,7 +119,7 @@ let gateRequest: { requestId: number; workItemId: number; startedAt: number } | 
 let backFront = false;
 // What the back's place last drew, so a list that changes nothing of it draws nothing again and a selection in it stays.
 let backDrawn: string | undefined;
-// What the back asked the daemon while it is in front, and the answers: the work item, the key it was asked at (./view, `backKey`), each request, each answer, and the daemon's refusal of either. The answers are let go when a pane comes in front or the view is left.
+// What the back asked the daemon while it is in front, and the answers: the work item, the key it was asked at (./view/inspection, `backKey`), each request, each answer, and the daemon's refusal of either. The answers are let go when a pane comes in front or the view is left.
 let backAsked: { workItemId: number; key: string; recordsRequest: number; ledgerRequest: number; records: BackRecords | null; ledger: { entries: LedgerEntry[]; unread: number } | null; refusal: string | null } | undefined;
 // What the view does where its work item is no longer listed: another screen takes its place.
 let leave: () => void = () => {};
@@ -1035,12 +1019,12 @@ export function takeGateOutput(requestId: number, output: { text: string; cut: b
 
 /**
  * Draws the list of the daemon's chain at the view's foot, above the inspection's
- * place (./view, `chainList`): the line of the work item's newest broad
+ * place (./view/facts, `chainList`): the line of the work item's newest broad
  * gate, first, and the work item's headless sessions, or no list where it
  * holds no line. The line of a working session offers
  * "Stop", which asks the daemon to stop it; the daemon answers
  * `done`, and the `headless` that follows carries the session as failed.
- * The lines are drawn again only where the list's key is another (./view,
+ * The lines are drawn again only where the list's key is another (./view/facts,
  * `headlessKey`), so every `inbox` that changes nothing they show leaves
  * them, and the keyboard, as they are. Where they are drawn again while the
  * keyboard is on a button of the gate's line, the same button takes it
@@ -1217,10 +1201,10 @@ function sendAnswers(): void {
 /**
  * Draws the view's foot for the view's work item: the inspection's place and its
  * words for the inspection its branch's head holds, or the words of its route
- * where it holds none and the route takes none (./view, `inspectionShown`,
- * `untakenSays`), with the inspection's sentence under its head where the
- * inspection lapsed, and the sentence of the work item's chain (./view,
- * `chainSays`) under them. The foot holds nothing to press.
+ * where it holds none and the route takes none (./view/inspection-words,
+ * `inspectionShown`; ./view/inspection, `untakenSays`), with the inspection's
+ * sentence under its head where the inspection lapsed, and the sentence of the
+ * work item's chain (./view/facts, `chainSays`) under them. The foot holds nothing to press.
  */
 function showInspection(workItem: WorkItem): void {
   const untaken = untakenSays(workItem);
@@ -1233,7 +1217,7 @@ function showInspection(workItem: WorkItem): void {
 }
 
 /**
- * Draws the view's work item's pull request under the inspection's place (./view,
+ * Draws the view's work item's pull request under the inspection's place (./view/facts,
  * `pullRequestFacts`), or hides the section where it has none: its number
  * and its state on a row that opens it, the result of its checks, a row for
  * each check, which opens the check where GitHub gave it an address, how
@@ -1517,7 +1501,7 @@ function backTab(active: boolean): HTMLElement {
 
 /**
  * Draws the inspection sheet of the view's work item in the back's place
- * (./view, `backShown`; ./shared, `backParts`), and asks the daemon for its
+ * (./view/inspection, `backShown`; ./shared, `backParts`), and asks the daemon for its
  * records and its ledger, both at once, where nothing was asked for this
  * work item yet or a later list gives another key. While a second ask waits,
  * the back drawn from the first answers stays, and a list that changes
@@ -1735,7 +1719,7 @@ export function enterView(workItemId: number, pane?: number): void {
   held.viewing = workItemId;
   front = undefined;
   picked = null;
-  // A view entered with no pane opens to the back where the work item holds an inspection (./view, `opensToBack`).
+  // A view entered with no pane opens to the back where the work item holds an inspection (./view/inspection, `opensToBack`).
   backFront = opensToBack(held.workItems.find((item) => item.id === workItemId), pane);
   if (backAsked?.workItemId !== workItemId) dropBack();
   if (pane !== undefined) broughtToFront(workItemId, pane);

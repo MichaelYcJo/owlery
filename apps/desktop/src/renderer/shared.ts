@@ -6,8 +6,12 @@ import type { InstalledApp } from "../shared/ipc";
 import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
 import type { StageModels } from "../shared/stage-models";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, codeParts, commitLines, fileLines, litBy, markedBy, matchWorkItems, placeStarted, placeWords, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts, RUN_SETUP_SAYS, inspectionShown, SETUP_HEAD, setupSection, untakenSays, type Change, type ChangedSet, type CommitLine, type StateFilter } from "./view";
+import { type HeldAccounts, answerWaits, changesOf, matchWorkItems, RUN_SETUP_SAYS, SETUP_HEAD, setupSection, type Change, type ChangedSet, type StateFilter } from "./view";
+import { APPROVAL_HEAD, approvalPlaces, approvalRoute, placeStarted, placeWords } from "./view/approval-line";
 import { decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
+import { type HeadlessMark, commitLines, fileLines, type CommitLine } from "./view/facts";
+import { codeParts, litBy, markedBy, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts, untakenSays } from "./view/inspection";
+import { inspectionShown } from "./view/inspection-words";
 import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, tookUnmerged, workItemEntries, type Entry } from "./view/line";
 import { type Role } from "./view/stages";
 
@@ -133,7 +137,7 @@ export function row(...parts: HTMLElement[]): HTMLElement {
   return element;
 }
 
-/** A text of the inspection sheet, its code in the fixed-width face (./view, `codeParts`). Each part is plain text, never markup. */
+/** A text of the inspection sheet, its code in the fixed-width face (./view/inspection, `codeParts`). Each part is plain text, never markup. */
 export function withCode(className: string, text: string, tag = "span"): HTMLElement {
   const element = document.createElement(tag);
   element.className = className;
@@ -169,7 +173,7 @@ export function titleClass(workItemId: number): string {
 }
 
 /**
- * The inspection's place for a work item's inspection (./view, `inspectionShown`): on a line
+ * The inspection's place for a work item's inspection (./view/inspection-words, `inspectionShown`): on a line
  * the small mark, which a commit's row also carries before the mark of the
  * verdict the inspection names (`commitTail`), and in the preview and at the
  * foot of a view's right column the inspection's own drawing. `data-inspection` says which form the page's
@@ -177,7 +181,7 @@ export function titleClass(workItemId: number): string {
  * where it holds at the branch's head, the inspection parted in two where a
  * later commit lapsed it, and nothing where the work item holds no
  * inspection and `untaken` gives the words of its route, which takes none
- * (./view, `untakenSays`). The place says its words to a pointer and to a
+ * (./view/inspection, `untakenSays`). The place says its words to a pointer and to a
  * screen reader.
  */
 export function markPlace(where: "line" | "preview" | "view", inspection: Inspection | null | undefined, untaken: string | null): HTMLElement {
@@ -312,7 +316,7 @@ function counts(text: string): HTMLElement {
  * its whole words to a pointer and to a screen reader; a verdict's mark that
  * the work item's inspection names carries the inspection's place, lit or
  * parted, before its words. A mark whose commit a stage of the picked role
- * named is lit (./view, `litBy`).
+ * named is lit (./view/inspection, `litBy`).
  */
 function commitTail(line: CommitLine, workItem: WorkItem, picked: Role | null): HTMLElement {
   const tail = part("tail", "");
@@ -360,14 +364,14 @@ function item(className: string, ...parts: HTMLElement[]): HTMLElement {
  * The approval line's section, or null for a work item that carries no
  * record of its chain and for one on the direct route: the route's words
  * after the heading where the work item carries a route, and the places in
- * order (./view, `approvalPlaces`), each its mark, which says the place's
+ * order (./view/approval-line, `approvalPlaces`), each its mark, which says the place's
  * whole words, the role's name and a note under the name. A rule after
  * each name but the last place's joins it to the next place, where the
  * theme draws one, and the inspector's place holds the inspection's place
  * there. Under the places stands each place's line of text, plain text and
  * never markup, in the colour of a failure for a place that failed. Where
  * `pick` is given, as a view gives it, each place that has started
- * (./view, `placeStarted`) holds its mark, its name and its note in a
+ * (./view/approval-line, `placeStarted`) holds its mark, its name and its note in a
  * button whose words are the mark's, whose press hands `pick` the place's
  * role, and the place of the `picked` role is drawn picked. A place not
  * started stays a mark, as does every place where `pick` is not given.
@@ -585,7 +589,7 @@ export function stageKey(line: StageLine): string {
  * One stage's line of the back: its name, how it ended, its time, its
  * tokens, its cache and its cost, each in a cell under `STAGE_COLUMNS`, and
  * under them, spanning them, its second row: the line's facts as sentences
- * (./view, `stageFacts`), "Show the record" where the line names a record,
+ * (./view/inspection, `stageFacts`), "Show the record" where the line names a record,
  * and each record's text the person asked for, under its path where the line
  * names more than one, whole and plain, never markup. A line of the picked
  * role's kinds is marked.
@@ -675,7 +679,7 @@ function roundPart(round: RoundPart, acts: SheetActs | undefined): HTMLElement {
  * The inspection sheet as the window draws it in the back's place
  * (../shared/inspection-sheet, `Back`), from its top: the large inspection, drawn from
  * the work item's `inspection` as the lists carry it, or the words of its route
- * where `untaken` gives them (./view, `untakenSays`), with the words of its state,
+ * where `untaken` gives them (./view/inspection, `untakenSays`), with the words of its state,
  * a lapsed inspection's sentence and the commit that lapsed it; the inspection's record;
  * the head's sentences; each round's part; the stages after the rounds; the
  * sums; the line of the sessions outside the chain; the sentence on a

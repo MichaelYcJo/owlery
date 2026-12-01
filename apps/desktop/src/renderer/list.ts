@@ -4,13 +4,11 @@
 // repository. Each is a copy of the page's `list-screen` template.
 import { byId, changedSince, detail, drawMark, entries, held, lineMarkIcons, marked, part, markPlace, showState, stateIcon, titleClass } from "./shared";
 import {
-  ahead,
   archivedHead,
   archivedIn,
   emptyList,
   filterChoices,
   historyLines,
-  issueMark,
   keyHints,
   lastHere,
   lineAccount,
@@ -21,14 +19,16 @@ import {
   moveSelection,
   pinnedFirst,
   repoNameOf,
-  inspectionShown,
   selectedLine,
-  untakenSays,
   type StateFilter,
 } from "./view";
 import { decisionMark } from "./view/decisions";
+import { ahead } from "./view/facts";
+import { untakenSays } from "./view/inspection";
+import { inspectionShown } from "./view/inspection-words";
 import { branchPlace, gainedSince, inboxGroups, inboxSummary, lineBadge, lineSince, lineText, setupMark, workItemEntries, type Entry } from "./view/line";
 import { ageOf } from "./view/words";
+import { issueMark } from "./view/work-item";
 
 export interface ListScreen {
   /** Draws the head, the lines the search and the filter leave, and the preview. */
@@ -136,7 +136,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
 
   /**
    * The issue's number after a line's title, for a work item picked from an
-   * issue (./view, `issueMark`). Its press opens the issue on GitHub and
+   * issue (./view/work-item, `issueMark`). Its press opens the issue on GitHub and
    * selects no line: the line's button takes neither the press nor the
    * keyboard, which stays where it was. The line's menu holds the same
    * opening for the keyboard.

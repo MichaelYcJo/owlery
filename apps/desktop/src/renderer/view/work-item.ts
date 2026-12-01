@@ -1,10 +1,10 @@
 // What several parts of the window read of a work item: its questions and
 // the ones it is parked with, its chain and the stage that chain runs, its
-// pull request, and the work item as the look holds it, each as a daemon of
-// an earlier build sends it too. Like every module of this folder, it
-// draws nothing.
+// pull request, the work item as the look holds it, and the mark of the issue
+// it was picked from, each as a daemon of an earlier build sends it too. Like
+// every module of this folder, it draws nothing.
 import { inBatch } from "../../shared/batch";
-import { type Chain, type ChainStage, type Look, type PullRequest, type Question, type WorkItem } from "../../shared/protocol";
+import { type Chain, type ChainStage, type Look, type PullRequest, type Question, type WorkItem, type WorkItemIssue } from "../../shared/protocol";
 
 /** The questions of a work item's record, in the order of the file: the ones the daemon sends, or none for a daemon of an earlier build, which sends no such field. */
 export function questionsOf(workItem: WorkItem): readonly Question[] {
@@ -60,4 +60,12 @@ export function parkedWith(workItem: WorkItem): Question[] | null {
 /** A work item as the look holds it, or nothing where no look is recorded and where the look does not hold the work item. The look is what the person has seen. */
 export function lookedAt(workItem: WorkItem, look: Look | null): WorkItem | undefined {
   return look?.workItems.find((item) => item.id === workItem.id);
+}
+
+/** What a work item's line, its menu and its view show of the issue it was picked from: its number as `#50`, its address, and what a pointer over it is told. Null for a work item with none, and for one of a daemon of an earlier build, which sends no issue. */
+export function issueMark(workItem: Pick<WorkItem, "issue">): { text: string; url: string; says: string } | null {
+  const issue: WorkItemIssue | null | undefined = workItem.issue;
+  if (!issue) return null;
+  const text = `#${String(issue.number)}`;
+  return { text, url: issue.url, says: `Open issue ${text} on GitHub` };
 }

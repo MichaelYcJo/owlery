@@ -11,17 +11,12 @@ import {
   offersAccounts,
   viewAccount,
   agentKind,
-  ahead,
   archivalOf,
   archivedHead,
   archivedIn,
   answersFor,
-  approvalPlaces,
-  approvalRoute,
   askedSection,
   asksFetch,
-  backKey,
-  backShown,
   BASE_ANSWER_MS,
   baseKey,
   baseMenu,
@@ -29,7 +24,6 @@ import {
   baseSays,
   bellSays,
   cardStaysAt,
-  chainList,
   checkButton,
   earlierButton,
   machineQueue,
@@ -43,9 +37,7 @@ import {
   changesSince,
   closeAsks,
   closeSays,
-  codeParts,
   commandKey,
-  commitLines,
   daemonEnding,
   daemonLists,
   daemonNotice,
@@ -58,11 +50,9 @@ import {
   deleteSays,
   deletionOf,
   daemonStatus,
-  DIRECT_ROUTE_LINE,
   droppedText,
   emptyList,
   emptySidebar,
-  fileLines,
   fileOpener,
   type FileOpener,
   filterChoices,
@@ -70,17 +60,6 @@ import {
   FIND_LIMIT,
   findCount,
   findQuery,
-  GATE_OUTPUT_SHOWS,
-  gateLine,
-  hasBack,
-  headlessKey,
-  litBy,
-  markedBy,
-  noStageSays,
-  placeStarted,
-  recordCutSays,
-  stageFacts,
-  headlessLines,
   hiddenRepositories,
   historyLines,
   inboxKey,
@@ -91,7 +70,6 @@ import {
   machineDialog,
   lateSays,
   lastHere,
-  lineCounts,
   lossSections,
   linkCard,
   linkClick,
@@ -107,8 +85,6 @@ import {
   noticeWithout,
   notificationFor,
   notificationOpens,
-  opensToBack,
-  placeWords,
   paneChoices,
   paneInFront,
   paneKey,
@@ -143,8 +119,6 @@ import {
   sameValues,
   screenMoves,
   screenTurns,
-  lapseNotifications,
-  inspectionShown,
   inspectionSinceLook,
   selectedLine,
   sessionSections,
@@ -169,10 +143,7 @@ import {
   tabMenu,
   tabSays,
   tellsSize,
-  viewFacts,
   webTarget,
-  withHeadless,
-  withoutHeadless,
   workItemFields,
   workItemMenu,
   ISSUE_NEEDS_RECORDS,
@@ -185,7 +156,6 @@ import {
   pickedForm,
   issueListFoot,
   issueListHead,
-  issueMark,
   issueRefusal,
   issueRowHead,
   issueRows,
@@ -203,11 +173,8 @@ import {
   type MenuRowItem,
   type InspectionSince,
   unanswered,
-  untakenSays,
   mergePatterns,
   mergesHint,
-  REVIEW_ROUTE_LINE,
-  routeFact,
   routeDialog,
   routeFields,
   routeOf,
@@ -219,16 +186,15 @@ import {
   questionScreen,
   questionsCount,
 } from "../src/renderer/view";
-import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
+import { approvalPlaces } from "../src/renderer/view/approval-line";
+import { viewFacts } from "../src/renderer/view/facts";
 import { batchWait, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineSince, lineText, setupMark, stateWithAge, workItemEntries } from "../src/renderer/view/line";
-import { GATE_HEAD } from "../src/renderer/view/stages";
 import { ageOf } from "../src/renderer/view/words";
-import { parkedWith } from "../src/renderer/view/work-item";
-import { isRouteChoice, JUDGED_LABEL, matchesBranch, mergesInto, ROUTE_OPTIONS, unreadPattern } from "../src/shared/protocol";
-import { type Account, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type CommitMark, type Decision, type GateRun, type HeadlessInfo, type LedgerEntry, type ListedIssue, type Look, type Machine, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type RouteName, type Inspection, type BackRecords, type SessionInfo, type TabColour, type WorkItem, type WorkItemLoss } from "../src/shared/protocol";
-import { composeBack, type StageLine } from "../src/shared/inspection-sheet";
+import { issueMark, parkedWith } from "../src/renderer/view/work-item";
+import { isRouteChoice, matchesBranch, mergesInto, unreadPattern } from "../src/shared/protocol";
+import { type Account, BASE_FETCH_MS, type BaseFetch, type Cap, type Chain, type ChainStage, type Decision, type HeadlessInfo, type ListedIssue, type Look, type Machine, type PaneKindInfo, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlan, type Repository, type Inspection, type SessionInfo, type TabColour, type WorkItem, type WorkItemLoss } from "../src/shared/protocol";
 import { requestBatch } from "../src/shared/batch";
-import { commit, headless, HOUR, KINDS, LOGIN, MACHINE, MINUTE, NOW, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
+import { headless, HOUR, KINDS, LOGIN, MACHINE, NOW, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
 
 const PROJECT: Repository = { id: 1, folder: "/r/project", name: "project", customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: { root: null, check: null, broadGate: null }, chain: { owl: false } };
 describe("tabLabel", () => {
@@ -1254,671 +1220,6 @@ describe("a work item parked with its questions", () => {
     expect(askedSection(EARLIER, NOW, { at: 1000, sessions: [], workItems: [EARLIER] })).toBeNull();
     expect(parkNotifications([EARLIER], [EARLIER], undefined)).toEqual([]);
     expect(parkNotifications([EARLIER], [PARKED], undefined)).toHaveLength(1);
-  });
-});
-
-describe("the approval line", () => {
-  const MINUTE = 60_000;
-  const NOW = 100 * MINUTE;
-  const GATE = "3333333cccccccccccccccccccccccccccccccc";
-  const TARGET = "2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-  /** What the daemon sends for a work item with no directory of its own. */
-  const NOTHING: Recorded = { framed: false, rounds: 0, gate: null, verdict: null };
-  /** A work item's records with the frame, three round records, a gate's run and a last verdict that clears. */
-  const CLEARED: Recorded = { framed: true, rounds: 3, gate: GATE, verdict: { is: "cleared", commit: TARGET, says: null } };
-  /** The inspection of that verdict, which holds at the branch's head, and the same inspection once a later commit lapsed it. */
-  const HOLDS: Inspection = { state: "cleared", commit: TARGET, why: null };
-  const LAPSED: Inspection = { state: "lapsed", commit: TARGET, why: "`src/app.ts` changed after the cleared commit `2222222`." };
-  const RECORDED: WorkItem = { ...LOGIN, newCommits: 1, recorded: CLEARED, inspection: HOLDS };
-  const EMPTY: WorkItem = { ...LOGIN, newCommits: 0, recorded: NOTHING };
-  const NONE_STARTED = [
-    ["framer", "no-agent", "Not started", "Framer: Not started"],
-    ["crafter", "no-agent", "Not started", "Crafter: Not started"],
-    ["proofer", "no-agent", "Not started", "Proofer: Not started"],
-    ["inspector", "no-agent", "Not started", "Inspector: Not started"],
-  ];
-  const ASKS: Question = { id: 1, asks: "Does a stopped round count as a round?", grounds: "No document says.", by: "proofer", options: [], default: null, answer: null, since: NOW - 12 * MINUTE };
-
-  /** A stage of a chain: round 2, at work for 4 minutes, but for the fields given. */
-  const stage = (fields: Partial<ChainStage>): ChainStage => ({ kind: "round", round: 2, state: "working", failure: null, startedAt: NOW - 4 * MINUTE, endedAt: null, headlessId: 3, refusals: 0, gate: null, ...fields });
-  /** Round 1, which finished. */
-  const ROUND_ONE = stage({ round: 1, state: "finished", startedAt: NOW - 30 * MINUTE, endedAt: NOW - 20 * MINUTE });
-  /** The work item of the records with a chain in that state, which holds those stages, the oldest first. */
-  const chained = (state: Chain["state"], ...stages: ChainStage[]): WorkItem => ({ ...RECORDED, chain: { state, says: "", stages, since: NOW - 4 * MINUTE } });
-  /** A chain that runs round 2 after round 1. */
-  const RUNS_ROUND = chained("running", ROUND_ONE, stage({}));
-
-  /** Each place as a person reads it: its role, its state's class, its note and its mark's words. */
-  const read = (workItem: WorkItem): string[][] | null => approvalPlaces(workItem)?.map((place) => [place.role, place.state, place.note, placeWords(place, NOW)]) ?? null;
-  /** The lines of text under the places. */
-  const under = (workItem: WorkItem): string[] | null => approvalPlaces(workItem)?.flatMap((place) => (place.under === null ? [] : [place.under])) ?? null;
-
-  it("fills the places of a work item that carries no route, in the order framer, crafter, proofer, inspector, the framer's where its records hold a frame, from what the records say and the branch's commits, and leaves each place of the crafter, the proofer and the inspector not started where they say nothing", () => {
-    expect(read(RECORDED)).toEqual([
-      ["framer", "finished", "Framed", "Framer: Framed"],
-      ["crafter", "finished", "1 commit", "Crafter: 1 commit"],
-      ["proofer", "finished", "3 rounds", "Proofer: 3 rounds"],
-      ["inspector", "finished", "Cleared", "Inspector: Cleared at 2222222"],
-    ]);
-    expect(under(RECORDED)).toEqual([]);
-    expect(approvalPlaces(RECORDED)?.map(({ name }) => name)).toEqual(["Framer", "Crafter", "Proofer", "Inspector"]);
-    expect(read({ ...RECORDED, newCommits: 3, recorded: { ...CLEARED, rounds: 1 } })?.slice(1, 3)).toEqual([
-      ["crafter", "finished", "3 commits", "Crafter: 3 commits"],
-      ["proofer", "finished", "1 round", "Proofer: 1 round"],
-    ]);
-    expect(read(EMPTY)).toEqual(NONE_STARTED.slice(1));
-    expect(under(EMPTY)).toEqual([]);
-    // A count of commits the daemon has not read leaves the crafter's place not started.
-    expect(read({ ...EMPTY, newCommits: null })).toEqual(NONE_STARTED.slice(1));
-  });
-
-  it("makes a button of each place that has started, the inspector's that says a gate's run among them, and of no place not started (#425)", () => {
-    const started = (workItem: WorkItem): [string, boolean][] | undefined => approvalPlaces(workItem)?.map((place) => [place.role, placeStarted(place)]);
-    expect(started(RECORDED)).toEqual([
-      ["framer", true],
-      ["crafter", true],
-      ["proofer", true],
-      ["inspector", true],
-    ]);
-    expect(started(EMPTY)).toEqual([
-      ["crafter", false],
-      ["proofer", false],
-      ["inspector", false],
-    ]);
-    // The inspector's place whose gate's run is recorded says "Gate passed" with the mark of a place asleep, and has started; one that waits on a question has too.
-    expect(started({ ...EMPTY, recorded: { ...NOTHING, gate: GATE } })?.at(-1)).toEqual(["inspector", true]);
-    expect(started({ ...EMPTY, questions: [ASKS] })?.find(([role]) => role === "proofer")).toEqual(["proofer", true]);
-  });
-
-  it("marks the inspector's place failed at a withheld verdict and waiting at an undecided one, each with the verdict's commit and its reason or question under the line, and says a gate's run where no verdict stands", () => {
-    const withheld: WorkItem = { ...EMPTY, recorded: { ...NOTHING, verdict: { is: "withheld", commit: TARGET, says: "The broad gate did not run at the head." } } };
-    expect(read(withheld)?.at(-1)).toEqual(["inspector", "failed", "Withheld", "Inspector: Withheld at 2222222"]);
-    expect(under(withheld)).toEqual(["Inspector: The broad gate did not run at the head."]);
-    const undecided: WorkItem = { ...EMPTY, recorded: { ...NOTHING, verdict: { is: "undecided", commit: TARGET, says: "Which base does the hotfix merge into?" } } };
-    expect(read(undecided)?.at(-1)).toEqual(["inspector", "waiting", "Undecided", "Inspector: Undecided at 2222222"]);
-    expect(under(undecided)).toEqual(["Inspector: Which base does the hotfix merge into?"]);
-    const gated: WorkItem = { ...EMPTY, recorded: { ...NOTHING, gate: GATE } };
-    expect(read(gated)?.at(-1)).toEqual(["inspector", "no-agent", "Gate passed", "Inspector: Gate passed at 3333333"]);
-    expect(under(gated)).toEqual([]);
-    // A verdict stands over the gate's run, and a verdict whose record gives no text puts no line under the places.
-    expect(read({ ...withheld, recorded: { ...CLEARED, verdict: { is: "withheld", commit: TARGET, says: null } } })?.[3]).toEqual(["inspector", "failed", "Withheld", "Inspector: Withheld at 2222222"]);
-    expect(under({ ...withheld, recorded: { ...CLEARED, verdict: { is: "withheld", commit: TARGET, says: null } } })).toEqual([]);
-    // The crafter's and the proofer's places are as the records give them, and the records hold no frame, so no framer's place stands.
-    expect(read(withheld)?.slice(0, -1)).toEqual(NONE_STARTED.slice(1, 3));
-  });
-
-  it("marks the inspector's place finished with the cleared commit where the inspection holds at the branch's head, waiting with the note Inspection lapsed and the inspection's sentence under the line where a later commit lapsed it, and reads a verdict that clears in the worktree while the head holds no inspection as no verdict", () => {
-    expect(read(RECORDED)?.[3]).toEqual(["inspector", "finished", "Cleared", "Inspector: Cleared at 2222222"]);
-    expect(under(RECORDED)).toEqual([]);
-    const lapsed: WorkItem = { ...RECORDED, inspection: LAPSED };
-    expect(read(lapsed)?.[3]).toEqual(["inspector", "waiting", "Inspection lapsed", "Inspector: Inspection lapsed, cleared at 2222222"]);
-    expect(under(lapsed)).toEqual(["Inspector: `src/app.ts` changed after the cleared commit `2222222`."]);
-    expect(read(lapsed)?.slice(0, 3)).toEqual(read(RECORDED)?.slice(0, 3));
-    // The worktree's verdict clears and the head holds no inspection: the gate's run says the place, or nothing does. A daemon of an earlier build sends no inspection.
-    const { inspection: _inspection, ...unread } = RECORDED;
-    for (const none of [{ ...RECORDED, inspection: null }, unread as WorkItem]) {
-      expect(read(none)?.[3]).toEqual(["inspector", "no-agent", "Gate passed", "Inspector: Gate passed at 3333333"]);
-      expect(read({ ...none, recorded: { ...CLEARED, gate: null } })?.[3]).toEqual(NONE_STARTED[3]);
-      expect(under(none)).toEqual([]);
-    }
-    // A lapsed inspection stands over a verdict the worktree holds and no commit does.
-    expect(read({ ...lapsed, recorded: { ...CLEARED, verdict: { is: "withheld", commit: TARGET, says: "Not committed." } } })?.[3]).toEqual(["inspector", "waiting", "Inspection lapsed", "Inspector: Inspection lapsed, cleared at 2222222"]);
-  });
-
-  it("marks a role's place waiting where an open question names that role exactly as its asker, with the question's age in the mark's words and its text under the line, and marks no place for another asker or once the question is answered", () => {
-    const asked: WorkItem = { ...RECORDED, questions: [ASKS] };
-    expect(read(asked)?.[2]).toEqual(["proofer", "waiting", "Needs you", "Proofer: Needs you, 12 min"]);
-    expect(under(asked)).toEqual(["Proofer: Does a stopped round count as a round?"]);
-    expect(read(asked)?.filter((_, place) => place !== 2)).toEqual(read(RECORDED)?.filter((_, place) => place !== 2));
-    // A question the daemon gave no time keeps the words without an age.
-    expect(read({ ...RECORDED, questions: [{ ...ASKS, since: null }] })?.[2]).toEqual(["proofer", "waiting", "Needs you", "Proofer: Needs you"]);
-    // Of two open questions of the role, the first stands under the line.
-    expect(under({ ...RECORDED, questions: [ASKS, { ...ASKS, id: 2, asks: "And a failed one?" }] })).toEqual(["Proofer: Does a stopped round count as a round?"]);
-    // An open question marks the place over what the records say: the inspector waits on a question while its verdict clears.
-    expect(read({ ...RECORDED, questions: [{ ...ASKS, by: "inspector" }] })?.[3]).toEqual(["inspector", "waiting", "Needs you", "Inspector: Needs you, 12 min"]);
-    for (const by of ["orchestrator", "Proofer", " proofer", null]) {
-      expect(read({ ...RECORDED, questions: [{ ...ASKS, by }] })).toEqual(read(RECORDED));
-      expect(under({ ...RECORDED, questions: [{ ...ASKS, by }] })).toEqual([]);
-    }
-    expect(read({ ...RECORDED, questions: [{ ...ASKS, answer: "No" }] })).toEqual(read(RECORDED));
-    expect(under({ ...RECORDED, questions: [{ ...ASKS, answer: "No" }] })).toEqual([]);
-  });
-
-  it("is composed from the work item alone, so no pane's agent state and no headless session changes it", () => {
-    expect(approvalPlaces.length).toBe(1);
-    const quiet = workItemEntries([RECORDED], [session(2, { state: "finished" })], KINDS);
-    const busy = workItemEntries([RECORDED], [session(3, { state: "waiting", stateSince: NOW - MINUTE, stateText: "Allow the edit?" })], KINDS);
-    // The two lists give the line of the inbox two states, and the places one.
-    expect(quiet[0]?.line.state).toBe("finished");
-    expect(busy[0]?.line.state).toBe("waiting");
-    // The function takes no session, a pane's or a headless one's, so the places are the work item's alone: a pane that waits marks no place.
-    expect(approvalPlaces(busy[0]!.workItem)).toEqual(approvalPlaces(quiet[0]!.workItem));
-    expect(read(busy[0]!.workItem)).toEqual(read(RECORDED));
-    expect(read(busy[0]!.workItem)?.map(([, state]) => state)).not.toContain("waiting");
-  });
-
-  it("gives no places for a work item a daemon of an earlier build sends without what its records say, and the places of the records and the questions for one that carries no chain", () => {
-    const { recorded: _recorded, ...earlier } = RECORDED;
-    expect(approvalPlaces(earlier as WorkItem)).toBeNull();
-    expect(approvalPlaces({ ...earlier, questions: [ASKS] } as WorkItem)).toBeNull();
-    expect(approvalPlaces({ ...earlier, chain: RUNS_ROUND.chain } as WorkItem)).toBeNull();
-    // A daemon of a build between the two sends what the records say and no chain.
-    const { chain: _chain, ...noChain } = RECORDED;
-    expect(RECORDED.chain).toBeNull();
-    expect(read(noChain as WorkItem)).toEqual(read(RECORDED));
-    expect(read({ ...noChain, questions: [ASKS] } as WorkItem)).toEqual(read({ ...RECORDED, questions: [ASKS] }));
-  });
-
-  /** A work item whose records hold no frame and one round, with one commit and no gate's run, verdict or inspection. */
-  const UNFRAMED: WorkItem = { ...LOGIN, newCommits: 1, recorded: { ...NOTHING, rounds: 1 } };
-  /** The work item on a route, with a destination that route takes. */
-  const routed = (workItem: WorkItem, route: RouteName): WorkItem => ({ ...workItem, route: { route, destination: route === "direct" ? null : route === "review" ? "stop" : "pull-request" } });
-  const CRAFTED = ["crafter", "finished", "1 commit", "Crafter: 1 commit"];
-  const PROOFED = ["proofer", "finished", "1 round", "Proofer: 1 round"];
-
-  it("draws, for a work item whose route names one, the place of each role whose stages the route runs, in the line's order and with no framer, and names the route in the words of the form's Route field", () => {
-    expect(read(routed(UNFRAMED, "whole"))).toEqual([CRAFTED, PROOFED, NONE_STARTED[3]]);
-    expect(read(routed(UNFRAMED, "left"))).toEqual([CRAFTED, PROOFED, NONE_STARTED[3]]);
-    expect(read(routed({ ...UNFRAMED, recorded: NOTHING }, "inspection"))).toEqual([CRAFTED, NONE_STARTED[3]]);
-    expect(read(routed(UNFRAMED, "review"))).toEqual([CRAFTED, PROOFED]);
-    // A place of the route stands where nothing says of it yet.
-    expect(read(routed(EMPTY, "whole"))).toEqual(NONE_STARTED.slice(1));
-    expect(read(routed(EMPTY, "left"))).toEqual(NONE_STARTED.slice(1));
-    expect(read(routed(EMPTY, "inspection"))).toEqual([NONE_STARTED[1], NONE_STARTED[3]]);
-    expect(read(routed(EMPTY, "review"))).toEqual(NONE_STARTED.slice(1, 3));
-    expect((["whole", "left", "inspection", "review"] as const).map((route) => approvalRoute(routed(UNFRAMED, route)))).toEqual(["Whole Owl Chain", "Leave it to the orchestrator", "Inspection only", "Review only"]);
-  });
-
-  it("draws, for a work item that carries no route, as one made before routes were offered, in a repository not on the Owl Chain, or by a client or a daemon that sends none, the crafter's, the proofer's and the inspector's places, and the framer's only where something says of it, as a frame its records hold or a question the framer asks, and names no route", () => {
-    const { route: _route, ...unrouted } = routed(RECORDED, "review");
-    for (const none of [RECORDED, { ...RECORDED, route: null }, unrouted as WorkItem]) {
-      expect(read(none)?.map(([role]) => role)).toEqual(["framer", "crafter", "proofer", "inspector"]);
-      expect(approvalRoute(none)).toBeNull();
-    }
-    const { route: _none, ...unroutedEmpty } = routed(EMPTY, "review");
-    for (const none of [EMPTY, { ...EMPTY, route: null }, unroutedEmpty as WorkItem]) {
-      expect(read(none)).toEqual(NONE_STARTED.slice(1));
-      expect(approvalRoute(none)).toBeNull();
-    }
-    // A question the framer asks draws the framer's place on a line with no route.
-    expect(read({ ...EMPTY, questions: [{ ...ASKS, by: "framer" }] })).toEqual([["framer", "waiting", "Needs you", "Framer: Needs you, 12 min"], ...NONE_STARTED.slice(1)]);
-  });
-
-  it("gives no places and names no route for a work item on the direct route, whatever its records, its questions or its chain say", () => {
-    for (const direct of [routed(EMPTY, "direct"), routed(RECORDED, "direct"), routed({ ...RUNS_ROUND, questions: [ASKS] }, "direct")]) {
-      expect(approvalPlaces(direct)).toBeNull();
-      expect(approvalRoute(direct)).toBeNull();
-    }
-  });
-
-  it("draws the crafter's place for a route the orchestrator judged direct, which keeps its records, and names each judged route by its judged words", () => {
-    const judged = { day: "2026-11-29", read: "c".repeat(40), by: "orchestrator" as const, grounds: "Done is the person's eye." };
-    const judgedAs = (workItem: WorkItem, route: Exclude<RouteName, "left">): WorkItem => ({ ...workItem, route: { route, destination: "pull-request", left: { judged } } });
-    expect(read(judgedAs({ ...UNFRAMED, recorded: NOTHING }, "direct"))).toEqual([CRAFTED]);
-    // A round its records hold draws the proofer's place, out of the route.
-    expect(read(judgedAs(UNFRAMED, "direct"))).toEqual([CRAFTED, PROOFED]);
-    expect(read(judgedAs(EMPTY, "direct"))).toEqual([NONE_STARTED[1]]);
-    // A place out of the route stands where something says of it, as under every other route.
-    expect(read(judgedAs({ ...EMPTY, questions: [ASKS] }, "direct"))?.map(([role]) => role)).toEqual(["crafter", "proofer"]);
-    expect((["whole", "inspection", "review", "direct"] as const).map((route) => approvalRoute(judgedAs(UNFRAMED, route)))).toEqual(["Whole Owl Chain", "Inspection only", "Review only", "Direct, left to your look"]);
-    expect(JUDGED_LABEL).toEqual({ whole: "Whole Owl Chain", inspection: "Inspection only", review: "Review only", direct: "Direct, left to your look" });
-  });
-
-  it("draws the crafter's place and names direct by its judged words for a routing whose rows read direct and that holds no `route` block, as after the person removed the block of a judged direct, since its records stand; the direct route the person chose carries no destination", () => {
-    const rowsDirect = (workItem: WorkItem): WorkItem => ({ ...workItem, route: { route: "direct", destination: "pull-request" } });
-    expect(read(rowsDirect({ ...UNFRAMED, recorded: NOTHING }))).toEqual([CRAFTED]);
-    expect(approvalRoute(rowsDirect(UNFRAMED))).toBe(JUDGED_LABEL.direct);
-    expect(routeFact({ route: "direct", destination: "stop" })).toBe(JUDGED_LABEL.direct);
-    const reviewed = rowsDirect({ ...UNFRAMED, inspection: null, reviewed: "c".repeat(40) });
-    expect(untakenSays(reviewed)).toBe(DIRECT_LINE);
-    // The direct route the person chose is the stored answer, which takes no destination, and keeps no records.
-    expect([approvalPlaces(routed(UNFRAMED, "direct")), approvalRoute(routed(UNFRAMED, "direct")), routeFact({ route: "direct", destination: null })]).toEqual([null, null, "Direct, no records"]);
-  });
-
-  it("draws a place out of the route where something says of it, in the line's order: a frame the records hold, an inspection, a gate's run, an open question of the role, and a stage a pane's session runs", () => {
-    const framed: WorkItem = { ...UNFRAMED, recorded: { ...NOTHING, framed: true, rounds: 1 } };
-    const FRAMED = ["framer", "finished", "Framed", "Framer: Framed"];
-    expect(read(routed(framed, "whole"))).toEqual([FRAMED, CRAFTED, PROOFED, NONE_STARTED[3]]);
-    expect(read(routed(framed, "review"))).toEqual([FRAMED, CRAFTED, PROOFED]);
-    // A routing edited to the review alone after an inspection cleared keeps the inspector's place, with the inspection.
-    expect(read(routed({ ...UNFRAMED, inspection: HOLDS }, "review"))).toEqual([CRAFTED, PROOFED, ["inspector", "finished", "Cleared", "Inspector: Cleared at 2222222"]]);
-    // A gate's run says the inspector's place, which has started though it takes the mark of a place not started.
-    expect(read(routed({ ...UNFRAMED, recorded: { ...NOTHING, rounds: 1, gate: GATE } }, "review"))).toEqual([CRAFTED, PROOFED, ["inspector", "no-agent", "Gate passed", "Inspector: Gate passed at 3333333"]]);
-    // An open question of a role out of the route stands, with its text under the line.
-    const asked = routed({ ...UNFRAMED, questions: [ASKS] }, "inspection");
-    expect(read(asked)).toEqual([CRAFTED, ["proofer", "waiting", "Needs you", "Proofer: Needs you, 12 min"], NONE_STARTED[3]]);
-    expect(under(asked)).toEqual(["Proofer: Does a stopped round count as a round?"]);
-    expect(read(routed({ ...UNFRAMED, questions: [{ ...ASKS, by: "framer" }] }, "whole"))?.[0]).toEqual(["framer", "waiting", "Needs you", "Framer: Needs you, 12 min"]);
-    // Round records on the inspection alone, and a round a pane's session runs there.
-    expect(read(routed(UNFRAMED, "inspection"))).toEqual([CRAFTED, PROOFED, NONE_STARTED[3]]);
-    expect(read(routed({ ...EMPTY, paneStage: { kind: "round", round: 1, since: NOW - 4 * MINUTE } }, "inspection"))).toEqual([NONE_STARTED[1], ["proofer", "working", "Round 1", "Proofer: Round 1, 4 min"], NONE_STARTED[3]]);
-  });
-
-  it("marks the proofer's place working at the round a running chain's newest stage is, and the crafter's at its fix pass, each with the stage's age in the mark's words, and marks no place for a judgment, for a ruling, for a stage that is not the newest, or for a chain that does not run", () => {
-    expect(read(RUNS_ROUND)?.[2]).toEqual(["proofer", "working", "Round 2", "Proofer: Round 2, 4 min"]);
-    expect(read(RUNS_ROUND)?.filter((_, place) => place !== 2)).toEqual(read(RECORDED)?.filter((_, place) => place !== 2));
-    expect(under(RUNS_ROUND)).toEqual([]);
-    const fix = chained("running", ROUND_ONE, stage({ kind: "fix-pass", round: 1 }));
-    expect(read(fix)?.[1]).toEqual(["crafter", "working", "Fix pass", "Crafter: Fix pass on round 1, 4 min"]);
-    expect(read(fix)?.filter((_, place) => place !== 1)).toEqual(read(RECORDED)?.filter((_, place) => place !== 1));
-    // The orchestrator's two kinds of stage belong to none of the four roles.
-    for (const kind of ["judgment", "ruling"] as const) expect(read(chained("running", ROUND_ONE, stage({ kind })))).toEqual(read(RECORDED));
-    // Between two stages the newest one has ended, and an older stage marks no place whatever it says. A round that finished leaves the proofer's place to the records.
-    expect(read(chained("running", stage({}), stage({ kind: "judgment", state: "finished", endedAt: NOW - MINUTE })))).toEqual(read(RECORDED));
-    for (const state of ["running", "rested"] as const) expect(read(chained(state, ROUND_ONE))).toEqual(read(RECORDED));
-    // A chain a restarted daemon reads as stopped keeps a newest stage that still says working, and no place works.
-    for (const state of ["stopped", "parked", "rested"] as const) expect(read(chained(state, ROUND_ONE, stage({})))).toEqual(read(RECORDED));
-    // An open question of the role stands over the stage that runs.
-    expect(read({ ...RUNS_ROUND, questions: [ASKS] })?.[2]).toEqual(["proofer", "waiting", "Needs you", "Proofer: Needs you, 12 min"]);
-  });
-
-  it("marks the framer's place working while the chain's frame stage runs, with the note and the words \"Framing\", and failed where that stage failed, with its failure under the line; over what the records say of it (scenario 8 of #52)", () => {
-    const framing = chained("running", stage({ kind: "frame", round: 0 }));
-    expect(read(framing)).toEqual([["framer", "working", "Framing", "Framer: Framing, 4 min"], ...(read(RECORDED) ?? []).slice(1)]);
-    expect(under(framing)).toEqual([]);
-    const failed = chained("stopped", stage({ kind: "frame", round: 0, state: "failed", failure: "the frame stage left no frame/plan.md", endedAt: NOW - MINUTE }));
-    expect(read(failed)).toEqual([["framer", "failed", "Failed", "Framer: Framing failed"], ...(read(RECORDED) ?? []).slice(1)]);
-    expect(under(failed)).toEqual(["Framer: The frame stage left no frame/plan.md."]);
-  });
-
-  it("marks the crafter's place working while the chain's build stage runs, with the note \"Phase 2\" and the words \"Building phase 2\", and failed where that stage failed, with its failure under the line; over what the records say of it (scenario 13 of #54)", () => {
-    const building = chained("running", stage({ kind: "build", round: 2 }));
-    expect(read(building)?.[1]).toEqual(["crafter", "working", "Phase 2", "Crafter: Building phase 2, 4 min"]);
-    expect(read(building)?.filter((_, place) => place !== 1)).toEqual(read(RECORDED)?.filter((_, place) => place !== 1));
-    expect(under(building)).toEqual([]);
-    const failed = chained("stopped", stage({ kind: "build", round: 1, state: "failed", failure: "the build of phase 1 left no commit", endedAt: NOW - MINUTE }));
-    expect(read(failed)?.[1]).toEqual(["crafter", "failed", "Failed", "Crafter: Building phase 1 failed"]);
-    expect(under(failed)).toEqual(["Crafter: The build of phase 1 left no commit."]);
-    // Built through two phases, the crafter's place reads the branch's commits, as for a branch a person built.
-    const built = chained("rested", stage({ kind: "build", round: 1, state: "finished", endedAt: NOW - MINUTE }), stage({ kind: "build", round: 2, state: "finished", endedAt: NOW - MINUTE }));
-    expect(read(built)).toEqual(read(RECORDED));
-    expect(read(RECORDED)?.[1]?.[2]).toMatch(/^\d+ commits?$/u);
-  });
-
-  it("marks the proofer's place failed where the chain's newest stage is a round that failed, and the crafter's where it is a fix pass, each over what the records say and with the stage's failure under the line, and marks no place for a judgment or a ruling that failed or for a failed stage that is not the newest", () => {
-    const why = "the session reached its time limit and was stopped";
-    const failed = (fields: Partial<ChainStage>): ChainStage => stage({ state: "failed", failure: why, endedAt: NOW - MINUTE, ...fields });
-    const round = chained("stopped", ROUND_ONE, failed({}));
-    expect(read(round)?.[2]).toEqual(["proofer", "failed", "Failed", "Proofer: Round 2 failed"]);
-    expect(read(round)?.filter((_, place) => place !== 2)).toEqual(read(RECORDED)?.filter((_, place) => place !== 2));
-    expect(under(round)).toEqual(["Proofer: The session reached its time limit and was stopped."]);
-    const fix = chained("stopped", ROUND_ONE, failed({ kind: "fix-pass", round: 1 }));
-    expect(read(fix)?.[1]).toEqual(["crafter", "failed", "Failed", "Crafter: Fix pass on round 1 failed"]);
-    expect(under(fix)).toEqual(["Crafter: The session reached its time limit and was stopped."]);
-    for (const kind of ["judgment", "ruling"] as const) {
-      expect(read(chained("stopped", ROUND_ONE, failed({ kind })))).toEqual(read(RECORDED));
-      expect(under(chained("stopped", ROUND_ONE, failed({ kind })))).toEqual([]);
-    }
-    // The round runs again after its failure: the newest stage says where the place stands, and the failure leaves the line.
-    const again = chained("running", failed({}), stage({}));
-    expect(read(again)?.[2]).toEqual(["proofer", "working", "Round 2", "Proofer: Round 2, 4 min"]);
-    expect(under(again)).toEqual([]);
-    // A fix pass runs after a round that failed earlier: the proofer's place is as the records give it.
-    expect(read(chained("running", failed({}), stage({ kind: "fix-pass" })))?.[2]).toEqual(read(RECORDED)?.[2]);
-    // An open question of the role stands over the failure, with the question under the line.
-    expect(read({ ...round, questions: [ASKS] })?.[2]).toEqual(["proofer", "waiting", "Needs you", "Proofer: Needs you, 12 min"]);
-    expect(under({ ...round, questions: [ASKS] })).toEqual(["Proofer: Does a stopped round count as a round?"]);
-  });
-
-  it("marks the inspector's place working while the chain runs the broad gate, with the note Broad gate, and while it runs the inspection, with the note Judging, each with the stage's age in the mark's words, and leaves the place to the records once either has finished", () => {
-    const gate = (fields: Partial<ChainStage>): ChainStage => stage({ kind: "gate", headlessId: null, gate: { command: "pnpm -r run check", exitCode: null, output: false }, ...fields });
-    const runsGate = chained("running", ROUND_ONE, gate({}));
-    expect(read(runsGate)?.[3]).toEqual(["inspector", "working", "Broad gate", "Inspector: Broad gate, 4 min"]);
-    expect(read(runsGate)?.slice(0, 3)).toEqual(read(RECORDED)?.slice(0, 3));
-    expect(under(runsGate)).toEqual([]);
-    const runsInspection = chained("running", ROUND_ONE, stage({ kind: "inspection" }));
-    expect(read(runsInspection)?.[3]).toEqual(["inspector", "working", "Judging", "Inspector: Judging, 4 min"]);
-    expect(read(runsInspection)?.slice(0, 3)).toEqual(read(RECORDED)?.slice(0, 3));
-    expect(under(runsInspection)).toEqual([]);
-    // A gate that passed and an inspection whose verdict was written have finished: the records say the place, a gate's run or the verdict.
-    const passed = gate({ state: "finished", endedAt: NOW - MINUTE, gate: { command: "pnpm -r run check", exitCode: 0, output: true } });
-    expect(read({ ...chained("running", ROUND_ONE, passed), recorded: { ...CLEARED, verdict: null }, inspection: null })?.[3]).toEqual(["inspector", "no-agent", "Gate passed", "Inspector: Gate passed at 3333333"]);
-    const withheld: Recorded = { ...CLEARED, verdict: { is: "withheld", commit: TARGET, says: "Round 2 closed a finding the tree still holds." } };
-    const stopped: WorkItem = { ...chained("stopped", ROUND_ONE, passed, stage({ kind: "inspection", state: "finished", endedAt: NOW - MINUTE })), recorded: withheld, inspection: null };
-    expect(read(stopped)?.[3]).toEqual(["inspector", "failed", "Withheld", "Inspector: Withheld at 2222222"]);
-    expect(under(stopped)).toEqual(["Inspector: Round 2 closed a finding the tree still holds."]);
-    // An open question of the inspector's stands over the stage that runs.
-    expect(read({ ...runsInspection, questions: [{ ...ASKS, by: "inspector" }] })?.[3]).toEqual(["inspector", "waiting", "Needs you", "Inspector: Needs you, 12 min"]);
-  });
-
-  it("marks the inspector's place waiting where the chain's newest stage is a broad gate that failed, with the note Gate failed, and failed where it is a inspector's session that failed, each over what the records say and with the stage's failure under the line", () => {
-    const failedGate = stage({ kind: "gate", headlessId: null, state: "failed", failure: "the command exited with code 3", endedAt: NOW - MINUTE, gate: { command: "pnpm -r run check", exitCode: 3, output: true } });
-    const gated = chained("stopped", ROUND_ONE, failedGate);
-    expect(read(gated)?.[3]).toEqual(["inspector", "waiting", "Gate failed", "Inspector: Gate failed"]);
-    expect(read(gated)?.slice(0, 3)).toEqual(read(RECORDED)?.slice(0, 3));
-    expect(under(gated)).toEqual(["Inspector: The command exited with code 3."]);
-    // The records of this work item hold a verdict that clears an earlier commit, and the failed gate stands over it.
-    expect(read(RECORDED)?.[3]).toEqual(["inspector", "finished", "Cleared", "Inspector: Cleared at 2222222"]);
-    const judged = chained("stopped", ROUND_ONE, stage({ kind: "inspection", state: "failed", failure: "the session reached its time limit and was stopped", endedAt: NOW - MINUTE }));
-    expect(read(judged)?.[3]).toEqual(["inspector", "failed", "Failed", "Inspector: Judging failed"]);
-    expect(read(judged)?.slice(0, 3)).toEqual(read(RECORDED)?.slice(0, 3));
-    expect(under(judged)).toEqual(["Inspector: The session reached its time limit and was stopped."]);
-    // A gate that runs again after its failure is at work, and the failure leaves the line.
-    const again = chained("running", ROUND_ONE, failedGate, stage({ kind: "gate", headlessId: null, gate: { command: "pnpm -r run check", exitCode: null, output: false } }));
-    expect(read(again)?.[3]).toEqual(["inspector", "working", "Broad gate", "Inspector: Broad gate, 4 min"]);
-    expect(under(again)).toEqual([]);
-    // A failed gate marks no other role's place, and a failed round after it leaves the inspector's place to the records.
-    expect(read(chained("stopped", failedGate, stage({ state: "failed", failure: "stopped", endedAt: NOW - MINUTE })))?.[3]).toEqual(read(RECORDED)?.[3]);
-  });
-
-  /** The work item of the records with the stage a pane's session runs: round 1, told 4 minutes ago, but for the fields given. */
-  const inPane = (workItem: WorkItem, fields: Partial<PaneStage> = {}): WorkItem => ({ ...workItem, paneStage: { kind: "round", round: 1, since: NOW - 4 * MINUTE, ...fields } });
-
-  it("marks the place of the role whose stage a pane's session runs working, the proofer's at its round, the crafter's at its fix pass and the inspector's at its inspection and at its broad gate, each with the stage's age in the mark's words, and leaves every place to the records where the work item carries no such stage", () => {
-    const round = inPane(RECORDED);
-    expect(read(round)?.[2]).toEqual(["proofer", "working", "Round 1", "Proofer: Round 1, 4 min"]);
-    expect(read(round)?.filter((_, place) => place !== 2)).toEqual(read(RECORDED)?.filter((_, place) => place !== 2));
-    expect(under(round)).toEqual([]);
-    const fix = inPane(RECORDED, { kind: "fix-pass", round: 2 });
-    expect(read(fix)?.[1]).toEqual(["crafter", "working", "Fix pass", "Crafter: Fix pass on round 2, 4 min"]);
-    expect(read(fix)?.filter((_, place) => place !== 1)).toEqual(read(RECORDED)?.filter((_, place) => place !== 1));
-    const inspection = inPane(RECORDED, { kind: "inspection", round: 2 });
-    expect(read(inspection)?.[3]).toEqual(["inspector", "working", "Judging", "Inspector: Judging, 4 min"]);
-    expect(read(inspection)?.slice(0, 3)).toEqual(read(RECORDED)?.slice(0, 3));
-    const gate = inPane(RECORDED, { kind: "gate", round: 2 });
-    expect(read(gate)?.[3]).toEqual(["inspector", "working", "Broad gate", "Inspector: Broad gate, 4 min"]);
-    expect(read(gate)?.slice(0, 3)).toEqual(read(RECORDED)?.slice(0, 3));
-    // A work item whose records hold nothing yet: the pane's round stands where the place said "Not started".
-    expect(read(inPane(EMPTY))).toEqual([NONE_STARTED[1], ["proofer", "working", "Round 1", "Proofer: Round 1, 4 min"], NONE_STARTED[3]]);
-    // No stage, and a daemon of an earlier build, which sends no such field: the records say every place.
-    expect(read({ ...RECORDED, paneStage: null })).toEqual(read(RECORDED));
-    const { paneStage: _paneStage, ...earlier } = round;
-    expect(read(earlier as WorkItem)).toEqual(read(RECORDED));
-  });
-
-  it("puts an open question of the role over a pane's stage, the stage the daemon's chain runs over a pane's stage of any role, the broad gate the daemon's chain runs over the pane's broad gate its own ask gives, and a pane's stage over a failed stage of the daemon's chain", () => {
-    const told = { since: NOW - 9 * MINUTE };
-    expect(read({ ...inPane(RECORDED, told), questions: [ASKS] })?.[2]).toEqual(["proofer", "waiting", "Needs you", "Proofer: Needs you, 12 min"]);
-    expect(under({ ...inPane(RECORDED, told), questions: [ASKS] })).toEqual(["Proofer: Does a stopped round count as a round?"]);
-    // The daemon's chain runs round 2, from 4 minutes ago: it says the proofer's place, and a pane's stage of another role marks nothing while it runs.
-    expect(read(inPane(RUNS_ROUND, told))).toEqual(read(RUNS_ROUND));
-    expect(read(inPane(RUNS_ROUND, { ...told, kind: "inspection" }))).toEqual(read(RUNS_ROUND));
-    // The daemon's own broad gate asks the keeper with the place of a gate, so the work item carries a pane's gate from that ask: the place keeps the daemon's stage and its age.
-    const runsGate = chained("running", ROUND_ONE, stage({ kind: "gate", headlessId: null, gate: { command: "pnpm -r run check", exitCode: null, output: false } }));
-    expect(read(inPane(runsGate, { kind: "gate", round: 1, since: NOW - MINUTE }))?.[3]).toEqual(["inspector", "working", "Broad gate", "Inspector: Broad gate, 4 min"]);
-    // A chain a restarted daemon reads as stopped runs no stage, though its newest says it works: the pane's stage says the place.
-    expect(read(inPane(chained("stopped", ROUND_ONE, stage({})), told))?.[2]).toEqual(["proofer", "working", "Round 1", "Proofer: Round 1, 9 min"]);
-    // The daemon chain's round failed and the pane's session runs it again: the place works, and the failure leaves the line.
-    const failed = chained("stopped", ROUND_ONE, stage({ state: "failed", failure: "stopped", endedAt: NOW - MINUTE }));
-    expect(read(inPane(failed, { ...told, round: 2 }))?.[2]).toEqual(["proofer", "working", "Round 2", "Proofer: Round 2, 9 min"]);
-    expect(under(inPane(failed, { ...told, round: 2 }))).toEqual([]);
-    // A failed broad gate of the daemon's chain keeps the inspector's place while the pane's session runs a round.
-    const failedGate = chained("stopped", ROUND_ONE, stage({ kind: "gate", headlessId: null, state: "failed", failure: "the command exited with code 3", endedAt: NOW - MINUTE, gate: { command: "pnpm -r run check", exitCode: 3, output: true } }));
-    expect(read(inPane(failedGate, told))?.slice(2)).toEqual([
-      ["proofer", "working", "Round 1", "Proofer: Round 1, 9 min"],
-      ["inspector", "waiting", "Gate failed", "Inspector: Gate failed"],
-    ]);
-  });
-
-  it("says a failed stage's failure under the places as a sentence: a capital on a first word of letters alone and a full stop where the text ends with none, and no other change", () => {
-    const says = (failure: string | null): string[] | null => under(chained("stopped", ROUND_ONE, stage({ state: "failed", failure, endedAt: NOW - MINUTE })));
-    // The clause the daemon writes, with no capital and no full stop.
-    expect(says("the daemon ended while the stage ran")).toEqual(["Proofer: The daemon ended while the stage ran."]);
-    expect(says("its record's target line reads `target: HEAD`")).toEqual(["Proofer: Its record's target line reads `target: HEAD`."]);
-    expect(says("stopped")).toEqual(["Proofer: Stopped."]);
-    // A text that is a sentence already, as a CLI's own error can be, stands as it is, and so does the mark it ends with.
-    expect(says("The session is out of turns.")).toEqual(["Proofer: The session is out of turns."]);
-    expect(says("is the CLI signed in?")).toEqual(["Proofer: Is the CLI signed in?"]);
-    expect(says("the CLI said: no!")).toEqual(["Proofer: The CLI said: no!"]);
-    // A first word that is a path, a file's name or a number is no word to give a capital.
-    expect(says("agentory/threads/one/trail/rounds/round-2.md was written and not committed")).toEqual(["Proofer: agentory/threads/one/trail/rounds/round-2.md was written and not committed."]);
-    expect(says("round-2.md holds no target line")).toEqual(["Proofer: round-2.md holds no target line."]);
-    expect(says("2 blocks open with a verdict")).toEqual(["Proofer: 2 blocks open with a verdict."]);
-    // A first word that a mark ends, before a space or the text's end, is a word of letters alone.
-    expect(says("error: unknown option '--no-such-option'")).toEqual(["Proofer: Error: unknown option '--no-such-option'."]);
-    expect(says("failed.")).toEqual(["Proofer: Failed."]);
-    for (const mark of [",", ":", ";", ".", "!", "?", "?!"]) expect(says(`stopped${mark} at a request`)).toEqual([`Proofer: Stopped${mark} at a request.`]);
-    // A mark inside the first word ends no word: an address and a name with a colon stand as written.
-    expect(says("http://localhost:4000 refused the connection")).toEqual(["Proofer: http://localhost:4000 refused the connection."]);
-    expect(says("node:fs could not be loaded")).toEqual(["Proofer: node:fs could not be loaded."]);
-    // The space around the text is no part of the sentence, and a line break inside it is kept.
-    expect(says("  the session failed\nexit 1\n")).toEqual(["Proofer: The session failed\nexit 1."]);
-    expect(says("")).toEqual(["Proofer: "]);
-    expect(says(null)).toEqual([]);
-  });
-});
-
-describe("the inspection a work item's head holds", () => {
-  const COMMIT = "3f2a9c1d0e5b6a7c8d9e0f1a2b3c4d5e6f7a8b9c";
-  const HOLDS: Inspection = { state: "cleared", commit: COMMIT, why: null };
-  const LAPSED: Inspection = { state: "lapsed", commit: COMMIT, why: "`src/app.ts` changed after the cleared commit `3f2a9c1`." };
-  const CLEARED: WorkItem = { ...LOGIN, inspection: HOLDS };
-  const LAPSED_ITEM: WorkItem = { ...LOGIN, inspection: LAPSED };
-
-  it("gives the inspection's place its state and its words: none and No inspection yet where the head holds no inspection, where the daemon read none and for a daemon of an earlier build, the cleared commit in short where the inspection holds, and the same commit after Inspection lapsed where a later commit lapsed it", () => {
-    expect(inspectionShown(null)).toEqual({ state: "none", words: "No inspection yet", why: "" });
-    expect(inspectionShown(undefined)).toEqual({ state: "none", words: "No inspection yet", why: "" });
-    expect(inspectionShown(HOLDS)).toEqual({ state: "cleared", words: "Cleared at 3f2a9c1", why: "" });
-    expect(inspectionShown(LAPSED)).toEqual({ state: "lapsed", words: "Inspection lapsed, cleared at 3f2a9c1", why: "`src/app.ts` changed after the cleared commit `3f2a9c1`." });
-    // A commit the repository does not hold is shown as the block writes it, cut to seven characters as any other.
-    expect(inspectionShown({ ...LAPSED, commit: "abc" }).words).toBe("Inspection lapsed, cleared at abc");
-    // The sentence under the head of the view's foot is a lapsed inspection's alone, and a lapsed inspection the daemon sent no sentence for says none.
-    expect(inspectionShown({ ...HOLDS, why: "`src/app.ts` changed after the cleared commit `3f2a9c1`." }).why).toBe("");
-    expect(inspectionShown({ ...LAPSED, why: null }).why).toBe("");
-  });
-
-  it("says, for a work item that holds no inspection and whose route takes none, the review alone or direct, that the route takes no inspection, the review's words or the look's once the head owes the step reviewed, and nothing for a route that takes one, for no route and where an inspection stands (#442)", () => {
-    const judged = { day: "2026-11-29", read: "c".repeat(40), by: "orchestrator" as const, grounds: "Done is the person's eye." };
-    const on = (route: WorkItem["route"], more: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, inspection: null, route, ...more });
-    expect(REVIEW_ROUTE_LINE).toBe("Review only: the route takes no inspection");
-    expect(DIRECT_ROUTE_LINE).toBe("Direct: the route takes no inspection");
-    // Every route the work item can carry, before the head owes the step reviewed.
-    expect([
-      untakenSays(on({ route: "whole", destination: "pull-request" })),
-      untakenSays(on({ route: "left", destination: "pull-request" })),
-      untakenSays(on({ route: "inspection", destination: "pull-request" })),
-      untakenSays(on({ route: "review", destination: "stop" })),
-      untakenSays(on({ route: "direct", destination: null })),
-      untakenSays(on({ route: "direct", destination: "pull-request", left: { judged } })),
-      untakenSays(on({ route: "direct", destination: "pull-request" })),
-      untakenSays(on({ route: "whole", destination: "pull-request", left: { judged: null } })),
-      untakenSays(on(null)),
-      untakenSays({ ...LOGIN, inspection: null }),
-    ]).toEqual([null, null, null, REVIEW_ROUTE_LINE, DIRECT_ROUTE_LINE, DIRECT_ROUTE_LINE, DIRECT_ROUTE_LINE, null, null, null]);
-    // Once the head owes the step reviewed, the words a line's second row says.
-    const reviewed = { reviewed: "c".repeat(40) };
-    expect([untakenSays(on({ route: "review", destination: "stop" }, reviewed)), untakenSays(on({ route: "direct", destination: "pull-request", left: { judged } }, reviewed))]).toEqual([REVIEWED_LINE, DIRECT_LINE]);
-    // An inspection that stands says itself, under a route edited to the review alone after it cleared, and an inspection the daemon has not read holds none.
-    expect([untakenSays(on({ route: "review", destination: "stop" }, { inspection: HOLDS })), untakenSays(on({ route: "direct", destination: "pull-request", left: { judged } }, { ...reviewed, inspection: LAPSED }))]).toEqual([null, null]);
-    const { inspection: _inspection, ...unread } = on({ route: "review", destination: "stop" });
-    expect(untakenSays(unread as WorkItem)).toBe(REVIEW_ROUTE_LINE);
-  });
-
-  it("gives the inspection's place the state untaken and the route's words where the work item holds no inspection and the words of a route that takes none are given, and the inspection's state and words otherwise (#442)", () => {
-    expect(inspectionShown(null, REVIEW_ROUTE_LINE)).toEqual({ state: "untaken", words: REVIEW_ROUTE_LINE, why: "" });
-    expect(inspectionShown(undefined, DIRECT_ROUTE_LINE)).toEqual({ state: "untaken", words: DIRECT_ROUTE_LINE, why: "" });
-    expect(inspectionShown(null, null)).toEqual({ state: "none", words: "No inspection yet", why: "" });
-    expect(inspectionShown(HOLDS, REVIEW_ROUTE_LINE)).toEqual(inspectionShown(HOLDS));
-    expect(inspectionShown(LAPSED, REVIEW_ROUTE_LINE)).toEqual(inspectionShown(LAPSED));
-  });
-
-  it("makes the line of a work item whose inspection is lapsed wait, saying Inspection lapsed in its second row with no age, where nothing says more, and leaves the line to a park, a running or stopped chain and a pane that works or waits", () => {
-    expect(inboxLine(LAPSED_ITEM, [], KINDS).state).toBe("waiting");
-    expect(lineText(LAPSED_ITEM, undefined, false)).toEqual({ says: "inspection", text: "Inspection lapsed" });
-    // A finished pane and a chain that rests say no more than the inspection, and the daemon stores no time the inspection lapsed at, so the line says no age.
-    const finished = session(2, { state: "finished", stateSince: 40, stateText: "The form is done." });
-    const rests = { ...LAPSED_ITEM, chain: { state: "rested", says: "Pull request #12 is open.", since: 5, stages: [] } satisfies Chain };
-    expect(inboxLine(rests, [finished], KINDS).state).toBe("waiting");
-    expect(lineText(rests, finished, false)).toEqual({ says: "inspection", text: "Inspection lapsed" });
-    expect(lineSince(rests, finished)).toBeNull();
-    expect(lineSince(LAPSED_ITEM, undefined)).toBeNull();
-    const entries = workItemEntries([LAPSED_ITEM, SEARCH], [], KINDS);
-    expect(inboxGroups(entries).map((group) => [group.heading, group.entries.map((entry) => entry.workItem.id)])).toEqual([["Needs you", [1]], ["Asleep", [2]]]);
-    // What says more than the inspection keeps the line.
-    const working = session(2, { state: "working", stateSince: 50, stateText: "Running the tests" });
-    const waiting = session(2, { state: "waiting", stateSince: 60, stateText: "May I run the tests?" });
-    expect([inboxLine(LAPSED_ITEM, [working], KINDS).state, lineText(LAPSED_ITEM, working, false), lineSince(LAPSED_ITEM, working)]).toEqual(["working", { says: "state", text: "Running the tests" }, 50]);
-    expect([inboxLine(LAPSED_ITEM, [waiting], KINDS).state, lineText(LAPSED_ITEM, waiting, false), lineSince(LAPSED_ITEM, waiting)]).toEqual(["waiting", { says: "state", text: "May I run the tests?" }, 60]);
-    const stage: ChainStage = { kind: "round", round: 2, state: "working", failure: null, startedAt: 70, endedAt: null, headlessId: 3, refusals: 0, gate: null };
-    const running = { ...LAPSED_ITEM, chain: { state: "running", says: "Review round 2 is running.", since: 70, stages: [stage] } satisfies Chain };
-    expect([inboxLine(running, [], KINDS).state, lineText(running, undefined, false), lineSince(running, undefined)]).toEqual(["working", { says: "stage", text: "Proofer, round 2" }, 70]);
-    const stopped = { ...LAPSED_ITEM, chain: { state: "stopped", says: "Review round 2 failed: the session ended.", since: 80, stages: [{ ...stage, state: "failed" }] } satisfies Chain };
-    expect([inboxLine(stopped, [], KINDS).state, lineText(stopped, undefined, false), lineSince(stopped, undefined)]).toEqual(["waiting", { says: "chain", text: "Review round 2 failed: the session ended." }, 80]);
-    const asked: Question = { id: 1, asks: "Which base?", grounds: "None names it.", by: "inspector", options: [], default: null, answer: null, since: 90 };
-    expect([inboxLine({ ...LAPSED_ITEM, questions: [asked] }, [], KINDS).state, lineText({ ...LAPSED_ITEM, questions: [asked] }, undefined, false).says, lineSince({ ...LAPSED_ITEM, questions: [asked] }, undefined)]).toEqual(["waiting", "question", 90]);
-    // A search shows the branch, as it does on every line.
-    expect(lineText(LAPSED_ITEM, undefined, true)).toEqual({ says: "branch", text: LOGIN.branch });
-  });
-
-  it("finishes the line of a work item whose inspection holds and that holds no pull request, saying Cleared in its second row with no age, where nothing says more, and says nothing of an inspection the daemon read none of", () => {
-    expect(inboxLine(CLEARED, [], KINDS).state).toBe("finished");
-    expect(lineText(CLEARED, undefined, false)).toEqual({ says: "inspection", text: "Cleared" });
-    const finished = session(2, { state: "finished", stateSince: 40, stateText: "The form is done." });
-    expect([inboxLine(CLEARED, [finished], KINDS).state, lineText(CLEARED, finished, false), lineSince(CLEARED, finished)]).toEqual(["finished", { says: "inspection", text: "Cleared" }, null]);
-    const working = session(2, { state: "working", stateSince: 50, stateText: "Running the tests" });
-    expect([inboxLine(CLEARED, [working], KINDS).state, lineText(CLEARED, working, false)]).toEqual(["working", { says: "state", text: "Running the tests" }]);
-    // No inspection, and a daemon of an earlier build, which sends none, leave the line as it was.
-    const { inspection: _, ...earlier } = CLEARED;
-    for (const workItem of [{ ...LOGIN, inspection: null }, earlier as WorkItem]) expect([inboxLine(workItem, [finished], KINDS).state, lineText(workItem, finished, false), lineSince(workItem, finished)]).toEqual(["finished", { says: "state", text: "The form is done." }, 40]);
-  });
-
-  it("notifies of an inspection that lapsed since the window's lists were held, cleared then and lapsed now, titled with the work item's title and saying Inspection lapsed, and of none that was lapsed already, had no inspection, is muted or whose view is in front", () => {
-    const told = { workItemId: 1, title: "Fix the login bug", body: "Inspection lapsed" };
-    expect(lapseNotifications([CLEARED, SEARCH], [LAPSED_ITEM, SEARCH], undefined)).toEqual([told]);
-    expect(lapseNotifications([CLEARED, { ...SEARCH, inspection: HOLDS }], [LAPSED_ITEM, { ...SEARCH, inspection: LAPSED }], undefined)).toEqual([told, { workItemId: 2, title: "Speed up search", body: "Inspection lapsed" }]);
-    expect(lapseNotifications([CLEARED, { ...SEARCH, inspection: HOLDS }], [LAPSED_ITEM, { ...SEARCH, inspection: LAPSED }], 2)).toEqual([told]);
-    // Lapsed in both lists, and lapsed where the window held no inspection, as at its start.
-    expect(lapseNotifications([LAPSED_ITEM], [LAPSED_ITEM], undefined)).toEqual([]);
-    expect(lapseNotifications([{ ...LOGIN, inspection: null }], [LAPSED_ITEM], undefined)).toEqual([]);
-    expect(lapseNotifications([LOGIN], [LAPSED_ITEM], undefined)).toEqual([]);
-    expect(lapseNotifications([], [LAPSED_ITEM], undefined)).toEqual([]);
-    expect(lapseNotifications([CLEARED], [{ ...LAPSED_ITEM, muted: true }], undefined)).toEqual([]);
-    expect(lapseNotifications([CLEARED], [LAPSED_ITEM], 1)).toEqual([]);
-    // An inspection that still holds, or that the head no longer holds at all, tells nothing.
-    expect(lapseNotifications([CLEARED], [CLEARED], undefined)).toEqual([]);
-    expect(lapseNotifications([CLEARED], [{ ...LOGIN, inspection: null }], undefined)).toEqual([]);
-    expect(lapseNotifications([LAPSED_ITEM], [CLEARED], undefined)).toEqual([]);
-  });
-});
-
-describe("the inspection sheet in a work item's view", () => {
-  const COMMIT = "3f2a9c1d0e5b6a7c8d9e0f1a2b3c4d5e6f7a8b9c";
-  const HOLDS: Inspection = { state: "cleared", commit: COMMIT, why: null };
-  const LAPSED: Inspection = { state: "lapsed", commit: COMMIT, why: "`src/app.ts` changed after the cleared commit `3f2a9c1`." };
-  const ROUNDS: Recorded = { framed: false, rounds: 1, gate: null, verdict: null };
-  const RESTS: Chain = { state: "rested", says: "The chain rests.", since: 5, stages: [] };
-  const RECORDS: BackRecords = { head: COMMIT, record: null, lapsedBy: null, rounds: [], refusals: [], unreadRefusals: 0, left: [] };
-  const ENTRY: LedgerEntry = { workItemId: 1, repo: "/r/project", branch: "owlery/fix-the-login-bug", stage: null, chain: null, startedAt: 0, endedAt: 60_000, state: "finished", stopped: null, usage: { costUsd: 0.12, converted: true, models: [] } };
-
-  it("gives the strip the back's tab where the work item's inspection is an inspection, cleared or lapsed, where its records count a round, or where the daemon sent its chain, and none where its inspection is null or was not sent and nothing else holds", () => {
-    expect(hasBack({ ...LOGIN, inspection: HOLDS })).toBe(true);
-    expect(hasBack({ ...LOGIN, inspection: LAPSED })).toBe(true);
-    expect(hasBack({ ...LOGIN, recorded: ROUNDS })).toBe(true);
-    expect(hasBack({ ...LOGIN, chain: RESTS })).toBe(true);
-    // A null inspection and one the daemon sent none of are read alike, and records that count no round hold no back.
-    expect(hasBack(LOGIN)).toBe(false);
-    expect(hasBack({ ...LOGIN, inspection: null })).toBe(false);
-    expect(hasBack({ ...LOGIN, inspection: null, recorded: { ...ROUNDS, rounds: 0 } })).toBe(false);
-  });
-
-  it("gives the strip the back's tab where the records hold a frame alone, a gate's run alone or a verdict alone (#425)", () => {
-    const NONE: Recorded = { ...ROUNDS, rounds: 0 };
-    expect(hasBack({ ...LOGIN, inspection: null, recorded: { ...NONE, framed: true } })).toBe(true);
-    expect(hasBack({ ...LOGIN, inspection: null, recorded: { ...NONE, gate: COMMIT } })).toBe(true);
-    expect(hasBack({ ...LOGIN, inspection: null, recorded: { ...NONE, verdict: { is: "withheld", commit: COMMIT, says: "A question." } } })).toBe(true);
-  });
-
-  it("gives the strip the back's tab where a place of the approval line has started and the records and the chain hold nothing of it, as the crafter's commits alone or a pane's stage at work, so every place a press can reach has a sheet to open, which says the role has no stage there (#425)", () => {
-    const NONE: Recorded = { ...ROUNDS, rounds: 0 };
-    expect(hasBack({ ...LOGIN, inspection: null, recorded: NONE, newCommits: 1 })).toBe(true);
-    expect(hasBack({ ...LOGIN, inspection: null, recorded: NONE, paneStage: { kind: "round", round: 1, since: 5 } })).toBe(true);
-  });
-
-  /** A stage's line of the sheet: round 1, which the ledger names, but for the fields given. */
-  const line = (fields: Partial<StageLine>): StageLine => ({ name: "Round 1", ended: null, failed: false, time: "4 min", tokens: null, cost: "none", kind: "round", round: 1, read: COMMIT, session: null, given: null, record: [], outside: false, ...fields });
-
-  it("marks the lines of a picked role's kinds by the place each kind marks, the gate's and the inspection's for the inspector, a build's and a fix pass's for the crafter, and none of the orchestrator's (#425)", () => {
-    expect((["frame", "build", "round", "fix-pass", "gate", "inspection"] as const).map((kind) => [kind, markedBy(kind, "framer"), markedBy(kind, "crafter"), markedBy(kind, "proofer"), markedBy(kind, "inspector")])).toEqual([
-      ["frame", true, false, false, false],
-      ["build", false, true, false, false],
-      ["round", false, false, true, false],
-      ["fix-pass", false, true, false, false],
-      ["gate", false, false, false, true],
-      ["inspection", false, false, false, true],
-    ]);
-    expect((["route", "judgment", "ruling", "pull-request"] as const).flatMap((kind) => (["framer", "crafter", "proofer", "inspector"] as const).filter((role) => markedBy(kind, role)))).toEqual([]);
-    expect(markedBy("round", null)).toBe(false);
-  });
-
-  it("says, in a stage line's second row, the commit it read, its session under its account on its model, what it was given and the record it left, each left out where it is null, and no commit read on a round's own line, whose part's title names it (#425)", () => {
-    const session = { id: "s-7f3", account: "Work", model: "claude-opus-4-1" };
-    const given = { agent: "agents/proofer.md", documents: ["skills/code-review/SKILL.md"] };
-    expect(stageFacts(line({ session, given, record: ["trail/rounds/round-1.md"] }))).toEqual(["Session `s-7f3` under Work, on `claude-opus-4-1`.", "Given `agents/proofer.md` and `skills/code-review/SKILL.md`.", "Record `trail/rounds/round-1.md`."]);
-    // A frame stage names the commit its session started on, and the frame's files as a sentence joins them; an entry with no model ends the session's sentence after the account, and one with no account leaves " under …" out.
-    expect(stageFacts(line({ name: "Framer", kind: "frame", round: 0, session: { ...session, model: null }, given: { agent: "agents/framer.md", documents: [] }, record: ["frame/design.md", "frame/plan.md", "frame/questions.md"] }))).toEqual([
-      "Read `3f2a9c1`.",
-      "Session `s-7f3` under Work.",
-      "Given `agents/framer.md`.",
-      "Records `frame/design.md`, `frame/plan.md` and `frame/questions.md`.",
-    ]);
-    expect(stageFacts(line({ kind: "fix-pass", session: { id: "s-1", account: null, model: "claude-sonnet-4-5" } }))).toEqual(["Read `3f2a9c1`.", "Session `s-1`, on `claude-sonnet-4-5`."]);
-    expect(stageFacts(line({ kind: "gate", read: null }))).toEqual([]);
-    // A stage the records alone name says it ran outside the daemon, after the commit it read and its records.
-    expect(stageFacts(line({ kind: "inspection", round: 0, time: null, cost: null, record: ["inspection.md"], outside: true }))).toEqual(["Read `3f2a9c1`.", "Record `inspection.md`.", "Ran outside Owlery's daemon, which read no session and no cost of it."]);
-  });
-
-  it("says after a record's text that the daemon cut how many characters of it the window shows (#425)", () => {
-    expect(recordCutSays("x".repeat(262_144))).toBe("Owlery shows the first 262,144 characters of this record.");
-    expect(recordCutSays("abc")).toBe("Owlery shows the first 3 characters of this record.");
-  });
-
-  it("says at the sheet's head, where a picked role has no stage on it, that the records at the head commit hold none, and nothing where one of its lines or, for the proofer, a round's part stands (#425)", () => {
-    const left: BackRecords["left"] = [
-      { kind: "round", round: 1, paths: ["trail/rounds/round-1.md"], read: COMMIT },
-      { kind: "gate", round: null, paths: ["trail/gate.md"], read: COMMIT },
-    ];
-    const back = composeBack({ ...RECORDS, left, rounds: [{ round: 1, target: COMMIT, findings: [], confirms: [], unread: 0 }] }, [], 0);
-    expect(noStageSays(back, COMMIT, "crafter")).toBe("The records at `3f2a9c1` hold no stage of the crafter's.");
-    expect(noStageSays(back, COMMIT, "framer")).toBe("The records at `3f2a9c1` hold no stage of the framer's.");
-    expect(noStageSays(back, COMMIT, "proofer")).toBeNull();
-    expect(noStageSays(back, COMMIT, "inspector")).toBeNull();
-    // A round's part counts for the proofer even where no line stands in it.
-    expect(noStageSays({ ...back, rounds: back.rounds.map((round) => ({ ...round, stages: [] })) }, COMMIT, "proofer")).toBeNull();
-    expect(noStageSays({ ...back, rounds: [] }, COMMIT, "proofer")).toBe("The records at `3f2a9c1` hold no stage of the proofer's.");
-  });
-
-  it("opens a view entered with no pane to the back where the work item's inspection is an inspection, cleared or lapsed, and to a pane where one is given or where no inspection is held", () => {
-    expect(opensToBack({ ...LOGIN, inspection: HOLDS }, undefined)).toBe(true);
-    expect(opensToBack({ ...LOGIN, inspection: LAPSED }, undefined)).toBe(true);
-    // A pane given, as from a session's notification, is the one in front.
-    expect(opensToBack({ ...LOGIN, inspection: HOLDS }, 3)).toBe(false);
-    // Rounds and a chain give the strip the back's tab, and the view still opens to a pane.
-    expect(opensToBack({ ...LOGIN, inspection: null, recorded: ROUNDS, chain: RESTS }, undefined)).toBe(false);
-    expect(opensToBack(LOGIN, undefined)).toBe(false);
-    expect(opensToBack(undefined, undefined)).toBe(false);
-  });
-
-  it("asks for the back again where the work item's inspection, its records or its chain differ from the ones it asked at, an inspection read where none was sent among them, and not where another field differs", () => {
-    const asked = backKey({ ...LOGIN, recorded: ROUNDS, chain: RESTS });
-    expect(backKey({ ...LOGIN, recorded: ROUNDS, chain: RESTS, title: "Fix the login", newCommits: 4 })).toBe(asked);
-    expect(backKey({ ...LOGIN, recorded: ROUNDS, chain: RESTS, inspection: null })).not.toBe(asked);
-    expect(backKey({ ...LOGIN, recorded: ROUNDS, chain: RESTS, inspection: HOLDS })).not.toBe(backKey({ ...LOGIN, recorded: ROUNDS, chain: RESTS, inspection: LAPSED }));
-    expect(backKey({ ...LOGIN, recorded: { ...ROUNDS, rounds: 2 }, chain: RESTS })).not.toBe(asked);
-    expect(backKey({ ...LOGIN, recorded: ROUNDS, chain: { ...RESTS, state: "running" } })).not.toBe(asked);
-  });
-
-  it("parts a text of the back into its words and its code, the words between two backticks being code, and leaves a backtick with no partner as it stands", () => {
-    expect(codeParts("Fixed in `86cb04d`")).toEqual([
-      { text: "Fixed in ", code: false },
-      { text: "86cb04d", code: true },
-    ]);
-    expect(codeParts("`a.ts:3` and `b.ts`.")).toEqual([
-      { text: "a.ts:3", code: true },
-      { text: " and ", code: false },
-      { text: "b.ts", code: true },
-      { text: ".", code: false },
-    ]);
-    expect(codeParts("Open")).toEqual([{ text: "Open", code: false }]);
-    expect(codeParts("a ` b")).toEqual([{ text: "a ` b", code: false }]);
-    expect(codeParts("")).toEqual([]);
-  });
-
-  it("shows Reading the records. in the back's place until the records and the ledger have both answered, the refusal where either was refused, and the back composed from both", () => {
-    expect(backShown({ records: null, ledger: null, refusal: null })).toBe("Reading the records.");
-    expect(backShown({ records: RECORDS, ledger: null, refusal: null })).toBe("Reading the records.");
-    expect(backShown({ records: null, ledger: { entries: [ENTRY], unread: 0 }, refusal: null })).toBe("Reading the records.");
-    expect(backShown({ records: RECORDS, ledger: null, refusal: "no work item 1" })).toBe("no work item 1");
-    expect(backShown({ records: RECORDS, ledger: { entries: [ENTRY], unread: 2 }, refusal: null })).toEqual(composeBack(RECORDS, [ENTRY], 2));
   });
 });
 
@@ -3282,168 +2583,6 @@ describe("baseSays", () => {
   });
 });
 
-describe("withHeadless", () => {
-  it("adds a headless session the window did not hold, after the others", () => {
-    expect(withHeadless([headless(1)], headless(2))).toEqual([headless(1), headless(2)]);
-  });
-
-  it("replaces the session the window holds under the same id, in its place", () => {
-    const grown = headless(1, { answer: "src/login" });
-    expect(withHeadless([headless(1), headless(2)], grown)).toEqual([grown, headless(2)]);
-  });
-});
-
-describe("withoutHeadless", () => {
-  it("takes the session of the id out of the sessions the window holds, and leaves the others in their order", () => {
-    expect(withoutHeadless([headless(1), headless(2), headless(3)], 2)).toEqual([headless(1), headless(3)]);
-  });
-
-  it("leaves the sessions as they are where the window holds none of the id", () => {
-    expect(withoutHeadless([headless(1), headless(3)], 2)).toEqual([headless(1), headless(3)]);
-  });
-});
-
-describe("headlessLines", () => {
-  it("says each session's prompt, its state and its answer with the line breaks kept, the most recent first", () => {
-    const sessions = [headless(1, { state: "finished", answer: "src/login/form.ts\nsrc/login/submit.ts" }), headless(2, { prompt: "And the tests?", answer: "test/" })];
-    expect(headlessLines(sessions, LOGIN)).toEqual([
-      { id: 2, prompt: "And the tests?", state: "working", mark: "working", words: "working", text: "test/", errorOutput: "", stop: true },
-      { id: 1, prompt: "Which file holds the login form?", state: "finished", mark: "finished", words: "finished", text: "src/login/form.ts\nsrc/login/submit.ts", errorOutput: "", stop: false },
-    ]);
-  });
-
-  it("shows a failed session's error in place of its answer", () => {
-    const failed = headless(3, { state: "failed", answer: "src/lo", error: "the session exited with code 1 and gave no result" });
-    expect(headlessLines([failed], LOGIN)).toEqual([{ id: 3, prompt: "Which file holds the login form?", state: "failed", mark: "failed", words: "failed", text: "the session exited with code 1 and gave no result", errorOutput: "", stop: false }]);
-  });
-
-  it("gives a failed session's error output after its error, with its line breaks kept, and none of a session that did not fail", () => {
-    const failed = headless(3, { state: "failed", error: "the session exited with code 1 and gave no result", errorOutput: "warning: no config\nerror: unknown option '--no-such-option'\n" });
-    const finished = headless(4, { state: "finished", answer: "src/login", errorOutput: "warning: no config\n" });
-    expect(headlessLines([failed, finished], LOGIN).map(({ id, errorOutput }) => ({ id, errorOutput }))).toEqual([
-      { id: 4, errorOutput: "" },
-      { id: 3, errorOutput: "warning: no config\nerror: unknown option '--no-such-option'\n" },
-    ]);
-  });
-
-  it("says Queued on the line of a session that waits for the machine, and offers Stop on it (scenario 4)", () => {
-    expect(headlessLines([headless(1, { state: "queued", queuedAt: 1234 })], LOGIN)).toEqual([{ id: 1, prompt: "Which file holds the login form?", state: "queued", mark: "no-agent", words: "Queued", text: "", errorOutput: "", stop: true }]);
-  });
-
-  it("offers Stop on the line of a session that is working, and on no line of one that ended", () => {
-    const sessions = [headless(1), headless(2, { state: "finished" }), headless(3, { state: "failed", error: "the session reached its time limit and was stopped", stopped: "limit" })];
-    expect(headlessLines(sessions, LOGIN).map(({ id, stop }) => ({ id, stop }))).toEqual([
-      { id: 3, stop: false },
-      { id: 2, stop: false },
-      { id: 1, stop: true },
-    ]);
-  });
-
-  it("gives the lines of the one work item alone", () => {
-    const sessions = [headless(1), headless(2, { workItemId: 2 }), headless(3)];
-    expect(headlessLines(sessions, LOGIN).map((line) => line.id)).toEqual([3, 1]);
-    expect(headlessLines(sessions, SEARCH).map((line) => line.id)).toEqual([2]);
-    expect(headlessLines(sessions, { ...LOGIN, id: 3 })).toEqual([]);
-  });
-
-  it("gives the lines a key that stays while nothing they show changes and differs where a line or the work item differs, so an inbox that changes nothing leaves them as they are", () => {
-    const sessions = [headless(3), headless(5, { state: "finished", answer: "src/login" })];
-    const key = (held: readonly HeadlessInfo[], workItem: WorkItem): string => headlessKey(workItem.id, headlessLines(held, workItem));
-    const drawn = key(sessions, LOGIN);
-    expect(key([...sessions], { ...LOGIN, pinned: true, newCommits: 3 })).toBe(drawn);
-    const others = [key([headless(3, { answer: "Reading" }), sessions[1]!], LOGIN), key([headless(3, { state: "failed", error: "stopped" }), sessions[1]!], LOGIN), key(sessions.map((info) => ({ ...info, workItemId: 2 })), SEARCH)];
-    expect(new Set([drawn, ...others]).size).toBe(others.length + 1);
-  });
-});
-
-describe("the list of the daemon's chain at the view's foot", () => {
-  const RUN: GateRun = { command: "pnpm -r run check", exitCode: null, output: false };
-  const ROUND: ChainStage = { kind: "round", round: 1, state: "finished", failure: null, startedAt: 1000, endedAt: 2000, headlessId: 3, refusals: 0, gate: null };
-  /** A broad gate's stage: at work since 5000, but for the fields given. */
-  const gate = (fields: Partial<ChainStage> = {}): ChainStage => ({ kind: "gate", round: 1, state: "working", failure: null, startedAt: 5000, endedAt: null, headlessId: null, refusals: 0, gate: RUN, ...fields });
-  const PASSED = gate({ state: "finished", endedAt: 6000, gate: { ...RUN, exitCode: 0, output: true } });
-  const FAILED = gate({ state: "failed", failure: "the command exited with code 3", endedAt: 6000, gate: { ...RUN, exitCode: 3, output: true } });
-  /** The work item with a chain in that state, which holds those stages, the oldest first. */
-  const chained = (state: Chain["state"], ...stages: ChainStage[]): WorkItem => ({ ...LOGIN, chain: { state, says: "", stages, since: 7000 } });
-
-  it("gives no line for a work item no chain ran for, for one a daemon of an earlier build sent with no chain, and for a chain that holds no broad gate", () => {
-    const { chain: _chain, ...earlier } = LOGIN;
-    expect(LOGIN.chain).toBeNull();
-    expect(gateLine(LOGIN, null)).toBeNull();
-    expect(gateLine(earlier as WorkItem, null)).toBeNull();
-    expect(gateLine(chained("running", ROUND), null)).toBeNull();
-    expect(gateLine(chained("stopped"), null)).toBeNull();
-    // A stage of another kind holds no run, and a stage a build before the gate stored holds none either.
-    expect(gateLine(chained("running", { ...ROUND, kind: "inspection" }), null)).toBeNull();
-    expect(gateLine(chained("stopped", gate({ gate: null })), null)).toBeNull();
-  });
-
-  it("says the words Broad gate, the command and the state's word of a gate that runs, with Stop and with no button for its output", () => {
-    expect(GATE_HEAD).toBe("Broad gate");
-    expect(gateLine(chained("running", ROUND, gate()), null)).toEqual({ startedAt: 5000, command: "pnpm -r run check", state: "working", words: "working", text: "", stop: true, output: false, printed: null });
-  });
-
-  it("offers the output of a gate that ended where its output is kept, says finished for one that passed, and failed with the stage's failure as a sentence for one that did not", () => {
-    expect(GATE_OUTPUT_SHOWS).toBe("Show output");
-    expect(gateLine(chained("running", ROUND, PASSED), null)).toEqual({ startedAt: 5000, command: "pnpm -r run check", state: "finished", words: "finished", text: "", stop: false, output: true, printed: null });
-    expect(gateLine(chained("stopped", ROUND, FAILED), null)).toEqual({ startedAt: 5000, command: "pnpm -r run check", state: "failed", words: "failed", text: "The command exited with code 3.", stop: false, output: true, printed: null });
-    // A command that printed nothing leaves nothing to show, and a failure the daemon gave no text has none.
-    expect(gateLine(chained("stopped", gate({ state: "failed", failure: null, endedAt: 6000, gate: { ...RUN, exitCode: 1, output: false } })), null)).toMatchObject({ state: "failed", text: "", output: false });
-  });
-
-  it("is the line of the chain's newest gate, wherever it stands among the stages", () => {
-    const again = gate({ startedAt: 9000, gate: { ...RUN, command: "pnpm test" } });
-    expect(gateLine(chained("running", ROUND, FAILED, again), null)).toMatchObject({ startedAt: 9000, command: "pnpm test", state: "working", stop: true });
-    // An inspection and a ruling follow the gate that passed, and the line stays the gate's.
-    expect(gateLine(chained("running", FAILED, PASSED, { ...ROUND, kind: "inspection", state: "working", endedAt: null }), null)).toMatchObject({ startedAt: 5000, state: "finished", output: true });
-    expect(gateLine(chained("stopped", gate({ startedAt: 4000, state: "finished", endedAt: 4500 }), FAILED, ROUND), null)).toMatchObject({ state: "failed", text: "The command exited with code 3." });
-  });
-
-  it("holds the gate's line and the lines of the work item's sessions, and is drawn only where it holds a line: not for a work item the daemon lists no session of and whose chain holds no gate's run (design, A work item with no daemon chain shows the inspection's place alone)", () => {
-    expect(chainList([], LOGIN, null)).toEqual({ gate: null, lines: [], drawn: false });
-    // Another work item's session, and a chain whose stages hold no gate's run, give the list no line.
-    expect(chainList([headless(2, { workItemId: 2 })], chained("stopped", ROUND), null)).toEqual({ gate: null, lines: [], drawn: false });
-    const failed = chained("stopped", ROUND, FAILED);
-    expect(chainList([], failed, null)).toEqual({ gate: gateLine(failed, null), lines: [], drawn: true });
-    const sessions = [headless(1), headless(2, { workItemId: 2 }), headless(3, { state: "failed", error: "the session exited with code 1 and gave no result" })];
-    expect(chainList(sessions, LOGIN, null)).toEqual({ gate: null, lines: headlessLines(sessions, LOGIN), drawn: true });
-  });
-
-  it("draws a gate whose stage says it works in a chain that does not run it as failed, with no Stop: no command of it runs", () => {
-    for (const state of ["stopped", "parked", "rested"] as const) expect(gateLine(chained(state, ROUND, gate()), null)).toMatchObject({ state: "failed", words: "failed", text: "", stop: false, output: false });
-    // A running chain whose newest stage is another runs no gate either.
-    expect(gateLine(chained("running", gate(), { ...ROUND, state: "working", endedAt: null }), null)).toMatchObject({ state: "failed", stop: false });
-  });
-
-  it("draws what a read of the output answered under the line of the run it was read of, with a note where the daemon kept the end alone, and under no other run's and no other work item's line", () => {
-    const read = { workItemId: 1, startedAt: 5000, text: "FAIL test/view.test.ts\n1 failed\n", cut: false };
-    const failed = chained("stopped", ROUND, FAILED);
-    expect(gateLine(failed, read)?.printed).toEqual({ text: "FAIL test/view.test.ts\n1 failed\n", note: "" });
-    expect(gateLine(failed, { ...read, cut: true })?.printed).toEqual({ text: "FAIL test/view.test.ts\n1 failed\n", note: "Owlery kept the end of the output alone." });
-    // The gate ran again since the read, and the output of the earlier run is not the new line's.
-    expect(gateLine(chained("running", ROUND, FAILED, gate({ startedAt: 9000 })), read)?.printed).toBeNull();
-    expect(gateLine(failed, { ...read, startedAt: 4000 })?.printed).toBeNull();
-    expect(gateLine({ ...failed, id: 2 }, read)?.printed).toBeNull();
-    // The rest of the line is as without the read.
-    expect({ ...gateLine(failed, read), printed: null }).toEqual(gateLine(failed, null));
-  });
-
-  it("tells one drawing of the list from the next by the gate's line too: its state, its buttons and the output under it", () => {
-    const failed = chained("stopped", ROUND, FAILED);
-    const read = { workItemId: 1, startedAt: 5000, text: "1 failed\n", cut: false };
-    const keys = [
-      headlessKey(1, [], null),
-      headlessKey(1, [], gateLine(chained("running", ROUND, gate()), null)),
-      headlessKey(1, [], gateLine(failed, null)),
-      headlessKey(1, [], gateLine(failed, read)),
-      headlessKey(1, [], gateLine(failed, { ...read, text: "2 failed\n" })),
-      headlessKey(1, [], gateLine(failed, { ...read, cut: true })),
-    ];
-    expect(new Set(keys).size).toBe(keys.length);
-    expect(headlessKey(1, [], gateLine(failed, read))).toBe(headlessKey(1, [], gateLine(chained("stopped", ROUND, FAILED), { ...read })));
-  });
-});
-
 describe("sidebarTree", () => {
   const DOCS_REPO: Repository = { ...PROJECT, id: 2, folder: "/r/docs", name: "docs" };
   const DOCS: WorkItem = { ...LOGIN, id: 3, title: "Write the guide", repoId: 2, repo: "/r/docs", repoName: "docs", branch: "owlery/write-the-guide" };
@@ -4758,240 +3897,6 @@ describe("cardStaysAt", () => {
 
   it.each(["a", "A", "Enter", "Escape", "ArrowLeft", "Backspace", " ", "CapsLock", "meta", "Process", ""])("takes the card away at the key %j, with or without a modifier key held", (key) => {
     expect(cardStaysAt(key)).toBe(false);
-  });
-});
-
-describe("ahead", () => {
-  it("says how many commits the branch is ahead of its base, as a sentence and as the base's fact", () => {
-    expect(ahead({ ...LOGIN, baseBranch: "main", aheadOfBase: 6, newCommits: 6 })).toEqual({ sentence: "6 commits ahead of main", fact: "main · 6 ahead" });
-    expect(ahead({ ...LOGIN, baseBranch: "main", aheadOfBase: 1, newCommits: 1 })).toEqual({ sentence: "1 commit ahead of main", fact: "main · 1 ahead" });
-    expect(ahead({ ...LOGIN, baseBranch: "main", aheadOfBase: 0, newCommits: 0 })).toEqual({ sentence: "0 commits ahead of main", fact: "main · 0 ahead" });
-  });
-
-  it("says how many commits the branch is behind its base beside how many ahead, 0 among them", () => {
-    expect(ahead({ ...LOGIN, baseBranch: "main", aheadOfBase: 6, behindBase: 2, newCommits: 6 })).toEqual({ sentence: "6 commits ahead of main, 2 behind", fact: "main · 6 ahead · 2 behind" });
-    expect(ahead({ ...LOGIN, baseBranch: "main", aheadOfBase: 1, behindBase: 1, newCommits: 1 })).toEqual({ sentence: "1 commit ahead of main, 1 behind", fact: "main · 1 ahead · 1 behind" });
-    expect(ahead({ ...LOGIN, baseBranch: "main", aheadOfBase: 6, behindBase: 0, newCommits: 6 })).toEqual({ sentence: "6 commits ahead of main, 0 behind", fact: "main · 6 ahead · 0 behind" });
-    expect(ahead({ ...LOGIN, baseBranch: "origin/main", aheadOfBase: 0, behindBase: 3, newCommits: 0 })).toEqual({ sentence: "0 commits ahead of origin/main, 3 behind", fact: "origin/main · 0 ahead · 3 behind" });
-  });
-
-  it("says nothing of behind where the daemon sent no count of it, a daemon of an earlier build among them, or where no base branch is recorded", () => {
-    expect(ahead({ ...LOGIN, baseBranch: "main", aheadOfBase: 6, behindBase: null, newCommits: 6 })).toEqual({ sentence: "6 commits ahead of main", fact: "main · 6 ahead" });
-    const { behindBase: _none, ...earlier } = { ...LOGIN, baseBranch: "main", aheadOfBase: 6, newCommits: 6 };
-    expect(ahead(earlier as WorkItem)).toEqual({ sentence: "6 commits ahead of main", fact: "main · 6 ahead" });
-    expect(ahead({ ...LOGIN, baseBranch: null, behindBase: 2, newCommits: 3 })).toEqual({ sentence: "3 commits ahead", fact: "3 ahead" });
-  });
-
-  it("prints a base that is a remote's branch as it is stored, with the remote's name", () => {
-    expect(ahead({ ...LOGIN, baseBranch: "origin/main", aheadOfBase: 1, newCommits: 1 })).toEqual({ sentence: "1 commit ahead of origin/main", fact: "origin/main · 1 ahead" });
-    expect(ahead({ ...LOGIN, baseBranch: "origin/main", aheadOfBase: 6, newCommits: 6 })).toEqual({ sentence: "6 commits ahead of origin/main", fact: "origin/main · 6 ahead" });
-  });
-
-  it("counts the commits the base branch does not hold, and not the commits since the cut, which hold the base's own once the base was merged in", () => {
-    expect(ahead({ ...LOGIN, baseBranch: "main", aheadOfBase: 2, newCommits: 9 })).toEqual({ sentence: "2 commits ahead of main", fact: "main · 2 ahead" });
-    // The base took the branch: ahead by none, though the branch holds as many commits since its cut as before.
-    expect(ahead({ ...LOGIN, baseBranch: "main", aheadOfBase: 0, newCommits: 9 })).toEqual({ sentence: "0 commits ahead of main", fact: "main · 0 ahead" });
-  });
-
-  it("says the count of the commits since the cut, alone, where no base branch is recorded", () => {
-    expect(ahead({ ...LOGIN, baseBranch: null, newCommits: 3 })).toEqual({ sentence: "3 commits ahead", fact: "3 ahead" });
-  });
-
-  it("says no count where the daemon read none: the base branch alone as the fact, and that nothing is recorded where there is neither", () => {
-    expect(ahead({ ...LOGIN, baseBranch: "main", aheadOfBase: null, newCommits: null })).toEqual({ sentence: "", fact: "main" });
-    // A base branch that is gone leaves no count ahead of it, though the commits since the cut are counted.
-    expect(ahead({ ...LOGIN, baseBranch: "main", aheadOfBase: null, newCommits: 3 })).toEqual({ sentence: "", fact: "main" });
-    // A daemon of an earlier build sends no such field.
-    const { aheadOfBase: _none, ...earlier } = { ...LOGIN, baseBranch: "main", newCommits: 3 };
-    expect(ahead(earlier as WorkItem)).toEqual({ sentence: "", fact: "main" });
-    expect(ahead(LOGIN)).toEqual({ sentence: "", fact: "Not recorded" });
-  });
-});
-
-describe("lineCounts", () => {
-  it("says the lines added and removed", () => {
-    expect(lineCounts(12, 3)).toBe("+12 \u22123");
-    expect(lineCounts(0, 0)).toBe("+0 \u22120");
-  });
-
-  it("says nothing where git counted no lines, as for a binary file", () => {
-    expect(lineCounts(null, null)).toBe("");
-  });
-});
-
-describe("commitLines", () => {
-  const three = [commit("c3c3c3c", "Pin the redirect", { at: NOW - 5 * MINUTE, added: 4, removed: 1 }), commit("b2b2b2b", "Check the token", { at: NOW - 2 * HOUR }), commit("a1a1a1a", "Add the form", { added: null, removed: null })];
-
-  it("gives each commit, newest first as the daemon sends them, with its hash, its subject, its lines and its age", () => {
-    expect(commitLines({ ...LOGIN, newCommits: 3, commits: three }, 0, NOW)).toEqual({
-      lines: [
-        { hash: "c3c3c3c", subject: "Pin the redirect", counts: "+4 \u22121", age: "5 min", gained: false, marks: [] },
-        { hash: "b2b2b2b", subject: "Check the token", counts: "+1 \u22120", age: "2 h", gained: false, marks: [] },
-        { hash: "a1a1a1a", subject: "Add the form", counts: "", age: "5 min", gained: false, marks: [] },
-      ],
-      foot: "",
-    });
-  });
-
-  /** A commit's whole name that a listed hash shortens. */
-  const whole = (hash: string): string => hash.repeat(6).slice(0, 40);
-
-  it("gives each commit the marks the records at the head name, in the order rounds, gate, verdict and lapse, the rounds on one commit joined, each with its whole words, and the inspection's place on the verdict's mark where the work item's inspection names its commit", () => {
-    const commitMarks: CommitMark[] = [
-      { commit: whole("c3c3c3c"), by: "lapse" },
-      { commit: whole("b2b2b2b"), by: "verdict", is: "cleared" },
-      { commit: whole("b2b2b2b"), by: "gate" },
-      { commit: whole("b2b2b2b"), by: "round", round: 3 },
-      { commit: whole("a1a1a1a"), by: "round", round: 1 },
-      { commit: whole("b2b2b2b"), by: "round", round: 2 },
-    ];
-    const inspection: Inspection = { state: "lapsed", commit: whole("b2b2b2b"), why: "A sentence of the inspection." };
-    expect(commitLines({ ...LOGIN, newCommits: 3, commits: three, commitMarks, inspection }, 0, NOW)?.lines.map((line) => line.marks)).toEqual([
-      [{ by: "lapse", words: "Lapsed it", says: "This commit lapsed the inspection: it is the first after the cleared commit to change more than the closing records", inspection: false }],
-      [
-        { by: "round", words: "Rounds 2 and 3", says: "Review rounds 2 and 3 read the branch to this commit", inspection: false },
-        { by: "gate", words: "Gate passed", says: "The broad gate passed at this commit", inspection: false },
-        { by: "verdict", words: "Cleared", says: "The inspection cleared this commit", inspection: true },
-      ],
-      [{ by: "round", words: "Round 1", says: "Review round 1 read the branch to this commit", inspection: false }],
-    ]);
-  });
-
-  it("says a withheld verdict and an undecided one in their words, three rounds on one commit as a list, no inspection's place where the work item's inspection names another commit or none, and no mark for a commit the list does not hold or from a daemon that sends none", () => {
-    const one = [commit("b2b2b2b", "Check the token")];
-    const marksOf = (workItem: WorkItem) => commitLines({ ...workItem, newCommits: 1, commits: one }, 0, NOW)?.lines[0]?.marks;
-    const rounds: CommitMark[] = [1, 2, 3].map((round) => ({ commit: whole("b2b2b2b"), by: "round", round }));
-    expect(marksOf({ ...LOGIN, commitMarks: [...rounds, { commit: whole("b2b2b2b"), by: "verdict", is: "withheld" }], inspection: null })).toEqual([
-      { by: "round", words: "Rounds 1, 2 and 3", says: "Review rounds 1, 2 and 3 read the branch to this commit", inspection: false },
-      { by: "verdict", words: "Withheld", says: "The inspector withheld its verdict on this commit", inspection: false },
-    ]);
-    expect(marksOf({ ...LOGIN, commitMarks: [{ commit: whole("b2b2b2b"), by: "verdict", is: "undecided" }], inspection: { state: "cleared", commit: whole("a1a1a1a"), why: null } })).toEqual([
-      { by: "verdict", words: "Undecided", says: "The inspector left its verdict on this commit undecided", inspection: false },
-    ]);
-    expect(marksOf({ ...LOGIN, commitMarks: [{ commit: whole("a1a1a1a"), by: "gate" }] })).toEqual([]);
-    expect(marksOf(LOGIN)).toEqual([]);
-  });
-
-  it("lights a commit's mark where a picked role's stage named it: a round's for the proofer, the gate's, the verdict's and the lapse's for the inspector, and none for the framer, the crafter or no role (#425)", () => {
-    const BY = ["round", "gate", "verdict", "lapse"] as const;
-    expect((["framer", "crafter", "proofer", "inspector", null] as const).map((role) => BY.filter((by) => litBy(by, role)))).toEqual([[], [], ["round"], ["gate", "verdict", "lapse"], []]);
-  });
-
-  it("marks the commits the branch gained since the look, which are the newest ones", () => {
-    expect(commitLines({ ...LOGIN, newCommits: 3, commits: three }, 2, NOW)?.lines.map((line) => line.gained)).toEqual([true, true, false]);
-  });
-
-  it("says how many more commits the branch holds than the daemon sent, one and several", () => {
-    expect(commitLines({ ...LOGIN, newCommits: 25, commits: three }, 0, NOW)?.foot).toBe("22 more commits");
-    expect(commitLines({ ...LOGIN, newCommits: 4, commits: three }, 0, NOW)?.foot).toBe("1 more commit");
-    expect(commitLines({ ...LOGIN, newCommits: null, commits: three }, 0, NOW)?.foot).toBe("");
-  });
-
-  it("says that the branch holds no commit where it holds none", () => {
-    expect(commitLines({ ...LOGIN, newCommits: 0, commits: [] }, 0, NOW)).toEqual({ lines: [], foot: "No commit yet." });
-  });
-
-  it("gives nothing where the daemon read no commits, or is of an earlier build and sends none", () => {
-    expect(commitLines(LOGIN, 0, NOW)).toBeNull();
-    const { commits: _commits, ...old } = LOGIN;
-    expect(commitLines(old as WorkItem, 0, NOW)).toBeNull();
-  });
-});
-
-describe("fileLines", () => {
-  const list = [
-    { path: "src/login.ts", added: 10, removed: 2 },
-    { path: "assets/logo.png", added: null, removed: null },
-  ];
-
-  it("gives each changed file with its lines, under the count of the files and the sums of their lines", () => {
-    expect(fileLines({ ...LOGIN, changes: { files: 2, added: 10, removed: 2, list } })).toEqual({
-      sum: "2 files, +10 \u22122",
-      lines: [
-        { path: "src/login.ts", counts: "+10 \u22122" },
-        { path: "assets/logo.png", counts: "" },
-      ],
-      foot: "",
-    });
-    expect(fileLines({ ...LOGIN, changes: { files: 1, added: 1, removed: 0, list: list.slice(0, 1) } })?.sum).toBe("1 file, +1 \u22120");
-  });
-
-  it("says how many more files the branch changed than the daemon sent, one and several", () => {
-    expect(fileLines({ ...LOGIN, changes: { files: 64, added: 900, removed: 30, list } })?.foot).toBe("62 more files");
-    expect(fileLines({ ...LOGIN, changes: { files: 3, added: 11, removed: 2, list } })?.foot).toBe("1 more file");
-  });
-
-  it("says that no file changed where the branch changed none", () => {
-    expect(fileLines({ ...LOGIN, changes: { files: 0, added: 0, removed: 0, list: [] } })).toEqual({ sum: "", lines: [], foot: "No file changed yet." });
-  });
-
-  it("gives nothing where the daemon read no changes, or is of an earlier build and sends none", () => {
-    expect(fileLines(LOGIN)).toBeNull();
-    const { changes: _changes, ...old } = LOGIN;
-    expect(fileLines(old as WorkItem)).toBeNull();
-  });
-});
-
-describe("viewFacts", () => {
-  const item = { ...LOGIN, createdAt: NOW - 2 * HOUR, baseBranch: "main", aheadOfBase: 6, newCommits: 8 };
-
-  it("gives the agent, when the work item was started, its base and its worktree, in that order", () => {
-    const entries = workItemEntries([item], [session(3, { state: "working" })], KINDS);
-    expect(entries.map((entry) => viewFacts(entry, KINDS, NOW))).toEqual([
-      [
-        { label: "Agent", value: "Claude Code" },
-        { label: "Started", value: "2 h ago" },
-        { label: "Base", value: "main · 6 ahead" },
-        { label: "Worktree", value: "/w/project/fix-the-login-bug" },
-      ],
-    ]);
-  });
-
-  it("says that the work item has no agent where no live pane of it reports a state", () => {
-    const entries = workItemEntries([item], [session(3, { kind: "shell" })], KINDS);
-    expect(entries.map((entry) => viewFacts(entry, KINDS, NOW)[0])).toEqual([{ label: "Agent", value: "None" }]);
-  });
-
-  it("names the work item's account after the agent where one is given, and no account where none is", () => {
-    const [entry] = workItemEntries([item], [], KINDS);
-    expect(viewFacts(entry!, KINDS, NOW, "Work").slice(0, 2)).toEqual([
-      { label: "Agent", value: "None" },
-      { label: "Account", value: "Work" },
-    ]);
-    expect(viewFacts(entry!, KINDS, NOW, "").map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Worktree"]);
-  });
-
-  it("says the work item's route after its base: the route the orchestrator judged with who judged it, the day and the grounds, a route left to it and not judged yet, the person's route by its label, and no fact where the work item carries no route", () => {
-    const factOf = (route: WorkItem["route"]) => {
-      const [entry] = workItemEntries([{ ...item, route }], [], KINDS);
-      return viewFacts(entry!, KINDS, NOW).find((fact) => fact.label === "Route");
-    };
-    const judged = { day: "2026-11-29", read: null, by: "orchestrator" as const, grounds: "One heading's words change." };
-    expect(factOf({ route: "inspection", destination: "pull-request", left: { judged } })).toEqual({ label: "Route", value: "Inspection only, judged by the orchestrator on 2026-11-29: One heading's words change." });
-    expect(factOf({ route: "whole", destination: "merge", left: { judged: { ...judged, grounds: "It changes the protocol." } } })?.value).toBe("Whole Owl Chain, judged by the orchestrator on 2026-11-29: It changes the protocol.");
-    expect(factOf({ route: "review", destination: "pull-request", left: { judged } })?.value).toBe("Review only, judged by the orchestrator on 2026-11-29: One heading's words change.");
-    // A judged direct keeps its records, so it is named by its judged words, not by the label of the direct route the person chooses.
-    expect(factOf({ route: "direct", destination: "pull-request", left: { judged } })?.value).toBe("Direct, left to your look, judged by the orchestrator on 2026-11-29: One heading's words change.");
-    expect(factOf({ route: "direct", destination: null })?.value).toBe("Direct, no records");
-    const waiting = "Left to the orchestrator, not judged yet. The whole Owl Chain stands until it judges.";
-    expect(factOf({ route: "whole", destination: "pull-request", left: { judged: null } })?.value).toBe(waiting);
-    expect(factOf({ route: "left", destination: "pull-request" })?.value).toBe(waiting);
-    expect(factOf({ route: "review", destination: "stop" })?.value).toBe("Review only");
-    expect(factOf({ route: "whole", destination: "pull-request", left: null })?.value).toBe("Whole Owl Chain");
-    expect(factOf(null)).toBeUndefined();
-    const [entry] = workItemEntries([{ ...item, route: { route: "review", destination: "stop" } }], [], KINDS);
-    expect(viewFacts(entry!, KINDS, NOW).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Route", "Worktree"]);
-  });
-
-  it("hints under the form's route left to the orchestrator the four routes it chooses from, what it chooses by, and that direct leaves the person's look as a step", () => {
-    expect(ROUTE_OPTIONS.find((option) => option.value === "left")?.hint).toBe("The orchestrator chooses the whole chain, the inspection only, the review only or direct from the issue, the change and this repository's earlier work, and writes why. Direct leaves your look as a step.");
-  });
-
-  it("gives first the issue a work item was picked from, as its number and its title, with the address its press opens, and no such row for a work item with none", () => {
-    const [entry] = workItemEntries([{ ...item, issue: { number: 50, title: "A work item cannot start from a GitHub issue", url: "https://github.com/owner/project/issues/50" } }], [], KINDS);
-    expect(viewFacts(entry!, KINDS, NOW)[0]).toEqual({ label: "Issue", value: "#50 A work item cannot start from a GitHub issue", link: { url: "https://github.com/owner/project/issues/50", says: "Open issue #50 on GitHub" } });
-    const [none] = workItemEntries([{ ...item, issue: null }], [], KINDS);
-    expect(viewFacts(none!, KINDS, NOW).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Worktree"]);
   });
 });
 
