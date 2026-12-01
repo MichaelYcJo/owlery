@@ -1,14 +1,16 @@
 // The home of the bound on a file's size: the guide and the limit in lines,
 // the folders they hold for, the list of the files allowed past the limit
-// with one line of why each, and the judgment on a tree's counts. No other
+// with one line of why each, and the judgments on a tree's counts. No other
 // file of code states either count or the folders; each reader imports them
 // from here. The module imports nothing and reads no file, no environment and
 // no git, so a `logic` test file and a job with Node alone can import it.
 //
-// The case `apps/desktop/test/file-sizes.test.ts` walks the folders in the
+// The case `apps/desktop/test/file-sizes.test.ts` counts the folders in the
 // working tree and hands the counts to `refusals`, so a file past the limit
 // that the list does not name fails the suite, and so does a line of the list
-// with no reason or with no file past the limit at its path.
+// with no reason or with no file past the limit at its path. The notice
+// `scripts/file-sizes-notice.mjs` counts them the same way and hands them to
+// `pastGuide`, and with the counts at a base to `grown`, and decides nothing.
 
 /** The size a file stands around, in lines. Past it a file is named, and nothing is decided. */
 export const GUIDE = 800;
@@ -69,5 +71,44 @@ export function refusals(counts, exceptions = EXCEPTIONS, limit = LIMIT) {
     if (count === undefined) found.push([path, `${path}: ${listed}, and no file under ${FOLDERS.join(" or ")} stands at that path. Remove its line.`]);
     else if (count <= limit) found.push([path, `${path}: ${count} lines, not past the limit of ${limit}, and ${listed}. Remove its line.`]);
   }
-  return found.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, line]) => line);
+  return found.sort(([a], [b]) => byPath(a, b)).map(([, line]) => line);
+}
+
+/**
+ * Each file of `counts` past `guide`, with its count, in the order of the
+ * paths. A listed file is named as any other: past the guide a file is named,
+ * and nothing is decided.
+ *
+ * @param {Readonly<Record<string, number>>} counts
+ * @param {number} [guide]
+ * @returns {{ path: string, count: number }[]}
+ */
+export function pastGuide(counts, guide = GUIDE) {
+  return Object.entries(counts)
+    .filter(([, count]) => count > guide)
+    .sort(([a], [b]) => byPath(a, b))
+    .map(([path, count]) => ({ path, count }));
+}
+
+/**
+ * Each file of `now` past `guide` whose count is greater than its count in
+ * `before`, the counts at the base, where a path `before` does not hold counts
+ * zero, so a moved file is named at its new path. Each comes with its count and
+ * `was`, its count in `before`, or null where `before` does not hold the path,
+ * in the order of the paths.
+ *
+ * @param {Readonly<Record<string, number>>} now
+ * @param {Readonly<Record<string, number>>} before
+ * @param {number} [guide]
+ * @returns {{ path: string, count: number, was: number | null }[]}
+ */
+export function grown(now, before, guide = GUIDE) {
+  return pastGuide(now, guide)
+    .map(({ path, count }) => ({ path, count, was: Object.hasOwn(before, path) ? /** @type {number} */ (before[path]) : null }))
+    .filter(({ count, was }) => count > (was ?? 0));
+}
+
+/** The order of two paths, by their UTF-16 code units, which does not change with the locale. */
+function byPath(/** @type {string} */ a, /** @type {string} */ b) {
+  return a < b ? -1 : a > b ? 1 : 0;
 }

@@ -4,30 +4,20 @@
 // `EXCEPTIONS` of the same module names it with one line of why, a line of
 // that list with no reason fails, and so does a line whose path is no file
 // under the folders or no file past the limit, so the list holds no stale
-// line. The judgment is a pure function of the counts. One case hands it this
-// repository's own working tree, read from the file system with no git, so a
-// change that grows a file past the limit fails the suite, and so does a
-// change that shrinks a listed file under it.
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+// line. The judgment is a pure function of the counts, and so is the judgment
+// of the files past `GUIDE` that the notice names. One case hands the limit's
+// judgment this repository's own working tree, counted by the notice's walk
+// `treeCounts` of `scripts/file-sizes-notice.mjs`, which reads the file
+// system with no git, so a change that grows a file past the limit fails the
+// suite, and so does a change that shrinks a listed file under it.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FOLDERS, LIMIT, lineCount, refusals } from "../../../scripts/file-sizes.mjs";
+import { FOLDERS, GUIDE, grown, LIMIT, lineCount, pastGuide, refusals } from "../../../scripts/file-sizes.mjs";
+import { treeCounts } from "../../../scripts/file-sizes-notice.mjs";
 
 /** The repository's top. */
 const TOP = join(__dirname, "..", "..", "..");
-
-/** Each file under a folder of `FOLDERS` in this working tree, by its path from the repository's top, with its line count. */
-function countsOfTheTree(): Record<string, number> {
-  const counts: Record<string, number> = {};
-  for (const folder of FOLDERS) {
-    for (const entry of readdirSync(join(TOP, folder), { recursive: true, withFileTypes: true })) {
-      if (!entry.isFile()) continue;
-      const file = join(entry.parentPath, entry.name);
-      counts[relative(TOP, file).split(sep).join("/")] = lineCount(readFileSync(file, "utf8"));
-    }
-  }
-  return counts;
-}
 
 describe("a file's line count", () => {
   it("counts each newline, and a last line with no newline as one, so an empty file counts zero (S6 of #532)", () => {
@@ -71,10 +61,34 @@ describe("the judgment on the counts", () => {
   });
 });
 
+describe("the judgment past the guide", () => {
+  it("names each file past the guide and none at it, with its count, in the order of the paths, whatever the list names (S9 of #532)", () => {
+    const counts = { "apps/desktop/test/b.test.ts": GUIDE + 1, "apps/desktop/src/at.ts": GUIDE, "apps/desktop/src/renderer/index.html": LIMIT + 400, "apps/desktop/src/a.ts": GUIDE + 150 };
+    expect(pastGuide(counts)).toEqual([
+      { path: "apps/desktop/src/a.ts", count: GUIDE + 150 },
+      { path: "apps/desktop/src/renderer/index.html", count: LIMIT + 400 },
+      { path: "apps/desktop/test/b.test.ts", count: GUIDE + 1 },
+    ]);
+    expect(pastGuide({ "apps/desktop/src/at.ts": GUIDE })).toEqual([]);
+  });
+
+  it("names each file past the guide whose count grew since the base, a path the base does not hold counting zero, and no file that shrank, kept its count or stays at the guide, in the order of the paths (S10 of #532)", () => {
+    const before = { "apps/desktop/src/grew.ts": GUIDE + 100, "apps/desktop/src/shrank.ts": GUIDE + 100, "apps/desktop/src/kept.ts": GUIDE + 100, "apps/desktop/src/crossed.ts": GUIDE - 10, "apps/desktop/src/small.ts": 10, "apps/desktop/src/old-name.ts": GUIDE + 100 };
+    const now = { "apps/desktop/src/shrank.ts": GUIDE + 50, "apps/desktop/src/kept.ts": GUIDE + 100, "apps/desktop/src/small.ts": GUIDE, "apps/desktop/src/new-name.ts": GUIDE + 100, "apps/desktop/src/grew.ts": GUIDE + 101, "apps/desktop/src/crossed.ts": GUIDE + 1 };
+    expect(grown(now, before)).toEqual([
+      { path: "apps/desktop/src/crossed.ts", count: GUIDE + 1, was: GUIDE - 10 },
+      { path: "apps/desktop/src/grew.ts", count: GUIDE + 101, was: GUIDE + 100 },
+      { path: "apps/desktop/src/new-name.ts", count: GUIDE + 100, was: null },
+    ]);
+    expect(grown({ "apps/desktop/src/kept.ts": GUIDE + 100 }, { "apps/desktop/src/kept.ts": GUIDE + 100 })).toEqual([]);
+  });
+});
+
 describe("this repository's tree", () => {
   it("holds no file past the limit under the folders that the list does not name, and the list holds a reason for each line and no stale line (S1, S2 and S8 of #532)", () => {
-    const counts = countsOfTheTree();
-    // The walk read the folders: this file is one of the files it counted, at its own count.
+    const counts = treeCounts(TOP);
+    // The walk read the folders, where a folder that does not stand holds no file: each holds a file it counted, and this file is one, at its own count.
+    for (const folder of FOLDERS) expect(Object.keys(counts).some((path) => path.startsWith(`${folder}/`)), folder).toBe(true);
     expect(counts["apps/desktop/test/file-sizes.test.ts"]).toBe(lineCount(readFileSync(__filename, "utf8")));
     expect(refusals(counts)).toEqual([]);
   });
