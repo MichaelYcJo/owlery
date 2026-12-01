@@ -3,7 +3,7 @@
 ## Not verified
 
 - nothing
-  why: phases 1, 2 and 3 each ran every run their *Verified by* cell gives the build, C1, C2, C3 and C4, on the real path the cell names.
+  why: phases 1, 2, 3 and 4 each ran every run their *Verified by* cell gives the build, C1, C2, C3 and C4, on the real path the cell names.
 
 ## Not done
 
@@ -16,3 +16,5 @@ Phase 2 left as they stand the `stage-records.ts#<unit>` citations outside the f
 Phase 3 left the `check:` lines of `docs/architecture.md`, `docs/iadd.md` and their Korean editions that name `apps/desktop/test/chain-command.test.ts` as they stand. `git grep -n 'chain-command\.test\.ts' -- docs` lists them. That file now holds the cases of what the command reads of where it runs, the base among them, of the records of the earlier form, and of the refusal of a run that does not parse. The cases of the other subcommands moved to `apps/desktop/test/chain-command-setup.test.ts`, `apps/desktop/test/chain-command-stages.test.ts` and `apps/desktop/test/chain-command-own-ends.test.ts`. Each line still names a file that stands and holds cases (H4), and `frame/design.md` *Scope* puts pointing the lines at the new files out of this work item's scope.
 
 Phase 3 left as they stand the `chain-command.ts#<unit>` citations outside the files it split. `git grep -noE 'chain-command\.ts#[A-Za-z_]+' -- apps/desktop/src apps/desktop/test` lists them. They cite `stageFolder`, which now stands in `chain-command-stages.ts`, and `run`, which now stands in `chain-command-own-ends.ts`. Neither unit was exported at the base, and the old path exports neither, so H1 does not reach them. `frame/design.md` *Scope* leaves pointing citations outside the split files at the new modules to a later work.
+
+Phase 4 left as they stand the imports from `./worktrees` and the `worktrees.ts#<unit>` citations outside `apps/desktop/src/daemon/worktrees.ts` and the seven files it split from it. `git grep -n 'from "\(\.\./src/daemon\|\.\)/worktrees"' -- apps/desktop/src apps/desktop/test` lists the imports, and `git grep -noE 'worktrees\.ts#[A-Za-z_]+' -- apps/desktop/src apps/desktop/test` the citations. Among them stand files that phases 2 and 3 split or created, which *Scope* item 9 names as this work item's: the imports of `build-stages.ts`, `chain-command-here.ts`, `chain-command-setup.ts`, `chain-command-stages.ts`, `stage-commit.ts`, `stage-records.ts` and `stages-before-build.ts`, and the citations of `build-stages.ts`, `chain-command-here.ts`, `stage-commit.ts` and `stages-before-build.ts`. Phase 4's spawn prompt keeps citations outside the files the phase splits as they stand, and the phase read imports the same way, as phases 2 and 3 did. The old path still exports each name they import (H1), so each import resolves. Whether those seven files follow the move in this work item is the orchestrator's to decide, against *Scope* item 9.
