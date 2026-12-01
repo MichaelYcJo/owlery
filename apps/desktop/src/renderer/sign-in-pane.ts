@@ -8,9 +8,9 @@
 // drawn here.
 import { Terminal } from "@xterm/xterm";
 import type { SessionInfo } from "../shared/protocol";
-import { accountName } from "./view";
+import { accountName } from "./view/accounts";
 import { byId, held, send } from "./shared";
-import { look, terminalColours } from "./work-item-view";
+import { look, terminalColours } from "./screens";
 
 /** The size the sign-in pane starts at and keeps: the dialog's terminal does not change its size. */
 export const SIGN_IN_SIZE = { cols: 80, rows: 12 };

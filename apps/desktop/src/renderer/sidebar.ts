@@ -5,7 +5,14 @@
 import type { WorkItem } from "../shared/protocol";
 import { REFRESH_SAYS, REFRESHING_SAYS } from "./refresh";
 import { byId, changedSince, changes, CHEVRON, DOTS, entries, held, icon, lineMarkIcons, marked, narrowed, part, PLUS, stateIcon, titleClass } from "./shared";
-import { ageOf, bellSays, checkButton, daemonStatus, earlierButton, emptySidebar, filterChoices, filterMark, hiddenRepositories, lineSince, matchCount, NEW_WORK_ITEM_SAYS, noticeWithout, questionsCount, rowButtons, SHOW_EVERY_WORK_ITEM, sidebarTree, statusNotice, summaryCount, type StateFilter } from "./view";
+import { daemonStatus, noticeWithout, statusNotice } from "./view/connection";
+import { NEW_WORK_ITEM_SAYS, rowButtons } from "./view/form";
+import { lineSince } from "./view/line";
+import { emptySidebar, filterChoices, filterMark, hiddenRepositories, matchCount, SHOW_EVERY_WORK_ITEM, sidebarTree, type StateFilter } from "./view/lists";
+import { questionsCount } from "./view/questions";
+import { checkButton, earlierButton } from "./view/records";
+import { bellSays, summaryCount } from "./view/summary";
+import { ageOf } from "./view/words";
 
 /** The screen in front, or null before the daemon's `ready`. The sidebar's navigation opens four of them, and marks none while a work item's view or a repository's archived work items are in front. */
 export type Front = "summary" | "inbox" | "questions" | "history" | "archived" | "view" | null;
@@ -172,10 +179,10 @@ function workItemElement(workItem: WorkItem, title: string, marks: readonly (rea
  * place, a "+" button that opens the "New work item" form on its folder,
  * and a "…" button that opens its menu. Where a search or a filter leaves
  * no repository, a sentence says so in their place, with a button that
- * shows every work item again (./view, `emptySidebar`). Under the
+ * shows every work item again (./view/lists, `emptySidebar`). Under the
  * repositories a button says how many are hidden, where any is, and opens
  * their list. The filter's control is on while a search or a filter
- * narrows the sidebar (./view, `filterMark`). The search field is the
+ * narrows the sidebar (./view/lists, `filterMark`). The search field is the
  * person's: a draw leaves it as it is, and the press of the button that
  * shows every work item empties it.
  */

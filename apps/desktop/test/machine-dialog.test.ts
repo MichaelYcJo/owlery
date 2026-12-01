@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { readDiscovery } from "../src/daemon/discovery";
 import { MARKER } from "../src/daemon/records-place";
-import { deleteSays } from "../src/renderer/view";
+import { deleteSays } from "../src/renderer/view/removal";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { parkedOnAQuestion } from "./chain-run";
 import { git, temporaryRepository } from "./repositories";

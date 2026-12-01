@@ -1,0 +1,254 @@
+// The summary, apart from the page that draws it: what changed of each work
+// item since the person last looked, in the summary's order, the changed set
+// of a load, the summary's sentence and its controls, and what the sidebar's
+// bell and its count say. Like every module of this folder, it draws nothing.
+import { type AgentState, type Inspection, type Look, type PaneKindInfo, type SessionInfo, type WorkItem } from "../../shared/protocol";
+import { decisionsOf } from "./decisions";
+import { INSPECTION_LAPSED } from "./inspection-words";
+import { batchWait, type BatchWait, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineSession, needsYou } from "./line";
+import { counted, shortCommit } from "./words";
+import { mergedWorkItem, parkedWith } from "./work-item";
+
+/** What changed of a work item's inspection since the look: an inspection cleared, or an inspection lapsed. */
+export type InspectionSince = "cleared" | "lapsed";
+
+export interface Change {
+  workItem: WorkItem;
+  /** The work item's line as the lists now give it. */
+  line: InboxLine;
+  /** The pane whose state that line reads where the work item is not parked. The age the summary's line says is counted as `lineSince` gives it, with `waits`. */
+  session: SessionInfo | undefined;
+  /** What the work item's request gives its line (`batchWait`), where it gives anything. */
+  waits?: BatchWait;
+  /** What changed, opening with the inspection where it cleared or lapsed since the look, and with the present state otherwise. */
+  sentence: string;
+  /** How many decisions made without asking the work item holds that the look does not hold for it. */
+  decided: number;
+  /** Whether its inspection cleared or lapsed since the look (`inspectionSinceLook`), or null where neither. */
+  inspectionSince: InspectionSince | null;
+}
+
+/** Each agent state as a change's sentence opens with it. */
+const STATE_IN_CHANGE: Record<AgentState, string> = { waiting: "Needs you.", working: "Is working.", finished: "Finished." };
+
+/** How many decisions were made without asking, as a change's sentence and the summary's sentence end with it. */
+function madeWithoutAsking(decided: number): string {
+  return `${decided} ${decided === 1 ? "decision" : "decisions"} made without asking.`;
+}
+
+/**
+ * What changed of a work item's inspection between the look, `before` being the
+ * look's copy of the work item or undefined where the look does not hold it,
+ * and the present work item. An inspection cleared where the present inspection holds
+ * and the look did not hold the work item `cleared` at the same commit, and
+ * it lapsed where the present inspection lapsed and the look did not hold the
+ * work item `lapsed` at the same commit. A work item the look does not hold
+ * counts its inspection as since the look. Null where neither: where the present
+ * work item has no inspection, where either side carries no `inspection`, which says
+ * the daemon had read no branch for it, as just after it started, or that a
+ * build before the look kept the inspection wrote the look, and where the inspection
+ * lapsed on a work item whose pull request merged, since the merged pull
+ * request says more than a lapsed inspection on the line (`branchLine`).
+ */
+export function inspectionSinceLook(before: WorkItem | undefined, workItem: WorkItem): InspectionSince | null {
+  const inspection = workItem.inspection;
+  if (!inspection || (before && before.inspection === undefined)) return null;
+  const then = before?.inspection ?? null;
+  if (then !== null && then.state === inspection.state && then.commit === inspection.commit) return null;
+  if (inspection.state === "lapsed" && mergedWorkItem(workItem)) return null;
+  return inspection.state === "cleared" ? "cleared" : "lapsed";
+}
+
+/**
+ * The words a change's sentence opens with where its inspection cleared or
+ * lapsed: the cleared commit in short and how many review rounds the work
+ * item's directory holds, the count left out where the daemon sent none or
+ * it is 0, or "Inspection lapsed." and the inspection's own sentence as the daemon sent
+ * it.
+ */
+function inspectionSaid(workItem: WorkItem, since: InspectionSince): string {
+  const inspection = workItem.inspection as Inspection;
+  if (since === "lapsed") return inspection.why ? `${INSPECTION_LAPSED}. ${inspection.why}` : `${INSPECTION_LAPSED}.`;
+  const rounds = workItem.recorded?.rounds ?? 0;
+  return rounds > 0 ? `Cleared at ${shortCommit(inspection.commit)} after ${counted(rounds, "review round", "review rounds")}.` : `Cleared at ${shortCommit(inspection.commit)}.`;
+}
+
+/**
+ * One work item's change against the look, worked out whether or not
+ * anything differs, and whether anything does: its line differs in the state
+ * or in the count of new commits from its line in the look, it holds a
+ * decision made without asking that the look does not hold for it, its inspection
+ * cleared or lapsed since the look (`inspectionSinceLook`), or the look does not
+ * hold it. A park and its answer both change the line's state. A decision
+ * is told from the look's by its id, so one the look holds adds nothing,
+ * reversed since or not, and a look written before the decisions holds none.
+ * A change's sentence opens with the inspection where it cleared or lapsed, and
+ * with the present state otherwise, and ends with how many such decisions
+ * the work item holds; a work item whose pull request merged holds none.
+ * A count the daemon gave on one side alone says nothing of a change. Each
+ * side is read through `inboxLine` with its own sessions and its own work
+ * items' requests (`batchWait`), and no session of
+ * one is matched to a session of the other: a session's id starts again with
+ * the daemon, and a work item's id does not. Where one side carries no
+ * `inspection`, as a look written by a build before the look kept the inspection
+ * reading, or a work item the daemon has read no branch for since it
+ * started, that side is read with the other side's inspection where the two
+ * states are compared; the change's line is the present one as it stands.
+ * A side that keeps an inspection reading, a null among them, is read with its own.
+ */
+function changeOf(look: Look, workItem: WorkItem, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): { change: Change; differs: boolean } {
+  const waits = batchWait(workItem, workItems);
+  const line = inboxLine(workItem, sessions, paneKinds, waits);
+  const before = look.workItems.find((item) => item.id === workItem.id);
+  const inspectionSince = inspectionSinceLook(before, workItem);
+  const said = [inspectionSince ? inspectionSaid(workItem, inspectionSince) : line.state === null ? "No agent is running." : STATE_IN_CHANGE[line.state]];
+  const looked = new Set(before ? decisionsOf(before).map((decision) => decision.id) : []);
+  // A merge takes the work item's decisions off the summary, as an archive does.
+  const decided = mergedWorkItem(workItem) ? 0 : decisionsOf(workItem).filter((decision) => !looked.has(decision.id)).length;
+  let differs = true;
+  if (!before) {
+    said.push("New since you were last here.");
+  } else {
+    const rise = before.newCommits === null || workItem.newCommits === null ? 0 : workItem.newCommits - before.newCommits;
+    const held = before.inspection === undefined ? { ...before, inspection: workItem.inspection } : before;
+    const present = workItem.inspection === undefined ? { ...workItem, inspection: before.inspection } : workItem;
+    differs = inspectionSince !== null || rise !== 0 || decided !== 0 || inboxLine(held, look.sessions, paneKinds, batchWait(held, look.workItems)).state !== inboxLine(present, sessions, paneKinds, waits).state;
+    if (rise > 0) said.push(`${rise} new ${rise === 1 ? "commit" : "commits"} since you were last here.`);
+  }
+  if (decided > 0) said.push(madeWithoutAsking(decided));
+  return { change: { workItem, line, session: lineSession(workItem, sessions, paneKinds), ...(waits === null ? {} : { waits }), sentence: said.join(" "), decided, inspectionSince }, differs };
+}
+
+/**
+ * Changes in the order the summary lists them: the work items whose inspection was
+ * given since the look, then the ones whose inspection lapsed, each in the order
+ * given, which is the daemon's, then the others in the order of the inbox's
+ * groups.
+ */
+function summaryOrder(changes: readonly Change[]): Change[] {
+  return [...changes.filter((change) => change.inspectionSince === "cleared"), ...changes.filter((change) => change.inspectionSince === "lapsed"), ...inboxGroups(changes.filter((change) => change.inspectionSince === null)).flatMap((group) => group.entries)];
+}
+
+/**
+ * The work items that changed since the person last looked (`changeOf`), in
+ * the order the summary lists them (`summaryOrder`).
+ */
+export function changesSince(look: Look, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): Change[] {
+  return summaryOrder(workItems.map((workItem) => changeOf(look, workItem, workItems, sessions, paneKinds)).filter(({ differs }) => differs).map(({ change }) => change));
+}
+
+/**
+ * The changes of the work items whose ids `ids` names, worked out against
+ * the look from the present lists, in the order the summary lists them. A
+ * work item of the set whose line nothing differs from the look any more is
+ * kept, and its sentence says its state alone; one the lists no longer hold,
+ * as after an archive, has no change, and a work item the set does not name
+ * has none either.
+ */
+export function changesOf(look: Look, ids: readonly number[], workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): Change[] {
+  return summaryOrder(workItems.filter((workItem) => ids.includes(workItem.id)).map((workItem) => changeOf(look, workItem, workItems, sessions, paneKinds).change));
+}
+
+/**
+ * The work items the summary lists, worked out at a load: `ids`, the work
+ * items that changed since the look, and `unread`, the ones the load's lists
+ * carried without an inspection reading, which may still join (`changedSetAfter`).
+ */
+export interface ChangedSet {
+  ids: number[];
+  unread: number[];
+}
+
+/** The changed set of a load, from the look and the lists the load carried. */
+export function changedSet(look: Look, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): ChangedSet {
+  return { ids: changesSince(look, workItems, sessions, paneKinds).map((change) => change.workItem.id), unread: workItems.filter((workItem) => workItem.inspection === undefined).map((workItem) => workItem.id) };
+}
+
+/**
+ * The changed set after new lists: each work item the load carried without a
+ * inspection reading and these lists carry with one leaves `unread`, and joins
+ * `ids` where its inspection cleared or lapsed since the look (`inspectionSinceLook`).
+ * So an inspection the daemon read after the load joins once, and no other change
+ * after the load joins. A work item these lists do not hold, or carry still
+ * without a reading, stays in `unread`.
+ */
+export function changedSetAfter(look: Look, set: ChangedSet, workItems: readonly WorkItem[]): ChangedSet {
+  const read = workItems.filter((workItem) => set.unread.includes(workItem.id) && workItem.inspection !== undefined);
+  const joins = read.filter((workItem) => !set.ids.includes(workItem.id) && inspectionSinceLook(look.workItems.find((item) => item.id === workItem.id), workItem) !== null);
+  return { ids: [...set.ids, ...joins.map((workItem) => workItem.id)], unread: set.unread.filter((id) => !read.some((workItem) => workItem.id === id)) };
+}
+
+/** The inspections counted in the summary's sentence, before the states: "2 cleared", "1 inspection lapsed". */
+function inspectionsCounted(changes: readonly { inspectionSince: InspectionSince | null }[]): string[] {
+  const given = changes.filter((change) => change.inspectionSince === "cleared").length;
+  const lapsed = changes.filter((change) => change.inspectionSince === "lapsed").length;
+  return [...(given > 0 ? [`${given} cleared`] : []), ...(lapsed > 0 ? [`${counted(lapsed, "inspection", "inspections")} lapsed`] : [])];
+}
+
+/**
+ * The summary screen's sentence: the changed work items whose inspection cleared
+ * since the look counted as cleared and the ones whose inspection lapsed as lapsed
+ * inspections, then the others by their present state, as the inbox's sentence
+ * counts every work item, so each is counted once; or how many changed where
+ * none of them has an inspection so counted or a state. The decisions made without
+ * asking since the look are counted apart: where the changed work items hold
+ * any, their sum follows after a full stop.
+ */
+export function summarySentence(changes: readonly { line: InboxLine; decided: number; inspectionSince: InspectionSince | null }[]): string {
+  const parts = [...inspectionsCounted(changes), inboxSummary(changes.filter((change) => change.inspectionSince === null).map((change) => change.line))].filter((part) => part !== "");
+  const said = parts.join(", ") || `${changes.length} work ${changes.length === 1 ? "item" : "items"} changed`;
+  const decided = changes.reduce((sum, change) => sum + change.decided, 0);
+  return decided > 0 ? `${said}. ${madeWithoutAsking(decided)}` : said;
+}
+
+/**
+ * What stands in the place of the summary's sentence: the sentence where a
+ * work item changed, and otherwise why the screen holds no line.
+ */
+export function summaryHead(hasLook: boolean, changes: readonly { line: InboxLine; decided: number; inspectionSince: InspectionSince | null }[]): string {
+  if (!hasLook) return "No earlier look is recorded.";
+  return changes.length > 0 ? summarySentence(changes) : "Nothing changed since you were last here.";
+}
+
+/** What the sidebar's bell says to a pointer and to a screen reader: how many work items need the person, in the waiting state's own words, and that a press shows them alone. */
+export function bellSays(waiting: number): string {
+  return waiting > 0 ? `${waiting} ${needsYou(waiting)}. Show them alone.` : "Show the work items that need you alone.";
+}
+
+/** How many work items changed, as the sidebar says it beside "Summary": nothing where none did. */
+export function summaryCount(changed: number): string {
+  return changed > 0 ? `${changed} new` : "";
+}
+
+export interface SummaryControls {
+  /** The control Enter presses: it opens the view of a work item, or the inbox. */
+  main: { label: string; opens: number | "inbox" };
+  second: { label: string; opens: "inbox" } | null;
+  hint: string;
+}
+
+/** Whether a line that waits waits on the person's answer: an open question, or a pane that waits, `session` being the pane the line reads. */
+function waitsOnAnAnswer(workItem: WorkItem, session: SessionInfo | undefined): boolean {
+  return parkedWith(workItem) !== null || session?.state === "waiting";
+}
+
+/**
+ * The summary screen's controls. Where a changed work item waits, the main
+ * one opens a line and the inbox stands beside it: the first line, in the
+ * order given, whose work item waits on an open question or a pane that
+ * waits, as "Answer the first question", and where none does, the first
+ * that waits for another reason, as a lapsed inspection, a stopped
+ * chain or a failed check, as "Open the first that needs you". The hint
+ * names the line Enter opens, which may stand after a line that waits for
+ * another reason. Otherwise the inbox is the main control and the only one.
+ */
+export function summaryControls(changes: readonly { workItem: WorkItem; line: InboxLine; session: SessionInfo | undefined }[]): SummaryControls {
+  const inbox = { label: "Open the inbox", opens: "inbox" as const };
+  const waiting = changes.filter((change) => change.line.state === "waiting");
+  const answers = waiting.find((change) => waitsOnAnAnswer(change.workItem, change.session));
+  const waits = answers ?? waiting[0];
+  if (!waits) return { main: inbox, second: null, hint: "Enter opens it." };
+  return answers
+    ? { main: { label: "Answer the first question", opens: waits.workItem.id }, second: inbox, hint: "Enter opens the first question." }
+    : { main: { label: "Open the first that needs you", opens: waits.workItem.id }, second: inbox, hint: "Enter opens the first that needs you." };
+}

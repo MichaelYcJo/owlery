@@ -6,7 +6,7 @@
 import { KEEP_AWAKE_CHOICES } from "../shared/keep-awake";
 import type { KeepAwakeChoice } from "../shared/protocol";
 import { byId, held, send } from "./shared";
-import { keepAwakeControl } from "./view";
+import { keepAwakeControl } from "./view/machine";
 
 const control = byId("keep-awake-control");
 const choices = byId<HTMLSelectElement>("keep-awake");
