@@ -1,0 +1,324 @@
+// The step a chain owes, from values alone: the standing its records give,
+// the order that reads it (`stepOwed`), whether the broad gate holds, what a
+// chain does before a fix pass (`gateBefore`), and the ceilings that stop
+// it. Nothing here reads a worktree: `standing.ts` reads the standing.
+// `chain.ts` re-exports each name.
+import type { ChainStage } from "../../shared/protocol";
+import type { RouteRows } from "../decision-record";
+import type { Finding, Target } from "../round-record";
+import type { Verdict } from "../inspection-records";
+import type { Phase } from "../plan-record";
+import { CLOSING_RECORDS } from "./record-names";
+
+/** The round a chain stops at where it leaves a finding open, whatever the orchestrator would answer, where the daemon's options, or the chain command's context in a pane, name no other. It bounds the usage a chain spends with nobody watching. */
+export const ROUNDS_CEILING = 6;
+
+/** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling, where the daemon's options name no other number. A later one stops the chain with no ruling asked (`undecidedCeilingSays`), as the ceiling of rounds stops it. It bounds the gates and the sessions an inspector that keeps asking spends with nobody watching. */
+export const UNDECIDED_CEILING = 2;
+
+/** One round's record as the order reads it: the round, its target, and its findings. */
+export interface RoundStanding {
+  round: number;
+  target: Target;
+  findings: Finding[];
+}
+
+/** A decision the person reversed, which a fix pass takes in. */
+export interface Reversal {
+  id: number;
+  decided: string;
+  message: string;
+}
+
+/** What the order reads: the values `stepOwed` is a function of. */
+/** The orchestrator's fold before the fix pass on a round's record, as the record of decisions holds it (`foldsOf`): the round, the open findings it folds into the frame, the lowest first and none for a fold of no finding, and its grounds. */
+export interface Fold {
+  round: number;
+  findings: number[];
+  grounds: string;
+}
+
+export interface Standing {
+  /** The round records the branch's head holds, the lowest round first. */
+  rounds: RoundStanding[];
+  /** Whether the work item's record of decisions and questions holds an `open` question. */
+  openQuestion: boolean;
+  /** The decisions that stand `reversed`, in the record's order. */
+  reversals: Reversal[];
+  /** The branch's head, whole. */
+  head: string;
+  /** What round 1's target names the branch against: the base round 1's record names where the head holds that record, and otherwise the base the reader was given (`roundBase`). */
+  base: string;
+  /** The paths the branch's own commits after the last record's target changed, from the worktree's top: the commits the base does not hold, a merge's own change left out, as the pull request check's rounds arm walks them (`worktrees.ts#pathsOfCommits`). */
+  changed: string[];
+  /** The work item's directory, from the worktree's top. */
+  directory: string;
+  /** The gate's commit, whole: the commit the newest run block of `trail/gate.md` names, as the branch's head holds the file. Null where the head holds no such file or the file holds no run block, and where the repository holds no commit of that name. */
+  gateCommit: string | null;
+  /** The paths of the gate's input that differ between the gate's commit and the branch's head, from the worktree's top: those git selects by the pathspecs `records-place.ts#gateInputOf` reads from the records root's `config.json` as the head holds it, and that file itself wherever it differs. None where `gateCommit` is null. */
+  sinceGate: string[];
+  /** The paths of the gate's input, selected as `sinceGate`'s are, at which a merge of the base after the gate's commit left the head without the base's content (`worktrees.ts#pathsSinceCleared`, `on` `base`, read from the gate's commit to the head against `base`), and none where `gateCommit` is null: no inspection of the gate's commit can hold at such a head. */
+  droppedSinceGate: string[];
+  /** The commit, whole, the inspection is owed on: the gate's commit where no path but a closing record differs between it and the head, and otherwise the newest commit on the head's own line after the gate's commit that changes a path that is no closing record (`worktrees.ts#newestCommitOutside`), or the head where that line holds none. Null where `gateCommit` is null. */
+  inspected: string | null;
+  /** Why the declaration of the gate's input was not read, so `sinceGate` was read with every path outside the work item's directory as the input: `records-place.ts#gateInputOf`'s sentence, read whether or not a run stands, or git's refusal of a pathspec, which git is asked of only where `gateCommit` is a commit. Null where the declaration was read and where none stands. */
+  gateInputUnread: string | null;
+  /** The verdict blocks of `inspection.md` as the branch's head holds the file, the oldest first, and none where the head holds no such file. */
+  verdicts: Verdict[];
+  /** The commit, whole, that the newest of those verdict blocks names where it reads `cleared`. Null where no verdict stands, where the newest reads `withheld` or `undecided`, and where the repository holds no commit of that name. */
+  clearedCommit: string | null;
+  /** The paths at which the inspection of `clearedCommit` lapsed by the branch's head (`worktrees.ts#pathsSinceCleared`, read against `base`), the closing records among them. None where it is `inspected`, and null where it is null, where the head does not hold it, and where `gateCommit` is null. */
+  sinceCleared: string[] | null;
+  /** The route's `Review` answer, as the work item's `routing.md` at the branch's head reads through `decision-record.ts#routeRows`, and `through the review chain` where the head holds no routing that reads as a declaration. */
+  review: RouteRows["review"];
+  /** The route's `Inspection` answer, read as `review` is, and `the inspector` where the head holds no such routing. */
+  inspection: RouteRows["inspection"];
+  /** The route the person left to the orchestrator, read as `review` is (`RouteRows.left`), and null where the head holds no such routing. */
+  left: RouteRows["left"];
+  /** Who draws the frame, the routing's `Planning` answer read as `review` is (`RouteRows.planning`), and null where the head holds no such routing or the row holds neither answer. */
+  planning: RouteRows["planning"];
+  /** Who builds, the routing's `Implementation` answer read as `review` is (`RouteRows.implementation`), and null where the head holds no such routing or the row holds neither answer. */
+  implementation: RouteRows["implementation"];
+  /** The plan's phases as `plan-record.ts#readPhases` reads the work item's `frame/plan.md` at the branch's head, the lowest first. Null where `implementation` is not `crafter`, where the head holds a round record, since only the build's step reads the phases and only before the first round, and where the head holds no such plan. */
+  phases: Phase[] | null;
+  /** Whether the branch's head holds `frame/design.md` in the work item's directory. It is read only where `planning` is `framer`, and is false otherwise. */
+  framed: boolean;
+  /** The orchestrator's folds before a fix pass, read from the record of decisions (`foldsOf`), in the record's order. */
+  folds: Fold[];
+  /** The rounds the frame was reframed after: the round of each `Reframed <date> by framer, after round <N>.` line under the mark of `frame/design.md` at the branch's head (`frameFoot`), where `<N>` is a whole number. Read only where `framed`, and none otherwise. */
+  reframed: number[];
+  /** The rounds after which the record of decisions holds the orchestrator's judgment that the review rounds are converging (`convergenceDecided(round, true)`), so a chain started again does not ask it twice. */
+  converged: number[];
+  /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`worktrees.ts#changedOutside`), and true where the base names no commit. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
+  built: boolean;
+}
+
+/** The stage a chain runs next, or the state it rests in. */
+export type Step =
+  | { is: "parked" }
+  // The orchestrator's judgment of a route the person left to it. `built` is `Standing.built`, so the judgment names the head it read or that nothing is built.
+  | { is: "route"; built: boolean }
+  // The framer's frame of a work item whose routing names a framer and whose branch holds neither a round record nor a build.
+  | { is: "frame" }
+  // The frame is committed and nothing is built: the chain rests, since the routing names the person's own session as the builder.
+  | { is: "framed" }
+  // The crafter's build of the plan's first open phase, `of` the plan's phases, and `last` whether it is the plan's last.
+  | { is: "build"; phase: number; of: number; last: boolean }
+  // The routing names a crafter, and the head holds no plan to build to and no build: the chain rests.
+  | { is: "unplanned" }
+  // `from` is the last record's target in a verifying round, and null in round 1.
+  | { is: "round"; round: number; target: string; from: string | null }
+  // `round` is the record the pass answers, `open` the numbers of its findings with no close block.
+  | { is: "fix-pass"; round: number; open: number[]; reversals: Reversal[] }
+  // In the three steps below and in `reviewed`, `round` is the last round, and 0 where the route takes no review round.
+  // `head` is the branch's head, which the command runs on.
+  | { is: "gate"; round: number; head: string }
+  // `commit` is `Standing.inspected`, which the verdict names, and `run` the inspector's run: one more than the verdict blocks that stand.
+  | { is: "inspection"; round: number; commit: string; run: number }
+  // `at` is the commit the newest verdict block clears: `Standing.inspected`, or one before it that the head still holds the inspection of (`Standing.sinceCleared`).
+  | { is: "cleared"; round: number; at: string }
+  // The rounds hold and the route takes no inspection, so the chain ends.
+  | { is: "reviewed"; round: number };
+
+/** Whether a path is the folder's own or below it. Both are read from the worktree's top, with `/` between their parts, as git prints them. */
+export function inFolder(path: string, folder: string): boolean {
+  const top = folder.split("\\").join("/").replace(/\/+$/u, "");
+  return path === top || path.startsWith(`${top}/`);
+}
+
+/** Whether a path is a closing record of the work item's directory. Both are read from the worktree's top, as `inFolder` reads them. */
+export function closingRecord(path: string, directory: string): boolean {
+  const top = directory.split("\\").join("/").replace(/\/+$/u, "");
+  return CLOSING_RECORDS.some((file) => path === `${top}/${file.split("\\").join("/")}`);
+}
+
+/**
+ * Whether the broad gate holds at the branch's head: a run stands, no path
+ * of the gate's input but a closing record differs between the gate's
+ * commit and the head (`Standing.sinceGate`), and no merge of the base after
+ * the gate's commit left the head without the base's content at a path of
+ * that input (`Standing.droppedSinceGate`). A closing record is never input,
+ * whatever the declaration names, since the gate's own record would
+ * otherwise owe the gate again. The two trees are compared, and no commit
+ * between them is walked, so a commit that the next one reverts leaves the
+ * gate holding, and a merge, a decision's commit or an answer's commit
+ * after the gate's commit owes the gate again only where it changes a path
+ * of the input. So an inspection the head keeps across a merge of the base
+ * stands on a tree that, at the gate's input, the gate passed, as the pull
+ * request check's gate arm reads it (`chain_check.py#since_run`).
+ */
+export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | "droppedSinceGate" | "directory">): boolean {
+  return standing.gateCommit !== null && standing.sinceGate.every((path) => closingRecord(path, standing.directory)) && standing.droppedSinceGate.length === 0;
+}
+
+/**
+ * The step a chain owes, from what the records and git say, and from nothing
+ * else: the first of these that holds decides.
+ *
+ * - The record holds an `open` question: the chain is parked.
+ * - The routing leaves the route to the orchestrator and its block holds no
+ *   judgment: the orchestrator's judgment of the route.
+ * - The routing names a framer (`Standing.planning`), the head holds no
+ *   round record and no `frame/design.md`, and the branch holds no build:
+ *   the frame.
+ * - The routing names a crafter (`Standing.implementation`) and the head
+ *   holds no round record: the build of the plan's first open phase
+ *   (`Standing.phases`), and `unplanned`, a rest, where the head holds no
+ *   `frame/plan.md` and the branch holds no build. Where every phase is
+ *   closed, what follows is owed.
+ * - The routing names a framer, the head holds no round record and the
+ *   branch holds no build: `framed`, a rest, since the routing names the
+ *   person's own session as the builder. A branch that holds a build owes
+ *   what follows, whether or not a frame stands.
+ * - The judgment of the route was made with nothing built, chose a route
+ *   that skips the review rounds (`Review` `straight to the PR`), the
+ *   inspection alone or direct, and the branch now holds a build
+ *   (`Standing.built`): the orchestrator's judgment of the route again. A
+ *   judgment that skips the review rounds stands on the built diff, and a
+ *   judgment that keeps them, the whole Owl Chain or the review alone, is
+ *   not made again, since its rounds read the built diff. Under a crafter
+ *   it waits until every phase is closed, so it reads the whole build.
+ * - No round record stands: round 1, on the branch against its base.
+ * - The last record holds a finding with no close block, or a decision
+ *   stands `reversed`: a fix pass on that record.
+ * - The last record holds a `fixed` or `rejected` finding, or a commit of
+ *   the branch's own after its target changed a path outside the work
+ *   item's directory (`Standing.changed`): a verifying round, on the commits
+ *   after that target.
+ * - The broad gate does not hold at the branch's head (`gateHolds`): the
+ *   gate, on that head.
+ * - The newest verdict block of the inspection does not clear the commit
+ *   the inspection is owed on (`Standing.inspected`), the newest that only
+ *   the closing records follow, or a commit before it whose inspection
+ *   holds at the head: none stands, it reads `withheld` or `undecided`, or
+ *   it names another commit and a path that is no closing record lapsed
+ *   that inspection by the head (`Standing.sinceCleared`), as a commit of
+ *   the branch's own or a merge commit's own change does where it moves a
+ *   path the pull request still changes, or takes the pull request's change
+ *   back at a path the base never moved. The inspection, on that commit.
+ * - Otherwise the step is `cleared`, at the commit the verdict clears. A
+ *   merge of the base that brought the base's own content owes the gate
+ *   again where it brought a path of the gate's input, and no inspection.
+ *
+ * So no inspection is asked for a commit at which the gate's newest run
+ * does not hold, and none while a decision stands `reversed` or a commit is
+ * unread. A commit after the gate's commit that changes the work item's
+ * records alone, a decision's, an answer's or a routing's, owes the
+ * inspection on it and no gate, where the gate's input holds none of them.
+ *
+ * The route at the head (`docs/iadd.md` *A work item's route*) changes two
+ * of those steps, after the question that parks. Under `Review` `straight
+ * to the PR` no round is owed and no round record is read: the steps from
+ * the gate on follow, each after round 0. Under `Inspection` `none` the step
+ * where the gate would be owed is `reviewed`, with the last round, and no
+ * gate and no inspection is owed.
+ */
+export function stepOwed(standing: Standing): Step {
+  if (standing.openQuestion) return { is: "parked" };
+  const judged = standing.left?.judged;
+  if (judged === null) return { is: "route", built: standing.built };
+  const unreviewed = standing.rounds.length === 0;
+  const framing = standing.planning === "framer" && unreviewed && !standing.built;
+  if (framing && !standing.framed) return { is: "frame" };
+  if (standing.implementation === "crafter" && unreviewed) {
+    const { phases } = standing;
+    const open = phases?.find((phase) => phase.open);
+    if (phases !== null && open !== undefined) return { is: "build", phase: open.phase, of: phases.length, last: open.phase === phases.length };
+    if (phases === null && !standing.built) return { is: "unplanned" };
+  }
+  if (framing) return { is: "framed" };
+  if (judged !== undefined && judged.read === null && standing.review === "straight to the PR" && standing.built) return { is: "route", built: standing.built };
+  const reviewing = standing.review !== "straight to the PR";
+  const last = reviewing ? standing.rounds.at(-1) : undefined;
+  if (reviewing && last === undefined) return { is: "round", round: 1, target: `${standing.head} against ${standing.base}`, from: null };
+  if (last !== undefined) {
+    const open = last.findings.filter((finding) => finding.close === null).map((finding) => finding.number);
+    if (open.length > 0 || standing.reversals.length > 0) return { is: "fix-pass", round: last.round, open, reversals: standing.reversals };
+    const answered = last.findings.some((finding) => finding.close?.verdict === "fixed" || finding.close?.verdict === "rejected");
+    const outside = standing.changed.some((path) => !inFolder(path, standing.directory));
+    if (answered || outside) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
+  }
+  const round = last?.round ?? 0;
+  if (standing.inspection === "none") return { is: "reviewed", round };
+  const inspected = gateHolds(standing) ? standing.inspected : null;
+  if (inspected === null) return { is: "gate", round, head: standing.head };
+  const cleared = standing.clearedCommit;
+  const kept = cleared === inspected || (cleared !== null && standing.sinceCleared !== null && standing.sinceCleared.every((path) => closingRecord(path, standing.directory)));
+  if (cleared === null || !kept) return { is: "inspection", round, commit: inspected, run: standing.verdicts.length + 1 };
+  return { is: "cleared", round, at: cleared };
+}
+
+/** What a chain does before a fix pass: nothing, the orchestrator's judgment of whether the rounds are converging, the orchestrator's fold of whether the round's open findings change the design, the framer's reframe of the design for the findings a fold folded, or a stop at the ceiling of its rounds. */
+export type Gate = "none" | "judgment" | "fold" | "reframe" | "ceiling";
+
+/** The stages at the end of a chain's that belong to the round's record: every stage after the round's own, where each is a fix pass, a judgment or a ruling of that round. */
+function sinceRound(stages: readonly ChainStage[], round: number): ChainStage[] {
+  let from = stages.length;
+  while (from > 0 && stages[from - 1]?.round === round && stages[from - 1]?.kind !== "round") from -= 1;
+  return stages.slice(from);
+}
+
+/** Whether a fix pass on the round's record already finished, by the chain's stored stages: the pass now owed is a second one on that record, which follows a question that was decided or answered. */
+export function passedBefore(stages: readonly ChainStage[], round: number): boolean {
+  return sinceRound(stages, round).some((stage) => stage.kind === "fix-pass" && stage.state === "finished");
+}
+
+/**
+ * What a chain does before the fix pass on a round's record, from its
+ * stored stages, from its run and, where `frame` is given, from the records
+ * of a framed work item: the first of these that holds decides.
+ *
+ * - The record holds no open finding: nothing. The pass takes in a reversal
+ *   alone, and the round left nothing to converge on.
+ * - A fix pass on that record already finished: nothing. The gate was passed
+ *   before that pass.
+ * - The round is the ceiling or a later one, and the step is not the first
+ *   of a run a person's word made: the chain stops and asks no judgment.
+ *   That word is the answer to the stop: the daemon's start by the person,
+ *   or a call of the chain command whose `--persons-word` names the round
+ *   (`chain-command.ts`).
+ * - The round is round 2 or a later one below the ceiling, and nothing
+ *   answers the judgment of convergence after it: the orchestrator's
+ *   judgment. It is answered where this run asked the orchestrator after
+ *   that round and was answered yes; where the step is the first of a start
+ *   a person's word made and the chain's last stored stage is a judgment
+ *   after that round that finished, since the person read its answer and
+ *   started the chain again; where the record holds a fold of that round,
+ *   since a fold follows the judgment's yes; and where the record holds
+ *   that judgment's yes (`Standing.converged`), so a chain the daemon's end
+ *   cut after it is not asked it twice.
+ * - The routing names a framer and the head holds the design, as `frame`
+ *   gives them, and the record of decisions holds no fold of that round
+ *   (`Standing.folds`): the orchestrator's fold.
+ * - The fold of that round folded findings, and the design holds no
+ *   `Reframed` line after that round (`Standing.reframed`): the framer's
+ *   reframe, so a reframe a chain's stop cut is run again and the fold is
+ *   not asked twice.
+ * - Otherwise nothing.
+ *
+ * The chain command passes no stored stage, since it stores none, a run
+ * whose `judged` is true, since a pane's session makes the judgment itself,
+ * and no frame, since a pane's session judges a fold itself too, so it is
+ * answered the ceiling or nothing.
+ *
+ * A ruling on a stage's questions is a stage of its own kind, so a chain
+ * that stopped between such a ruling and the judgment of convergence it
+ * owed is asked for that judgment at the person's next start.
+ */
+export function gateBefore(
+  { round, open }: { round: number; open: readonly number[] },
+  stages: readonly ChainStage[],
+  ceiling: number,
+  run: { judged: boolean; first: boolean },
+  frame?: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged">,
+): Gate {
+  if (open.length === 0 || passedBefore(stages, round)) return "none";
+  if (round >= ceiling && !run.first) return "ceiling";
+  const fold = frame?.folds.find((each) => each.round === round);
+  const last = stages.at(-1);
+  const answered = run.judged || fold !== undefined || frame?.converged.includes(round) === true || (run.first && last?.kind === "judgment" && last.round === round && last.state === "finished");
+  if (round >= 2 && round < ceiling && !answered) return "judgment";
+  if (frame === undefined || frame.planning !== "framer" || !frame.framed) return "none";
+  if (fold === undefined) return "fold";
+  return fold.findings.length > 0 && !frame.reframed.includes(round) ? "reframe" : "none";
+}
