@@ -22,7 +22,8 @@
 // commits to HEAD. Where the change is not empty and every
 // path of it is a document the suite does not read, it says so in one line
 // and exits 0. Otherwise it says why and runs the suite, `pnpm -r run check`,
-// and exits with its code. A document is `CLAUDE.md`, either README or a
+// and exits 0 where it passed, and otherwise as its reruns below decide. A
+// document is `CLAUDE.md`, either README or a
 // path under `docs/` or `agentory/`, and `scripts/suite-reads.mjs` names the
 // documents the suite reads. A stale remote-tracking branch gives an older
 // base and so a larger change, which errs toward the suite.
@@ -39,8 +40,8 @@
 // The suite runs with `OWLERY_TEST_FAILURES` naming a file of a folder made
 // for that run, which the suite's reporter writes the run's failures to, and
 // the folder is removed after the run. Where the suite fails, the gate runs
-// each failing file alone and passes over those the work did not change
-// (`scripts/gate-reruns.mjs`), and otherwise exits with the suite's code.
+// each failing file alone and exits 0 where it passes over each of them, and
+// otherwise exits with the suite's code (`scripts/gate-reruns.mjs`).
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
