@@ -10,6 +10,8 @@ The judgments the issue and the spawn left open that the documents and the tree 
 - What "a file the change grew" reads: `frame/plan.md` Alternatives rows A13 to A13c.
 - Who re-points the `check:` lines of `docs/` after the splits, by which kind of edit, and what holds them until then: `frame/plan.md` Alternatives rows A24 to A24c, and `frame/design.md` G15 to G17.
 - Whether a phase meets the limit before the broad gate: `frame/plan.md` Alternatives row A14, and `frame/design.md` G7.
+- Whether `docs/testing.md` says that the listing names the size case and that the gate and the job `changes` print the notice, and by which kind of edit: `frame/plan.md` Alternatives rows A26 to A26c, and `frame/design.md` G14.
+- Whether a case pins the values of the guide and the limit: `frame/plan.md` Alternatives row A29.
 
 No row needs a person.
 
