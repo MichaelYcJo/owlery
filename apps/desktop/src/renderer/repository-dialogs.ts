@@ -1,0 +1,169 @@
+// The dialogs of a repository: its settings, with the plan that lists its
+// bases, the dialog that takes its icon, the dialog of its new group, and
+// the list of the hidden repositories, each with the button that shows it
+// again. What each says is a function of a module of ./view/.
+import { byId, held, request, send } from "./shared";
+import { accountChoices, offersAccounts } from "./view/accounts";
+import { hiddenRepositories } from "./view/lists";
+import { type PlanAnswered } from "./view/plan";
+import { mergesHint, mergesText, settingsBases, settingsFields } from "./view/settings";
+import { type Asking, repositoryOf, opened, ask, dialogOpen } from "./dialog";
+
+const settingsDialog = byId<HTMLDialogElement>("settings-dialog");
+const settingsName = byId<HTMLInputElement>("settings-name");
+const settingsBase = byId<HTMLSelectElement>("settings-base");
+const settingsMerges = byId<HTMLInputElement>("settings-merges");
+const settingsMergesHint = byId("settings-merges-hint");
+const settingsAccountField = byId("settings-account-field");
+const settingsAccountMenu = byId<HTMLSelectElement>("settings-account");
+const iconDialog = byId<HTMLDialogElement>("icon-dialog");
+const iconField = byId<HTMLInputElement>("icon-field");
+const groupDialog = byId<HTMLDialogElement>("group-dialog");
+const groupName = byId<HTMLInputElement>("group-name");
+export const hiddenDialog = byId<HTMLDialogElement>("hidden-dialog");
+const SETTINGS: Asking = { dialog: settingsDialog, error: byId("settings-error"), button: byId<HTMLButtonElement>("settings-submit") };
+const ICON: Asking = { dialog: iconDialog, error: byId("icon-error"), button: byId<HTMLButtonElement>("icon-submit") };
+const GROUP: Asking = { dialog: groupDialog, error: byId("group-error"), button: byId<HTMLButtonElement>("group-submit") };
+// The repository the settings dialog, the icon's dialog and the dialog of a new group are each open on.
+let settingsOf: number | undefined;
+let iconOf: number | undefined;
+let groupOf: number | undefined;
+// The plan the settings dialog asked for, to list the repository's bases: its request, and what the daemon answered.
+let settingsPlanRequest: number | undefined;
+let settingsPlan: PlanAnswered | null = null;
+
+/** The last part of a folder's path, which names a repository a person gave no name. */
+function lastPart(folder: string): string {
+  return folder.split("/").filter(Boolean).at(-1) ?? folder;
+}
+
+/** Draws the settings dialog's menu of bases, from the plan the dialog holds, with `value` chosen where the menu lists it. */
+function showSettingsBases(value: string): void {
+  const menu = settingsBases(settingsPlan, repositoryOf(settingsOf)?.defaultBase ?? null);
+  const options = (bases: readonly string[]): HTMLOptionElement[] => bases.map((base) => new Option(base, base));
+  const group = (label: string, bases: readonly string[]): HTMLOptGroupElement[] => {
+    if (bases.length === 0) return [];
+    const element = document.createElement("optgroup");
+    element.label = label;
+    element.append(...options(bases));
+    return [element];
+  };
+  settingsBase.replaceChildren(new Option("The repository's default branch", ""), ...group("Local", menu.local), ...group("Remote", menu.remote));
+  settingsBase.value = ["", ...menu.local, ...menu.remote].includes(value) ? value : menu.value;
+}
+
+/** Opens a repository's settings: the name a person gave it, the base of its new work items, in a menu of the bases the daemon is asked for, and the patterns of the branches the person merges, with the default branch the same plan names in the hint under them. */
+export function openSettings(repositoryId: number): void {
+  const repository = repositoryOf(repositoryId);
+  if (!repository || !opened(SETTINGS)) return;
+  settingsOf = repositoryId;
+  settingsName.value = repository.customName ?? "";
+  // An empty name gives the repository the last part of its folder as its name.
+  settingsName.placeholder = lastPart(repository.folder);
+  settingsPlan = null;
+  showSettingsBases(repository.defaultBase ?? "");
+  // The account's menu is shown only where there is an account to choose, and its first choice leaves the repository to the default.
+  settingsAccountField.hidden = !offersAccounts(held.accounts);
+  settingsAccountMenu.replaceChildren(...(held.accounts ? accountChoices(held.accounts, "The default", held.accounts.defaultId) : []).map(({ value, label }) => new Option(label, value)));
+  settingsAccountMenu.value = String(repository.accountId ?? "");
+  settingsMerges.value = mergesText(repository);
+  settingsMergesHint.textContent = mergesHint(null);
+  settingsName.select();
+  // A plan lists the repository's bases as the form's menu lists them, and creates nothing.
+  settingsPlanRequest = request();
+  send({ type: "planWorkItem", requestId: settingsPlanRequest, repo: repository.folder, title: "" });
+}
+
+/** Takes the daemon's answer to the settings dialog's plan, or its refusal, which the dialog shows. It answers whether the message was of that plan. */
+export function takeSettingsPlan(requestId: number, plan: PlanAnswered): boolean {
+  if (requestId !== settingsPlanRequest) return false;
+  settingsPlanRequest = undefined;
+  if (!settingsDialog.open) return true;
+  settingsPlan = plan;
+  // The base a person chose while the daemon was asked stays chosen.
+  showSettingsBases(settingsBase.value);
+  settingsMergesHint.textContent = mergesHint("error" in plan ? null : plan.defaultBranch);
+  if ("error" in plan) SETTINGS.error.textContent = plan.error;
+  return true;
+}
+
+/** Sends what the settings dialog changed, and closes it where it changed nothing. */
+function saveSettings(): void {
+  const repository = repositoryOf(settingsOf);
+  if (!repository) return;
+  // A hidden menu of accounts changes no account.
+  const fields = settingsFields(repository, settingsName.value, settingsBase.value, settingsAccountField.hidden ? String(repository.accountId ?? "") : settingsAccountMenu.value, settingsMerges.value);
+  if (Object.keys(fields).length === 0) settingsDialog.close();
+  else ask(SETTINGS, (requestId) => ({ type: "setRepository", requestId, id: repository.id, ...fields }));
+}
+
+/** Opens the dialog that takes a repository's icon, with the one it has selected in the field. */
+export function openIcon(repositoryId: number): void {
+  const repository = repositoryOf(repositoryId);
+  if (!repository || !opened(ICON)) return;
+  iconOf = repositoryId;
+  iconField.value = repository.icon ?? "";
+  iconField.select();
+}
+
+/** Draws the list of the hidden repositories, each with the button that shows it again, and closes the dialog where none is hidden any more. */
+export function showHidden(): void {
+  const { hidden } = hiddenRepositories(held.repositories);
+  if (hidden.length === 0 && hiddenDialog.open) hiddenDialog.close();
+  byId("hidden-list").replaceChildren(
+    ...hidden.map((repository) => {
+      const name = document.createElement("span");
+      name.textContent = repository.name;
+      // Two repositories of one name are told apart by their folders.
+      name.title = repository.folder;
+      const show = document.createElement("button");
+      show.type = "button";
+      show.className = "quiet";
+      show.textContent = "Show";
+      show.addEventListener("click", () => send({ type: "setRepository", requestId: request(), id: repository.id, hidden: false }));
+      const item = document.createElement("li");
+      item.append(name, show);
+      return item;
+    }),
+  );
+}
+
+/** Opens the dialog that takes the name of a repository's new group, with an empty field. */
+export function openGroup(repositoryId: number): void {
+  const repository = repositoryOf(repositoryId);
+  if (!repository || !opened(GROUP)) return;
+  groupOf = repositoryId;
+  byId("group-head").textContent = `New group in ${repository.name}`;
+  groupName.value = "";
+  groupName.focus();
+}
+
+export function openHidden(): void {
+  if (dialogOpen()) return;
+  showHidden();
+  hiddenDialog.showModal();
+}
+
+/** Wires the buttons of the settings dialog, the icon's dialog, the dialog of a new group and the list of the hidden repositories. */
+export function initRepositoryDialogs(): void {
+  byId("settings-cancel").addEventListener("click", () => settingsDialog.close());
+  byId<HTMLFormElement>("settings-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    saveSettings();
+  });
+  byId("icon-cancel").addEventListener("click", () => iconDialog.close());
+  byId<HTMLFormElement>("icon-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    // The daemon takes one character, or none, and refuses more.
+    const id = iconOf;
+    if (id !== undefined) ask(ICON, (requestId) => ({ type: "setRepository", requestId, id, icon: iconField.value }));
+  });
+  byId("group-cancel").addEventListener("click", () => groupDialog.close());
+  byId<HTMLFormElement>("group-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    // The daemon stores the name without the white space at its ends, and refuses an empty one.
+    const repoId = groupOf;
+    if (repoId !== undefined) ask(GROUP, (requestId) => ({ type: "addGroup", requestId, repoId, name: groupName.value }));
+  });
+  byId("hidden-close").addEventListener("click", () => hiddenDialog.close());
+}

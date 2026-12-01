@@ -3,23 +3,28 @@
 // fetch of a base it asks the daemon for and its choice to register a
 // repository alone, and the
 // menus of a work item and of a repository with what the press of each item
-// does: the rename dialog, a work item's archive with the dialog that names
-// the sessions it ends, its restore, its delete with the dialog that names
-// what would be lost, its move into a group and out of it, and a
-// repository's settings, its icon, the dialog of its new group, the list of
-// the hidden ones, the screen of its archived work items and its removal,
-// with its two choices to delete from disk, and the dialog that asks before
-// the daemon ends, for a restart or for a complete quit, at a choice of the
-// application menu. How a menu is drawn is ./menu. The theme, the appearance
+// does: a work item's restore, its move into a group and out of it, and the
+// screen of a repository's archived work items. The dialogs stand in modules
+// of their own: a work item's rename, its account, its route and the reverse
+// of a decision are ./work-item-dialogs; a repository's settings, its icon,
+// the dialog of its new group and the list of the hidden ones are
+// ./repository-dialogs; the dialog of its records place is ./records; its
+// removal, with its two choices to delete from disk, a work item's archive
+// with the dialog that names the sessions it ends, its delete with the
+// dialog that names what would be lost, and the dialog that asks before the
+// daemon ends, for a restart or for a complete quit, at a choice of the
+// application menu, are ./removal; and the Accounts dialog is ./accounts.
+// What a dialog's wait on the daemon's answer needs is ./dialog, and the
+// lists several dialogs draw are ./dialog-lists. How a menu is drawn is ./menu. The theme, the appearance
 // and their two controls are ./theme, and the choice of when the Mac is kept awake
 // with its control is ./keep-awake. Who raises a notification, the system or,
 // in an app started in the background, the page itself, is ./notifier. Why a
 // daemon message's draw waits while the mouse's main button is held is ./press. The sidebar, the list with its preview, a
 // work item's view and the summary are a module each, and what each says and
 // decides is a function of a module of ./view/.
-import type { DaemonEnd, OwleryApi } from "../shared/ipc";
+import type { OwleryApi } from "../shared/ipc";
 import { generateName } from "../shared/names";
-import { type AgentState, type ClientMessage, type DestinationChoice, type HeadlessInfo, PERSON_MERGES_DEFAULT, type Repository, ROUTE_OPTIONS, type RouteName, type ServerMessage, type SessionInfo, type WorkItem, type WorkItemLoss } from "../shared/protocol";
+import { type AgentState, type ClientMessage, type DestinationChoice, type HeadlessInfo, PERSON_MERGES_DEFAULT, type Repository, ROUTE_OPTIONS, type RouteName, type ServerMessage, type SessionInfo, type WorkItem } from "../shared/protocol";
 import { listScreen, type ListScreen } from "./list";
 import { initSettings, readEditorState, showStageModels, takeStageModelAnswer } from "./app-settings";
 import { initKeepAwake, showKeepAwake } from "./keep-awake";
@@ -32,24 +37,27 @@ import { byId, connected, connectedBy, held, request, send, waits, whenUnanswere
 import { focusSearch, initSidebar, showRefresh, showSidebar, showStatus, tell, untell, type Front } from "./sidebar";
 import { initSummary, pressMain, redrawSummary, showSummary } from "./summary";
 import { initQuestionScreen, redrawQuestionScreen, showQuestionScreen, takeBatchAnswers } from "./question-screen";
-import { askedSignIn, closeSignIn, showSignIn, SIGN_IN_SIZE, signInRefused, takeSignInStarted, writeSignIn } from "./sign-in-pane";
+import { showSignIn, takeSignInStarted, writeSignIn } from "./sign-in-pane";
 import { initTheme } from "./theme";
-import { accountChoices, accountRemoval, accountRows, REFRESH_SAYS, heldAccounts, offersAccounts } from "./view/accounts";
+import { heldAccounts, offersAccounts } from "./view/accounts";
 import { daemonLists, daemonNotice, refusalSays } from "./view/connection";
-import { decisionLines } from "./view/decisions";
 import { agentKind, asksFetch, BASE_ANSWER_MS, baseKey, baseMenu, baseSays, branchMenu, lateSays, PLAN_AWAITED, planAnswer, HAND_OVER_OPTION, pickedForm, planLine, REGISTER_ONLY_SAYS, registerFields, shownSetup, workItemFields, unanswered, type BaseAnswer, type BaseChoice, type BranchChoice, type BranchOption, type FormPlan } from "./view/form";
-import { commandKey, hiddenRepositories, inboxKey, type StateFilter } from "./view/lists";
+import { commandKey, inboxKey, type StateFilter } from "./view/lists";
 import { menuKey, menuTarget, repositoryMenu, workItemMenu, type MenuAction } from "./view/menus";
 import { batchNotifications, chainNotifications, notificationFor, parkNotifications, lapseNotifications, pullRequestNotifications, notificationOpens } from "./view/notifications";
 import { type PlanAnswered } from "./view/plan";
-import { lacksRecords, recordsDialog, registered, type RecordsPlanned } from "./view/records";
-import { archivalOf, daemonEnding, deleteChoice, deleteSays, deletionOf, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections, type LossRow, type Removal, type SessionsNamed } from "./view/removal";
+import { lacksRecords, registered } from "./view/records";
 import { recordsOf } from "./view/repository";
-import { routeDialog, routeFields, routeOf, routeOpening } from "./view/route";
-import { mergesHint, mergesText, renameChoice, settingsBases, settingsFields, type RenamePlanned } from "./view/settings";
+import { routeFields, routeOf } from "./view/route";
 import { changedSet, changedSetAfter } from "./view/summary";
 import { issueField } from "./issue-field";
 import { closeFront, detachUnshown, dropClosed, dropHeadless, enterView, findable, finding, initView, leaveView, onStage, openFind, requestRefused, showPaneButtons, showScrollback, showTerminalColours, showView, startSize, stepFind, takeAccountChange, takeAnswers, takeBackRefusal, takeGateOutput, takeHeadless, takeLedger, takePaneName, takeBackRecords, takeRecordFile, takeStarted, write } from "./work-item-view";
+import { type Asking, repositoryOf, dialogOpen, forget, PLAN_WAIT_MS, ask, answered, opened } from "./dialog";
+import { openRename, openRoute, openAccount, takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
+import { openSettings, openIcon, openGroup, hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs } from "./repository-dialogs";
+import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
+import { openRemove, archive, openDelete, deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
+import { accountsDialog, showAccounts, showAccountsEntry, takeAddEnded, accountsAsked, takeAccountsAnswer, initAccounts } from "./accounts";
 
 declare global {
   interface Window {
@@ -112,16 +120,6 @@ const baseTimers = new Set<ReturnType<typeof setTimeout>>();
 // The key of the base the person pressed Create with, and what the status line says, once the creation is answered, of a fetch of that base that was answered after the press.
 let createdBase: string | undefined;
 let createdSays = "";
-// How long the form waits after a key before it asks for a plan. A plan took 28 ms in a clone of one branch and 130 ms beside 2,000 more, so keys closer together than this ask once, after the last of them. The rename dialog waits as long.
-const PLAN_WAIT_MS = 150;
-// The request of the rename the rename dialog is waiting on, and the work item the dialog is open on.
-let renameRequest: number | undefined;
-let renaming: number | undefined;
-// The dialog's latest plan of the branch's rename: its request, and what the daemon answered, or null until it answers. The plans the daemon has not answered are kept as the form's are.
-let renamePlanRequest: number | undefined;
-let renamePlan: RenamePlanned | null = null;
-const renamePlansAsked = new Set<number>();
-let renamePlanTimer: ReturnType<typeof setTimeout> | undefined;
 
 const screens: Record<Exclude<Front, null>, HTMLElement> = {
   summary: byId("summary-screen"),
@@ -156,12 +154,6 @@ const destinationField = byId<HTMLSelectElement>("work-item-destination");
 const destinationHint = byId("work-item-destination-hint");
 const formError = byId("work-item-error");
 const createButton = byId<HTMLButtonElement>("work-item-create");
-const renameDialog = byId<HTMLDialogElement>("rename-dialog");
-const renameField = byId<HTMLInputElement>("rename-title");
-const renameBranch = byId<HTMLInputElement>("rename-branch");
-const renamePlanPlace = byId("rename-plan");
-const renameError = byId("rename-error");
-const renameButton = byId<HTMLButtonElement>("rename-submit");
 const registerOnly = byId<HTMLInputElement>("work-item-register-only");
 // The form's "Issue" field (./issue-field): a pick of one issue fills the name, chooses "Nothing: Owlery builds it" in "Open", under which the name and the branch are hidden, and the place under the name says that the creation makes the branch with the issue's record. Two issues or more hide the name, the branch and the kind of pane (./view/form, `pickedForm`).
 const issues = issueField({
@@ -181,114 +173,16 @@ const issues = issueField({
     showFormMode(rows.length === 1);
   },
 });
-const settingsDialog = byId<HTMLDialogElement>("settings-dialog");
-const settingsName = byId<HTMLInputElement>("settings-name");
-const settingsBase = byId<HTMLSelectElement>("settings-base");
-const settingsMerges = byId<HTMLInputElement>("settings-merges");
-const settingsMergesHint = byId("settings-merges-hint");
-const settingsAccountField = byId("settings-account-field");
-const settingsAccountMenu = byId<HTMLSelectElement>("settings-account");
-const accountDialog = byId<HTMLDialogElement>("account-dialog");
-const accountMenu = byId<HTMLSelectElement>("account-menu");
-const routeDialogElement = byId<HTMLDialogElement>("route-dialog");
-const routeDialogSays = byId("route-says");
-const routeDialogFields = byId("route-fields");
-const routeDialogRoute = byId<HTMLSelectElement>("route-route");
-const routeDialogRouteHint = byId("route-route-hint");
-const routeDialogDestinationPlace = byId("route-destination-field");
-const routeDialogDestination = byId<HTMLSelectElement>("route-destination");
-const routeDialogDestinationHint = byId("route-destination-hint");
-const routeDialogWhy = byId<HTMLInputElement>("route-why");
-const accountsDialog = byId<HTMLDialogElement>("accounts-dialog");
-const accountsError = byId("accounts-error");
-const accountsButton = byId<HTMLButtonElement>("accounts-button");
-const iconDialog = byId<HTMLDialogElement>("icon-dialog");
-const iconField = byId<HTMLInputElement>("icon-field");
-const groupDialog = byId<HTMLDialogElement>("group-dialog");
-const groupName = byId<HTMLInputElement>("group-name");
-const reverseDialog = byId<HTMLDialogElement>("reverse-dialog");
-const reverseMessage = byId<HTMLInputElement>("reverse-message");
-const hiddenDialog = byId<HTMLDialogElement>("hidden-dialog");
-const removeDialog = byId<HTMLDialogElement>("remove-dialog");
-const sessionsDialog = byId<HTMLDialogElement>("sessions-dialog");
-const deleteDialog = byId<HTMLDialogElement>("delete-dialog");
-const daemonDialog = byId<HTMLDialogElement>("daemon-dialog");
-const deleteForce = byId<HTMLInputElement>("delete-force");
-const removeDelete = byId<HTMLInputElement>("remove-delete");
-const removeForce = byId<HTMLInputElement>("remove-force");
-const removeTrash = byId<HTMLInputElement>("remove-trash");
-const recordsPlaceDialog = byId<HTMLDialogElement>("records-dialog");
-const recordsGate = byId<HTMLInputElement>("records-gate");
-
-/** A dialog that waits on the daemon's answer to one request: where its refusal is shown, and the button that sent it. */
-interface Asking {
-  dialog: HTMLDialogElement;
-  error: HTMLElement;
-  button: HTMLButtonElement;
-}
 const FORM: Asking = { dialog: workItemDialog, error: formError, button: createButton };
-const SETTINGS: Asking = { dialog: settingsDialog, error: byId("settings-error"), button: byId<HTMLButtonElement>("settings-submit") };
-const ICON: Asking = { dialog: iconDialog, error: byId("icon-error"), button: byId<HTMLButtonElement>("icon-submit") };
-const GROUP: Asking = { dialog: groupDialog, error: byId("group-error"), button: byId<HTMLButtonElement>("group-submit") };
-const REVERSE: Asking = { dialog: reverseDialog, error: byId("reverse-error"), button: byId<HTMLButtonElement>("reverse-submit") };
-const REMOVE: Asking = { dialog: removeDialog, error: byId("remove-error"), button: byId<HTMLButtonElement>("remove-submit") };
-const SESSIONS: Asking = { dialog: sessionsDialog, error: byId("sessions-error"), button: byId<HTMLButtonElement>("sessions-submit") };
-const DELETE: Asking = { dialog: deleteDialog, error: byId("delete-error"), button: byId<HTMLButtonElement>("delete-submit") };
-const ACCOUNT: Asking = { dialog: accountDialog, error: byId("account-error"), button: byId<HTMLButtonElement>("account-submit") };
-const ROUTE: Asking = { dialog: routeDialogElement, error: byId("route-error"), button: byId<HTMLButtonElement>("route-submit") };
-const RECORDS: Asking = { dialog: recordsPlaceDialog, error: byId("records-error"), button: byId<HTMLButtonElement>("records-submit") };
 const MACHINE: Asking = { dialog: byId<HTMLDialogElement>("machine-dialog"), error: byId("machine-error"), button: byId<HTMLButtonElement>("machine-submit") };
-// The dialog that asks before the daemon ends waits on the main process's answer, not on the daemon's: the main process is the one that stops the daemon.
-const DAEMON: Asking = { dialog: daemonDialog, error: byId("daemon-error"), button: byId<HTMLButtonElement>("daemon-submit") };
-// The requests a dialog waits on, each with its dialog. An opening forgets the requests of the opening before it, so an answer that arrives late closes no dialog that opened since.
-const asking = new Map<number, Asking>();
-// The repository the settings dialog, the icon's dialog, the dialog of a new group and the removal's dialog are each open on.
-let settingsOf: number | undefined;
-let iconOf: number | undefined;
-let groupOf: number | undefined;
-// The decision the dialog that reverses one was opened on, with its work item.
-let reversing: { workItemId: number; decisionId: number } | undefined;
-let removing: number | undefined;
-// What the removal's dialog names, which is what its request tells the daemon the person was told of.
-let removal: Removal | undefined;
-// The work item the dialog before an archive is open on, and the running sessions the dialog names, which is what its request tells the daemon the person was told of.
-let archiving: number | undefined;
-let archival: ReturnType<typeof archivalOf> | undefined;
-// The losses the removal's dialog read, of the repository's work items, by each one's id, while its choice to delete them is taken, and the reads the daemon has not answered, each with its work item.
-const removeLosses = new Map<number, WorkItemLoss>();
-const removeLossAsked = new Map<number, number>();
-// The removal whose answer moves the repository's folder to the Trash: its request, and the folder the dialog was open on.
-let trashing: { requestId: number; folder: string } | undefined;
-// The work item the delete dialog is open on, the loss the daemon answered with, or null until it answers, the read it waits on, and the running sessions the dialog names.
-let deleting: number | undefined;
-let deleteLoss: WorkItemLoss | null = null;
-let deleteLossRequest: number | undefined;
-let deletion: ReturnType<typeof archivalOf> | undefined;
-// The repository the dialog of the records place is open on, and the broad gate command the person typed or the daemon proposed, which the field shows while a setup would write a `config.json`.
-let recordsRepository: number | undefined;
-let recordsCommand = "";
-// Whether the person typed in the field since the dialog opened: a command the daemon proposes fills only a field nobody typed in.
-let recordsTyped = false;
-// The dialog's latest plan: its request and the command it was asked for, what the daemon answered, or null until it answers, and the command that answer is of. The plan the files were last drawn from is kept, so a key in the field redraws none of them.
-let recordsPlanRequest: number | undefined;
-let recordsAskedFor = "";
-let recordsPlan: RecordsPlanned | null = null;
-let recordsPlannedFor: string | null = null;
-let recordsDrawn: RecordsPlanned | null | undefined;
-let recordsPlanTimer: ReturnType<typeof setTimeout> | undefined;
 // The registration the form waits on, with the folder it named, and the registration whose repository the lists did not hold when it was answered, with the repositories they held then and the time until which the `inbox` that follows the answer is awaited: that `inbox` lists the repository, and an answer that changed nothing is followed by none.
 let registering: { requestId: number; folder: string } | undefined;
 let registeredLate: { folder: string; before: readonly Repository[]; until: number } | undefined;
 // How long after a registration's answer an `inbox` is read as the one that follows it. The daemon sends the two one after the other.
 const REGISTERED_WAIT_MS = 1000;
-// What the dialog that asks before the daemon ends is open for: a restart, or a complete quit.
-let ending: DaemonEnd | undefined;
-// The plan the settings dialog asked for, to list the repository's bases: its request, and what the daemon answered.
-let settingsPlanRequest: number | undefined;
 /** The route and the destination the person chose in this opening of the "New work item" form. */
 let routeChoice: RouteName = "whole";
 let destinationChoice: DestinationChoice | null = "pull-request";
-let settingsPlan: PlanAnswered | null = null;
 
 const lists: Record<"inbox" | "history" | "archived", ListScreen> = {
   inbox: listScreen("inbox", { openView, filter, restore }, MAC),
@@ -367,11 +261,6 @@ function filter(state: StateFilter): void {
   showNarrowed();
 }
 
-/** Whether a dialog of the page is open, any of them, or a menu stands in the page: a repository's or a work item's (./menu), or a pane's while it is open (./work-item-view). The window reads none of its keys then. */
-function dialogOpen(): boolean {
-  return document.querySelector('dialog[open], [role="menu"]') !== null;
-}
-
 /** Acts on a key pressed with the Command key, on every screen: K puts the focus in the search field, N opens the "New work item" form, W closes the pane in front, F opens the find bar over the pane in front, and G with or without the Shift key goes to the previous or the next match while the bar is open (./view/lists, `commandKey`). The key is kept from the terminal whatever it did. */
 function onCommandKey(event: KeyboardEvent): void {
   const key = commandKey({ code: event.code, meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey }, { mac: MAC, dialogOpen: dialogOpen(), menuOpen: menuOpen(), paneInFront: findable(), finding: finding() });
@@ -417,146 +306,6 @@ function onKey(event: KeyboardEvent): void {
   event.preventDefault();
   if (key !== "open") list.move(key);
   else if (front !== "archived" && list.selected() !== undefined) openView(list.selected() as number);
-}
-
-function forget(dialog: HTMLDialogElement): void {
-  for (const [requestId, known] of asking) if (known.dialog === dialog) asking.delete(requestId);
-}
-
-/** Opens a dialog that waits on a request, with no refusal shown, its button on and every list at its top. Nothing opens over another dialog. */
-function opened(of: Asking): boolean {
-  if (dialogOpen()) return false;
-  forget(of.dialog);
-  of.error.textContent = "";
-  of.button.disabled = false;
-  of.dialog.showModal();
-  // A list a draw keeps is the element the last opening left, and Chromium gives it back the scroll it had then. So each opening starts every list at its top, once the dialog shows and the list has a box to scroll.
-  for (const list of of.dialog.querySelectorAll<HTMLElement>("ul")) list.scrollTop = 0;
-  return true;
-}
-
-/** Sends a dialog's request. One request per answer: the dialog's button stays off until the daemon answers. */
-function ask(of: Asking, message: (requestId: number) => ClientMessage): void {
-  const requestId = request();
-  forget(of.dialog);
-  asking.set(requestId, of);
-  of.error.textContent = "";
-  of.button.disabled = true;
-  send(message(requestId));
-}
-
-/** Takes the daemon's answer to a dialog's request: `done` closes the dialog, and a refusal is shown in it. It answers whether the dialog took the answer: one that closed meanwhile takes none. */
-function answered(requestId: number, refusal: string | null): boolean {
-  const of = asking.get(requestId);
-  if (!of) return false;
-  asking.delete(requestId);
-  if (!of.dialog.open) return false;
-  if (refusal === null) {
-    of.dialog.close();
-  } else {
-    of.error.textContent = refusal;
-    of.button.disabled = false;
-  }
-  return true;
-}
-
-/** Whether a dialog's request is with the daemon, unanswered. Its button stays off meanwhile, whatever the dialog's own choices say. */
-function waiting(of: Asking): boolean {
-  return [...asking.values()].includes(of);
-}
-
-/** The lines a dialog names, each whole on a line of a list. */
-function namedLines(lines: readonly string[], whole = false): HTMLUListElement {
-  const list = document.createElement("ul");
-  list.className = whole ? "named whole" : "named";
-  list.append(...namedRows(lines));
-  return list;
-}
-
-/** The rows of a list of named lines, each line whole in a row of its own. */
-function namedRows(lines: readonly string[]): HTMLLIElement[] {
-  return lines.map((line) => {
-    const item = document.createElement("li");
-    const words = document.createElement("span");
-    words.textContent = line;
-    item.append(words);
-    return item;
-  });
-}
-
-// What each kept part of a dialog was last drawn from. A draw of the daemon's lists leaves a part alone while those values are the same, so a list keeps its scroll and the row under the pointer keeps its tooltip. A part is kept across a close and an opening too, so `opened` starts every list at its top.
-const drawnFrom = new WeakMap<HTMLElement, readonly unknown[]>();
-
-/** Draws a part of a dialog anew only where the values it is drawn from are not ./view/removal's `sameValues` as those it was last drawn from. `build` reads no value that `from` does not hold, so no value the drawing reads is left out of the comparison. */
-function drawWhereChanged(part: HTMLElement, from: readonly unknown[], build: () => Node[]): void {
-  const last = drawnFrom.get(part);
-  if (last !== undefined && sameValues(last, from)) return;
-  part.replaceChildren(...build());
-  drawnFrom.set(part, from);
-}
-
-/** A loss list's row: a commit's hash and its subject as two parts, or a path as one, with the whole subject or path in its tooltip. */
-function lossRow(row: LossRow): HTMLLIElement {
-  const item = document.createElement("li");
-  const part = (className: string, text: string): HTMLSpanElement => {
-    const span = document.createElement("span");
-    span.className = className;
-    span.textContent = text;
-    return span;
-  };
-  if ("hash" in row) {
-    item.title = row.subject;
-    item.append(part("hash", row.hash), part("subject", row.subject));
-  } else {
-    item.title = row.path;
-    item.append(part("path", row.path));
-  }
-  return item;
-}
-
-/** What a dialog draws of a loss: a section for each kind of thing it names, with its heading, a list of its rows, each on one line, and how many more there are where the daemon cut the list. */
-function lossParts(loss: WorkItemLoss): HTMLElement[] {
-  return lossSections(loss).map(({ caption, rows, more }) => {
-    const section = document.createElement("section");
-    const head = document.createElement("h3");
-    head.className = "caption";
-    head.textContent = caption;
-    const list = document.createElement("ul");
-    list.className = "loss";
-    list.append(...rows.map(lossRow));
-    section.append(head, list);
-    if (more !== "") {
-      const rest = document.createElement("p");
-      rest.className = "more";
-      rest.textContent = more;
-      section.append(rest);
-    }
-    return section;
-  });
-}
-
-/** Draws into a session dialog's container the sections ./view/removal's `sessionSections` gives: the sessions that run, then those that wait for the machine, each section with its heading and a list of its lines. The container is hidden where no section stands. The sections are drawn anew only where a heading or a line changed: the lines are new arrays at each draw, so they are compared by their words. */
-function drawSessions(id: string, named: SessionsNamed): void {
-  const sections = sessionSections(named);
-  const container = byId(id);
-  container.hidden = sections.length === 0;
-  drawWhereChanged(
-    container,
-    sections.flatMap(({ caption, lines }) => [caption, lines.length, ...lines]),
-    () =>
-      sections.map(({ caption, lines }) => {
-        const section = document.createElement("section");
-        const head = document.createElement("h3");
-        head.className = "caption";
-        head.textContent = caption;
-        section.append(head, namedLines(lines));
-        return section;
-      }),
-  );
-}
-
-function repositoryOf(id: number | undefined): Repository | undefined {
-  return held.repositories.find((known) => known.id === id);
 }
 
 /** A button of a repository's row in the sidebar, as it is drawn now: the one that folds it, its "+" or its "…". */
@@ -706,487 +455,6 @@ function onMenuKey(event: KeyboardEvent): void {
   openWorkItemMenu(of.workItem, { x: box.left + box.height, y: box.bottom }, within);
 }
 
-/** Draws what the rename dialog holds of its plan: whether the branch can be renamed too, or stands to be made, and the branch it would get or why it keeps its name. The choice is checked only where the plan lets the rename run with it, so what `rename` sends is the box as it stands. */
-function showRenamePlan(): void {
-  // A work item the lists no longer hold is read as one with a branch: its rename is refused either way.
-  const branched = held.workItems.find((known) => known.id === renaming)?.branch !== null;
-  const choice = renameChoice(renamePlan, branched);
-  renameBranch.disabled = !choice.enabled;
-  renameBranch.checked = choice.makes || (choice.enabled && renameBranch.checked);
-  renamePlanPlace.textContent = choice.says;
-}
-
-/** Asks the daemon what a rename of the branch after the name typed would give, now. With no name it asks nothing. */
-function askRenamePlan(): void {
-  clearTimeout(renamePlanTimer);
-  renamePlanTimer = undefined;
-  renamePlan = null;
-  if (renaming === undefined || renameField.value.trim() === "") {
-    renamePlanRequest = undefined;
-  } else {
-    renamePlanRequest = request();
-    renamePlansAsked.add(renamePlanRequest);
-    send({ type: "planRename", requestId: renamePlanRequest, id: renaming, title: renameField.value });
-  }
-  showRenamePlan();
-}
-
-/** Takes the daemon's answer to a rename's plan, or its refusal, where it answers the dialog's latest plan. It answers whether the message was of such a plan at all. */
-function takeRenamePlan(requestId: number, answered: RenamePlanned): boolean {
-  const of = planAnswer(renamePlanRequest, renamePlansAsked, requestId);
-  renamePlansAsked.delete(requestId);
-  if (of === "latest") {
-    renamePlan = answered;
-    showRenamePlan();
-  }
-  return of !== "other";
-}
-
-/** Opens the rename dialog on a work item, with its name selected in the field. */
-function openRename(workItemId: number): void {
-  const workItem = held.workItems.find((known) => known.id === workItemId);
-  if (!workItem || dialogOpen()) return;
-  renaming = workItemId;
-  renameRequest = undefined;
-  renameField.value = workItem.title;
-  renameBranch.checked = false;
-  renameError.textContent = "";
-  renameButton.disabled = false;
-  renameDialog.showModal();
-  renameField.select();
-  askRenamePlan();
-}
-
-/** Sends the rename the dialog holds: the name typed, and whether the branch is renamed too, or made where the work item has none. The daemon refuses an empty name. */
-function rename(): void {
-  if (renaming === undefined) return;
-  renameRequest = request();
-  renameError.textContent = "";
-  // One rename per answer: the button stays off until the daemon answers.
-  renameButton.disabled = true;
-  send({ type: "renameWorkItem", requestId: renameRequest, id: renaming, title: renameField.value, branch: renameBranch.checked });
-}
-
-/** The last part of a folder's path, which names a repository a person gave no name. */
-function lastPart(folder: string): string {
-  return folder.split("/").filter(Boolean).at(-1) ?? folder;
-}
-
-/** Draws the settings dialog's menu of bases, from the plan the dialog holds, with `value` chosen where the menu lists it. */
-function showSettingsBases(value: string): void {
-  const menu = settingsBases(settingsPlan, repositoryOf(settingsOf)?.defaultBase ?? null);
-  const options = (bases: readonly string[]): HTMLOptionElement[] => bases.map((base) => new Option(base, base));
-  const group = (label: string, bases: readonly string[]): HTMLOptGroupElement[] => {
-    if (bases.length === 0) return [];
-    const element = document.createElement("optgroup");
-    element.label = label;
-    element.append(...options(bases));
-    return [element];
-  };
-  settingsBase.replaceChildren(new Option("The repository's default branch", ""), ...group("Local", menu.local), ...group("Remote", menu.remote));
-  settingsBase.value = ["", ...menu.local, ...menu.remote].includes(value) ? value : menu.value;
-}
-
-/** Opens a repository's settings: the name a person gave it, the base of its new work items, in a menu of the bases the daemon is asked for, and the patterns of the branches the person merges, with the default branch the same plan names in the hint under them. */
-function openSettings(repositoryId: number): void {
-  const repository = repositoryOf(repositoryId);
-  if (!repository || !opened(SETTINGS)) return;
-  settingsOf = repositoryId;
-  settingsName.value = repository.customName ?? "";
-  // An empty name gives the repository the last part of its folder as its name.
-  settingsName.placeholder = lastPart(repository.folder);
-  settingsPlan = null;
-  showSettingsBases(repository.defaultBase ?? "");
-  // The account's menu is shown only where there is an account to choose, and its first choice leaves the repository to the default.
-  settingsAccountField.hidden = !offersAccounts(held.accounts);
-  settingsAccountMenu.replaceChildren(...(held.accounts ? accountChoices(held.accounts, "The default", held.accounts.defaultId) : []).map(({ value, label }) => new Option(label, value)));
-  settingsAccountMenu.value = String(repository.accountId ?? "");
-  settingsMerges.value = mergesText(repository);
-  settingsMergesHint.textContent = mergesHint(null);
-  settingsName.select();
-  // A plan lists the repository's bases as the form's menu lists them, and creates nothing.
-  settingsPlanRequest = request();
-  send({ type: "planWorkItem", requestId: settingsPlanRequest, repo: repository.folder, title: "" });
-}
-
-/** Takes the daemon's answer to the settings dialog's plan, or its refusal, which the dialog shows. It answers whether the message was of that plan. */
-function takeSettingsPlan(requestId: number, plan: PlanAnswered): boolean {
-  if (requestId !== settingsPlanRequest) return false;
-  settingsPlanRequest = undefined;
-  if (!settingsDialog.open) return true;
-  settingsPlan = plan;
-  // The base a person chose while the daemon was asked stays chosen.
-  showSettingsBases(settingsBase.value);
-  settingsMergesHint.textContent = mergesHint("error" in plan ? null : plan.defaultBranch);
-  if ("error" in plan) SETTINGS.error.textContent = plan.error;
-  return true;
-}
-
-/** Sends what the settings dialog changed, and closes it where it changed nothing. */
-function saveSettings(): void {
-  const repository = repositoryOf(settingsOf);
-  if (!repository) return;
-  // A hidden menu of accounts changes no account.
-  const fields = settingsFields(repository, settingsName.value, settingsBase.value, settingsAccountField.hidden ? String(repository.accountId ?? "") : settingsAccountMenu.value, settingsMerges.value);
-  if (Object.keys(fields).length === 0) settingsDialog.close();
-  else ask(SETTINGS, (requestId) => ({ type: "setRepository", requestId, id: repository.id, ...fields }));
-}
-
-/** The work item whose account the account dialog sets, while it is open. */
-let accountOf: number | undefined;
-
-/** Opens the dialog that sets a work item's account, with the one set on it chosen, and its first choice, which leaves it to its repository's, named with the account that gives. */
-function openAccount(workItemId: number): void {
-  const workItem = held.workItems.find((listed) => listed.id === workItemId);
-  const accounts = held.accounts;
-  if (!workItem || !accounts || !opened(ACCOUNT)) return;
-  accountOf = workItemId;
-  const gives = repositoryOf(workItem.repoId)?.accountId ?? accounts.defaultId;
-  accountMenu.replaceChildren(...accountChoices(accounts, "The repository's", gives).map(({ value, label }) => new Option(label, value)));
-  accountMenu.value = String(workItem.accountId ?? "");
-  accountMenu.focus();
-}
-
-/** Sends the account the dialog chose for its work item, and closes it where the choice is the one set. */
-function saveAccount(): void {
-  const workItem = held.workItems.find((listed) => listed.id === accountOf);
-  if (!workItem) return;
-  const accountId = accountMenu.value === "" ? null : Number(accountMenu.value);
-  if (accountId === (workItem.accountId ?? null)) accountDialog.close();
-  else ask(ACCOUNT, (requestId) => ({ type: "setWorkItem", requestId, id: workItem.id, accountId }));
-}
-
-/** The work item the route dialog changes the route of, while it is open, with the folder of its repository and its stored base, which the dialog's plan and its merge are read for. */
-let routing: { id: number; repo: string; base: string | null } | undefined;
-/** The plan of the route dialog's repository, once the daemon answered it, and the request that asked for it, while it is unanswered. */
-let routePlan: FormPlan | null = null;
-let routePlanRequest: number | undefined;
-/** The route and the destination the route dialog's fields hold. */
-let routeDialogChoice: RouteName = "whole";
-let routeDialogDestinationChoice: DestinationChoice | null = "pull-request";
-
-/** The route dialog as it stands now (./view/route, `routeDialog`): from the plan it holds, the work item's repository and stored base, and the person's choices. */
-function routeDialogNow(): ReturnType<typeof routeDialog> {
-  return routeDialog(routePlan, routing?.repo ?? "", routeDialogChoice, routeDialogDestinationChoice, routing?.base ?? null);
-}
-
-/** Draws the route dialog's fields, with the hint under each for the option it holds, or the sentence that stands in their place. "Change" is off while no field stands and while the daemon has not answered it. */
-function showRouteDialog(): void {
-  const fields = routeDialogNow();
-  routeDialogFields.hidden = !fields.shown;
-  routeDialogSays.hidden = fields.says === "";
-  routeDialogSays.textContent = fields.says;
-  if (routeDialogRoute.options.length === 0) routeDialogRoute.replaceChildren(...ROUTE_OPTIONS.map(({ value, label }) => new Option(label, value)));
-  routeDialogRoute.value = fields.route;
-  routeDialogRouteHint.textContent = fields.routeHint;
-  routeDialogDestinationPlace.hidden = !fields.destinationShown;
-  routeDialogDestination.replaceChildren(...fields.destinations.map(({ value, label }) => new Option(label, value)));
-  if (fields.destination !== null) routeDialogDestination.value = fields.destination;
-  routeDialogDestinationHint.textContent = fields.destinationShown ? fields.destinationHint : "";
-  ROUTE.button.disabled = !fields.shown || waiting(ROUTE);
-}
-
-/** Opens the dialog that changes a work item's route, on the route the work item carries (./view/route, `routeOpening`), and asks the daemon for the plan of its repository, which says whether the repository is on the Owl Chain and which bases a merge is offered into. */
-function openRoute(workItemId: number): void {
-  const workItem = held.workItems.find((listed) => listed.id === workItemId);
-  const repository = workItem && repositoryOf(workItem.repoId);
-  if (!workItem || !repository || !opened(ROUTE)) return;
-  routing = { id: workItemId, repo: repository.folder, base: workItem.baseBranch };
-  byId("route-head").textContent = `Route ${workItem.title}`;
-  const opening = routeOpening(workItem.route);
-  routeDialogChoice = opening.route;
-  routeDialogDestinationChoice = opening.destination;
-  routeDialogWhy.value = "";
-  routePlan = null;
-  showRouteDialog();
-  // A plan creates nothing, and its title is not read for what the dialog shows.
-  routePlanRequest = request();
-  send({ type: "planWorkItem", requestId: routePlanRequest, repo: repository.folder, title: "" });
-}
-
-/** Takes the daemon's answer to the route dialog's plan, or its refusal, which the dialog shows. It answers whether the message was of that plan. */
-function takeRoutePlan(requestId: number, plan: PlanAnswered): boolean {
-  if (requestId !== routePlanRequest) return false;
-  routePlanRequest = undefined;
-  if (!routeDialogElement.open || routing === undefined) return true;
-  routePlan = { repo: routing.repo, ...plan };
-  if ("error" in plan) ROUTE.error.textContent = plan.error;
-  showRouteDialog();
-  if (!routeDialogFields.hidden) routeDialogWhy.focus();
-  return true;
-}
-
-/** Sends the change the route dialog holds, with the grounds typed. The daemon refuses empty grounds and a change that changes nothing, and its `done` closes the dialog. */
-function changeRouteOf(): void {
-  const route = routeOf(routeDialogNow());
-  const id = routing?.id;
-  if (route === undefined || id === undefined) return;
-  ask(ROUTE, (requestId) => ({ type: "changeRoute", requestId, workItemId: id, route, grounds: routeDialogWhy.value }));
-}
-
-// The requests the Accounts dialog sent, which its own place answers: the dialog stays open, and a refusal is said in it.
-const accountsAsked = new Set<number>();
-// The account whose row shows the field that renames it, while one does.
-let renamingAccount: number | undefined;
-
-// The account whose row asks whether to remove it, while one does.
-let removingAccount: number | undefined;
-
-/** Sends a request of the Accounts dialog, and answers with its id. */
-function askAccounts(message: (requestId: number) => ClientMessage): number {
-  const requestId = request();
-  accountsAsked.add(requestId);
-  accountsError.textContent = "";
-  send(message(requestId));
-  return requestId;
-}
-
-/** Takes the daemon's answer to a request of the Accounts dialog: `done` closes a row's rename field and its question of a removal, and a refusal is said in the dialog with what was typed kept. It answers whether the request was the dialog's. */
-function takeAccountsAnswer(requestId: number, refusal: string | null): boolean {
-  if (!accountsAsked.delete(requestId)) return false;
-  if (refusal !== null) {
-    signInRefused(requestId);
-    accountsError.textContent = refusal;
-    return true;
-  }
-  accountsError.textContent = "";
-  renamingAccount = undefined;
-  removingAccount = undefined;
-  // The `accounts` that carries a change draws the list again, and a request that changed nothing sends none.
-  if (accountsDialog.open) showAccounts();
-  return true;
-}
-
-/** Shows the Accounts dialog's entry in the sidebar's foot where the daemon keeps accounts, and hides it against a daemon of an earlier build. */
-function showAccountsEntry(): void {
-  accountsButton.hidden = held.accounts === null;
-}
-
-/** Opens the Accounts dialog, against a daemon that keeps accounts and where no other dialog is open. */
-function openAccounts(): void {
-  if (held.accounts === null || dialogOpen()) return;
-  renamingAccount = undefined;
-  removingAccount = undefined;
-  accountsError.textContent = "";
-  showAccounts();
-  accountsDialog.showModal();
-}
-
-/**
- * Draws the Accounts dialog's rows: each account's name, with its folder and
- * its sign-in under it, the default said in words or the button that makes
- * it the default, the buttons that sign it in and read its sign-in again,
- * and the buttons that rename and remove it, its limit values and its last
- * refresh under its sign-in, and "Refresh usage" with what a refresh spends
- * said beside it; while it is renamed, the field
- * and its two buttons; and while its removal is asked, what the removal does
- * and clears, and its two buttons. The sign-in pane the dialog draws is
- * shown under the list.
- */
-function showAccounts(): void {
-  byId("accounts-list").replaceChildren(
-    // Whether a session runs under an account is read as the dialog is drawn: a session that starts later is refused its refresh by the daemon, in words.
-    ...accountRows(held.accounts, Date.now(), held.sessions, held.headless).map((row) => {
-      const item = document.createElement("li");
-      item.dataset.account = String(row.id);
-      const button = (text: string, act: () => void): HTMLButtonElement => {
-        const made = document.createElement("button");
-        made.type = "button";
-        made.className = "quiet";
-        made.textContent = text;
-        made.addEventListener("click", act);
-        return made;
-      };
-      const acts = document.createElement("span");
-      acts.className = "account-acts";
-      if (renamingAccount === row.id) {
-        const field = document.createElement("input");
-        field.autocomplete = "off";
-        field.value = row.name;
-        field.setAttribute("aria-label", `New name of ${row.name}`);
-        const save = (): void => {
-          const id = row.id;
-          askAccounts((requestId) => ({ type: "renameAccount", requestId, id, name: field.value }));
-        };
-        field.addEventListener("keydown", (event) => {
-          if (event.key !== "Enter") return;
-          event.preventDefault();
-          save();
-        });
-        acts.append(
-          button("Cancel", () => {
-            renamingAccount = undefined;
-            showAccounts();
-          }),
-          button("Rename", save),
-        );
-        item.append(field, acts);
-        queueMicrotask(() => field.select());
-        return item;
-      }
-      const removal = removingAccount === row.id && held.accounts !== null ? accountRemoval(held.accounts, row.id, held.repositories, held.workItems, held.archived) : null;
-      if (removal !== null) {
-        const asks = document.createElement("span");
-        asks.className = "account-name";
-        const says = document.createElement("span");
-        says.textContent = removal.says;
-        asks.append(says);
-        for (const line of removal.cleared) {
-          const cleared = document.createElement("span");
-          cleared.className = "account-folder";
-          cleared.textContent = line;
-          asks.append(cleared);
-        }
-        const id = row.id;
-        acts.append(
-          button("Cancel", () => {
-            removingAccount = undefined;
-            showAccounts();
-          }),
-          button("Remove the account", () => askAccounts((requestId) => ({ type: "removeAccount", requestId, id }))),
-        );
-        item.append(asks, acts);
-        return item;
-      }
-      const named = document.createElement("span");
-      named.className = "account-name";
-      const name = document.createElement("span");
-      name.textContent = row.name;
-      const folder = document.createElement("span");
-      folder.className = "account-folder";
-      folder.textContent = row.folder;
-      named.append(name, folder);
-      if (row.signIn !== null) {
-        const signIn = document.createElement("span");
-        signIn.className = "account-sign-in";
-        signIn.textContent = row.signIn;
-        named.append(signIn);
-      }
-      for (const line of [...row.usage, ...(row.refreshed === null ? [] : [row.refreshed]), ...(row.offersRefresh ? [REFRESH_SAYS] : [])]) {
-        const said = document.createElement("span");
-        said.className = "account-usage";
-        said.textContent = line;
-        named.append(said);
-      }
-      if (row.isDefault) {
-        const said = document.createElement("span");
-        said.className = "is-default";
-        said.textContent = "The default";
-        acts.append(said);
-      } else {
-        const id = row.id;
-        acts.append(button("Make the default", () => askAccounts((requestId) => ({ type: "setDefaultAccount", requestId, id }))));
-      }
-      if (row.offersSignIn) {
-        const id = row.id;
-        const signIn = button("Sign in", () => askedSignIn(askAccounts((requestId) => ({ type: "signIn", requestId, id, ...SIGN_IN_SIZE })), id));
-        // `showSignIn` disables it while a sign-in this window started waits or runs.
-        signIn.dataset.signIn = "";
-        acts.append(signIn, button("Check sign-in", () => askAccounts((requestId) => ({ type: "readSignIn", requestId, id }))));
-      }
-      if (row.offersRefresh) {
-        const id = row.id;
-        acts.append(button("Refresh usage", () => askAccounts((requestId) => ({ type: "refreshUsage", requestId, id }))));
-      }
-      if (!row.fixed)
-        acts.append(
-          button("Rename", () => {
-            renamingAccount = row.id;
-            removingAccount = undefined;
-            showAccounts();
-          }),
-          button("Remove…", () => {
-            removingAccount = row.id;
-            renamingAccount = undefined;
-            showAccounts();
-          }),
-        );
-      item.append(named, acts);
-      return item;
-    }),
-  );
-  // After the rows, so the rows' "Sign in" buttons it disables stand.
-  showSignIn();
-}
-
-/** Adds an account whose folder the daemon makes, with no name: the daemon opens its sign-in at once, drawn under the list, and names the account from the login once the sign-in ends with one. */
-function addMadeAccount(): void {
-  askedSignIn(
-    askAccounts((requestId) => ({ type: "addAccount", requestId, ...SIGN_IN_SIZE })),
-    null,
-  );
-}
-
-/** Adds the account a person hands over: the folder chosen in the system's dialog, which the daemon names from the folder's login, or by its last name where it holds none. A dialog that chose no folder adds nothing. */
-function addAccount(): void {
-  void window.owlery.pickFolder().then((folder) => {
-    if (folder === null || !accountsDialog.open) return;
-    askAccounts((requestId) => ({ type: "addAccount", requestId, folder }));
-  });
-}
-
-/** Takes the daemon's word on how this window's add ended: where no account named from a login came of it, the dialog says why in its refusal line. */
-function takeAddEnded(says: string | null): void {
-  if (says !== null && accountsDialog.open) accountsError.textContent = says;
-}
-
-/** Opens the dialog that takes a repository's icon, with the one it has selected in the field. */
-function openIcon(repositoryId: number): void {
-  const repository = repositoryOf(repositoryId);
-  if (!repository || !opened(ICON)) return;
-  iconOf = repositoryId;
-  iconField.value = repository.icon ?? "";
-  iconField.select();
-}
-
-/** Draws the list of the hidden repositories, each with the button that shows it again, and closes the dialog where none is hidden any more. */
-function showHidden(): void {
-  const { hidden } = hiddenRepositories(held.repositories);
-  if (hidden.length === 0 && hiddenDialog.open) hiddenDialog.close();
-  byId("hidden-list").replaceChildren(
-    ...hidden.map((repository) => {
-      const name = document.createElement("span");
-      name.textContent = repository.name;
-      // Two repositories of one name are told apart by their folders.
-      name.title = repository.folder;
-      const show = document.createElement("button");
-      show.type = "button";
-      show.className = "quiet";
-      show.textContent = "Show";
-      show.addEventListener("click", () => send({ type: "setRepository", requestId: request(), id: repository.id, hidden: false }));
-      const item = document.createElement("li");
-      item.append(name, show);
-      return item;
-    }),
-  );
-}
-
-/** Opens the dialog that takes the name of a repository's new group, with an empty field. */
-function openGroup(repositoryId: number): void {
-  const repository = repositoryOf(repositoryId);
-  if (!repository || !opened(GROUP)) return;
-  groupOf = repositoryId;
-  byId("group-head").textContent = `New group in ${repository.name}`;
-  groupName.value = "";
-  groupName.focus();
-}
-
-/**
- * Opens the dialog that takes the message a person reverses a decision
- * with, as a press of "Reverse" on the decision's line in its work item's
- * view asks. The dialog names the decision, and its field is empty. Nothing
- * opens for a decision the window no longer lists as standing.
- */
-function openReverse(workItemId: number, decisionId: number): void {
-  const workItem = held.workItems.find((item) => item.id === workItemId);
-  const line = workItem && decisionLines(workItem, Date.now()).find((listed) => listed.id === decisionId);
-  if (!line || line.reversed !== null || !opened(REVERSE)) return;
-  reversing = { workItemId, decisionId };
-  byId("reverse-decision").textContent = `${line.kind}: ${line.says}`;
-  reverseMessage.value = "";
-  reverseMessage.focus();
-}
-
 /**
  * Sends the person's mark that a step left for them on a work item is taken,
  * as a press of "Mark taken" on the step's line in its work item's view
@@ -1195,330 +463,6 @@ function openReverse(workItemId: number, decisionId: number): void {
  */
 function markTaken(workItemId: number, stepId: number): void {
   send({ type: "markStepTaken", requestId: request(), workItemId, stepId });
-}
-
-function openHidden(): void {
-  if (dialogOpen()) return;
-  showHidden();
-  hiddenDialog.showModal();
-}
-
-/**
- * Draws what the removal's dialog names, from the daemon's lists as they are
- * now: the repository, each work item it holds, each session that runs and
- * apart from them each that waits for the machine, and its two choices as
- * ./view/removal's `removalChoice` has them. Where the
- * choice to delete the work items is taken, it asks the daemon for the loss
- * of each work item it holds none of, and names each loss under its work
- * item. It closes the dialog where the daemon no longer keeps the
- * repository.
- */
-function showRemove(): void {
-  const repository = repositoryOf(removing);
-  if (!repository) {
-    if (removeDialog.open) removeDialog.close();
-    return;
-  }
-  removal = removalOf(repository, held.workItems, held.archived, held.sessions, held.headless, held.paneKinds);
-  byId("remove-head").textContent = `Remove ${repository.name} from Owlery`;
-  const workItems = byId("remove-work-items");
-  workItems.hidden = removal.workItems.length === 0;
-  const listed = removal.workItems.map(({ title, archived }) => (archived ? `${title} (archived)` : title));
-  const list = workItems.querySelector("ul");
-  if (list) drawWhereChanged(list, listed, () => namedRows(listed));
-  drawSessions("remove-sessions", removal.sessions);
-  const deletes = removeDelete.checked && removal.workItems.length > 0;
-  if (deletes) {
-    for (const { id } of removal.workItems) {
-      if (removeLosses.has(id) || [...removeLossAsked.values()].includes(id)) continue;
-      const requestId = request();
-      removeLossAsked.set(requestId, id);
-      send({ type: "readLoss", requestId, id });
-    }
-  }
-  const losses = removal.workItems.map(({ id }) => removeLosses.get(id));
-  // A choice that cannot be taken is not taken.
-  if (!removalChoice(removal.workItems.length, deletes, false, losses, false).trashEnabled) removeTrash.checked = false;
-  const choice = removalChoice(removal.workItems.length, deletes, removeTrash.checked, losses, removeForce.checked);
-  byId("remove-says").textContent = choice.says;
-  byId("remove-delete-label").hidden = !choice.deleteShown;
-  byId("remove-force-label").hidden = !choice.forceShown;
-  removeTrash.disabled = !choice.trashEnabled;
-  REMOVE.button.disabled = !choice.enabled || waiting(REMOVE);
-  const named = byId("remove-losses");
-  named.hidden = !deletes;
-  // Drawn from the choice to delete, which names no work item where it is not taken, and from each work item's id, title, loss and branch, with whether Owlery made the branch, so a check of "Force delete" or an `inbox` that changes none of them leaves the lists as they are.
-  const drawn = (deletes ? removal.workItems : []).map(({ id, title }) => {
-    const known = [...held.workItems, ...held.archived].find((workItem) => workItem.id === id);
-    return { id, title, loss: removeLosses.get(id) ?? null, branch: known?.branch, ownsBranch: known?.ownsBranch, known };
-  });
-  drawWhereChanged(
-    named,
-    drawn.flatMap(({ id, title, loss, branch, ownsBranch }) => [id, title, loss, branch, ownsBranch]),
-    () =>
-      drawn.flatMap(({ title, loss, known }) => {
-        const head = document.createElement("h3");
-        head.className = "work-item";
-        head.textContent = title;
-        const says = document.createElement("p");
-        says.className = "says";
-        says.textContent = deleteSays(loss, known);
-        return [head, says, ...(loss === null ? [] : lossParts(loss))];
-      }),
-  );
-}
-
-/** Forgets the losses the removal's dialog read, and its choice to force, so each is read and chosen anew. */
-function forgetRemoveLosses(): void {
-  removeLosses.clear();
-  removeLossAsked.clear();
-  removeForce.checked = false;
-}
-
-/** Takes the daemon's answer to a read the removal's dialog asked for: a loss, which the dialog then names, or a refusal, which it shows. A read of a work item the dialog no longer names, such as one a removal deleted before it was refused, is dropped: its answer is "no work item", which would take the place of the removal's own refusal. It answers whether the read was the dialog's. */
-function takeRemoveLoss(requestId: number, answered: { loss: WorkItemLoss } | { error: string }): boolean {
-  const id = removeLossAsked.get(requestId);
-  if (id === undefined) return false;
-  removeLossAsked.delete(requestId);
-  if (!removeDialog.open || !removeDelete.checked || !removal?.workItems.some((workItem) => workItem.id === id)) return true;
-  if ("error" in answered) {
-    REMOVE.error.textContent = answered.error;
-    return true;
-  }
-  removeLosses.set(id, answered.loss);
-  showRemove();
-  return true;
-}
-
-/** Opens the dialog of a repository's removal, with the keyboard on the button that removes nothing. */
-function openRemove(repositoryId: number): void {
-  if (!repositoryOf(repositoryId) || !opened(REMOVE)) return;
-  removing = repositoryId;
-  // Both choices are open at each opening, and no loss is held from the one before.
-  removeDelete.checked = false;
-  removeTrash.checked = false;
-  forgetRemoveLosses();
-  showRemove();
-  byId("remove-cancel").focus();
-}
-
-/**
- * Sends the removal the dialog holds, with the work items and the running
- * sessions it named, so the daemon removes and ends what the person read
- * and nothing else. Where the choice to delete the work items is taken, it
- * carries the stamp of each loss the dialog named and whether the deletes
- * are forced. Where the Trash's choice is taken, the repository's folder is
- * moved there once the daemon answers that the repository is removed, and
- * not before.
- */
-function remove(): void {
-  const told = removal;
-  const id = removing;
-  const folder = repositoryOf(id)?.folder;
-  if (told === undefined || id === undefined || folder === undefined) return;
-  const workItems = told.workItems.map((workItem) => workItem.id);
-  const chosen = removeDelete.checked && workItems.length > 0 ? { delete: deletionOf(workItems, removeLosses, removeForce.checked) } : {};
-  const trash = removeTrash.checked && !removeTrash.disabled;
-  ask(REMOVE, (requestId) => {
-    trashing = trash ? { requestId, folder } : undefined;
-    return { type: "removeRepository", requestId, id, workItems, running: told.running, ...chosen };
-  });
-}
-
-/**
- * Draws the delete dialog, from the daemon's lists as they are now and from
- * the loss the daemon answered with: the work item, what ./view/removal's
- * `deleteSays` says of the loss, each thing the loss names, each session
- * that runs and apart from them each that waits for the machine, and the
- * two controls as `deleteChoice` has them. It closes the
- * dialog where the window's lists no longer hold the work item.
- */
-function showDelete(): void {
-  const workItem = [...held.workItems, ...held.archived].find((known) => known.id === deleting);
-  if (!workItem) {
-    if (deleteDialog.open) deleteDialog.close();
-    return;
-  }
-  deletion = archivalOf(workItem, held.sessions, held.headless, held.paneKinds);
-  byId("delete-head").textContent = `Delete ${workItem.title}`;
-  byId("delete-says").textContent = deleteSays(deleteLoss, workItem);
-  // The loss is a new object at each read, so the lists are drawn anew at a read and are left as they are at an `inbox` or a check of "Force delete".
-  const loss = deleteLoss;
-  drawWhereChanged(byId("delete-loss"), [loss], () => (loss === null ? [] : lossParts(loss)));
-  drawSessions("delete-sessions", deletion.sessions);
-  const choice = deleteChoice(deleteLoss, deleteForce.checked);
-  byId("delete-force-label").hidden = !choice.forceShown;
-  DELETE.button.disabled = !choice.enabled || waiting(DELETE);
-}
-
-/** Asks the daemon what a delete of the dialog's work item would lose. Until it answers the dialog names no loss, its choice to force is not taken, and its button is off. */
-function readDeleteLoss(): void {
-  const id = deleting;
-  if (id === undefined) return;
-  deleteLoss = null;
-  deleteForce.checked = false;
-  deleteLossRequest = request();
-  send({ type: "readLoss", requestId: deleteLossRequest, id });
-  showDelete();
-}
-
-/** Takes the daemon's answer to the read the delete dialog waits on: a loss, which the dialog then names, or a refusal, which it shows. It answers whether the read was the dialog's. */
-function takeDeleteLoss(requestId: number, answered: { loss: WorkItemLoss } | { error: string }): boolean {
-  if (requestId !== deleteLossRequest) return false;
-  deleteLossRequest = undefined;
-  if (!deleteDialog.open) return true;
-  if ("error" in answered) {
-    DELETE.error.textContent = answered.error;
-    return true;
-  }
-  deleteLoss = answered.loss;
-  showDelete();
-  return true;
-}
-
-/** Opens the delete dialog of a work item, archived or not, with the keyboard on the button that deletes nothing, and asks the daemon what the delete would lose. */
-function openDelete(workItemId: number): void {
-  if (![...held.workItems, ...held.archived].some((known) => known.id === workItemId) || !opened(DELETE)) return;
-  deleting = workItemId;
-  readDeleteLoss();
-  byId("delete-cancel").focus();
-}
-
-/** Sends the delete the dialog holds, with the stamp of the loss it names, whether "Force delete" is checked, and the running sessions it named, so the daemon deletes what the person read and nothing else. */
-function deleteNamed(): void {
-  const told = deletion;
-  const id = deleting;
-  const loss = deleteLoss;
-  if (told === undefined || id === undefined || loss === null) return;
-  const force = deleteChoice(loss, deleteForce.checked).forceShown && deleteForce.checked;
-  ask(DELETE, (requestId) => ({ type: "deleteWorkItem", requestId, id, stamp: loss.stamp, force, running: told.running }));
-}
-
-/**
- * Draws the dialog of the records place, from the daemon's lists as they are
- * now and from the plan the daemon answered with, in the words of ./view/records's
- * `recordsDialog`: what is out of scope, the versions of a move, the
- * commit, each file with its text, the work items whose records the
- * daemon's readers refuse or did not read, the field of the broad gate command, how an
- * administrator makes the inspection check required, and the buttons. It closes
- * the dialog where the window's lists no longer hold the repository.
- */
-function showRecords(): void {
-  const repository = repositoryOf(recordsRepository);
-  if (!repository) {
-    if (recordsPlaceDialog.open) recordsPlaceDialog.close();
-    return;
-  }
-  const words = recordsDialog(repository, recordsPlan, recordsCommand, recordsPlannedFor);
-  const say = (id: string, text: string): void => {
-    byId(id).textContent = text;
-    byId(id).hidden = text === "";
-  };
-  byId("records-head").textContent = words.head;
-  byId("records-scope").textContent = words.scope;
-  say("records-move", words.move);
-  say("records-commit", words.commit);
-  say("records-blocked", words.blocked);
-  byId("records-holds").hidden = words.holds.length === 0;
-  byId("records-holds").querySelector("ul")?.replaceWith(namedLines(words.holds, true));
-  if (recordsDrawn !== recordsPlan) {
-    recordsDrawn = recordsPlan;
-    byId("records-files").replaceChildren(
-      ...words.files.map((file) => {
-        const part = document.createElement(file.text === null ? "p" : "section");
-        if (file.text === null) {
-          part.className = "says";
-          part.textContent = file.says;
-          return part;
-        }
-        const path = document.createElement("span");
-        path.className = "path";
-        path.textContent = file.path;
-        const text = document.createElement("pre");
-        text.textContent = file.text;
-        // A file a move writes over the committed one says so between its path and its text.
-        const says = file.says === "" ? [] : [Object.assign(document.createElement("p"), { className: "says", textContent: file.says })];
-        part.append(path, ...says, text);
-        return part;
-      }),
-    );
-    const unread = byId("records-unread");
-    unread.hidden = words.unread === null;
-    say("records-unread-head", words.unread?.head ?? "");
-    byId("records-unread-list").replaceChildren(
-      ...(words.unread?.items ?? []).map(({ name, why }) => {
-        const item = document.createElement("li");
-        item.append(Object.assign(document.createElement("span"), { className: "name", textContent: name }), Object.assign(document.createElement("span"), { className: "why", textContent: why }));
-        return item;
-      }),
-    );
-    byId("records-unread-list").hidden = (words.unread?.items.length ?? 0) === 0;
-    say("records-unread-says", words.unread?.says ?? "");
-  }
-  byId("records-gate-label").hidden = !words.gate.shown;
-  byId("records-gate-name").textContent = words.gate.label;
-  recordsGate.disabled = !words.gate.enabled;
-  // The field keeps what the person types, and shows the key's own value where the file stands.
-  if (recordsGate.value !== words.gate.value) recordsGate.value = words.gate.value;
-  say("records-gate-says", words.gate.shown ? words.gate.says : "");
-  say("records-required", words.required);
-  RECORDS.button.hidden = !words.submit.shown;
-  RECORDS.button.textContent = words.submit.label;
-  RECORDS.button.disabled = !words.submit.enabled || waiting(RECORDS);
-  byId("records-cancel").textContent = words.cancel;
-}
-
-/** Asks the daemon what a setup of the dialog's repository would write, with the command the dialog holds. Until it answers, the plan the dialog shows is of another command, and its button is off. */
-function askRecordsPlan(): void {
-  const id = recordsRepository;
-  if (id === undefined) return;
-  recordsPlanRequest = request();
-  recordsAskedFor = recordsCommand;
-  send({ type: "planRecords", requestId: recordsPlanRequest, id, broadGate: recordsCommand });
-}
-
-/**
- * Takes the daemon's answer to the plan the dialog of the records place
- * waits on: a plan, which the dialog then shows, or a refusal. A command the
- * daemon proposes fills the field where the person typed none, and the plan
- * is asked again for it. It answers whether the plan was the dialog's.
- */
-function takeRecordsPlan(requestId: number, answered: RecordsPlanned): boolean {
-  if (requestId !== recordsPlanRequest) return false;
-  recordsPlanRequest = undefined;
-  if (!recordsPlaceDialog.open) return true;
-  recordsPlan = answered;
-  recordsPlannedFor = recordsAskedFor;
-  if (!("error" in answered) && answered.proposedBroadGate !== null && !recordsTyped && recordsCommand === "") {
-    recordsCommand = answered.proposedBroadGate;
-    askRecordsPlan();
-  }
-  showRecords();
-  return true;
-}
-
-/** Opens the dialog of the records place on a repository, with the keyboard on the button that writes nothing, and asks the daemon for the plan. A repository of a daemon of an earlier build has no such dialog. */
-function openRecords(repositoryId: number): void {
-  const repository = repositoryOf(repositoryId);
-  if (!repository || recordsOf(repository) === null || !opened(RECORDS)) return;
-  recordsRepository = repositoryId;
-  recordsCommand = "";
-  recordsTyped = false;
-  recordsPlan = null;
-  recordsPlannedFor = null;
-  recordsDrawn = undefined;
-  askRecordsPlan();
-  showRecords();
-  byId("records-cancel").focus();
-}
-
-/** Sends the setup the dialog holds, with the stamp of the plan it shows, so the daemon writes what the person read and nothing else. */
-function setUpRecordsPlace(): void {
-  const repository = repositoryOf(recordsRepository);
-  const plan = recordsPlan;
-  if (!repository || plan === null || "error" in plan || !recordsDialog(repository, plan, recordsCommand, recordsPlannedFor).submit.enabled) return;
-  const command = recordsCommand;
-  ask(RECORDS, (requestId) => ({ type: "setUpRecords", requestId, id: repository.id, broadGate: command, stamp: plan.stamp }));
 }
 
 /** Opens the dialog of the records place for the repository a registration was answered for, where it lacks a part of the place. Where the lists hold no repository at the folder typed, the `inbox` that follows the answer lists the one the daemon added, and `takeLists` opens the dialog then. */
@@ -1536,91 +480,6 @@ function readAgain(): void {
     forgetRemoveLosses();
     showRemove();
   }
-}
-
-/** Draws what the dialog before an archive names, from the daemon's lists as they are now: the work item, each of its sessions that run, and apart from them each that waits for the machine. It closes the dialog where the window's list no longer holds the work item. */
-function showArchive(): void {
-  const workItem = held.workItems.find((known) => known.id === archiving);
-  if (!workItem) {
-    if (sessionsDialog.open) sessionsDialog.close();
-    return;
-  }
-  archival = archivalOf(workItem, held.sessions, held.headless, held.paneKinds);
-  byId("sessions-head").textContent = `Archive ${workItem.title}`;
-  drawSessions("sessions-list", archival.sessions);
-}
-
-/**
- * Archives a work item, at the press of its menu's item. Where none of its
- * sessions runs or waits for the machine, the archive is sent at once: a
- * restore undoes it. Where one does, a dialog names each first, with the
- * keyboard on the button that ends nothing.
- */
-function archive(workItemId: number): void {
-  const workItem = held.workItems.find((known) => known.id === workItemId);
-  if (!workItem) return;
-  const told = archivalOf(workItem, held.sessions, held.headless, held.paneKinds);
-  if (sessionSections(told.sessions).length === 0) {
-    send({ type: "archiveWorkItem", requestId: request(), id: workItemId, running: told.running });
-    return;
-  }
-  if (!opened(SESSIONS)) return;
-  archiving = workItemId;
-  showArchive();
-  byId("sessions-cancel").focus();
-}
-
-/** Sends the archive the dialog holds, with the sessions it named, those that run and those that wait for the machine, so the daemon ends the sessions the person read and no other. */
-function archiveNamed(): void {
-  const told = archival;
-  const id = archiving;
-  if (told === undefined || id === undefined) return;
-  ask(SESSIONS, (requestId) => ({ type: "archiveWorkItem", requestId, id, running: told.running }));
-}
-
-/** Draws the dialog that asks before the daemon ends, from the daemon's lists as they are now: its words for a restart or for a complete quit, every session the window holds that runs, and apart from them every one that waits for the machine. The lists are hidden where none runs or waits. */
-function showDaemonEnding(): void {
-  if (ending === undefined) return;
-  const words = daemonEnding(ending);
-  byId("daemon-head").textContent = words.head;
-  byId("daemon-says").textContent = words.says;
-  DAEMON.button.textContent = words.button;
-  drawSessions("daemon-sessions", runningSessions(held.workItems, held.archived, held.sessions, held.headless, held.paneKinds));
-}
-
-/**
- * Opens the dialog that asks before the daemon ends, at a person's choice
- * of "Restart Daemon…" or "Quit Owlery Completely…" in the application
- * menu, with the keyboard on the button that ends nothing. It opens over no
- * other dialog and over no menu.
- */
-function openDaemonEnding(chosen: DaemonEnd): void {
-  if (!opened(DAEMON)) return;
-  ending = chosen;
-  showDaemonEnding();
-  byId("daemon-cancel").focus();
-}
-
-/**
- * Asks the main process to end the daemon, at the press of the dialog's
- * button, which stays off until the answer. A refusal is shown in the
- * dialog. After a restart the window reloads at once: the load finds no
- * daemon and starts the one of the running build. After a complete quit the
- * app quits, and the window with it.
- */
-function endDaemon(): void {
-  const then = ending;
-  if (then === undefined) return;
-  DAEMON.error.textContent = "";
-  DAEMON.button.disabled = true;
-  void window.owlery.endDaemon(then).then((refusal) => {
-    if (refusal === null) {
-      if (then === "restart") window.location.reload();
-      return;
-    }
-    DAEMON.error.textContent = refusal;
-    DAEMON.button.disabled = false;
-  });
 }
 
 /** Restores an archived work item. A refusal is said in the status line. */
@@ -2164,14 +1023,7 @@ function onMessage(message: ServerMessage): void {
         if (workItemDialog.open) workItemDialog.close();
         return;
       }
-      if (trashing?.requestId === message.requestId) {
-        // The daemon no longer keeps the repository, so its folder goes to the Trash now, as the person chose. A failure is said in the status line.
-        const { folder } = trashing;
-        trashing = undefined;
-        void window.owlery.trashFolder(folder).then((failure) => {
-          if (failure !== null) tell(failure);
-        });
-      }
+      takeTrashed(message);
       if (registering?.requestId === message.requestId) {
         // The form closes first, and the dialog of the records place then opens for a repository that lacks a part of it.
         const { folder } = registering;
@@ -2184,10 +1036,7 @@ function onMessage(message: ServerMessage): void {
       if (takeAccountsAnswer(message.requestId, null)) return;
       // The answers a person sent to a parked work item's questions, or to a request's batch, were taken.
       if (takeAnswers(message.requestId, null) || takeBatchAnswers(message.requestId, null) || takeAccountChange(message.requestId, null) || takePaneName(message.requestId, null)) return;
-      if (message.requestId === renameRequest) {
-        renameRequest = undefined;
-        if (renameDialog.open) renameDialog.close();
-      }
+      takeRenamed(message);
       return;
     case "headless":
       takeHeadlessSession(message.headless);
@@ -2246,17 +1095,12 @@ function onMessage(message: ServerMessage): void {
       if (takeStageModelAnswer(message.requestId, said)) return;
       if (registering?.requestId === message.requestId) registering = undefined;
       // A removal that was refused moves no folder to the Trash.
-      if (trashing?.requestId === message.requestId) trashing = undefined;
+      takeTrashRefused(message);
       if (answered(message.requestId, said)) {
         readAgain();
         return;
       }
-      if (message.requestId === renameRequest && renameDialog.open) {
-        renameRequest = undefined;
-        renameError.textContent = said;
-        renameButton.disabled = false;
-        return;
-      }
+      if (takeRenameRefusal(message, said)) return;
       if (message.requestId === formRequest && workItemDialog.open) {
         formRequest = undefined;
         formError.textContent = said;
@@ -2411,26 +1255,7 @@ workItemDialog.addEventListener("close", () => {
   for (const timer of baseTimers) clearTimeout(timer);
   baseTimers.clear();
 });
-byId("rename-cancel").addEventListener("click", () => renameDialog.close());
-renameField.addEventListener("input", () => {
-  clearTimeout(renamePlanTimer);
-  renamePlanTimer = setTimeout(askRenamePlan, PLAN_WAIT_MS);
-  // The plan the dialog holds is of the name the field held before, so the choice is off until the daemon answers for this one.
-  renamePlan = null;
-  renamePlanRequest = undefined;
-  showRenamePlan();
-});
-// A closed dialog asks for no plan, and no answer is its own any more. The event of a close can arrive after the dialog opened again, on another work item, and that opening's plan is not this close's to end.
-renameDialog.addEventListener("close", () => {
-  if (renameDialog.open) return;
-  clearTimeout(renamePlanTimer);
-  renaming = undefined;
-  renamePlanRequest = undefined;
-});
-byId<HTMLFormElement>("rename-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  rename();
-});
+initWorkItemDialogs();
 workItemForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (registerOnly.checked) registerRepository();
@@ -2438,60 +1263,8 @@ workItemForm.addEventListener("submit", (event) => {
 });
 registerOnly.closest("label")?.setAttribute("title", REGISTER_ONLY_SAYS);
 registerOnly.addEventListener("change", () => showFormMode());
-byId("settings-cancel").addEventListener("click", () => settingsDialog.close());
-byId<HTMLFormElement>("settings-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  saveSettings();
-});
-byId("icon-cancel").addEventListener("click", () => iconDialog.close());
-byId<HTMLFormElement>("icon-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  // The daemon takes one character, or none, and refuses more.
-  const id = iconOf;
-  if (id !== undefined) ask(ICON, (requestId) => ({ type: "setRepository", requestId, id, icon: iconField.value }));
-});
-byId("group-cancel").addEventListener("click", () => groupDialog.close());
-byId<HTMLFormElement>("group-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  // The daemon stores the name without the white space at its ends, and refuses an empty one.
-  const repoId = groupOf;
-  if (repoId !== undefined) ask(GROUP, (requestId) => ({ type: "addGroup", requestId, repoId, name: groupName.value }));
-});
-byId("reverse-cancel").addEventListener("click", () => reverseDialog.close());
-byId<HTMLFormElement>("reverse-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  // The daemon stores the message without the white space at its ends, and refuses an empty one. Its `done` closes the dialog, and the `inbox` after it carries the decision as reversed.
-  const of = reversing;
-  if (of !== undefined) ask(REVERSE, (requestId) => ({ type: "reverseDecision", requestId, ...of, message: reverseMessage.value }));
-});
-byId("hidden-close").addEventListener("click", () => hiddenDialog.close());
-byId("account-cancel").addEventListener("click", () => accountDialog.close());
-byId("route-cancel").addEventListener("click", () => routeDialogElement.close());
-routeDialogRoute.addEventListener("change", () => {
-  routeDialogChoice = routeDialogRoute.value as RouteName;
-  showRouteDialog();
-});
-routeDialogDestination.addEventListener("change", () => {
-  routeDialogDestinationChoice = routeDialogDestination.value as DestinationChoice;
-  showRouteDialog();
-});
-byId<HTMLFormElement>("route-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  changeRouteOf();
-});
-byId<HTMLFormElement>("account-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  saveAccount();
-});
-accountsButton.addEventListener("click", openAccounts);
-byId("accounts-close").addEventListener("click", () => accountsDialog.close());
-byId<HTMLFormElement>("accounts-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  addMadeAccount();
-});
-byId("accounts-folder").addEventListener("click", addAccount);
-byId("accounts-sign-in-close").addEventListener("click", closeSignIn);
-window.owlery.onAccountsMenu(openAccounts);
+initRepositoryDialogs();
+initAccounts();
 initSettings();
 // A link's card names the editor the person chose, read once the page loads and again at each Save (./app-settings).
 void readEditorState();
@@ -2502,53 +1275,7 @@ byId("machine-button").addEventListener("click", () => {
 });
 // The daemon's `done` closes the dialog, and the `machine` after it carries the caps as they now stand.
 initMachine((caps) => ask(MACHINE, (requestId) => ({ type: "setCaps", requestId, ...caps })));
-byId("remove-cancel").addEventListener("click", () => removeDialog.close());
-byId<HTMLFormElement>("remove-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  remove();
-});
-removeDelete.addEventListener("change", () => {
-  // The losses are read when the choice is taken, and not kept once it is taken back.
-  forgetRemoveLosses();
-  showRemove();
-});
-removeForce.addEventListener("change", showRemove);
-removeTrash.addEventListener("change", showRemove);
-byId("delete-cancel").addEventListener("click", () => deleteDialog.close());
-deleteForce.addEventListener("change", showDelete);
-byId<HTMLFormElement>("delete-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  deleteNamed();
-});
-byId("records-cancel").addEventListener("click", () => recordsPlaceDialog.close());
-recordsGate.addEventListener("input", () => {
-  recordsCommand = recordsGate.value;
-  recordsTyped = true;
-  showRecords();
-  // Keys closer together than the wait ask once, after the last of them, as the form's plan does.
-  clearTimeout(recordsPlanTimer);
-  recordsPlanTimer = setTimeout(askRecordsPlan, PLAN_WAIT_MS);
-});
-recordsPlaceDialog.addEventListener("close", () => {
-  if (recordsPlaceDialog.open) return;
-  clearTimeout(recordsPlanTimer);
-  recordsRepository = undefined;
-  recordsPlanRequest = undefined;
-});
-byId<HTMLFormElement>("records-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  setUpRecordsPlace();
-});
-byId("sessions-cancel").addEventListener("click", () => sessionsDialog.close());
-byId<HTMLFormElement>("sessions-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  archiveNamed();
-});
-byId("daemon-cancel").addEventListener("click", () => daemonDialog.close());
-byId<HTMLFormElement>("daemon-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  endDaemon();
-});
-window.owlery.onDaemonMenu(openDaemonEnding);
+initRemoval();
+initRecords();
 
 void connect();
