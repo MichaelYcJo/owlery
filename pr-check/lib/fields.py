@@ -103,8 +103,8 @@ WITHHELD = "withheld"
 UNDECIDED = "undecided"
 
 # The six values of a finding's `kind:` line, each spelt as the line holds it:
-# which of a round's reads found the finding. AgenticSeal's reader takes the
-# same six, so a record its gate reads, this check reads.
+# which of a round's reads found the finding. AgenticSeal 0.45.0's reader
+# takes the same six, so a record its gate reads, this check reads.
 FINDING_KINDS = (
     "promise not shown",
     "handover mismatch",
