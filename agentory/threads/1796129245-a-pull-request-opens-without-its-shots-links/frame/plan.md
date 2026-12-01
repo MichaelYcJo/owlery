@@ -67,4 +67,4 @@ Read on 2026-12-01 from the spawn's list, each issue, and the branches on `origi
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-01 | What did the reading at the spawn propose? 0 proposals: 0 agree, 0 agree with a change, 0 reject. Phase 1 with H1 to H3 holds the issue's second *Done when* item. For its first, the daemon writes the links itself and refuses a body its count would refuse (H4, H5); A1 gives why a refusal alone would fail every pull request the daemon opens with shots, since its body holds no link today (G1), so the frame meets the item and does more, and `pr.md` quotes A1. Q1 and Q2 stand on their defaults. | The frame at `15c018d9`, read against `gh issue view 553` on 2026-12-01 | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*, of the AgenticSeal plugin 0.45.0 |
