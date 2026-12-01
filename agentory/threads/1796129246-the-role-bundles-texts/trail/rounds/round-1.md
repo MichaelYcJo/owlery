@@ -35,6 +35,12 @@ The same fix extends the name of the `it` at `role-bundle.test.ts:246`. That nam
     expect(read("agents/proofer.md").replace(/\s+/gu, " ")).toContain("what comes due is Owlery's run of the broad gate, and the inspector's stage after it.");
 ```
 
+```iadd
+verdict: fixed c7059c1a
+answer: Added the pin the record proposes at `apps/desktop/test/role-bundle.test.ts`, as the loop over the verify skill's two sentences (the one at `skills/verify/SKILL.md:17-19` and the last row of the table), and extended the name of the `it` in place, so the file stands at 800 lines, not past the guide (`node scripts/file-sizes-notice.mjs --grew origin/release/v0.3.2` prints that no file grew past it). Shown red with only the verify skill's two sentences changed to name the daemon: `test/role-bundle.test.ts` failed on "The broad gate is Owlery's to run, as `agents/inspector.md` ..." with 1 failed and 27 passed; the file was restored by copying the committed bytes back, and `git diff --quiet` on it exited 0. The class is the texts that name the broad gate's owner: the record's own search over the bundle at the target printed no text naming the orchestrator as owner, and the case's absence loop holds that for each `.md` file; the other places that state the owner (rule 2's heading, the proofer's sentence) were pinned already, and `git grep -n "Owlery's to run\\|Owlery's: it runs" -- apps/desktop/role-bundle` at c7059c1a prints only the two sentences the pin holds, lines 18 and 215 of the verify skill. The read of the range, `agentic range agentory/threads/1796129246-the-role-bundles-texts --from a9121462 --out <scratch>/fix-1/range.txt` at c7059c1a, wrote 478 lines, and I read the hunks of the pass's own files (the test, the changelog); the grep above is a sample, and the part it did not reach is the weaker raw-text pin at `role-bundle.test.ts:291`, which the record names with no finding and which stands.
+```
+
+
 ### 2. The build's last phase wrote no `changelog.md`, so the release note and the pull request body carry nothing of #529 and #541
 
 ```iadd
@@ -57,6 +63,12 @@ Issues #529 and #541. Three texts of the role bundle read apart from the rest of
 - **The gaps template names its case without a rung.** The line under *Scope confirmation* of `apps/desktop/role-bundle/templates/records/sdd-gaps.md` stands only where the work item has no `plan.md`, as the implement skill's closing memo says.
 - **The bundle names one owner of the broad gate, Owlery.** The heading of rule 2 of `apps/desktop/role-bundle/skills/agent-contract/SKILL.md` reads "the broad gate is Owlery's", and `apps/desktop/role-bundle/agents/proofer.md` says that what comes due after a round that leaves nothing open is Owlery's run of the broad gate, then the inspector's stage. `apps/desktop/test/role-bundle.test.ts` pins these texts, and holds that no text of the bundle names a rung or the orchestrator as the gate's owner.
 ```
+
+```iadd
+verdict: fixed c7059c1a
+answer: Wrote `changelog.md` in the form of the release's earlier fragments, three bullets for the fix pass's citation, the gaps template and the owner of the broad gate, with no `### Process changes` table as the finding says. The bullet on the owner also names the verify skill's two statements the new pin holds. The class of the finding is a record a last phase owes; `git ls-tree -r --name-only c7059c1a -- agentory/threads/1796129246-the-role-bundles-texts` shows the fragment standing, and it is the one record of the work item's set that was missing.
+```
+
 
 ## Confirmations
 
