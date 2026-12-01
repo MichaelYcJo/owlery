@@ -347,7 +347,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   });
 
   it("names the pane by its tab's label, and closes the dialog where its pane is gone while it asks", async () => {
-    // The strip reads the newest live pane of a kind that reports state, which is the pane just opened (src/renderer/view.ts, `lineSession`).
+    // The strip reads the newest live pane of a kind that reports state, which is the pane just opened (src/renderer/view/line.ts, `lineSession`).
     const working = (): Promise<void> => app.until(`document.getElementById("strip-state").textContent.startsWith("Working")`, "the newest pane's session as working");
     const first = await openPane("Claude Code");
     await working();

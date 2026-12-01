@@ -56,7 +56,6 @@ import {
   daemonLists,
   daemonNotice,
   refusalSays,
-  decisionLines,
   deleteChoice,
   deleteSays,
   deletionOf,
@@ -117,6 +116,7 @@ import {
   type SessionsNamed,
   type StateFilter,
 } from "./view";
+import { decisionLines } from "./view/decisions";
 import { issueField } from "./issue-field";
 import { closeFront, detachUnshown, dropClosed, dropHeadless, enterView, findable, finding, initView, leaveView, onStage, openFind, requestRefused, showPaneButtons, showScrollback, showTerminalColours, showView, startSize, stepFind, takeAccountChange, takeAnswers, takeBackRefusal, takeGateOutput, takeHeadless, takeLedger, takePaneName, takeBackRecords, takeRecordFile, takeStarted, write } from "./work-item-view";
 

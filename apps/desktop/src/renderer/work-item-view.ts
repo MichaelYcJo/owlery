@@ -27,7 +27,6 @@ import {
   BACK_TAB,
   backKey,
   backShown,
-  branchPlace,
   CARD_LEAVE_MS,
   CARD_SHOW_MS,
   cardStaysAt,
@@ -39,7 +38,6 @@ import {
   FIND_LIMIT,
   findCount,
   findQuery,
-  GATE_HEAD,
   GATE_OUTPUT_SHOWS,
   type GateLine,
   type GateOutput,
@@ -49,10 +47,8 @@ import {
   linkCard,
   linkClick,
   type LinkTarget,
-  lineSince,
   noStageSays,
   opensToBack,
-  type Role,
   paneCap,
   paneScrollback,
   PANE_KEY_BYTES,
@@ -80,7 +76,6 @@ import {
   type ScreenTurns,
   screenTurns,
   stageOf,
-  stateWithAge,
   tabLabel,
   tabMenu,
   tabSays,
@@ -93,6 +88,8 @@ import {
   tabAccount,
   viewAccount,
 } from "./view";
+import { branchPlace, lineSince, stateWithAge } from "./view/line";
+import { GATE_HEAD, type Role } from "./view/stages";
 
 /** A terminal screen: one terminal with its element under the stage. It holds a pane while that pane is on the stage, and is free otherwise. */
 interface Screen {

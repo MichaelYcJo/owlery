@@ -6,7 +6,10 @@ import type { InstalledApp } from "../shared/ipc";
 import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
 import type { StageModels } from "../shared/stage-models";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, litBy, markedBy, matchWorkItems, placeStarted, placeWords, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, type Role, stageFacts, RUN_SETUP_SAYS, inspectionShown, routeOwedSays, SETUP_HEAD, setupSection, stateHeading, stepLines, STEPS_HEAD, stateSays, stateWithAge, tookUnmerged, unreadLines, untakenSays, wordOwedSays, workItemEntries, type Change, type ChangedSet, type CommitLine, type Entry, type StateFilter } from "./view";
+import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, approvalRoute, changesOf, codeParts, commitLines, fileLines, litBy, markedBy, matchWorkItems, placeStarted, placeWords, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts, RUN_SETUP_SAYS, inspectionShown, SETUP_HEAD, setupSection, untakenSays, type Change, type ChangedSet, type CommitLine, type StateFilter } from "./view";
+import { decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
+import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, tookUnmerged, workItemEntries, type Entry } from "./view/line";
+import { type Role } from "./view/stages";
 
 export const held = {
   /** True from the daemon's `ready` on. No screen is shown before it. */

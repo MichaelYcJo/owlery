@@ -4,25 +4,16 @@
 // repository. Each is a copy of the page's `list-screen` template.
 import { byId, changedSince, detail, drawMark, entries, held, lineMarkIcons, marked, part, markPlace, showState, stateIcon, titleClass } from "./shared";
 import {
-  ageOf,
   ahead,
-  branchPlace,
   archivedHead,
-  decisionMark,
   archivedIn,
   emptyList,
   filterChoices,
-  gainedSince,
   historyLines,
-  inboxGroups,
-  inboxSummary,
   issueMark,
   keyHints,
   lastHere,
-  lineBadge,
-  lineSince,
   lineAccount,
-  lineText,
   machineAhead,
   markRanges,
   matchSentence,
@@ -32,12 +23,12 @@ import {
   repoNameOf,
   inspectionShown,
   selectedLine,
-  setupMark,
   untakenSays,
-  workItemEntries,
-  type Entry,
   type StateFilter,
 } from "./view";
+import { decisionMark } from "./view/decisions";
+import { branchPlace, gainedSince, inboxGroups, inboxSummary, lineBadge, lineSince, lineText, setupMark, workItemEntries, type Entry } from "./view/line";
+import { ageOf } from "./view/words";
 
 export interface ListScreen {
   /** Draws the head, the lines the search and the filter leave, and the preview. */
