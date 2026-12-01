@@ -43,7 +43,7 @@ describe("work items", () => {
     const worktree = join(root, "project", "fix-the-login-bug");
     const baseCommit = git(repo, "rev-parse", "HEAD").trim();
     // The repository's HEAD is on `main`, and its folder is named `project`. No branch was picked, so the creation made none.
-    expect(created.workItem).toEqual({ id: 1, title: "Fix the login bug", repoId: 1, repo, repoName: "project", ...UNSET, accountId: null, machineWait: null, wordOwed: null, routeOwed: null, paneStage: null, ...NO_RECORD, recorded: NOTHING_RECORDED, inspection: null, took: null, roles: null, branch: null, ownsBranch: false, worktree, createdAt: 1234, baseCommit, baseBranch: "main", ...NOTHING_NEW });
+    expect(created.workItem).toEqual({ id: 1, title: "Fix the login bug", repoId: 1, repo, repoName: "project", ...UNSET, accountId: null, machineWait: null, wordOwed: null, routeOwed: null, paneStage: null, ...NO_RECORD, recorded: NOTHING_RECORDED, inspection: null, took: null, roles: null, buildCommits: 0, branch: null, ownsBranch: false, worktree, createdAt: 1234, baseCommit, baseBranch: "main", ...NOTHING_NEW });
     expect(created.session).toEqual({ id: created.session.id, kind: "claude", alive: true, workItemId: 1, accountId: 0, signsIn: null, ...NO_MARKS, ...NO_STATE });
     expect(git(repo, "worktree", "list", "--porcelain")).toContain(`worktree ${worktree}\nHEAD ${baseCommit}\ndetached\n`);
     expect([branches(), git(worktree, "branch", "--show-current").trim()]).toEqual([before, ""]);
@@ -99,8 +99,8 @@ describe("work items", () => {
       // The look keeps no account a pane was launched under, as it keeps none set on a work item, nor the name and the colour of a pane's tab.
       expect(Object.keys(lists.sessions[0]!).sort()).toEqual(lists === ready.lastLook ? SESSION_FIELDS.filter((key) => key !== "accountId" && key !== "signsIn" && key !== "name" && key !== "colour") : SESSION_FIELDS);
       const workItem = lists.workItems[0]!;
-      // The look keeps nothing of what the records say of the chain, of the issue the work item was picked from or of the steps left for the person, nor the account set on the work item, nor what a heavy command or a word of the person's waits for, nor whether Owlery made its branch, nor the stage a pane's session runs, nor the work its branch took from another work item's branch, nor who plans and who builds it, and keeps the inspection reading the lists carried.
-      expect(Object.keys(workItem).sort()).toEqual(lists === ready.lastLook ? WORK_ITEM_FIELDS.filter((key) => key !== "recorded" && key !== "issue" && key !== "steps" && key !== "accountId" && key !== "machineWait" && key !== "wordOwed" && key !== "routeOwed" && key !== "ownsBranch" && key !== "paneStage" && key !== "took" && key !== "roles") : WORK_ITEM_FIELDS);
+      // The look keeps nothing of what the records say of the chain, of the issue the work item was picked from or of the steps left for the person, nor the account set on the work item, nor what a heavy command or a word of the person's waits for, nor whether Owlery made its branch, nor the stage a pane's session runs, nor the work its branch took from another work item's branch, nor who plans and who builds it, nor how many of its commits are not the records' alone, and keeps the inspection reading the lists carried.
+      expect(Object.keys(workItem).sort()).toEqual(lists === ready.lastLook ? WORK_ITEM_FIELDS.filter((key) => key !== "recorded" && key !== "issue" && key !== "steps" && key !== "accountId" && key !== "machineWait" && key !== "wordOwed" && key !== "routeOwed" && key !== "ownsBranch" && key !== "paneStage" && key !== "took" && key !== "roles" && key !== "buildCommits") : WORK_ITEM_FIELDS);
       if (lists !== ready.lastLook) {
         expect(Object.keys(workItem.recorded!).sort()).toEqual(["framed", "gate", "rounds", "verdict"]);
         expect(Object.keys(workItem.recorded!.verdict!).sort()).toEqual(["commit", "is", "says"]);
@@ -421,7 +421,7 @@ describe("work items", () => {
     expect(ready.sessions).toEqual([]);
     // Either order comes to the work item on the branch made at the two commits, which a message lists once it is made.
     const listed = (): unknown => second.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems : [])).find((item) => item.branch === "owlery/outlives-the-daemon");
-    expect(await second.until(listed)).toEqual({ ...workItem, branch: "owlery/outlives-the-daemon", ownsBranch: true, ...read });
+    expect(await second.until(listed)).toEqual({ ...workItem, branch: "owlery/outlives-the-daemon", ownsBranch: true, ...read, buildCommits: 2 });
   });
 
   it("starts a pane in the worktree of the work item the start message names", async () => {

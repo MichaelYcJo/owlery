@@ -258,11 +258,12 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     // Once its round holds, the head says the review's words, as the line's second row does.
     await app.until(`document.getElementById("view-inspection-head").textContent === ${JSON.stringify(REVIEWED_LINE)}`, "the view's foot of the work item on the review alone once its round holds", 20_000);
     expect(await app.evaluate(foot)).toEqual(["untaken", REVIEWED_LINE, ""]);
+    // The crafter's place counts the commit of the file alone: the routing's commit and the round's change the work item's directory alone (#570 S3).
     const places: Shown[] = [
-      { role: "crafter", mark: ["finished"], name: "Crafter", note: "3 commits", label: "Crafter: 3 commits", inspection: null, join: true },
+      { role: "crafter", mark: ["finished"], name: "Crafter", note: "1 commit", label: "Crafter: 1 commit", inspection: null, join: true },
       { role: "proofer", mark: ["finished"], name: "Proofer", note: "1 round", label: "Proofer: 1 round", inspection: null, join: false },
     ];
-    const drawn = (within: string): string => `document.querySelector('${within} section.approval .place[data-role="proofer"] .note')?.textContent === "1 round" && document.querySelector('${within} section.approval .place[data-role="crafter"] .note')?.textContent === "3 commits"`;
+    const drawn = (within: string): string => `document.querySelector('${within} section.approval .place[data-role="proofer"] .note')?.textContent === "1 round" && document.querySelector('${within} section.approval .place[data-role="crafter"] .note')?.textContent === "1 commit"`;
     await app.until(drawn("#view-detail"), "the view's line as the routing, the round and the commits give it", 20_000);
     expect(await sections("#view-detail")).toEqual([{ head: "Approval line", route: "Review only", places }]);
     // The route's words take the form of the sum after the heading "Changes": the faint ink at weight 500.

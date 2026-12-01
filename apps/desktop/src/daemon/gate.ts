@@ -2,13 +2,17 @@
 // another machine starts it, with what it printed kept and its process group
 // ended at a stop. The command of `Tests reading paths` that lists the test
 // files reading given paths runs the same way, bounded in time
-// (`runListing`). This module starts the process and reads no record: its
+// (`runListing`). This module starts the process, and makes and reads the
+// file a run may leave its notes in (`gateNotes`), and reads no record: its
 // caller reads the command from the work item's worktree, holds the tree to
 // the head around the run, and writes the run's record, through
 // `stage-records.ts`. The callers are the daemon's chain (`daemon-gate.ts#GateSubject.runGate`)
 // and the chain command a pane's session runs (`chain-command.ts`)
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
 import { execFile, spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { shellQuote, withoutPaneVariables } from "./hooks";
 import { terminalEnv } from "./pty";
 
@@ -20,6 +24,55 @@ export const GATE_OUTPUT_CHARS = 262_144;
 
 /** The folder of the daemon's run folder that holds what each work item's newest broad gate printed, in `<work item's id>.txt`. */
 export const GATE_OUTPUT_FOLDER = "gate-output";
+
+/** The variable that names to a broad gate's command the file it may leave its notes in, which a run that passes places above its run block (`inspection-records.ts#gateText`). */
+export const GATE_NOTES_VARIABLE = "OWLERY_GATE_NOTES";
+
+/** The file one run of a broad gate's command may leave its notes in. */
+export interface GateNotes {
+  /** The file's path, which no file holds when the run starts. */
+  file: string;
+  /** The text the command left in the file, or null where it left no file Owlery can read. It never throws. */
+  read(): string | null;
+  /** Removes the file and the folder made for it. It never throws. */
+  remove(): void;
+}
+
+/**
+ * Makes the folder of one run's notes, outside every worktree, in the
+ * system's folder of temporary files and readable by the user alone, and
+ * gives the file in it that the command is handed in `GATE_NOTES_VARIABLE`.
+ * Each run has its own, so two gates on the machine never share one, and a
+ * run that fails leaves nothing for the next to read. It throws an `Error`
+ * whose message is the second half of a sentence where the folder was not
+ * made.
+ */
+export function gateNotes(): GateNotes {
+  let folder: string;
+  try {
+    folder = mkdtempSync(join(tmpdir(), "owlery-gate-notes-"));
+  } catch (error) {
+    throw new Error(`the folder of the command's notes was not made: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const file = join(folder, "notes.md");
+  return {
+    file,
+    read: () => {
+      try {
+        return readFileSync(file, "utf8");
+      } catch {
+        return null;
+      }
+    },
+    remove: () => {
+      try {
+        rmSync(folder, { recursive: true, force: true });
+      } catch (error) {
+        console.error(`the folder of a broad gate's notes, ${folder}, was not removed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    },
+  };
+}
 
 /** How long a stop waits, after it signalled the command's process group to end, before it kills the group where the command has not exited by then: the wait a role session's stop has. */
 export const GATE_KILL_AFTER_MS = 2000;
