@@ -137,7 +137,7 @@ import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_pro
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
-import { dirname, join, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { build } from "esbuild";
 import { afterAll, describe, expect, it } from "vitest";
@@ -435,14 +435,17 @@ function conversationIn(config: string, cwd: string): { session: string; lastAt:
 
 /**
  * `text` with each folder of the machine the run ran on written as a name that stands for it: each pair of `own`, in
- * its order, then the system's temporary folder, the CLI's config folder `config` and the home. A kept record names
- * no folder, no user and no host of that machine, which the case asserts of each text it keeps.
+ * its order, then the top of this repository's checkout, which holds the built role bundle a session reads, the
+ * system's temporary folder, the CLI's config folder `config` and the home. A kept record names no folder, no user and
+ * no host of that machine, which the case asserts of each text it keeps.
  */
 function scrubbed(text: string, own: readonly (readonly [string, string])[], config: string | null): string {
   const tmp = tmpdir();
-  const places: (readonly [string, string])[] = [...own, [realpathSync(tmp), "<tmp>"], [tmp, "<tmp>"], ...(config === null ? [] : [[config, "<config>"] as const]), [homedir(), "~"]];
+  const top = realpathSync(join(__dirname, "..", "..", ".."));
+  const places: (readonly [string, string])[] = [...own, [top, "<repository>"], [realpathSync(tmp), "<tmp>"], [tmp, "<tmp>"], ...(config === null ? [] : [[config, "<config>"] as const]), [homedir(), "~"]];
   const said = places.reduce((sum, [folder, name]) => (folder === "" ? sum : sum.replaceAll(folder, name)), text);
   expect(said).not.toContain(homedir());
+  expect(said).not.toContain(relative(homedir(), top));
   expect(said).not.toContain(`/${userInfo().username}/`);
   if (hostname().length > 3) expect(said).not.toContain(hostname());
   return said;
