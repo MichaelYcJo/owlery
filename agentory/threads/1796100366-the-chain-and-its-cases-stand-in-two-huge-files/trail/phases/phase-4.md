@@ -17,7 +17,7 @@ The build moved *a stage that fails or is stopped* and *a start that is refused*
 
 Judged against: `frame/design.md` S5 and H3, `frame/plan.md` *Alternatives considered* row 22, and the plugin's `skills/implement/SKILL.md` *The frame is judged before it is built to*. Who reads the result: the orchestrator, which sends the gap to the framer as a decision for H3's table, G10 and S1's list of paths; the work item that re-points the `check:` lines of `docs/` (*Overlap with the release*, the bound part's row), which reads H3's table to find each rule's cases.
 
-The overlap row for the daemon's part says that `apps/desktop/test/daemon-work-items.test.ts` names `chain.test.ts` in a comment for the rows of a refused start, and that this part moves them to `chain-start.test.ts`. The group *a start that is refused* now stands in `chain-start-stopped.test.ts`, so a re-pointed comment names that file. The comment is that part's file, and this phase does not touch it.
+`apps/desktop/test/daemon-work-items.test.ts` names `chain.test.ts` in a comment for the routing rows of a merge's destination, and the overlap row for the daemon's part names the file a re-pointed comment names. The group *a start that is refused* now stands in `chain-start-stopped.test.ts`, and holds none of those rows. The rows the comment names are the routing rows of a merge's destination, which phase 3 moved with *the routing a first start writes* to `chain-routing.test.ts`, so a re-pointed comment names that file. The comment is that part's file, and this phase does not touch it.
 
 ### The layer each file names
 
