@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { decisionLines, decisionMark } from "../src/renderer/view/decisions";
 import { DIRECT_LINE, inspectionShown, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
 import { branchPlace, choiceNote, gainedSince, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineBadge, lineMarks, lineSession, lineSince, lineText, setupMark, stateHeading, stateSays, stateWithAge, tookUnmerged, workItemEntries } from "../src/renderer/view/line";
-import { stageAhead } from "../src/renderer/view";
+import { stageAhead } from "../src/renderer/view/machine";
 import { chainSays, headlessLines, pullRequestFacts } from "../src/renderer/view/facts";
 import { untakenSays } from "../src/renderer/view/inspection";
 import { matchWorkItems } from "../src/renderer/view/lists";

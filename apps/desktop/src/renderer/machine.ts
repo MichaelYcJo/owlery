@@ -6,7 +6,7 @@
 // opens it is hidden.
 import type { Cap } from "../shared/protocol";
 import { byId, held, send } from "./shared";
-import { capChanges, type CapRow, heavyQueue, heavyRanRows, machineDialog, machineQueue } from "./view";
+import { capChanges, type CapRow, heavyQueue, heavyRanRows, machineDialog, machineQueue } from "./view/machine";
 
 const button = byId<HTMLButtonElement>("machine-button");
 const dialog = byId<HTMLDialogElement>("machine-dialog");

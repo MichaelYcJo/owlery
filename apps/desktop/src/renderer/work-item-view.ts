@@ -38,9 +38,6 @@ import {
   PANE_KEY_BYTES,
   paneChoices,
   paneKey,
-  paneAccountChange,
-  newPaneMenu,
-  paneButtonTitle,
   paneMenu,
   type PaneMenuAct,
   pasteAct,
@@ -50,7 +47,6 @@ import {
   replayStep,
   screenMoves,
   sideBySideTitle,
-  stageAhead,
   stageGrid,
   type ScreenTurns,
   screenTurns,
@@ -59,14 +55,13 @@ import {
   tabSays,
   tellsSize,
   webTarget,
-  offersAccounts,
-  tabAccount,
-  viewAccount,
 } from "./view";
+import { paneAccountChange, newPaneMenu, paneButtonTitle, offersAccounts, tabAccount, viewAccount } from "./view/accounts";
 import { chainList, chainSays, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, pullRequestFacts, viewFacts, withHeadless, withoutHeadless } from "./view/facts";
 import { BACK_READING, BACK_TAB, backKey, backShown, hasBack, noStageSays, opensToBack, untakenSays } from "./view/inspection";
 import { inspectionShown } from "./view/inspection-words";
 import { branchPlace, lineSince, stateWithAge } from "./view/line";
+import { stageAhead } from "./view/machine";
 import { answersFor, askedSection, batchSection } from "./view/questions";
 import { GATE_HEAD, type Role } from "./view/stages";
 import { tabLabel } from "./view/words";
@@ -223,7 +218,7 @@ function givenAccount(workItem: WorkItem): number {
   return workItem.accountId ?? repository?.accountId ?? held.accounts?.defaultId ?? SYSTEM_DEFAULT_ID;
 }
 
-/** Gives each button that opens a pane of the work item the tooltip that says where it has a menu of accounts (./view, `newPaneMenu`). */
+/** Gives each button that opens a pane of the work item the tooltip that says where it has a menu of accounts (./view/accounts, `newPaneMenu`). */
 function showPaneButtonTitles(workItem: WorkItem): void {
   for (const button of paneButtons.querySelectorAll<HTMLButtonElement>("button[data-kind]")) {
     const kind = held.paneKinds.find((offeredKind) => offeredKind.kind === button.dataset.kind);
@@ -935,7 +930,7 @@ function start(kind: PaneKind, continueLatest: boolean, accountId: number | null
  * of pane the daemon offers give. A press opens the pane under the account
  * the work item gives. A secondary click, a press of the right button or
  * with the Control key, opens the button's menu of accounts where it has one
- * (./view, `newPaneMenu`), and the item chosen opens that one pane under its
+ * (./view/accounts, `newPaneMenu`), and the item chosen opens that one pane under its
  * account.
  */
 export function showPaneButtons(): void {
@@ -1300,7 +1295,7 @@ function closePanes(sessions: readonly SessionInfo[]): void {
   closeDialog.showModal();
 }
 
-/** What the window offers before a pane's account changes (./view, `paneAccountChange`), the pane named as its tab names it. */
+/** What the window offers before a pane's account changes (./view/accounts, `paneAccountChange`), the pane named as its tab names it. */
 function accountOffer(session: SessionInfo): ReturnType<typeof paneAccountChange> {
   const workItem = held.workItems.find((item) => item.id === session.workItemId);
   const label = tabLabel(session, workItem ? paneTabs(workItem, held.sessions) : [session], held.paneKinds, workItem?.setup?.paneId ?? null);

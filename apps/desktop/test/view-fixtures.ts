@@ -80,3 +80,6 @@ export const SHELL_TABS = [session(4, { kind: "shell" }), session(5, { kind: "sh
 
 /** The same panes as a daemon that keeps a pane's name and colour sends them, none named and none coloured. */
 export const MARKED_TABS = SHELL_TABS.map((tab) => ({ ...tab, name: null, colour: null }));
+
+/** What a daemon of an earlier build sends of the same Mac: no scrollback. */
+export const { scrollback: _unsent, ...EARLIER_MACHINE } = MACHINE;

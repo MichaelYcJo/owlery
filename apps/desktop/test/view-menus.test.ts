@@ -1,7 +1,8 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
 import { type MenuEntry, menuKey, menuTarget, repositoryMenu, submenuPlace, workItemMenu } from "../src/renderer/view/menus";
-import { checkButton, earlierButton, NEW_WORK_ITEM_SAYS, REGISTER_ONLY_SAYS, rowButtons, tabMenu } from "../src/renderer/view";
+import { NEW_WORK_ITEM_SAYS, REGISTER_ONLY_SAYS, rowButtons, tabMenu } from "../src/renderer/view";
+import { checkButton, earlierButton } from "../src/renderer/view/records";
 import { type Repository, type WorkItem } from "../src/shared/protocol";
 import { LOGIN, MARKED_TABS, plain, PROJECT, SHELL_TABS } from "./view-fixtures";
 

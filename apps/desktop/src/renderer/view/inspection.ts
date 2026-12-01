@@ -157,7 +157,7 @@ export function codeParts(text: string): { text: string; code: boolean }[] {
 
 /**
  * What the back's place shows: the back composed from the records and the
- * ledger once both have answered (../shared/inspection-sheet, `composeBack`), the
+ * ledger once both have answered (../../shared/inspection-sheet, `composeBack`), the
  * daemon's refusal where either was refused, and `BACK_READING` until then.
  */
 export function backShown(answers: { records: BackRecords | null; ledger: { entries: readonly LedgerEntry[]; unread: number } | null; refusal: string | null }): Back | string {

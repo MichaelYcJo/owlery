@@ -151,7 +151,7 @@ export function workItemMenu(workItem: WorkItem, apps: readonly InstalledApp[], 
   // A delete removes the branch only where Owlery made it, which a daemon of an earlier build, sending no `ownsBranch`, did for every work item. A work item with no branch has none Owlery made.
   const removes = workItem.ownsBranch !== false ? "Remove the work item's worktree and its local branch from disk" : "Remove the work item's worktree from disk";
   const remove = (divides: boolean): MenuItem => ({ label: "Delete", description: `${removes}, after a dialog names what would be lost. Nothing on a remote is removed.`, action: { do: "delete", id }, divides });
-  // A rename makes the branch of a work item with no branch yet, and renames only a branch Owlery made (../shared/protocol, `renameWorkItem`).
+  // A rename makes the branch of a work item with no branch yet, and renames only a branch Owlery made (../../shared/protocol, `renameWorkItem`).
   const renames = branch === null ? "Give the work item another name, and make its branch from that name." : workItem.ownsBranch === false ? "Give the work item another name. Its branch keeps its name, since Owlery did not make it." : "Give the work item another name, and its branch too where the branch was never pushed.";
   const own = groups.find((group) => group.id === workItem.groupId);
   const moves: MenuItem[] = [

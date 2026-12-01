@@ -6,7 +6,8 @@ import type { InstalledApp } from "../shared/ipc";
 import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
 import type { StageModels } from "../shared/stage-models";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { type HeldAccounts, RUN_SETUP_SAYS, setupSection } from "./view";
+import { RUN_SETUP_SAYS, setupSection } from "./view";
+import { type HeldAccounts } from "./view/accounts";
 import { APPROVAL_HEAD, approvalPlaces, approvalRoute, placeStarted, placeWords } from "./view/approval-line";
 import { answerWaits } from "./view/connection";
 import { decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
@@ -42,15 +43,15 @@ export const held = {
   headless: [] as HeadlessInfo[],
   /** The look the daemon held when this window said hello, or null where no person looked before. The window keeps none of its own. */
   lastLook: null as Look | null,
-  /** The accounts the daemon keeps and the default one, as `ready` and each `accounts` since said them, or null against a daemon of an earlier build, which sends none: the window then shows no account control and no account's name (./view, `heldAccounts`). */
+  /** The accounts the daemon keeps and the default one, as `ready` and each `accounts` since said them, or null against a daemon of an earlier build, which sends none: the window then shows no account control and no account's name (./view/accounts, `heldAccounts`). */
   accounts: null as HeldAccounts | null,
   /** When the daemon keeps the Mac awake and whether it does now, as `ready` and each `keepAwake` since said it, or null against a daemon that sends none: one of an earlier build, or one that can hold nothing. */
   keepAwake: null as KeepAwake | null,
-  /** What the daemon read of the machine and the caps it keeps there, as `ready` and each `machine` since said them, or null against a daemon that sends none: one of an earlier build, or one given no reader. The Machine button is then hidden (./view, `machineDialog`). */
+  /** What the daemon read of the machine and the caps it keeps there, as `ready` and each `machine` since said them, or null against a daemon that sends none: one of an earlier build, or one given no reader. The Machine button is then hidden (./view/machine, `machineDialog`). */
   machine: null as Machine | null,
   /** The stages with the person's default model of each and its workflow's model, as `ready` and each `stageModels` since said them, or null against a daemon of an earlier build, which sends none: the Settings dialog then draws no row of a stage (./app-settings). */
   stageModels: null as StageModels | null,
-  /** What each heavy command of each repository took, as the daemon last answered the Machine dialog's `readHeavyRuns`, or none before it answered (./view, `heavyRanRows`). */
+  /** What each heavy command of each repository took, as the daemon last answered the Machine dialog's `readHeavyRuns`, or none before it answered (./view/machine, `heavyRanRows`). */
   heavyRan: [] as HeavyRan[],
   /** The work items the summary lists, worked out at `ready` from that look and the lists of the load, and held until the next load: the ids of the ones that changed since the look, and the ones `ready` carried without an inspection reading, which join where their inspection was then given or lapsed since the look (./view/summary, `changedSet` and `changedSetAfter`). What each says is worked out again from the lists the window holds (`changes`). */
   changed: { ids: [], unread: [] } as ChangedSet,

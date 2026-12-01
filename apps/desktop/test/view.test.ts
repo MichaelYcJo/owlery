@@ -1,15 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
 import {
-  accountChoices,
-  accountName,
-  accountRemoval,
-  accountRows,
-  REFRESH_SAYS,
-  heldAccounts,
-  lineAccount,
-  offersAccounts,
-  viewAccount,
   agentKind,
   asksFetch,
   BASE_ANSWER_MS,
@@ -18,11 +9,6 @@ import {
   branchMenu,
   baseSays,
   cardStaysAt,
-  machineQueue,
-  queuedAhead,
-  machineAhead,
-  heavyQueue,
-  heavyRanRows,
   closeAsks,
   closeSays,
   droppedText,
@@ -31,10 +17,6 @@ import {
   FIND_LIMIT,
   findCount,
   findQuery,
-  capChanges,
-  type CapRow,
-  keepAwakeControl,
-  machineDialog,
   lateSays,
   linkCard,
   linkClick,
@@ -43,9 +25,6 @@ import {
   paneInFront,
   paneKey,
   paneMenu,
-  paneAccountChange,
-  newPaneMenu,
-  paneButtonTitle,
   pathCandidates,
   pathTarget,
   pasteAct,
@@ -54,16 +33,10 @@ import {
   planLine,
   recentKept,
   registerFields,
-  renameChoice,
   replayStep,
-  lacksRecords,
-  recordsDialog,
-  registered,
   RUN_SETUP_SAYS,
   screenMoves,
   screenTurns,
-  settingsBases,
-  settingsFields,
   setupSection,
   shownSetup,
   paneCap,
@@ -71,7 +44,6 @@ import {
   sideBySideTitle,
   stageGrid,
   stageOf,
-  tabAccount,
   tabMenu,
   tabSays,
   tellsSize,
@@ -99,24 +71,19 @@ import {
   type IssueRead,
   type IssueSearch,
   type FormPlan,
-  type HeldAccounts,
   unanswered,
-  mergePatterns,
-  mergesHint,
   routeDialog,
   routeFields,
   routeOf,
   routeOpening,
 } from "../src/renderer/view";
 import { NOT_ANSWERED_SAYS } from "../src/renderer/view/connection";
-import { inboxLine, lineText, setupMark } from "../src/renderer/view/line";
-import { runningSessions } from "../src/renderer/view/removal";
-import { recordsOf } from "../src/renderer/view/repository";
+import { setupMark } from "../src/renderer/view/line";
 import { ageOf, tabLabel } from "../src/renderer/view/words";
-import { issueMark, paneTabs } from "../src/renderer/view/work-item";
+import { issueMark } from "../src/renderer/view/work-item";
 import { isRouteChoice, matchesBranch, mergesInto, unreadPattern } from "../src/shared/protocol";
-import { type Account, BASE_FETCH_MS, type BaseFetch, type Cap, type ChainStage, type HeadlessInfo, type ListedIssue, type Machine, type PaneKindInfo, type PlanDisk, type RecordsPlan, type Repository, type SessionInfo, type TabColour, type WorkItem } from "../src/shared/protocol";
-import { headless, HOUR, KINDS, LOGIN, MACHINE, MARKED_TABS, NOW, plain, PROJECT, RUNNING_SETUP, SEARCH, session, SHELL_TABS } from "./view-fixtures";
+import { BASE_FETCH_MS, type BaseFetch, type ListedIssue, type PaneKindInfo, type PlanDisk, type TabColour, type WorkItem } from "../src/shared/protocol";
+import { EARLIER_MACHINE, HOUR, KINDS, LOGIN, MACHINE, MARKED_TABS, NOW, plain, RUNNING_SETUP, SEARCH, session, SHELL_TABS } from "./view-fixtures";
 describe("tabLabel", () => {
   it("labels the one open pane of a kind in a work item with the kind alone, and never with the daemon's id or the work item's title", () => {
     const tabs = [session(3, { workItemId: 2 }), session(4, { kind: "shell", workItemId: 2 })];
@@ -255,71 +222,6 @@ describe("tabMenu", () => {
   });
 });
 
-describe("settingsBases", () => {
-  const PLAN = { branch: "owlery/x", worktree: "/w/project/x", localBases: ["main", "develop"], remoteBases: ["origin/main"], held: [], defaultBase: "develop", setupCommand: null, includes: false, disk: null, owl: false, defaultBranch: "main", personMerges: ["~DEFAULT_BRANCH"] };
-
-  it("lists the repository's local and remote bases whole, under a first choice that stores none, and chooses the base the repository has where the plan lists it", () => {
-    expect(settingsBases(PLAN, "develop")).toEqual({ local: ["main", "develop"], remote: ["origin/main"], value: "develop" });
-    expect(settingsBases(PLAN, "origin/main").value).toBe("origin/main");
-    expect(settingsBases(PLAN, null).value).toBe("");
-  });
-
-  it("lists a base the repository has and the plan does not, so the choice the daemon keeps stays the one shown, and lists that base alone until the daemon answers and where it refuses", () => {
-    expect(settingsBases(PLAN, "gone")).toEqual({ local: ["main", "develop", "gone"], remote: ["origin/main"], value: "gone" });
-    expect(settingsBases(null, "develop")).toEqual({ local: ["develop"], remote: [], value: "develop" });
-    expect(settingsBases({ error: "/r/project is not inside a git repository" }, null)).toEqual({ local: [], remote: [], value: "" });
-  });
-});
-
-describe("settingsFields", () => {
-  const NAMED: Repository = { ...PROJECT, name: "The project", customName: "The project", defaultBase: "develop" };
-
-  it("sends the name where it is another than the one a person gave, without the white space at its ends, and null for an empty one", () => {
-    expect(settingsFields(PROJECT, "  The project ", "")).toEqual({ name: "The project" });
-    expect(settingsFields(NAMED, "", "develop")).toEqual({ name: null });
-    expect(settingsFields(NAMED, "Another", "develop")).toEqual({ name: "Another" });
-  });
-
-  it("sends the base where it is another than the one the repository has, null for the first choice, and nothing where neither field changed", () => {
-    expect(settingsFields(PROJECT, "", "develop")).toEqual({ defaultBase: "develop" });
-    expect(settingsFields(NAMED, "The project", "")).toEqual({ defaultBase: null });
-    expect(settingsFields(NAMED, "Renamed", "main")).toEqual({ name: "Renamed", defaultBase: "main" });
-    expect(settingsFields(NAMED, " The project ", "develop")).toEqual({});
-    expect(settingsFields(PROJECT, "  ", "")).toEqual({});
-  });
-
-  it("sends the account where the menu's value is another than the one set on the repository, null for the first choice, which leaves it to the default, and nothing where it is the one set or the dialog gives no value", () => {
-    const SET: Repository = { ...PROJECT, accountId: 2 };
-    expect(settingsFields(PROJECT, "", "", "2")).toEqual({ accountId: 2 });
-    expect(settingsFields(PROJECT, "", "", "0")).toEqual({ accountId: 0 });
-    expect(settingsFields(PROJECT, "", "", "")).toEqual({});
-    expect(settingsFields(SET, "", "", "2")).toEqual({});
-    expect(settingsFields(SET, "", "", "")).toEqual({ accountId: null });
-    expect(settingsFields(SET, "Named", "")).toEqual({ name: "Named" });
-  });
-
-  it("sends the patterns of the branches the person merges where they are other than the repository's, null for an empty field, and nothing where they are the same (scenario 6)", () => {
-    const SET: Repository = { ...PROJECT, personMerges: ["~DEFAULT_BRANCH", "production"] };
-    expect(settingsFields(PROJECT, "", "", "", "main, release/*")).toEqual({ personMerges: ["main", "release/*"] });
-    expect(settingsFields(PROJECT, "", "", "", "  ")).toEqual({});
-    expect(settingsFields(SET, "", "", "", "~DEFAULT_BRANCH production")).toEqual({});
-    expect(settingsFields(SET, "", "", "", "")).toEqual({ personMerges: null });
-    expect(settingsFields(SET, "", "")).toEqual({});
-  });
-});
-
-describe("mergePatterns", () => {
-  it("reads the patterns separated by commas or white space, once each, and none from an empty field (scenario 6)", () => {
-    expect(mergePatterns(" main,release/* ,, hotfix/**  main ")).toEqual(["main", "release/*", "hotfix/**"]);
-    expect(mergePatterns(" , ")).toBeNull();
-  });
-
-  it("says in the field's hint that the default branch is never merged into whatever the patterns hold, naming the one the plan gave (scenario 9)", () => {
-    expect(mergesHint("main")).toBe("Owlery never merges a pull request into the default branch, main, nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.");
-    expect(mergesHint(null)).toBe("Owlery never merges a pull request into the default branch, nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.");
-  });
-});
-
 describe("registerFields", () => {
   it("gives the folder the form's field holds, without the spaces around it, and refuses an empty one in the form's words", () => {
     expect(registerFields("  /r/project ")).toEqual({ folder: "/r/project" });
@@ -358,29 +260,6 @@ describe("setupSection", () => {
     const { setup: _, ...earlier } = LOGIN;
     expect(setupSection(earlier as WorkItem, 9000)).toBeNull();
     expect(setupMark(earlier as WorkItem)).toBe("");
-  });
-});
-
-describe("renameChoice", () => {
-  it("enables the choice to rename the branch too where the plan names a branch and nothing stands in the way, and says the branch", () => {
-    expect(renameChoice({ branch: "owlery/second-name", blocked: null }, true)).toEqual({ enabled: true, makes: false, says: "The branch becomes owlery/second-name." });
-  });
-
-  it("disables the choice and says why, where the plan says the branch keeps its name, and where the daemon refused the plan", () => {
-    expect(renameChoice({ branch: "owlery/first-name", blocked: "The branch is already owlery/first-name." }, true)).toEqual({ enabled: false, makes: false, says: "The branch is already owlery/first-name." });
-    expect(renameChoice({ branch: null, blocked: "The name leaves no letter or digit to name a branch by." }, true)).toEqual({ enabled: false, makes: false, says: "The name leaves no letter or digit to name a branch by." });
-    expect(renameChoice({ error: "no work item 9" }, true)).toEqual({ enabled: false, makes: false, says: "no work item 9" });
-  });
-
-  it("says for a work item with no branch yet that the rename makes the branch, with the choice taken and not to be taken back, and says why where none can be made now", () => {
-    expect(renameChoice({ branch: "owlery/fix-the-login-bug", blocked: null }, false)).toEqual({ enabled: false, makes: true, says: "The rename makes the branch owlery/fix-the-login-bug." });
-    expect(renameChoice({ branch: "owlery/fix-the-login-bug", blocked: "The branch cannot be made while a merge is under way in the worktree." }, false)).toEqual({ enabled: false, makes: false, says: "The branch cannot be made while a merge is under way in the worktree." });
-    expect(renameChoice({ error: "no work item 9" }, false)).toEqual({ enabled: false, makes: false, says: "no work item 9" });
-  });
-
-  it("disables the choice and says nothing until the daemon has answered", () => {
-    expect(renameChoice(null, true)).toEqual({ enabled: false, makes: false, says: "" });
-    expect(renameChoice(null, false)).toEqual({ enabled: false, makes: false, says: "" });
   });
 });
 
@@ -1237,213 +1116,6 @@ describe("baseSays", () => {
   });
 });
 
-/** What a daemon of an earlier build sends of the same Mac: no scrollback. */
-const { scrollback: _unsent, ...EARLIER_MACHINE } = MACHINE;
-
-describe("keepAwakeControl", () => {
-  it("shows the daemon's choice, named in the words the control offers it in", () => {
-    expect(keepAwakeControl({ choice: "working", held: false })).toEqual({ choice: "working", title: "Keep awake: While an agent works" });
-    expect(keepAwakeControl({ choice: "always", held: true })).toEqual({ choice: "always", title: "Keep awake: Always" });
-    expect(keepAwakeControl({ choice: "never", held: false })).toEqual({ choice: "never", title: "Keep awake: Never" });
-  });
-
-  it("shows nothing against a daemon that sent no `keepAwake`: one of an earlier build, or one that can hold nothing", () => {
-    expect(keepAwakeControl(null)).toBeNull();
-  });
-});
-
-describe("machineDialog", () => {
-  /** The owner's Mac as the framer's probe read it, with one work item standing and nothing measured. */
-  it("states the reading in one sentence, and gives each cap a row with its value, its default's sentence and whether it follows the default (scenario 1)", () => {
-    expect(machineDialog(MACHINE)).toEqual({
-      reading: "36 GB of memory, 12 cores of which 6 are performance cores, a load of 3.9, and 25.1 GB free of 494.4 GB on the worktrees' disk.",
-      rows: [
-        { cap: "agents", label: "Agents at once", value: 6, proposed: 6, isDefault: true, says: "The default is 6: the 6 performance cores, fewer than the 27 that half of 36 GB holds at 679 MB an agent (not measured on this Mac yet)." },
-        { cap: "worktrees", label: "Worktrees", value: null, proposed: null, isDefault: true, says: "Nothing is proposed until a worktree is measured on this Mac." },
-        { cap: "panes", label: "Panes side by side", value: 8, proposed: 8, isDefault: true, says: "The default is 8, for 36 GB of memory: 4 under 16 GB, 6 from 16 GB and 8 from 32 GB." },
-        { cap: "scrollback", label: "Scrollback lines", value: 5000, proposed: 5000, isDefault: true, says: "The default is 5,000 lines for each pane. A pane on screen holds 12 bytes for each column of a line, about 6 MB at 5,000 lines of 100 columns, and the daemon keeps up to 256 characters of output for each line." },
-        { cap: "heavyCommands", label: "Heavy commands at once", value: 1, proposed: 1, isDefault: true, says: "The default is 1: one for each 8 cores gives 1, one for each 16 GB gives 2, and the fewer is taken." },
-      ],
-    });
-  });
-
-  it("draws no scrollback row against a daemon of an earlier build, which sends no scrollback (scenario B3)", () => {
-    expect(machineDialog(EARLIER_MACHINE)?.rows.map(({ cap }) => cap)).toEqual(["agents", "worktrees", "panes", "heavyCommands"]);
-  });
-
-  it("shows the scrollback a person set in place of its default, with \"Use the default\" offered (scenario B2)", () => {
-    expect(machineDialog({ ...MACHINE, scrollback: { proposed: 5000, set: 20_000 } })?.rows[3]).toMatchObject({ cap: "scrollback", value: 20_000, proposed: 5000, isDefault: false });
-  });
-
-  it("shows the limit on heavy commands a person set in place of its default, with \"Use the default\" offered (scenario E)", () => {
-    const rows = machineDialog({ ...MACHINE, heavy: { ...MACHINE.heavy, set: 2 } })?.rows;
-    expect(rows?.at(-1)).toMatchObject({ cap: "heavyCommands", value: 2, proposed: 1, isDefault: false });
-  });
-
-  it("shows the value a person set in place of the proposal, and the row no longer follows the default (scenario 3)", () => {
-    const rows = machineDialog({ ...MACHINE, agents: { ...MACHINE.agents, set: 3 }, worktrees: { ...MACHINE.worktrees, set: 40 } })?.rows;
-    expect(rows?.map(({ cap, value, isDefault }) => ({ cap, value, isDefault }))).toEqual([
-      { cap: "agents", value: 3, isDefault: false },
-      { cap: "worktrees", value: 40, isDefault: false },
-      { cap: "panes", value: 8, isDefault: true },
-      { cap: "scrollback", value: 5000, isDefault: true },
-      { cap: "heavyCommands", value: 1, isDefault: true },
-    ]);
-    // The sentence still states the default, which "Use the default" returns to.
-    expect(rows?.[0]?.says).toMatch(/^The default is 6: /);
-  });
-
-  it("does not follow the default where a person set a cap to the value of its proposal, so \"Use the default\" is offered (scenario 3)", () => {
-    const rows = machineDialog({ ...MACHINE, agents: { ...MACHINE.agents, set: 6 }, panes: { ...MACHINE.panes, set: 8 } })?.rows;
-    expect(rows?.map(({ cap, value, isDefault }) => ({ cap, value, isDefault }))).toEqual([
-      { cap: "agents", value: 6, isDefault: false },
-      { cap: "worktrees", value: null, isDefault: true },
-      { cap: "panes", value: 8, isDefault: false },
-      { cap: "scrollback", value: 5000, isDefault: true },
-      { cap: "heavyCommands", value: 1, isDefault: true },
-    ]);
-  });
-
-  it("shows nothing against a daemon that sent no `machine`: one of an earlier build, or one given no reader, and the Machine button is then hidden (scenario 10)", () => {
-    expect(machineDialog(null)).toBeNull();
-  });
-});
-
-describe("the queue of the agents", () => {
-  const ROUND: ChainStage = { kind: "round", round: 2, state: "working", failure: null, startedAt: 1, endedAt: null, headlessId: 8, refusals: 0, gate: null };
-  const CHAINED: WorkItem = { ...SEARCH, chain: { state: "running", says: "Review round 2 is running.", since: 1, stages: [ROUND] } };
-  // Session 7 is a crafter's whose chain lists no stage of it yet, and session 9 one with no role, as a daemon before release 0.0.5 started at a person's request.
-  const HEADLESS = [headless(7, { state: "queued", prompt: "Which file?", role: { role: "crafter", stage: "fix-pass" } }), headless(8, { workItemId: 2, state: "queued" }), headless(9, { state: "queued", prompt: "And the tests?", role: null }), headless(3)];
-  const QUEUED: Machine = { ...MACHINE, agents: { ...MACHINE.agents, running: 6, queue: [8, 7, 9] } };
-
-  it("lists under the agent row each session that waits, in the order they start, by its work item's title and what it waits to run: a chain's stage by its name, a session whose chain lists no stage of it yet by its role and stage, and one with no role by its number, never by its prompt (scenario 4)", () => {
-    expect(machineQueue(QUEUED, HEADLESS, [LOGIN, CHAINED])).toEqual([
-      { title: "Speed up search", waits: "Proofer, round 2" },
-      { title: "Fix the login bug", waits: "Crafter, fix pass" },
-      { title: "Fix the login bug", waits: "Session 9" },
-    ]);
-    // A session the window holds no line of yet is listed as the daemon gave it, by its number.
-    expect(machineQueue({ ...QUEUED, agents: { ...QUEUED.agents, queue: [11] } }, HEADLESS, [LOGIN])).toEqual([{ title: "", waits: "Session 11" }]);
-    expect(machineQueue(MACHINE, HEADLESS, [LOGIN, CHAINED])).toEqual([]);
-    expect(machineQueue(null, HEADLESS, [LOGIN, CHAINED])).toEqual([]);
-  });
-
-  it("counts how many go before a work item's first session that waits, and gives null for a work item none of whose sessions waits and against a daemon that keeps no cap", () => {
-    expect(queuedAhead(1, HEADLESS, QUEUED)).toBe(1);
-    expect(queuedAhead(2, HEADLESS, QUEUED)).toBe(0);
-    expect(queuedAhead(3, HEADLESS, QUEUED)).toBeNull();
-    expect(queuedAhead(1, HEADLESS, null)).toBeNull();
-  });
-});
-
-describe("the heavy commands in the Machine dialog", () => {
-  const AT = 1_000_000_000_000;
-  const outside = "/Users/someone/scratch";
-  const HEAVY: Machine = {
-    ...MACHINE,
-    heavy: {
-      ...MACHINE.heavy,
-      queue: [
-        { workItemId: 2, folder: SEARCH.worktree, name: "Broad gate", place: "gate", state: "running", since: AT - 4 * 60_000 },
-        { workItemId: 1, folder: LOGIN.worktree, name: "Broad gate", place: "gate", state: "waiting", since: AT - 2 * 60_000 },
-        { workItemId: 1, folder: LOGIN.worktree, name: "test", place: "review", state: "waiting", since: AT - 30_000 },
-        { workItemId: 9, folder: "/w/project/gone", name: "test", place: "build", state: "waiting", since: AT - 6 * 60_000 },
-        { workItemId: null, folder: outside, name: "install", place: "outside", state: "waiting", since: AT - 60 * 60_000 },
-      ],
-    },
-  };
-
-  it("lists the heavy commands that run and wait in the queue's order, each with its state, its command, the reason for the place of one that waits, and its age, under its work item's title or the last part of its folder (scenario K)", () => {
-    expect(heavyQueue(HEAVY, [LOGIN, SEARCH], AT)).toEqual([
-      { title: "Speed up search", detail: "Running · Broad gate · 4 min" },
-      { title: "Fix the login bug", detail: "Waiting · Broad gate · one step from its inspection · 2 min" },
-      { title: "Fix the login bug", detail: "Waiting · test · under review · less than a minute" },
-      { title: "gone", detail: "Waiting · test · still being built · 6 min" },
-      { title: "scratch", detail: "Waiting · install · in no work item · 1 h" },
-    ]);
-    expect(heavyQueue(MACHINE, [LOGIN], AT)).toEqual([]);
-    expect(heavyQueue(null, [LOGIN], AT)).toEqual([]);
-  });
-
-  it("gives one row for each command of each repository that ran, with how many runs, the longest, the most memory and the highest load, and says where no reading was made (scenario I)", () => {
-    expect(
-      heavyRanRows([
-        { repo: "/r/project", repoName: "project", name: "Broad gate", runs: 9, longestMs: 14 * 60_000, mostMemory: 9.2 * 1024 ** 3, highestLoad: 13.14 },
-        { repo: null, repoName: "scratch", name: "test", runs: 1, longestMs: 20_000, mostMemory: null, highestLoad: null },
-      ]),
-    ).toEqual([
-      { title: "project · Broad gate", detail: "9 runs · longest 14 min · most memory 9.2 GB · highest load 13.1" },
-      { title: "scratch · test", detail: "1 run · longest less than a minute · most memory not read · highest load not read" },
-    ]);
-  });
-});
-
-describe("the line of a work item whose heavy command waits for the machine", () => {
-  const WAITS: WorkItem = { ...LOGIN, machineWait: { name: "test", since: 5_000, ahead: 2 } };
-
-  it("says in #32's words that a heavy command of the work item waits, with how many go before it (scenario A)", () => {
-    expect(machineAhead(WAITS, [], MACHINE)).toBe(2);
-    expect(lineText(WAITS, undefined, false, machineAhead(WAITS, [], MACHINE))).toEqual({ says: "machine", text: "Waiting for the machine (2 ahead)" });
-    expect(machineAhead({ ...WAITS, machineWait: { name: "test", since: 5_000, ahead: 0 } }, [], null)).toBe(0);
-    expect(machineAhead(LOGIN, [], MACHINE)).toBeNull();
-    expect(machineAhead({ ...LOGIN, machineWait: null }, [], MACHINE)).toBeNull();
-  });
-
-  it("shows the wait that began first where a session of the work item waits for the agent cap too", () => {
-    const queued = (queuedAt: number) => [headless(7, { state: "queued", queuedAt }), headless(8, { workItemId: 2, state: "queued", queuedAt: 1 })];
-    const machine: Machine = { ...MACHINE, agents: { ...MACHINE.agents, queue: [8, 7] } };
-    // The session waits from 4,000, before the heavy command's 5,000: its count of 1 is shown.
-    expect(machineAhead(WAITS, queued(4_000), machine)).toBe(1);
-    // It waits from 6,000, after the heavy command: the heavy command's count of 2 is shown.
-    expect(machineAhead(WAITS, queued(6_000), machine)).toBe(2);
-    // A session of the work item alone.
-    expect(machineAhead(LOGIN, queued(6_000), machine)).toBe(1);
-  });
-});
-
-describe("capChanges", () => {
-  const rows = (set: { agents?: number; worktrees?: number }): CapRow[] => [
-    { cap: "agents", label: "Agents at once", value: set.agents ?? 6, proposed: 6, isDefault: set.agents === undefined, says: "" },
-    { cap: "worktrees", label: "Worktrees", value: set.worktrees ?? null, proposed: null, isDefault: set.worktrees === undefined, says: "" },
-    { cap: "panes", label: "Panes side by side", value: 8, proposed: 8, isDefault: true, says: "" },
-  ];
-  const fields = (text: Partial<Record<Cap, string>>, toDefault: Cap[] = []) => ({
-    agents: { text: text.agents ?? "6", toDefault: toDefault.includes("agents") },
-    worktrees: { text: text.worktrees ?? "", toDefault: toDefault.includes("worktrees") },
-    panes: { text: text.panes ?? "8", toDefault: toDefault.includes("panes") },
-    heavyCommands: { text: text.heavyCommands ?? "1", toDefault: toDefault.includes("heavyCommands") },
-    scrollback: { text: text.scrollback ?? "5000", toDefault: toDefault.includes("scrollback") },
-  });
-
-  it("sends the value a person typed, and nothing of a row that still shows its proposal untouched (scenario 3)", () => {
-    expect(capChanges(rows({}), fields({}))).toEqual({ caps: {} });
-    expect(capChanges(rows({}), fields({ agents: " 3 " }))).toEqual({ caps: { agents: 3 } });
-    expect(capChanges(rows({}), fields({ worktrees: "40", panes: "12" }))).toEqual({ caps: { worktrees: 40, panes: 12 } });
-  });
-
-  it("returns a row a person set to its proposal where they pressed \"Use the default\" or emptied its field, and sends nothing of a row that already follows it", () => {
-    const set = rows({ agents: 3, worktrees: 40 });
-    expect(capChanges(set, fields({ agents: "6", worktrees: "40" }, ["agents"]))).toEqual({ caps: { agents: null } });
-    expect(capChanges(set, fields({ agents: "3", worktrees: "" }))).toEqual({ caps: { worktrees: null } });
-    expect(capChanges(rows({}), fields({ agents: "" }, ["panes"]))).toEqual({ caps: {} });
-  });
-
-  it("refuses, with the daemon's sentence and before anything is sent, a value that is no whole number from 1, or over 16 for the panes", () => {
-    expect(capChanges(rows({}), fields({ agents: "2.5" }))).toEqual({ refusal: "The cap on agents at once is a whole number from 1." });
-    expect(capChanges(rows({}), fields({ worktrees: "many" }))).toEqual({ refusal: "The cap on worktrees is a whole number from 1." });
-    // Text a number is read from in another notation is no whole number as a person types one.
-    expect(capChanges(rows({}), fields({ agents: "1e1" }))).toEqual({ refusal: "The cap on agents at once is a whole number from 1." });
-    expect(capChanges(rows({}), fields({ panes: "17" }))).toEqual({ refusal: "The cap on panes side by side is a whole number from 1 to 16." });
-  });
-
-  it("sends the limit on heavy commands a person typed, and refuses one over the machine's cores in the daemon's sentence", () => {
-    const heavy: CapRow[] = [...rows({}), { cap: "heavyCommands", label: "Heavy commands at once", value: 1, proposed: 1, isDefault: true, says: "" }];
-    const typed = (text: string) => ({ ...fields({}), heavyCommands: { text, toDefault: false } });
-    expect(capChanges(heavy, typed("2"), 12)).toEqual({ caps: { heavyCommands: 2 } });
-    expect(capChanges(heavy, typed("13"), 12)).toEqual({ refusal: "The limit on heavy commands at once is a whole number from 1 to 12." });
-  });
-});
-
 describe("closeAsks", () => {
   it("asks before a pane whose session runs and is working closes", () => {
     expect(closeAsks(session(1, { state: "working" }))).toBe(true);
@@ -2166,430 +1838,5 @@ describe("the Issue field of the New work item form", () => {
     expect(issueMark({ issue: { number: 50, title: "A title", url: URL(50) } })).toEqual({ text: "#50", url: URL(50), says: "Open issue #50 on GitHub" });
     expect(issueMark({ issue: null })).toBeNull();
     expect(issueMark(LOGIN)).toBeNull();
-  });
-});
-
-describe("accounts in the window", () => {
-  const SYSTEM = { id: 0, name: "System default", made: false, folder: null, signedIn: null, loginEndsAt: null, limits: [], refresh: null };
-  const WORK = { id: 1, name: "Work", made: false, folder: "/Users/person/.claude-work", signedIn: null, loginEndsAt: null, limits: [], refresh: null };
-  const HOME = { id: 2, name: "Home", made: false, folder: "/Users/person/.claude-home", signedIn: null, loginEndsAt: null, limits: [], refresh: null };
-  const HELD = { accounts: [SYSTEM, WORK, HOME], defaultId: 0 };
-
-  it("holds the accounts and the default a daemon sends, and none against a daemon of an earlier build, which sends neither, so the window shows no account control and no account name (scenario 14)", () => {
-    expect(heldAccounts({ accounts: [SYSTEM, WORK], defaultAccountId: 1 })).toEqual({ accounts: [SYSTEM, WORK], defaultId: 1, refreshesUsage: false });
-    expect(heldAccounts({})).toBeNull();
-    expect(offersAccounts(null)).toBe(false);
-    expect(lineAccount({ ...LOGIN, accountId: 1 }, PROJECT, [], [], null)).toBe("");
-    expect(viewAccount(LOGIN, PROJECT, null)).toBe("");
-    expect(tabAccount(session(3, { accountId: 1 }), LOGIN, PROJECT, null)).toBe("");
-    expect(accountRows(null, NOW)).toEqual([]);
-  });
-
-  it("offers a choice of account only where the daemon keeps one beside System default", () => {
-    expect(offersAccounts({ accounts: [SYSTEM], defaultId: 0 })).toBe(false);
-    expect(offersAccounts(HELD)).toBe(true);
-  });
-
-  it("names an account by its id, and an id the window holds no account of by nothing", () => {
-    expect(accountName(HELD, 2)).toBe("Home");
-    expect(accountName(HELD, 0)).toBe("System default");
-    expect(accountName(HELD, 9)).toBe("");
-  });
-
-  it("names on a line the work item's account where it differs from the one its repository gives, else a running session's that differs, and nothing where every one is the repository's", () => {
-    const repository = { ...PROJECT, accountId: 1 };
-    expect(lineAccount({ ...LOGIN, accountId: 2 }, repository, [], [], HELD)).toBe("Home");
-    expect(lineAccount({ ...LOGIN, accountId: 1 }, repository, [], [], HELD)).toBe("");
-    expect(lineAccount(LOGIN, repository, [session(3, { accountId: 1 })], [], HELD)).toBe("");
-    // A live pane of another account, and a working headless session of another.
-    expect(lineAccount(LOGIN, repository, [session(3, { accountId: 0 })], [], HELD)).toBe("System default");
-    expect(lineAccount(LOGIN, repository, [session(3, { accountId: 2, alive: false })], [], HELD)).toBe("");
-    expect(lineAccount(LOGIN, repository, [session(3, { accountId: 2, workItemId: 2 })], [], HELD)).toBe("");
-    expect(lineAccount(LOGIN, repository, [], [headless(4, { accountId: 2 })], HELD)).toBe("Home");
-    expect(lineAccount(LOGIN, repository, [], [headless(4, { accountId: 2, state: "finished" })], HELD)).toBe("");
-    // A session that waits for the machine runs under its account once it starts.
-    expect(lineAccount(LOGIN, repository, [], [headless(4, { accountId: 2, state: "queued" })], HELD)).toBe("Home");
-    // A repository set to none gives the default.
-    expect(lineAccount({ ...LOGIN, accountId: 0 }, PROJECT, [], [], HELD)).toBe("");
-    expect(lineAccount({ ...LOGIN, accountId: 0 }, PROJECT, [], [], { ...HELD, defaultId: 1 })).toBe("System default");
-  });
-
-  it("names in a work item's view the account its sessions take where they name none of their own: its own, else its repository's, else the default", () => {
-    expect(viewAccount({ ...LOGIN, accountId: 2 }, { ...PROJECT, accountId: 1 }, HELD)).toBe("Home");
-    expect(viewAccount(LOGIN, { ...PROJECT, accountId: 1 }, HELD)).toBe("Work");
-    expect(viewAccount(LOGIN, PROJECT, { ...HELD, defaultId: 2 })).toBe("Home");
-    expect(viewAccount(LOGIN, undefined, HELD)).toBe("System default");
-  });
-
-  it("names on a pane's tab the pane's account where it differs from the work item's, and nothing for a pane launched under none or under the work item's", () => {
-    expect(tabAccount(session(3, { accountId: 2 }), LOGIN, { ...PROJECT, accountId: 1 }, HELD)).toBe("Home");
-    expect(tabAccount(session(3, { accountId: 1 }), LOGIN, { ...PROJECT, accountId: 1 }, HELD)).toBe("");
-    expect(tabAccount(session(3, { accountId: null }), LOGIN, { ...PROJECT, accountId: 1 }, HELD)).toBe("");
-    expect(tabAccount(session(3), LOGIN, { ...PROJECT, accountId: 1 }, HELD)).toBe("");
-  });
-
-  it("lists the rows of the Accounts dialog in the daemon's order, each with its name, its folder, whether it is the default, whether it keeps its name, its sign-in in words and whether it offers one", () => {
-    expect(accountRows({ ...HELD, defaultId: 1 }, NOW)).toEqual([
-      { id: 0, name: "System default", folder: "The folder your login shell gives Claude Code", isDefault: false, fixed: true, signIn: null, offersSignIn: false, usage: [], refreshed: null, offersRefresh: false },
-      { id: 1, name: "Work", folder: "/Users/person/.claude-work", isDefault: true, fixed: false, signIn: "Sign-in not read yet", offersSignIn: true, usage: [], refreshed: null, offersRefresh: false },
-      { id: 2, name: "Home", folder: "/Users/person/.claude-home", isDefault: false, fixed: false, signIn: "Sign-in not read yet", offersSignIn: true, usage: [], refreshed: null, offersRefresh: false },
-    ]);
-  });
-
-  it("offers \"Refresh usage\" on a row, with what a refresh spends said beside it, only where the daemon refreshes usage, no refresh of the account runs, and no live pane nor working session runs under it (scenario 15's control)", () => {
-    const held = { ...HELD, refreshesUsage: true };
-    const offers = (heldNow: HeldAccounts, sessions: SessionInfo[] = [], running: HeadlessInfo[] = []): boolean[] => accountRows(heldNow, NOW, sessions, running).map((row) => row.offersRefresh);
-    expect(offers(held)).toEqual([true, true, true]);
-    expect(offers(HELD)).toEqual([false, false, false]);
-    expect(offers({ ...held, refreshesUsage: false })).toEqual([false, false, false]);
-    expect(offers(held, [session(3, { accountId: 1 }), session(4, { accountId: 2, alive: false })])).toEqual([true, false, true]);
-    expect(offers(held, [], [headless(5, { accountId: 2 }), headless(6, { accountId: 0, state: "finished" })])).toEqual([true, true, false]);
-    // A session that waits for the machine will hand over its values once it starts, as the daemon reads it.
-    expect(offers(held, [], [headless(5, { accountId: 1, state: "queued" })])).toEqual([true, false, true]);
-    expect(offers({ ...held, accounts: [SYSTEM, { ...WORK, refresh: { state: "running", startedAt: NOW } }, HOME] })).toEqual([true, false, true]);
-    expect(REFRESH_SAYS).toBe("A refresh starts one short Claude Code session under the account, and uses a little of its limit.");
-  });
-
-  it("says each limit value the CLI handed over with its window and its time, and no number it did not hand over; and the last refresh, running or ended, with what it handed over and its cost (scenario 15's row)", () => {
-    const rowOf = (account: Partial<Account>): { usage: string[]; refreshed: string | null } => {
-      const { usage, refreshed } = accountRows({ accounts: [SYSTEM, { ...WORK, ...account }], defaultId: 0 }, NOW)[1]!;
-      return { usage, refreshed };
-    };
-    expect(
-      rowOf({
-        limits: [
-          { status: "near", used: 0.42, resetsAt: NOW + 90 * 60_000, window: "five_hour", at: NOW - 5 * 60_000 },
-          { status: "ok", used: null, resetsAt: null, window: "seven_day", at: NOW - 5 * 60_000 },
-          { status: null, used: null, resetsAt: null, window: null, at: NOW },
-          { status: "reached", used: 1, resetsAt: NOW - 60_000, window: "an_hourly", at: NOW - 3 * 3_600_000 },
-        ],
-      }).usage,
-    ).toEqual([
-      "5-hour limit: near the limit, 42% used, resets in 1 h 30 min, as of 5 min ago",
-      "Weekly limit: within the limit, as of 5 min ago",
-      "Usage limit: Claude Code gave no value, as of less than a minute ago",
-      "an_hourly: the limit is reached, 100% used, its reset time has passed, as of 3 h ago",
-    ]);
-    expect(rowOf({}).usage).toEqual([]);
-    expect(rowOf({}).refreshed).toBeNull();
-    expect(rowOf({ refresh: { state: "running", startedAt: NOW } }).refreshed).toBe("Refreshing the usage\u2026");
-    const converted = { costUsd: 0.003, converted: true, models: [] };
-    expect(rowOf({ refresh: { state: "ended", at: NOW - 2 * 60_000, handed: 1, usage: converted, error: null } }).refreshed).toBe("Refreshed 2 min ago. It cost under $0.01, converted at API prices and not charged.");
-    expect(rowOf({ refresh: { state: "ended", at: NOW, handed: 0, usage: { ...converted, costUsd: 0.02, converted: false }, error: null } }).refreshed).toBe("The refresh less than a minute ago ended, and Claude Code handed over no usage value. It cost $0.02.");
-    expect(rowOf({ refresh: { state: "ended", at: NOW, handed: 0, usage: null, error: "The refresh gave no result within a minute and was stopped." } }).refreshed).toBe("The refresh less than a minute ago failed: The refresh gave no result within a minute and was stopped. It reported no cost.");
-  });
-
-  it("says each account's sign-in as the agent last gave it: not signed in, signed in with no end named, the time until its login ends, and that it may have ended once that time is past (the sign-in of scenario 11)", () => {
-    const signIn = (signedIn: boolean | null, loginEndsAt: number | null): string | null => accountRows({ accounts: [SYSTEM, { ...WORK, made: true, signedIn, loginEndsAt }], defaultId: 0 }, NOW)[1]!.signIn;
-    expect(signIn(false, null)).toBe("Not signed in");
-    expect(signIn(true, null)).toBe("Signed in");
-    expect(signIn(true, NOW + 26 * 24 * 3_600_000)).toBe("Signed in, the login ends in 26 days");
-    expect(signIn(true, NOW + 90 * 60_000)).toBe("Signed in, the login ends in 1 h 30 min");
-    expect(signIn(true, NOW)).toBe("Signed in, the login may have ended");
-    expect(signIn(true, NOW - 60_000)).toBe("Signed in, the login may have ended");
-    expect(signIn(null, null)).toBe("Sign-in not read yet");
-  });
-
-  it("names before a removal each repository and work item, archived among them, whose setting is cleared, and a default that goes back to System default, and says what becomes of the account's folder (scenario 13's dialog)", () => {
-    const made = { ...WORK, made: true, folder: "/Users/person/Owlery/run/accounts/1" };
-    const held = { accounts: [SYSTEM, made, HOME], defaultId: 1 };
-    const other = { ...PROJECT, id: 2, name: "other", accountId: 2 };
-    const workItems = [{ ...LOGIN, accountId: 1 }, { ...SEARCH, accountId: 2 }];
-    const archived = [{ ...LOGIN, id: 3, title: "An old one", archivedAt: NOW, accountId: 1 }];
-    expect(accountRemoval(held, 1, [{ ...PROJECT, accountId: 1 }, other], workItems, archived)).toEqual({
-      says: 'Remove "Work"? Owlery signs its folder out with Claude Code and removes the folder.',
-      cleared: ["The default goes back to System default.", "The repository project goes back to the default.", 'The work item "Fix the login bug" goes back to its repository\'s account.', 'The work item "An old one" goes back to its repository\'s account.'],
-    });
-    expect(accountRemoval(held, 2, [PROJECT, other], workItems, [])).toEqual({
-      says: 'Remove "Home"? Its folder stays as it is: /Users/person/.claude-home',
-      cleared: ["The repository other goes back to the default.", 'The work item "Speed up search" goes back to its repository\'s account.'],
-    });
-    expect(accountRemoval(held, 9, [PROJECT], workItems, [])).toBeNull();
-    expect(accountRemoval(held, 0, [PROJECT], workItems, [])).toBeNull();
-  });
-
-  it("lists a sign-in pane, which runs in no work item, on no work item's line, tabs or view, and names it by its kind alone among what the app's end would end (scenario 6's window)", () => {
-    const signIn = session(9, { kind: "shell", workItemId: null, accountId: 1, signsIn: 1 });
-    expect(paneTabs(LOGIN, [signIn])).toEqual([]);
-    expect(inboxLine(LOGIN, [signIn], KINDS)).toEqual(inboxLine(LOGIN, [], KINDS));
-    expect(lineAccount(LOGIN, { ...PROJECT, accountId: 2 }, [signIn], [], HELD)).toBe("");
-    expect(runningSessions([LOGIN], [], [signIn], [], KINDS)).toEqual({ running: ["Shell"], queued: [] });
-  });
-
-  it("gives an account's menu a first choice that leaves the account to the setting above, named with the account it gives, then each account in the daemon's order", () => {
-    expect(accountChoices(HELD, "The default", 1)).toEqual([
-      { value: "", label: "The default (Work)" },
-      { value: "0", label: "System default" },
-      { value: "1", label: "Work" },
-      { value: "2", label: "Home" },
-    ]);
-  });
-
-  it("gives a button that opens a pane of a kind that takes an account a menu whose first item opens it under the account the work item gives, named \"The work item's\" with that account's name, and the other accounts after it, and says so in the button's tooltip; gives none to a kind that takes no account, and none where no account stands beside System default (scope item 10)", () => {
-    const kinds: PaneKindInfo[] = KINDS.map((kind) => ({ ...kind, accounts: kind.kind === "claude" }));
-    const claude = kinds.find((kind) => kind.kind === "claude");
-    expect(newPaneMenu(claude, HELD, 1)).toEqual([
-      { label: "The work item's (Work)", description: "Open the pane under the account the work item gives", action: { do: "pane", accountId: null }, divides: false },
-      { label: "System default", description: "Open the pane under System default", action: { do: "pane", accountId: 0 }, divides: true },
-      { label: "Home", description: "Open the pane under Home", action: { do: "pane", accountId: 2 }, divides: false },
-    ]);
-    expect(newPaneMenu(kinds.find((kind) => kind.kind === "shell"), HELD, 1)).toEqual([]);
-    expect(newPaneMenu(claude, { accounts: [SYSTEM], defaultId: 0 }, 0)).toEqual([]);
-    expect(newPaneMenu(claude, null, 0)).toEqual([]);
-    expect(paneButtonTitle(null, true)).toBe("Right-click to open it under another account");
-    expect(paneButtonTitle("Start on the latest conversation of this worktree", true)).toBe("Start on the latest conversation of this worktree. Right-click to open it under another account");
-    expect([paneButtonTitle(null, false), paneButtonTitle("Start on the latest conversation of this worktree", false)]).toEqual(["", "Start on the latest conversation of this worktree"]);
-  });
-
-  it("offers to change the account of a running Claude Code pane to each account that keeps the pane's account's conversations, and says before the change that a turn under way is cut; offers nothing where no account keeps them, for a shell, a sign-in pane, an ended pane, a pane of a daemon of an earlier build, and where no account stands beside System default (scenarios 8 and 9's window)", () => {
-    const kinds: PaneKindInfo[] = KINDS.map((kind) => ({ ...kind, accounts: true }));
-    // A keeps the conversations B keeps, C keeps its own, D keeps none, and System default's folder is not found yet.
-    const kept = "/Users/person/.claude/projects";
-    const [a, b, c, d] = [
-      { ...WORK, id: 1, name: "A", conversations: kept },
-      { ...HOME, id: 2, name: "B", conversations: kept },
-      { ...HOME, id: 3, name: "C", folder: "/Users/person/.claude-c", conversations: "/Users/person/.claude-c/projects" },
-      { ...HOME, id: 4, name: "D", folder: "/Users/person/.claude-d", conversations: null },
-    ];
-    const shared = { accounts: [{ ...SYSTEM, conversations: null }, a, b, c, d], defaultId: 0 };
-    const running = session(3, { accountId: 1 });
-    expect(paneAccountChange(running, "Claude Code", kinds, shared)).toEqual({
-      heading: "Change the account of Claude Code",
-      says: "Owlery ends the pane's process and resumes its conversation under the account you choose. A turn under way is cut.",
-      choices: [{ value: "2", label: "B" }],
-    });
-    expect(paneAccountChange(running, "Claude Code", kinds, { accounts: [{ ...SYSTEM, conversations: null }, a, c, d], defaultId: 0 })).toBeNull();
-    // Two accounts that keep no conversations keep none in common, and a daemon that sends no place offers none.
-    expect(paneAccountChange(session(3, { accountId: 4 }), "Claude Code", kinds, shared)).toBeNull();
-    expect(paneAccountChange(running, "Claude Code", kinds, HELD)).toBeNull();
-    expect(paneAccountChange(session(4, { kind: "shell", accountId: 1 }), "Shell", kinds, shared)).toBeNull();
-    expect(paneAccountChange(session(9, { kind: "shell", workItemId: null, accountId: 1, signsIn: 1 }), "Shell", kinds, shared)).toBeNull();
-    expect(paneAccountChange({ ...running, alive: false }, "Claude Code", kinds, shared)).toBeNull();
-    expect(paneAccountChange(running, "Claude Code", KINDS, shared)).toBeNull();
-    expect(paneAccountChange(session(5), "Claude Code", kinds, shared)).toBeNull();
-    expect(paneAccountChange(running, "Claude Code", kinds, { accounts: [SYSTEM], defaultId: 0 })).toBeNull();
-    expect(paneAccountChange(running, "Claude Code", kinds, null)).toBeNull();
-    // The pane's menu offers it before "Close Pane", only for such a pane.
-    expect(paneMenu(true, false, true).flatMap((item) => (item === null ? ["-"] : [`${item.text}${item.keys === "" ? "" : ` ${item.keys}`}`])).slice(-3)).toEqual(["-", "Change Account\u2026", "Close Pane \u2318W"]);
-    expect(paneMenu(true, false).some((item) => item?.act === "account")).toBe(false);
-  });
-});
-
-describe("the dialog of the records place", () => {
-  const OUT_OF_SCOPE = "Owlery commits work records to this repository. A repository that cannot keep work records in its tree is out of scope for Owlery.";
-  const PLAN: RecordsPlan = {
-    branch: "main",
-    subject: "chore: add the place for work records and the pull request check",
-    files: [
-      { path: "agentory/README.md", text: "# What IADD keeps in agentory/\n" },
-      { path: "agentory/config.json", text: '{\n  "Broad gate": "pnpm test"\n}\n' },
-      { path: ".github/workflows/owlery-inspection.yml", text: "name: inspection\n" },
-    ],
-    blocked: null,
-    proposedBroadGate: null,
-    stamp: "s",
-  };
-  const kept = (plan: RecordsPlan, ...paths: string[]): RecordsPlan => ({ ...plan, files: plan.files.map((file) => (paths.includes(file.path) ? { path: file.path, text: null } : file)) });
-
-  it("says what is out of scope before anything is written, and shows the plan: the branch and the subject of the one commit, each file's path over its text, the field of the broad gate command with where it is kept, and the two buttons", () => {
-    const words = recordsDialog(PROJECT, PLAN, "pnpm test", "pnpm test");
-    expect(words.head).toBe("Records and check: project");
-    expect(words.scope).toBe(OUT_OF_SCOPE);
-    expect(words.commit).toBe("This makes one commit on `main`: `chore: add the place for work records and the pull request check`. Nothing is pushed.");
-    expect(words.blocked).toBe("");
-    expect(words.files).toEqual(PLAN.files.map((file) => ({ path: file.path, text: file.text, says: "" })));
-    expect(words.holds).toEqual([]);
-    expect(words.gate).toEqual({ shown: true, enabled: true, label: "Broad gate command", value: "pnpm test", says: "Kept in `agentory/config.json`, under `Broad gate`." });
-    expect(words.submit).toEqual({ shown: true, enabled: true, label: "Set up and commit" });
-    expect(words.cancel).toBe("Not now");
-  });
-
-  it("says the scope and offers no commit until the daemon has answered, while the plan is of another command than the field holds, and while the command of a new config.json is empty", () => {
-    const waiting = recordsDialog(PROJECT, null, "", null);
-    expect([waiting.scope, waiting.commit, waiting.files, waiting.submit]).toEqual([OUT_OF_SCOPE, "", [], { shown: true, enabled: false, label: "Set up and commit" }]);
-    expect(recordsDialog(PROJECT, PLAN, "pnpm tes", "pnpm test").submit.enabled).toBe(false);
-    expect(recordsDialog(PROJECT, PLAN, "  ", "  ").submit.enabled).toBe(false);
-    // A setup that writes no config.json needs no command.
-    expect(recordsDialog({ ...PROJECT, records: { root: "inspection", check: null, broadGate: null } }, kept(PLAN, "agentory/README.md", "agentory/config.json"), "", "").submit.enabled).toBe(true);
-  });
-
-  it("says of a file that stands that it is kept, and turns the field off where config.json stands: it shows the key's value, or says that the file holds no such key", () => {
-    const plan = kept(PLAN, "agentory/README.md", "agentory/config.json");
-    const valued = recordsDialog({ ...PROJECT, records: { root: "inspection", check: null, broadGate: "make check" } }, plan, "", "");
-    expect(valued.files).toEqual([
-      { path: "agentory/README.md", text: null, says: "`agentory/README.md` stands and is kept." },
-      { path: "agentory/config.json", text: null, says: "`agentory/config.json` stands and is kept." },
-      { path: ".github/workflows/owlery-inspection.yml", text: "name: inspection\n", says: "" },
-    ]);
-    expect(valued.gate).toEqual({ shown: true, enabled: false, label: "Broad gate command", value: "make check", says: "Kept in `agentory/config.json`, under `Broad gate`." });
-    expect(valued.submit.enabled).toBe(true);
-    const keyless = recordsDialog({ ...PROJECT, records: { root: "inspection", check: null, broadGate: null } }, plan, "", "");
-    expect(keyless.gate).toEqual({ shown: true, enabled: false, label: "Broad gate command", value: "", says: "No `Broad gate` key in `agentory/config.json`." });
-  });
-
-  it("shows, for a repository that holds every part, the root, the workflow and the command with the file that holds it, and offers no commit", () => {
-    const plan = kept(PLAN, "agentory/README.md", "agentory/config.json", ".github/workflows/owlery-inspection.yml");
-    const whole = recordsDialog({ ...PROJECT, records: { root: "agentory", check: ".github/workflows/owlery-inspection.yml", broadGate: "make check" } }, plan, "", "");
-    expect(whole.scope).toBe(OUT_OF_SCOPE);
-    expect(whole.holds).toEqual(["Records: `agentory/`", "Check: `.github/workflows/owlery-inspection.yml`", "Broad gate: `make check`, kept in `agentory/config.json` under `Broad gate`"]);
-    expect([whole.commit, whole.files, whole.gate.shown, whole.submit.shown, whole.cancel]).toEqual(["", [], false, false, "Close"]);
-    const keyless = recordsDialog({ ...PROJECT, records: { root: "agentory", check: ".github/workflows/owlery-inspection.yml", broadGate: null } }, plan, "", "");
-    expect(keyless.holds[2]).toBe("No `Broad gate` key in `agentory/config.json`.");
-    expect(keyless.submit.shown).toBe(false);
-  });
-
-  it("shows why a plan is blocked, or the daemon's refusal of the plan, names no commit and turns the button off", () => {
-    const blocked = recordsDialog(PROJECT, { ...PLAN, branch: null, blocked: "No branch is checked out in this repository." }, "pnpm test", "pnpm test");
-    expect([blocked.blocked, blocked.commit, blocked.submit]).toEqual(["No branch is checked out in this repository.", "", { shown: true, enabled: false, label: "Set up and commit" }]);
-    // The files are still shown, so the person reads what the setup would have written.
-    expect(blocked.files.map((file) => file.path)).toEqual(PLAN.files.map((file) => file.path));
-    const refused = recordsDialog(PROJECT, { error: "no repository 1" }, "pnpm test", "pnpm test");
-    expect([refused.blocked, refused.files, refused.submit.enabled]).toEqual(["no repository 1", [], false]);
-  });
-
-  it("tells an administrator how to make the inspection check required, in a plan and in a repository that holds every part", () => {
-    const REQUIRED = "The workflow posts its verdict as the check `inspection` on each pull request's head commit. To hold a pull request until it is cleared, an administrator of the repository requires `inspection` on GitHub, in the repository's rules for the base branch, under the rule that requires status checks to pass. A pull request from a fork gets no `inspection` check, so a required one holds it until an administrator lets it through. Owlery changes no setting of the repository on GitHub.";
-    expect(recordsDialog(PROJECT, PLAN, "pnpm test", "pnpm test").required).toBe(REQUIRED);
-    const owlery = recordsDialog({ ...PROJECT, records: { root: "inspection", check: ".github/workflows/owlery-inspection.yml", broadGate: "make check" } }, kept(PLAN, "agentory/README.md", "agentory/config.json", ".github/workflows/owlery-inspection.yml"), "", "");
-    expect([owlery.holds.length, owlery.required]).toEqual([3, REQUIRED]);
-    // Until the daemon answers, where it refused the plan, and where a plan names no workflow, nothing is said of a check.
-    expect([recordsDialog(PROJECT, null, "", null).required, recordsDialog(PROJECT, { error: "no repository 1" }, "", "").required, recordsDialog(PROJECT, { ...PLAN, files: PLAN.files.slice(0, 2) }, "pnpm test", "pnpm test").required]).toEqual(["", "", ""]);
-  });
-
-  it("says where the command in the field is the one the daemon read from the repository, and stops saying so once the person changed it", () => {
-    const plan = { ...PLAN, proposedBroadGate: "pnpm run check" };
-    expect(recordsDialog(PROJECT, plan, "pnpm run check", "pnpm run check").gate.says).toBe("Kept in `agentory/config.json`, under `Broad gate`. Owlery read this command from the repository's `package.json`: change it where the repository's whole check is another.");
-    expect(recordsDialog(PROJECT, plan, "pnpm run check && pnpm lint", "pnpm run check && pnpm lint").gate.says).toBe("Kept in `agentory/config.json`, under `Broad gate`.");
-  });
-
-  describe("a move of the records from the earlier form", () => {
-    const WORKFLOW = ".github/workflows/owlery-inspection.yml";
-    const EARLIER: Repository = { ...PROJECT, records: { root: null, check: null, broadGate: null, olderCheck: null, earlier: "seal" } };
-    const MIGRATION: RecordsPlan = {
-      branch: "main",
-      subject: "chore: move the work records and the pull request check to IADD's forms",
-      files: [{ path: WORKFLOW, text: "name: inspection\n" }],
-      blocked: null,
-      proposedBroadGate: null,
-      move: null,
-      migration: {
-        from: "seal",
-        moves: [
-          { from: "seal/README.md", to: "agentory/README.md", rewritten: true },
-          { from: "seal/config.json", to: "agentory/config.json", rewritten: false },
-          { from: "seal/threads/1-x/guarantee.md", to: "agentory/threads/1-x/inspection.md", rewritten: true },
-        ],
-        removes: [".github/workflows/owlery-seal.yml"],
-      },
-      unread: [],
-      stamp: "g",
-    };
-
-    it("says where the records stand and what the commit does with them, names each file that moves and where, the earlier workflow it removes and the workflow it writes whole, hides the field, and offers the move's commit", () => {
-      const words = recordsDialog(EARLIER, MIGRATION, "", "");
-      expect(words.move).toBe(
-        "The work records of this repository stand in `seal/`, in the earlier form of the records, which Owlery reads no record of and runs no chain on. The commit moves each file to `agentory/`, with its records rewritten in IADD's forms and every other line as it stands. It rewrites no earlier commit. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared. A repository whose rules require the check the removed workflow posted requires a check no workflow posts once this commit lands: an administrator requires `inspection` in its place.",
-      );
-      expect(words.commit).toBe("This makes one commit on `main`: `chore: move the work records and the pull request check to IADD's forms`. Nothing is pushed.");
-      expect(words.files).toEqual([
-        { path: "seal/README.md", text: null, says: "`seal/README.md` moves to `agentory/README.md`, rewritten in IADD's forms." },
-        { path: "seal/config.json", text: null, says: "`seal/config.json` moves to `agentory/config.json` as it stands." },
-        { path: "seal/threads/1-x/guarantee.md", text: null, says: "`seal/threads/1-x/guarantee.md` moves to `agentory/threads/1-x/inspection.md`, rewritten in IADD's forms." },
-        { path: ".github/workflows/owlery-seal.yml", text: null, says: "The commit removes `.github/workflows/owlery-seal.yml`." },
-        { path: WORKFLOW, text: "name: inspection\n", says: "The commit writes this file whole." },
-      ]);
-      expect([words.gate.shown, words.holds, words.unread, words.submit]).toEqual([false, [], null, { shown: true, enabled: true, label: "Move and commit" }]);
-      expect(words.required).toContain("an administrator of the repository requires `inspection` on GitHub");
-      // A move that writes no workflow, since Owlery's stands, is still the move, and not a repository that holds every part.
-      const kept = recordsDialog(EARLIER, { ...MIGRATION, files: [] }, "", "");
-      expect([kept.files.length, kept.holds, kept.submit.label]).toEqual([4, [], "Move and commit"]);
-      // A blocked move names no commit and turns the button off.
-      const blocked = recordsDialog(EARLIER, { ...MIGRATION, blocked: "The earlier form's reader refuses a line of these records." }, "", "");
-      expect([blocked.blocked, blocked.commit, blocked.submit.enabled]).toEqual(["The earlier form's reader refuses a line of these records.", "", false]);
-    });
-  });
-
-  describe("a move of the check", () => {
-    const WORKFLOW = ".github/workflows/owlery-inspection.yml";
-    const HOLDING: Repository = { ...PROJECT, records: { root: "inspection", check: WORKFLOW, broadGate: "make check", olderCheck: "0.0.4" } };
-    const REFUSED = "the reader refuses line 4 of agentory/threads/1-refused/trail/rounds/round-1.md: a round block needs a `target:` line";
-    const MOVE: RecordsPlan = {
-      branch: "main",
-      subject: "chore: move the pull request check to Owlery 0.1.0",
-      files: [
-        { path: "agentory/README.md", text: null },
-        { path: "agentory/config.json", text: null },
-        { path: WORKFLOW, text: "name: inspection\n# --branch v0.1.0\n" },
-      ],
-      blocked: null,
-      proposedBroadGate: null,
-      move: { from: "0.0.4", to: "0.1.0" },
-      unread: [{ id: 3, title: "Refused work", why: REFUSED }],
-      stamp: "m",
-    };
-    const READ = "Owlery read the round records, the broad gate's run and the inspection of each work item of this repository at its branch's head, with the readers that cases hold to the check's answers. It read none of the check's other arms.";
-    /** What was read, where an entry named may be a work item that was not read. */
-    const READ_BUT = "Owlery read the round records, the broad gate's run and the inspection at its branch's head of each work item of this repository but those named here as not read, with the readers that cases hold to the check's answers. It read none of the check's other arms.";
-
-    it("says both versions, shows the commit's branch and subject and the workflow alone and whole with the sentence that it replaces the committed file, names each work item whose records the readers refuse or did not read with its sentence and what was read, hides the field, and offers Move and commit", () => {
-      const words = recordsDialog(HOLDING, MOVE, "", "");
-      expect(words.move).toBe("`.github/workflows/owlery-inspection.yml` fetches the pull request check of Owlery 0.0.4, older than this app. The commit moves it to Owlery 0.1.0.");
-      expect(words.commit).toBe("This makes one commit on `main`: `chore: move the pull request check to Owlery 0.1.0`. Nothing is pushed.");
-      expect(words.blocked).toBe("");
-      expect(words.files).toEqual([{ path: WORKFLOW, text: "name: inspection\n# --branch v0.1.0\n", says: "The commit writes this text over the committed `.github/workflows/owlery-inspection.yml`, whole." }]);
-      expect(words.unread).toEqual({ head: "Work items whose records Owlery's readers refuse or did not read", items: [{ name: "Refused work", why: REFUSED }], says: `${READ_BUT} Once the check moves, it may refuse the pull requests of the work items named.` });
-      // A work item the daemon did not read is named under the same head, with its own sentence.
-      const NOT_READ = "Owlery has not read this work item's branch yet, so its records were not read, and whether the moved check refuses them is not known.";
-      expect(recordsDialog(HOLDING, { ...MOVE, unread: [{ id: 4, title: "Unread work", why: NOT_READ }] }, "", "").unread).toEqual({ head: "Work items whose records Owlery's readers refuse or did not read", items: [{ name: "Unread work", why: NOT_READ }], says: `${READ_BUT} Once the check moves, it may refuse the pull requests of the work items named.` });
-      expect([words.holds, words.gate.shown]).toEqual([[], false]);
-      expect(words.submit).toEqual({ shown: true, enabled: true, label: "Move and commit" });
-      expect(words.cancel).toBe("Not now");
-    });
-
-    it("says what was read where the readers refuse no work item's records, and that the check's other arms may still refuse a pull request", () => {
-      for (const unread of [[], undefined]) {
-        expect(recordsDialog(HOLDING, { ...MOVE, unread }, "", "").unread).toEqual({ head: "", items: [], says: `${READ} They refuse no work item's records, and the moved check may still refuse a pull request through another arm.` });
-      }
-    });
-
-    it("turns Move and commit off where the move is blocked, and still says both versions and shows the workflow", () => {
-      const blocked = recordsDialog(HOLDING, { ...MOVE, blocked: "This checkout does not hold `.github/workflows/owlery-inspection.yml` as the commit it stands at does." }, "", "");
-      expect([blocked.blocked, blocked.commit, blocked.submit]).toEqual(["This checkout does not hold `.github/workflows/owlery-inspection.yml` as the commit it stands at does.", "", { shown: true, enabled: false, label: "Move and commit" }]);
-      expect([blocked.move === "", blocked.files.map((file) => file.path)]).toEqual([false, [WORKFLOW]]);
-    });
-
-    it("says nothing of a move, and no work item, for a plan that moves nothing and for one of a daemon of an earlier build", () => {
-      const { move: _, unread: __, ...earlier } = { ...PLAN, move: null, unread: [] };
-      for (const plan of [{ ...PLAN, move: null, unread: [] }, earlier]) {
-        const words = recordsDialog(PROJECT, plan, "pnpm test", "pnpm test");
-        expect([words.move, words.unread, words.submit.label]).toEqual(["", null, "Set up and commit"]);
-      }
-      expect([recordsDialog(PROJECT, null, "", null).move, recordsDialog(PROJECT, null, "", null).unread]).toEqual(["", null]);
-    });
-  });
-});
-
-describe("lacksRecords", () => {
-  it("is true of a repository with no root or no workflow, false of one that holds both, and false of a repository of a daemon that sends no records, for which no setup is offered", () => {
-    const holding = (root: string | null, check: string | null): Repository => ({ ...PROJECT, records: { root, check, broadGate: null } });
-    expect([lacksRecords(holding(null, null)), lacksRecords(holding("inspection", null)), lacksRecords(holding(null, ".github/workflows/owlery-inspection.yml")), lacksRecords(holding("inspection", ".github/workflows/owlery-inspection.yml"))]).toEqual([true, true, true, false]);
-    const { records: _, ...earlier } = PROJECT;
-    expect([recordsOf(earlier as Repository), lacksRecords(earlier as Repository)]).toEqual([null, false]);
-    expect(recordsOf(PROJECT)).toEqual({ root: null, check: null, broadGate: null });
-  });
-});
-
-describe("registered", () => {
-  const docs: Repository = { ...PROJECT, id: 2, folder: "/r/docs", name: "docs" };
-
-  it("gives the repository a registration added: the one the lists hold now and did not hold before", () => {
-    expect(registered("/somewhere/else", [PROJECT], [PROJECT, docs])).toBe(docs);
-  });
-
-  it("gives, where the lists gained none, the repository whose folder is the one typed, and none for a folder inside one: the daemon may read another repository there", () => {
-    expect(registered("/r/project", [PROJECT, docs], [PROJECT, docs])).toBe(PROJECT);
-    expect(registered("/r/docs/", [PROJECT, docs], [PROJECT, docs])).toBe(docs);
-    expect(registered("/r/docs/vendor/inner", [PROJECT, docs], [PROJECT, docs])).toBeUndefined();
-    expect(registered("/r/docs-old", [PROJECT, docs], [PROJECT, docs])).toBeUndefined();
   });
 });

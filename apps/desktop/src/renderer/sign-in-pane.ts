@@ -8,7 +8,7 @@
 // drawn here.
 import { Terminal } from "@xterm/xterm";
 import type { SessionInfo } from "../shared/protocol";
-import { accountName } from "./view";
+import { accountName } from "./view/accounts";
 import { byId, held, send } from "./shared";
 import { look, terminalColours } from "./work-item-view";
 

@@ -37,8 +37,6 @@ import { initTheme } from "./theme";
 import {
   agentKind,
   asksFetch,
-  mergesHint,
-  mergesText,
   routeDialog,
   routeFields,
   routeOf,
@@ -49,25 +47,13 @@ import {
   baseSays,
   branchMenu,
   lateSays,
-  lacksRecords,
   PLAN_AWAITED,
   planAnswer,
   HAND_OVER_OPTION,
   pickedForm,
   planLine,
   REGISTER_ONLY_SAYS,
-  recordsDialog,
-  registered,
   registerFields,
-  renameChoice,
-  settingsBases,
-  settingsFields,
-  accountChoices,
-  accountRemoval,
-  accountRows,
-  REFRESH_SAYS,
-  heldAccounts,
-  offersAccounts,
   shownSetup,
   workItemFields,
   unanswered,
@@ -76,17 +62,18 @@ import {
   type BranchChoice,
   type BranchOption,
   type FormPlan,
-  type PlanAnswered,
-  type RecordsPlanned,
-  type RenamePlanned,
 } from "./view";
+import { accountChoices, accountRemoval, accountRows, REFRESH_SAYS, heldAccounts, offersAccounts } from "./view/accounts";
 import { daemonLists, daemonNotice, refusalSays } from "./view/connection";
 import { decisionLines } from "./view/decisions";
 import { commandKey, hiddenRepositories, inboxKey, type StateFilter } from "./view/lists";
 import { menuKey, menuTarget, repositoryMenu, workItemMenu, type MenuAction } from "./view/menus";
 import { batchNotifications, chainNotifications, notificationFor, parkNotifications, lapseNotifications, pullRequestNotifications, notificationOpens } from "./view/notifications";
+import { type PlanAnswered } from "./view/plan";
+import { lacksRecords, recordsDialog, registered, type RecordsPlanned } from "./view/records";
 import { archivalOf, daemonEnding, deleteChoice, deleteSays, deletionOf, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections, type LossRow, type Removal, type SessionsNamed } from "./view/removal";
 import { recordsOf } from "./view/repository";
+import { mergesHint, mergesText, renameChoice, settingsBases, settingsFields, type RenamePlanned } from "./view/settings";
 import { changedSet, changedSetAfter } from "./view/summary";
 import { issueField } from "./issue-field";
 import { closeFront, detachUnshown, dropClosed, dropHeadless, enterView, findable, finding, initView, leaveView, onStage, openFind, requestRefused, showPaneButtons, showScrollback, showTerminalColours, showView, startSize, stepFind, takeAccountChange, takeAnswers, takeBackRefusal, takeGateOutput, takeHeadless, takeLedger, takePaneName, takeBackRecords, takeRecordFile, takeStarted, write } from "./work-item-view";
@@ -1436,7 +1423,7 @@ function deleteNamed(): void {
 
 /**
  * Draws the dialog of the records place, from the daemon's lists as they are
- * now and from the plan the daemon answered with, in the words of ./view's
+ * now and from the plan the daemon answered with, in the words of ./view/records's
  * `recordsDialog`: what is out of scope, the versions of a move, the
  * commit, each file with its text, the work items whose records the
  * daemon's readers refuse or did not read, the field of the broad gate command, how an

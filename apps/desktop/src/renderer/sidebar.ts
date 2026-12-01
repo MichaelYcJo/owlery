@@ -5,11 +5,12 @@
 import type { WorkItem } from "../shared/protocol";
 import { REFRESH_SAYS, REFRESHING_SAYS } from "./refresh";
 import { byId, changedSince, changes, CHEVRON, DOTS, entries, held, icon, lineMarkIcons, marked, narrowed, part, PLUS, stateIcon, titleClass } from "./shared";
-import { checkButton, earlierButton, NEW_WORK_ITEM_SAYS, rowButtons } from "./view";
+import { NEW_WORK_ITEM_SAYS, rowButtons } from "./view";
 import { daemonStatus, noticeWithout, statusNotice } from "./view/connection";
 import { lineSince } from "./view/line";
 import { emptySidebar, filterChoices, filterMark, hiddenRepositories, matchCount, SHOW_EVERY_WORK_ITEM, sidebarTree, type StateFilter } from "./view/lists";
 import { questionsCount } from "./view/questions";
+import { checkButton, earlierButton } from "./view/records";
 import { bellSays, summaryCount } from "./view/summary";
 import { ageOf } from "./view/words";
 
