@@ -34,7 +34,7 @@ In scope. Each item is a move: a unit keeps its name, its signature and its body
 
 1. `apps/desktop/src/daemon/decision-record.ts` is split by subject. The read showed the text of the routing declaration, the text of the decisions record, and the reads and writes of both on disk with the search for a work item's directory.
 2. `apps/desktop/src/daemon/stage-records.ts` is split by subject. The read showed the commit of a stage's records with the checks before it, the steps before the build, the build with the round and the fix pass and the heavy runs they are handed, and the gate with the inspection.
-3. `apps/desktop/src/daemon/chain-command.ts` is split by subject. The read showed what the command reads of where it runs, the route's subcommands, the stages' subcommands, the subcommands that end with an exit code of their own, and the table that maps a subcommand to its run.
+3. `apps/desktop/src/daemon/chain-command.ts` is split by subject. The cut phase 3 built holds what the command reads of where it runs; the subcommands that set a work item up before its chain's first stage, `choose-route`, `start`, `models` and `migrate`; the stages' subcommands, with `route`, which commits the judgment of a route through the stages' units, and `body`, which reads the inspection the last stage recorded; the subcommands that end with an exit code of their own; and, at the old path, the table that maps a subcommand to its run.
 4. `apps/desktop/src/daemon/worktrees.ts` is split by subject. The read showed the repository of a folder, the bases and their fetch, the making and naming of a worktree and its branch, what a branch holds since its base, what a delete would lose with the removal, where a worktree stands with the bounded commit, and the reads of commits a chain makes.
 5. `apps/desktop/src/shared/protocol.ts` is split by subject into files beside it, and stays the entry that exports every name (H1).
 6. `apps/desktop/test/decision-record.test.ts`, `chain-command.test.ts` and `worktrees.test.ts` are split along the source files of items 1, 3 and 4 that their cases read.
@@ -42,7 +42,7 @@ In scope. Each item is a move: a unit keeps its name, its signature and its body
 8. `apps/desktop/test/role-session.test.ts` keeps its cases, and its helpers move to a helper module (`frame/plan.md` *Alternatives considered*).
 9. What names a moved thing follows the move: the lists of `scripts/suite-reads.mjs` (H3), and each import and each `path#unit` citation inside the files this part splits or creates.
 
-The subjects of items 1 to 5 are what the framer read, and the build draws the cut (`frame/plan.md` *Alternatives considered*, the row on which unit goes to which module). Each subject stands in a module of its own. This part adds no unit to another subject's file: what an old path gains is the export of the names that left it.
+The subjects of items 1 to 5 are what the framer read, or for item 3 the cut its phase built, and the build draws the cut (`frame/plan.md` *Alternatives considered*, the row on which unit goes to which module). Each subject stands in a module of its own. This part adds no unit to another subject's file: what an old path gains is the export of the names that left it.
 
 Out of scope, with why:
 
