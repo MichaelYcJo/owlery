@@ -63,7 +63,7 @@ Read on 2026-12-01: the issue and the branch on `origin` of each work item the s
 
 ## Operational impact
 
-None. The work adds no migration, no environment variable and no dependency. H1 is an added, optional field of a message, which a window or a daemon of an earlier build reads as absent (S6, S11). This pull request does not carry the release's version move.
+None. The work adds no migration, no environment variable and no dependency. H1 is an added, optional field of a message, which a window or a daemon of an earlier build reads as absent (S6, S11). This pull request carries the release's version move to 0.3.2: `apps/desktop/package.json` and the pin of `.github/workflows/owlery-inspection.yml`, which clones `v0.3.2` or `release/v0.3.2`.
 
 ## Judgments of the run
 
