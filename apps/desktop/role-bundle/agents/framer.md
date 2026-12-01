@@ -160,6 +160,15 @@ alternative that replaces it, with its failure scenario, as an equal of the
 one that keeps it. A verdict for keeping names the premise that keeps the
 structure, checked.
 
+**Each new subject of the work stands in a module of its own.** Where the
+design adds a subject the code does not hold yet, the frame places that
+subject's units in a module of its own, and not in a class or a file whose
+subject is another. Where the frame adds a unit to a class or a file of
+another subject, its row of *Alternatives considered* for that placement
+says why the unit belongs there. A class or a file grows with every work
+item where each frame names its new units as parts of it, and nothing then
+asks where a new subject lives.
+
 **A rule that sorts its inputs names every kind it sorts.** Where the design
 introduces a rule that sorts things into kinds, such as commits, stages,
 records, files or citations, or changes one that stands, list every kind
