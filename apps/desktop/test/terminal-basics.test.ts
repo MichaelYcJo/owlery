@@ -671,7 +671,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
    * the replies its link providers gave for the row, and asks none of them
    * again (xterm's `Linkifier`). The paths' provider is the last of them,
    * registered after the terminal's own and the link add-on's
-   * (src/renderer/work-item-view.ts, `findsPaths`), and a provider's link
+   * (src/renderer/links.ts, `findsPaths`), and a provider's link
    * shows only once every provider before it has replied. So once the
    * path's link shows, every reply of the row is there.
    * Without `onLink` the pointer comes from a row with no link, and a link
@@ -809,7 +809,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
    * to be that pane's terminal. A drop, a drag, a paste the terminal makes
    * and a key in the page each reach the pane's process as the terminal's
    * data, which the page sends the daemon on its one socket in the order it
-   * sent it (src/renderer/work-item-view.ts, `term.onData`). The socket keeps
+   * sent it (src/renderer/stage.ts, `term.onData`). The socket keeps
    * the order of the sends, not of the acts: an act's bytes come before the
    * key only where the page's handler of the act sends them within that
    * handler, with no timer and no awaited call before the send, as

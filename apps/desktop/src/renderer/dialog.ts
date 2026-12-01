@@ -20,7 +20,7 @@ export interface Asking {
 // The requests a dialog waits on, each with its dialog. An opening forgets the requests of the opening before it, so an answer that arrives late closes no dialog that opened since.
 const asking = new Map<number, Asking>();
 
-/** Whether a dialog of the page is open, any of them, or a menu stands in the page: a repository's or a work item's (./menu), or a pane's while it is open (./work-item-view). The window reads none of its keys then. */
+/** Whether a dialog of the page is open, any of them, or a menu stands in the page: a repository's or a work item's (./menu), or a pane's while it is open (./pane-menu). The window reads none of its keys then. */
 export function dialogOpen(): boolean {
   return document.querySelector('dialog[open], [role="menu"]') !== null;
 }

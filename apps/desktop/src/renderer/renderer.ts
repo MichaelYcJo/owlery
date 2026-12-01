@@ -22,8 +22,9 @@
 // with its control is ./keep-awake. Who raises a notification, the system or,
 // in an app started in the background, the page itself, is ./notifier. Why a
 // daemon message's draw waits while the mouse's main button is held is ./press. The sidebar, the list with its preview, a
-// work item's view and the summary are a module each, and what each says and
-// decides is a function of a module of ./view/.
+// work item's view and the summary are a module each, the view with its parts
+// in the modules ./work-item-view names, and what each says and decides is a
+// function of a module of ./view/.
 import type { OwleryApi } from "../shared/ipc";
 import { type AgentState, type ClientMessage, type HeadlessInfo, PERSON_MERGES_DEFAULT, type Repository, type ServerMessage, type SessionInfo, type WorkItem } from "../shared/protocol";
 import { listScreen, type ListScreen } from "./list";
@@ -47,7 +48,13 @@ import { commandKey, inboxKey, type StateFilter } from "./view/lists";
 import { menuKey, menuTarget } from "./view/menus";
 import { batchNotifications, chainNotifications, notificationFor, parkNotifications, lapseNotifications, pullRequestNotifications, notificationOpens } from "./view/notifications";
 import { changedSet, changedSetAfter } from "./view/summary";
-import { closeFront, detachUnshown, dropClosed, dropHeadless, enterView, findable, finding, initView, leaveView, onStage, openFind, requestRefused, showPaneButtons, showScrollback, showTerminalColours, showView, stepFind, takeAccountChange, takeAnswers, takeBackRefusal, takeGateOutput, takeHeadless, takeLedger, takePaneName, takeBackRecords, takeRecordFile, takeStarted, write } from "./work-item-view";
+import { enterView, initView, leaveView, showPaneButtons, showView, takeStarted } from "./work-item-view";
+import { showTerminalColours } from "./screens";
+import { detachUnshown, dropClosed, onStage, showScrollback, write } from "./stage";
+import { findable, finding, openFind, stepFind } from "./find-bar";
+import { closeFront, takeAccountChange, takePaneName } from "./tabs";
+import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
+import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
 import { repositoryOf, dialogOpen, ask, answered, opened } from "./dialog";
 import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
 import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs } from "./repository-dialogs";
@@ -257,16 +264,6 @@ function onMenuKey(event: KeyboardEvent): void {
   event.preventDefault();
   const box = line.getBoundingClientRect();
   openWorkItemMenu(of.workItem, { x: box.left + box.height, y: box.bottom }, within);
-}
-
-/**
- * Sends the person's mark that a step left for them on a work item is taken,
- * as a press of "Mark taken" on the step's line in its work item's view
- * asks. The daemon's `done` is followed by the `inbox` that carries the step
- * as taken, and its refusal is said in the status line.
- */
-function markTaken(workItemId: number, stepId: number): void {
-  send({ type: "markStepTaken", requestId: request(), workItemId, stepId });
 }
 
 /** After a refusal of what a dialog sent: the delete dialog and the removal's dialog each read anew what a delete would lose, since a refusal says the loss the person read may no longer stand. The dialog of the records place asks for its plan anew, for the same reason. */
@@ -690,7 +687,7 @@ initSidebar(
   MAC,
 );
 initSummary({ openInbox: () => openList("inbox"), openView });
-initView(() => openList("inbox"), MAC, openView, openReverse, markTaken, (batch) => openQuestions(batch));
+initView(() => openList("inbox"), MAC, openView, openReverse, (batch) => openQuestions(batch));
 initQuestionScreen({ openInbox: () => openList("inbox") }, MAC);
 initKeepAwake();
 const THEME_NOT_SAVED = "The theme could not be saved.";

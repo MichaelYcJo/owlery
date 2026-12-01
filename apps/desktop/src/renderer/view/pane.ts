@@ -4,7 +4,7 @@
 // lines with their card. Like every module of this folder, it draws nothing.
 import { type SessionInfo, type WorkItem } from "../../shared/protocol";
 
-/** The most matches the find bar counts. The search add-on is let count one more, so the bar tells 1,000 matches from more (../work-item-view, `searchOf`). */
+/** The most matches the find bar counts. The search add-on is let count one more, so the bar tells 1,000 matches from more (../find-bar, `searchOf`). */
 export const FIND_LIMIT = 1000;
 
 /** What the find bar holds: the field's text, and whether "Match case" and "Regular expression" are on. */
@@ -44,7 +44,7 @@ export function findQuery(bar: FindBar): { term: string; caseSensitive: boolean;
  * `FIND_LIMIT` at most, and names no match in front where that match is not
  * among those it counted, past the limit or printed since it last counted.
  * Past the limit the bar says "More than 1,000 matches". A match printed
- * since is counted again before the page draws (../work-item-view, `find`),
+ * since is counted again before the page draws (../find-bar, `find`),
  * so the bar does not show these words for it.
  */
 export function findCount(results: { resultIndex: number; resultCount: number }): string {

@@ -53,7 +53,7 @@ export function paneChoices(paneKinds: readonly PaneKindInfo[]): PaneChoice[] {
  * name and no colour, and would answer no request to set one. An item that
  * would close nothing is left out, since the form of a menu draws no item
  * disabled. Each close item closes its panes through one close, which asks once
- * where any of them is working (../work-item-view, `closePanes`).
+ * where any of them is working (../tabs, `closePanes`).
  */
 export function tabMenu(session: SessionInfo, tabs: readonly SessionInfo[]): MenuEntry[] {
   const others = tabs.filter((tab) => tab.id !== session.id).map((tab) => tab.id);

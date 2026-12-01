@@ -13,7 +13,7 @@ import { lacksRecords, registered } from "./view/records";
 import { recordsOf } from "./view/repository";
 import { routeFields, routeOf } from "./view/route";
 import { issueField } from "./issue-field";
-import { startSize } from "./work-item-view";
+import { startSize } from "./stage";
 import { type Asking, forget, PLAN_WAIT_MS, ask, answered } from "./dialog";
 import { openRecords } from "./records";
 
