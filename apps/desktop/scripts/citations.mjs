@@ -21,10 +21,9 @@
 // The case `apps/desktop/test/citations.test.ts` holds the judgment `stale`
 // on given texts, and the listing `apps/desktop/scripts/tests-reading.mjs`
 // names that case for a path that is or stands under a place of `CASE_READS`.
-// The case reads
-// no document under `docs/`, since a change of documents alone runs no suite
-// (docs/testing.md *A document the suite reads*), so this command is the one
-// reader of a document's citations.
+// The case reads no document under `docs/`, since a change of documents alone
+// runs no suite (docs/testing.md *A document the suite reads*), so this
+// command is the one reader of a document's citations.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
