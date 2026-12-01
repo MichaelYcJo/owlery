@@ -241,6 +241,19 @@ describe("a failure placed on no file (S4) and no base (S5)", () => {
     }
   });
 
+  it("runs no file alone where the configuration names no install entry, and fails with the whole run's code where the notes cannot be written", async () => {
+    const record = failedOn({ "apps/desktop/test/a.test.ts": ["waits"] });
+    const unconfigured = await changed();
+    write(unconfigured.repo, "agentory/config.json", '{ "Broad gate": "node scripts/gate.mjs" }\n');
+    const ran = gate(unconfigured, record);
+    expect([ran.status, ran.said, ran.pnpm]).toEqual([3, `The entry install of Check inputs in agentory/config.json names no list of paths, so the suite's harness is not known, ${STOP}\n`, ["-r run check"]]);
+    const unwritable = await changed();
+    const notes = join(unwritable.base, "no-such-folder", "notes.md");
+    const failed = gate(unwritable, record, { OWLERY_GATE_NOTES: notes });
+    expect([failed.status, failed.pnpm]).toEqual([3, ["-r run check", alone("test/a.test.ts")]]);
+    expect(failed.said).toMatch(/\napps\/desktop\/test\/a\.test\.ts passed alone\.\nThe notes could not be written: ENOENT: .*, so the gate fails with the whole run's code, 3\.\n$/u);
+  });
+
   it("runs no file alone where no remote-tracking branch of main or of a release stands", async () => {
     const copy = await changed();
     git(copy.repo, "update-ref", "-d", "refs/remotes/origin/main");
