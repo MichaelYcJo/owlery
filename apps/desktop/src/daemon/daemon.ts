@@ -3289,8 +3289,10 @@ export class Daemon {
    * session that has just ended no longer waits for its limit and gets its
    * entry in the ledger, and where more sessions have ended than the daemon
    * keeps, the one that ended first leaves the list and every client is
-   * told. A session that waits for the machine has not ended. The count and
-   * the queue are told after it.
+   * told. A session that waits for the machine has not ended. Every chain's
+   * wait is asked again (`sessionsIdle`), so the end of a session that alone
+   * held a chain starts its next stage at once. The count and the queue are
+   * told after it.
    */
   private headlessChanged(session: HeadlessSession): void {
     this.broadcast({ type: "headless", headless: session.info });
@@ -3311,6 +3313,8 @@ export class Daemon {
         this.broadcast({ type: "headlessDropped", id });
       }
     }
+    // A headless session's change does not end in `broadcastInbox`, so its own asks of the waits stand here.
+    for (const ask of [...this.idleWaits]) ask();
     this.settleHold();
     this.agentsCounted();
     this.checkIdle();
@@ -5072,7 +5076,7 @@ export class Daemon {
     return true;
   }
 
-  /** Settles once no session of the work item works (`works`) and its worktree's setup command no longer runs in its pane (`WorktreeSetup.state`), or the daemon closes, and calls `held` at each ask that finds the wait still held, the first ask among them: each change of a session's state and the end of a setup end in `broadcastInbox`, which asks every wait again. */
+  /** Settles once no session of the work item works (`works`) and its worktree's setup command no longer runs in its pane (`WorktreeSetup.state`), or the daemon closes, and calls `held` at each ask that finds the wait still held, the first ask among them: each change of a pane's state and the end of a setup end in `broadcastInbox`, and each change of a headless session in `headlessChanged`, and both ask every wait again. */
   private sessionsIdle(workItemId: number, held: () => void): Promise<void> {
     return new Promise<void>((resolve) => {
       const ask = (): void => {

@@ -645,6 +645,34 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     const stored = (JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; chain: Chain | null }[] }[] }).repositories.flatMap(({ workItems }) => workItems).find((item) => item.id === id)?.chain;
     expect([stored?.state, stored?.says, stored && kinds(stored), started.map(({ role }) => role?.role)]).toEqual(["running", paneWorksSays(), ["frame"], ["framer", "crafter"]]);
   });
+
+  it("starts the next stage at once when a headless session of the work item that alone holds the wait ends", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let finish = (): void => {};
+    const finished = new Promise<void>((resolve) => (finish = resolve));
+    const holds = "Hold the worktree.";
+    // The role session works until the case finishes it, and no pane or setup holds the chain, so its end is the change that must ask the wait.
+    const crafter = (cwd: string, prompt: string): void | Promise<void> => (prompt.includes(holds) ? finished : builds(cwd, prompt));
+    const { adapter, started } = noted(handed({ frame: () => ({ held }), crafter }));
+    // The read of new commits, which sends the lists where the frame's commit is new to it, is put past the case, so no other change of the lists asks the wait after the session's end.
+    const { c, d, hand } = await handing(adapter, { commitPollMs: 600_000 });
+    const id = await hand("inspection");
+    await c.until(() => (started.length === 1 ? true : undefined));
+    const session = await d.startRoleSession(id, holds, { role: "crafter", stage: "build" });
+    release();
+    await c.until(() => (c.workItem(id)?.chain?.says === paneWorksSays() ? true : undefined));
+    finish();
+    await c.message("headless", (m) => m.headless.id === session.id && m.headless.state === "finished");
+    // The build is bounded under the case's own wait, so a stage that starts only at a later change of the lists, or never, fails here.
+    const building = await c.until(() => {
+      const chain = c.workItem(id)?.chain;
+      return chain !== null && chain !== undefined && kinds(chain).includes("build") ? chain : undefined;
+    }, 10_000);
+    expect([building.state, kinds(building)]).toEqual(["running", ["frame", "build"]]);
+    const chain = await c.chain(id, "rested");
+    expect([kinds(chain), started.map(({ role }) => role?.role)]).toEqual([["frame", "build", "gate", "inspection"], ["framer", "crafter", "crafter", "inspector"]]);
+  });
 });
 
 describe("a stage that cannot go on stops its one work item (#55, scenario 12)", () => {
