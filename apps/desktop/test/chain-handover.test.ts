@@ -18,7 +18,7 @@ import { PARKED_SAYS, paneWorksSays, reviewedSays, type RouteAnswer } from "../s
 import { readDecisionRecord, withAnswer } from "../src/daemon/decision-record";
 import type { MachineReader } from "../src/daemon/machine";
 import type { Chain, LedgerEntry, Usage, WorkItem } from "../src/shared/protocol";
-import { askBlock, asksFold, builds, type Cleanups, clean, client, closeFinding, foldBlock, givenFix, givenInspection, givenQuestions, givenRound, judges, leavesBlock, noted, phaseOf, planOf, proofs, rulingBlock, runSection, standing, standingWorld, write } from "./chain-run";
+import { askBlock, asksFold, builds, type Cleanups, clean, client, closeFinding, foldBlock, givenFix, givenInspection, givenQuestions, givenRound, judges, leavesBlock, noted, phaseOf, planOf, proofs, roundRecord, rulingBlock, runSection, standing, standingWorld, write } from "./chain-run";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -471,6 +471,29 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
       expect.objectContaining({ kind: "local", decided: "The build of phase 1 made `.env` on the machine; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
     ]);
     expect(git(worktree, "ls-files", "--", ".env", ".gitignore").trim()).toBe("");
+  });
+
+  it("marks once the edit of an ignored `.env` file by a fix pass that fails after its record's commit took the mark in, as one that leaves a finding open (scenario 11)", async () => {
+    const proofer = (given: Parameters<typeof proofs>[0]): string => (given.round === 1 ? roundRecord(given.heading, given.target, [1, 2]) : proofs(given)).replaceAll("feature.txt", "src/part-1.ts");
+    // The fix pass ignores `.env` in its fix, makes it, and closes finding 1 alone.
+    const crafter = (cwd: string, prompt: string): void => {
+      if (phaseOf(prompt) !== 0) return builds(cwd, prompt);
+      const { record } = givenFix(prompt);
+      write(cwd, ".gitignore", ".env\n");
+      write(cwd, "src/part-1.ts", "export const part = 1;\n// The greeting ends.\n");
+      git(cwd, "add", ".gitignore", "src/part-1.ts");
+      git(cwd, "commit", "--quiet", "-m", "fix: end the greeting");
+      write(cwd, ".env", "TOKEN=local\n");
+      closeFinding(cwd, record, 1, `fixed ${git(cwd, "rev-parse", "HEAD").trim()}`);
+    };
+    const { adapter } = noted(handed({ proofer, crafter }));
+    const { c, hand } = await handing(adapter);
+    const id = await hand("whole");
+    const chain = await c.chain(id, "stopped");
+    expect([kinds(chain).at(-1), chain.stages.at(-1)?.state]).toEqual(["fix-pass", "failed"]);
+    const worktree = c.workItem(id)?.worktree ?? "";
+    expect(committed(c, id).decisions.filter(({ kind }) => kind === "local").map(({ decided }) => decided)).toEqual(["The fix pass of round 1 made `.env` on the machine; git ignores it, so no commit carries it."]);
+    expect(git(worktree, "log", "--format=%s", "main..HEAD").split("\n")).not.toContain("chore: record what a failed stage changed on the machine");
   });
 });
 
