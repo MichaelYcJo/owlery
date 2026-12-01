@@ -2,7 +2,9 @@
 import { describe, expect, it } from "vitest";
 import { inboxGroups, workItemEntries } from "../src/renderer/view/line";
 import { archivedHead, archivedIn, commandKey, emptyList, emptySidebar, filterChoices, filterMark, hiddenRepositories, historyLines, inboxKey, keyHints, markRanges, matchCount, matchSentence, matchWorkItems, moveSelection, pinnedFirst, selectedLine, sidebarTree } from "../src/renderer/view/lists";
-import { type Decision, type Repository, type WorkItem } from "../src/shared/protocol";
+import type { Decision } from "../src/shared/protocol-decisions";
+import type { Repository } from "../src/shared/protocol-repository";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, PROJECT, SEARCH, session } from "./view-fixtures";
 
 describe("selectedLine", () => {

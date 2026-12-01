@@ -5,7 +5,9 @@ import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { RepositoryStore, setAsideNotice } from "../src/daemon/repositories";
 import { partialOf } from "../src/daemon/whole-file";
-import type { Chain, PullRequest, WorktreeSetup } from "../src/shared/protocol";
+import type { Chain } from "../src/shared/protocol-chain";
+import type { PullRequest } from "../src/shared/protocol-github";
+import type { WorktreeSetup } from "../src/shared/protocol-work-item";
 import { git, temporaryRepository } from "./repositories";
 
 const cleanups: (() => void)[] = [];

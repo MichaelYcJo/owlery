@@ -2,7 +2,12 @@
 import { describe, expect, it } from "vitest";
 import { type InboxLine } from "../src/renderer/view/line";
 import { bellSays, changedSet, changedSetAfter, changesOf, changesSince, type InspectionSince, inspectionSinceLook, summaryControls, summaryCount, summaryHead, summarySentence } from "../src/renderer/view/summary";
-import { type Chain, type Decision, type Inspection, type Look, type PullRequest, type Question, type Recorded, type SessionInfo, type WorkItem } from "../src/shared/protocol";
+import type { Look } from "../src/shared/protocol";
+import type { Chain, Inspection, Recorded } from "../src/shared/protocol-chain";
+import type { Decision, Question } from "../src/shared/protocol-decisions";
+import type { PullRequest } from "../src/shared/protocol-github";
+import type { SessionInfo } from "../src/shared/protocol-sessions";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, SEARCH, session } from "./view-fixtures";
 
 describe("changesSince", () => {

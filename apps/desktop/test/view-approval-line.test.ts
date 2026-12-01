@@ -5,7 +5,10 @@ import { routeFact } from "../src/renderer/view/facts";
 import { untakenSays } from "../src/renderer/view/inspection";
 import { DIRECT_LINE } from "../src/renderer/view/inspection-words";
 import { workItemEntries } from "../src/renderer/view/line";
-import { type Chain, type ChainStage, type Inspection, JUDGED_LABEL, type PaneStage, type Question, type Recorded, type RouteName, type WorkItem } from "../src/shared/protocol";
+import type { Chain, ChainStage, Inspection, Recorded } from "../src/shared/protocol-chain";
+import type { Question } from "../src/shared/protocol-decisions";
+import { JUDGED_LABEL, type RouteName } from "../src/shared/protocol-route";
+import type { PaneStage, WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, session } from "./view-fixtures";
 
 describe("the approval line", () => {

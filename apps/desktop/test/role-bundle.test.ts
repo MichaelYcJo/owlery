@@ -16,11 +16,13 @@ import { PLUGIN_NAME, roleDocuments, toolsOf } from "../src/daemon/adapters/clau
 import { leftStepsOf } from "../src/daemon/chain/answers";
 import { routeJudgmentOf, rulingsOf } from "../src/daemon/chain/judgments";
 import { TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
-import { NO_DEFAULT, SUBCOMMANDS } from "../src/daemon/chain-command";
+import { SUBCOMMANDS } from "../src/daemon/chain-command";
+import { NO_DEFAULT } from "../src/daemon/chain-command-own-ends";
 import { FOLD_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK } from "../src/daemon/record-blocks";
-import { MARKER } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
-import { DESTINATION_LABELS, ROLE_STAGES, ROUTE_OPTIONS } from "../src/shared/protocol";
+import { DESTINATION_LABELS, ROUTE_OPTIONS } from "../src/shared/protocol-route";
+import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { standIn } from "./stand-ins";
 
 const APP_DIR = join(__dirname, "..");

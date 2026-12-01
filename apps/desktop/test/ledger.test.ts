@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Ledger } from "../src/daemon/ledger";
-import type { LedgerEntry } from "../src/shared/protocol";
+import type { LedgerEntry } from "../src/shared/protocol-ledger";
 
 // No volume the suite runs on fills up, so a case gives the disk the room it has left: an append then writes what fits of its text and
 // throws where the rest does not fit, as a write to a full disk does. Every other case appends as the system does.

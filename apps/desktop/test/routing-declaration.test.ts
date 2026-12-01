@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { ModelsRowRefusal, type RouteRows, chosenModels, declaredBranch, modelsOf, routeRows, routeUnread, withModels, withRouteJudgment } from "../src/daemon/routing-declaration";
-import { changedInView, rerouted, routingText } from "../src/daemon/chain";
+import { changedInView, rerouted, routingText } from "../src/daemon/chain/routing";
 import { F, PR_CHECK_LIB, block } from "./record-texts";
 
 describe("the batch of a work item's record", () => {

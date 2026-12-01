@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BASE_RECORDED, takenWorkSays } from "../src/daemon/chain";
+import { BASE_RECORDED, takenWorkSays } from "../src/daemon/chain/standing";
 import { BASE_OPTION, USAGE } from "../src/daemon/chain-command-here";
 import { clean, closeFinding, commitAll, commitFix, givenFix, givenRound, head, proofs, write } from "./chain-run";
 import { BRANCH, type Owed, commandOn, commandWorld } from "./chain-command-run";

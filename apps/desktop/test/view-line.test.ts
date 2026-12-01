@@ -9,7 +9,13 @@ import { untakenSays } from "../src/renderer/view/inspection";
 import { matchWorkItems } from "../src/renderer/view/lists";
 import { chainNotifications, notificationFor, pullRequestNotifications } from "../src/renderer/view/notifications";
 import { changesSince } from "../src/renderer/view/summary";
-import { type AskedQuestion, type Chain, type ChainStage, type CommitInfo, type Decision, type Inspection, type Look, type Machine, type PullRequest, type Question, type SessionInfo, type TakenWork, type WorkItem } from "../src/shared/protocol";
+import type { Look } from "../src/shared/protocol";
+import type { AskedQuestion, SessionInfo } from "../src/shared/protocol-sessions";
+import type { Chain, ChainStage, Inspection, TakenWork } from "../src/shared/protocol-chain";
+import type { CommitInfo, WorkItem } from "../src/shared/protocol-work-item";
+import type { Decision, Question } from "../src/shared/protocol-decisions";
+import type { Machine } from "../src/shared/protocol-machine";
+import type { PullRequest } from "../src/shared/protocol-github";
 import { commit, headless, HOUR, KINDS, LOGIN, MACHINE, MINUTE, NOW, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
 
 describe("inboxLine", () => {

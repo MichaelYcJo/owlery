@@ -7,7 +7,8 @@
 import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { MARKER, planRecords, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
+import { planRecords, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, commitAll, differs, head, OWN, repository, status, tree, VERSION, WORKFLOW, write } from "./records-place-cases";

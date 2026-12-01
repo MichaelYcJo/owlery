@@ -6,7 +6,7 @@
 import { join } from "node:path";
 import type { ModelRecommendation } from "../src/shared/stage-models";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
-import type { LedgerEntry } from "../src/shared/protocol";
+import type { LedgerEntry } from "../src/shared/protocol-ledger";
 
 /** The run, started by `pnpm run screenshots`. Without it ./screenshot-command.test.ts is the cases. */
 export const RUN = process.env.OWLERY_SCREENSHOTS === "1";
