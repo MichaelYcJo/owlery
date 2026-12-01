@@ -83,8 +83,9 @@ export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the wo
  * records carry: the subjects above, and those the modules that commit a
  * stage's record or a person's word write with a number or a word of their
  * own in them, each matched whole here:
- * `stages-before-build.ts#declaredDirectory`, `#recordIssue`, `#recordRound`
- * and `#recordFixPass`, and the daemon's subjects of the person's words (`daemon-word.ts#wordSubject`), of a renamed branch's
+ * `stages-before-build.ts#declaredDirectory` and `#recordIssue`,
+ * `build-stages.ts#recordRound` and `#recordFixPass`, and the daemon's
+ * subjects of the person's words (`daemon-word.ts#wordSubject`), of a renamed branch's
  * routing (`daemon-work-items.ts#WorkItemsSubject.renameWorkItem`), of the judgment of convergence, of a ruling (`daemon-chain-run.ts#ChainRunSubject.runConvergence`, `#runRuling`) and of a failed
  * stage's edit of an ignored `.env` (`daemon-chain-stage.ts#ChainStageSubject.runStage`). A build reads
  * the commits of its phase through it (`build-stages.ts#phaseCommits`): a
