@@ -198,10 +198,10 @@ describe("a file the work changed (S3)", () => {
     const cases: [string, (repo: string) => void, string][] = [
       ["the file", (repo) => write(repo, "apps/desktop/test/a.test.ts", 'import { helper } from "./helper";\nexport const a = helper + 1;\n'), `apps/desktop/test/a.test.ts failed in the whole run, and the change since ${RELEASE} holds it, so the gate fails with the whole run's code, 3.\n`],
       ["a helper it reads", (repo) => write(repo, "apps/desktop/test/helper.ts", "export const helper = 2;\n"), `apps/desktop/test/a.test.ts failed in the whole run, and it reads what the change since ${RELEASE} holds under apps/desktop/test/: apps/desktop/test/helper.ts, so the gate fails with the whole run's code, 3.\n`],
-      // Committed, where the other paths stand in the working tree, so both halves of the change are read for the harness.
+      // Committed with the code, where the other paths stand in the working tree, so both halves of the change are read for the harness alone.
       ["the configuration", (repo) => {
         write(repo, "apps/desktop/vitest.config.mts", "export default {};\n");
-        git(repo, "add", "apps/desktop/vitest.config.mts");
+        git(repo, "add", "apps/desktop/vitest.config.mts", "apps/desktop/src/x.ts");
         git(repo, "commit", "--quiet", "-m", "test: the configuration");
       }, `The change since ${RELEASE} holds apps/desktop/vitest.config.mts, a path of the suite's harness, ${STOP}\n`],
       ["a script of the app", (repo) => write(repo, "apps/desktop/scripts/tool.mjs", "export const tool = 1;\n"), `The change since ${RELEASE} holds apps/desktop/scripts/tool.mjs, a path of the suite's harness, ${STOP}\n`],
