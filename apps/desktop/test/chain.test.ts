@@ -707,6 +707,7 @@ describe("a stage's prompt", () => {
       "chore: record the person's word",
       "chore: record the person's reversal of decision 4",
       "chore: record that the person took step 4",
+      "chore: record what a failed stage changed on the machine",
       "chore: declare the work item's routing",
       "chore: name the renamed branch in the work item's routing",
       "chore: record issue #54, which the work item is made from",

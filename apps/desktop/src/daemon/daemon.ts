@@ -5537,7 +5537,12 @@ export class Daemon {
    * did, and `failed`, with why, where the session failed or was stopped or
    * `after` threw; a failed stage throws a `StageStopped` with the chain's
    * sentence, and its refused calls are counted on the stage and written to
-   * no record. A daemon that closed meanwhile throws too, and stores
+   * no record. A failed stage's edit of an ignored `.env` file that no
+   * commit of `after` took in is recorded as the same decision in a commit
+   * of the record of decisions alone, before the throw, since the next
+   * stage's hash before it already holds the edit; a commit that fails is
+   * logged. A stage the daemon's end cut leaves its edit unmarked: its
+   * hashes end with the daemon. A daemon that closed meanwhile throws too, and stores
    * nothing. A role that writes the frame, where the worktree holds no
    * directory for the branch, starts no session: it throws a `ChainStop`
    * with `NO_FRAME_FOLDER`, and the chain lists no stage. Where the work
@@ -5592,17 +5597,23 @@ export class Daemon {
     let left: { gave: T } | undefined;
     const envAfter = envBefore === null ? null : await this.envFiles(worktree);
     if (this.closed) throw new ChainStop("the daemon closed");
+    // The edits of ignored `.env` files are read whether or not the stage finished: the next stage's hash before it already holds them.
+    const edits = envBefore === null || envAfter === null ? [] : envEdits(envBefore, envAfter);
+    const local = edits.length === 0 ? null : { kind: "local" as const, decided: envDecided(stageName(kind, round), edits), grounds: ENV_GROUNDS, heavy: ENV_HEAVY, by: OWLERY_DECIDES };
+    // Whether the stage's own commit took the decision in: `after` may throw after that commit.
+    let marked = false;
     if (session.info.state !== "finished") failure = session.info.error ?? "the session failed";
     else {
       try {
         const steps = leftStepsOf(session.info.answer);
-        const edits = envBefore === null || envAfter === null ? [] : envEdits(envBefore, envAfter);
         const change: RecordChange | null =
-          steps.length === 0 && edits.length === 0
+          steps.length === 0 && local === null
             ? null
             : (text) => {
                 const stepped = steps.reduce((written, step) => withStep(written, { ...step, by: role.role }), text);
-                return edits.length === 0 ? stepped : withDecision(stepped, { kind: "local", decided: envDecided(stageName(kind, round), edits), grounds: ENV_GROUNDS, heavy: ENV_HEAVY, by: OWLERY_DECIDES });
+                if (local === null) return stepped;
+                marked = true;
+                return withDecision(stepped, local);
               };
         left = { gave: await after(session.info.answer, { kind, round, role: role.role, calls: session.refusals }, session.named, change) };
       } catch (error) {
@@ -5614,7 +5625,15 @@ export class Daemon {
     const ended: ChainStage = { ...withoutPid(listed), state: failure === null ? "finished" : "failed", failure, endedAt: (this.options.now ?? Date.now)(), refusals: session.refusals.length };
     const chain = this.store.workItem(workItemId)?.item.chain;
     if (chain) this.chainSet(workItemId, { ...chain, stages: chain.stages.map((stage) => (stage === listed ? ended : stage)) });
-    if (left === undefined) throw new StageStopped(stoppedSays(kind, round, failure ?? "the session failed"));
+    if (left === undefined) {
+      // A stage that failed commits nothing of its own, so its edit of an ignored `.env` is recorded in a commit of its own, which `chain.ts#isRecordSubject` reads as Owlery's.
+      if (local !== null && !marked && directory !== null) {
+        await this.chainCommit(held.item, directory, [join(directory, RECORD_FILE)], "chore: record what a failed stage changed on the machine", { left: (text) => withDecision(text, local) }).catch((error: unknown) => {
+          console.error(`the edit of an ignored file by a failed stage of work item ${String(workItemId)} was not recorded: ${error instanceof Error ? error.message : String(error)}`);
+        });
+      }
+      throw new StageStopped(stoppedSays(kind, round, failure ?? "the session failed"));
+    }
     return left.gave;
   }
 

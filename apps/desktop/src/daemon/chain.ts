@@ -154,7 +154,8 @@ export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the wo
  * own in them, each matched whole here: `stage-records.ts#declaredDirectory`,
  * `#recordIssue`, `#recordRound` and `#recordFixPass`, and `daemon.ts`'s
  * subjects of the person's words (`wordSubject`), of a renamed branch's
- * routing, of the judgment of convergence and of a ruling. A build reads
+ * routing, of the judgment of convergence, of a ruling and of a failed
+ * stage's edit of an ignored `.env` (`Daemon#runStage`). A build reads
  * the commits of its phase through it (`stage-records.ts#phaseCommits`): a
  * commit that carries such a subject and changes no path outside the work
  * item's directory is Owlery's own, and no commit of the crafter's. A
@@ -171,6 +172,7 @@ export function isRecordSubject(subject: string): boolean {
     /^chore: record the orchestrator's judgment (?:after round|during the build of phase) \d+$/u,
     /^chore: record the person's (?:answers(?: and the work item's routing)?|word|reversal of decision \d+)$/u,
     /^chore: record that the person took step \d+$/u,
+    /^chore: record what a failed stage changed on the machine$/u,
     /^chore: (?:declare|name the renamed branch in) the work item's routing$/u,
     /^chore: (?:record issue #\d+, which the work item is made from|declare the routing of the work item made from issue #\d+, and record the issue)$/u,
   ].some((pattern) => pattern.test(subject));

@@ -453,6 +453,25 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     // The framer's stage, which wrote no `.env`, is marked with nothing.
     expect(committed(c, id).decisions.filter(({ kind }) => kind === "local")).toHaveLength(1);
   });
+
+  it("marks an edit of an ignored `.env` file by a build that fails in a commit of its own, since no stage after it sees the edit (scenario 11)", async () => {
+    // The build ignores `.env`, makes it, and commits nothing, so the stage fails.
+    const crafter = (cwd: string): void => {
+      write(cwd, ".gitignore", ".env\n");
+      write(cwd, ".env", "TOKEN=local\n");
+    };
+    const { adapter } = noted(handed({ crafter }));
+    const { c, hand } = await handing(adapter);
+    const id = await hand("inspection");
+    const chain = await c.chain(id, "stopped");
+    expect([kinds(chain), chain.says.startsWith("The build of phase 1 failed: ")]).toEqual([["frame", "build"], true]);
+    const worktree = c.workItem(id)?.worktree ?? "";
+    expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record what a failed stage changed on the machine");
+    expect(committed(c, id).decisions.filter(({ kind }) => kind === "local")).toEqual([
+      expect.objectContaining({ kind: "local", decided: "The build of phase 1 made `.env` on the machine; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
+    ]);
+    expect(git(worktree, "ls-files", "--", ".env", ".gitignore").trim()).toBe("");
+  });
 });
 
 describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)", () => {
