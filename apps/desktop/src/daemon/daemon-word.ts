@@ -44,7 +44,7 @@ function inBatchSays(questionId: number): string {
 /** What an `answerBatch` of another shape is refused with. */
 const BATCH_SHAPE = "an answer of a batch names its request, and gives the work item, the question and an answer for each open question of its batch";
 
-/** The subject of the commit of the person's words a record owes: one reversal alone names its decision, answers alone are the answers, with the work item's routing where the commit holds it too, one step taken alone names its step, and anything else is the person's word. The routing is named, and not a route the person chose, since the commit carries it wherever it differs from HEAD (`WordSubject#routingOwed`): after a route answer, after a person's own edit of its rows, and after a rename whose commit of the `Branch` row failed. */
+/** The subject of the commit of the person's words a record owes: one reversal alone names its decision, answers alone are the answers, with the work item's routing where the commit holds it too, one step taken alone names its step, and anything else is the person's word. The routing is named, and not a route the person chose, since the commit carries it wherever it differs from HEAD (`daemon-word.ts#WordSubject.routingOwed`): after a route answer, after a person's own edit of its rows, and after a rename whose commit of the `Branch` row failed. */
 function wordSubject({ reversed, answered, taken }: OwedWords, routed = false): string {
   const [only] = reversed;
   const [step] = taken;
