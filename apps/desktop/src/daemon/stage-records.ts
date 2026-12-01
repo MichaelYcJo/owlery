@@ -1,19 +1,24 @@
-// What turns a stage's answer into a committed record of a work item, and
-// what a stage is handed before it runs. The daemon's chain
-// (`daemon-chain-run.ts#ChainRunSubject.runChain`), whose stages are headless sessions, and the chain
-// command (`chain-command.ts`), which a pane's session calls with each role's
-// answer, share it. So a record is written under one set of checks whoever ran
-// the stage, and the daemon's reader of an inspection and the pull request check
-// read the same records from both (docs/architecture.md, "Records are
-// committed to the repository"). The daemon's creation of a work item from an
-// issue commits the issue's record, its routing and its batch the same way,
-// through `stages-before-build.ts#recordIssue`.
+// The broad gate's and the inspection's stages of a work item: what each is
+// handed before it runs (`gateOwed`, `inspectionStage`), and what turns the
+// gate's run and the inspector's answer into a committed record
+// (`recordGate`, `recordVerdict`). The daemon's chain
+// (`daemon-chain-run.ts#ChainRunSubject.runChain`), whose stages are headless
+// sessions, and the chain command (`chain-command.ts`), which a pane's session
+// calls with each role's answer, share it, as they share
+// `stages-before-build.ts` and `build-stages.ts`, and each of the three
+// commits a stage's record through `stage-commit.ts#commitRecords`. So a
+// record is written under one set of checks whoever ran the stage, and the
+// daemon's reader of an inspection and the pull request check read the same
+// records from both (docs/architecture.md, "Records are committed to the
+// repository"). The daemon's creation of a work item from an issue commits
+// the issue's record, its routing and its batch through
+// `stages-before-build.ts#recordIssue`, which commits the files it writes
+// itself (`worktree-stands.ts#commitPaths`) and not through `commitRecords`.
 //
-// This module holds the run of the broad gate and the inspection. The commit
-// of a stage's records with the checks before it is `stage-commit.ts`'s, the
-// steps before the build `stages-before-build.ts`'s, and the build stage, the
-// review round and the fix pass with the heavy runs they are handed
-// `build-stages.ts`'s.
+// The commit of a stage's records with the checks before it is
+// `stage-commit.ts`'s, the steps before the build `stages-before-build.ts`'s,
+// and the build stage, the review round and the fix pass with the heavy runs
+// they are handed `build-stages.ts`'s.
 //
 // The module runs no session and no command, keeps no stage and no ledger,
 // and reads no stored work item: it is given a worktree, the work item's
