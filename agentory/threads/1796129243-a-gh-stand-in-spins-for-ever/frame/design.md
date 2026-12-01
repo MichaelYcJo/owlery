@@ -86,12 +86,10 @@ It prints each line of `apps/desktop/test/` that opens a wait for a file, a fold
   file: docs/testing.md
   section: Stand-ins
   to: **A stand-in's wait for a file to come also ends once the case's folder that would hold the file is gone.** A case can end and remove its folder while a call it started still waits, and a wait with no such bar then runs with no end, as an orphan of `launchd`. On 2026-11-30 two calls of the stand-in for `gh`, held at its lock, had run so for 16 and 19 hours (#491). The bar stands on the loop's own line. A stand-in script tests `[ -e "$0" ]`, since it stands under the case's folder. A command a case hands to `/bin/sh -c` tests that folder with `[ -d … ]`, since its `$0` is `/bin/sh`.
-    check: apps/desktop/test/gh-stand-in.test.ts
 - add
   file: docs/testing.ko.md
   section: 대역 스크립트
   to: **파일이 생기기를 기다리는 대역의 반복문은, 그 파일이 생길 테스트 폴더가 사라지면 함께 끝납니다.** 테스트가 끝나 폴더를 지웠는데 그 테스트가 시작한 호출이 아직 기다리고 있으면, 이런 조건이 없는 반복문은 끝없이 돌며 `launchd`의 고아 프로세스가 됩니다. 2026-11-30에는 `gh` 대역의 잠금에서 기다리던 호출 둘이 그렇게 16시간과 19시간을 돌았습니다(#491). 이 조건은 반복문과 같은 줄에 둡니다. 대역 스크립트는 테스트 폴더 아래에 있으므로 `[ -e "$0" ]`를 검사합니다. 테스트가 `/bin/sh -c`로 넘기는 명령은 `$0`이 `/bin/sh`이므로, 그 폴더를 `[ -d … ]`로 검사합니다.
-    check: apps/desktop/test/gh-stand-in.test.ts
 
 ## Removes
 
