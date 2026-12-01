@@ -23,8 +23,6 @@ export interface RoleGrant {
   commands: "worktree" | "scratch" | "nowhere";
 }
 
-export { type PairKey, pairKey };
-
 /**
  * The grants. A framer at the frame writes the work item's frame and no
  * other file: its file tools write in the `frame/` folder of the work item's

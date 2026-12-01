@@ -3,7 +3,7 @@
 // a role's rule refused (`trail/refusals.md`), the round record a proofer's
 // answer holds (`roundRecordOf`), and what a fix pass left of a round record
 // (`fixPassRecord`), with the commits its close blocks name and what it is
-// stopped with. `chain.ts` re-exports each name.
+// stopped with.
 import { type ChainStageKind, CHAIN_STAGE_KINDS } from "../../shared/protocol-chain";
 import type { LeftStep } from "../../shared/protocol-decisions";
 import type { PermissionAction } from "../adapters/adapter";

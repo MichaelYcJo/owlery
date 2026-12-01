@@ -2,7 +2,7 @@
 // the record files and folders, a phase's and a round's file, the subjects
 // of the commits that carry records alone (`isRecordSubject`), the trailers
 // of a chain's commits, and the foot of a design as the pull request check
-// reads it. `chain.ts` re-exports each name the rest of the app imports.
+// reads it.
 import { join } from "node:path";
 import { GATE_FILE, INSPECTION_FILE } from "../inspection-records";
 

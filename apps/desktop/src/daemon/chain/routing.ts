@@ -3,7 +3,7 @@
 // model in the batch, the text of a `routing.md` and its rewrites after the
 // orchestrator's judgment, the person's answer in the batch and a change in
 // the work item's view, and the route a pane's environment names
-// (`routeAnswerOf`). `chain.ts` re-exports each name.
+// (`routeAnswerOf`).
 import { type DestinationChoice, type RouteName, DESTINATION_LABELS, JUDGED_LABEL, ROUTE_OPTIONS } from "../../shared/protocol-route";
 import { AFTER_BATCH, MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type ModelRecommendation, STAGE_WORDS, type StageName, isModelChoice } from "../../shared/stage-models";
 import type { NewBatchQuestion } from "../decision-record-text";

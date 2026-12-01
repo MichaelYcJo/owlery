@@ -1,8 +1,7 @@
 // The sentences a person reads of a chain: its state while a stage runs or
 // waits and where it rests, why it stopped or did not start again, and the
 // decision a stage's edit of an ignored `.env` file is recorded as, with the
-// errors that carry a stop and the lists a sentence names. `chain.ts`
-// re-exports each name the rest of the app imports.
+// errors that carry a stop and the lists a sentence names.
 import type { ChainStageKind } from "../../shared/protocol-chain";
 import type { RoundRecord } from "../round-record";
 

@@ -15,8 +15,6 @@ import { MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/pro
 import { repositoryFileText } from "./repository-file";
 import { commitRunner } from "./worktree-stands";
 
-// The marker and the root's name are declared once, beside `RecordsPlace` in `shared/protocol-repository.ts`, which the renderer reads too; this module exports them again.
-export { MARKER, ROOT };
 /** The subject of the commit a setup makes. */
 export const SUBJECT = "chore: add the place for work records and the pull request check";
 

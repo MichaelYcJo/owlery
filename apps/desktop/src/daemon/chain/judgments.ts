@@ -3,7 +3,6 @@
 // answers, the earlier work items' costs the route's prompt is given
 // (`routeHistory`), and what is said and recorded of what it judged, the
 // fold's sentence among them, which `foldsOf` reads back for the standing.
-// `chain.ts` re-exports each name.
 import type { ChainStageKind } from "../../shared/protocol-chain";
 import type { LeftStep } from "../../shared/protocol-decisions";
 import type { LedgerEntry } from "../../shared/protocol-ledger";

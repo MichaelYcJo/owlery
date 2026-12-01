@@ -15,9 +15,7 @@
 // in `protocol-chain.ts`; the roles and their stages in `protocol-roles.ts`;
 // what a turn used and the cost ledger in `protocol-ledger.ts`; the records
 // of the inspection sheet in `protocol-back-records.ts`; and the machine in
-// `protocol-machine.ts`. This module exports again each name that moved
-// from it into those, so an import of one from this path resolves as it
-// did.
+// `protocol-machine.ts`.
 import type { Account } from "./protocol-accounts";
 import type { BackRecords } from "./protocol-back-records";
 import type { ListedIssue } from "./protocol-github";
@@ -28,19 +26,6 @@ import type { RouteChoice } from "./protocol-route";
 import type { AgentEvent, HeadlessInfo, PaneKind, PaneKindInfo, Running, SessionInfo, TabColour } from "./protocol-sessions";
 import type { WorkItem, WorkItemLoss } from "./protocol-work-item";
 import type { ModelChoice, StageModels, StageName } from "./stage-models";
-
-export { type Account, type AccountLimit, type AccountRefresh, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, accountFor } from "./protocol-accounts";
-export { type BackFinding, type BackRecords, type BackRound, type FindingPlace, type InspectionRecord } from "./protocol-back-records";
-export { type Chain, type ChainStage, type ChainStageKind, type GateRun, type Inspection, type Recorded, type TakenWork, CHAIN_STAGE_KINDS } from "./protocol-chain";
-export { type Decision, type DecisionKind, type DecisionState, type LeftStep, type Question, type Unread } from "./protocol-decisions";
-export { type ListedIssue, type PullRequest, type PullRequestCheck, type WorkItemIssue } from "./protocol-github";
-export { type LedgerEntry, type LedgerStage, type ModelUsage, type Usage } from "./protocol-ledger";
-export { type Cap, type HeavyPlace, type HeavyQueued, type HeavyRan, type KeepAwake, type KeepAwakeChoice, type Machine, type MachineReading, type PlanDisk } from "./protocol-machine";
-export { type BaseFetch, type Group, type RecordsPlace, type RecordsPlan, type Repository, type RepositoryChain, BASE_FETCH_MS, MARKER, ROOT } from "./protocol-repository";
-export { type PairKey, type QuestionSets, type RoleStage, ROLE_STAGES, pairKey, roleStageOf } from "./protocol-roles";
-export { type DestinationChoice, type RouteChoice, type RouteJudgment, type RouteName, type WorkItemRoute, DEFAULT_BRANCH_PATTERN, DESTINATION_LABELS, JUDGED_LABEL, PERSON_MERGES_DEFAULT, ROUTE_OPTIONS, isRouteChoice, matchesBranch, mergesInto, unreadPattern } from "./protocol-route";
-export { type AgentEvent, type AgentState, type AskedQuestion, type HeadlessInfo, type HeadlessState, type PaneKind, type PaneKindInfo, type Running, type SessionInfo, type TabColour, PANE_NAME_CHARS, TAB_COLOURS } from "./protocol-sessions";
-export { type Changes, type CommitInfo, type CommitMark, type FileChange, type MachineWait, type PaneStage, type WordOwed, type WorkItem, type WorkItemLoss, type WorkItemRoles, type WorktreeSetup, losesWork } from "./protocol-work-item";
 
 /**
  * When a person last looked, and what the daemon listed then: `at` is the

@@ -1,8 +1,77 @@
-// The step a chain owes, from values alone: the standing its records give,
-// the order that reads it (`stepOwed`), whether the broad gate holds, what a
-// chain does before a fix pass (`gateBefore`), and the ceilings that stop
-// it. Nothing here reads a worktree: `standing.ts` reads the standing.
-// `chain.ts` re-exports each name.
+// A work item's chain: what the daemon runs from `Daemon#startChain`. The
+// modules of this folder hold what the run decides and says and none of its
+// sessions: the step the records owe, each stage's prompt, the reading of
+// each stage's answer, and the chain as the store keeps it.
+// `daemon-chain-run.ts#ChainRunSubject.runChain` starts the sessions, and
+// `stages-before-build.ts`, `build-stages.ts` and `stage-records.ts` turn
+// each stage's answer into a record that `stage-commit.ts` commits, for the
+// daemon's chain and for the chain command a pane's session runs
+// (`chain-command.ts`), which reads the same order from these modules.
+//
+// The daemon keeps no position of a chain. Before each stage it reads the
+// work item's round records as the branch's head holds them, its record of
+// decisions and questions, the branch's own commits after the last round's
+// target and the route its routing names at the head, and `stepOwed` says
+// from those values alone which stage is next. So a chain that failed, was
+// stopped or was cut by the daemon's end starts again from the records
+// (docs/architecture.md, "Code runs the order, the orchestrator judges").
+//
+// Once the rounds settle the chain owes the repository's broad gate, which
+// is no session: `daemon-gate.ts#GateSubject.runGate` runs the command, and
+// the chain reads whether the gate holds at the branch's head, where no path
+// of the gate's input, as `Check inputs` of the records root's `config.json`
+// names it (`records-place.ts#gateInputOf`), differs since its newest run.
+// Where it holds the chain owes the inspection, an inspector's session on
+// the newest commit that only the closing records follow
+// (`Standing.inspected`,
+// `daemon-chain-run.ts#ChainRunSubject.runInspection`), until the newest
+// verdict block of the work item's inspection clears that commit, or a
+// commit before it whose inspection holds at the head, as after a merge of
+// the base that brought the base's own content. The step `cleared` then
+// owes the pull request stage where the work item's routing sends it to a
+// pull request and the pull request the daemon stores does not carry the
+// branch's head (`pull-request.ts#pullRequestOwed`): no step of the order,
+// since what GitHub holds is no record.
+// `daemon-pull-request.ts#PullRequestSubject.runPullRequest` runs it, and
+// commits nothing, so the inspection it carries stands. Where the routing
+// delegates the merge, the watch
+// (`daemon-pull-request.ts#PullRequestSubject.readPullRequest`) then merges
+// the open pull request where `pull-request.ts#mergeOwed` owes it, from
+// values alone as well.
+//
+// The route's rows (`docs/iadd.md` *A work item's route*) take parts of that
+// order away and add none: under the inspection alone no round is owed and
+// the gate comes first, and under the review alone the chain ends at the
+// step `reviewed` where the gate would be owed. A route left to the
+// orchestrator adds one step before them, the orchestrator's judgment,
+// which writes those rows.
+//
+// The order is code and four things are the orchestrator agent's: which
+// route a work item takes where the person left it to the orchestrator,
+// owed as the step `route` before the first stage that route changes
+// (`stepOwed`); whether the rounds are converging, asked before a fix pass
+// on the record of round 2 or a later round (`gateBefore`); whether a
+// round's open findings change the design of a work item a framer framed,
+// asked before the fix pass on its record after that judgment, and followed
+// by the framer's reframe where it folds findings (`gateBefore`); and what a
+// stage's question is decided as, from the code and the policy, or left to
+// the person as a step where its answer is an action that leaves the
+// machine. An inspector's `undecided` verdict is such a question.
+//
+// Every unit of the chain stands in a module of this folder, one subject
+// each: the names a record goes by (`record-names.ts`), the sentences a
+// person reads (`says.ts`), the pull request's stage (`pull-request.ts`),
+// the order from values alone (this module) and the reads of a worktree it
+// stands on (`standing.ts`), the routing a first start writes
+// (`routing.ts`), a stage's prompt (`prompts.ts`), the orchestrator's
+// judgments (`judgments.ts`), the reading of a stage's answer
+// (`answers.ts`) and the store (`store.ts`).
+//
+// This module holds the step a chain owes, from values alone: the standing
+// its records give, the order that reads it (`stepOwed`), whether the broad
+// gate holds, what a chain does before a fix pass (`gateBefore`), and the
+// ceilings that stop it. Nothing here reads a worktree: `standing.ts` reads
+// the standing.
 import type { ChainStage } from "../../shared/protocol-chain";
 import type { RouteRows } from "../routing-declaration";
 import type { Finding, Target } from "../round-record";

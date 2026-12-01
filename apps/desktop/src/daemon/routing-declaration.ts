@@ -25,9 +25,6 @@ const PLANNING_ANSWERS = ["framer", "the session"] as const;
 /** The answers of the `Implementation` row, which has no default: who builds, a crafter or the session that builds. */
 const IMPLEMENTATION_ANSWERS = ["crafter", "the session"] as const;
 
-/** The orchestrator's judgment of a route the person left to it, as the protocol carries it to the window. */
-export type { RouteJudgment } from "../shared/protocol-route";
-
 /** A work item's route as its `routing.md` answers it (`docs/iadd.md` *A work item's route*), with the branch it declares and its choice of models. */
 export interface RouteRows {
   review: (typeof REVIEW_ANSWERS)[number];

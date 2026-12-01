@@ -1,7 +1,7 @@
 // The reads of a worktree the order stands on: the base a chain reads the
 // branch against, a branch that took another work item's commit, and the
 // standing the records give at the branch's head (`standingOf`), which
-// `step.ts#stepOwed` reads. `chain.ts` re-exports each name.
+// `step.ts#stepOwed` reads.
 import { join, posix, relative } from "node:path";
 import type { TakenWork } from "../../shared/protocol-chain";
 import { RECORD_FILE, ROUTING_FILE } from "../decision-record";

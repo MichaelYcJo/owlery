@@ -1,6 +1,6 @@
 // The chain as the store keeps it: how many of its stages a work item keeps,
 // the reading of a stored chain, which takes what an older build wrote, and
-// the stages the daemon's end cut. `chain.ts` re-exports each name.
+// the stages the daemon's end cut.
 import { type Chain, type ChainStage, type ChainStageKind, type GateRun, CHAIN_STAGE_KINDS } from "../../shared/protocol-chain";
 import { type RoleStage, roleStageOf } from "../../shared/protocol-roles";
 import { INSPECTOR } from "./prompts";

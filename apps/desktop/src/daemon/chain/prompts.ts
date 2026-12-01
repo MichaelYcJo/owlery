@@ -4,7 +4,6 @@
 // crafter's prompt names, the rule on another work item's branch the
 // prompts hold (`TAKES_NO_UNMERGED_WORK`) and the role the inspector is
 // launched as. The orchestrator's prompts stand in `judgments.ts`.
-// `chain.ts` re-exports each name.
 import { posix } from "node:path";
 import type { RoleStage } from "../../shared/protocol-roles";
 import { RECORD_FILE, ROUTING_FILE } from "../decision-record";

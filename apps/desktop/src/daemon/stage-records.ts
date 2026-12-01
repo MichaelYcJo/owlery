@@ -13,8 +13,7 @@
 // of a stage's records with the checks before it is `stage-commit.ts`'s, the
 // steps before the build `stages-before-build.ts`'s, and the build stage, the
 // review round and the fix pass with the heavy runs they are handed
-// `build-stages.ts`'s. This module exports again each name that moved from it
-// into those three, so an import of one from this path resolves as it did.
+// `build-stages.ts`'s.
 //
 // The module runs no session and no command, keeps no stage and no ledger,
 // and reads no stored work item: it is given a worktree, the work item's
@@ -38,35 +37,6 @@ import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, inspectionText, rea
 import { routeRows } from "./routing-declaration";
 import { AT_ONCE, type InTurn, type Place, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
 import { diffBetween, fileAt, holdsCommit, trailerValues, worktreeHead } from "./commit-reads";
-
-export {
-  type Lists,
-  buildStage,
-  fixPassCommitted,
-  fixPassStage,
-  recordBuild,
-  recordFixPass,
-  recordRound,
-  roundStage,
-  runsSince,
-} from "./build-stages";
-export { type InTurn, type Place, type RecordChange, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
-export {
-  BEFORE_BUILD_NO_BATCH,
-  CHOSEN_NO_BATCH,
-  FRAMED_NO_BATCH,
-  batchAtFrame,
-  declaredDirectory,
-  frameMarkOf,
-  frameStage,
-  modelsAsked,
-  recordFrame,
-  recordIssue,
-  recordNoBatch,
-  recordRouteJudgment,
-  reframeStage,
-  routeStage,
-} from "./stages-before-build";
 
 // ---------------------------------------------------------------------------
 // The broad gate.
