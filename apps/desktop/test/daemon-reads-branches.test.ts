@@ -34,7 +34,7 @@ describe("the inbox", () => {
     const one = newest("add one.txt");
     // The work item has no branch until a read finds the commit, and the read makes it there. The branch's making and the read's counts each send an inbox, in either order.
     const inbox = await c.message("inbox", (m) => m.workItems[0]?.commits?.length === 1 && m.workItems[0].aheadOfBase === 1 && m.workItems[0].branch !== null);
-    expect(inbox.workItems).toEqual([{ ...workItem, branch: "owlery/committed-to", ownsBranch: true, aheadOfBase: 1, newCommits: 1, commits: [one], changes: { files: 1, added: 1, removed: 0, list: [{ path: "one.txt", added: 1, removed: 0 }] } }]);
+    expect(inbox.workItems).toEqual([{ ...workItem, branch: "owlery/committed-to", ownsBranch: true, aheadOfBase: 1, newCommits: 1, buildCommits: 1, commits: [one], changes: { files: 1, added: 1, removed: 0, list: [{ path: "one.txt", added: 1, removed: 0 }] } }]);
     expect(inbox.sessions).toEqual([{ ...session, state: null }]);
     commit(workItem.worktree, "two.txt");
     const two = newest("add two.txt");
@@ -198,10 +198,12 @@ describe("the inbox", () => {
     git(repo, "worktree", "remove", "--force", workItem.worktree);
     git(repo, "branch", "--quiet", "-D", branchOf(workItem));
     const gone = await c.message("inbox", (m) => m.workItems[0]?.newCommits === null);
-    // Nor an inspection, nor the work it took, nor who plans and who builds: what was read of the branch went with it, so the work item carries no `inspection`, no `took` and no `roles`.
-    const { inspection: _inspection, took: _took, roles: _roles, ...read } = workItem;
+    // Nor an inspection, nor the work it took, nor who plans and who builds, nor the build's commits: what was read of the branch went with it, so the work item carries no `inspection`, no `took`, no `roles` and no `buildCommits`.
+    const { inspection: _inspection, took: _took, roles: _roles, buildCommits: _built, ...read } = workItem;
     expect(gone.workItems).toEqual([{ ...read, aheadOfBase: null, behindBase: null, newCommits: null, commits: null, changes: null }]);
     expect("inspection" in gone.workItems[0]!).toBe(false);
+    // The count went with the reading, in the same message, and no message held the count of the gone head beside no reading.
+    expect(inboxes(c).flatMap((m) => m.workItems).filter((item) => item.commits === null && item.newCommits !== null)).toEqual([]);
   });
 
   it("reads a work item with no branch yet at its worktree's HEAD: its commit there, which a tag holds, is one new commit, ahead of the base by one, with the file it changed and no inspection, and no branch is made", async () => {
@@ -217,6 +219,8 @@ describe("the inbox", () => {
       commits: [{ hash: git(worktree, "rev-parse", "--short", lone).trim(), subject: "add lone.txt" }],
       changes: { files: 1, added: 1, removed: 0, list: [{ path: "lone.txt", added: 1, removed: 0 }] },
       inspection: null,
+      // No routing names the directory of a work item with no branch, so every commit counts as the build's.
+      buildCommits: 1,
     });
     expect(branches()).toBe(before);
   });

@@ -79,10 +79,12 @@ ONE, AT_MOST_ONE = "one", "at most one"
 TARGET = "target:"
 ORIGINAL = "original:"
 SEVERITY = "severity:"
+KIND = "kind:"
 LOCATION = "location:"
 EVIDENCE = "evidence:"
 REGRESSION = "regression:"
 REOPENS = "reopens:"
+RECURS = "recurs:"
 VERDICT = "verdict:"
 ANSWER = "answer:"
 CONFIRMS = "confirms:"
@@ -99,6 +101,18 @@ RUN = "run:"
 CLEARED = "cleared"
 WITHHELD = "withheld"
 UNDECIDED = "undecided"
+
+# The six values of a finding's `kind:` line, each spelt as the line holds it:
+# which of a round's reads found the finding. AgenticSeal 0.45.0's reader
+# takes the same six, so a record its gate reads, this check reads.
+FINDING_KINDS = (
+    "promise not shown",
+    "handover mismatch",
+    "decision changed",
+    "frame gap",
+    "unforeseen defect",
+    "acted-on record",
+)
 
 COMMIT = r"[0-9a-f]{7,40}"
 # A session's id as a verdict block names it: one word that holds no comma.
@@ -139,7 +153,12 @@ class Kind:
 # The kinds. `verdict:` takes no `open`: a finding with no close block is
 # open. A finding's `severity:` and `evidence:` and a close's `answer:` take
 # any text, and the last two may be left out: no script decides on their
-# values.
+# values. A finding's `kind:` takes one of `FINDING_KINDS` and may be left
+# out, since a record written before the line holds none; no script decides
+# on which value it holds. A finding's `recurs:` names the earlier finding
+# whose unit it stands in, may be left out, and may stand beside either
+# reference of the pair: it closes nothing, so `chain_check.py#channel`
+# does not read it, and this reader takes its shape alone.
 ORIGINAL_SPEC = Spec(
     rf"(?P<commit>{COMMIT})",
     AT_MOST_ONE,
@@ -161,6 +180,13 @@ FINDING_BLOCK = Kind(
     "finding",
     {
         SEVERITY: Spec(r".*", ONE, "a severity is words after the key"),
+        KIND: Spec(
+            "|".join(re.escape(value) for value in FINDING_KINDS),
+            AT_MOST_ONE,
+            "a kind is one of "
+            + ", ".join(f"`{value}`" for value in FINDING_KINDS[:-1])
+            + f" or `{FINDING_KINDS[-1]}`, written exactly so",
+        ),
         LOCATION: Spec(
             rf"{PATH}{SPAN}`(?:, {PATH}{SPAN}`)*",
             ONE,
@@ -177,6 +203,12 @@ FINDING_BLOCK = Kind(
             r"round-(?P<round>[1-9][0-9]*)#(?P<finding>[1-9][0-9]*)",
             AT_MOST_ONE,
             "a reopened close is a finding's, so the reference is `round-<N>#<n>`",
+        ),
+        RECURS: Spec(
+            r"round-(?P<round>[1-9][0-9]*)#(?P<finding>[1-9][0-9]*)",
+            AT_MOST_ONE,
+            "it names the earlier finding whose unit this one stands in, so the "
+            "reference is `round-<N>#<n>`",
         ),
     },
     one_of=((REGRESSION, REOPENS),),
