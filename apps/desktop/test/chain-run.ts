@@ -221,10 +221,10 @@ export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
  * request open into `main`, no draft, with the worktree's head as its head
  * and no check, `pr merge` prints nothing and exits with 0, and `repo view`
  * names `main` as the default branch and squash as the merge method. Owlery
- * merges a pull request only where `chain.ts#mergeOwed` owes it, so a case
- * that delegates no merge sees no `pr merge`. A call that is none of the six
- * is answered with exit 97 and noted, and the case's cleanup then fails:
- * Owlery writes no review.
+ * merges a pull request only where `chain/pull-request.ts#mergeOwed` owes it,
+ * so a case that delegates no merge sees no `pr merge`. A call that is none of
+ * the six is answered with exit 97 and noted, and the case's cleanup then
+ * fails: Owlery writes no review.
  */
 export function ghStandIn(cleanups: Cleanups, base: string): GhStandIn {
   const folder = join(base, `gh-${String(cleanups.length)}`);
@@ -879,7 +879,7 @@ export function foldBlock(fold: "yes" | "no", findings: readonly number[] = [], 
   return ["```iadd", `fold: ${fold}`, ...(findings.length === 0 ? [] : [`findings: ${findings.join(", ")}`]), `grounds: ${grounds}`, "```", ""].join("\n");
 }
 
-/** Whether a judgment's prompt asks the fold before a fix pass (`chain.ts#foldPrompt`), by the line of the block its answer holds. */
+/** Whether a judgment's prompt asks the fold before a fix pass (`chain/judgments.ts#foldPrompt`), by the line of the block its answer holds. */
 export function asksFold(prompt: string): boolean {
   return /^fold: <yes or no>$/mu.test(prompt);
 }

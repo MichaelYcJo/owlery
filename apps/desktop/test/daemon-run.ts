@@ -140,7 +140,7 @@ export function watchedGit(base: string, seconds = 0): { calls: (command: string
   };
 }
 
-/** The test `heldGit` is given to hold the read of a repository's work items' branches: the one `for-each-ref` whose format holds an `ahead-behind` atom (`worktrees.ts#readBranches`). Only a read of a work item's branch runs it, the poll's, a creation's, a restore's or the one after a chain's, and no rename does. */
+/** The test `heldGit` is given to hold the read of a repository's work items' branches: the one `for-each-ref` whose format holds an `ahead-behind` atom (`branch-since-base.ts#readBranches`). Only a read of a work item's branch runs it, the poll's, a creation's, a restore's or the one after a chain's, and no rename does. */
 export const READ_OF_THE_BRANCHES = '[ "$1" = for-each-ref ] && case "$2" in *ahead-behind*) true ;; *) false ;; esac';
 
 /**

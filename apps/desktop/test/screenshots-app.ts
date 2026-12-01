@@ -246,7 +246,7 @@ export function startApp(): void {
         const asked = routeQuestion(judged);
         if (asked === null) throw new Error(`the judged routing of ${issue.title} asks no route question`);
         write(at.worktree, `${directory}/routing.md`, judged);
-        // The route question, then a question of a model for each recommendation, as the judgment's commit writes them (`stage-records.ts#recordRouteJudgment`).
+        // The route question, then a question of a model for each recommendation, as the judgment's commit writes them (`stages-before-build.ts#recordRouteJudgment`).
         write(at.worktree, `${directory}/${RECORD_FILE}`, [asked, ...modelQuestions(judged)].reduce((text, question) => withBatchQuestion(text, question), ""));
         commitAll(at.worktree, "chore: record the judgment of the route");
       } else {
@@ -467,7 +467,7 @@ export function startApp(): void {
       if (Date.now() >= deadline) throw new Error(`${DIRECT} was never read with its one commit`);
     }
 
-    // The work item whose route the orchestrator judged direct: one commit of its build, then its routing judged direct with the commit it read and the step of the person's look, in one commit as `stage-records.ts#recordRouteJudgment` commits them.
+    // The work item whose route the orchestrator judged direct: one commit of its build, then its routing judged direct with the commit it read and the step of the person's look, in one commit as `stages-before-build.ts#recordRouteJudgment` commits them.
     const judgedDirect = (await listed()).workItems.find((item) => item.title === JUDGED_DIRECT);
     if (!judgedDirect) throw new Error(`the daemon lists no work item ${JUDGED_DIRECT}`);
     const built = commitFile(judgedDirect.worktree, "hero.html");
