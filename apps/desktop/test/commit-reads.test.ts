@@ -1,0 +1,467 @@
+// layer: process
+// The reads of commits a chain makes (`src/daemon/commit-reads.ts`): the
+// values of a trailer, the work a branch took from another work item's
+// branch, the commits, the paths and the files a chain reads of a
+// worktree, and the ignored paths a push sends. Each case runs git in a
+// temporary repository.
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { commitNamed, commitsNamed, diffBetween, fileAt, filesAt, holdsCommit, ignoredSent, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceCleared, readsAt, takenWork, trailerValues, uncommittedPaths, worktreeHead } from "../src/daemon/commit-reads";
+import { commitFile, git, traced } from "./repositories";
+import { cleanups, commitOf, repository } from "./worktrees-cases";
+
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+describe("the values of a trailer between two commits", () => {
+  /** Commits one new file in the repository, each further word a paragraph of the message, and gives the commit. */
+  const committer = (repo: string) => (file: string, ...message: string[]): string => {
+    writeFileSync(join(repo, file), `${file}\n`);
+    git(repo, "add", file);
+    git(repo, "commit", "--quiet", ...message.flatMap((paragraph) => ["-m", paragraph]));
+    return git(repo, "rev-parse", "HEAD").trim();
+  };
+
+  it("gives each value of the trailer the commits after the first and up to the second carry, the oldest first and each once, and none of a commit outside them, of another key or of a message's first paragraph", async () => {
+    const { repo } = repository();
+    const commit = committer(repo);
+    const before = commit("a.txt", "chore: record a pass before the base", "IADD-Routing: 1-x\nIADD-Built-By: s-0");
+    commit("b.txt", "fix: end the greeting");
+    commit("c.txt", "chore: record the fix pass of round 1", "IADD-Routing: 1-x\nIADD-Built-By: s-1");
+    commit("d.txt", "chore: record review round 2", "IADD-Routing: 1-x");
+    commit("e.txt", "IADD-Built-By: s-subject", "A body that names IADD-Built-By: s-prose in a sentence.");
+    commit("f.txt", "chore: record the fix pass of round 2", "IADD-Routing: 1-x\nIADD-Built-By: s-2");
+    commit("f2.txt", "chore: record the fix pass of round 3", "IADD-Routing: 1-x\nIADD-Built-By: s-2");
+    const gate = commit("g.txt", "chore: record the fix pass of round 4", "IADD-Routing: 1-x\nIADD-Built-By: s-3");
+    commit("h.txt", "chore: record the fix pass of round 5", "IADD-Routing: 1-x\nIADD-Built-By: s-4");
+    expect(await trailerValues(repo, [before], gate, ["IADD-Built-By"])).toEqual(["s-1", "s-2", "s-3"]);
+    expect(await trailerValues(repo, [before], gate, ["IADD-Routing"])).toEqual(["1-x"]);
+    expect(await trailerValues(repo, [gate], gate, ["IADD-Built-By"])).toEqual([]);
+    await expect(trailerValues(repo, ["a".repeat(40)], gate, ["IADD-Built-By"])).rejects.toThrow();
+  });
+
+  it("reads no trailer of a commit that a merge brought onto the branch from another line", async () => {
+    const { repo } = repository();
+    const commit = committer(repo);
+    const base = commit("a.txt", "chore: the base");
+    git(repo, "checkout", "--quiet", "-b", "other");
+    commit("o.txt", "chore: record the fix pass of round 1", "IADD-Routing: 1-other\nIADD-Built-By: s-other");
+    git(repo, "checkout", "--quiet", "-");
+    commit("b.txt", "chore: record the fix pass of round 1", "IADD-Routing: 2-this\nIADD-Built-By: s-this");
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge the other line", "other");
+    commit("c.txt", "chore: record the fix pass of round 2", "IADD-Routing: 2-this\nIADD-Built-By: s-later");
+    expect(await trailerValues(repo, [base], git(repo, "rev-parse", "HEAD").trim(), ["IADD-Built-By"])).toEqual(["s-this", "s-later"]);
+  });
+
+  it("reads no trailer of a commit that a branch named as outside holds and a fast-forward or a rebase put on the line", async () => {
+    const { repo } = repository();
+    const commit = committer(repo);
+    const base = commit("a.txt", "chore: the base");
+    git(repo, "branch", "rebased");
+    git(repo, "checkout", "--quiet", "-b", "release");
+    commit("o.txt", "fix: another work item's fix pass", "IADD-Routing: 1-other\nIADD-Built-By: s-other");
+    git(repo, "checkout", "--quiet", "-");
+    git(repo, "merge", "--quiet", "release");
+    commit("b.txt", "chore: record the fix pass of round 1", "IADD-Routing: 2-this\nIADD-Built-By: s-this");
+    expect(await trailerValues(repo, [base, "release"], git(repo, "rev-parse", "HEAD").trim(), ["IADD-Built-By"])).toEqual(["s-this"]);
+
+    git(repo, "checkout", "--quiet", "rebased");
+    commit("c.txt", "chore: record the fix pass of round 1", "IADD-Routing: 3-rebased\nIADD-Built-By: s-rebased");
+    git(repo, "rebase", "--quiet", "release");
+    expect(await trailerValues(repo, [base, "release"], git(repo, "rev-parse", "HEAD").trim(), ["IADD-Built-By"])).toEqual(["s-rebased"]);
+  });
+});
+
+describe("the work a branch took from another work item's branch before its base held it", () => {
+  const KEYS = ["IADD-Routing", "Seal-Routing"];
+  /** Commits one new file in the repository, each further word a paragraph of the message or, opening with `--`, an option of the commit, and gives the commit. */
+  const committer = (repo: string) => (file: string, ...message: string[]): string => {
+    writeFileSync(join(repo, file), `${file}\n`);
+    git(repo, "add", file);
+    git(repo, "commit", "--quiet", ...message.flatMap((word) => (word.startsWith("--") ? [word] : ["-m", word])));
+    return git(repo, "rev-parse", "HEAD").trim();
+  };
+  /** A repository whose `main` holds one commit, the base; a branch `a` from it whose two commits carry `IADD-Routing: 1-a`; and the branch `b` from the base, checked out, whose one commit carries `IADD-Routing: 2-b`. */
+  function two() {
+    const { repo } = repository();
+    const commit = committer(repo);
+    const base = commit("base.txt", "chore: the base");
+    git(repo, "checkout", "--quiet", "-b", "a");
+    const first = commit("a1.txt", "feat: a's first", "IADD-Routing: 1-a");
+    const second = commit("a2.txt", "feat: a's second", "IADD-Routing: 1-a");
+    git(repo, "checkout", "--quiet", "-b", "b", base);
+    const own = commit("b.txt", "feat: b's own", "IADD-Routing: 2-b");
+    return { repo, commit, base, first, second, own, head: () => git(repo, "rev-parse", "HEAD").trim() };
+  }
+
+  it("names the merge of another work item's branch as the commit that took it, with that branch's oldest commit and its work item (scenario 1)", async () => {
+    const { repo, base, first, head } = two();
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge a", "a");
+    const merge = head();
+    expect(await takenWork(repo, [base, "main"], merge, "2-b", KEYS)).toEqual({ at: merge, commit: first, workItem: "1-a" });
+    // The earlier key names a work item too, as the check reads it.
+    git(repo, "checkout", "--quiet", "-b", "earlier", base);
+    const committed = committer(repo)("e.txt", "feat: e", "Seal-Routing: 3-e");
+    git(repo, "checkout", "--quiet", "b");
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge earlier", "earlier");
+    expect(await takenWork(repo, [base, "main", "a"], head(), "2-b", KEYS)).toEqual({ at: head(), commit: committed, workItem: "3-e" });
+    await expect(takenWork(repo, ["nowhere"], merge, "2-b", KEYS)).rejects.toThrow();
+  });
+
+  it("names nothing the check passes: a merge of the base alone, a commit that names no work item, one its author did not commit, one that names the branch's own work item, and a merge that names another (scenario 2)", async () => {
+    const { repo, commit, base, head } = two();
+    git(repo, "checkout", "--quiet", "main");
+    commit("main.txt", "fix: the base moves", "IADD-Routing: 9-landed");
+    git(repo, "checkout", "--quiet", "b");
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge main", "main");
+    expect(await takenWork(repo, [base, "main"], head(), "2-b", KEYS)).toBeNull();
+    const merged = (branch: string, ...message: string[]): string => {
+      git(repo, "checkout", "--quiet", "-b", branch, base);
+      commit(`${branch}.txt`, ...message);
+      git(repo, "checkout", "--quiet", "b");
+      git(repo, "reset", "--quiet", "--hard", "HEAD^1");
+      git(repo, "merge", "--quiet", "--no-ff", "-m", `merge ${branch}`, branch);
+      return head();
+    };
+    expect(await takenWork(repo, [base, "main"], merged("plain", "chore: no work item", "IADD-Routing: no work item"), "2-b", KEYS)).toBeNull();
+    expect(await takenWork(repo, [base, "main"], merged("picked", "feat: a pick", "IADD-Routing: 1-a", "--author=Someone Else <else@owlery.invalid>"), "2-b", KEYS)).toBeNull();
+    expect(await takenWork(repo, [base, "main"], merged("ours", "feat: b's second line", "IADD-Routing: 2-b"), "2-b", KEYS)).toBeNull();
+    // A branch whose one commit of its own is a merge of the base that carries its work item's trailer, which the check reads no merge for.
+    git(repo, "checkout", "--quiet", "-b", "merging", base);
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge main into merging", "-m", "IADD-Routing: 5-merging", "main");
+    git(repo, "checkout", "--quiet", "b");
+    git(repo, "reset", "--quiet", "--hard", "HEAD^1");
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge merging", "merging");
+    expect(await takenWork(repo, [base, "main"], head(), "2-b", KEYS)).toBeNull();
+  });
+
+  it("still names the merge after the other work squash-merges into the base and the branch merges the base (scenario 3)", async () => {
+    const { repo, base, first, head } = two();
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge a", "a");
+    const merge = head();
+    git(repo, "checkout", "--quiet", "main");
+    git(repo, "merge", "--quiet", "--squash", "a");
+    git(repo, "commit", "--quiet", "-m", "feat: a, squashed (#1)");
+    git(repo, "checkout", "--quiet", "b");
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge main", "main");
+    expect(await takenWork(repo, [base, "main"], head(), "2-b", KEYS)).toEqual({ at: merge, commit: first, workItem: "1-a" });
+  });
+
+  it("names the taken commit itself where a branch with no commit of its own fast-forwards onto another work item's branch, and no work item is its own (scenario 4)", async () => {
+    const { repo, base, first, second } = two();
+    git(repo, "checkout", "--quiet", "-b", "c", base);
+    git(repo, "merge", "--quiet", "--ff-only", "a");
+    expect(await takenWork(repo, [base, "main"], second, null, KEYS)).toEqual({ at: first, commit: first, workItem: "1-a" });
+  });
+});
+
+describe("what a chain reads of a worktree", () => {
+  it("gives the head whole, the commit a name gives, a shortened hash and a branch among them, and none for a name that names no commit", async () => {
+    const { repo } = repository();
+    const first = commitOf(repo, "HEAD");
+    const second = commitFile(repo, "a.txt");
+    expect(await worktreeHead(repo)).toBe(second);
+    expect([await commitNamed(repo, second.slice(0, 7)), await commitNamed(repo, "main"), await commitNamed(repo, first)]).toEqual([second, second, first]);
+    expect([await commitNamed(repo, "a".repeat(40)), await commitNamed(repo, "no-such-branch"), await commitNamed(repo, "--all")]).toEqual([null, null, null]);
+  });
+
+  it("gives each name the commit it names, whole, from one git process: a shortened hash and a whole one their commit, and a name the repository does not hold, a tree's name and a name that holds a line's end none", async () => {
+    const { repo } = repository();
+    const first = commitOf(repo, "HEAD");
+    const second = commitFile(repo, "a.txt");
+    const tree = commitOf(repo, "HEAD^{tree}");
+    const short = second.slice(0, 7);
+    const split = `${first}\n${second}`;
+    let named = new Map<string, string | null>();
+    const started = await traced(async () => {
+      named = await commitsNamed(repo, [short, first, "0000000", tree, split, first]);
+    });
+    expect([...named]).toEqual([
+      [short, second],
+      [first, first],
+      ["0000000", null],
+      [tree, null],
+      [split, null],
+    ]);
+    expect(started).toEqual([["cat-file", "--batch-check=%(objectname) %(objecttype)"]]);
+    // No name asks git nothing.
+    expect(await traced(async () => expect(await commitsNamed(repo, [])).toEqual(new Map()))).toEqual([]);
+  });
+
+  it("throws git's words where git refuses the folder before it reads the names, and more names than a pipe holds stop nothing", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-no-repository-"));
+    const names = Array.from({ length: 4000 }, (_, at) => at.toString(16).padStart(40, "0"));
+    try {
+      await expect(commitsNamed(folder, names)).rejects.toThrow("not a git repository");
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("asks git each question about a base once for one step, and gives the same answer or throws the same error again, and gives a known name's commit without asking", async () => {
+    const { repo } = repository();
+    const first = commitOf(repo, "HEAD");
+    const second = commitFile(repo, "a.txt");
+    const reads = readsAt(repo, { name: "main", commit: first });
+    const started = await traced(async () => {
+      for (let ask = 0; ask < 2; ask++) {
+        expect(await reads.commitNamed("main")).toBe(first);
+        expect(await reads.commitNamed("HEAD")).toBe(second);
+        expect(await reads.baseRef("main")).toBe("refs/heads/main");
+        expect(await reads.sharedCommit("main", first)).toBe(first);
+        expect(await reads.holdsCommit(second, first)).toBe(true);
+        await expect(reads.holdsCommit(second, "a".repeat(40))).rejects.toThrow(/a{40}/u);
+      }
+    });
+    expect(started.map((args) => args.slice(0, 2).join(" ")).sort()).toEqual(["for-each-ref --format=%(refname) %(symref)", "merge-base --is-ancestor", "merge-base --is-ancestor", "merge-base main", "rev-parse --verify"]);
+    // Another step's reads ask again.
+    expect(await readsAt(repo).commitNamed("main")).toBe(second);
+  });
+
+  it("says whether one commit holds another: itself and each of its ancestors, and no commit after it or beside it, and throws for a name that is no commit", async () => {
+    const { repo } = repository();
+    const first = commitOf(repo, "HEAD");
+    const second = commitFile(repo, "a.txt");
+    git(repo, "checkout", "--quiet", "-b", "beside", first);
+    const beside = commitFile(repo, "b.txt");
+    expect([await holdsCommit(repo, second, first), await holdsCommit(repo, second, second), await holdsCommit(repo, first, second), await holdsCommit(repo, second, beside)]).toEqual([true, true, false, false]);
+    await expect(holdsCommit(repo, second, "a".repeat(40))).rejects.toThrow(/a{40}/u);
+  });
+
+  it("lists each path with a change no commit holds, staged or not, and each untracked file, a moved file as both of its paths, and no ignored file and no committed one", async () => {
+    const { repo } = repository();
+    writeFileSync(join(repo, ".gitignore"), "ignored.txt\n");
+    for (const file of ["staged.txt", "moved from.txt", "kept.txt"]) writeFileSync(join(repo, file), `${file}\n`);
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", "three files");
+    expect(await uncommittedPaths(repo)).toEqual([]);
+    writeFileSync(join(repo, "README.md"), "changed\n");
+    writeFileSync(join(repo, "staged.txt"), "staged, changed\n");
+    git(repo, "add", "staged.txt");
+    git(repo, "mv", "moved from.txt", "moved to.txt");
+    mkdirSync(join(repo, "new folder"));
+    writeFileSync(join(repo, "new folder", "untracked.txt"), "untracked\n");
+    writeFileSync(join(repo, "ignored.txt"), "ignored\n");
+    expect((await uncommittedPaths(repo)).sort()).toEqual(["README.md", "moved from.txt", "moved to.txt", "new folder/untracked.txt", "staged.txt"]);
+  });
+
+  it("lists the paths one commit changed, as the pull request check reads them: a path with a space whole, the first commit's files, none for a merge, and throws for a name that is no commit", async () => {
+    const { repo } = repository();
+    const first = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    mkdirSync(join(repo, "sub"));
+    writeFileSync(join(repo, "sub", "b c.txt"), "b\n");
+    writeFileSync(join(repo, "a.txt"), "a\n");
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", "two files");
+    const two = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "main");
+    commitFile(repo, "on-main.txt");
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge work", "work");
+    const merge = commitOf(repo, "HEAD");
+    expect((await pathsOfCommit(repo, two)).sort()).toEqual(["a.txt", "sub/b c.txt"]);
+    expect(await pathsOfCommit(repo, first)).toEqual(git(repo, "ls-tree", "-r", "--name-only", first).trim().split("\n"));
+    expect(await pathsOfCommit(repo, merge)).toEqual([]);
+    await expect(pathsOfCommit(repo, "a".repeat(40))).rejects.toThrow();
+  });
+
+  it("lists the paths the commits after one commit changed, each once, and what one commit changed against another: from the commit they last shared where asked, so what the base gained since is no part of it", async () => {
+    const { repo } = repository();
+    const base = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    commitFile(repo, "a.txt");
+    writeFileSync(join(repo, "a.txt"), "a.txt, again\n");
+    mkdirSync(join(repo, "sub"));
+    writeFileSync(join(repo, "sub", "b c.txt"), "b\n");
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", "again");
+    const head = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "main");
+    const moved = commitFile(repo, "on-main.txt");
+    expect((await pathsOfCommits(repo, base, head)).sort()).toEqual(["a.txt", "sub/b c.txt"]);
+    expect(await pathsOfCommits(repo, head, head)).toEqual([]);
+    await expect(pathsOfCommits(repo, "a".repeat(40), head)).rejects.toThrow();
+    const since = await diffBetween(repo, "main", head, true);
+    expect(since.paths.sort()).toEqual(["a.txt", "sub/b c.txt"]);
+    expect(since.text).toContain("+a.txt, again\n");
+    expect(since.text).not.toContain("on-main.txt");
+    // Read between the two commits themselves, what the base gained reads as removed.
+    const between = await diffBetween(repo, moved, head, false);
+    expect(between.paths.sort()).toEqual(["a.txt", "on-main.txt", "sub/b c.txt"]);
+    expect(between.text).toContain("-on-main.txt\n");
+  });
+
+  it("gives the paths at which the trees of two commits differ, whatever commits lie between them: a merge's own changes are among them, a moved file is both of its paths, a file a later commit took back is none, and it throws where a name is no commit", async () => {
+    const { repo } = repository();
+    const base = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    commitFile(repo, "kept.txt");
+    commitFile(repo, "taken-back.txt");
+    git(repo, "rm", "--quiet", "taken-back.txt");
+    git(repo, "commit", "--quiet", "-m", "take it back");
+    git(repo, "mv", "README.md", "moved.md");
+    git(repo, "commit", "--quiet", "-m", "move the file");
+    git(repo, "checkout", "--quiet", "main");
+    commitFile(repo, "on-main.txt");
+    git(repo, "checkout", "--quiet", "work");
+    // A merge that changes a file of its own, which a walk of the commits leaves out.
+    git(repo, "merge", "--quiet", "--no-ff", "--no-commit", "main");
+    writeFileSync(join(repo, "in-the-merge.txt"), "changed by the merge alone\n");
+    git(repo, "add", "in-the-merge.txt");
+    git(repo, "commit", "--quiet", "-m", "merge main");
+    const head = commitOf(repo, "HEAD");
+    expect((await pathsBetween(repo, base, head)).sort()).toEqual(["README.md", "in-the-merge.txt", "kept.txt", "moved.md", "on-main.txt"]);
+    expect(await pathsOfCommits(repo, base, head)).not.toContain("in-the-merge.txt");
+    expect((await pathsBetween(repo, head, base)).sort()).toEqual(["README.md", "in-the-merge.txt", "kept.txt", "moved.md", "on-main.txt"]);
+    expect(await pathsBetween(repo, head, head)).toEqual([]);
+    await expect(pathsBetween(repo, "a".repeat(40), head)).rejects.toThrow();
+    await expect(pathsBetween(repo, base, "no-such-branch")).rejects.toThrow();
+  });
+
+  it("lists the paths of the branch's own commits after one commit, leaving out each commit the base holds, which a merge of the base brought", async () => {
+    const { repo } = repository();
+    const base = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    commitFile(repo, "own.txt");
+    git(repo, "checkout", "--quiet", "main");
+    commitFile(repo, "on-main.txt");
+    git(repo, "checkout", "--quiet", "work");
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", "main");
+    commitFile(repo, "after.txt");
+    const head = commitOf(repo, "HEAD");
+    expect((await pathsOfCommits(repo, base, head)).sort()).toEqual(["after.txt", "on-main.txt", "own.txt"]);
+    expect((await pathsOfCommits(repo, base, head, commitOf(repo, "main"))).sort()).toEqual(["after.txt", "own.txt"]);
+  });
+
+  it("gives the paths at which a merge of the base after a cleared commit lapses its inspection, as the pull request check reads them: each path the head still changes whose content moved since the cleared commit, or whose content on the base moved and the head does not hold, outside the folder given; then each path the base never moved whose change the head took back; none the head holds as the base holds it where the base moved it; and each path that differs from the cleared commit where git names no fork", async () => {
+    const { repo } = repository();
+    const nine = (first: string, last: string): string => `${[first, "two", "three", "four", "five", "six", "seven", "eight", last].join("\n")}\n`;
+    writeFileSync(join(repo, "shared.txt"), nine("one", "nine"));
+    writeFileSync(join(repo, "kept.txt"), "kept\n");
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", "shared files");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    commitFile(repo, "own.txt");
+    writeFileSync(join(repo, "shared.txt"), nine("one, on the branch", "nine"));
+    git(repo, "commit", "--quiet", "-am", "the branch's line");
+    const cleared = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "main");
+    writeFileSync(join(repo, "shared.txt"), nine("one", "nine, on the base"));
+    writeFileSync(join(repo, "kept.txt"), "kept, on the base\n");
+    writeFileSync(join(repo, "other.txt"), "other\n");
+    mkdirSync(join(repo, "records"));
+    writeFileSync(join(repo, "records", "notes.txt"), "notes\n");
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", "the base moves");
+    /** A merge of `main` into a branch cut at the cleared commit, with git's options given and what the merge commit itself writes; gives the merge. */
+    const merged = (name: string, options: string[], edit?: () => void): string => {
+      git(repo, "checkout", "--quiet", "-b", name, cleared);
+      git(repo, "merge", "--quiet", "--no-ff", "--no-commit", ...options, "main");
+      edit?.();
+      git(repo, "add", "--all");
+      git(repo, "commit", "--quiet", "--no-edit");
+      return commitOf(repo, "HEAD");
+    };
+    // A clean merge: the head holds the base's other paths as the base holds them, and `shared.txt` holds both hunks.
+    const clean = merged("clean", []);
+    expect(await pathsSinceCleared(repo, cleared, clean, "main", "records")).toEqual([{ path: "shared.txt", on: "head" }]);
+    // A merge that keeps the branch's tree: each path the base changed outside the folder, which the head does not hold, and no path of the branch's own.
+    const ours = merged("ours", ["-s", "ours"]);
+    expect(await pathsSinceCleared(repo, cleared, ours, "main", "records")).toEqual([{ path: "kept.txt", on: "base" }, { path: "other.txt", on: "base" }, { path: "shared.txt", on: "base" }]);
+    expect(await pathsSinceCleared(repo, cleared, ours, "main", "")).toContainEqual({ path: "records/notes.txt", on: "base" });
+    // A merge commit that changes a file of the branch's own.
+    const edited = merged("edited", [], () => writeFileSync(join(repo, "own.txt"), "own, edited in the merge\n"));
+    expect(await pathsSinceCleared(repo, cleared, edited, "main", "records")).toEqual([{ path: "own.txt", on: "head" }, { path: "shared.txt", on: "head" }]);
+    // A merge commit that removes a file the branch added: the head holds the path as the base does, which the base never changed.
+    const removed = merged("removed", [], () => git(repo, "rm", "--quiet", "own.txt"));
+    expect(await pathsSinceCleared(repo, cleared, removed, "main", "records")).toEqual([{ path: "shared.txt", on: "head" }, { path: "own.txt", on: "head" }]);
+    // The head itself is the cleared commit.
+    expect(await pathsSinceCleared(repo, cleared, cleared, "main", "records")).toEqual([]);
+    // A base that names no commit: the two trees are compared, as before a merge was read.
+    expect(await pathsSinceCleared(repo, cleared, clean, "no-such-branch", "records")).toEqual(["kept.txt", "other.txt", "records/notes.txt", "shared.txt"].map((path) => ({ path, on: "head" })));
+    await expect(pathsSinceCleared(repo, "a".repeat(40), clean, "main", "records")).rejects.toThrow();
+  });
+
+  it("gives a file's text as a commit holds it, whatever the worktree and the commits after it hold, and the files that commit holds directly in a folder, and none of either where the commit holds none", async () => {
+    const { repo } = repository();
+    mkdirSync(join(repo, "rounds", "deeper"), { recursive: true });
+    for (const file of ["rounds/round-1.md", "rounds/round-2.md", "rounds/deeper/round-3.md"]) writeFileSync(join(repo, file), `${file}\n`);
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", "records");
+    const held = commitOf(repo, "HEAD");
+    writeFileSync(join(repo, "rounds/round-1.md"), "changed in a later commit\n");
+    writeFileSync(join(repo, "rounds/round-4.md"), "added in a later commit\n");
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", "later");
+    writeFileSync(join(repo, "rounds/round-1.md"), "changed in the worktree\n");
+    writeFileSync(join(repo, "rounds/round-9.md"), "untracked\n");
+    expect([await fileAt(repo, held, "rounds/round-1.md"), await fileAt(repo, held, "rounds/round-4.md"), await fileAt(repo, held, "rounds/round-9.md")]).toEqual(["rounds/round-1.md\n", null, null]);
+    expect(await fileAt(repo, "HEAD", "rounds/round-1.md")).toBe("changed in a later commit\n");
+    expect(await filesAt(repo, held, "rounds")).toEqual(["rounds/deeper", "rounds/round-1.md", "rounds/round-2.md"]);
+    expect([await filesAt(repo, held, "rounds/"), await filesAt(repo, held, "no-such-folder")]).toEqual([["rounds/deeper", "rounds/round-1.md", "rounds/round-2.md"], []]);
+  });
+});
+
+describe("the ignored paths a push of a branch sends (#55, Scope item 12)", () => {
+  /** A repository whose `main` ignores `.env`, on a branch `work` made from it. */
+  function ignoring(): string {
+    const { repo } = repository();
+    writeFileSync(join(repo, ".gitignore"), ".env\n");
+    git(repo, "add", ".gitignore");
+    git(repo, "commit", "--quiet", "-m", "ignore .env");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    return repo;
+  }
+
+  it("names an ignored file the branch's head commit itself adds with --force", async () => {
+    const repo = ignoring();
+    commitFile(repo, "a.txt");
+    writeFileSync(join(repo, ".env"), "TOKEN=secret\n");
+    git(repo, "add", "--force", ".env");
+    git(repo, "commit", "--quiet", "-m", "keep the token");
+    expect(await ignoredSent(repo, "main", "work")).toEqual([".env"]);
+  });
+
+  it("names an ignored file that a merge commit adds while resolving it, which no other commit of the branch carries", async () => {
+    const repo = ignoring();
+    git(repo, "checkout", "--quiet", "-b", "side");
+    commitFile(repo, "b.txt");
+    git(repo, "checkout", "--quiet", "work");
+    commitFile(repo, "a.txt");
+    git(repo, "merge", "--quiet", "--no-ff", "--no-commit", "side");
+    writeFileSync(join(repo, ".env"), "TOKEN=secret\n");
+    git(repo, "add", "--force", ".env");
+    git(repo, "commit", "--quiet", "-m", "merge side");
+    expect(await ignoredSent(repo, "main", "work")).toEqual([".env"]);
+  });
+
+  it("names an ignored path that a commit turns from a link into a file", async () => {
+    const { repo } = repository();
+    writeFileSync(join(repo, ".gitignore"), ".env\n");
+    writeFileSync(join(repo, ".env.example"), "TOKEN=\n");
+    symlinkSync(".env.example", join(repo, ".env"));
+    git(repo, "add", "--force", ".gitignore", ".env.example", ".env");
+    git(repo, "commit", "--quiet", "-m", "link .env");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    rmSync(join(repo, ".env"));
+    writeFileSync(join(repo, ".env"), "TOKEN=secret\n");
+    git(repo, "add", "--force", ".env");
+    git(repo, "commit", "--quiet", "-m", "make .env a file");
+    expect(await ignoredSent(repo, "main", "work")).toEqual([".env"]);
+  });
+
+  it("names no ignored file that a merge of the base only takes from the base, which the base already holds", async () => {
+    const repo = ignoring();
+    commitFile(repo, "a.txt");
+    git(repo, "checkout", "--quiet", "main");
+    writeFileSync(join(repo, ".env"), "PUBLIC=1\n");
+    git(repo, "add", "--force", ".env");
+    git(repo, "commit", "--quiet", "-m", "track .env");
+    git(repo, "checkout", "--quiet", "work");
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge main", "main");
+    expect(await ignoredSent(repo, "main", "work")).toEqual([]);
+  });
+});

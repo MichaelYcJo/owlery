@@ -1,0 +1,112 @@
+// A repository the daemon keeps, as its clients read it: its groups, the
+// place of its work records with the plan of a setup there, and the fetch
+// of a base its work items start from.
+
+/** A group of a repository's work items, which the sidebar lists under the group's name. It belongs to one repository, and its id is no other group's. */
+export interface Group {
+  id: number;
+  name: string;
+}
+
+/** The first line of a records root's `README.md`, which the pull request check tells a root by (`pr-check/lib/optin.py`, `MARKER`). */
+export const MARKER = "# What IADD keeps in agentory/";
+/** The one name a records root takes. A repository that keeps an `agentory/` of its own has no place for the records. */
+export const ROOT = "agentory";
+
+/** What a repository's main checkout holds of the place for work records, as the daemon last read its working tree. */
+export interface RecordsPlace {
+  /** The root's folder from the top of the repository, `agentory`, or null where none stands. */
+  root: string | null;
+  /** The path of the workflow that runs the check, or null where none stands. */
+  check: string | null;
+  /** The value of the `Broad gate` key of the root's `config.json`, or null where there is no root, no file, or no such key. */
+  broadGate: string | null;
+  /** The version of Owlery whose pull request check the workflow fetches, where it is older than the daemon's own, and null otherwise: for no Owlery workflow, a workflow whose version line the daemon does not read, a version as new as the daemon's or newer, and a daemon given no version. A daemon of an earlier build sends none, and a client reads its absence as null. */
+  olderCheck?: string | null;
+  /** The folder of a records root in the earlier form, one of the names `records-migration.ts#EARLIER_ROOTS` gives, where the main checkout holds one and no `agentory` root, and null otherwise. The daemon reads no record of it and starts no chain on it, and a plan of the records place is then the move of its records (`RecordsPlan.migration`). A daemon of an earlier build sends none, and a client reads its absence as null. */
+  earlier?: string | null;
+}
+
+/** Which chain a repository's Claude Code panes run, as the daemon last read the repository's main checkout. */
+export interface RepositoryChain {
+  /** True where the main checkout holds Owlery's workflow, so the repository is on the owl chain. A daemon of an earlier build also sent `plugin` and `chosen`, which a client reads nothing of. */
+  owl: boolean;
+}
+
+/** What a setup of the records place would do, or the move of its check to the daemon's version. */
+export interface RecordsPlan {
+  /** The branch the commit lands on, or null where the checkout stands on none. */
+  branch: string | null;
+  /** The commit's subject. */
+  subject: string;
+  /** Each file of the place in the order README, config, workflow: `text` is what the setup writes, or null for a file the commit holds, which is kept; a plan with a `move` gives the committed workflow the text it is written over with. Where both names of the root are taken, the plan is `blocked` and lists the workflow alone. */
+  files: { path: string; text: string | null }[];
+  /** Why the setup cannot run, as a sentence the window shows as it is, or null. */
+  blocked: string | null;
+  /** A command the daemon read from the repository as its likely broad gate, for the window to put in the field before the person types, or null where it read none. It is no part of the stamp. */
+  proposedBroadGate: string | null;
+  /** The move of the workflow's pin that the plan's one written file makes, from the version the commit's workflow names to the daemon's, or null where the plan moves nothing. A daemon of an earlier build sends none. */
+  move?: { from: string; to: string } | null;
+  /** The move of the records from a root in the earlier form, which the plan's commit makes in place of a setup: the root it moves, each file it moves by its path and the path it moves to, with whether its text is rewritten, and each file it removes. `files` then holds what the commit writes whole, Owlery's workflow for the daemon's version where the commit holds none. Null, or absent from a daemon of an earlier build, where the plan is a setup or a move of the check. */
+  migration?: { from: string; moves: { from: string; to: string; rewritten: boolean }[]; removes: string[] } | null;
+  /** Where the plan moves the pin: each work item of the repository whose records at its branch's head the daemon's readers refuse, with the reader's sentence; each one whose branch's head the daemon holds no reading of, with the sentence that its records were not read yet; and each one whose worktree's folder is gone or whose records could not be read there for another reason, with the sentence that says why. Empty where each one was read and none is refused, and where the plan moves nothing. It is no part of the stamp. */
+  unread?: { id: number; title: string; why: string }[];
+  /** A text that differs wherever the commit the checkout stands at, the branch or a file above differs. A setup carries the stamp of the plan the person read. */
+  stamp: string;
+}
+
+/**
+ * A repository the daemon keeps. It is added and removed on its own, and its
+ * work items name it by its id. A repository with no work item is one.
+ */
+export interface Repository {
+  id: number;
+  /** The top-level folder of the repository's main checkout. A linked worktree's folder is no repository's. */
+  folder: string;
+  /** The name a person reads: `customName` where one is set, and the last part of `folder` otherwise. */
+  name: string;
+  /** The name a person gave the repository, or null where they gave none. */
+  customName: string | null;
+  /** One character the sidebar shows before the name, an emoji among them, or null where a person set none. */
+  icon: string | null;
+  /** The base a person chose for the repository's new work items, named as `protocol-work-item.ts#WorkItem.baseBranch` names one, or null for the repository's default base. */
+  defaultBase: string | null;
+  /** True where the sidebar does not list the repository. Its work items are listed as any others are. */
+  hidden: boolean;
+  /** In the order they were made. */
+  groups: Group[];
+  /** What the main checkout holds of the records place. A daemon of an earlier build sends none, and a client reads its absence as a repository it offers no setup for. */
+  records: RecordsPlace;
+  /** Which chain the repository's Claude Code panes run. A daemon of an earlier build sends none. */
+  chain: RepositoryChain;
+  /** The patterns of the branches the person merges, in a GitHub ruleset's syntax (`protocol-route.ts#matchesBranch`), into which Owlery never merges a pull request (`protocol-route.ts#mergesInto`), nor into the repository's default branch whatever they hold, or null where the person set none: `protocol-route.ts#PERSON_MERGES_DEFAULT`, the repository's default branch alone, then stands. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  personMerges?: string[] | null;
+  /** The id of the account set on the repository, or null where none is set there. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  accountId?: number | null;
+}
+
+/**
+ * How long, in milliseconds, the daemon gives one fetch of a base before it
+ * ends it. A window that waits for a `baseFetched` derives its own wait from
+ * this one.
+ */
+export const BASE_FETCH_MS = 10_000;
+
+/**
+ * What the fetch of a base gave. `commit` is the commit the clone's ref of the
+ * base holds once the fetch has ended. `fetch` is `none` for a local branch,
+ * for which no remote is asked, `fetched` where the remote answered, so the
+ * commit is the remote's, and `kept` where the fetch failed or the daemon
+ * ended it, so the commit is the one the clone held. `failure` and `since`
+ * are null unless `fetch` is `kept`. `failure` then says why: the first line
+ * git printed, or the daemon's own sentence. `since` is the time, in
+ * milliseconds, at which the clone's ref last moved, which is not the time of
+ * the clone's last fetch, or null where git recorded no move of it.
+ */
+export interface BaseFetch {
+  base: string;
+  commit: string;
+  fetch: "none" | "fetched" | "kept";
+  failure: string | null;
+  since: number | null;
+}
