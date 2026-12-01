@@ -8,6 +8,8 @@ The judgments the issue left open that the tree answered, each with the row that
 - How far "a functional core, per subject" goes in this work: A4 and A5.
 - How the table stands while the subjects move one phase at a time: A6 and A7, and H1.
 - Whether the four test paths stay: A10 and A11.
+- Which groups stay at each of the four test paths: `frame/plan.md` *Alternatives considered*, the `left to the build` row on which cases stand in which file, and `frame/design.md` *Scope* item 7.
+- Whose the re-pointing of the documents' `check:` lines is: A29, and *Scope* (out).
 - Whether the test files are split before the source or after it: A12 and A13.
 - What `daemon.ts` exports: A15 and A16.
 - Whose a document's citation of a moved unit is, and how it is re-pointed: A19 to A21, and `frame/design.md` *Grounding*, G8.
