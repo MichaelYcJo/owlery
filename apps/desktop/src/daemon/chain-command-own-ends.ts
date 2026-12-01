@@ -1,0 +1,173 @@
+// The chain command's subcommands that end with an exit code of their own
+// and print no JSON: `ask`, which the bundle's hook on `AskUserQuestion`
+// runs, and `run`, the runner of heavy commands, with the turn on the
+// machine the runner and `gate` take (`inTurn`) and what each says while it
+// waits. What each reads of where it runs is `chain-command-here.ts`'s.
+import { spawn } from "node:child_process";
+import { constants } from "node:os";
+import { basename, join, relative } from "node:path";
+import { roundNumber } from "./chain";
+import { ROUTING_FILE, workItemDirectories } from "./decision-record";
+import { routingAnswer } from "./routing-declaration";
+import { shellQuote } from "./hooks";
+import type { TurnPlace } from "./machine-turns";
+import { listed } from "./record-blocks";
+import { ROOT } from "./records-place";
+import { heavyCommandsOf } from "./records-migration";
+import { repositoryFileText } from "./repository-file";
+import { watchMemory } from "./heavy-runs";
+import { type Ran, type RunEnd, type TurnRequest, takeTurn } from "./turn-socket";
+import { type CommandContext, type CommandEnd, USAGE, gitSays, parsed, turnSocket } from "./chain-command-here";
+import { routeStanding } from "./chain-command-setup";
+
+/** The words a question opens with to pass `ask` under `Automation` `yes`, with the reason after them. It is the one form `ask` reads. */
+export const NO_DEFAULT = "No default can be taken: ";
+
+/** The text of each question an `AskUserQuestion` call asks, from the JSON a `PreToolUse` hook's command is handed on its input, or null where the input is no such event: no JSON object, one whose `tool_input.questions` is no list, or a list with an entry that holds no text under `question`. */
+function questionsAsked(input: string): string[] | null {
+  let event: unknown;
+  try {
+    event = JSON.parse(input);
+  } catch {
+    return null;
+  }
+  const questions = (event as { tool_input?: { questions?: unknown } } | null)?.tool_input?.questions;
+  if (!Array.isArray(questions)) return null;
+  const texts = questions.map((entry) => (entry as { question?: unknown } | null)?.question);
+  return texts.every((text): text is string => typeof text === "string") ? texts : null;
+}
+
+/**
+ * Answers the bundle's hook on an `AskUserQuestion` call, by its exit code
+ * as Claude Code reads a hook's command: 0 lets the call through, and 2
+ * refuses it and hands the session what the command wrote to its error
+ * output. It refuses where the `routing.md` of the one directory that names
+ * the worktree's branch answers `Automation` `yes`, unless a question of the
+ * call opens with `NO_DEFAULT` and a reason. Where HEAD names no branch,
+ * and where no directory or more than one names the branch, it reads the
+ * route that stands as `start` does (`chain-command-setup.ts#routeStanding`), and refuses the same
+ * way under a route left to the orchestrator, with a sentence that says
+ * where the question's row goes once `start` has made the directory. It
+ * lets every other call through: outside a worktree, where no route stands
+ * there, the route question itself among them, under another route, where
+ * no daemon answers, and where the routing holds no such row or another
+ * answer. An input it cannot read as the call's event is named as not read,
+ * with exit code 1, which refuses nothing. It does not judge whether a
+ * question is the person's to answer: the form makes the session write why
+ * no default can be taken.
+ */
+export async function ask(context: CommandContext, args: readonly string[]): Promise<CommandEnd> {
+  parsed(args, []);
+  const through: CommandEnd = { code: 0, out: "", err: "" };
+  const worktree = await gitSays(context.cwd, ["rev-parse", "--show-toplevel"]);
+  if (worktree === null || worktree === "") return through;
+  const branch = await gitSays(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  const directories = branch === null || branch === "" ? [] : workItemDirectories(worktree, branch);
+  const [directory] = directories;
+  let why: string;
+  if (directory !== undefined && directories.length === 1) {
+    if (routingAnswer(repositoryFileText(join(directory, ROUTING_FILE)) ?? "", "Automation") !== "yes") return through;
+    const inside = relative(worktree, directory);
+    why = `${inside}/${ROUTING_FILE} answers \`Automation\` \`yes\`, so this run does not stop for a question. Go on with the question's default, and write the question with that default as a row of ${inside}/frame/questions.md.`;
+  } else {
+    const standing = await routeStanding(context, worktree);
+    if (standing.is !== "stands" || standing.answer === "direct" || standing.answer.route !== "left") return through;
+    why = "The person left this work item's route to the orchestrator, so this run does not stop for a question. Go on with the question's default, and once `start` has made the work item's directory, write the question with that default as a row of its frame/questions.md.";
+  }
+  const questions = questionsAsked(context.input === undefined ? "" : await context.input());
+  if (questions === null) return { code: 1, out: "", err: "The input of `ask` is not the event of an `AskUserQuestion` call, a JSON object whose `tool_input.questions` holds each question's text, so `ask` decides nothing on it.\n" };
+  if (questions.some((question) => question.startsWith(NO_DEFAULT) && question.slice(NO_DEFAULT.length).trim() !== "")) return through;
+  return { code: 2, out: "", err: `${why} Where no default can be taken, ask again with the question opening \`${NO_DEFAULT}\` and the reason after those words.\n` };
+}
+
+/** The exit code of a refusal of the runner's, which runs no command: a run with no name, words not after `--`, a folder in no worktree, and a name the repository does not hold. 64 is the code of a usage error, so it is told apart from a command's own failure. */
+export const RUN_REFUSED = 64;
+
+/** What the runner and `gate` say while a command waits for its turn on the machine. */
+export function waitingSays(name: string, ahead: number): string {
+  return `${name} waits for the machine (${String(ahead)} ahead).`;
+}
+
+/** What the runner and `gate` say where no daemon answers the ask for a turn. */
+export function noDaemonSays(name: string): string {
+  return `No daemon of Owlery answered, so ${name} runs now without waiting its turn on the machine.`;
+}
+
+/** What the runner and `gate` say where the daemon ended while the command waited for its turn. */
+export function daemonEndedSays(name: string): string {
+  return `Owlery's daemon ended while ${name} waited, so it runs now without waiting its turn on the machine.`;
+}
+
+/**
+ * Takes a turn on the machine for a command, saying how many go before it
+ * each time the daemon says so, and gives what ends the turn. Where no
+ * daemon answers, and where the daemon ends before the turn comes, it says
+ * so in one sentence and gives a turn of nothing: the command runs at once.
+ */
+export async function inTurn(context: CommandContext, request: TurnRequest): Promise<{ load: number | null; end: (run?: RunEnd) => Promise<Ran | null> }> {
+  const taken = await takeTurn(turnSocket(context), request, (ahead) => context.say(waitingSays(request.name, ahead)));
+  if (taken.held) return taken;
+  context.say(taken.why === "no daemon" ? noDaemonSays(request.name) : daemonEndedSays(request.name));
+  return { load: null, end: () => Promise.resolve(null) };
+}
+
+/**
+ * The place a command of the worktree waits in, as its committed records
+ * give it: `review` where the one directory that names the branch holds a
+ * review round's record at HEAD, `build` where it holds none, and
+ * `outside` where HEAD names no branch, or no directory or more than one
+ * names it.
+ */
+async function turnPlace(worktree: string): Promise<TurnPlace> {
+  const branch = await gitSays(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  if (branch === null || branch === "") return "outside";
+  const directories = workItemDirectories(worktree, branch);
+  const [directory] = directories;
+  if (directory === undefined || directories.length > 1) return "outside";
+  const rounds = await gitSays(worktree, ["ls-tree", "--name-only", "HEAD", "--", `${relative(worktree, directory)}/trail/rounds/`]);
+  return (rounds ?? "").split("\n").some((path) => roundNumber(basename(path)) !== null) ? "review" : "build";
+}
+
+/** Runs a command line with `/bin/sh -c` in the folder, with this process's input and output, and gives its exit code, 128 and the signal's number where a signal ended it, and 127 where it did not start, with the peak memory of its process and its descendants (`heavy-runs.ts#watchMemory`). */
+function runLine(command: string, cwd: string, env: NodeJS.ProcessEnv, memoryRead?: (bytes: number) => void): Promise<{ code: number; peakMemory: number | null }> {
+  return new Promise((done) => {
+    const child = spawn("/bin/sh", ["-c", command], { cwd, env, stdio: "inherit" });
+    const memory = watchMemory(child.pid, undefined, memoryRead);
+    child.once("error", () => done({ code: 127, peakMemory: memory.stop() }));
+    child.once("close", (code, signal) => done({ code: code ?? 128 + (signal === null ? 0 : constants.signals[signal]), peakMemory: memory.stop() }));
+  });
+}
+
+/**
+ * The runner of heavy commands: `run <name> [-- <words>]`. It looks the name
+ * up in the worktree's `Heavy commands`, those of a root in the earlier form
+ * where the worktree holds no records root (`records-migration.ts#heavyCommandsOf`),
+ * takes a turn on the machine in the place the worktree's committed records
+ * give (`turnPlace`), and runs the command line at the worktree's top, with
+ * each word after `--` added as one word, with the session's own input and
+ * output. It exits with the command's exit code, and with `RUN_REFUSED` and a
+ * sentence, running nothing, for a run it refuses.
+ */
+export async function run(context: CommandContext, args: readonly string[]): Promise<CommandEnd> {
+  const refused = (why: string): CommandEnd => ({ code: RUN_REFUSED, out: "", err: `${why.replace(/\n+$/u, "")}\n` });
+  const [name = "", next, ...words] = args;
+  if (name === "") return refused(`\`run\` takes the name of a heavy command the repository names.\n${USAGE}`);
+  if (next !== undefined && next !== "--") return refused(`\`run\` takes the words it adds to the command after \`--\`.\n${USAGE}`);
+  const worktree = await gitSays(context.cwd, ["rev-parse", "--show-toplevel"]);
+  if (worktree === null || worktree === "") return refused(`${context.cwd} is in no worktree of a repository, and a heavy command runs at the top of the worktree whose records name it.`);
+  const { root, commands } = heavyCommandsOf(worktree);
+  const line = commands[name];
+  const names = Object.keys(commands);
+  if (line === undefined) return refused(`The repository names no heavy command "${name}" under "Heavy commands" of ${root ?? ROOT}/config.json. It names ${names.length === 0 ? "none" : listed(names)}.`);
+  const turn = await inTurn(context, { folder: worktree, name, place: await turnPlace(worktree), alone: false });
+  // The launcher sets ELECTRON_RUN_AS_NODE for the Node it runs this script with (`pane-chain.ts`). The command runs in the session's environment, which a pane gives without it (`pty.ts#terminalEnv`), so an Electron program it starts runs as Electron.
+  const env: NodeJS.ProcessEnv = { ...context.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  let ran: { code: number; peakMemory: number | null } | undefined;
+  try {
+    ran = await runLine([line, ...words.map(shellQuote)].join(" "), worktree, env, context.memoryRead);
+    return { code: ran.code, out: "", err: "" };
+  } finally {
+    await turn.end(ran === undefined ? undefined : { exitCode: ran.code, peakMemory: ran.peakMemory });
+  }
+}

@@ -1,0 +1,441 @@
+// The text of a work item's record of the decisions made for it without
+// asking the person, of the questions of its batch, of the questions it was
+// parked with and of the steps left for the person: the file `decisions.md`
+// of the work item's directory, beside `routing.md`. Each decision, each
+// question and each step is one `iadd` block, and so is the one block that
+// says a batch held no question, each read and built through
+// `record-blocks.ts`, and a line outside every block is prose.
+//
+// This module reads a record and holds one function for each write. A write
+// takes the file's text and returns the new text: it changes or adds one
+// block, leaves every other line as it is, and throws for a change the states
+// do not allow. The lines it writes with are also those the writes of the
+// routing take (`routing-declaration.ts`), and the record's file on disk is
+// `decision-record.ts`'s.
+//
+// The record holds no clock and nothing of what the person has seen: both are
+// the daemon's state.
+import type { LeftStep } from "../shared/protocol-decisions";
+import type { QuestionSets } from "../shared/protocol-roles";
+import { ROLE_STAGES } from "../shared/protocol-roles";
+import { isStageName } from "../shared/stage-models";
+import { BATCH_BLOCK, DECISION_BLOCK, QUESTION_BLOCK, STEP_BLOCK, assemble, field, gfmLines, listed, read, stripped, type Block, type Kind } from "./record-blocks";
+
+/** The kinds of block a record holds. */
+export const RECORD_KINDS = [DECISION_BLOCK, QUESTION_BLOCK, BATCH_BLOCK, STEP_BLOCK];
+const KINDS = RECORD_KINDS;
+
+export type DecisionKind = "route" | "default" | "scope" | "answered" | "chosen" | "fold" | "local";
+
+/** Where a decision stands. Every state but `decided` holds the person's message. */
+export type DecisionState =
+  | { is: "decided" }
+  | { is: "reversed"; message: string }
+  | { is: "applied"; message: string; commit: string }
+  | { is: "carried"; message: string; home: string };
+
+/** One decision made for the work item without asking. `line` is the 1-based line of its block's opener. */
+export interface DecisionBlock {
+  id: number;
+  kind: DecisionKind;
+  decided: string;
+  grounds: string;
+  /** Why the decision is costly to undo, from its `heavy:` line, or null where it holds none. */
+  heavy: string | null;
+  by: string | null;
+  state: DecisionState;
+  line: number;
+}
+
+/** One question of the work item's batch, or one it is or was parked with. `line` is the 1-based line of its block's opener. */
+export interface QuestionBlock {
+  id: number;
+  asks: string;
+  grounds: string;
+  by: string | null;
+  /** `batch` for a question asked in the batch at the outset, whose block holds `asked: batch`, and `park` for a question the work item is parked with, whose block holds no `asked:` line. */
+  asked: "batch" | "park";
+  /** What the question's answer rewrites: `route` for the work item's route, `model <stage>` for the model a stage runs on, and null for nothing. Only a question of the batch sets anything. */
+  sets: QuestionSets | null;
+  options: { label: string; implies: string }[];
+  default: string | null;
+  state: { is: "open" } | { is: "answered"; answer: string };
+  line: number;
+}
+
+/** What a record holds: its decisions, its questions and its steps left for the person, each in the file's order, the grounds of its `batch: none` block, each refusal of the reader at its line, and each thing named as not read. */
+export interface DecisionRecord {
+  decisions: DecisionBlock[];
+  questions: QuestionBlock[];
+  /** The grounds of the record's one `batch: none` block, which says the batch held no question for the person, or null where none reads. */
+  noBatch: string | null;
+  steps: LeftStep[];
+  refusals: { line: number; why: string }[];
+  notices: { line: number; why: string }[];
+}
+
+/** What a new decision is written from. */
+export interface NewDecision {
+  kind: DecisionKind;
+  decided: string;
+  grounds: string;
+  /** Why the decision is costly to undo, written as its `heavy:` line, or none. */
+  heavy?: string | null;
+  by?: string | null;
+}
+
+/** What a new question is written from. */
+export interface NewQuestion {
+  asks: string;
+  grounds: string;
+  by?: string | null;
+  options?: { label: string; implies: string }[];
+  default?: string | null;
+}
+
+/** What a new question of the batch is written from: a question, and what its answer rewrites, where it rewrites anything. */
+export interface NewBatchQuestion extends NewQuestion {
+  sets?: QuestionSets | null;
+}
+
+// ---------------------------------------------------------------------------
+// The reader.
+
+/** The id a decision block, a question block or a step block holds. */
+function idOf(block: Block): number {
+  return Number(field(block, block.kind.opener)?.groups.id);
+}
+
+/** Whether a block is a question of the batch: a question block that holds `asked: batch`. */
+function inBatch(block: Block): boolean {
+  return block.kind === QUESTION_BLOCK && block.fields.has("asked:");
+}
+
+/** What the reader says of a `batch: none` block in a record that holds a question of the batch. */
+const BATCH_HELD_ONE = "the record holds a question asked in the batch, so this `batch: none` block is not read: a batch holds its questions or says it held none";
+
+/**
+ * The record's blocks as the block reader returns them, without each one it
+ * refuses at its opener: a block whose id a block above it holds, a
+ * `batch: none` block after the first, and a `batch: none` block in a record
+ * that holds a question of the batch, above it or below it; and, at its
+ * `sets:` line, a question that sets the model of a stage that is none of
+ * `ROLE_STAGES`.
+ */
+function blocksOf(text: string): { blocks: Block[]; refusals: { line: number; why: string; block: number | null }[]; notices: { line: number; why: string }[] } {
+  const got = read(text, KINDS);
+  const seen = new Set<number>();
+  const blocks: Block[] = [];
+  const refusals = [...got.refusals];
+  const batched = got.blocks.some(inBatch);
+  let none = false;
+  for (const block of got.blocks) {
+    const sets = block.kind === QUESTION_BLOCK ? field(block, "sets:") : undefined;
+    const stage = sets?.groups.stage;
+    if (sets !== undefined && stage !== undefined && !isStageName(stage)) {
+      refusals.push({ line: sets.line, why: `\`sets: ${sets.value}\` names no stage: a question that sets a model names one of ${listed(ROLE_STAGES.map((pair) => pair.stage), "or")}`, block: block.line });
+      continue;
+    }
+    if (block.kind === BATCH_BLOCK) {
+      if (batched) refusals.push({ line: block.line, why: BATCH_HELD_ONE, block: block.line });
+      else if (none) refusals.push({ line: block.line, why: "a block above opens with `batch: none` too: a record holds one, so this block is not read", block: block.line });
+      else {
+        none = true;
+        blocks.push(block);
+      }
+      continue;
+    }
+    const id = idOf(block);
+    if (seen.has(id)) refusals.push({ line: block.line, why: `a block above holds the id ${id}: an id is given once over the record, so this block is not read`, block: block.line });
+    else {
+      seen.add(id);
+      blocks.push(block);
+    }
+  }
+  refusals.sort((a, b) => a.line - b.line);
+  return { blocks, refusals, notices: got.notices };
+}
+
+function decisionOf(block: Block): DecisionBlock {
+  const value = (key: string): string => field(block, key)?.value ?? "";
+  const state = field(block, "state:");
+  const word = /^[a-z]*/.exec(state?.value ?? "")?.[0];
+  const message = value("reversal:");
+  return {
+    id: idOf(block),
+    kind: field(block, "decision:")?.groups.kind as DecisionKind,
+    decided: value("decided:"),
+    grounds: value("grounds:"),
+    heavy: field(block, "heavy:")?.value ?? null,
+    by: field(block, "by:")?.value ?? null,
+    state:
+      word === "reversed"
+        ? { is: "reversed", message }
+        : word === "applied"
+          ? { is: "applied", message, commit: state?.groups.commit ?? "" }
+          : word === "carried"
+            ? { is: "carried", message, home: state?.groups.home ?? "" }
+            : { is: "decided" },
+    line: block.line,
+  };
+}
+
+function questionOf(block: Block): QuestionBlock {
+  const value = (key: string): string => field(block, key)?.value ?? "";
+  const answer = field(block, "answer:");
+  return {
+    id: idOf(block),
+    asks: value("asks:"),
+    grounds: value("grounds:"),
+    by: field(block, "by:")?.value ?? null,
+    asked: inBatch(block) ? "batch" : "park",
+    sets: (field(block, "sets:")?.value ?? null) as QuestionSets | null,
+    options: (block.fields.get("option:") ?? []).map((option) => ({ label: option.groups.label ?? "", implies: option.groups.implies ?? "" })),
+    default: field(block, "default:")?.groups.label ?? null,
+    state: answer === undefined ? { is: "open" } : { is: "answered", answer: answer.value },
+    line: block.line,
+  };
+}
+
+function stepOf(block: Block): LeftStep {
+  const value = (key: string): string => field(block, key)?.value ?? "";
+  return { id: idOf(block), does: value("does:"), how: value("how:"), grounds: value("grounds:"), by: field(block, "by:")?.value ?? null, state: value("state:") === "taken" ? "taken" : "left" };
+}
+
+/**
+ * What the text of a `decisions.md` holds. A block the reader refuses is not
+ * returned: its refusal names it at its line, and the blocks around it are
+ * returned. Nothing is decided on a notice.
+ */
+export function readDecisionRecord(text: string): DecisionRecord {
+  const got = blocksOf(text);
+  return {
+    decisions: got.blocks.filter((block) => block.kind === DECISION_BLOCK).map(decisionOf),
+    questions: got.blocks.filter((block) => block.kind === QUESTION_BLOCK).map(questionOf),
+    noBatch: noBatchOf(got.blocks),
+    steps: got.blocks.filter((block) => block.kind === STEP_BLOCK).map(stepOf),
+    refusals: got.refusals.map(({ line, why }) => ({ line, why })),
+    notices: got.notices,
+  };
+}
+
+/** The grounds of the one `batch: none` block among blocks `blocksOf` returns, or null where none stands. */
+function noBatchOf(blocks: readonly Block[]): string | null {
+  const none = blocks.find((block) => block.kind === BATCH_BLOCK);
+  return none === undefined ? null : (field(none, "grounds:")?.value ?? null);
+}
+
+/** The ids of the person's words a record holds that a commit of it does not: its reversals, its answers and the steps the person marked taken, each in the order of the file. */
+export interface OwedWords {
+  reversed: number[];
+  answered: number[];
+  taken: number[];
+}
+
+/** Whether a record holds a word of the person's: a decision that stands `reversed`, a question that stands `answered`, or a step that stands `taken`. */
+export function holdsWords(record: Pick<DecisionRecord, "decisions" | "questions" | "steps">): boolean {
+  return record.decisions.some((decision) => decision.state.is === "reversed") || record.questions.some((question) => question.state.is === "answered") || record.steps.some((step) => step.state === "taken");
+}
+
+/**
+ * The person's words the written text of a record holds and its committed
+ * text does not: each decision that stands `reversed` in the written text
+ * and in no such state, or not at all, in the committed one, each question
+ * that stands `answered` in the written text and in no such state, or not
+ * at all, in the committed one, and each step that stands `taken` in the
+ * written text and in no such state, or not at all, in the committed one. A
+ * block is the same block in both where it bears the same id. `committed`
+ * is null where no commit holds the record. A word the commit holds in the
+ * same state is not owed, though its message differs.
+ */
+export function owedWords(committed: string | null, written: string): OwedWords {
+  const before = committed === null ? { decisions: [], questions: [], steps: [] } : readDecisionRecord(committed);
+  const now = readDecisionRecord(written);
+  return {
+    reversed: now.decisions.filter((decision) => decision.state.is === "reversed" && before.decisions.find((held) => held.id === decision.id)?.state.is !== "reversed").map((decision) => decision.id),
+    answered: now.questions.filter((question) => question.state.is === "answered" && before.questions.find((held) => held.id === question.id)?.state.is !== "answered").map((question) => question.id),
+    taken: now.steps.filter((step) => step.state === "taken" && before.steps.find((held) => held.id === step.id)?.state !== "taken").map((step) => step.id),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The writes.
+
+/** The text's lines, each with its own line end. */
+export const LINES_WITH_ENDS = /[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g;
+export const LINE_END = /\r\n|\r|\n/;
+
+/** A value as a block's line holds it: the white space at its two ends taken off, and each run of line breaks inside it written as one space. */
+export function oneLine(value: string): string {
+  return value.trim().replace(/(?:\r\n|\r|\n)+/g, " ");
+}
+
+/** The lines `assemble` builds between the opener and the closer, for a block of those kinds. */
+function body(pairs: [string, string][], kinds: readonly Kind[] = KINDS): string[] {
+  return assemble(pairs, kinds).split("\n").slice(1, -2);
+}
+
+/** The id a new block takes: one above the highest id any block of the text holds, a block the reader refused among them where its first line names one. */
+function nextId(text: string): number {
+  const got = blocksOf(text);
+  const lines = gfmLines(text);
+  // The block of a batch that held no question holds no id.
+  const ids = got.blocks.filter((block) => block.kind !== BATCH_BLOCK).map(idOf);
+  for (const refusal of got.refusals) {
+    if (refusal.block === null) continue;
+    const named = /^(?:decision|question|step): ([1-9][0-9]{0,14})(?: |$)/.exec(lines[refusal.block] ?? "")?.[1];
+    if (named !== undefined) ids.push(Number(named));
+  }
+  return Math.max(0, ...ids) + 1;
+}
+
+/** The text with a new block of those pairs at its end, after a blank line, the block bearing the id given, or none where `id` is null, for the block of a batch that held no question. Throws where the record would not read the block there. */
+function appended(text: string, id: number | null, pairs: [string, string][]): string {
+  const end = LINE_END.exec(text)?.[0] ?? "\n";
+  let next = text;
+  if (next !== "" && !/[\r\n]$/.test(next)) next += end;
+  const last = gfmLines(next).at(-1);
+  if (last !== undefined && stripped(last) !== "") next += end;
+  next += assemble(pairs, KINDS).replaceAll("\n", end);
+  const got = blocksOf(next);
+  // The block of a batch that held no question bears no id, and `withNoBatch` writes one only where none reads.
+  if (!got.blocks.some((block) => (id === null ? block.kind === BATCH_BLOCK : block.kind !== BATCH_BLOCK && idOf(block) === id))) {
+    const why = got.refusals.at(-1)?.why ?? "a fence above it holds it";
+    throw new Error(`the record cannot take a new block: ${why}`);
+  }
+  return next;
+}
+
+/** The text with the lines between the block's opener and its closer replaced by those pairs, a block of those kinds. The opener, the closer and every line outside the block stay as they are. */
+export function rewritten(text: string, block: Block, pairs: [string, string][], kinds: readonly Kind[] = KINDS): string {
+  const lines = text.match(LINES_WITH_ENDS) ?? [];
+  const end = LINE_END.exec(lines[block.line - 1] ?? "")?.[0] ?? "\n";
+  return [...lines.slice(0, block.line), ...body(pairs, kinds).map((line) => `${line}${end}`), ...lines.slice(block.end - 1)].join("");
+}
+
+/** The block's lines as pairs, in the file's order, with the `state:` line replaced by the new state and the lines given placed directly after it. */
+function moved(block: Block, state: string, after: [string, string][] = []): [string, string][] {
+  const fields = [...block.fields].flatMap(([key, held]) => held.map((each) => ({ key, ...each }))).sort((a, b) => a.line - b.line);
+  return fields.flatMap(({ key, value }): [string, string][] => (key === "state:" ? [[key, state], ...after] : [[key, value]]));
+}
+
+/** The block of that kind and id, or a throw where the record holds none the reader returns. */
+function found(text: string, kind: Kind, id: number): Block {
+  const block = blocksOf(text).blocks.find((each) => each.kind === kind && idOf(each) === id);
+  if (block === undefined) throw new Error(`the record holds no ${kind.name} ${id}`);
+  return block;
+}
+
+/** The text with a new decision at its end, written `decided`, with its `heavy:` line where it is given one. */
+export function withDecision(text: string, decision: NewDecision): string {
+  const id = nextId(text);
+  const by = decision.by ?? null;
+  const heavy = decision.heavy ?? null;
+  return appended(text, id, [
+    ["decision:", `${id} ${decision.kind}`],
+    ["decided:", oneLine(decision.decided)],
+    ["grounds:", oneLine(decision.grounds)],
+    ...(heavy === null ? [] : ([["heavy:", oneLine(heavy)]] as [string, string][])),
+    ...(by === null ? [] : ([["by:", oneLine(by)]] as [string, string][])),
+    ["state:", "decided"],
+  ]);
+}
+
+/** The pairs of a new question's block, written `open`, with the lines given after `by:`. */
+function questionPairs(id: number, question: NewQuestion, asked: [string, string][] = []): [string, string][] {
+  const by = question.by ?? null;
+  const fallback = question.default ?? null;
+  return [
+    ["question:", `${id}`],
+    ["asks:", oneLine(question.asks)],
+    ["grounds:", oneLine(question.grounds)],
+    ...(by === null ? [] : ([["by:", oneLine(by)]] as [string, string][])),
+    ...asked,
+    ...(question.options ?? []).map(({ label, implies }): [string, string] => ["option:", `\`${oneLine(label)}\`${oneLine(implies) === "" ? "" : ` ${oneLine(implies)}`}`]),
+    ...(fallback === null ? [] : ([["default:", `\`${oneLine(fallback)}\``]] as [string, string][])),
+    ["state:", "open"],
+  ];
+}
+
+/** The text with a new question at its end, written `open`, with no `asked:` line: a question the work item is parked with, as a park of an earlier build wrote one. No stage of this build writes one. */
+export function withQuestion(text: string, question: NewQuestion): string {
+  const id = nextId(text);
+  return appended(text, id, questionPairs(id, question));
+}
+
+/**
+ * The text with a new question of the batch at its end, written `open`, with
+ * `asked: batch` and the `sets:` line its question names. It throws where the
+ * record holds `batch: none`, which the reader would then no longer read,
+ * and with the reader's refusal for a question that sets the route or a
+ * stage's model and offers no option.
+ */
+export function withBatchQuestion(text: string, question: NewBatchQuestion): string {
+  if (readDecisionRecord(text).noBatch !== null) throw new Error("the record holds `batch: none`, so no question is added to its batch");
+  const id = nextId(text);
+  const sets = question.sets ?? null;
+  return appended(text, id, questionPairs(id, question, [["asked:", "batch"], ...(sets === null ? [] : ([["sets:", sets]] as [string, string][]))]));
+}
+
+/** The text with the block of a batch that held no question for the person at its end, with its grounds. It throws where the record holds `batch: none` already, and where it holds a question of the batch. */
+export function withNoBatch(text: string, grounds: string): string {
+  const record = readDecisionRecord(text);
+  if (record.noBatch !== null) throw new Error("the record holds `batch: none` already");
+  if (record.questions.some((question) => question.asked === "batch")) throw new Error("the record holds a question asked in the batch, so its batch held one");
+  return appended(text, null, [
+    ["batch:", "none"],
+    ["grounds:", oneLine(grounds)],
+  ]);
+}
+
+/** The text with the person's reversal of a decision that stands `decided`: the state becomes `reversed`, and the message follows it. */
+export function withReversal(text: string, id: number, message: string): string {
+  const block = found(text, DECISION_BLOCK, id);
+  const state = decisionOf(block).state.is;
+  if (state !== "decided") throw new Error(`decision ${id} is ${state}, and only a decision that stands decided is reversed`);
+  return rewritten(text, block, moved(block, "reversed", [["reversal:", oneLine(message)]]));
+}
+
+/** The text with a `reversed` decision written `applied`, naming the commit that took the reversal in. */
+export function withApplied(text: string, id: number, commit: string): string {
+  const block = found(text, DECISION_BLOCK, id);
+  const state = decisionOf(block).state.is;
+  if (state !== "reversed") throw new Error(`decision ${id} is ${state}, and only a reversed decision is written applied`);
+  return rewritten(text, block, moved(block, `applied ${oneLine(commit)}`));
+}
+
+/** The text with a `reversed` decision written `carried`, naming the issue or the work item the reversal went to. */
+export function withCarried(text: string, id: number, home: string): string {
+  const block = found(text, DECISION_BLOCK, id);
+  const state = decisionOf(block).state.is;
+  if (state !== "reversed") throw new Error(`decision ${id} is ${state}, and only a reversed decision is written carried`);
+  return rewritten(text, block, moved(block, `carried ${oneLine(home)}`));
+}
+
+/** The text with the person's answer to an `open` question: the state becomes `answered`, and the answer follows it. */
+export function withAnswer(text: string, id: number, answer: string): string {
+  const block = found(text, QUESTION_BLOCK, id);
+  if (questionOf(block).state.is !== "open") throw new Error(`question ${id} is answered, and only an open question is answered`);
+  return rewritten(text, block, moved(block, "answered", [["answer:", oneLine(answer)]]));
+}
+
+/** The text with a new step left for the person at its end, written `left`. */
+export function withStep(text: string, step: Omit<LeftStep, "id" | "state">): string {
+  const id = nextId(text);
+  return appended(text, id, [
+    ["step:", `${id}`],
+    ["does:", oneLine(step.does)],
+    ["how:", oneLine(step.how)],
+    ["grounds:", oneLine(step.grounds)],
+    ...(step.by === null ? [] : ([["by:", oneLine(step.by)]] as [string, string][])),
+    ["state:", "left"],
+  ]);
+}
+
+/** The text with the person's mark on a step that stands `left`: the state becomes `taken`. It throws, in the words the window shows, where the record holds no step of that id that the reader returns, and where the step is taken already. */
+export function withStepTaken(text: string, id: number): string {
+  const block = blocksOf(text).blocks.find((each) => each.kind === STEP_BLOCK && idOf(each) === id);
+  if (block === undefined) throw new Error(`No step ${String(id)} stands in the work item's record.`);
+  if (stepOf(block).state === "taken") throw new Error(`Step ${String(id)} is taken already.`);
+  return rewritten(text, block, moved(block, "taken"));
+}
