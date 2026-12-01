@@ -6748,7 +6748,10 @@ export class Daemon {
    * merge method (`github.ts#repositoryFacts`), only where that routing
    * delegates the merge, and gives `mergeOwed` the person's own answer in the
    * form, the stored route, beside it, the heavy decisions the person has not
-   * read and the steps left (`unreadOf`), with the base the person chose, the
+   * read and the steps left (`unreadOf`), counting as left too each step the
+   * worktree's record holds taken and the record at that head does not, as
+   * while the commit of a "Mark taken" is still being made
+   * (`decision-record.ts#owedWords`), with the base the person chose, the
    * work item's stored base as GitHub names it (`github.ts#pushTarget`),
    * which git reads in the worktree only where the person chose the merge.
    * Where the merge is owed it calls
@@ -6773,8 +6776,12 @@ export class Daemon {
       const rows = routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
       if (rows === null || rows.merge !== "Owlery") return read;
       const chosen = item.route?.destination === "merge";
-      const [inspection, facts, chosenBase] = await Promise.all([this.inspectionOf(item, head), repositoryFacts(cli).catch(() => null), chosen ? pushTarget(item.worktree, item.baseBranch).then(({ base }) => base) : null]);
-      owed = mergeOwed({ merge: rows.merge, destination: rows.destination, chosen, chosenBase, pullRequest: viewed, head, inspection, personMerges: this.personMergesOf(repository.folder), facts, unread: this.unreadOf(item.id) });
+      const [inspection, facts, chosenBase, committed] = await Promise.all([this.inspectionOf(item, head), repositoryFacts(cli).catch(() => null), chosen ? pushTarget(item.worktree, item.baseBranch).then(({ base }) => base) : null, fileAt(item.worktree, head, join(relative(item.worktree, directory), RECORD_FILE))]);
+      // A step the person marked taken that the record at the head does not hold taken still holds the merge: its commit is still owed, and owes the inspection again (`chain.ts#stepOwed`), so no merge goes out at the head before it.
+      const text = this.recordText({ repository, item });
+      const unread = this.unreadOf(item.id);
+      const marked = text === null ? 0 : owedWords(committed, text).taken.length;
+      owed = mergeOwed({ merge: rows.merge, destination: rows.destination, chosen, chosenBase, pullRequest: viewed, head, inspection, personMerges: this.personMergesOf(repository.folder), facts, unread: { heavy: unread.heavy, steps: unread.steps + marked } });
     } catch (error) {
       console.error(`the merge of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       return read;

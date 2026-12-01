@@ -512,14 +512,17 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     const seen = views();
     await c.until(() => (views() >= seen + 2 ? true : undefined));
     expect([held(), merges(stood.gh)]).toEqual([heavyUnreadSays, []]);
-    // A draft holds the merge while the mark is committed, so no read merges at the head before that commit; a read that began before the draft has ended once two more have begun.
-    stood.gh.answer("view", viewAt(at, { isDraft: true }));
-    const drafted = views();
-    await c.until(() => (views() >= drafted + 2 ? true : undefined));
-    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: at, body: "" }]) });
+    // The commit of the mark is held open, as a repository's slow pre-commit hook holds it: until it lands, the branch's head is the one the pull request carries and the inspection cleared, and the mark no commit holds yet still holds the merge, which no read of the open pull request makes at that head.
+    const committing = heldGit(cleanups, stood.made.base, `[ "$1" = commit ] && case "$3" in *"took step"*) true ;; *) false ;; esac`);
     const ran = c.workItem(a.id)?.chain?.stages.length ?? 0;
     const step = c.workItem(a.id)?.steps?.[0]?.id ?? 0;
     expect(await c.asked({ type: "markStepTaken", requestId: 3, workItemId: a.id, stepId: step })).toMatchObject({ type: "done" });
+    await c.until(() => (committing.waiting() ? true : undefined));
+    // A read that began before the mark has ended once two more have begun.
+    const marked = views();
+    await c.until(() => (views() >= marked + 2 ? true : undefined));
+    expect([head(a.worktree), held(), merges(stood.gh)]).toEqual([at, heavyUnreadSays, []]);
+    committing.release();
     // The mark's commit owes the inspection again, so the chain that rested at the end of its route runs it and the pull request stage, whose push carries the mark.
     const again = await c.until(() => {
       const chain = c.workItem(a.id)?.chain;
