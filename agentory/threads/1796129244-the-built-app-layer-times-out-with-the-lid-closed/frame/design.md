@@ -31,8 +31,8 @@ The tree as read at `f48cf93d`, the routing's commit on the work item's branch, 
 
 In:
 
-1. **A wait on what the window shows that never came names whether the page was drawing.** A module of its own, `apps/desktop/test/page-drawing.ts`, reads from a started app's page its visibility state and whether an animation frame came within a bound, and gives the words H1 states. The harness's wait in `apps/desktop/test/built-app.ts` adds those words to its failure, after what it names now. The words are held by a case of the layer `logic`, `apps/desktop/test/page-drawing.test.ts`, on given readings (S5, S6), and the reading of a real page by one case of a built-app file (S5).
-2. **A start in the background keeps its page drawing while the displays are off, a closed lid among them.** `apps/desktop/src/main/background.ts` gives what a start in the background sets for it: Chromium's switches against backgrounding a hidden or occluded window's renderer and against throttling its timers, and a hold of the app against suspension by the system (App Nap). `apps/desktop/src/main/main.ts` applies them under a start in the background alone, the switches before the app is ready. The set is chosen in `frame/plan.md` *Alternatives considered*. Its cases stand in `apps/desktop/test/background.test.ts` (S3, S4).
+1. **A wait on what the window shows that fails because what it waited for never came names whether the page was drawing.** A module of its own, `apps/desktop/test/page-drawing.ts`, reads from a started app's page its visibility state and whether an animation frame came within a bound, and gives the words H1 states. Three waits that throw at their bound add those words to their failures, after what each names now: the harness's wait in `apps/desktop/test/built-app.ts`, the pointer's wait for a link in `apps/desktop/test/terminal-pane.ts`, and the launch measurement's wait for the status line in `apps/desktop/test/launch.ts`. A wait that returns what it read at its bound, such as the two waits for the find bar's marks in `apps/desktop/test/find-bar.test.ts`, stays as it is, and its case's own assertion fails without the words (`frame/plan.md` *Alternatives considered*). The words are held by a case of the layer `logic`, `apps/desktop/test/page-drawing.test.ts`, on given readings (S5, S6), and the reading of a real page by one case of a built-app file (S5).
+2. **A start in the background keeps its page drawing while the displays are off, a closed lid among them.** `apps/desktop/src/main/background.ts` gives what a start in the background sets for it: Chromium's switches against backgrounding a hidden or occluded window's renderer and against throttling its timers, and a hold of the app against suspension by the system (App Nap). On macOS that hold is an assertion against the system's idle sleep, so the Mac does not idle-sleep while such an app runs, whatever keep-awake choice a person made for the daemon, "Never" among them. `apps/desktop/src/main/main.ts` applies them under a start in the background alone, the switches before the app is ready. The set is chosen in `frame/plan.md` *Alternatives considered*. Its cases stand in `apps/desktop/test/background.test.ts` (S3, S4).
 3. The setter of background throttling at each load of the page stays as #164 left it (G4).
 4. The comments of `apps/desktop/src/main/background.ts` that state what a start in the background draws while the displays sleep are rewritten in place to the fact of *Scope* item 2.
 5. The two rules under `## Rule changes`, each with its Korean edition.
@@ -63,7 +63,7 @@ Out, each with why:
 
 | # | Handover | Read by |
 |---|---|---|
-| H1 | The failure of the harness's wait on what the window shows ends with the page's drawing state, after the words it carries now: the page's `document.visibilityState` as the page answers it, and whether one animation frame came within a bound the module sets. Where the page cannot be read, the failure carries no such words, as the words of a missed press do now. The wording is the build's; these two facts and their place at the end are the handover. | Phase 2's run on the real path, where it fails; the orchestrator reading a failed broad gate; phase 3, which is built only where a run's failure carries "hidden" or no frame |
+| H1 | The failure of each wait *Scope* item 1 names ends with the page's drawing state, after the words it carries now: the page's `document.visibilityState` as the page answers it, and whether one animation frame came within a bound the module sets. Where the page cannot be read, the failure carries no such words, as the words of a missed press do now. The wording is the build's; these two facts and their place at the end are the handover. | Phase 2's run on the real path, where it fails; the orchestrator reading a failed broad gate; phase 3, which is built only where a run's failure carries "hidden" or no frame |
 | H2 | Only where phase 3 is built: one line, printed before the first built-app file runs and only where `ioreg` reads the lid closed (G9), that names the lid's state and the display's state and says the built-app files time out while the display is off. Where the lid is open, nothing is printed. | The person or the orchestrator reading the broad gate's output |
 
 ## What the daemon could do beyond the issue
@@ -80,22 +80,22 @@ The daemon outlives the window, holds every heavy command's turn, and sees each 
 - add
   file: docs/architecture.md
   section: Measure before building
-  to: - **A start of the app in the background keeps its page drawing while the displays are off, a closed lid among them.** It switches off Chromium's backgrounding of a hidden or occluded window's renderer and the throttling of its timers, and holds the app from suspension by the system, so a test or an agent that waits on what the page draws reads it whatever the displays' state. A person's start sets none of these, and draws as the app ships.
+  to: - **A start of the app in the background keeps its page drawing while the displays are off, a closed lid among them.** It switches off Chromium's backgrounding of a hidden or occluded window's renderer and the throttling of its timers, and holds the app from suspension by the system, so a test or an agent that waits on what the page draws reads it whatever the displays' state. On macOS that hold is an assertion against the system's idle sleep, so the Mac does not idle-sleep while such an app runs, whatever keep-awake choice the person made for the daemon, "Never" among them. A person's start sets none of these, and draws as the app ships.
     check: apps/desktop/test/background.test.ts
 - add
   file: docs/architecture.ko.md
   section: 만들기 전에 잴 것
-  to: - **백그라운드로 띄운 앱은 화면이 꺼져 있는 동안에도, 덮개를 닫아 꺼진 때까지 포함해, 페이지를 계속 그립니다.** 숨겨지거나 가려진 창의 렌더러를 백그라운드로 돌리는 Chromium의 동작과 그 타이머를 늦추는 동작을 끄고, 시스템이 앱을 잠재우지 못하게 붙잡습니다. 그래서 페이지가 그리는 것을 기다리는 테스트나 에이전트는 화면의 상태와 상관없이 그것을 읽습니다. 사람이 띄운 앱은 이 가운데 아무것도 켜지 않고, 배포된 앱 그대로 그립니다.
+  to: - **백그라운드로 띄운 앱은 화면이 꺼져 있는 동안에도, 덮개를 닫아 꺼진 때까지 포함해, 페이지를 계속 그립니다.** 숨겨지거나 가려진 창의 렌더러를 백그라운드로 돌리는 Chromium의 동작과 그 타이머를 늦추는 동작을 끄고, 시스템이 앱을 잠재우지 못하게 붙잡습니다. macOS에서는 이 붙잡음이 시스템의 유휴 잠자기를 막는 assertion이므로, 그런 앱이 떠 있는 동안에는 사람이 데몬에 고른 선택이 "Never"여도 Mac이 쉬다가 잠들지 않습니다. 그래서 페이지가 그리는 것을 기다리는 테스트나 에이전트는 화면의 상태와 상관없이 그것을 읽습니다. 사람이 띄운 앱은 이 가운데 아무것도 켜지 않고, 배포된 앱 그대로 그립니다.
     check: apps/desktop/test/background.test.ts
 - add
   file: docs/testing.md
   section: Waits
-  to: **A wait of a built-app case on what the window shows that never came says whether the page was drawing.** Its failure ends with the page's visibility state and whether the page drew a frame within a bound, after what it names already. A page that draws nothing makes every such wait run to its bound, and the words let a run made while the display was off read as that and not as a defect of the case.
+  to: **A wait of a built-app case on what the window shows that fails because what it waited for never came says whether the page was drawing.** Its failure ends with the page's visibility state and whether the page drew a frame within a bound, after what it names already. A wait that returns what it read at its bound leaves the failure to the case's own assertion, which carries no such words. A page that draws nothing makes every such wait run to its bound, and the words let a run made while the display was off read as that and not as a defect of the case.
     check: apps/desktop/test/page-drawing.test.ts
 - add
   file: docs/testing.ko.md
   section: 기다림
-  to: **빌드한 앱의 테스트가 창에 보일 것을 기다리다 끝내 오지 않으면, 그 실패는 페이지가 그리고 있었는지를 말합니다.** 실패 메시지는 지금 적는 것 뒤에 페이지의 visibility 상태와, 정한 시간 안에 페이지가 프레임을 하나 그렸는지를 붙입니다. 아무것도 그리지 않는 페이지에서는 그런 기다림이 모두 시간 끝까지 가므로, 화면이 꺼진 동안 돈 실행은 이 말로 그렇게 읽히고 테스트의 결함으로 읽히지 않습니다.
+  to: **빌드한 앱의 테스트가 창에 보일 것을 기다리다 끝내 오지 않아 실패하면, 그 실패는 페이지가 그리고 있었는지를 말합니다.** 실패 메시지는 지금 적는 것 뒤에 페이지의 visibility 상태와, 정한 시간 안에 페이지가 프레임을 하나 그렸는지를 붙입니다. 시간 끝에 읽은 값을 돌려주는 기다림은 실패를 테스트 자신의 단언에 맡기고, 그 단언은 이 말을 붙이지 않습니다. 아무것도 그리지 않는 페이지에서는 그런 기다림이 모두 시간 끝까지 가므로, 화면이 꺼진 동안 돈 실행은 이 말로 그렇게 읽히고 테스트의 결함으로 읽히지 않습니다.
     check: apps/desktop/test/page-drawing.test.ts
 
 ## Removes
