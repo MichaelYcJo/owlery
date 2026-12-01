@@ -22,7 +22,7 @@ The owner's words that delegate the work, answered on 2026-12-01 in the batch pu
 - to the release's number: "0.3.1 (Recommended)", set when the release branch was cut from `main` at `39d33ea2` on 2026-12-01;
 - to the order: "#532·#558 먼저 (Recommended)", which runs #532 and #558 first and leaves #546, #542 and #543 until AgenticSeal releases the `kind:` and `recurs:` lines (the dated *Order* sections of those issues).
 
-#532's five parts merged into this release, and #558 with them; this issue is the sweep #532's parts left. The bound's part (#573) is open and re-points the `check:` lines under `docs/`, so this frame reads that branch with `git show origin/feat/532-nothing-stops-a-file-from-growing-past-1000-lines:<path>` and its build waits for that part's squash merge.
+#532's five parts merged into this release, and #558 with them; this issue is the sweep #532's parts left. The bound's part (#573), which re-points the `check:` lines under `docs/`, was open when this frame was drawn, so the frame read that branch with `git show origin/feat/532-nothing-stops-a-file-from-growing-past-1000-lines:<path>`; it merged as `33026bf7` in release 0.3.1, which `release/v0.3.2` holds.
 
 - **Planning: a framer**, on Fable: which old paths stay as entry points and which go is the frame's to decide against #532's line rule.
 - **Implementation: a crafter**, on Opus: the change re-points imports and comments across `apps/desktop/src`, `apps/desktop/test` and `docs/`.
