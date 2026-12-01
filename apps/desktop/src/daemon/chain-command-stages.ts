@@ -16,7 +16,7 @@ import type { ModelChoice } from "../shared/stage-models";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
 import { type ChainBase, ChainStop, ROUNDS_CEILING, type StagePrompt, type Standing, type Step, earlierRunSays, endedWith, gateBefore, gateNotRunSays, promptText, routeJudgedSays, routeJudgmentOf, stageName, standingOf, stepOwed, stoppedSays, twiceFailedWhy } from "./chain";
-import { GATE_LIMIT_MS, gateEnvironment, runListing, startGate } from "./gate";
+import { GATE_LIMIT_MS, GATE_NOTES_VARIABLE, type GateNotes, gateEnvironment, gateNotes, runListing, startGate } from "./gate";
 import { backSection, bodyRecords, inspectionSection } from "./github";
 import { BROAD_GATE_NAME } from "./machine-turns";
 import { THE_SESSION, isSessionId } from "./record-blocks";
@@ -358,10 +358,15 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * turn ends when the command does, and the command tells the daemon how it
  * ended. Where the daemon reads the run as over the machine's load and the
  * command ended with a code or a signal, the gate runs once more, alone, as
- * the daemon's chain does (`daemon-gate.ts#GateSubject.runGate`). A pass commits one run
- * block, below the sentence of the earlier run where there was one. Every
- * other end is refused with what the last run printed after the sentence,
- * which names both runs where there were two, and commits nothing.
+ * the daemon's chain does (`daemon-gate.ts#GateSubject.runGate`). Each run
+ * hands the command, in `OWLERY_GATE_NOTES`, a file made for that run outside
+ * the worktree (`gate.ts#gateNotes`), and removes it once the run ends. A pass
+ * commits one run block, below the sentence of the earlier run where there
+ * was one and below the text the passing run left in its notes file. A pass
+ * whose notes hold a line the record's reader refuses is refused with the
+ * reader's sentence. Every other end is refused with what the last run
+ * printed after the sentence, which names both runs where there were two,
+ * and commits nothing.
  */
 export async function gate(context: CommandContext, args: readonly string[]): Promise<object> {
   parsed(args, []);
@@ -381,7 +386,7 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
     passed = second;
   }
   try {
-    await recordGate(place, { head: passed.run.head, base: passed.run.base, earlier });
+    await recordGate(place, { head: passed.run.head, base: passed.run.base, earlier, notes: passed.notes });
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
     throw new Refusal(stoppedSays("gate", step.round, error.message));
@@ -391,25 +396,29 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
 
 /**
  * One run of the broad gate in its turn on the machine, alone where it is
- * the second: why it failed, or null where it passed, with what it printed,
- * and, where a first run's command ended with a code or a signal while the
- * daemon read the machine as over its load, the sentence of that earlier
- * run, so it runs once more. A run with no daemon to ask runs once.
+ * the second: why it failed, or null where it passed, with what it printed
+ * and the text it left in its notes file, and, where a first run's command
+ * ended with a code or a signal while the daemon read the machine as over
+ * its load, the sentence of that earlier run, so it runs once more. A run
+ * with no daemon to ask runs once.
  */
-async function gateRun(context: CommandContext, worktree: string, place: Place, standing: Standing, base: ChainBase, alone: boolean): Promise<{ run: { command: string; head: string; base: string }; failure: string | null; output: string; again: string | null }> {
+async function gateRun(context: CommandContext, worktree: string, place: Place, standing: Standing, base: ChainBase, alone: boolean): Promise<{ run: { command: string; head: string; base: string }; failure: string | null; output: string; notes: string | null; again: string | null }> {
   const turn = await inTurn(context, { folder: worktree, name: BROAD_GATE_NAME, place: "gate", alone });
   let run: { command: string; head: string; base: string };
   let end: Awaited<ReturnType<typeof startGate>["ended"]>;
   let late = false;
   let ran: Ran | null = null;
   let told = false;
+  let notes: GateNotes | undefined;
+  let noted: string | null;
   try {
     try {
       run = await gateOwed(place, standing, base);
+      notes = gateNotes();
     } catch (error) {
       throw new Refusal(gateNotRunSays(error instanceof Error ? error.message : String(error)));
     }
-    const started = startGate({ command: run.command, cwd: worktree, env: gateEnvironment(context.env as NodeJS.ProcessEnv, null) });
+    const started = startGate({ command: run.command, cwd: worktree, env: { ...gateEnvironment(context.env as NodeJS.ProcessEnv, null), [GATE_NOTES_VARIABLE]: notes.file } });
     const memory = watchMemory(started.pid);
     const limit = setTimeout(() => {
       late = true;
@@ -417,15 +426,17 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
     }, context.gateLimitMs ?? GATE_LIMIT_MS);
     end = await started.ended;
     clearTimeout(limit);
+    noted = notes.read();
     told = true;
     ran = await turn.end({ exitCode: end.exitCode, peakMemory: memory.stop() });
   } finally {
+    notes?.remove();
     if (!told) await turn.end();
   }
   const failure = late ? "the command reached its time limit and was stopped" : end.error !== null ? `the command did not start: ${end.error}` : end.signal !== null ? `the signal ${end.signal} ended the command` : end.exitCode !== 0 ? `the command exited with code ${String(end.exitCode)}` : null;
   const ended = !alone && ran?.over === true ? endedWith(end, late) : null;
   const again = ended === null || ran === null ? null : earlierRunSays({ commit: run.head, ended, load: turn.load, cores: ran.cores, beside: ran.beside });
-  return { run, failure, output: end.output, again };
+  return { run, failure, output: end.output, notes: noted, again };
 }
 
 /** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), and once it is committed tells the daemon that the worktree's stage ended. A refused call commits and tells nothing. */
