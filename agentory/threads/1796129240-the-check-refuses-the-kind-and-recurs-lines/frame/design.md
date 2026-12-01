@@ -68,7 +68,7 @@ None of these is cheap inside this issue's scope: each needs daemon or view code
 | S5 The app reads 0.45.0 rounds | Given a round record whose finding holds both lines, when the daemon reads it, then the finding is among its findings with no refusal. | A case in `apps/desktop/test/round-record.test.ts`. |
 | S6 Real records | Given the round records that AgenticSeal 0.45.0 sessions wrote, when the head's reader reads them, then it refuses none of them at a `kind:` or `recurs:` line. | The run on the real path in `plan.md` *Phases*, phase 1. |
 | S7 Older builds | A pull request whose workflow pins a release before this work keeps cloning that release's reader. It still refuses the new lines until the pin moves. A daemon of an earlier build that the app keeps running (`docs/architecture.md` *What a session survives*) still refuses them until it is replaced. Neither is a defect of this work: `plan.md` *Operational impact*. | Read; no case. |
-| S8 The pin | At the head this work merges with, the workflow is the text `workflowText` writes for `apps/desktop/package.json`'s version, and that version is the release the work merges into. | `apps/desktop/test/records-place-workflow.test.ts`. On GitHub, the `inspection` check of the release's next pull request after this work merges (phase 2's *Verified by*). |
+| S8 The pin | At the head this work merges with, the workflow is the text `workflowText` writes for `apps/desktop/package.json`'s version, and that version is the release the work merges into. | `apps/desktop/test/records-place-workflow.test.ts`, which reads the workflow in the tree (phase 2's *Verified by*). |
 
 ## Data & interfaces
 
