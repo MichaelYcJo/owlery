@@ -198,6 +198,11 @@ export function showAccounts(): void {
   showSignIn();
 }
 
+/** Draws the Accounts dialog where it is open, at an `accounts` message, through the hold: its draw replaces each account's row with its buttons. One function, so the hold keeps it once per press. The answer to the person's own request draws it at once (`takeAccountsAnswer`). */
+export function drawAccountsDialog(): void {
+  if (accountsDialog.open) showAccounts();
+}
+
 /** Adds an account whose folder the daemon makes, with no name: the daemon opens its sign-in at once, drawn under the list, and names the account from the login once the sign-in ends with one. */
 function addMadeAccount(): void {
   askedSignIn(
