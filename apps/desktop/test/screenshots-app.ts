@@ -1,8 +1,8 @@
 // The built app of the screenshot run: the app ./screenshots.test.ts starts
 // in the background, the scene of ./screenshots-scene.ts made in it, the
 // state the run keeps while it makes the scene, and the reads and acts
-// that making takes through the daemon and the window. The file calls
-// `startApp` in the body of its group and imports what its case reads.
+// that making takes through the daemon and the window. ./screenshots.test.ts
+// calls `startApp` in the body of its group and imports what its case reads.
 import { execFileSync } from "node:child_process";
 import { createConnection, type Socket } from "node:net";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
