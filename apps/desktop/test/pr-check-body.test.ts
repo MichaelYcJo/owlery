@@ -95,7 +95,9 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const made = await clearedBranch();
     const unread = async (body: string | null, why: string): Promise<void> => {
       const answer = await run(made, { body });
-      expect(answer.output).toContain(`not read: the pull request's body, since ${why}, so no inspection section of it is compared with \`inspection.md\`, whose newest verdict block Owlery's daemon copies there\n`);
+      // With no body, the count of the screenshots' links reads none either, and the notice says so (`pr-check-shots.test.ts`).
+      const counted = body === null ? ", and no screenshot's link of it is counted" : "";
+      expect(answer.output).toContain(`not read: the pull request's body, since ${why}, so no inspection section of it is compared with \`inspection.md\`, whose newest verdict block Owlery's daemon copies there${counted}\n`);
       expect(answer.exit, answer.output).toBe(0);
     };
     await unread("hello", "it holds no `<!-- owlery:inspection -->` line and no `<!-- /owlery:inspection -->` line");
