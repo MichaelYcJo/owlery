@@ -97,9 +97,6 @@ export const BASE_NAMED_IN_A_PANE = "Name the base in a Claude Code pane of the 
 /** What ends `whyNoBase`'s reason where round 1's record names the base the branch left. */
 export const BASE_RECORDED = "Round 1's record names that base, and a chain follows the record: bring the branch back onto it.";
 
-/** The rule a role session that is given another branch's name or a commit to make is told: what a merge of another work item's branch brings, and how that work is taken. */
-export const TAKES_NO_UNMERGED_WORK = `Merge no other work item's branch before it has squash-merged into the base: its commits carry that work item's \`${ROUTING_TRAILER}:\` trailers, which the pull request check refuses, and they stay on the branch after its squash merge. Read that work with \`git show <branch>:<path>\`, and once it has squash-merged, merge the base.`;
-
 /**
  * What a work item's line and both chains say of a branch that took
  * another work item's commit before its base held it
