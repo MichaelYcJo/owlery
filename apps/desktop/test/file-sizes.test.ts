@@ -63,8 +63,8 @@ describe("the judgment on the counts", () => {
     ]);
   });
 
-  it("refuses a line of the list whose path is no file under the folders, and one whose file is not past the limit, by its path (S5 of #532)", () => {
-    expect(refusals({ "apps/desktop/src/shrank.html": LIMIT }, { "apps/desktop/src/gone.html": "A table.", "apps/desktop/src/shrank.html": "A table." })).toEqual([
+  it("refuses a line of the list whose path is no file under the folders, and one whose file is not past the limit, by its path, in the order of the paths (S5 of #532)", () => {
+    expect(refusals({ "apps/desktop/src/shrank.html": LIMIT }, { "apps/desktop/src/shrank.html": "A table.", "apps/desktop/src/gone.html": "A table." })).toEqual([
       `apps/desktop/src/gone.html: listed in EXCEPTIONS of scripts/file-sizes.mjs, and no file under ${FOLDERS.join(" or ")} stands at that path. Remove its line.`,
       `apps/desktop/src/shrank.html: ${LIMIT} lines, not past the limit of ${LIMIT}, and listed in EXCEPTIONS of scripts/file-sizes.mjs. Remove its line.`,
     ]);
