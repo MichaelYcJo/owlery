@@ -54,7 +54,7 @@ The promises are the *Done when* lines of #532 this part meets. Their runs on th
 |---|---|---|---|---|
 | 1. The table, and the machine | nothing | *Scope* item 2 as far as the machine's kinds, the machine of item 3, and items 5 and 6 for what it moves; H1, H3; keeps H2 and H4 | R1, R2, R3 | be752595 |
 | 2. The accounts | H1, H3 | the accounts of item 3, with items 5 and 6 for what it moves | R1, R2, R3 | c0e01366 |
-| 3. The panes and the role sessions | H1, H3 | the panes and the role sessions of item 3, item 4, and items 5 and 6 for what it moves; keeps H4 for `headless` | R1, R2, R3. The search of G9 prints no line and exits 1. | |
+| 3. The panes and the role sessions | H1, H3 | the panes and the role sessions of item 3, item 4, and items 5 and 6 for what it moves; keeps H4 for `headless` | R1, R2, R3. The search of G9 prints no line and exits 1. | e773be83 |
 | 4. The record and the person's word, and the route | H1, H3 | those two subjects of item 3, with items 5 and 6 for what it moves | R1, R2, R3 | |
 | 5. The repositories and the work items | H1, H3 | those two subjects of item 3, with items 5 and 6 for what it moves | R1, R2, R3 | |
 | 6. The reads from outside, and the pull request | H1, H3, H4 | those two subjects of item 3, with items 5 and 6 for what it moves; keeps H4 for `readingCommits` and `branchReads` | R1, R2, R3. R2's files hold the cases of G5 that read the two members, whose run holds H4. | |
