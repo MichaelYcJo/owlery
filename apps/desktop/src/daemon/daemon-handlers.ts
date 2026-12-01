@@ -1,0 +1,51 @@
+// The table of handlers: each kind of message a client sends after its hello,
+// mapped to the one handler of the subject that answers it. The root
+// (`daemon.ts#Daemon`) builds the table from its subjects once, and hands
+// each message to `dispatch`. A kind whose subject has not left the root yet
+// has no entry here, and falls to the root's `switch` (`daemon.ts#Daemon.handle`).
+import type { WebSocket } from "ws";
+import type { ClientMessage } from "../shared/protocol";
+import type { MachineSubject } from "./daemon-machine";
+
+/** A kind of message a client sends. */
+export type MessageKind = ClientMessage["type"];
+
+/** The handler of one kind: it is given the client's socket and the message, narrowed to its kind. */
+export type Handler<K extends MessageKind> = (socket: WebSocket, message: Extract<ClientMessage, { type: K }>) => void;
+
+/** What a message goes to where the table holds no handler of its kind. */
+export type Otherwise = (socket: WebSocket, message: ClientMessage) => void;
+
+/** The table: the handler of each kind a subject answers. */
+export type Handlers = { readonly [K in MessageKind]?: Handler<K> };
+
+/** The subjects whose handlers the table holds, as the root built them. */
+export interface Subjects {
+  machine: MachineSubject;
+}
+
+/** The table of the subjects' handlers. */
+export function handlerTable({ machine }: Subjects): Handlers {
+  return {
+    setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
+    setCaps: (socket, message) => machine.takeCaps(socket, message),
+    readHeavyRuns: (socket) => machine.sendHeavyRuns(socket),
+    readMachine: (socket) => machine.sendMachine(socket),
+  };
+}
+
+/**
+ * Hands a client's message to the handler the table holds for its kind,
+ * inside the socket's message event: it awaits nothing and catches nothing.
+ * A message whose kind the table holds no handler of goes to `otherwise`.
+ * The table holds a kind only as text and only among its own entries, so a
+ * kind that is no text, as a list whose one item names a kind, and a kind
+ * every object holds a property of, as `constructor`, go to `otherwise`, as
+ * the `switch` they reached before the table sent each to its `default` arm.
+ */
+export function dispatch(table: Handlers, socket: WebSocket, message: ClientMessage, otherwise: Otherwise): void {
+  const { type } = message as { type?: unknown };
+  const handler = typeof type === "string" && Object.hasOwn(table, type) ? (table[type as MessageKind] as Otherwise | undefined) : undefined;
+  if (handler === undefined) otherwise(socket, message);
+  else handler(socket, message);
+}

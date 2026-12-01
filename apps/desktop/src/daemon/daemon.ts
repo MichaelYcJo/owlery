@@ -7,9 +7,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { TerminalSession } from "./pty";
-import { isKeepAwakeChoice } from "../shared/keep-awake";
 import { MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
-import { type Account, type AccountRefresh, accountFor, type Cap, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type CommitMark, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type KeepAwake, type LedgerEntry, type LeftStep, losesWork, type Machine, type MachineReading, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PlanDisk, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type TakenWork, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup, DESTINATION_LABELS, JUDGED_LABEL, ROLE_STAGES, ROUTE_OPTIONS } from "../shared/protocol";
+import { type Account, type AccountRefresh, accountFor, type Chain, type ChainStage, type ChainStageKind, type Changes, type ClientMessage, type CommitInfo, type CommitMark, type Decision, type DecisionKind, type GateRun, type HeadlessInfo, type LedgerEntry, type LeftStep, losesWork, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type PaneStage, type PullRequest, type Question, type Recorded, type RecordsPlace, type Repository, type RoleStage, type RouteChoice, PERSON_MERGES_DEFAULT, isRouteChoice, matchesBranch, mergesInto, unreadPattern, type Running, type Inspection, type TakenWork, type BackRecords, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type TabColour, UNAUTHORIZED, type Unread, type Usage, type WordOwed, type WorkItem, type WorkItemIssue, type WorkItemRoute, type WorktreeSetup, DESTINATION_LABELS, JUDGED_LABEL, ROLE_STAGES, ROUTE_OPTIONS } from "../shared/protocol";
 import { composeBack } from "../shared/inspection-sheet";
 import type { AccountLogins, LoginStatus, RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
@@ -122,16 +121,17 @@ import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type View
 import { setupPaneCommand, shellQuote, withoutPaneVariables } from "./hooks";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
 import { type PickedIssue, listIssues, readIssue, readPickedIssue, searchIssues } from "./issues";
-import { type HoldAwake, KeepAwakeStore, type WakeDisplay, wantsAwake } from "./keep-awake";
+import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, noChoiceSays, noStageSays, routedModels, stageModelsOf, stagesInForce } from "./stage-models";
 import { type Workflow, loadWorkflow, stageFor } from "./workflow";
 import { LastLook } from "./last-look";
-import { addHeavyRun, heavyRan, readHeavyRuns, watchMemory } from "./heavy-runs";
-import { BROAD_GATE_NAME, LOAD_EVERY_MS, MachineTurns, NO_READING_LIMIT } from "./machine-turns";
-import { type GivenTurn, type HeavyRunTaken, type RouteLine, type RouteReply, type StageLine, type TurnGiver, turnGiver } from "./turn-socket";
+import { watchMemory } from "./heavy-runs";
+import { BROAD_GATE_NAME } from "./machine-turns";
+import { type GivenTurn, type RouteLine, type RouteReply, type StageLine, type TurnGiver } from "./turn-socket";
 import { placesFree, type QueueRank, queueOrder } from "./agent-queue";
-import { AgentMemoryStore, CAPS, LimitsStore, type MachineReader } from "./machine";
-import { agentsProposal, capRefusal, CHARS_PER_LINE, heavyProposal, KEEP_FREE_BYTES, panesProposal, SCROLLBACK_DEFAULT, worktreesProposal } from "../shared/machine";
+import type { MachineReader } from "./machine";
+import { MachineSubject } from "./daemon-machine";
+import { type Handlers, dispatch, handlerTable } from "./daemon-handlers";
 import { AccountStore, type StoredAccount } from "./accounts";
 import { Ledger } from "./ledger";
 import { RecordTimes } from "./record-times";
@@ -620,7 +620,7 @@ export interface DaemonOptions {
   endWaitMs?: number;
   /** How long a headless session may work, from its start, before the daemon stops it; `HEADLESS_LIMIT_MS` when absent. A session that waits for the machine runs no limit until it starts. */
   headlessLimitMs?: number;
-  /** How often the daemon reads the resident memory of the agents while one lives, where it was given a reader of the machine; `MEASURE_MS` when absent. */
+  /** How often the daemon reads the resident memory of the agents while one lives, where it was given a reader of the machine; `MEASURE_MS` of `daemon-machine.ts` when absent. */
   measureMs?: number;
   /** How long a refresh of an account's usage may run, from its start, before the daemon stops it; `REFRESH_LIMIT_MS` when absent. */
   refreshLimitMs?: number;
@@ -722,9 +722,6 @@ interface HeadlessSession {
   writable: string;
 }
 
-/** How often the daemon reads the resident memory of the agents while one lives. */
-const MEASURE_MS = 60_000;
-
 /** A headless session that waits for a place under the cap on agents: what it waits as, the order it joined in, and what starts it. */
 interface QueuedSession {
   rank: QueueRank;
@@ -778,12 +775,11 @@ export class Daemon {
   // The client that asked for each add whose sign-in pane runs, by the id its folder takes, which is told how the add ended.
   private readonly adds = new Map<number, WebSocket>();
   private readonly lastLook: LastLook;
-  private readonly keepAwake: KeepAwakeStore;
+  // The machine: its caps, the measures of the agents' memory and of the worktrees, the turns of the heavy commands, its reading, and the hold that keeps the Mac awake.
+  private readonly machine: MachineSubject;
+  // The handler of each kind of message a subject answers. A kind the table holds no handler of falls to `handle`.
+  private readonly handlers: Handlers;
   private readonly stageModels: StageModelsStore;
-  // The caps a person set on the machine, what the daemon last read of the machine, where it was given a reader, and the count of the agents that run as every client was last told it.
-  private readonly limits: LimitsStore;
-  private reading: MachineReading | undefined;
-  private agentsTold = agentsKey(0, []);
   // The headless sessions that wait for a place under the cap on agents, by their ids, how many have joined the queue in the daemon's life, which orders two that joined in one millisecond, and whether the queue is being drained, so a start the drain makes drains nothing again.
   private readonly queued = new Map<number, QueuedSession>();
   private queueJoins = 0;
@@ -792,11 +788,6 @@ export class Daemon {
   private readonly chainStaged = new Set<number>();
   // The chains that wait for a session of their work item to stop working, or for its worktree's setup command to end, before their next stage (`sessionsIdle`), each by the check that ends its wait or says its line again.
   private readonly idleWaits = new Set<() => void>();
-  // What the daemon measured of the agents' memory, where it was given a reader, and the timer of its readings.
-  private readonly memory: AgentMemoryStore | undefined;
-  private measureTimer: NodeJS.Timeout | undefined;
-  /** The measures of worktrees, one at a time: each waits for the one before it, and the close waits for the last. */
-  private measuring: Promise<void> = Promise.resolve();
   // When the daemon first read each block of each work item's record in its state. The record holds no clock.
   private readonly times: RecordTimes;
   // The cost ledger: one entry for each headless session that ended and for each run of a broad gate that ended. Between two reads it holds in memory only the entries whose append failed.
@@ -805,10 +796,6 @@ export class Daemon {
   private readonly recordsRead = new Map<number, RecordRead>();
   // The stage a pane's session runs in each work item, by the work item's id, as the chain command told it on the turn socket, with the pane that told it (`stageTold`). It lives in memory alone, since a pane's process lives as long as the daemon that started it.
   private readonly paneStages = new Map<number, { paneId: number; kind: Exclude<PaneStage["kind"], "gate">; round: number; since: number }>();
-  // The hold that stands now, where one does. The daemon holds one at most.
-  private hold: { release(): void } | undefined;
-  // Whether the hold that stands holds the display too.
-  private holdsDisplay = false;
   // The fetches of the bases work items start from: a form's and a creation's of one branch are one fetch.
   private readonly fetches: BaseFetches;
   // What takes or gives up a folder or a branch runs one after another: a creation, which takes a folder and checks out the branch a person picked, or makes the local branch of a remote's branch they picked, a rename that renames or makes a branch, the branch a read gives a work item with no branch yet (`branchUp`), and a delete. So two creations of one title never pick the same folder, two creations never check out one branch, a rename never takes the name of the branch a creation makes, a rename and a read never both make a work item's branch, and a creation never checks out a branch a delete is removing. A repository's removal runs among them, so no creation adds a work item to the repository while the removal waits for its sessions to end. A plan and a read of a loss change nothing and do not wait behind them. Each step is queued through `queueChange`, and the close waits for the queue's tail.
@@ -862,10 +849,6 @@ export class Daemon {
   private readonly chains = new Map<number, Promise<void>>();
   // The broad gates that asked for their turn on the machine and have not ended, by their work items' ids: those that wait and those whose command runs. A work item's chain runs one stage at a time, so it holds one at most.
   private readonly gates = new Map<number, RunningGate>();
-  // The turns on the machine, which every broad gate asks for before its command starts. The queue lives in memory alone.
-  private readonly turns: MachineTurns;
-  private readonly giver: TurnGiver;
-  private loadReads: NodeJS.Timeout | undefined;
   // The `PATH` of the person's interactive login shell, asked of that shell once in the daemon's life, at the first broad gate: null where the shell printed none.
   private gatePath: Promise<string | null> | undefined;
   // What each work item's newest broad gate printed, by the work item's id, where the daemon was given no run folder to keep it in.
@@ -918,26 +901,26 @@ export class Daemon {
     }
     this.lastLook = new LastLook(options.runDir);
     this.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now });
-    this.keepAwake = new KeepAwakeStore(options.runDir);
     this.stageModels = new StageModelsStore(options.runDir);
-    this.limits = new LimitsStore(options.runDir);
-    this.memory = options.machine ? new AgentMemoryStore(options.runDir) : undefined;
-    // The timer reads nothing while no agent lives (`measureAgents`), and holds no process open by itself.
-    if (this.memory) this.measureTimer = setInterval(() => void this.measureAgents(), options.measureMs ?? MEASURE_MS).unref();
-    this.readMachineNow();
-    // A worktree that stood before the daemon measured worktrees, or whose measure gave none, is measured once now.
-    for (const { item } of this.store.workItems()) if (item.worktreeSize === null) this.measureWorktree(item.id);
+    this.machine = new MachineSubject(options, {
+      store: this.store,
+      sessions: this.sessions,
+      headless: this.headless,
+      chains: this.chains,
+      ending: this.ending,
+      isClosed: () => this.closed,
+      send: (socket, message) => this.send(socket, message),
+      broadcast: (message) => this.broadcast(message),
+      broadcastInbox: () => this.broadcastInbox(),
+      queueNow: () => this.queueNow(),
+      drainQueue: () => this.drainQueue(),
+      sessionList: () => this.sessionList(),
+      headlessList: () => this.headlessList(),
+      worktreeNamed: (folder) => this.worktreeNamed(folder),
+    });
+    this.handlers = handlerTable({ machine: this.machine });
     this.times = new RecordTimes(options.runDir);
     this.ledger = new Ledger(options.runDir);
-    // A change of the queue changes what a work item's `machineWait` says, and the queue of heavy commands the machine lists.
-    this.turns = new MachineTurns({ limit: this.heavyLimit(), now: options.now, load: options.load });
-    this.turns.watch(() => {
-      if (this.closed) return;
-      this.readLoadWhileAsked();
-      this.broadcastInbox();
-      this.broadcastMachine();
-    });
-    this.giver = turnGiver(this.turns, { cores: options.cores ?? null, load: options.load ?? (() => null), calm: options.calm, now: options.now, folderOf: (folder) => this.worktreeNamed(folder), kept: (run) => this.keepHeavyRun(run), started: () => this.keepAwake.get() !== "never" && this.options.wakeDisplay?.() });
     // No pass reads an archived work item, so its record is read here, at the daemon's start, and at its archive.
     for (const held of this.store.workItems()) if (held.item.archivedAt !== null) this.readRecord(held);
     this.flushTimes();
@@ -953,7 +936,7 @@ export class Daemon {
       server.once("error", reject);
       server.once("listening", () => {
         // A daemon whose choice is `always` holds from its start.
-        this.settleHold();
+        this.machine.settleHold();
         this.checkIdle();
         // Read in the background: the adapter may take seconds to find its agent, and no client waits for it.
         void this.readAgentNotice();
@@ -1212,12 +1195,11 @@ export class Daemon {
   async close(): Promise<void> {
     this.closed = true;
     this.closing();
-    clearInterval(this.loadReads);
     clearTimeout(this.commitTimer);
     clearInterval(this.wordTimer);
     clearTimeout(this.watchTimer);
     clearTimeout(this.idleTimer);
-    clearInterval(this.measureTimer);
+    this.machine.endTimers();
     this.queued.clear();
     for (const session of this.sessions.values()) {
       clearTimeout(session.silentStart);
@@ -1241,8 +1223,7 @@ export class Daemon {
     }
     // The fetches under way are ended now, and the close waits for their git to exit.
     const fetched = this.fetches.close();
-    this.hold?.release();
-    this.hold = undefined;
+    this.machine.releaseHold();
     for (const client of this.clients.keys()) client.terminate();
     // A person's word whose worktree git is still reading is waited for, and then its commit and every other under way, so the close leaves no git at work in a worktree.
     const words = Promise.all(this.words.values()).then(() => Promise.all(this.wordCommits.values()));
@@ -1257,7 +1238,7 @@ export class Daemon {
     await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched]);
     // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
     await this.changing;
-    await this.measuring;
+    await this.machine.measured();
   }
 
   /**
@@ -1299,7 +1280,7 @@ export class Daemon {
         return;
       }
       if (this.greeting.has(socket)) early.push(message);
-      else this.handle(socket, message);
+      else dispatch(this.handlers, socket, message, (socket, message) => this.handle(socket, message));
     });
     socket.on("close", () => {
       clearTimeout(helloTimer);
@@ -1347,10 +1328,10 @@ export class Daemon {
     // The client left, or the daemon closed, while the counts were read.
     if (!this.greeting.delete(socket)) return;
     // A client that connects reads the load and the free disk as they are now.
-    this.readMachineNow();
-    const machine = this.machineNow();
-    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.stageModelsNow(), answersUnknown: true });
-    for (const message of early) this.handle(socket, message);
+    this.machine.readMachineNow();
+    const machine = this.machine.machineNow();
+    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.stageModelsNow(), answersUnknown: true });
+    for (const message of early) dispatch(this.handlers, socket, message, (socket, message) => this.handle(socket, message));
   }
 
   /**
@@ -1465,7 +1446,7 @@ export class Daemon {
               await this.readBranch(stored);
             }
             // The setup pane starts first, and the answer carries the pane the creation named. A worktree whose setup runs no pane is measured now, and one whose setup runs at that pane's exit.
-            if (this.startSetup(socket, message, stored.item.id, place.worktree, setup)?.state !== "running") this.measureWorktree(stored.item.id);
+            if (this.startSetup(socket, message, stored.item.id, place.worktree, setup)?.state !== "running") this.machine.measureWorktree(stored.item.id);
             const workItem = this.workItemOf(stored);
             const session = this.startSession(socket, message, workItem.worktree, workItem.id);
             this.send(socket, { type: "workItemCreated", requestId: message.requestId, workItem, session });
@@ -1532,7 +1513,7 @@ export class Daemon {
             // The files are read from the main checkout, as a creation reads them. One that cannot be read names nothing here, and a creation says why.
             const repo = await repositoryOf(message.repo).catch(() => null);
             const named = repo === null ? { include: false, command: null } : await readSetup(repo).catch(() => ({ include: false, command: null }));
-            const disk = this.planDisk(repo);
+            const disk = this.machine.planDisk(repo);
             // Whether the form offers a route is read from the main checkout, as a repository's chain is (`readRecords`).
             this.send(socket, { type: "workItemPlan", requestId: message.requestId, ...planned, setupCommand: named.command, includes: named.include, ...(disk === undefined ? {} : { disk }), owl: repo !== null && onOwlChain(repo), personMerges: this.personMergesOf(repo) });
           } catch (error) {
@@ -2245,19 +2226,6 @@ export class Daemon {
         }
         return;
       }
-      case "setKeepAwake": {
-        // A daemon that can hold nothing takes no choice, and a choice that already stands changes nothing.
-        if (!this.options.holdAwake || !isKeepAwakeChoice(message.choice) || message.choice === this.keepAwake.get()) return;
-        try {
-          this.keepAwake.set(message.choice);
-        } catch (error) {
-          // The message has no answer to carry an error, and the choice is held in memory whether or not it was written.
-          console.error(`the choice of when to keep the Mac awake was not written: ${error instanceof Error ? error.message : String(error)}`);
-        }
-        // Where the choice moved the hold, the message that says so carries the choice too.
-        if (!this.settleHold()) this.broadcastKeepAwake();
-        return;
-      }
       case "setStageModel": {
         // Both values are read before either is taken, so a refusal changes nothing.
         if (!isStageName(message.stage)) {
@@ -2276,56 +2244,6 @@ export class Daemon {
         }
         this.send(socket, { type: "done", requestId: message.requestId });
         this.broadcast({ type: "stageModels", stageModels: this.stageModelsNow() });
-        return;
-      }
-      case "setCaps": {
-        if (!this.options.machine) {
-          this.send(socket, { type: "error", requestId: message.requestId, message: "This daemon keeps no cap on the machine." });
-          return;
-        }
-        // Every value is read before any is taken, so a refusal changes nothing.
-        const changes: Partial<Record<Cap, number | null>> = {};
-        const before = this.limits.get();
-        for (const cap of CAPS) {
-          const value: unknown = message[cap];
-          if (value === undefined) continue;
-          const refusal = value === null ? null : capRefusal(cap, value, this.reading?.cores);
-          if (refusal !== null) {
-            this.send(socket, { type: "error", requestId: message.requestId, message: refusal });
-            return;
-          }
-          if (value !== before[cap]) changes[cap] = value as number | null;
-        }
-        if (Object.keys(changes).length > 0) {
-          try {
-            this.limits.set(changes);
-          } catch (error) {
-            // The caps are held in memory whether or not they were written.
-            console.error(`the caps on the machine were not written: ${error instanceof Error ? error.message : String(error)}`);
-          }
-        }
-        this.send(socket, { type: "done", requestId: message.requestId });
-        if (Object.keys(changes).length > 0) {
-          // A changed scrollback moves the size of every pane's buffer, and a smaller one drops the older output at once.
-          if (changes.scrollback !== undefined) for (const session of this.sessions.values()) session.output.setLimit(this.outputLimit());
-          // A cap that rose starts the sessions that waited for it first, so the machine every client is told holds them as running.
-          this.drainQueue();
-          // A changed limit on heavy commands gives the next turns at once where it rose, and the keeper's watcher then tells every client the machine.
-          if (changes.heavyCommands !== undefined) this.turns.setLimit(this.heavyLimit());
-          else this.broadcastMachine();
-        }
-        return;
-      }
-      case "readHeavyRuns": {
-        if (!this.options.machine) return;
-        const runs = this.options.runDir === undefined ? [] : readHeavyRuns(this.options.runDir);
-        this.send(socket, { type: "heavyRuns", runs: heavyRan(runs, (repo, folder) => this.repositoryName(repo, folder)) });
-        return;
-      }
-      case "readMachine": {
-        this.readMachineNow();
-        const machine = this.machineNow();
-        if (machine) this.send(socket, { type: "machine", machine });
         return;
       }
       case "readLists":
@@ -2970,7 +2888,7 @@ export class Daemon {
       this.readRecords(held.repository);
       this.readRecord(held);
       await this.readBranch(held);
-      if (this.startSetup(socket, message, held.item.id, place.worktree, setup)?.state !== "running") this.measureWorktree(held.item.id);
+      if (this.startSetup(socket, message, held.item.id, place.worktree, setup)?.state !== "running") this.machine.measureWorktree(held.item.id);
     }
     this.flushTimes();
     this.broadcastInbox();
@@ -3307,9 +3225,9 @@ export class Daemon {
       session.limit = setTimeout(() => void this.stopHeadless(session, "the session reached its time limit and was stopped", "limit"), this.options.headlessLimitMs ?? HEADLESS_LIMIT_MS);
       this.startHeadless(session, worktree, accountDir);
     };
-    const cap = this.agentsCap();
+    const cap = this.machine.agentsCap();
     // The count is read before the session is listed: it is listed as working, and would count itself.
-    const full = cap !== null && this.agentsRunning() >= cap;
+    const full = cap !== null && this.machine.agentsRunning() >= cap;
     this.headless.set(session.info.id, session);
     if (full) {
       session.info.state = "queued";
@@ -3364,8 +3282,8 @@ export class Daemon {
     }
     // A headless session's change does not end in `broadcastInbox`, so its own asks of the waits stand here.
     for (const ask of [...this.idleWaits]) ask();
-    this.settleHold();
-    this.agentsCounted();
+    this.machine.settleHold();
+    this.machine.agentsCounted();
     this.checkIdle();
   }
 
@@ -3449,7 +3367,7 @@ export class Daemon {
     const session: Session = {
       info: { id, kind: pane.kind, alive: true, workItemId, accountId, signsIn, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null, name: null, colour: null },
       terminal: this.spawnPane(launch, cwd, size, signsIn === null),
-      output: new OutputBuffer(this.outputLimit()),
+      output: new OutputBuffer(this.machine.outputLimit()),
       silentStart: undefined,
       log: undefined,
       logUnread: false,
@@ -3578,53 +3496,8 @@ export class Daemon {
     } catch (error) {
       console.error(`the end of a setup was not written: ${error instanceof Error ? error.message : String(error)}`);
     }
-    this.measureWorktree(workItemId);
+    this.machine.measureWorktree(workItemId);
     return true;
-  }
-
-  /**
-   * Measures a work item's worktree with the reader's `sizeOf`, after the
-   * measures asked before it, where the daemon was given a reader and the
-   * work item has no size, and keeps the size with the work item and tells
-   * every client the machine. A measure that gives none keeps none, and the
-   * next daemon measures the worktree again. A daemon that closed measures
-   * and keeps nothing, and its close ends a measure under way through the
-   * signal `sizeOf` is given. The store holds the size whether or not its file was
-   * written: a measure has no request to answer with the error.
-   */
-  private measureWorktree(workItemId: number): void {
-    const { machine } = this.options;
-    if (!machine) return;
-    this.measuring = this.measuring
-      .then(async () => {
-        const held = this.store.workItem(workItemId);
-        if (this.closed || !held || held.item.worktreeSize !== null) return;
-        // The close ends the measure's `du`, which then gives no size.
-        const kilobytes = await machine.sizeOf(held.item.worktree, this.ending.signal);
-        if (this.closed || kilobytes === null) return;
-        try {
-          this.store.setWorkItem(workItemId, { worktreeSize: { kilobytes, measuredAt: (this.options.now ?? Date.now)() } });
-        } catch (error) {
-          console.error(`the size of a worktree was not written: ${error instanceof Error ? error.message : String(error)}`);
-        }
-        this.broadcastMachine();
-      })
-      .catch((error: unknown) => console.error(`a worktree was not measured: ${error instanceof Error ? error.message : String(error)}`));
-  }
-
-  /** The largest worktree measured, in bytes, of the repository whose main checkout is `folder`, or of every repository where none is named; null where none is measured. */
-  private largestWorktree(folder?: string): number | null {
-    const sizes = this.store.workItems().flatMap(({ repository, item }) => (item.worktreeSize === null || (folder !== undefined && repository.folder !== folder) ? [] : [item.worktreeSize.kilobytes * 1024]));
-    return sizes.length === 0 ? null : Math.max(...sizes);
-  }
-
-  /** What a plan in the repository whose main checkout is `repo` carries of the room its worktree would take, with the disk read anew; none where the daemon was given no reader or read no disk. */
-  private planDisk(repo: string | null): PlanDisk | undefined {
-    this.readMachineNow();
-    const machine = this.machineNow();
-    if (!machine?.reading.disk) return undefined;
-    const { standing, set, proposed } = machine.worktrees;
-    return { freeBytes: machine.reading.disk.freeBytes, keepFreeBytes: KEEP_FREE_BYTES, needsBytes: repo === null ? null : this.largestWorktree(repo), standing, cap: set ?? proposed };
   }
 
   /**
@@ -3851,30 +3724,7 @@ export class Daemon {
    * worktree (`workItemOf`) whichever name the command asked with.
    */
   turnGiver(): TurnGiver {
-    return this.giver;
-  }
-
-  /**
-   * Reads the load every `loadEveryMs` while a heavy command holds or waits
-   * for a turn, so the highest load of each turn is kept, and stops at the
-   * end of the last: a daemon reads the load only while one runs or waits.
-   * A daemon given no reading of the load reads nothing.
-   */
-  private readLoadWhileAsked(): void {
-    const asked = this.turns.queue().length > 0;
-    if (asked && this.loadReads === undefined && this.options.load !== undefined) {
-      this.loadReads = setInterval(() => this.turns.sample(), this.options.loadEveryMs ?? LOAD_EVERY_MS);
-      this.loadReads.unref();
-    } else if (!asked && this.loadReads !== undefined) {
-      clearInterval(this.loadReads);
-      this.loadReads = undefined;
-    }
-  }
-
-  /** Keeps a run's line in the runs' file of the run folder, with the repository and the work item whose worktree the folder is. */
-  private keepHeavyRun(run: HeavyRunTaken): void {
-    const held = this.store.workItems().find(({ item }) => item.worktree === run.folder);
-    addHeavyRun(this.options.runDir, { repo: held?.repository.folder ?? null, workItemId: held?.item.id ?? null, ...run });
+    return this.machine.turnGiver();
   }
 
   /** The folder as the work item whose worktree it is names it, or as given where it is no work item's worktree. Two names are one folder where their real paths are one. */
@@ -3907,7 +3757,7 @@ export class Daemon {
       ...(request === null ? {} : { request }),
       ...(read?.reviewed ? { reviewed: read.reviewed } : {}),
       ...(this.recordsRead.get(item.id) ?? NO_RECORD),
-      machineWait: this.turns.waitOf(item.worktree),
+      machineWait: this.machine.turns.waitOf(item.worktree),
       wordOwed: this.wordOwedOf(item),
       routeOwed: this.routeOwedOf(item),
       paneStage: this.paneStageOf(item),
@@ -3922,7 +3772,7 @@ export class Daemon {
    * told (`stageTold`); otherwise null.
    */
   private paneStageOf(item: Held["item"]): PaneStage | null {
-    const gate = this.turns.queue().find(({ folder, place }) => place === "gate" && folder === item.worktree);
+    const gate = this.machine.turns.queue().find(({ folder, place }) => place === "gate" && folder === item.worktree);
     if (gate !== undefined) return { kind: "gate", round: (this.recordsRead.get(item.id) ?? NO_RECORD).recorded.rounds, since: gate.since };
     const held = this.paneStages.get(item.id);
     return held === undefined ? null : { kind: held.kind, round: held.round, since: held.since };
@@ -5530,7 +5380,7 @@ export class Daemon {
       this.chains.delete(workItemId);
       this.chainStaged.delete(workItemId);
       if (!this.closed) {
-        this.settleHold();
+        this.machine.settleHold();
         this.checkIdle();
         this.readBranchNow(workItemId);
         // The watch passes over a work item while its chain runs.
@@ -6100,7 +5950,7 @@ export class Daemon {
     this.gates.set(item.id, gate);
     let turn: GivenTurn | null = null;
     try {
-      const asked = this.giver.ask({ folder: worktree, name: BROAD_GATE_NAME, place: "gate", alone: earlier !== null, gone: gate.asking.signal });
+      const asked = this.machine.turnGiver().ask({ folder: worktree, name: BROAD_GATE_NAME, place: "gate", alone: earlier !== null, gone: gate.asking.signal });
       const listed: ChainStage | undefined = asked.waits ? { kind: "gate", round, state: "working", failure: null, startedAt: now(), endedAt: null, headlessId: null, refusals: 0, gate: { command: cutText(owed.command), exitCode: null, output: false, waits: true } } : undefined;
       if (listed !== undefined) this.chainSet(item.id, { ...before, says: withGateInput(earlier === null ? GATE_WAITS_SAYS : GATE_AGAIN_SAYS, standing.gateInputUnread), stages: [...before.stages, listed].slice(-CHAIN_STAGES_KEPT) });
       /** Fails the stage that waited, which no command ran for, with why. */
@@ -6142,7 +5992,7 @@ export class Daemon {
       this.chainSet(item.id, { ...listing, says: withGateInput(runningSays("gate", round), standing.gateInputUnread), stages: listed === undefined ? [...listing.stages, working].slice(-CHAIN_STAGES_KEPT) : listing.stages.map((stage) => (stage === listed ? working : stage)) });
       // The command's process has exited before anything else of the chain happens in the worktree.
       const end = await started.ended;
-      const ran = this.giver.ran(asked, turn, { exitCode: end.exitCode, peakMemory: memory.stop() });
+      const ran = this.machine.turnGiver().ran(asked, turn, { exitCode: end.exitCode, peakMemory: memory.stop() });
       clearTimeout(gate.limit);
       this.gates.delete(item.id);
       const endedAt = now();
@@ -6430,8 +6280,8 @@ export class Daemon {
   private broadcastInbox(): void {
     this.broadcast({ type: "inbox", ...this.lists() });
     // Every change of a pane's `alive` or `state` ends here.
-    this.settleHold();
-    this.agentsCounted();
+    this.machine.settleHold();
+    this.machine.agentsCounted();
     for (const ask of [...this.idleWaits]) ask();
   }
 
@@ -6455,56 +6305,6 @@ export class Daemon {
     return (await routedModels(worktree, directory, await worktreeHead(worktree))).get(stage) ?? null;
   }
 
-  private keepAwakeNow(): KeepAwake {
-    return { choice: this.keepAwake.get(), held: this.hold !== undefined };
-  }
-
-  private broadcastKeepAwake(): void {
-    this.broadcast({ type: "keepAwake", keepAwake: this.keepAwakeNow() });
-  }
-
-  /** Reads the machine, the disk of the worktrees' folder among it, where the daemon was given a reader. */
-  private readMachineNow(): void {
-    this.reading = this.options.machine?.read(this.options.worktreesRoot ?? worktreesRoot(process.env));
-  }
-
-  /** The agents that run: the live panes of a kind that reports its state, and the headless sessions that are working. */
-  private agentsRunning(): number {
-    const reports = (kind: string): boolean => this.options.paneKinds.some((offered) => offered.kind === kind && offered.reportsState);
-    return [...this.sessions.values()].filter(({ info }) => info.alive && reports(info.kind)).length + [...this.headless.values()].filter(({ info }) => info.state === "working").length;
-  }
-
-  /** The measures of the agents' memory the proposal reads, in bytes. */
-  private measuredBytes(): number[] {
-    return (this.memory?.kilobytes() ?? []).map((kilobytes) => kilobytes * 1024);
-  }
-
-  /** The cap on agents: the one a person set, or else its proposal, and none where the daemon was given no reader. */
-  private agentsCap(): number | null {
-    const reading = this.reading;
-    if (reading === undefined) return null;
-    return this.limits.get().agents ?? agentsProposal(reading, this.measuredBytes()).proposed;
-  }
-
-  /** The limit on heavy commands that hold a turn at once: the one a person set, where it is no more than the cores, or else its proposal, and `NO_READING_LIMIT` where the daemon was given no reader. */
-  private heavyLimit(): number {
-    const reading = this.reading;
-    if (reading === undefined) return NO_READING_LIMIT;
-    return this.heavySet(reading) ?? heavyProposal(reading).proposed;
-  }
-
-  /** The limit on heavy commands a person set, or null where none is set or it is over the machine's cores, which reads as none. */
-  private heavySet(reading: MachineReading): number | null {
-    const set = this.limits.get().heavyCommands;
-    return set !== null && set <= reading.cores ? set : null;
-  }
-
-  /** The name a repository's folder is shown by, its own or the last part of its folder, and the last part of the folder a heavy command ran in where no repository is named. */
-  private repositoryName(repo: string | null, folder: string): string {
-    const repository = repo === null ? undefined : this.store.repositories().find((stored) => stored.folder === repo);
-    return repository?.name ?? basename(repo ?? folder);
-  }
-
   /** The ids of the sessions that wait for the machine, in the order they start (`agent-queue.ts#queueOrder`). */
   private queueNow(): number[] {
     return queueOrder([...this.queued].map(([id, { rank, joined }]) => ({ id, rank, joined })));
@@ -6512,159 +6312,20 @@ export class Daemon {
 
   /** Starts the sessions that wait for the machine, the first in the queue first, while the agents that run leave a place under the cap. A start drains nothing again. */
   private drainQueue(): void {
-    const cap = this.agentsCap();
+    const cap = this.machine.agentsCap();
     if (this.draining || cap === null || this.closed) return;
     this.draining = true;
     try {
       for (;;) {
         const [next] = this.queueNow();
         const waiting = next === undefined ? undefined : this.queued.get(next);
-        if (next === undefined || waiting === undefined || placesFree(this.agentsRunning(), cap) === 0) break;
+        if (next === undefined || waiting === undefined || placesFree(this.machine.agentsRunning(), cap) === 0) break;
         this.queued.delete(next);
         waiting.start();
       }
     } finally {
       this.draining = false;
     }
-  }
-
-  /**
-   * Reads the resident memory of each agent's own process, with one call of
-   * the reader for all of them: a live pane of a kind that reports its
-   * state, by its process, and a working headless session whose adapter
-   * handed over its process. The store forgets every agent that no longer
-   * lives. Where no agent lives it reads nothing. The store keeps each agent's highest. Where
-   * the measures changed, every client is told the machine, and a proposal
-   * that rose starts the sessions that waited for it.
-   */
-  private async measureAgents(): Promise<void> {
-    const reader = this.options.machine;
-    const memory = this.memory;
-    if (!reader || !memory) return;
-    const reports = (kind: string): boolean => this.options.paneKinds.some((offered) => offered.kind === kind && offered.reportsState);
-    const agents = new Map<number, string>();
-    for (const { info, terminal } of this.sessions.values()) if (info.alive && reports(info.kind)) agents.set(terminal.pid, `pane-${String(info.id)}`);
-    for (const { info, run } of this.headless.values()) if (info.state === "working" && run?.pid !== undefined) agents.set(run.pid, `headless-${String(info.id)}`);
-    // The agents that no longer live are forgotten before the early return, so the last one is forgotten once none lives.
-    memory.keepLiving(new Set(agents.values()));
-    if (agents.size === 0) return;
-    let read: Map<number, number>;
-    try {
-      read = await reader.memoryOf([...agents.keys()]);
-    } catch (error) {
-      console.error(`the agents' memory was not read: ${error instanceof Error ? error.message : String(error)}`);
-      return;
-    }
-    if (this.closed) return;
-    let changed = false;
-    for (const [pid, kilobytes] of read) {
-      const agent = agents.get(pid);
-      if (agent === undefined || kilobytes <= 0) continue;
-      try {
-        if (memory.note(agent, kilobytes)) changed = true;
-      } catch (error) {
-        // The measure is held in memory whether or not it was written.
-        changed = true;
-        console.error(`the agents' memory was not written: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }
-    if (!changed) return;
-    this.broadcastMachine();
-    this.agentsCounted();
-  }
-
-  /**
-   * The machine as the daemon last read it, with each cap's proposal and the
-   * value a person set, or nothing where the daemon was given no reader. A
-   * worktree stands for each work item the daemon keeps, the archived among
-   * them, whose folder an archive leaves in place.
-   */
-  private machineNow(): Machine | undefined {
-    const reading = this.reading;
-    if (reading === undefined) return undefined;
-    const set = this.limits.get();
-    const standing = this.store.workItems().length;
-    const perWorktreeBytes = this.largestWorktree();
-    return {
-      reading,
-      agents: { ...agentsProposal(reading, this.measuredBytes()), set: set.agents, running: this.agentsRunning(), queue: this.queueNow() },
-      worktrees: { proposed: worktreesProposal(reading, standing, perWorktreeBytes), set: set.worktrees, standing, perWorktreeBytes, keepFreeBytes: KEEP_FREE_BYTES },
-      panes: { proposed: panesProposal(reading), set: set.panes },
-      heavy: { ...heavyProposal(reading), set: this.heavySet(reading), queue: this.turns.queue().map(({ folder, name, place, state, since }) => ({ workItemId: this.store.workItems().find(({ item }) => item.worktree === folder)?.item.id ?? null, folder, name, place, state, since })) },
-      scrollback: { proposed: SCROLLBACK_DEFAULT, set: set.scrollback },
-    };
-  }
-
-  /** The characters each pane's buffer keeps: `CHARS_PER_LINE` for each line of the scrollback a person set, or of its default. A daemon given no reader of the machine keeps the default. */
-  private outputLimit(): number {
-    return CHARS_PER_LINE * (this.limits.get().scrollback ?? SCROLLBACK_DEFAULT);
-  }
-
-  private broadcastMachine(): void {
-    const machine = this.machineNow();
-    if (!machine) return;
-    this.agentsTold = agentsKey(machine.agents.running, machine.agents.queue);
-    this.broadcast({ type: "machine", machine });
-  }
-
-  /**
-   * After the agents that run or wait may have changed: starts the sessions
-   * the cap now has a place for, and tells every client the machine where the count of the agents that
-   * run, or the queue, is not the one they were last told.
-   */
-  private agentsCounted(): void {
-    if (this.reading === undefined) return;
-    this.drainQueue();
-    if (agentsKey(this.agentsRunning(), this.queueNow()) !== this.agentsTold) this.broadcastMachine();
-  }
-
-  /**
-   * Starts the hold where the daemon wants the Mac awake and holds nothing,
-   * and releases it where it holds and no longer wants to, and then tells
-   * every client; it answers whether it did either. A hold that ends by
-   * itself is told to every client too, and the next call that still wants
-   * the Mac awake starts another. While a heavy command holds a turn the
-   * hold holds the display too: a hold that stands is replaced by one that
-   * holds the display, or by one that does not once the last heavy command
-   * has ended, and the clients are told nothing of that, since the Mac
-   * stays held. A daemon that closed, or was given no holder, holds nothing.
-   */
-  private settleHold(): boolean {
-    const { holdAwake } = this.options;
-    if (!holdAwake) return false;
-    const choice = this.keepAwake.get();
-    const heavy = this.turns.queue().some((queued) => queued.state === "running");
-    const wanted = !this.closed && wantsAwake(choice, this.sessionList(), this.headlessList(), this.chains.size > 0, heavy);
-    // A held Mac holds its display too while a heavy command holds a turn: a case that waits on what a page draws fails on a display that sleeps.
-    const display = wanted && heavy;
-    const held = this.hold !== undefined;
-    if (wanted === held && (!wanted || display === this.holdsDisplay)) return false;
-    if (this.hold) {
-      this.hold.release();
-      this.hold = undefined;
-    }
-    if (wanted) {
-      let over = false;
-      let standing: { release(): void } | undefined;
-      const hold = holdAwake(() => {
-        over = true;
-        // A hold lost before the holder returned never stood, and one the daemon released is no longer the daemon's.
-        if (standing === undefined || this.hold !== standing) return;
-        this.hold = undefined;
-        this.broadcastKeepAwake();
-      }, display);
-      // No client is told of a hold that never stood.
-      if (over) {
-        if (held) this.broadcastKeepAwake();
-        return held;
-      }
-      standing = hold;
-      this.hold = hold;
-      this.holdsDisplay = display;
-    }
-    if (held === (this.hold !== undefined)) return false;
-    this.broadcastKeepAwake();
-    return true;
   }
 
   /**
@@ -7196,9 +6857,4 @@ export class Daemon {
     if (busy || !this.options.onIdle) return;
     this.idleTimer = setTimeout(() => this.options.onIdle?.(), this.options.idleExitMs ?? 60_000);
   }
-}
-
-/** What every client was last told of the agents: how many run, and the queue in its order. */
-function agentsKey(running: number, queue: readonly number[]): string {
-  return `${String(running)}|${queue.join(",")}`;
 }
