@@ -35,7 +35,8 @@ The tree as read at `00d76b45`.
 | A9. No notice for a text that names a shot in another form | A writer who used a short commit reads only that the file has no link | chosen: the refusal names the file, and the form stands in `docs/design.md`; a reading of what a writer meant by another spelling is the judgment `skills/core/SKILL.md` keeps from a script |
 | A10. The commit each link of the daemon names: the head commit the daemon read, or the newest commit that changed the file | | left to the build: H1 accepts any commit whose object for the path equals the head's, the daemon pushes the head before it sends the body, and either commit draws the same image |
 | A11. Where the section stands among the body's parts, its heading, and the alt text of each link | | left to the build: the check counts a link on any line (A2), the daemon finds its section by H4's markers, and H1 reads any alt text without `[`, `]` or a line ending |
-| A12. Which test files hold the cases beyond the two `frame/design.md` *Scope* items 1 and 4 name | | left to the build: no reader names them, and `scripts/file-sizes.mjs` bounds each |
+| A12. Which test files hold the cases beyond those `frame/design.md` *Scope* items 1 and 4 name | | left to the build: no reader names them, and `scripts/file-sizes.mjs` bounds each |
+| A13. Whether the pull request stage pushes the head before it counts the body, so a refused body leaves the branch pushed with no pull request opened or edited | | left to the build: H5 holds either way, since no body is sent; the stage already pushes before it lists the branch's pull requests, and the rewrite counts the body GitHub holds, which only that list gives; a stage that fails after the push today, at `gh pr create`, leaves the same pushed branch, and the next stage pushes the same head or a newer one |
 
 ## Phases
 

@@ -8,6 +8,7 @@ The tree as read at `00d76b45`.
 |---|---|
 | `docs/design.md` *A pull request that changes the window carries its screenshots* | The link's form, `![what it shows](../blob/<commit>/<path>?raw=true)`, with `<commit>` the full id of a commit that holds the file and `<path>` its path from the repository's top, and one link for every file under the work item's `screenshots/`. H1 and H2 state it as the count reads it, and the rule changes on this section, in both editions, say where the links stand and add the refusal. |
 | `docs/architecture.md` *Records are committed to the repository* | The body's sections the daemon writes between marker lines, what the check reads of the body, and the pane's `body`. *Scope* items 4 and 5 add a third section, and the rule changes on this section, in both editions, state it and what the check now reads. |
+| `docs/architecture.md` *Code runs the order, the orchestrator judges* | Its account of the chain command, which says that `body` composes the body's two sections. *Scope* item 5 adds the screenshots' section to that file, and the rule change on this section, in both editions, states it. |
 | `docs/architecture.md` *Overall layout* | Each new subject stands in a module of its own, and a file under `apps/desktop/src` or `apps/desktop/test` stays under 1,000 lines: *Scope* items 1 and 4 and the test files they name. |
 | `docs/testing.md` *The runs of a work item* | What each phase's *Verified by* cell runs: the files that read a changed path under the launcher, the typecheck, and the built-app batch where a phase changes what the app is built from (phase 2). |
 | `CLAUDE.md` *Framing and research* | The section *What the daemon could do beyond the issue* below. |
@@ -30,7 +31,7 @@ In scope:
 1. **The check counts the links.** For each judged work item, the check reads every line of the pull request's body for links of H1 and refuses each file of H2 that no link holds (H3), whether or not the body holds an inspection section. The count stands in a module of its own, `pr-check/lib/shots.py`, and `chain_check.py` wires it beside the body arm. Its cases stand in a new file, `apps/desktop/test/pr-check-shots.test.ts`, which the `add` of `## Rule changes` names. S1 to S6.
 2. **The check's title for the count.** A ready pull request that the count alone refuses gets the title of H3, and the table of titles in `README.md` *The inspection check on GitHub* and in `README.ko.md` gains its row. S1.
 3. **The check's own texts say what it reads**: `pr-check/README.md` *The pull request check* and the account of the arms at the head of `chain_check.py` (`## Removes`).
-4. **The daemon writes the links itself.** Wherever the daemon composes a body, it writes one link of H1 for each file of H2 between the marker lines of H4, and cuts none of them to fit the body's limit. The reading of the files at a commit, the composition of the section and the count stand in a module of its own, `apps/desktop/src/daemon/shot-links.ts`, whose cases stand in a new file, `apps/desktop/test/shot-links.test.ts`, which the `add` of `## Rule changes` names. S7 to S10.
+4. **The daemon writes the links itself.** Wherever the daemon composes a body, it writes one link of H1 for each file of H2 between the marker lines of H4, and cuts none of them to fit the body's limit. The reading of the files at a commit, the composition of the section and the count stand in a module of its own, `apps/desktop/src/daemon/shot-links.ts`, whose cases stand in two new files, which the `add` of `## Rule changes` names: `apps/desktop/test/shot-links.test.ts` holds the module and the chain command's `body`, and `apps/desktop/test/shot-links-stage.test.ts` holds the pull request stage, whose cases start a `Daemon` and so name the layer `pty` (`docs/testing.md` *The layers*). S7 to S11.
 5. **The daemon's three writers carry the section**: a new pull request's body, an open pull request's body that the stage rewrites, and the file the chain command's `body` writes for a pane. S7, S8, S9.
 6. **The daemon refuses a body that the count refuses** before it sends or writes it, naming each file (H5). S11.
 7. **The rules**, in `## Rule changes`.
@@ -53,11 +54,11 @@ Out of scope:
 | S4 No shots, or no body | Given a work item with no file under `screenshots/`, the count refuses nothing whatever the body holds. Given a run with no body to read (`--worktree`, or a payload without one), the count refuses nothing, and the notice the check prints says that no link was counted either. Given an empty body (GitHub's `null`) and a file, the file is refused. | `apps/desktop/test/pr-check-shots.test.ts` |
 | S5 A draft, and other refusals | Given a draft, the result is neutral, as for every refusal. Given a ready pull request that another arm refuses too, the title is the one the check gives today, and the summary lists every refusal, the count's among them. | `apps/desktop/test/pr-check-shots.test.ts` |
 | S6 Several work items | Given a pull request that declares two work items, each with files, the count reads each item's files and refuses each unlinked file on its own item's directory. | `apps/desktop/test/pr-check-shots.test.ts` |
-| S7 The daemon opens a pull request | Given a cleared work item whose `screenshots/` holds files at the head. When the stage opens the pull request. Then the body holds H4's section with one link of H1 for each file, and the count of S2 refuses nothing. Given one with no file, the body holds no such section. | `apps/desktop/test/shot-links.test.ts` |
-| S8 The daemon rewrites an open body | Given an open pull request whose body an earlier build of the daemon or a person wrote, with or without H4's section. When a cleared inspection sends the stage to it. Then the section stands with a link for each file at the head, after the inspection sheet where it stood nowhere, every line outside Owlery's sections is unchanged, and where no file stands any longer the section is gone. A body that holds either of H4's markers otherwise than once each is refused, as one with the other sections' markers is today. | `apps/desktop/test/shot-links.test.ts` |
+| S7 The daemon opens a pull request | Given a cleared work item whose `screenshots/` holds files at the head. When the stage opens the pull request. Then the body holds H4's section with one link of H1 for each file, and the count of S2 refuses nothing. Given one with no file, the body holds no such section. | `apps/desktop/test/shot-links.test.ts`; `apps/desktop/test/shot-links-stage.test.ts` |
+| S8 The daemon rewrites an open body | Given an open pull request whose body an earlier build of the daemon or a person wrote, with or without H4's section. When a cleared inspection sends the stage to it. Then the section stands with a link for each file at the head, after the inspection sheet where it stood nowhere, every line outside Owlery's sections is unchanged, and where no file stands any longer the section is gone. A body that holds either of H4's markers otherwise than once each is refused, as one with the other sections' markers is today. | `apps/desktop/test/shot-links.test.ts`; `apps/desktop/test/shot-links-stage.test.ts` |
 | S9 A pane's body | Given a pane's session at a cleared head with files under `screenshots/`. When it runs the chain command's `body`. Then the file holds the section beside the two others. | `apps/desktop/test/shot-links.test.ts`; phase 2's run on the real path |
 | S10 The body's limit | Given a body that passes the limit, the parts the daemon cuts today give way and no link of the section is cut. | `apps/desktop/test/shot-links.test.ts` |
-| S11 The daemon's refusal | Given a body the daemon would send in which the count of S1 or S3 refuses a file. Then the stage fails, or the chain command's `body` refuses, with a sentence naming each file, and no body is sent or written. | `apps/desktop/test/shot-links.test.ts` |
+| S11 The daemon's refusal | Given a body the daemon would send in which the count of S1 or S3 refuses a file. Then the stage fails, or the chain command's `body` refuses, with a sentence naming each file, and no body is sent or written. | `apps/desktop/test/shot-links.test.ts`; `apps/desktop/test/shot-links-stage.test.ts` |
 
 ## Data & interfaces
 
@@ -90,7 +91,17 @@ Out of scope:
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
   to: **A body that leaves a committed screenshot without its link is refused, by the daemon before it sends the body and by the check `inspection` on GitHub.** Whether each file has its link is a count, so a script answers it and no reader has to, after the misses this section names. Each file under a judged work item's `screenshots/` at the head commit counts. A link counts for it where it reads as the form above, with a commit of forty lowercase hexadecimal digits, a path that decodes to the file's path, and a tree at that commit that holds the file as the head commit holds it. The refusal names each file. The check reads every line of the body for the links, wherever they stand, and refuses a ready pull request with the title "The body lacks a screenshot's link" where no other part of the check refuses it.
-    check: apps/desktop/test/shot-links.test.ts apps/desktop/test/pr-check-shots.test.ts
+    check: apps/desktop/test/shot-links.test.ts apps/desktop/test/shot-links-stage.test.ts apps/desktop/test/pr-check-shots.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: `body` composes the pull request body's two sections.
+  to: `body` composes the pull request body's sections: the inspection section, the inspection sheet, and the screenshots' links where the work item committed screenshots.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: `body`는 PR 본문의 두 구역을 씁니다.
+  to: `body`는 PR 본문의 구역들을 씁니다. 검수 구역과 검수 시트를 쓰고, 작업이 스크린샷을 커밋했으면 스크린샷의 링크도 씁니다.
 - change
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
@@ -110,7 +121,7 @@ Out of scope:
   file: docs/design.ko.md
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
   to: **커밋한 스크린샷의 링크를 빠뜨린 본문은 거절합니다. 데몬은 본문을 보내기 전에, 검사 `inspection`은 GitHub에서 거절합니다.** 파일마다 링크가 있는지는 세면 되는 일이므로, 이 절이 적은 누락을 겪은 뒤로는 스크립트가 답하고 읽는 사람이 셀 필요가 없습니다. 판정하는 작업의 head 커밋에서 `screenshots/` 아래 있는 파일을 모두 셉니다. 링크가 위의 형식으로 읽히고, 커밋이 소문자 16진수 마흔 자리이고, 경로를 풀면 그 파일의 경로이고, 그 커밋의 트리에 head 커밋과 같은 그 파일이 있으면 그 파일의 링크로 셉니다. 거절은 파일마다 이름을 짚습니다. 검사는 링크를 찾아 본문의 모든 줄을 읽고, 검사의 다른 부분이 거절하지 않는 준비된 PR은 제목 "The body lacks a screenshot's link"로 거절합니다.
-    check: apps/desktop/test/shot-links.test.ts apps/desktop/test/pr-check-shots.test.ts
+    check: apps/desktop/test/shot-links.test.ts apps/desktop/test/shot-links-stage.test.ts apps/desktop/test/pr-check-shots.test.ts
 
 ## Removes
 
