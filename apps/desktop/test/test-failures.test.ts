@@ -105,7 +105,7 @@ describe("the record of a run's failures", () => {
 });
 
 describe("a run the launcher starts", () => {
-  // The launcher's run of a tree of the case's own, whose configuration names the reporter alone and the tree as the top: one file
+  // The launcher's run of a tree of the case's own, whose configuration names the reporter alone and a link to the tree as the top: one file
   // fails a case inside a group, one fails at its collection, and one passes and writes what it saw of the variable.
   let tree = "";
   let record = "";
@@ -116,7 +116,10 @@ describe("a run the launcher starts", () => {
     record = join(folder(), "record.json");
     mkdirSync(join(tree, "node_modules"));
     symlinkSync(join(APP_DIR, "node_modules", "vitest"), join(tree, "node_modules", "vitest"));
-    writeFileSync(join(tree, "vitest.config.mjs"), `export default { test: { include: ["*.test.mjs"], reporters: [[${JSON.stringify(REPORTER)}, { top: ${JSON.stringify(tree)} }]] } };\n`);
+    // The top is given through a symbolic link to the tree, as a repository reached through one is, and vitest names each module by its real path.
+    const top = join(folder(), "top");
+    symlinkSync(tree, top);
+    writeFileSync(join(tree, "vitest.config.mjs"), `export default { test: { include: ["*.test.mjs"], reporters: [[${JSON.stringify(REPORTER)}, { top: ${JSON.stringify(top)} }]] } };\n`);
     writeFileSync(join(tree, "failing.test.mjs"), 'import { describe, expect, it } from "vitest";\ndescribe("a group", () => {\n  it("fails", () => expect(1).toBe(2));\n  it("passes", () => expect(1).toBe(1));\n});\n');
     writeFileSync(join(tree, "broken.test.mjs"), 'throw new Error("broken at its collection");\n');
     writeFileSync(join(tree, "seen.test.mjs"), `import { writeFileSync } from "node:fs";\nimport { it } from "vitest";\nit("writes what it saw", () => writeFileSync(${JSON.stringify(join(tree, "seen"))}, process.env.OWLERY_TEST_FAILURES ?? "no variable"));\n`);
