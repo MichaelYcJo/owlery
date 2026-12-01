@@ -208,7 +208,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
 
   describe("the machine's turn", () => {
     /** A command that marks its start in `$OUT` with its worktree folder's name, waits until a file of that name ending `.go` stands there, and marks its end. */
-    const WAITS_ON_A_FILE = 'touch "$OUT/$(basename "$PWD").started"; while [ ! -e "$OUT/$(basename "$PWD").go" ]; do sleep 0.05; done; touch "$OUT/$(basename "$PWD").ended"';
+    const WAITS_ON_A_FILE = 'touch "$OUT/$(basename "$PWD").started"; while [ -d "$OUT" ] && [ ! -e "$OUT/$(basename "$PWD").go" ]; do sleep 0.05; done; touch "$OUT/$(basename "$PWD").ended"';
     const mark = (out: string, worktree: string, what: "started" | "go" | "ended"): string => join(out, `${basename(worktree)}.${what}`);
     /** Once the command of the worktree's gate has marked its start. */
     const startsIn = (c: Client, out: string, worktree: string): Promise<true> => c.until(() => (existsSync(mark(out, worktree, "started")) ? true : undefined));
@@ -252,7 +252,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     });
 
     /** A command that fails on its first run in a worktree, once `go` stands in `$OUT`, and passes on every later one. */
-    const FAILS_ONCE = 'if [ -e "$OUT/$(basename "$PWD").failed" ]; then exit 0; fi; touch "$OUT/$(basename "$PWD").failed"; while [ ! -e "$OUT/go" ]; do sleep 0.05; done; exit 3';
+    const FAILS_ONCE = 'if [ -e "$OUT/$(basename "$PWD").failed" ]; then exit 0; fi; touch "$OUT/$(basename "$PWD").failed"; while [ -d "$OUT" ] && [ ! -e "$OUT/go" ]; do sleep 0.05; done; exit 3';
 
     it("runs a broad gate that failed while the machine was over its load once more, alone, once the command that took the turn meanwhile has ended and the load is at or under the cores, and records the pass with a sentence that names the earlier run above its run block, each run a stage and an entry of the ledger of its own (scenario F)", async () => {
       const out = outside();
