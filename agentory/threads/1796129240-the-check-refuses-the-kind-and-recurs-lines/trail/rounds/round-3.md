@@ -43,6 +43,11 @@ Both answers this round confirmed stand behind the closed rows below. The orches
 | closed Phase 2's second *Done when* item on the real path: the `inspection` check of the first pull request into the release branch that runs after this work merges, whose round records hold a `kind:` line, clones the release branch and names no `kind:` or `recurs:` line, read with `gh pr checks`, as `frame/plan.md` *Phases* row 2 *Verified by* gave it before the fold of `885a9121`. | no run this work item owes since the fold of `885a9121`: the item's run on the real path is `apps/desktop/test/records-place-workflow.test.ts`, which reads `.github/workflows/owlery-inspection.yml` in the tree and which phase 2 ran at `75fa2e3d`, exit 0 (`frame/plan.md` *Phases* row 2) |
 ```
 
+```iadd
+verdict: fixed a0f18478
+answer: `gaps.md` `## Not verified` holds its two rows again, each opening with `closed` and its second cell saying what closed it, as the round's paste-ready fix gives them. Row 1 is closed by the orchestrator's run of the head's check at `3ec6936a`, exit 0, which refused no round's `kind:` or `recurs:` line. Row 2 is no run this work item owes since the fold `885a9121`, and its run on the real path is `records-place-workflow.test.ts`, which phase 2 ran at `75fa2e3d`, exit 0. The finding's `location:` is `gaps.md`, which this commit changes. The finding's `evidence:` command `python3 -B -I skills/verify/scripts/unverified_check.py <work item>/gaps.md` was run again after the fix and printed "0 open, 2 closed, 0 unreadable", exit 0; `agentic unverified` over the same file exited 0. The other command, `git grep -n -A3 '^## Not verified' -- 'agentory/threads/*/gaps.md'`, lists the memo's section, and no other memo holds the bare spelling.
+```
+
 ## Confirmations
 
 ```iadd
