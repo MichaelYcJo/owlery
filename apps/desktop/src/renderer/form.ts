@@ -95,7 +95,7 @@ const REGISTERED_WAIT_MS = 1000;
 let routeChoice: RouteName = "whole";
 let destinationChoice: DestinationChoice | null = "pull-request";
 
-/** Opens the dialog of the records place for the repository a registration was answered for, where it lacks a part of the place. Where the lists hold no repository at the folder typed, the `inbox` that follows the answer lists the one the daemon added, and `takeLists` opens the dialog then. */
+/** Opens the dialog of the records place for the repository a registration was answered for, where it lacks a part of the place. Where the lists hold no repository at the folder typed, the `inbox` that follows the answer lists the one the daemon added, and `takeLateRegistration` opens the dialog then. */
 function afterRegistration(folder: string): void {
   const found = registered(folder, held.repositories, held.repositories);
   if (!found) registeredLate = { folder, before: held.repositories, until: Date.now() + REGISTERED_WAIT_MS };

@@ -556,7 +556,7 @@ const HANDLERS: Handlers = {
     takeBackRecords(message.requestId, message.records);
   },
   recordFile(message) {
-    // The text of a record a stage left, which a press of "Show the record" on the sheet asked for. An answer to a line whose record was hidden since, or whose sheet was let go, is let go, and so is the refusal of one in the `error` arm below.
+    // The text of a record a stage left, which a press of "Show the record" on the sheet asked for. An answer to a line whose record was hidden since, or whose sheet was let go, is let go, and so is the refusal of one in the `error` handler below.
     takeRecordFile(message.requestId, { text: message.text, cut: message.cut });
   },
   ledger(message) {
