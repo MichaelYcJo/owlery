@@ -14,9 +14,8 @@ No earlier round stands, so no fact was carried from one. These facts were carri
 
 ```iadd
 severity: must
-kind: promise not shown
 location: `apps/desktop/test/decision-record-text.test.ts:10`
-evidence: executed `python3 -I <scratch>/round-1/test_tmp_item9.py <worktree> 50a04be6 f7ec83e8`, `git grep -n 'batchAtFrame' -- apps/desktop/test/decision-record-text.test.ts apps/desktop/src/daemon`
+evidence: executed `python3 -I <scratch>/round-1/test_tmp_item9.py <worktree> 50a04be6 f7ec83e8`, `git grep -n 'batchAtFrame' -- apps/desktop/test/decision-record-text.test.ts apps/desktop/src/daemon`; the finding's kind is promise not shown
 ```
 
 Why it matters: *Scope* item 9 of `frame/design.md` promises that "each import and each `path#unit` citation inside the files this part splits or creates" follows the move. Phase 1 created `apps/desktop/test/decision-record-text.test.ts`, and its line 10 reads `import { batchAtFrame } from "../src/daemon/stage-records";`. Phase 2 then moved `batchAtFrame` to `apps/desktop/src/daemon/stages-before-build.ts:172`, and `stage-records.ts` only re-exports it now.
