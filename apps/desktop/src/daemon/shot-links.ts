@@ -11,9 +11,10 @@
 //
 // A link is the form the pull request check counts
 // (`pr-check/lib/shots.py#LINK`), and the count reads the links of a body as
-// that check reads them, so the two find the same links in one body. A text that names a shot in another form, a short commit or an
-// address among them, is no link: what its writer meant is a reader's
-// judgment, and the count names the file.
+// that check reads them, so the two find the same links in one body. A text
+// that names a shot in another form, a short commit or an address among them,
+// is no link: what its writer meant is a reader's judgment, and the count
+// names the file.
 import { git } from "./worktree-git";
 
 /** The folder under a work item's directory that holds its screenshots. */
