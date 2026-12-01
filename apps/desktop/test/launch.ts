@@ -7,6 +7,7 @@ import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BuiltApp, buildApp, untilGone } from "./built-app";
 import { footprintsOf, listed, splitProcesses, sums, unread } from "./memory";
+import { pageDrawing } from "./page-drawing";
 
 /** The parts of a launch, in the order they are taken. */
 export const LAUNCH_PARTS = ["build", "start", "ready", "stop"] as const;
@@ -159,11 +160,11 @@ function stopsAtSignal(app: () => BuiltApp | undefined): () => void {
   };
 }
 
-/** Waits for the status line to read that the daemon runs, read every 10 ms so the wait adds little to the time it measures. */
+/** Waits for the status line to read that the daemon runs, read every 10 ms so the wait adds little to the time it measures. Where it never reads so, the failure ends with the page's drawing state (test/page-drawing.ts). */
 async function untilReady(app: BuiltApp): Promise<void> {
   const deadline = Date.now() + 15_000;
   while (!(await app.evaluate<boolean>(`document.getElementById("status")?.textContent === ${JSON.stringify(READY)}`))) {
-    if (Date.now() >= deadline) throw new Error(`the status line never read "${READY}"`);
+    if (Date.now() >= deadline) throw new Error(`the status line never read "${READY}"${await pageDrawing((asked) => app.evaluate(asked))}`);
     await sleep(10);
   }
 }

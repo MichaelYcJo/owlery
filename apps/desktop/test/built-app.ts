@@ -10,6 +10,7 @@ import { join } from "node:path";
 import type { TestContext } from "vitest";
 import { slugFor } from "../src/daemon/worktrees";
 import { WINDOW_SIZE } from "../src/main/window-size";
+import { pageDrawing } from "./page-drawing";
 
 const APP_DIR = join(__dirname, "..");
 
@@ -349,13 +350,15 @@ export class BuiltApp {
    * where it is not within `ms`. Where the last `click` did not click the
    * element it aimed at, the message says so too, and where the press and the
    * release of it landed; a message that names no click is one whose last
-   * click reached its element, or one whose page could not be read.
+   * click reached its element, or one whose page could not be read. The
+   * message ends with the page's drawing state (test/page-drawing.ts), and
+   * names none where the page could not be read.
    */
   async until(expression: string, what: string, ms = 15_000): Promise<void> {
     const deadline = Date.now() + ms;
     for (;;) {
       if (await this.evaluate<boolean>(`Boolean(${expression})`)) return;
-      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await this.missedPress()}`);
+      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await this.missedPress()}${await pageDrawing((asked) => this.evaluate(asked))}`);
       await sleep(100);
     }
   }
