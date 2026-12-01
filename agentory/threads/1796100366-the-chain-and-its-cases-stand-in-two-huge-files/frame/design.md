@@ -122,9 +122,11 @@ The files of H3. A title is a group's title at the base (G10).
 | `chain-start.test.ts` | of *a work item's chain*: its own cases; *a chain that starts again from the records* |
 | `chain-start-stopped.test.ts` | of *a work item's chain*: *a stage that fails or is stopped*; *a start that is refused* |
 | `chain-route-change.test.ts` | *the person's change of the route in the work item's view, as the work item's chain meets it* |
-| `chain-handover.test.ts` | every group of it at the base but the one below |
+| `chain-handover.test.ts` | every group of it at the base but the two below |
+| `chain-handover-pane.test.ts` | *a pane that works holds the next stage (#55, Scope item 6, scenario 5)* |
 | `chain-handover-cut.test.ts` | *a chain the daemon's end cut starts again at the next daemon's start (#55, Scope item 8, scenario 7)* |
-| `role-bundle.test.ts` | *the role bundle* |
+| `role-bundle.test.ts` | *the role bundle*, without the eight cases below |
+| `role-bundle-review.test.ts` | of *the role bundle*: its eight cases on what the bundle tells the proofer and the inspector, which `trail/phases/phase-5.md` *The further files, under row 22* names |
 | `role-bundle-app.test.ts` | *the built app's role bundle*; *the built app's notice of an old CLI*; *the built app's notice of a kept repositories file* |
 
 ## Rule changes
