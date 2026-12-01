@@ -221,10 +221,10 @@ export class ReadsSubject {
    * commits, the changed files, the inspection the head holds
    * (`inspection-state.ts#workItemInspection`), the commits its records name, read after the inspection since the commit that lapsed it is among them (`marksOf`), the route its routing names (`inspection-state.ts#routeAt`), the work it took from another work item's branch before its base held it (`tookOf`) and how many of its commits are not the records' alone (`builtOf`) are read only where the head is another
    * commit than the one they were last read at, and so once for each branch
-   * after the daemon starts. Where the head moved, the count of its commits is
-   * kept only once they are read, with them, so no client is sent the count of
-   * one head beside what was read at another; where the head stayed, a count
-   * that changed is kept at once. The inspection is kept in memory alone, and the copy a
+   * after the daemon starts. Where the head moved, the count of every commit
+   * at the new head is kept only once those facts are read at it, beside
+   * them, so no client is sent the count of one head beside the facts of
+   * another; where the head stayed, a count that changed is kept at once. The inspection is kept in memory alone, and the copy a
    * look keeps of the lists is never read for it: a daemon that starts reads
    * it again from git. A work item with no branch yet is read at the commit
    * its worktree's `HEAD` stands at, as its branch's head would be, and its
