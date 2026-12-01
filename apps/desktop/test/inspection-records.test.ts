@@ -53,6 +53,19 @@ describe("the text of a gate record", () => {
     expect(() => gateText(open, "1-x", { head: LATER, base: BASE })).toThrow("trail/gate.md holds a line Owlery cannot read, line 3: a fence opened here never closes");
   });
 
+  it("places the notes the gate's command left directly above the run block, below the earlier run's sentence, with their ending line ends cut, and adds nothing for notes that hold nothing but line ends (H3)", () => {
+    const block = `${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
+    const notes = "The file `a.test.ts` failed in the whole run and passed alone.\nThe file `b.test.ts` too.";
+    expect(gateText(null, "1-x", { head: HEAD, base: BASE }, "The earlier run failed.", `${notes}\n\n\r\n`)).toBe(`# Broad gate: 1-x\n\nThe earlier run failed.\n\n${notes}\n\n${block}`);
+    expect(gateText(null, "1-x", { head: HEAD, base: BASE }, null, notes)).toBe(`# Broad gate: 1-x\n\n${notes}\n\n${block}`);
+    expect(gateText(null, "1-x", { head: HEAD, base: BASE }, null, "\n\n")).toBe(gateText(null, "1-x", { head: HEAD, base: BASE }));
+  });
+
+  it("appends nothing where the reader refuses a line of the notes, and names the notes and the line, and refuses notes that hold a run block, which Owlery alone writes (H3)", () => {
+    expect(() => gateText(null, "1-x", { head: HEAD, base: BASE }, null, "A note.\n<!-- hidden -->\n")).toThrow("the notes the broad gate's command left hold a line Owlery cannot read, line 2: the line begins with `<!--`");
+    expect(() => gateText(null, "1-x", { head: HEAD, base: BASE }, null, `${F}iadd\nrun: ${LATER} against ${BASE}\n${F}\n`)).toThrow("the notes the broad gate's command left hold a run block, line 1, and Owlery alone writes a run");
+  });
+
   it("appends nothing to a record under whose last lines the reader would not read the run", () => {
     // An HTML block that no blank line ends: the reader places no fence below it, so a run appended there would be read by nobody.
     const html = "# Broad gate: 1-x\n\n<div>\n";
