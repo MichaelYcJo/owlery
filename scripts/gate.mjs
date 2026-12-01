@@ -1,9 +1,16 @@
 // The repository's broad gate, the command `agentory/config.json` names
 // under `Broad gate`. Run from the repository's top with no argument, it runs
 // the documents' leg (`scripts/documents-check.mjs`) and exits with its code
-// where the leg fails. It then takes a base and reads the change: each path
-// that differs between the base's merge base with HEAD and HEAD, with each
-// path the working tree changes or does not track. The base is the commit
+// where the leg fails. It then prints the notice of the files past the guide
+// that the work item's whole change grew (`scripts/file-sizes-notice.mjs`),
+// against the nearest remote-tracking branch named below whatever base decides
+// the suite, since the commit of a newest run would name only what came after
+// that run. The notice decides nothing: where no such branch stands or the
+// notice fails, it says so in one line and the gate goes on, so the gate's
+// exit code is what it would be without it. It then takes a base and reads
+// the change: each path that differs between the base's merge base with HEAD
+// and HEAD, with each path the working tree changes or does not track. The
+// base is the commit
 // of the work item's newest run, where the one routing of `agentory/threads/`
 // whose `Branch` row names HEAD's branch, in the spelling of the template
 // `| Branch | <name> |`, has a `trail/gate.md` whose last `iadd` block, as
@@ -21,16 +28,19 @@
 // base and so a larger change, which errs toward the suite.
 //
 // `--decide --base <ref>` prints `documents` or `suite` by the same rule
-// against that ref, with the line that says why on the error output, and
-// runs nothing: the job `changes` of `.github/workflows/check.yml` runs it.
+// against that ref, with the line that says why on the error output, prints
+// no notice, and runs nothing: the job `changes` of
+// `.github/workflows/check.yml` runs it, and runs the notice as a step of its own.
 // A call of git that fails ends the gate at 1 with the call and what git
 // wrote, but for the questions `newestRun` asks, where a failure is the
-// answer no (apps/desktop/test/repository-gate.test.ts).
+// answer no, and for the calls of the notice and its reads of the tree, which
+// it names in one line and goes past (apps/desktop/test/repository-gate.test.ts).
 import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, realpathSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runDocumentsCheck } from "./documents-check.mjs";
+import { grewNotice, NoticeFailure } from "./file-sizes-notice.mjs";
 import { SUITE_READS } from "./suite-reads.mjs";
 
 /** The suite, as the line that runs it says it. */
@@ -177,6 +187,34 @@ function newestRun() {
   return { record, sha };
 }
 
+/**
+ * Prints the notice's lines of the files past the guide that the change since
+ * the nearest base grew, or one line that says why it names none: no such
+ * base stands, the base could not be read, or the notice failed. It throws
+ * nothing a call of git or a read of the tree makes, so the gate's exit code
+ * is what it would be without it.
+ */
+function notice() {
+  let base;
+  try {
+    base = nearestBase();
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    say(`The notice of the files past the guide could not take a base: ${error.message.split("\n").join(" ")}`);
+    return;
+  }
+  if (base === null) {
+    say("No remote-tracking branch origin/main or origin/release/* stands, so the notice names no file past the guide.");
+    return;
+  }
+  try {
+    for (const { line } of grewNotice(process.cwd(), base.ref)) say(line);
+  } catch (error) {
+    if (!(error instanceof NoticeFailure)) throw error;
+    say(`The notice of the files past the guide against ${base.ref} failed: ${error.message}`);
+  }
+}
+
 /** Runs the suite with the gate's own output and error output, and gives its exit code. */
 function suite() {
   const ran = spawnSync("pnpm", ["-r", "run", "check"], { stdio: "inherit" });
@@ -188,6 +226,7 @@ function main(/** @type {string[]} */ args) {
   if (args.length === 0) {
     const leg = runDocumentsCheck(process.cwd());
     if (leg !== 0) return leg;
+    notice();
     const run = newestRun();
     if (run !== null) {
       const { word, why } = decide(run.sha, run.sha, `the newest run of ${run.record}`);
