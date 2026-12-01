@@ -15,11 +15,11 @@
 // and no import names, `SIZE_CASE` for a given path under a folder of
 // `FOLDERS` of `scripts/file-sizes.mjs`, since that case counts every file
 // there and imports none, and `CITATIONS_CASE` for a given path that is or
-// stands under a place of `CASE_READS` of `scripts/citations.mjs`, whose
-// citations that case judges. Vitest's Node API reads the graph by
-// transforming each module, and loads no test module, so no case runs. With
-// its results cache off and the configuration read in place, the listing
-// writes no file.
+// stands under a place of `CASE_READS` of
+// `apps/desktop/scripts/citations.mjs`, whose citations that case judges.
+// Vitest's Node API reads the graph by transforming each module, and loads no
+// test module, so no case runs. With its results cache off and the
+// configuration read in place, the listing writes no file.
 //
 // A built-app file reads the built app, which no import names, so this listing
 // names it only where its imports reach a path; its run is the heavy command
