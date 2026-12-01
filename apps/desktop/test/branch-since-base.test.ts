@@ -1,13 +1,14 @@
 // layer: process
 // What a work item's branch holds since its base
 // (`src/daemon/branch-since-base.ts`): the count of new commits, the head,
-// the commits and the changed files, the counts ahead and behind, and the
-// read of a repository's branches in one git process. Each case runs git in
+// the commits and the changed files, the counts ahead and behind, the
+// count of the commits that are not the records' alone, and the read of a
+// repository's branches in one git process. Each case runs git in
 // a temporary repository or clone.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, newCommits, readBranches } from "../src/daemon/branch-since-base";
+import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, newCommits, readBranches } from "../src/daemon/branch-since-base";
 import { branchedWorktree, commitFile, git, traced } from "./repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, clone, commitOf, repository } from "./worktrees-cases";
@@ -381,5 +382,55 @@ describe("what a branch holds since its base", () => {
     expect(await branchChanges(join(made.base, "missing"), made.baseCommit, head)).toBeNull();
     expect(await branchCommits(made.repo, "0".repeat(40), head)).toBeNull();
     expect(await branchChanges(made.repo, "0".repeat(40), head)).toBeNull();
+  });
+});
+
+describe("buildCommits", () => {
+  const DIRECTORY = "agentory/threads/1-item";
+
+  /** Writes each file into the folder, commits whatever the folder holds, and gives the commit. */
+  function committed(folder: string, subject: string, files: Record<string, string> = {}): string {
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(folder, path, ".."), { recursive: true });
+      writeFileSync(join(folder, path), text);
+    }
+    git(folder, "add", "--all");
+    git(folder, "commit", "--quiet", "--allow-empty", "-m", subject);
+    return git(folder, "rev-parse", "HEAD").trim();
+  }
+
+  it("counts the commits after the base that are not the records' alone, at the head it is given: a merge read against its first parent, a moved file as two paths, a path with a line break as it is, and an empty commit as no commit of the records", async () => {
+    const { repo, root } = repository();
+    const made = await branchedWorktree({ folder: repo, title: "Built", root });
+    expect(await buildCommits(repo, made.baseCommit, made.baseCommit, DIRECTORY)).toBe(0);
+    const recordsOnly = committed(made.worktree, "records", { [`${DIRECTORY}/routing.md`]: "routing\n", [`${DIRECTORY}/a\nb.md`]: "odd\n" });
+    expect(await buildCommits(repo, made.baseCommit, recordsOnly, DIRECTORY)).toBe(0);
+    committed(made.worktree, "code", { "src/one.ts": "one\n" });
+    committed(made.worktree, "empty");
+    committed(made.worktree, "a sibling's", { [`${DIRECTORY}-2/routing.md`]: "other\n" });
+    git(made.worktree, "mv", `${DIRECTORY}/routing.md`, "routing.md");
+    committed(made.worktree, "moved out");
+    // A side branch that changes records alone, merged with a merge commit: against its first parent the merge changed records alone.
+    git(made.worktree, "switch", "--quiet", "-c", "side");
+    committed(made.worktree, "records on the side", { [`${DIRECTORY}/frame/design.md`]: "design\n" });
+    git(made.worktree, "switch", "--quiet", made.branch);
+    git(made.worktree, "merge", "--quiet", "--no-ff", "-m", "merge the side", "side");
+    // The base's own commit and the merge that brings it: each changed a path outside the directory.
+    committed(repo, "on main", { "main.txt": "main\n" });
+    git(made.worktree, "merge", "--quiet", "--no-ff", "-m", "merge main", "main");
+    const head = committed(made.worktree, "records after the build", { [`${DIRECTORY}/trail/phases/phase-1.md`]: "phase\n" });
+    expect(await newCommits(repo, made.branch, made.baseCommit)).toBe(10);
+    // Code, empty, the sibling's, moved out, the base's own and the merge of main; and not the first records', the side's, the side's merge or the last.
+    expect(await buildCommits(repo, made.baseCommit, head, DIRECTORY)).toBe(6);
+    // The head it is given, and not the branch's: an earlier commit counts what that commit holds.
+    expect(await buildCommits(repo, made.baseCommit, recordsOnly, DIRECTORY)).toBe(0);
+  });
+
+  it("throws git's words where git cannot give the commits' paths: the base commit is not one, or the repository is gone", async () => {
+    const { repo, root, base } = repository();
+    const made = await branchedWorktree({ folder: repo, title: "Unread", root });
+    const head = committed(made.worktree, "code", { "src/one.ts": "one\n" });
+    await expect(buildCommits(repo, "0".repeat(40), head, DIRECTORY)).rejects.toThrow(/0{40}/u);
+    await expect(buildCommits(join(base, "missing"), made.baseCommit, head, DIRECTORY)).rejects.toThrow();
   });
 });
