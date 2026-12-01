@@ -6,7 +6,7 @@ import type { InstalledApp } from "../shared/ipc";
 import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
 import type { StageModels } from "../shared/stage-models";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { type HeldAccounts, matchWorkItems, RUN_SETUP_SAYS, setupSection, type StateFilter } from "./view";
+import { type HeldAccounts, RUN_SETUP_SAYS, setupSection } from "./view";
 import { APPROVAL_HEAD, approvalPlaces, approvalRoute, placeStarted, placeWords } from "./view/approval-line";
 import { answerWaits } from "./view/connection";
 import { decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
@@ -14,6 +14,7 @@ import { type HeadlessMark, commitLines, fileLines, type CommitLine } from "./vi
 import { codeParts, litBy, markedBy, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts, untakenSays } from "./view/inspection";
 import { inspectionShown } from "./view/inspection-words";
 import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, tookUnmerged, workItemEntries, type Entry } from "./view/line";
+import { matchWorkItems, type StateFilter } from "./view/lists";
 import { type Role } from "./view/stages";
 import { changesOf, type Change, type ChangedSet } from "./view/summary";
 import { SETUP_HEAD } from "./view/words";

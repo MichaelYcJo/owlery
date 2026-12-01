@@ -1,7 +1,7 @@
 // The words several parts of the window say a value in: how long ago a time
 // is, a commit in short, a count with its noun, a stage's failure as a
-// sentence, and a pane as its tab names it. Like every module of this
-// folder, it draws nothing.
+// sentence, a pane as its tab names it, and when the person was last here.
+// Like every module of this folder, it draws nothing.
 import { type PaneKindInfo, type SessionInfo } from "../../shared/protocol";
 
 /**
@@ -69,3 +69,8 @@ export function tabLabel(session: SessionInfo, tabs: readonly SessionInfo[], pan
 
 /** The label of the pane a setup runs in, and the head of the section that says the setup. */
 export const SETUP_HEAD = "Setup";
+
+/** When the person was last here, in the words of an age. */
+export function lastHere(at: number, now: number): string {
+  return `You were last here ${ageOf(at, now)} ago.`;
+}

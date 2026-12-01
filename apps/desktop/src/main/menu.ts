@@ -35,7 +35,7 @@ const END_DAEMON: MenuEntry[] = [SEPARATOR, { id: RESTART_DAEMON, label: "Restar
 
 /**
  * The application menu's template for a platform. No entry is bound to a key
- * the window reads in its page with the Command key (src/renderer/view.ts,
+ * the window reads in its page with the Command key (src/renderer/view/lists.ts,
  * `commandKey`): a menu takes its key before the page sees it, so an entry
  * on such a key would end what the page does with it.
  *

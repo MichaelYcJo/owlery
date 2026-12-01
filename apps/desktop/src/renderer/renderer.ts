@@ -36,7 +36,6 @@ import { askedSignIn, closeSignIn, showSignIn, SIGN_IN_SIZE, signInRefused, take
 import { initTheme } from "./theme";
 import {
   agentKind,
-  archivalOf,
   asksFetch,
   mergesHint,
   mergesText,
@@ -49,18 +48,8 @@ import {
   baseMenu,
   baseSays,
   branchMenu,
-  commandKey,
-  daemonEnding,
-  deleteChoice,
-  deleteSays,
-  deletionOf,
-  hiddenRepositories,
-  inboxKey,
   lateSays,
   lacksRecords,
-  lossSections,
-  menuKey,
-  menuTarget,
   PLAN_AWAITED,
   planAnswer,
   HAND_OVER_OPTION,
@@ -68,16 +57,9 @@ import {
   planLine,
   REGISTER_ONLY_SAYS,
   recordsDialog,
-  recordsOf,
   registered,
   registerFields,
-  removalChoice,
-  removalOf,
   renameChoice,
-  repositoryMenu,
-  runningSessions,
-  sameValues,
-  sessionSections,
   settingsBases,
   settingsFields,
   accountChoices,
@@ -88,25 +70,23 @@ import {
   offersAccounts,
   shownSetup,
   workItemFields,
-  workItemMenu,
   unanswered,
   type BaseAnswer,
   type BaseChoice,
   type BranchChoice,
   type BranchOption,
   type FormPlan,
-  type LossRow,
-  type MenuAction,
   type PlanAnswered,
   type RecordsPlanned,
-  type Removal,
   type RenamePlanned,
-  type SessionsNamed,
-  type StateFilter,
 } from "./view";
 import { daemonLists, daemonNotice, refusalSays } from "./view/connection";
 import { decisionLines } from "./view/decisions";
+import { commandKey, hiddenRepositories, inboxKey, type StateFilter } from "./view/lists";
+import { menuKey, menuTarget, repositoryMenu, workItemMenu, type MenuAction } from "./view/menus";
 import { batchNotifications, chainNotifications, notificationFor, parkNotifications, lapseNotifications, pullRequestNotifications, notificationOpens } from "./view/notifications";
+import { archivalOf, daemonEnding, deleteChoice, deleteSays, deletionOf, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections, type LossRow, type Removal, type SessionsNamed } from "./view/removal";
+import { recordsOf } from "./view/repository";
 import { changedSet, changedSetAfter } from "./view/summary";
 import { issueField } from "./issue-field";
 import { closeFront, detachUnshown, dropClosed, dropHeadless, enterView, findable, finding, initView, leaveView, onStage, openFind, requestRefused, showPaneButtons, showScrollback, showTerminalColours, showView, startSize, stepFind, takeAccountChange, takeAnswers, takeBackRefusal, takeGateOutput, takeHeadless, takeLedger, takePaneName, takeBackRecords, takeRecordFile, takeStarted, write } from "./work-item-view";
@@ -432,7 +412,7 @@ function dialogOpen(): boolean {
   return document.querySelector('dialog[open], [role="menu"]') !== null;
 }
 
-/** Acts on a key pressed with the Command key, on every screen: K puts the focus in the search field, N opens the "New work item" form, W closes the pane in front, F opens the find bar over the pane in front, and G with or without the Shift key goes to the previous or the next match while the bar is open (./view, `commandKey`). The key is kept from the terminal whatever it did. */
+/** Acts on a key pressed with the Command key, on every screen: K puts the focus in the search field, N opens the "New work item" form, W closes the pane in front, F opens the find bar over the pane in front, and G with or without the Shift key goes to the previous or the next match while the bar is open (./view/lists, `commandKey`). The key is kept from the terminal whatever it did. */
 function onCommandKey(event: KeyboardEvent): void {
   const key = commandKey({ code: event.code, meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey }, { mac: MAC, dialogOpen: dialogOpen(), menuOpen: menuOpen(), paneInFront: findable(), finding: finding() });
   if (key === null) return;
@@ -547,7 +527,7 @@ function namedRows(lines: readonly string[]): HTMLLIElement[] {
 // What each kept part of a dialog was last drawn from. A draw of the daemon's lists leaves a part alone while those values are the same, so a list keeps its scroll and the row under the pointer keeps its tooltip. A part is kept across a close and an opening too, so `opened` starts every list at its top.
 const drawnFrom = new WeakMap<HTMLElement, readonly unknown[]>();
 
-/** Draws a part of a dialog anew only where the values it is drawn from are not ./view's `sameValues` as those it was last drawn from. `build` reads no value that `from` does not hold, so no value the drawing reads is left out of the comparison. */
+/** Draws a part of a dialog anew only where the values it is drawn from are not ./view/removal's `sameValues` as those it was last drawn from. `build` reads no value that `from` does not hold, so no value the drawing reads is left out of the comparison. */
 function drawWhereChanged(part: HTMLElement, from: readonly unknown[], build: () => Node[]): void {
   const last = drawnFrom.get(part);
   if (last !== undefined && sameValues(last, from)) return;
@@ -595,7 +575,7 @@ function lossParts(loss: WorkItemLoss): HTMLElement[] {
   });
 }
 
-/** Draws into a session dialog's container the sections ./view's `sessionSections` gives: the sessions that run, then those that wait for the machine, each section with its heading and a list of its lines. The container is hidden where no section stands. The sections are drawn anew only where a heading or a line changed: the lines are new arrays at each draw, so they are compared by their words. */
+/** Draws into a session dialog's container the sections ./view/removal's `sessionSections` gives: the sessions that run, then those that wait for the machine, each section with its heading and a list of its lines. The container is hidden where no section stands. The sections are drawn anew only where a heading or a line changed: the lines are new arrays at each draw, so they are compared by their words. */
 function drawSessions(id: string, named: SessionsNamed): void {
   const sections = sessionSections(named);
   const container = byId(id);
@@ -1267,7 +1247,7 @@ function openHidden(): void {
  * Draws what the removal's dialog names, from the daemon's lists as they are
  * now: the repository, each work item it holds, each session that runs and
  * apart from them each that waits for the machine, and its two choices as
- * ./view's `removalChoice` has them. Where the
+ * ./view/removal's `removalChoice` has them. Where the
  * choice to delete the work items is taken, it asks the daemon for the loss
  * of each work item it holds none of, and names each loss under its work
  * item. It closes the dialog where the daemon no longer keeps the
@@ -1387,7 +1367,7 @@ function remove(): void {
 
 /**
  * Draws the delete dialog, from the daemon's lists as they are now and from
- * the loss the daemon answered with: the work item, what ./view's
+ * the loss the daemon answered with: the work item, what ./view/removal's
  * `deleteSays` says of the loss, each thing the loss names, each session
  * that runs and apart from them each that waits for the machine, and the
  * two controls as `deleteChoice` has them. It closes the

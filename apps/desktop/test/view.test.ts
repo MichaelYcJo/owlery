@@ -11,9 +11,6 @@ import {
   offersAccounts,
   viewAccount,
   agentKind,
-  archivalOf,
-  archivedHead,
-  archivedIn,
   asksFetch,
   BASE_ANSWER_MS,
   baseKey,
@@ -21,8 +18,6 @@ import {
   branchMenu,
   baseSays,
   cardStaysAt,
-  checkButton,
-  earlierButton,
   machineQueue,
   queuedAhead,
   machineAhead,
@@ -30,43 +25,20 @@ import {
   heavyRanRows,
   closeAsks,
   closeSays,
-  commandKey,
-  daemonEnding,
-  deleteChoice,
-  deleteSays,
-  deletionOf,
   droppedText,
-  emptyList,
-  emptySidebar,
   fileOpener,
   type FileOpener,
-  filterChoices,
-  filterMark,
   FIND_LIMIT,
   findCount,
   findQuery,
-  hiddenRepositories,
-  historyLines,
-  inboxKey,
   capChanges,
   type CapRow,
   keepAwakeControl,
-  keyHints,
   machineDialog,
   lateSays,
-  lastHere,
-  lossSections,
   linkCard,
   linkClick,
   type LinkTarget,
-  markRanges,
-  matchCount,
-  matchSentence,
-  matchWorkItems,
-  menuKey,
-  menuTarget,
-  moveSelection,
-  NEW_WORK_ITEM_SAYS,
   paneChoices,
   paneInFront,
   paneKey,
@@ -74,8 +46,6 @@ import {
   paneAccountChange,
   newPaneMenu,
   paneButtonTitle,
-  paneTabs,
-  pinnedFirst,
   pathCandidates,
   pathTarget,
   pasteAct,
@@ -83,43 +53,30 @@ import {
   planAnswer,
   planLine,
   recentKept,
-  REGISTER_ONLY_SAYS,
   registerFields,
-  removalChoice,
-  removalOf,
   renameChoice,
   replayStep,
   lacksRecords,
   recordsDialog,
-  recordsOf,
   registered,
-  repositoryMenu,
-  rowButtons,
   RUN_SETUP_SAYS,
-  runningSessions,
-  sameValues,
   screenMoves,
   screenTurns,
-  selectedLine,
-  sessionSections,
   settingsBases,
   settingsFields,
   setupSection,
   shownSetup,
-  sidebarTree,
   paneCap,
   paneScrollback,
   sideBySideTitle,
   stageGrid,
   stageOf,
-  submenuPlace,
   tabAccount,
   tabMenu,
   tabSays,
   tellsSize,
   webTarget,
   workItemFields,
-  workItemMenu,
   ISSUE_NEEDS_RECORDS,
   ISSUES_OLDER_SAYS,
   issueActive,
@@ -143,8 +100,6 @@ import {
   type IssueSearch,
   type FormPlan,
   type HeldAccounts,
-  type MenuEntry,
-  type MenuRowItem,
   unanswered,
   mergePatterns,
   mergesHint,
@@ -154,12 +109,14 @@ import {
   routeOpening,
 } from "../src/renderer/view";
 import { NOT_ANSWERED_SAYS } from "../src/renderer/view/connection";
-import { inboxGroups, inboxLine, lineText, setupMark, workItemEntries } from "../src/renderer/view/line";
+import { inboxLine, lineText, setupMark } from "../src/renderer/view/line";
+import { runningSessions } from "../src/renderer/view/removal";
+import { recordsOf } from "../src/renderer/view/repository";
 import { ageOf, tabLabel } from "../src/renderer/view/words";
-import { issueMark } from "../src/renderer/view/work-item";
+import { issueMark, paneTabs } from "../src/renderer/view/work-item";
 import { isRouteChoice, matchesBranch, mergesInto, unreadPattern } from "../src/shared/protocol";
-import { type Account, BASE_FETCH_MS, type BaseFetch, type Cap, type ChainStage, type Decision, type HeadlessInfo, type ListedIssue, type Machine, type PaneKindInfo, type PlanDisk, type RecordsPlan, type Repository, type SessionInfo, type TabColour, type WorkItem, type WorkItemLoss } from "../src/shared/protocol";
-import { headless, HOUR, KINDS, LOGIN, MACHINE, NOW, PROJECT, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
+import { type Account, BASE_FETCH_MS, type BaseFetch, type Cap, type ChainStage, type HeadlessInfo, type ListedIssue, type Machine, type PaneKindInfo, type PlanDisk, type RecordsPlan, type Repository, type SessionInfo, type TabColour, type WorkItem } from "../src/shared/protocol";
+import { headless, HOUR, KINDS, LOGIN, MACHINE, MARKED_TABS, NOW, plain, PROJECT, RUNNING_SETUP, SEARCH, session, SHELL_TABS } from "./view-fixtures";
 describe("tabLabel", () => {
   it("labels the one open pane of a kind in a work item with the kind alone, and never with the daemon's id or the work item's title", () => {
     const tabs = [session(3, { workItemId: 2 }), session(4, { kind: "shell", workItemId: 2 })];
@@ -241,289 +198,6 @@ describe("paneChoices", () => {
   });
 });
 
-describe("selectedLine", () => {
-  it("keeps the selected work item while it is listed, wherever its line now stands", () => {
-    expect(selectedLine([4, 7, 2], 2)).toBe(2);
-  });
-
-  it("gives the first line where nothing is selected or the selected work item is no longer listed", () => {
-    expect(selectedLine([4, 7, 2], undefined)).toBe(4);
-    expect(selectedLine([4, 7, 2], 9)).toBe(4);
-  });
-
-  it("gives nothing where the inbox has no line", () => {
-    expect(selectedLine([], 4)).toBeUndefined();
-    expect(selectedLine([], undefined)).toBeUndefined();
-  });
-});
-
-describe("moveSelection", () => {
-  it("selects the next line and the one before, in the order the lines are displayed", () => {
-    expect(moveSelection([4, 7, 2], 4, "next")).toBe(7);
-    expect(moveSelection([4, 7, 2], 7, "next")).toBe(2);
-    expect(moveSelection([4, 7, 2], 2, "previous")).toBe(7);
-  });
-
-  it("stops at each end of the list", () => {
-    expect(moveSelection([4, 7, 2], 2, "next")).toBe(2);
-    expect(moveSelection([4, 7, 2], 4, "previous")).toBe(4);
-  });
-
-  it("moves from the first line where the selected work item is no longer listed", () => {
-    expect(moveSelection([4, 7, 2], 9, "next")).toBe(7);
-    expect(moveSelection([4, 7, 2], undefined, "previous")).toBe(4);
-  });
-
-  it("selects nothing where the inbox has no line", () => {
-    expect(moveSelection([], 4, "next")).toBeUndefined();
-    expect(moveSelection([], undefined, "previous")).toBeUndefined();
-  });
-});
-
-describe("inboxKey", () => {
-  const INBOX = { inboxInFront: true, dialogOpen: false, menuOpen: false, inField: false, onControl: false };
-  const plain = (code: string) => ({ code, modified: false });
-
-  it("reads J, K and Enter by their place on the keyboard", () => {
-    expect(inboxKey(plain("KeyJ"), INBOX)).toBe("next");
-    expect(inboxKey(plain("KeyK"), INBOX)).toBe("previous");
-    expect(inboxKey(plain("Enter"), INBOX)).toBe("open");
-  });
-
-  it("reads no other key", () => {
-    expect(inboxKey(plain("KeyL"), INBOX)).toBeNull();
-    expect(inboxKey(plain("ArrowDown"), INBOX)).toBeNull();
-  });
-
-  it("reads no key while another screen is in front, a dialog is open, a menu is open or the focus is in a field", () => {
-    for (const code of ["KeyJ", "KeyK", "Enter"]) {
-      expect(inboxKey(plain(code), { ...INBOX, inboxInFront: false })).toBeNull();
-      expect(inboxKey(plain(code), { ...INBOX, dialogOpen: true })).toBeNull();
-      expect(inboxKey(plain(code), { ...INBOX, menuOpen: true })).toBeNull();
-      expect(inboxKey(plain(code), { ...INBOX, inField: true })).toBeNull();
-    }
-  });
-
-  it("reads no key pressed with a modifier key held", () => {
-    for (const code of ["KeyJ", "KeyK", "Enter"]) expect(inboxKey({ code, modified: true }, INBOX)).toBeNull();
-  });
-
-  it("leaves Enter to the control that has the focus, and still moves the selection from there", () => {
-    const onControl = { ...INBOX, onControl: true };
-    expect(inboxKey(plain("Enter"), onControl)).toBeNull();
-    expect(inboxKey(plain("KeyJ"), onControl)).toBe("next");
-    expect(inboxKey(plain("KeyK"), onControl)).toBe("previous");
-  });
-});
-
-describe("menuKey", () => {
-  const FREE = { dialogOpen: false, menuOpen: false, inField: false };
-  const key = (code: string, held: { shift?: boolean; modified?: boolean } = {}) => ({ code, shift: false, modified: false, ...held });
-
-  it("reads M alone, by its place on the keyboard, and F10 with Shift, as the key that opens a menu", () => {
-    expect(menuKey(key("KeyM"), FREE)).toBe(true);
-    expect(menuKey(key("F10", { shift: true }), FREE)).toBe(true);
-  });
-
-  it("reads neither M with Shift nor F10 alone, no other key, and no key with the Command, the Control or the Option key held", () => {
-    expect(menuKey(key("KeyM", { shift: true }), FREE)).toBe(false);
-    expect(menuKey(key("F10"), FREE)).toBe(false);
-    expect(menuKey(key("KeyN"), FREE)).toBe(false);
-    expect(menuKey(key("F9", { shift: true }), FREE)).toBe(false);
-    expect(menuKey(key("KeyM", { modified: true }), FREE)).toBe(false);
-    expect(menuKey(key("F10", { shift: true, modified: true }), FREE)).toBe(false);
-  });
-
-  it("reads neither in a field, with a dialog open or with a menu open", () => {
-    for (const pressed of [key("KeyM"), key("F10", { shift: true })]) {
-      expect(menuKey(pressed, { ...FREE, inField: true })).toBe(false);
-      expect(menuKey(pressed, { ...FREE, dialogOpen: true })).toBe(false);
-      expect(menuKey(pressed, { ...FREE, menuOpen: true })).toBe(false);
-    }
-  });
-});
-
-describe("menuTarget", () => {
-  it("gives the work item of the line the keyboard is on, whatever line is selected", () => {
-    expect(menuTarget({ workItem: 4 }, 7)).toEqual({ workItem: 4 });
-    expect(menuTarget({ workItem: 4 }, undefined)).toEqual({ workItem: 4 });
-  });
-
-  it("gives the repository of the row the keyboard is on", () => {
-    expect(menuTarget({ repository: 2 }, 7)).toEqual({ repository: 2 });
-  });
-
-  it("gives the selected line's work item where the keyboard is on neither, and nothing where no list is in front or it has no line", () => {
-    expect(menuTarget({}, 7)).toEqual({ workItem: 7 });
-    expect(menuTarget({}, undefined)).toBeNull();
-  });
-});
-
-const APPS = [
-  { name: "Zed", kind: "editor" as const },
-  { name: "Warp", kind: "terminal" as const },
-];
-/** Two groups of a repository, in the order they were made. */
-const GROUPS = [
-  { id: 7, name: "Later" },
-  { id: 8, name: "Drafts" },
-];
-/** A menu's entries without their descriptions, which a case of their own holds: an entry that opens a submenu with its items, and a row with its items, read the same way. */
-const plain = (entries: readonly (MenuEntry | MenuRowItem)[]): { label: string; [field: string]: unknown }[] =>
-  entries.map(({ description: _says, ...entry }) => ("opens" in entry ? { ...entry, opens: plain(entry.opens) } : "row" in entry ? { ...entry, row: plain(entry.row) } : entry));
-/** The "Open in" entry of a menu, as `plain` reads it, for a folder and the apps of `APPS`. */
-const openIn = (folder: string) => ({
-  label: "Open in",
-  opens: [
-    { label: "Finder", action: { do: "open", folder, app: null }, divides: false },
-    { label: "Zed", action: { do: "open", folder, app: "Zed" }, divides: false },
-    { label: "Warp", action: { do: "open", folder, app: "Warp" }, divides: false },
-  ],
-  divides: true,
-});
-/** The labels of the items an entry's submenu holds, or nothing where the entry opens none. */
-const opened = (entries: readonly MenuEntry[], label: string): string[] | undefined => entries.flatMap((entry) => (entry.label === label && "opens" in entry ? [entry.opens.map((item) => item.label)] : []))[0];
-
-describe("workItemMenu", () => {
-  it("holds, in this order, Rename, Route…, Open in, the two copies, Pin, Mute notifications, Archive and Delete, each with what its press does, and Open in with no action of its own and a submenu of Finder and each installed app", () => {
-    expect(plain(workItemMenu(LOGIN, APPS, []))).toEqual([
-      { label: "Rename", action: { do: "rename", id: 1 }, divides: false },
-      { label: "Route…", action: { do: "route", id: 1 }, divides: false },
-      openIn("/w/project/fix-the-login-bug"),
-      { label: "Copy path", action: { do: "copy", text: "/w/project/fix-the-login-bug" }, divides: true },
-      { label: "Copy branch name", action: { do: "copy", text: "owlery/fix-the-login-bug" }, divides: false },
-      { label: "Pin", action: { do: "set", id: 1, pinned: true }, divides: true },
-      { label: "Mute notifications", action: { do: "set", id: 1, muted: true }, divides: false },
-      { label: "Archive", action: { do: "archive", id: 1 }, divides: true },
-      { label: "Delete", action: { do: "delete", id: 1 }, divides: false },
-    ]);
-  });
-
-  it("offers Finder alone where no app is installed", () => {
-    const menu = workItemMenu(LOGIN, [], []);
-    expect(menu.map((item) => item.label)).toEqual(["Rename", "Route…", "Open in", "Copy path", "Copy branch name", "Pin", "Mute notifications", "Archive", "Delete"]);
-    expect(opened(menu, "Open in")).toEqual(["Finder"]);
-    expect(opened(workItemMenu({ ...LOGIN, archivedAt: 50 }, [], []), "Open in")).toEqual(["Finder"]);
-  });
-
-  it("offers Unpin for a pinned work item and Unmute notifications for a muted one", () => {
-    const items = plain(workItemMenu({ ...LOGIN, pinned: true, muted: true }, [], []));
-    expect(items.slice(-4, -2)).toEqual([
-      { label: "Unpin", action: { do: "set", id: 1, pinned: false }, divides: true },
-      { label: "Unmute notifications", action: { do: "set", id: 1, muted: false }, divides: false },
-    ]);
-  });
-
-  it("holds, between Mute notifications and Archive, Move to for each group of the work item's repository but its own, in the groups' order, and Move out of where it stands in one, each with what its press sets", () => {
-    const moves = (workItem: WorkItem) => plain(workItemMenu(workItem, [], GROUPS)).slice(7, -2);
-    expect(moves(LOGIN)).toEqual([
-      { label: "Move to Later", action: { do: "set", id: 1, groupId: 7 }, divides: true },
-      { label: "Move to Drafts", action: { do: "set", id: 1, groupId: 8 }, divides: false },
-    ]);
-    expect(moves({ ...LOGIN, groupId: 7 })).toEqual([
-      { label: "Move to Drafts", action: { do: "set", id: 1, groupId: 8 }, divides: true },
-      { label: "Move out of Later", action: { do: "set", id: 1, groupId: null }, divides: false },
-    ]);
-    // In the one group its repository has, it can move nowhere but out.
-    expect(plain(workItemMenu({ ...LOGIN, groupId: 8 }, [], [{ id: 8, name: "Drafts" }])).slice(7, -2)).toEqual([{ label: "Move out of Drafts", action: { do: "set", id: 1, groupId: null }, divides: true }]);
-    // A group the repository does not hold is one it cannot be moved out of by name: it is offered every group.
-    expect(moves({ ...LOGIN, groupId: 99 }).map((item) => item.label)).toEqual(["Move to Later", "Move to Drafts"]);
-    // The items around them stand as they do without a group.
-    expect(workItemMenu(LOGIN, [], GROUPS).map((item) => item.label)).toEqual(["Rename", "Route…", "Open in", "Copy path", "Copy branch name", "Pin", "Mute notifications", "Move to Later", "Move to Drafts", "Archive", "Delete"]);
-  });
-
-  it("holds Account… after Rename and Route… where the window offers a choice of account, which opens the dialog of the work item's account, and none where it offers none or the work item is archived", () => {
-    expect(plain(workItemMenu(LOGIN, [], [], true)).slice(0, 3)).toEqual([
-      { label: "Rename", action: { do: "rename", id: 1 }, divides: false },
-      { label: "Route…", action: { do: "route", id: 1 }, divides: false },
-      { label: "Account…", action: { do: "account", id: 1 }, divides: false },
-    ]);
-    expect(workItemMenu(LOGIN, [], [], false).map((item) => item.label)).not.toContain("Account…");
-    expect(workItemMenu({ ...LOGIN, archivedAt: 50 }, [], [], true).map((item) => item.label)).not.toContain("Account…");
-  });
-
-  it("holds no Copy branch name for a work item with no branch yet, and says that Delete removes the worktree alone where Owlery did not make the branch, which a daemon of an earlier build made for every work item", () => {
-    const deletes = (workItem: WorkItem) => workItemMenu(workItem, [], []).find((entry) => entry.label === "Delete")?.description;
-    const none: WorkItem = { ...LOGIN, branch: null, ownsBranch: false };
-    expect(workItemMenu(none, [], []).map((item) => item.label)).toEqual(["Rename", "Route…", "Open in", "Copy path", "Pin", "Mute notifications", "Archive", "Delete"]);
-    expect(workItemMenu({ ...none, archivedAt: 50 }, [], []).map((item) => item.label)).toEqual(["Restore", "Open in", "Copy path", "Delete"]);
-    const worktreeAlone = "Remove the work item's worktree from disk, after a dialog names what would be lost. Nothing on a remote is removed.";
-    const withBranch = "Remove the work item's worktree and its local branch from disk, after a dialog names what would be lost. Nothing on a remote is removed.";
-    const { ownsBranch: _owns, ...old } = LOGIN;
-    expect([deletes(none), deletes({ ...LOGIN, ownsBranch: false }), deletes({ ...LOGIN, ownsBranch: true }), deletes(old)]).toEqual([worktreeAlone, worktreeAlone, withBranch, withBranch]);
-  });
-
-  it("holds Route… after Rename for a work item that is not archived, said to change its stages and where its run ends with why, and none on an archived work item's menu (scenario 6)", () => {
-    const route = workItemMenu(LOGIN, [], []).find((entry) => entry.label === "Route…");
-    expect(route).toEqual({ label: "Route…", description: "Change the stages that run for this work item and where its run ends, with why.", action: { do: "route", id: 1 }, divides: false });
-    expect(workItemMenu({ ...LOGIN, archivedAt: 50 }, [], [], true).map((item) => item.label)).not.toContain("Route…");
-  });
-
-  it("says that Rename makes the branch of a work item with no branch yet, keeps the name of a branch Owlery did not make, and renames a branch Owlery made where it was never pushed, which a daemon of an earlier build made for every work item", () => {
-    const renames = (workItem: WorkItem) => workItemMenu(workItem, [], []).find((entry) => entry.label === "Rename")?.description;
-    const { ownsBranch: _owns, ...old } = LOGIN;
-    const owned = "Give the work item another name, and its branch too where the branch was never pushed.";
-    expect([renames({ ...LOGIN, branch: null, ownsBranch: false }), renames({ ...LOGIN, ownsBranch: false }), renames({ ...LOGIN, ownsBranch: true }), renames(old)]).toEqual([
-      "Give the work item another name, and make its branch from that name.",
-      "Give the work item another name. Its branch keeps its name, since Owlery did not make it.",
-      owned,
-      owned,
-    ]);
-  });
-
-  it("holds, after Open in, the item that opens the issue a work item was picked from on GitHub, on an archived work item's menu too, and none for a work item with no issue", () => {
-    const picked: WorkItem = { ...LOGIN, issue: { number: 50, title: "A work item cannot start from a GitHub issue", url: "https://github.com/owner/project/issues/50" } };
-    const item = { label: "Open issue #50 on GitHub", action: { do: "link", url: "https://github.com/owner/project/issues/50" }, divides: false };
-    expect(plain(workItemMenu(picked, APPS, [])).slice(2, 4)).toEqual([openIn("/w/project/fix-the-login-bug"), item]);
-    expect(workItemMenu(picked, [], []).find((entry) => entry.label === "Open issue #50 on GitHub")?.description).toBe("Open https://github.com/owner/project/issues/50 in the browser.");
-    expect(plain(workItemMenu({ ...picked, archivedAt: 50 }, APPS, [])).slice(1, 3)).toEqual([openIn("/w/project/fix-the-login-bug"), item]);
-    expect(workItemMenu({ ...LOGIN, issue: null }, [], []).map((entry) => entry.label)).toEqual(workItemMenu(LOGIN, [], []).map((entry) => entry.label));
-    expect(workItemMenu(LOGIN, [], []).some((entry) => entry.label.startsWith("Open issue"))).toBe(false);
-  });
-
-  it("holds for an archived work item, in this order, Restore, Open in with its submenu of Finder and each installed app, the two copies and Delete: no rename, no pin, no mute, no group and no archive", () => {
-    expect(plain(workItemMenu({ ...LOGIN, pinned: true, archivedAt: 50 }, APPS, GROUPS))).toEqual([
-      { label: "Restore", action: { do: "restore", id: 1 }, divides: false },
-      openIn("/w/project/fix-the-login-bug"),
-      { label: "Copy path", action: { do: "copy", text: "/w/project/fix-the-login-bug" }, divides: true },
-      { label: "Copy branch name", action: { do: "copy", text: "owlery/fix-the-login-bug" }, divides: false },
-      { label: "Delete", action: { do: "delete", id: 1 }, divides: true },
-    ]);
-  });
-});
-
-describe("repositoryMenu", () => {
-  it("holds, in this order, Settings, Change icon, Records and check…, Show archived work items, New group, Open in, Copy path, Hide from sidebar and Remove, each with what its press does, and Open in with no action of its own and a submenu of Finder and each installed app on the repository's folder", () => {
-    expect(plain(repositoryMenu(PROJECT, APPS))).toEqual([
-      { label: "Settings", action: { do: "settings", id: 1 }, divides: false },
-      { label: "Change icon", action: { do: "icon", id: 1 }, divides: false },
-      { label: "Records and check…", action: { do: "records", id: 1 }, divides: false },
-      { label: "Show archived work items", action: { do: "archived", id: 1 }, divides: true },
-      { label: "New group", action: { do: "group", id: 1 }, divides: false },
-      openIn("/r/project"),
-      { label: "Copy path", action: { do: "copy", text: "/r/project" }, divides: true },
-      { label: "Hide from sidebar", action: { do: "hide", id: 1 }, divides: true },
-      { label: "Remove", action: { do: "remove", id: 1 }, divides: false },
-    ]);
-  });
-
-  it("offers Finder alone where no app is installed", () => {
-    const menu = repositoryMenu(PROJECT, []);
-    expect(menu.map((item) => item.label)).toEqual(["Settings", "Change icon", "Records and check…", "Show archived work items", "New group", "Open in", "Copy path", "Hide from sidebar", "Remove"]);
-    expect(opened(menu, "Open in")).toEqual(["Finder"]);
-  });
-
-  it("offers no Records and check… for a repository of a daemon of an earlier build, which sends no records", () => {
-    const { records: _, ...earlier } = PROJECT;
-    expect(repositoryMenu(earlier as Repository, []).map((item) => item.label)).toEqual(["Settings", "Change icon", "Show archived work items", "New group", "Open in", "Copy path", "Hide from sidebar", "Remove"]);
-  });
-});
-
-/** Three Shell panes of the work item 1, in the tabs' order. */
-const SHELL_TABS = [session(4, { kind: "shell" }), session(5, { kind: "shell" }), session(6, { kind: "shell" })];
-/** The same panes as a daemon that keeps a pane's name and colour sends them, none named and none coloured. */
-const MARKED_TABS = SHELL_TABS.map((tab) => ({ ...tab, name: null, colour: null }));
-
 describe("tabMenu", () => {
   it('holds "Rename…" and the row of colours before the close items, with a rule above "Close Pane", where the daemon keeps a pane\'s name and colour, and the row checks the tab\'s colour, or No colour where it has none', () => {
     const row = (checked: TabColour | null) => [
@@ -578,371 +252,6 @@ describe("tabMenu", () => {
     const exited = session(7, { kind: "shell", alive: false });
     expect(tabMenu(exited, [SHELL_TABS[0]!, exited]).map(({ label }) => label)).toEqual(["Close Pane", "Close Other Panes"]);
     expect(plain(tabMenu(SHELL_TABS[0]!, [SHELL_TABS[0]!, exited]))[1]).toEqual({ label: "Close Other Panes", action: { do: "closePanes", ids: [7] }, divides: false });
-  });
-});
-
-describe("a description on hover", () => {
-  it("gives every entry of a work item's menu, of a repository's menu and of a pane's tab's menu, and every item of a submenu and of a row, a description that is not empty and is not its label, and no two entries of one menu or of one submenu the same one", () => {
-    const menus = [workItemMenu(LOGIN, APPS, []), workItemMenu({ ...LOGIN, pinned: true, muted: true }, APPS, []), repositoryMenu(PROJECT, APPS), workItemMenu({ ...LOGIN, archivedAt: 50 }, APPS, []), workItemMenu({ ...LOGIN, groupId: 7 }, APPS, GROUPS), workItemMenu(LOGIN, APPS, GROUPS), tabMenu(SHELL_TABS[1]!, SHELL_TABS), tabMenu(MARKED_TABS[1]!, MARKED_TABS)];
-    // Each submenu, and each row, is read as a menu of its own, after the menus.
-    const submenus = menus.flatMap((menu) => menu.flatMap((entry): (readonly { label: string; description: string }[])[] => ("opens" in entry ? [entry.opens] : "row" in entry ? [entry.row] : [])));
-    for (const menu of [...menus, ...submenus]) {
-      for (const { label, description } of menu) {
-        expect(description.trim(), label).not.toBe("");
-        expect(description, label).not.toBe(label);
-        // A sentence, and not the label with a full stop.
-        expect(description.endsWith("."), label).toBe(true);
-        expect(description.toLowerCase(), label).not.toBe(`${label.toLowerCase()}.`);
-      }
-      expect(new Set(menu.map(({ description }) => description)).size).toBe(menu.length);
-    }
-    expect(menus.map((menu) => menu.length)).toEqual([9, 9, 9, 5, 11, 11, 3, 5]);
-    expect(submenus.map((submenu) => submenu.length)).toEqual([3, 3, 3, 3, 3, 3, 4]);
-  });
-});
-
-describe("submenuPlace", () => {
-  const WINDOW = { width: 800, height: 600 };
-  const SIZE = { width: 200, height: 120 };
-
-  it("puts the submenu's left edge at the menu's right edge and its top edge at the item's, where the window has room at the menu's right, to the last pixel", () => {
-    expect(submenuPlace({ left: 100, right: 300 }, 50, SIZE, WINDOW)).toEqual({ left: 300, top: 50 });
-    expect(submenuPlace({ left: 400, right: 600 }, 0, SIZE, WINDOW)).toEqual({ left: 600, top: 0 });
-  });
-
-  it("puts the submenu's right edge at the menu's left edge where the window has no room at the menu's right and has room at its left", () => {
-    expect(submenuPlace({ left: 401, right: 601 }, 50, SIZE, WINDOW)).toEqual({ left: 201, top: 50 });
-    expect(submenuPlace({ left: 600, right: 800 }, 50, SIZE, WINDOW)).toEqual({ left: 400, top: 50 });
-    expect(submenuPlace({ left: 200, right: 400 }, 50, SIZE, { width: 500, height: 600 })).toEqual({ left: 0, top: 50 });
-  });
-
-  it("moves the submenu inside the window, over part of the menu, where neither side has room, and to the window's left edge where the window is narrower than the submenu", () => {
-    expect(submenuPlace({ left: 150, right: 350 }, 50, SIZE, { width: 500, height: 600 })).toEqual({ left: 300, top: 50 });
-    expect(submenuPlace({ left: 0, right: 150 }, 50, SIZE, { width: 150, height: 600 })).toEqual({ left: 0, top: 50 });
-  });
-
-  it("moves the submenu up where its bottom edge would pass the window's, and never above the window's top", () => {
-    expect(submenuPlace({ left: 100, right: 300 }, 480, SIZE, WINDOW)).toEqual({ left: 300, top: 480 });
-    expect(submenuPlace({ left: 100, right: 300 }, 550, SIZE, WINDOW)).toEqual({ left: 300, top: 480 });
-    expect(submenuPlace({ left: 100, right: 300 }, 550, { width: 200, height: 700 }, WINDOW)).toEqual({ left: 300, top: 0 });
-  });
-
-  it("says of the button at the sidebar's top, of a repository's two buttons and of the form's choice what each does, and tells registering a repository from creating a work item", () => {
-    expect(NEW_WORK_ITEM_SAYS).toBe("Create a work item: a new worktree in a repository, on a branch picked in the form or made later. The form can also register a repository alone.");
-    expect(REGISTER_ONLY_SAYS).toBe("Add the repository to the sidebar without creating a work item, a branch or a worktree.");
-    expect(rowButtons("the project")).toEqual({
-      add: { name: "New work item in the project", says: "Create a work item in the project: a new worktree." },
-      menu: { name: "Menu of the project", says: "Open the menu of the project: its settings, its icon, hiding it and removing it." },
-    });
-  });
-
-  it("names the button of a repository's older check by the word Check and the version, and says to a pointer and to a screen reader whose check it is, that it is older than this app, and that a press opens the commit that moves it", () => {
-    expect(checkButton("the project", "0.0.4")).toEqual({ label: "Check 0.0.4", says: "The pull request check of the project is Owlery 0.0.4's, older than this app. Open to read the commit that moves it." });
-  });
-
-  it("names the button of a repository whose records stand in the earlier form, and says to a pointer and to a screen reader where they stand, that Owlery reads none of them, and that a press opens the commit that moves them", () => {
-    expect(earlierButton("the project", "seal")).toEqual({
-      label: "Records in the earlier form",
-      says: "The work records of the project stand in `seal/`, in the earlier form of the records, which Owlery reads no record of and runs no chain on. Open to read the commit that moves them to IADD's forms.",
-    });
-  });
-});
-
-describe("hiddenRepositories", () => {
-  it("gives the hidden repositories in the daemon's order, and says how many they are, or nothing where none is hidden", () => {
-    const docs: Repository = { ...PROJECT, id: 2, folder: "/r/docs", name: "docs", hidden: true };
-    const third: Repository = { ...PROJECT, id: 3, folder: "/r/third", name: "third", hidden: true };
-    expect(hiddenRepositories([PROJECT])).toEqual({ says: "", hidden: [] });
-    expect(hiddenRepositories([])).toEqual({ says: "", hidden: [] });
-    expect(hiddenRepositories([docs, PROJECT])).toEqual({ says: "1 hidden repository", hidden: [docs] });
-    expect(hiddenRepositories([third, PROJECT, docs])).toEqual({ says: "2 hidden repositories", hidden: [third, docs] });
-  });
-});
-
-describe("removalOf", () => {
-  const DOCS: WorkItem = { ...LOGIN, id: 3, title: "Write the guide", repoId: 2 };
-  const SHELVED: WorkItem = { ...LOGIN, id: 4, title: "Shelved", archivedAt: 50 };
-
-  it("names each work item the repository holds, the archived among them, and none of another repository", () => {
-    expect(removalOf(PROJECT, [LOGIN, DOCS, SEARCH], [SHELVED, { ...SHELVED, id: 5, repoId: 2 }], [], [], KINDS)).toEqual({
-      workItems: [
-        { id: 1, title: "Fix the login bug", archived: false },
-        { id: 2, title: "Speed up search", archived: false },
-        { id: 4, title: "Shelved", archived: true },
-      ],
-      sessions: { running: [], queued: [] },
-      running: { panes: [], headless: [] },
-    });
-    expect(removalOf(PROJECT, [DOCS], [], [], [], KINDS)).toEqual({ workItems: [], sessions: { running: [], queued: [] }, running: { panes: [], headless: [] } });
-  });
-
-  it("names each running session of those work items, a pane by its tab's label and a headless session by its stage, never by its prompt, and gives their ids: no pane that exited, no headless session that ended, and none of another repository's work item", () => {
-    const sessions = [session(5, { kind: "shell" }), session(6, { kind: "shell", alive: false }), session(7, { kind: "shell" }), session(8, { workItemId: 3 }), session(9, { workItemId: 4 }), session(10, { workItemId: null })];
-    const stages = [headless(1), headless(2, { state: "finished" }), headless(3, { state: "failed" }), headless(4, { workItemId: 3 }), headless(5, { workItemId: 2, prompt: "Where is the index built?", role: { role: "inspector", stage: "inspection" } })];
-    expect(removalOf(PROJECT, [LOGIN, DOCS, SEARCH], [SHELVED], sessions, stages, KINDS)).toMatchObject({
-      sessions: { running: ["Shell 1 in Fix the login bug", "Shell 3 in Fix the login bug", "Claude Code in Shelved", "Proofer, round in Fix the login bug", "Inspector, verdict in Speed up search"], queued: [] },
-      running: { panes: [5, 7, 9], headless: [1, 5] },
-    });
-  });
-
-  it("names a headless session that waits for the machine apart from the running ones, by its stage and its work item, and gives its id among those the removal sends (scenario 9)", () => {
-    const stages = [headless(1, { state: "queued" }), headless(2, { prompt: "Where is the index built?", role: { role: "inspector", stage: "inspection" } }), headless(3, { workItemId: 2, state: "queued", prompt: "Who asked?", role: { role: "crafter", stage: "fix-pass" } })];
-    expect(removalOf(PROJECT, [LOGIN, SEARCH], [], [session(5, { kind: "shell" })], stages, KINDS)).toMatchObject({
-      sessions: { running: ["Shell in Fix the login bug", "Inspector, verdict in Fix the login bug"], queued: ["Proofer, round in Fix the login bug", "Crafter, fix pass in Speed up search"] },
-      running: { panes: [5], headless: [2, 1, 3] },
-    });
-  });
-});
-
-describe("what a delete dialog says of a loss", () => {
-  const NOTHING: WorkItemLoss = { branch: null, worktree: null, commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, blocked: null, unreachable: false, stamp: "s" };
-  const CLEAN: WorkItemLoss = { ...NOTHING, branch: "owlery/fix-the-login-bug", worktree: "/w/project/fix-the-login-bug", ignored: [".env", "node_modules/"], ignoredCount: 2 };
-  const HOLDS: WorkItemLoss = { ...CLEAN, commits: [{ hash: "abc1234", subject: "add the form" }], commitCount: 1, uncommitted: ["README.md"], uncommittedCount: 1, untracked: ["newdir/deep/u.txt"], untrackedCount: 1 };
-
-  it("names the branch and the folder a delete removes, each commit by its hash and its subject apart, and each file by its path, under a heading for each kind that counts one in the singular, and leaves out a kind the loss holds none of", () => {
-    expect(lossSections(HOLDS)).toEqual([
-      { caption: "The branch and the folder removed from disk", rows: [{ path: "owlery/fix-the-login-bug" }, { path: "/w/project/fix-the-login-bug" }], more: "" },
-      { caption: "1 commit no other branch, no remote and no tag holds", rows: [{ hash: "abc1234", subject: "add the form" }], more: "" },
-      { caption: "1 file with changes that are not committed", rows: [{ path: "README.md" }], more: "" },
-      { caption: "1 untracked file", rows: [{ path: "newdir/deep/u.txt" }], more: "" },
-      { caption: "2 ignored files and folders, which go with the folder", rows: [{ path: ".env" }, { path: "node_modules/" }], more: "" },
-    ]);
-    expect(lossSections({ ...CLEAN, ignored: [".env"], ignoredCount: 1 }).map(({ caption }) => caption)).toEqual(["The branch and the folder removed from disk", "1 ignored file or folder, which goes with the folder"]);
-    expect(lossSections({ ...NOTHING, branch: "owlery/gone-folder" })).toEqual([{ caption: "The branch removed from disk", rows: [{ path: "owlery/gone-folder" }], more: "" }]);
-    expect(lossSections({ ...NOTHING, worktree: "/w/project/detached" })).toEqual([{ caption: "The folder removed from disk", rows: [{ path: "/w/project/detached" }], more: "" }]);
-    expect(lossSections({ ...NOTHING, unreachable: true })).toEqual([]);
-  });
-
-  it("counts in each heading what the loss counts, and not the entries it lists, and says how many more there are where a list is cut, of each kind by its own count", () => {
-    const cut = lossSections({ ...HOLDS, commitCount: 501, uncommittedCount: 2, untrackedCount: 1, ignoredCount: 14 });
-    expect(cut.map(({ caption }) => caption)).toEqual([
-      "The branch and the folder removed from disk",
-      "501 commits no other branch, no remote and no tag holds",
-      "2 files with changes that are not committed",
-      "1 untracked file",
-      "14 ignored files and folders, which go with the folder",
-    ]);
-    expect(cut.map(({ more }) => more)).toEqual(["", "and 500 more", "and 1 more", "", "and 12 more"]);
-    expect(lossSections({ ...NOTHING, untracked: ["a.txt", "b.txt"], untrackedCount: 2 })[0]?.caption).toBe("2 untracked files");
-  });
-
-  it("offers Force delete only where a commit, a changed file or an untracked file would be lost, and turns Delete on once the loss has arrived, unless the delete is blocked or would lose work and is not forced", () => {
-    expect(deleteChoice(null, false)).toEqual({ forceShown: false, enabled: false });
-    expect(deleteChoice(null, true)).toEqual({ forceShown: false, enabled: false });
-    // The ignored files are named and need no force.
-    expect(deleteChoice(CLEAN, false)).toEqual({ forceShown: false, enabled: true });
-    expect(deleteChoice(HOLDS, false)).toEqual({ forceShown: true, enabled: false });
-    expect(deleteChoice(HOLDS, true)).toEqual({ forceShown: true, enabled: true });
-    for (const lost of [{ commitCount: 1 }, { uncommittedCount: 1 }, { untrackedCount: 1 }]) expect(deleteChoice({ ...CLEAN, ...lost }, false)).toEqual({ forceShown: true, enabled: false });
-    expect(deleteChoice({ ...CLEAN, blocked: "The worktree is locked." }, false)).toEqual({ forceShown: false, enabled: false });
-    expect(deleteChoice({ ...HOLDS, blocked: "The worktree is locked." }, true)).toEqual({ forceShown: true, enabled: false });
-    expect(deleteChoice({ ...NOTHING, unreachable: true }, false)).toEqual({ forceShown: false, enabled: true });
-  });
-
-  it("says before the lists what the delete does: that it is being read, why it cannot run, that work would be lost, that the folder stays where git reads nothing, or what it removes", () => {
-    expect(deleteSays(null)).toBe("Reading what a delete would remove.");
-    expect(deleteSays({ ...HOLDS, blocked: "The worktree /w is locked, so git does not remove it." })).toBe("The worktree /w is locked, so git does not remove it.");
-    expect(deleteSays(HOLDS)).toBe("A delete would lose the work named below. It runs only with Force delete checked.");
-    expect(deleteSays(CLEAN)).toBe("A delete removes the work item's worktree and its local branch, and takes the work item off Owlery's lists.");
-    expect(deleteSays({ ...NOTHING, unreachable: true })).toBe("Git reads nothing in the repository's folder. A delete takes the work item off Owlery's lists, and its folder stays on disk.");
-  });
-
-  it("says that a delete removes the worktree alone where the loss names no branch, and that a branch Owlery did not make stays, where the delete can run", () => {
-    const worktreeAlone: WorkItemLoss = { ...CLEAN, branch: null };
-    const none = { branch: null, ownsBranch: false };
-    const picked = { branch: "feature", ownsBranch: false };
-    expect([deleteSays(worktreeAlone), deleteSays(worktreeAlone, none)]).toEqual(Array(2).fill("A delete removes the work item's worktree, and takes the work item off Owlery's lists."));
-    expect(deleteSays(worktreeAlone, picked)).toBe("A delete removes the work item's worktree, and takes the work item off Owlery's lists. The branch feature stays, since Owlery did not make it.");
-    expect(deleteSays({ ...HOLDS, branch: null }, picked)).toBe("A delete would lose the work named below. It runs only with Force delete checked. The branch feature stays, since Owlery did not make it.");
-    // Where the delete cannot run, or removes nothing on disk, nothing is said of the branch.
-    expect(deleteSays({ ...worktreeAlone, blocked: "The worktree /w is locked, so git does not remove it." }, picked)).toBe("The worktree /w is locked, so git does not remove it.");
-    expect(deleteSays({ ...NOTHING, unreachable: true }, picked)).toBe("Git reads nothing in the repository's folder. A delete takes the work item off Owlery's lists, and its folder stays on disk.");
-    // A branch Owlery made, and one a daemon of an earlier build made, which sends no such field, is the loss's to name.
-    expect([deleteSays(CLEAN, { branch: "owlery/fix-the-login-bug", ownsBranch: true }), deleteSays(CLEAN, { branch: "owlery/fix-the-login-bug" })]).toEqual(Array(2).fill("A delete removes the work item's worktree and its local branch, and takes the work item off Owlery's lists."));
-  });
-
-  describe("removalChoice", () => {
-    const NEITHER = "Owlery will no longer list the repository or its work items. Nothing on disk is removed: the repository's folder, each worktree's folder and each branch stay where they are.";
-
-    it("shows the choice to delete the work items only where the repository holds one, and turns the Trash's choice on where it holds none or the work items are deleted", () => {
-      expect(removalChoice(0, false, false, [], false)).toEqual({ deleteShown: false, trashEnabled: true, forceShown: false, enabled: true, says: NEITHER });
-      expect(removalChoice(2, false, false, [], false)).toEqual({ deleteShown: true, trashEnabled: false, forceShown: false, enabled: true, says: NEITHER });
-      expect(removalChoice(2, true, false, [CLEAN, CLEAN], false)).toMatchObject({ deleteShown: true, trashEnabled: true, forceShown: false, enabled: true });
-    });
-
-    it("turns Remove off, where the work items are deleted, until every loss has arrived, while one is blocked, and while one would lose work and Force delete is not checked", () => {
-      expect(removalChoice(2, true, false, [CLEAN, undefined], false)).toMatchObject({ forceShown: false, enabled: false });
-      expect(removalChoice(2, true, false, [CLEAN, { ...CLEAN, blocked: "locked" }], true)).toMatchObject({ forceShown: false, enabled: false });
-      expect(removalChoice(2, true, false, [CLEAN, HOLDS], false)).toMatchObject({ forceShown: true, enabled: false });
-      expect(removalChoice(2, true, false, [CLEAN, HOLDS], true)).toMatchObject({ forceShown: true, enabled: true });
-      // With the choice not taken, a loss decides nothing.
-      expect(removalChoice(2, false, false, [HOLDS, undefined], false)).toMatchObject({ forceShown: false, enabled: true });
-    });
-
-    it("says what the removal does on disk for each choice", () => {
-      expect(removalChoice(2, true, false, [], false).says).toBe("Owlery will no longer list the repository or its work items. Each work item's worktree, and the local branch Owlery made for it, are deleted, as named below. The repository's folder stays, and nothing on a remote is removed.");
-      expect(removalChoice(0, false, true, [], false).says).toBe("Owlery will no longer list the repository. Its folder moves to the Trash, whole, and nothing in it is erased.");
-      expect(removalChoice(2, true, true, [], false).says).toBe("Owlery will no longer list the repository or its work items. Each work item's worktree, and the local branch Owlery made for it, are deleted, as named below, and the repository's folder then moves to the Trash, whole. Nothing on a remote is removed.");
-      // The Trash's choice counts only where it can be taken.
-      expect(removalChoice(2, false, true, [], false).says).toBe(NEITHER);
-    });
-  });
-
-  it("gives a removal that deletes the stamp of each work item's loss, by the work item's id, and whether it is forced", () => {
-    expect(deletionOf([1, 4], new Map([[1, CLEAN], [4, { ...HOLDS, stamp: "t" }], [9, HOLDS]]), true)).toEqual({ stamps: { 1: "s", 4: "t" }, force: true });
-    // A work item whose loss has not arrived has no stamp, and the daemon refuses the removal.
-    expect(deletionOf([1, 4], new Map([[1, CLEAN]]), false)).toStrictEqual({ stamps: { 1: "s" }, force: false });
-  });
-});
-
-describe("archivalOf", () => {
-  it("names each running session of the work item, a pane by its tab's label and a headless session by its stage, never by its prompt, and gives their ids: no pane that exited, no headless session that ended, and none of another work item", () => {
-    const sessions = [session(5, { kind: "shell" }), session(6, { kind: "shell", alive: false }), session(7, { kind: "shell" }), session(8, { workItemId: 2 }), session(9), session(10, { workItemId: null })];
-    const stages = [headless(1), headless(2, { state: "finished" }), headless(3, { state: "failed" }), headless(4, { workItemId: 2 })];
-    expect(archivalOf(LOGIN, sessions, stages, KINDS)).toEqual({
-      sessions: { running: ["Shell 1", "Shell 3", "Claude Code", "Proofer, round"], queued: [] },
-      running: { panes: [5, 7, 9], headless: [1] },
-    });
-  });
-
-  it("names a headless session that waits for the machine apart from the running ones, by its stage, and gives its id among those the archive sends (scenario 9)", () => {
-    expect(archivalOf(LOGIN, [session(5, { kind: "shell" })], [headless(1, { state: "queued" }), headless(2, { prompt: "Where is the index built?", role: { role: "inspector", stage: "inspection" } })], KINDS)).toEqual({
-      sessions: { running: ["Shell", "Inspector, verdict"], queued: ["Proofer, round"] },
-      running: { panes: [5], headless: [2, 1] },
-    });
-    expect(archivalOf(LOGIN, [], [headless(1, { state: "queued" })], KINDS)).toEqual({ sessions: { running: [], queued: ["Proofer, round"] }, running: { panes: [], headless: [1] } });
-  });
-
-  it("names the pane the work item's setup names Setup, as its tab does", () => {
-    const setting: WorkItem = { ...LOGIN, setup: { ...RUNNING_SETUP, paneId: 5 } };
-    expect(archivalOf(setting, [session(5, { kind: "shell" }), session(7, { kind: "shell" })], [], KINDS).sessions.running).toEqual(["Setup", "Shell"]);
-    expect(removalOf(PROJECT, [setting], [], [session(5, { kind: "shell" }), session(7, { kind: "shell" })], [], KINDS).sessions.running).toEqual(["Setup in Fix the login bug", "Shell in Fix the login bug"]);
-  });
-
-  it("names none where no session of the work item runs or waits, so its archive asks nothing first", () => {
-    expect(archivalOf(LOGIN, [session(6, { alive: false }), session(8, { workItemId: 2 })], [headless(2, { state: "finished" })], KINDS)).toEqual({ sessions: { running: [], queued: [] }, running: { panes: [], headless: [] } });
-  });
-});
-
-describe("sessionSections", () => {
-  const RUNS = "Running sessions that end";
-  const WAITS = "Sessions waiting for the machine that leave the queue";
-
-  it("gives a section of the sessions that run, headed as what ends, and under it a section of the sessions that wait for the machine, headed as what leaves the queue, each with its lines in their order", () => {
-    expect(sessionSections({ running: ["Shell", "Inspector, verdict"], queued: ["Proofer, round 1", "Crafter, fix pass 1"] })).toEqual([
-      { caption: RUNS, lines: ["Shell", "Inspector, verdict"] },
-      { caption: WAITS, lines: ["Proofer, round 1", "Crafter, fix pass 1"] },
-    ]);
-  });
-
-  it("gives no section for a kind that holds no line, so a dialog whose only session waits shows the queue's section alone, and one with no session shows none", () => {
-    expect(sessionSections({ running: [], queued: ["Proofer, round 1"] })).toEqual([{ caption: WAITS, lines: ["Proofer, round 1"] }]);
-    expect(sessionSections({ running: ["Shell"], queued: [] })).toEqual([{ caption: RUNS, lines: ["Shell"] }]);
-    expect(sessionSections({ running: [], queued: [] })).toEqual([]);
-  });
-});
-
-describe("sameValues", () => {
-  const loss = { stamp: "a" };
-
-  it("answers the same for lists that hold the same values in the same places, an object by its identity, so a dialog's part drawn from one is left as it is for the other", () => {
-    expect(sameValues([7, "Renamed here", loss], [7, "Renamed here", loss])).toBe(true);
-    expect(sameValues([], [])).toBe(true);
-  });
-
-  it("answers not the same where one value differs, an object read again among them, and where one list holds the other and more, so a section or a line added at the end is drawn", () => {
-    expect(sameValues([loss], [{ stamp: "a" }])).toBe(false);
-    expect(sameValues(["Running sessions that end", 1, "Shell"], ["Running sessions that end", 1, "Shell in First item"])).toBe(false);
-    expect(sameValues(["Running sessions that end", 1, "Shell"], ["Running sessions that end", 1, "Shell", "Sessions waiting for the machine that leave the queue", 1, "Proofer, round 1"])).toBe(false);
-    expect(sameValues(["Shell", "Proofer, round 1"], ["Shell"])).toBe(false);
-  });
-});
-
-describe("daemonEnding", () => {
-  it("words the dialog before a restart: its head, what a restart ends and what stays, and its button", () => {
-    expect(daemonEnding("restart")).toEqual({
-      head: "Restart the daemon",
-      says: "A restart ends every running session and starts Owlery's background process again, from this build. The panes' tabs and what the chain's sessions answered go with the old process. Work items, their folders and their branches stay as they are.",
-      button: "Restart",
-    });
-  });
-
-  it("words the dialog before a complete quit: its head, what the quit ends and what stays, and its button", () => {
-    expect(daemonEnding("quit")).toEqual({
-      head: "Quit Owlery completely",
-      says: "This ends every running session, stops Owlery's background process and quits Owlery. The panes' tabs and what the chain's sessions answered go with the process. Work items, their folders and their branches stay as they are.",
-      button: "Quit",
-    });
-  });
-});
-
-describe("runningSessions", () => {
-  const SHELVED: WorkItem = { ...LOGIN, id: 4, title: "Shelved", archivedAt: 50 };
-
-  it("names every running session the window holds: each live pane of a listed work item, archived or not, by its tab's label and the work item, then a live pane of no listed work item by its kind's label, then each working headless session by its work item and its prompt, and no pane that exited, no headless session that ended and none that waits", () => {
-    const sessions = [
-      session(5, { kind: "shell" }),
-      session(6, { kind: "shell", alive: false }),
-      session(7, { workItemId: 4 }),
-      session(8, { workItemId: 4, alive: false }),
-      session(9, { kind: "shell", workItemId: null }),
-      session(10, { workItemId: 99 }),
-      session(11, { kind: "shell", workItemId: null, alive: false }),
-    ];
-    // The session of work item 99 has no role, as one a daemon before release 0.0.5 started at a person's request.
-    const stages = [headless(1), headless(2, { state: "finished" }), headless(3, { workItemId: 4, prompt: "Where is the index built?", role: { role: "crafter", stage: "fix-pass" } }), headless(4, { workItemId: 4, state: "failed" }), headless(5, { workItemId: 99, prompt: "Who asked?", role: null }), headless(6, { workItemId: 99, state: "finished" })];
-    expect(runningSessions([LOGIN], [SHELVED], sessions, stages, KINDS)).toEqual({
-      running: [
-        "Shell 1 in Fix the login bug",
-        "Claude Code 1 in Shelved",
-        "Shell",
-        "Claude Code",
-        "Proofer, round in Fix the login bug",
-        "Crafter, fix pass in Shelved",
-        "Session 5",
-      ],
-      queued: [],
-    });
-  });
-
-  it("names each headless session that waits for the machine apart from the running ones, of a listed work item by its stage and the work item and of none by its stage alone (scenario 9)", () => {
-    expect(runningSessions([LOGIN], [SHELVED], [], [headless(1, { state: "queued" }), headless(3, { workItemId: 4, prompt: "Where is the index built?", role: { role: "crafter", stage: "fix-pass" } }), headless(5, { workItemId: 99, prompt: "Who asked?", state: "queued", role: { role: "orchestrator", stage: "judgment" } })], KINDS)).toEqual({
-      running: ["Crafter, fix pass in Shelved"],
-      queued: ["Proofer, round in Fix the login bug", "Orchestrator, judgment"],
-    });
-  });
-
-  it("names a session outside the chain's list by its pair, so the crafter at a build, the crafter at a fix pass and the framer at the frame each read apart (scenario 13 of #54)", () => {
-    const pairs = [
-      { role: "framer", stage: "frame" },
-      { role: "crafter", stage: "build" },
-      { role: "crafter", stage: "fix-pass" },
-    ] as const;
-    expect(runningSessions([], [], [], pairs.map((role, index) => headless(index + 1, { workItemId: 99, prompt: "Who asked?", role })), KINDS)).toEqual({ running: ["Framer, frame", "Crafter, build", "Crafter, fix pass"], queued: [] });
-  });
-
-  it("names none where no session runs or waits", () => {
-    expect(runningSessions([LOGIN], [SHELVED], [session(6, { alive: false })], [headless(2, { state: "finished" })], KINDS)).toEqual({ running: [], queued: [] });
-    expect(runningSessions([], [], [], [], KINDS)).toEqual({ running: [], queued: [] });
-  });
-});
-
-describe("archivedIn", () => {
-  it("gives a repository's archived work items, the one archived last first, and none of another repository", () => {
-    const shelved = (id: number, archivedAt: number, repoId = 1): WorkItem => ({ ...LOGIN, id, repoId, archivedAt });
-    expect(archivedIn(1, [shelved(4, 50), shelved(5, 70, 2), shelved(6, 90), shelved(7, 60)]).map((workItem) => workItem.id)).toEqual([6, 7, 4]);
-    expect(archivedIn(3, [shelved(4, 50)])).toEqual([]);
-  });
-
-  it("keeps two archived at one time in the order given", () => {
-    const shelved = (id: number, archivedAt: number): WorkItem => ({ ...LOGIN, id, archivedAt });
-    expect(archivedIn(1, [shelved(4, 50), shelved(5, 50), shelved(6, 80)]).map((workItem) => workItem.id)).toEqual([6, 4, 5]);
-  });
-});
-
-describe("archivedHead", () => {
-  it("names the repository whose archived work items the screen lists", () => {
-    expect(archivedHead("the project")).toBe("Archived in the project");
   });
 });
 
@@ -1018,25 +327,6 @@ describe("registerFields", () => {
   });
 });
 
-describe("pinnedFirst", () => {
-  const item = (id: number, pinned: boolean) => ({ workItem: { ...LOGIN, id, pinned } });
-
-  it("puts the pinned work items before the others, and keeps the order among the pinned and among the others", () => {
-    expect(pinnedFirst([item(1, false), item(2, true), item(3, false), item(4, true)]).map(({ workItem }) => workItem.id)).toEqual([2, 4, 1, 3]);
-    expect(pinnedFirst([item(1, false), item(2, false)]).map(({ workItem }) => workItem.id)).toEqual([1, 2]);
-  });
-
-  it("puts a pinned work item first in its state's group of the inbox, and before no line of a state a person acts on sooner", () => {
-    const sessions = [session(5, { workItemId: 1, state: "working" }), session(6, { workItemId: 2, state: "waiting" }), session(7, { workItemId: 3, state: "working" })];
-    const third: WorkItem = { ...LOGIN, id: 3, title: "Third", pinned: true };
-    const groups = inboxGroups(pinnedFirst(workItemEntries([LOGIN, SEARCH, third], sessions, KINDS)));
-    expect(groups.map((group) => [group.state, group.entries.map((entry) => entry.workItem.id)])).toEqual([
-      ["waiting", [2]],
-      ["working", [3, 1]],
-    ]);
-  });
-});
-
 describe("setupSection", () => {
   it("says the command has run, and for how long, while it runs, and offers no run again", () => {
     expect(setupSection({ ...LOGIN, setup: RUNNING_SETUP }, 1000 + 3 * 60_000)).toEqual({ says: "The command has run for 3 min.", command: "pnpm install", copied: [".env", "node_modules/"], more: "", failed: [], runAgain: false });
@@ -1091,61 +381,6 @@ describe("renameChoice", () => {
   it("disables the choice and says nothing until the daemon has answered", () => {
     expect(renameChoice(null, true)).toEqual({ enabled: false, makes: false, says: "" });
     expect(renameChoice(null, false)).toEqual({ enabled: false, makes: false, says: "" });
-  });
-});
-
-describe("lastHere", () => {
-  const MINUTE = 60_000;
-  const HOUR = 60 * MINUTE;
-  const at = 1_000_000_000;
-
-  it("says how long ago the person was last here, in hours and minutes", () => {
-    expect(lastHere(at, at + 2 * HOUR + 40 * MINUTE)).toBe("You were last here 2 h 40 min ago.");
-    expect(lastHere(at, at + 2 * HOUR + 40 * MINUTE + 59_000)).toBe("You were last here 2 h 40 min ago.");
-  });
-
-  it("says minutes alone under an hour, and hours alone where no minute is over", () => {
-    expect(lastHere(at, at + 12 * MINUTE)).toBe("You were last here 12 min ago.");
-    expect(lastHere(at, at + 59 * MINUTE + 59_000)).toBe("You were last here 59 min ago.");
-    expect(lastHere(at, at + 3 * HOUR)).toBe("You were last here 3 h ago.");
-  });
-
-  it("says less than a minute under one, and for a look the clock puts after now", () => {
-    expect(lastHere(at, at + 59_000)).toBe("You were last here less than a minute ago.");
-    expect(lastHere(at, at)).toBe("You were last here less than a minute ago.");
-    expect(lastHere(at, at - 5 * MINUTE)).toBe("You were last here less than a minute ago.");
-  });
-
-  it("says days from a day on, one and several", () => {
-    expect(lastHere(at, at + 23 * HOUR + 59 * MINUTE)).toBe("You were last here 23 h 59 min ago.");
-    expect(lastHere(at, at + 24 * HOUR)).toBe("You were last here 1 day ago.");
-    expect(lastHere(at, at + 71 * HOUR)).toBe("You were last here 2 days ago.");
-  });
-});
-
-describe("paneTabs", () => {
-  function ids(tabs: readonly SessionInfo[]): number[] {
-    return tabs.map((tab) => tab.id);
-  }
-
-  it("gives the work item's live panes, of whatever kind, in the order of their ids", () => {
-    const sessions = [session(6, { kind: "shell" }), session(2), session(4)];
-    expect(ids(paneTabs(LOGIN, sessions))).toEqual([2, 4, 6]);
-  });
-
-  it("gives no tab for another work item's pane or a pane without a work item", () => {
-    const sessions = [session(2), session(9, { workItemId: 2 }), session(4, { workItemId: null })];
-    expect(ids(paneTabs(LOGIN, sessions))).toEqual([2]);
-  });
-
-  it("gives an exited pane its tab for as long as the daemon lists it, whatever the window holds", () => {
-    const sessions = [session(5), session(3, { alive: false }), session(2, { alive: false })];
-    expect(ids(paneTabs(LOGIN, sessions))).toEqual([2, 3, 5]);
-  });
-
-  it("gives no tab where the work item has no pane, so opening its view starts none", () => {
-    expect(paneTabs(LOGIN, [session(3, { workItemId: 2 })])).toEqual([]);
-    expect(paneTabs(LOGIN, [])).toEqual([]);
   });
 });
 
@@ -2002,358 +1237,6 @@ describe("baseSays", () => {
   });
 });
 
-describe("sidebarTree", () => {
-  const DOCS_REPO: Repository = { ...PROJECT, id: 2, folder: "/r/docs", name: "docs" };
-  const DOCS: WorkItem = { ...LOGIN, id: 3, title: "Write the guide", repoId: 2, repo: "/r/docs", repoName: "docs", branch: "owlery/write-the-guide" };
-  const rows = (tree: ReturnType<typeof sidebarTree>) => tree.map((repository) => [repository.id, repository.repo, repository.name, repository.count, repository.entries.map((entry) => entry.workItem.id)]);
-  /** Each repository of a tree with its count, its ungrouped work items and its groups, each group with its name, its id and its work items. */
-  const grouping = (tree: ReturnType<typeof sidebarTree>) => tree.map((repository) => [repository.name, repository.count, repository.entries.map((entry) => entry.workItem.id), repository.groups.map((group) => [group.name, group.id, group.entries.map((entry) => entry.workItem.id)])]);
-
-  it("lists every repository the daemon keeps that is not hidden, in the daemon's order, each with its name, its count and its work items in the daemon's order, a repository with no work item among them", () => {
-    const hidden: Repository = { ...PROJECT, id: 3, folder: "/r/hidden", name: "hidden", hidden: true };
-    const empty: Repository = { ...PROJECT, id: 4, folder: "/r/empty", name: "empty" };
-    const unseen: WorkItem = { ...LOGIN, id: 4, title: "Out of sight", repoId: 3, repo: "/r/hidden", repoName: "hidden" };
-    const sessions = [session(4, { workItemId: 2, state: "waiting" })];
-    // The repositories stand in the store's order, whichever has the first work item.
-    const tree = sidebarTree([DOCS_REPO, hidden, empty, PROJECT], [LOGIN, unseen, DOCS, SEARCH], sessions, KINDS);
-    expect(rows(tree)).toEqual([
-      [2, "/r/docs", "docs", 1, [3]],
-      [4, "/r/empty", "empty", 0, []],
-      [1, "/r/project", "project", 2, [1, 2]],
-    ]);
-    expect(tree[2]?.entries[1]?.line.state).toBe("waiting");
-  });
-
-  it("puts a repository's pinned work items before its others, each in the daemon's order, and none before a work item of another repository", () => {
-    const pinned: WorkItem = { ...SEARCH, pinned: true };
-    const fourth: WorkItem = { ...LOGIN, id: 4, title: "Fourth", pinned: true };
-    const guide: WorkItem = { ...DOCS, pinned: true };
-    expect(rows(sidebarTree([PROJECT, DOCS_REPO], [LOGIN, pinned, guide, fourth], [], KINDS))).toEqual([
-      [1, "/r/project", "project", 3, [2, 4, 1]],
-      [2, "/r/docs", "docs", 1, [3]],
-    ]);
-  });
-
-  it("lists under a repository its ungrouped work items, the pinned one first, and then each group with its own, and leaves a hidden repository out", () => {
-    const hidden: Repository = { ...PROJECT, id: 3, folder: "/r/hidden", name: "hidden", hidden: true, groups: [{ id: 9, name: "Unseen" }] };
-    const empty: Repository = { ...PROJECT, id: 4, folder: "/r/empty", name: "empty" };
-    const grouped: Repository = { ...PROJECT, groups: [{ id: 7, name: "Later" }] };
-    const pinned: WorkItem = { ...SEARCH, pinned: true };
-    const later: WorkItem = { ...LOGIN, id: 5, title: "Later on", groupId: 7 };
-    const unseen: WorkItem = { ...LOGIN, id: 6, repoId: 3, groupId: 9 };
-    expect(grouping(sidebarTree([grouped, hidden, empty], [LOGIN, later, pinned, unseen], [], KINDS))).toEqual([
-      ["project", 3, [2, 1], [["Later", 7, [5]]]],
-      ["empty", 0, [], []],
-    ]);
-  });
-
-  it("lists a repository's groups in the order they were made, one with no work item among them, each group's pinned work items before its others, and a work item whose group its repository does not hold among the ungrouped", () => {
-    const grouped: Repository = { ...PROJECT, groups: [{ id: 7, name: "Later" }, { id: 8, name: "Drafts" }, { id: 4, name: "Earlier id, made last" }] };
-    const other: Repository = { ...DOCS_REPO, groups: [{ id: 9, name: "Theirs" }] };
-    const items: WorkItem[] = [
-      { ...LOGIN, groupId: 4 },
-      { ...SEARCH, groupId: 7 },
-      { ...LOGIN, id: 5, groupId: 7, pinned: true },
-      // A group of another repository, and one no repository holds.
-      { ...LOGIN, id: 6, groupId: 9 },
-      { ...LOGIN, id: 7, groupId: 99 },
-      { ...DOCS, groupId: 9 },
-    ];
-    expect(grouping(sidebarTree([grouped, other], items, [], KINDS))).toEqual([
-      ["project", 5, [6, 7], [["Later", 7, [5, 2]], ["Drafts", 8, []], ["Earlier id, made last", 4, [1]]]],
-      ["docs", 1, [], [["Theirs", 9, [3]]]],
-    ]);
-  });
-
-  it("leaves out a group none of whose work items a search or a filter leaves, counts under the repository the ones left in and out of its groups, and marks a grouped title as an ungrouped one", () => {
-    const grouped: Repository = { ...PROJECT, groups: [{ id: 7, name: "Later" }, { id: 8, name: "Drafts" }] };
-    const items: WorkItem[] = [LOGIN, { ...SEARCH, groupId: 7 }, { ...LOGIN, id: 5, title: "Search the logs", branch: "owlery/search-the-logs", groupId: 8 }];
-    const sessions = [session(4, { workItemId: 2, state: "waiting" })];
-    expect(grouping(sidebarTree([grouped], items, sessions, KINDS, "search"))).toEqual([["project", 2, [], [["Later", 7, [2]], ["Drafts", 8, [5]]]]]);
-    expect(grouping(sidebarTree([grouped], items, sessions, KINDS, "", "waiting"))).toEqual([["project", 1, [], [["Later", 7, [2]]]]]);
-    expect(grouping(sidebarTree([grouped], items, sessions, KINDS, "login"))).toEqual([["project", 1, [1], []]]);
-    // A repository whose one match stands in a group is listed, and one with a group and no match is not.
-    expect(grouping(sidebarTree([grouped], items, sessions, KINDS, "nowhere"))).toEqual([]);
-    expect(sidebarTree([grouped], items, sessions, KINDS, "LOGS")[0]?.groups[0]?.entries.map((entry) => [entry.line.title, entry.marks])).toEqual([["Search the logs", [[11, 15]]]]);
-  });
-
-  it("puts a work item under the repository whose id it names, whatever folder and name the work item carries, and keeps two repositories of one name apart", () => {
-    const other: Repository = { ...PROJECT, id: 2, folder: "/elsewhere/project" };
-    const moved: WorkItem = { ...SEARCH, repoId: 2 };
-    expect(rows(sidebarTree([PROJECT, other], [LOGIN, moved], [], KINDS))).toEqual([
-      [1, "/r/project", "project", 1, [1]],
-      [2, "/elsewhere/project", "project", 1, [2]],
-    ]);
-  });
-
-  it("carries the version of the older check the daemon read of a repository, which its row shows as a button, and none where the daemon read none, sent no such field or sent no records", () => {
-    const WORKFLOW = ".github/workflows/owlery-inspection.yml";
-    const older: Repository = { ...PROJECT, records: { root: "inspection", check: WORKFLOW, broadGate: null, olderCheck: "0.0.4" } };
-    const current: Repository = { ...PROJECT, id: 2, records: { root: "inspection", check: WORKFLOW, broadGate: null, olderCheck: null } };
-    const unsent: Repository = { ...PROJECT, id: 3, records: { root: "inspection", check: WORKFLOW, broadGate: null } };
-    const { records: _, ...earlier } = { ...PROJECT, id: 4 };
-    expect(sidebarTree([older, current, unsent, earlier as Repository], [], [], KINDS).map((repository) => [repository.id, repository.olderCheck])).toEqual([
-      [1, "0.0.4"],
-      [2, null],
-      [3, null],
-      [4, null],
-    ]);
-  });
-
-  it("carries the root in the earlier form the daemon read of a repository, which its row shows as a button, and none where the daemon read none or sent no such field", () => {
-    const moving: Repository = { ...PROJECT, records: { root: null, check: null, broadGate: null, olderCheck: null, earlier: "seal" } };
-    const unsent: Repository = { ...PROJECT, id: 2, records: { root: null, check: null, broadGate: null } };
-    expect(sidebarTree([moving, unsent], [], [], KINDS).map((repository) => [repository.id, repository.earlier])).toEqual([
-      [1, "seal"],
-      [2, null],
-    ]);
-  });
-
-  it("names a repository as the daemon names it, and carries its icon, or none", () => {
-    expect(sidebarTree([{ ...PROJECT, name: "the project", customName: "the project", icon: "P" }, { ...PROJECT, id: 2 }], [LOGIN], [], KINDS).map((repository) => [repository.name, repository.icon])).toEqual([
-      ["the project", "P"],
-      ["project", null],
-    ]);
-  });
-
-  it("makes up no repository: it lists none where the daemon sends none, and none for a work item whose repository the daemon did not send", () => {
-    expect(sidebarTree([], [], [], KINDS)).toEqual([]);
-    expect(sidebarTree([], [LOGIN, DOCS], [], KINDS)).toEqual([]);
-    expect(rows(sidebarTree([PROJECT], [LOGIN, DOCS], [], KINDS))).toEqual([[1, "/r/project", "project", 1, [1]]]);
-  });
-
-  it("marks in each title the letters a search matches, and none where nothing is typed or the match stands elsewhere", () => {
-    const titles = (query: string) => sidebarTree([PROJECT, DOCS_REPO], [LOGIN, SEARCH, DOCS], [], KINDS, query).flatMap((repository) => repository.entries.map((entry) => [entry.line.title, entry.marks]));
-    // "search" stands in the second title and in its branch, and the sidebar draws no branch.
-    expect(titles("SEARCH")).toEqual([["Speed up search", [[9, 15]]]]);
-    // "docs" is the name of the third work item's repository, so its title stays plain.
-    expect(titles("docs")).toEqual([["Write the guide", []]]);
-    expect(titles("")).toEqual([
-      ["Fix the login bug", []],
-      ["Speed up search", []],
-      ["Write the guide", []],
-    ]);
-  });
-
-  it("counts under a repository the work items a search and a filter leave, and leaves out a repository none of whose work items is left, one with no work item among them, while a search is typed or a state is chosen", () => {
-    const empty: Repository = { ...PROJECT, id: 4, folder: "/r/empty", name: "empty" };
-    const sessions = [session(4, { workItemId: 2, state: "waiting" }), session(5, { workItemId: 3, state: "waiting" })];
-    const counts = (query: string, state: Parameters<typeof sidebarTree>[5]) =>
-      sidebarTree([PROJECT, empty, DOCS_REPO], [LOGIN, SEARCH, DOCS], sessions, KINDS, query, state).map((repository) => [repository.name, repository.count, repository.entries.map((entry) => entry.workItem.id)]);
-    expect(counts("", "all")).toEqual([
-      ["project", 2, [1, 2]],
-      ["empty", 0, []],
-      ["docs", 1, [3]],
-    ]);
-    expect(counts("login", "all")).toEqual([["project", 1, [1]]]);
-    expect(counts("", "waiting")).toEqual([
-      ["project", 1, [2]],
-      ["docs", 1, [3]],
-    ]);
-    expect(counts("the", "waiting")).toEqual([["docs", 1, [3]]]);
-    // The repository's own name is typed, and it has no work item to show for it.
-    expect(counts("empty", "all")).toEqual([]);
-    expect(counts("nowhere", "all")).toEqual([]);
-  });
-});
-
-describe("historyLines", () => {
-  const third: WorkItem = { ...LOGIN, id: 3, title: "Third" };
-  const fourth: WorkItem = { ...LOGIN, id: 4, title: "Fourth" };
-
-  it("gives the work items whose agent finished alone, the one that finished last first", () => {
-    const sessions = [
-      session(5, { workItemId: 1, state: "finished", stateSince: 100 }),
-      session(6, { workItemId: 2, state: "working", stateSince: 400 }),
-      session(7, { workItemId: 3, state: "finished", stateSince: 300 }),
-    ];
-    expect(historyLines(workItemEntries([LOGIN, SEARCH, third, fourth], sessions, KINDS)).map((entry) => entry.workItem.id)).toEqual([3, 1]);
-  });
-
-  it("keeps the given order where two finished at the same time, and puts last one whose time the daemon did not send", () => {
-    const sessions = [
-      session(5, { workItemId: 1, state: "finished" }),
-      session(6, { workItemId: 2, state: "finished", stateSince: 200 }),
-      session(7, { workItemId: 3, state: "finished", stateSince: 200 }),
-      session(8, { workItemId: 4, state: "finished", stateSince: 500 }),
-    ];
-    expect(historyLines(workItemEntries([LOGIN, SEARCH, third, fourth], sessions, KINDS)).map((entry) => entry.workItem.id)).toEqual([4, 2, 3, 1]);
-  });
-
-  it("puts a pinned work item first, before one that finished later, and keeps the pinned and the others each in the order of their finish", () => {
-    const pinned = (id: number): WorkItem => ({ ...LOGIN, id, pinned: true });
-    const plain = (id: number): WorkItem => ({ ...LOGIN, id });
-    const sessions = [
-      session(5, { workItemId: 1, state: "finished", stateSince: 100 }),
-      session(6, { workItemId: 2, state: "finished", stateSince: 400 }),
-      session(7, { workItemId: 3, state: "finished", stateSince: 300 }),
-      session(8, { workItemId: 4, state: "finished", stateSince: 200 }),
-      session(9, { workItemId: 5, state: "working", stateSince: 500 }),
-    ];
-    expect(historyLines(workItemEntries([pinned(1), plain(2), plain(3), pinned(4), pinned(5)], sessions, KINDS)).map((entry) => entry.workItem.id)).toEqual([4, 1, 2, 3]);
-  });
-});
-
-describe("markRanges", () => {
-  it("gives every place what is typed stands in a text, in any case of letters", () => {
-    expect(markRanges("Session store for sessions", "sess")).toEqual([
-      [0, 4],
-      [18, 22],
-    ]);
-    expect(markRanges("owlery/fix-the-login-bug", "LOGIN")).toEqual([[15, 20]]);
-  });
-
-  it("gives no place where nothing is typed or the text does not hold it", () => {
-    expect(markRanges("Fix the login bug", "")).toEqual([]);
-    expect(markRanges("Fix the login bug", "search")).toEqual([]);
-  });
-
-  it("marks no letter twice where what is typed overlaps itself", () => {
-    expect(markRanges("aaaa", "aa")).toEqual([
-      [0, 2],
-      [2, 4],
-    ]);
-    expect(markRanges("aaa", "aa")).toEqual([[0, 2]]);
-  });
-});
-
-describe("matchWorkItems", () => {
-  const DOCS: WorkItem = { ...LOGIN, id: 3, title: "Write the guide", repoId: 2, repo: "/r/docs", repoName: "docs", branch: "owlery/write-the-guide" };
-  const sessions = [session(4, { workItemId: 1, state: "waiting" }), session(5, { workItemId: 2, state: "working" }), session(6, { workItemId: 3, state: "finished" })];
-  const FOURTH: WorkItem = { ...LOGIN, id: 4, title: "Tidy up", branch: "owlery/tidy-up" };
-  const ids = (query: string, state: Parameters<typeof matchWorkItems>[2]) =>
-    matchWorkItems(workItemEntries([LOGIN, SEARCH, DOCS, FOURTH], sessions, KINDS), query, state).map((entry) => entry.workItem.id);
-
-  it("leaves the work items whose title, branch or repository's name holds what is typed, in any case of letters", () => {
-    // The first stands in a title alone, and the second in a branch alone.
-    expect(ids("The LOGIN", "all")).toEqual([1]);
-    expect(ids("speed-up", "all")).toEqual([2]);
-    expect(ids("Docs", "all")).toEqual([3]);
-    expect(ids("owlery/", "all")).toEqual([1, 2, 3, 4]);
-    expect(ids("nowhere", "all")).toEqual([]);
-  });
-
-  it("matches nothing else of a work item: not its folder and not its worktree", () => {
-    expect(ids("/r/", "all")).toEqual([]);
-    expect(ids("/w/", "all")).toEqual([]);
-  });
-
-  it("matches a work item with no branch yet by its title and its repository's name, and not by the words its line says in place of a branch", () => {
-    const none: WorkItem = { ...LOGIN, id: 5, title: "Draft the notes", branch: null, ownsBranch: false };
-    const found = (query: string) => matchWorkItems(workItemEntries([none, DOCS], sessions, KINDS), query, "all").map((entry) => entry.workItem.id);
-    expect([found("draft"), found("project"), found("no branch"), found("owlery/")]).toEqual([[5], [5], [], [3]]);
-  });
-
-  it("leaves every work item where nothing is typed and every state is chosen", () => {
-    expect(ids("", "all")).toEqual([1, 2, 3, 4]);
-  });
-
-  it("leaves the work items of the one state chosen, and of no state where that is chosen", () => {
-    expect(ids("", "waiting")).toEqual([1]);
-    expect(ids("", "working")).toEqual([2]);
-    expect(ids("", "finished")).toEqual([3]);
-    expect(ids("", "none")).toEqual([4]);
-  });
-
-  it("leaves, where the decisions are chosen, the work items that hold a decision the person may still act on, one that stands as made or a reversal that waits for a stage, in the order given and whatever their lines' states, and not one whose decisions are all applied or carried", () => {
-    const decision = (state: Decision["state"]): Decision => ({ id: 1, kind: "default", says: "Start from main.", grounds: "Q1 states main.", by: null, state, reversal: state === "decided" ? null : "main에서", landed: null, since: null });
-    const entries = workItemEntries([{ ...FOURTH, decisions: [decision("reversed")] }, { ...DOCS, decisions: [decision("applied"), decision("carried")] }, { ...LOGIN, decisions: [decision("applied"), decision("decided")] }, SEARCH], sessions, KINDS);
-    expect(matchWorkItems(entries, "", "decided").map((entry) => entry.workItem.id)).toEqual([4, 1]);
-    expect(entries.map((entry) => entry.line.state)).toEqual([null, "finished", "waiting", "working"]);
-    // What is typed narrows them as it narrows any other choice.
-    expect(matchWorkItems(entries, "tidy", "decided").map((entry) => entry.workItem.id)).toEqual([4]);
-    expect(matchWorkItems(entries, "", "all")).toHaveLength(4);
-  });
-
-  it("narrows by what is typed and by the state together", () => {
-    expect(ids("project", "working")).toEqual([2]);
-    expect(ids("docs", "working")).toEqual([]);
-  });
-
-  it("reads a repository's name from its folder where the daemon sent none", () => {
-    const unnamed = { ...LOGIN, repo: "/r/older", repoName: undefined } as unknown as WorkItem;
-    expect(matchWorkItems(workItemEntries([unnamed], [], KINDS), "older", "all")).toHaveLength(1);
-  });
-});
-
-describe("matchCount and matchSentence", () => {
-  it("says how many work items match, of how many", () => {
-    expect(matchCount(3, 10)).toBe("3 of 10");
-  });
-
-  it("says the same in words, with what was typed and where it was looked for", () => {
-    expect(matchSentence(3, 10, "sess")).toBe('3 of 10 work items match "sess" in title, branch or repository');
-    expect(matchSentence(0, 1, "x")).toBe('0 of 1 work item matches "x" in title, branch or repository');
-  });
-});
-
-describe("filterChoices", () => {
-  it("offers every state at once, then each group's heading in the inbox's order, and last the work items with a decision to act on", () => {
-    expect(filterChoices()).toEqual([
-      { value: "all", label: "All" },
-      { value: "waiting", label: "Needs you" },
-      { value: "working", label: "Working" },
-      { value: "finished", label: "Finished" },
-      { value: "none", label: "Asleep" },
-      { value: "decided", label: "Decided without asking" },
-    ]);
-  });
-});
-
-describe("filterMark", () => {
-  it("is off at All with nothing typed, and says so to a pointer", () => {
-    expect(filterMark("", "all")).toEqual({ on: false, says: "Showing: All" });
-  });
-
-  it("is on while a state is chosen, a search is typed, or both, and says the state's label and what is typed", () => {
-    expect(filterMark("", "none")).toEqual({ on: true, says: "Showing: Asleep" });
-    expect(filterMark("logs", "all")).toEqual({ on: true, says: 'Showing: All, matching "logs"' });
-    expect(filterMark("logs", "waiting")).toEqual({ on: true, says: 'Showing: Needs you, matching "logs"' });
-  });
-});
-
-describe("emptyList", () => {
-  it("says nothing where the list has a line", () => {
-    expect(emptyList("inbox", 3, 1)).toBe("");
-    expect(emptyList("history", 1, 1)).toBe("");
-  });
-
-  it("says that a search or a filter left no work item, where the screen has some without them", () => {
-    expect(emptyList("inbox", 3, 0)).toBe("No work item matches.");
-    expect(emptyList("history", 2, 0)).toBe("No work item matches.");
-  });
-
-  it("says in each screen's own sentence that it has no line at all", () => {
-    expect(emptyList("inbox", 0, 0)).toBe("No work items yet.");
-    expect(emptyList("history", 0, 0)).toBe("Nothing has finished yet.");
-    expect(emptyList("archived", 0, 0)).toBe("No work item of this repository is archived.");
-    expect(emptyList("archived", 2, 0)).toBe("No work item matches.");
-    expect(emptyList("archived", 2, 1)).toBe("");
-  });
-});
-
-describe("emptySidebar", () => {
-  const docs: Repository = { ...PROJECT, id: 2, folder: "/r/docs", name: "docs" };
-  const hidden: Repository = { ...PROJECT, id: 3, folder: "/r/hidden", name: "hidden", hidden: true };
-
-  it("names the state chosen, the search typed, or both, and how many repositories the daemon keeps that the sidebar does not list, the hidden left out", () => {
-    expect(emptySidebar([PROJECT, docs, hidden], 0, "", "waiting")).toBe('No work item stands under "Needs you", so the sidebar lists none of its 2 repositories.');
-    expect(emptySidebar([PROJECT, docs, hidden], 0, "logs", "all")).toBe('No work item matches "logs", so the sidebar lists none of its 2 repositories.');
-    expect(emptySidebar([PROJECT, docs, hidden], 0, "logs", "none")).toBe('No work item under "Asleep" matches "logs", so the sidebar lists none of its 2 repositories.');
-  });
-
-  it("says of one repository that the sidebar does not list it", () => {
-    expect(emptySidebar([PROJECT, hidden], 0, "", "decided")).toBe('No work item stands under "Decided without asking", so the sidebar does not list its repository.');
-  });
-
-  it("says nothing where the sidebar lists a repository, where nothing narrows it, and where every repository is hidden", () => {
-    expect(emptySidebar([PROJECT, docs], 1, "logs", "waiting")).toBe("");
-    expect(emptySidebar([PROJECT, docs], 0, "", "all")).toBe("");
-    expect(emptySidebar([hidden], 0, "logs", "waiting")).toBe("");
-    expect(emptySidebar([], 0, "logs", "waiting")).toBe("");
-  });
-});
-
 /** What a daemon of an earlier build sends of the same Mac: no scrollback. */
 const { scrollback: _unsent, ...EARLIER_MACHINE } = MACHINE;
 
@@ -2558,85 +1441,6 @@ describe("capChanges", () => {
     const typed = (text: string) => ({ ...fields({}), heavyCommands: { text, toDefault: false } });
     expect(capChanges(heavy, typed("2"), 12)).toEqual({ caps: { heavyCommands: 2 } });
     expect(capChanges(heavy, typed("13"), 12)).toEqual({ refusal: "The limit on heavy commands at once is a whole number from 1 to 12." });
-  });
-});
-
-describe("commandKey", () => {
-  const plain = { code: "KeyK", meta: false, ctrl: false, alt: false, shift: false };
-  const free = { mac: true, dialogOpen: false, menuOpen: false, paneInFront: false, finding: false };
-
-  it("reads K with the Command key as the search's key, by the key's place on the keyboard", () => {
-    expect(commandKey({ ...plain, meta: true }, free)).toBe("search");
-    expect(commandKey({ ...plain, code: "KeyJ", meta: true }, free)).toBeNull();
-  });
-
-  it("reads N with the Command key as the key that opens the \"New work item\" form, and with the Control key where the keyboard has no Command key", () => {
-    expect(commandKey({ ...plain, code: "KeyN", meta: true }, free)).toBe("new");
-    expect(commandKey({ ...plain, code: "KeyN", ctrl: true }, { ...free, mac: false })).toBe("new");
-    expect(commandKey({ ...plain, code: "KeyN", ctrl: true }, free)).toBeNull();
-    expect(commandKey({ ...plain, code: "KeyN" }, free)).toBeNull();
-    expect(commandKey({ ...plain, code: "KeyN", meta: true }, { ...free, dialogOpen: true })).toBeNull();
-    expect(commandKey({ ...plain, code: "KeyN", meta: true, shift: true }, free)).toBeNull();
-  });
-
-  it("reads K with the Control key where the keyboard has no Command key, and not where it has one", () => {
-    expect(commandKey({ ...plain, ctrl: true }, { ...free, mac: false })).toBe("search");
-    expect(commandKey({ ...plain, ctrl: true }, free)).toBeNull();
-    expect(commandKey({ ...plain, meta: true }, { ...free, mac: false })).toBeNull();
-    expect(commandKey({ ...plain, meta: true, ctrl: true }, { ...free, mac: false })).toBeNull();
-  });
-
-  it("reads W with the Command key as the key that closes the pane in front, under the conditions it reads K and N", () => {
-    const w = { ...plain, code: "KeyW" };
-    expect(commandKey({ ...w, meta: true }, free)).toBe("closePane");
-    expect(commandKey({ ...w, ctrl: true }, { ...free, mac: false })).toBe("closePane");
-    expect(commandKey({ ...w, ctrl: true }, free)).toBeNull();
-    expect(commandKey(w, free)).toBeNull();
-    expect(commandKey({ ...w, meta: true }, { ...free, dialogOpen: true })).toBeNull();
-    // With the Shift key it is the menu's key, which closes the window.
-    expect(commandKey({ ...w, meta: true, shift: true }, free)).toBeNull();
-    expect(commandKey({ ...w, meta: true, alt: true }, free)).toBeNull();
-  });
-
-  it("reads no key while a dialog is open, while a menu is open, with no modifier key, or with another one held as well", () => {
-    expect(commandKey({ ...plain, meta: true }, { ...free, dialogOpen: true })).toBeNull();
-    expect(commandKey({ ...plain, meta: true }, { ...free, menuOpen: true })).toBeNull();
-    expect(commandKey({ ...plain, code: "KeyN", meta: true }, { ...free, menuOpen: true })).toBeNull();
-    expect(commandKey(plain, free)).toBeNull();
-    expect(commandKey({ ...plain, meta: true, shift: true }, free)).toBeNull();
-    expect(commandKey({ ...plain, meta: true, alt: true }, free)).toBeNull();
-    expect(commandKey({ ...plain, meta: true, ctrl: true }, free)).toBeNull();
-  });
-
-  it("reads F with the Command key as the find bar's key on a Mac keyboard where a pane is in front, and not on another keyboard", () => {
-    const f = { ...plain, code: "KeyF" };
-    const pane = { ...free, paneInFront: true };
-    expect(commandKey({ ...f, meta: true }, pane)).toBe("find");
-    expect(commandKey({ ...f, meta: true }, { ...pane, finding: true })).toBe("find");
-    expect(commandKey({ ...f, meta: true }, free)).toBeNull();
-    // Control+F is the shell's key on a keyboard without the Command key.
-    expect(commandKey({ ...f, ctrl: true }, { ...pane, mac: false })).toBeNull();
-    expect(commandKey({ ...f, meta: true }, { ...pane, dialogOpen: true })).toBeNull();
-    expect(commandKey({ ...f, meta: true }, { ...pane, menuOpen: true })).toBeNull();
-    expect(commandKey({ ...f, meta: true, shift: true }, pane)).toBeNull();
-    expect(commandKey({ ...f, meta: true, alt: true }, pane)).toBeNull();
-  });
-
-  it("reads G with the Command key as the step to the next match, and with the Shift key as well as the step to the previous one, only while the find bar is open", () => {
-    const g = { ...plain, code: "KeyG" };
-    const finding = { ...free, paneInFront: true, finding: true };
-    expect(commandKey({ ...g, meta: true }, finding)).toBe("findNext");
-    expect(commandKey({ ...g, meta: true, shift: true }, finding)).toBe("findPrevious");
-    // The bar's pane need not be the one in front.
-    expect(commandKey({ ...g, meta: true }, { ...finding, paneInFront: false })).toBe("findNext");
-    expect(commandKey({ ...g, meta: true }, { ...finding, finding: false })).toBeNull();
-    expect(commandKey({ ...g, meta: true, shift: true }, { ...finding, finding: false })).toBeNull();
-    expect(commandKey({ ...g, ctrl: true }, { ...finding, mac: false })).toBeNull();
-    expect(commandKey({ ...g, meta: true }, { ...finding, dialogOpen: true })).toBeNull();
-    expect(commandKey({ ...g, meta: true }, { ...finding, menuOpen: true })).toBeNull();
-    expect(commandKey({ ...g, meta: true, alt: true }, finding)).toBeNull();
-    // The Shift key still keeps K, N and W from the window while the bar is open.
-    expect(commandKey({ ...plain, code: "KeyW", meta: true, shift: true }, finding)).toBeNull();
   });
 });
 
@@ -3568,18 +2372,6 @@ describe("accounts in the window", () => {
     // The pane's menu offers it before "Close Pane", only for such a pane.
     expect(paneMenu(true, false, true).flatMap((item) => (item === null ? ["-"] : [`${item.text}${item.keys === "" ? "" : ` ${item.keys}`}`])).slice(-3)).toEqual(["-", "Change Account\u2026", "Close Pane \u2318W"]);
     expect(paneMenu(true, false).some((item) => item?.act === "account")).toBe(false);
-  });
-});
-
-describe("keyHints", () => {
-  it("says the keys of a list under its preview: the two that move through it, the one that opens the selected line's menu, and the one that opens the form", () => {
-    expect(keyHints("inbox", true)).toEqual(["J K move through the inbox", "M opens the menu", "\u2318N opens a new work item"]);
-    expect(keyHints("history", true)[0]).toBe("J K move through the history");
-    expect(keyHints("archived", true)).toEqual(["J K move through the archived work items", "M opens the menu", "\u2318N opens a new work item"]);
-  });
-
-  it("names the Control key where the keyboard has no Command key", () => {
-    expect(keyHints("inbox", false)[2]).toBe("Ctrl N opens a new work item");
   });
 });
 

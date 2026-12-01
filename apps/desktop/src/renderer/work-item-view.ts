@@ -43,7 +43,6 @@ import {
   paneButtonTitle,
   paneMenu,
   type PaneMenuAct,
-  paneTabs,
   pasteAct,
   pathCandidates,
   pathTarget,
@@ -71,7 +70,7 @@ import { branchPlace, lineSince, stateWithAge } from "./view/line";
 import { answersFor, askedSection, batchSection } from "./view/questions";
 import { GATE_HEAD, type Role } from "./view/stages";
 import { tabLabel } from "./view/words";
-import { repoNameOf } from "./view/work-item";
+import { paneTabs, repoNameOf } from "./view/work-item";
 
 /** A terminal screen: one terminal with its element under the stage. It holds a pane while that pane is on the stage, and is free otherwise. */
 interface Screen {

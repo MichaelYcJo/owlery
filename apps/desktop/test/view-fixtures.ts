@@ -1,6 +1,8 @@
-// The work items, panes, sessions, times and machine that several of the
-// test files of the modules of src/renderer/view/ build their cases on. It
-// is no test file.
+// The work items, panes, sessions, times, machine and repository that
+// several of the test files of the modules of src/renderer/view/ build their
+// cases on, and the reading of a menu's entries without their descriptions.
+// It is no test file.
+import { type MenuEntry, type MenuRowItem } from "../src/renderer/view/menus";
 import { type CommitInfo, type HeadlessInfo, type Machine, type PaneKindInfo, type Repository, type SessionInfo, type WorkItem, type WorktreeSetup } from "../src/shared/protocol";
 
 export const LOGIN: WorkItem = {
@@ -68,3 +70,13 @@ export function commit(hash: string, subject: string, fields: Partial<CommitInfo
 }
 
 export const PROJECT: Repository = { id: 1, folder: "/r/project", name: "project", customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: { root: null, check: null, broadGate: null }, chain: { owl: false } };
+
+/** A menu's entries without their descriptions, which a case of their own holds: an entry that opens a submenu with its items, and a row with its items, read the same way. */
+export const plain = (entries: readonly (MenuEntry | MenuRowItem)[]): { label: string; [field: string]: unknown }[] =>
+  entries.map(({ description: _says, ...entry }) => ("opens" in entry ? { ...entry, opens: plain(entry.opens) } : "row" in entry ? { ...entry, row: plain(entry.row) } : entry));
+
+/** Three Shell panes of the work item 1, in the tabs' order. */
+export const SHELL_TABS = [session(4, { kind: "shell" }), session(5, { kind: "shell" }), session(6, { kind: "shell" })];
+
+/** The same panes as a daemon that keeps a pane's name and colour sends them, none named and none coloured. */
+export const MARKED_TABS = SHELL_TABS.map((tab) => ({ ...tab, name: null, colour: null }));

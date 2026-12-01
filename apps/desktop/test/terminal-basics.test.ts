@@ -30,7 +30,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
-import { CARD_LEAVE_MS, CARD_SHOW_MS, deleteSays } from "../src/renderer/view";
+import { CARD_LEAVE_MS, CARD_SHOW_MS } from "../src/renderer/view";
+import { deleteSays } from "../src/renderer/view/removal";
 import { ROLE_STAGES } from "../src/shared/protocol";
 import { alive, atRestAfterFailure, BuiltApp, formPlanOf, STOP_MS, untilGone } from "./built-app";
 import { openReceiverPane, Received } from "./korean-pane";
@@ -216,7 +217,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     })()`);
     expect(built, "the app has no application menu").not.toBeNull();
     const entries = built as Built[];
-    // The keys the page reads with the Command key (src/renderer/view.ts, `commandKey`), G with the Shift key as well among them, and the three a pane reads with it (`paneKey`). A menu entry on one of them takes the key before the page sees it.
+    // The keys the page reads with the Command key (src/renderer/view/lists.ts, `commandKey`), G with the Shift key as well among them, and the three a pane reads with it (`paneKey`). A menu entry on one of them takes the key before the page sees it.
     const taken = entries.filter(({ accelerator }) => {
       const { key, modifiers } = keyOf(accelerator);
       return (["K", "N", "W", "F", "G", "LEFT", "RIGHT", "BACKSPACE"].includes(key) && modifiers.join("+") === "command") || (key === "G" && modifiers.join("+") === "command+shift");

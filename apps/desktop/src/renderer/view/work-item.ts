@@ -1,11 +1,11 @@
 // What several parts of the window read of a work item: its questions and
 // the ones it is parked with, its chain and the stage that chain runs, its
 // pull request, the work item as the look holds it, the mark of the issue it
-// was picked from, and the name of its repository, each as a daemon of an
-// earlier build sends it too. Like every module of this folder, it draws
-// nothing.
+// was picked from, the name of its repository, and its panes as the tabs of
+// its view list them, each as a daemon of an earlier build sends it too. Like
+// every module of this folder, it draws nothing.
 import { inBatch } from "../../shared/batch";
-import { type Chain, type ChainStage, type Look, type PullRequest, type Question, type WorkItem, type WorkItemIssue } from "../../shared/protocol";
+import { type Chain, type ChainStage, type Look, type PullRequest, type Question, type SessionInfo, type WorkItem, type WorkItemIssue } from "../../shared/protocol";
 
 /** The questions of a work item's record, in the order of the file: the ones the daemon sends, or none for a daemon of an earlier build, which sends no such field. */
 export function questionsOf(workItem: WorkItem): readonly Question[] {
@@ -74,4 +74,13 @@ export function issueMark(workItem: Pick<WorkItem, "issue">): { text: string; ur
 /** The name of a work item's repository: the one the daemon sends, or the last part of the repository's folder for a daemon of an earlier build, which sends none. */
 export function repoNameOf(workItem: WorkItem): string {
   return (workItem.repoName as string | undefined) ?? workItem.repo.split("/").filter(Boolean).at(-1) ?? workItem.repo;
+}
+
+/**
+ * The tabs of a work item's view: its panes as the daemon lists them, whether
+ * their process runs or has exited, in the order of their ids. An exited
+ * pane keeps its tab until it is closed, and the daemon keeps its last output.
+ */
+export function paneTabs(workItem: WorkItem, sessions: readonly SessionInfo[]): SessionInfo[] {
+  return sessions.filter((session) => session.workItemId === workItem.id).sort((a, b) => a.id - b.id);
 }

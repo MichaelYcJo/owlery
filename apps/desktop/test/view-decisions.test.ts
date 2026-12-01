@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { decisionLines, decisionMark, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedMark, wordOwedSays } from "../src/renderer/view/decisions";
 import { inboxGroups, inboxLine, inboxSummary, lineText, workItemEntries } from "../src/renderer/view/line";
-import { matchWorkItems } from "../src/renderer/view";
+import { matchWorkItems } from "../src/renderer/view/lists";
 import { type Decision, type LeftStep, type Look, type WorkItem } from "../src/shared/protocol";
 import { KINDS, LOGIN, SEARCH, session } from "./view-fixtures";
 
