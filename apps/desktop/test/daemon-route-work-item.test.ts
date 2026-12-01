@@ -3,7 +3,8 @@
 // creation or a pane's answer stores, the branches the person merges, the
 // person's change of the route, the routing a first chain start writes, and
 // the route a work item is sent with while the commit of the person's
-// change waits. Every daemon runs on the fake adapter, on a temporary
+// change waits, and who plans and who builds as the routing at the head
+// says (`WorkItem.roles`). Every daemon runs on the fake adapter, on a temporary
 // repository, and no case starts an agent.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,6 +19,9 @@ import { branchOf, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { TODAY } from "./chain-run";
 import { cleanups, daemon, client, clone, withWorkItems } from "./daemon-run";
+
+/** Who plans and who builds as the routing a hand-over writes says. */
+const HANDED_ROWS = { planning: "framer", implementation: "crafter" };
 
 describe("the route of a work item", () => {
   const WORKFLOW = ".github/workflows/owlery-inspection.yml";
@@ -357,7 +361,7 @@ describe("the route of a work item", () => {
 });
 
 describe("the person's change of the route that no commit holds", () => {
-  it("sends the stored answer as the work item's route while its commit waits, though the routing at the head names the route before it, with `routeOwed` saying what the commit waits for, and git's reason after a failed try; and the route the commit made once it is made (#393 scenario 5)", async () => {
+  it("sends the stored answer as the work item's route while its commit waits, though the routing at the head names the route before it, with `routeOwed` saying what the commit waits for, and git's reason after a failed try, and who plans and who builds as the routing at the head says all the while; and the route the commit made once it is made (#393 scenario 5, #558 S6)", async () => {
     const { d, c, made, workItems } = await withWorkItems(["Waiting"], { wordPassMs: 50, wordRetryMs: 200, commitPollMs: 30 });
     const a = workItems[0]!;
     mkdirSync(join(made.repo, ".github", "workflows"), { recursive: true });
@@ -365,7 +369,8 @@ describe("the person's change of the route that no commit holds", () => {
     const name = "1795925907-waiting";
     mkdirSync(join(a.worktree, "agentory", "threads", name), { recursive: true });
     writeFileSync(join(a.worktree, "agentory", "README.md"), `${MARKER}\n`);
-    writeFileSync(join(a.worktree, "agentory", "threads", name, "routing.md"), routingText(name, branchOf(a), TODAY, null, { route: "whole", destination: "pull-request", answered: TODAY }));
+    // The routing a hand-over writes, which names the framer and the crafter.
+    writeFileSync(join(a.worktree, "agentory", "threads", name, "routing.md"), routingText(name, branchOf(a), TODAY, null, { route: "whole", destination: "pull-request", answered: TODAY }, null, new Map(), null, true));
     git(a.worktree, "add", "--all");
     git(a.worktree, "commit", "--quiet", "-m", "chore: declare the work item's routing");
     const last = (): WorkItem | undefined => c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.filter(({ id }) => id === a.id) : [])).at(-1);
@@ -378,6 +383,8 @@ describe("the person's change of the route that no commit holds", () => {
     await c.until(() => (last()?.routeOwed?.waits === "session" ? true : undefined));
     expect([last()?.route, last()?.routeOwed]).toEqual([{ route: "inspection", destination: "pull-request" }, { waits: "session", why: "a session of the work item is working" }]);
     expect(git(a.worktree, "show", `HEAD:agentory/threads/${name}/routing.md`)).toContain("| Review | through the review chain |\n");
+    // The stored answer stands in for the routing's route, and the rows are still the routing's at the head.
+    expect(last()?.roles).toEqual(HANDED_ROWS);
 
     const refusing = join(made.repo, ".git", "hooks", "pre-commit");
     standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
@@ -388,5 +395,32 @@ describe("the person's change of the route that no commit holds", () => {
     await c.until(() => (last()?.routeOwed === null ? true : undefined));
     expect(last()?.route).toMatchObject({ route: "inspection", destination: "pull-request" });
     expect(git(a.worktree, "show", `HEAD:agentory/threads/${name}/routing.md`)).toContain("| Review | straight to the PR |\n");
+    expect(last()?.roles).toEqual(HANDED_ROWS);
+  });
+});
+
+describe("who plans and who builds a work item", () => {
+  it("sends with each work item the answers of the `Planning` and `Implementation` rows of the routing at its branch's head, as the tree's writer writes them for a hand-over and for a pane's work item, a null row where a row holds another answer, and null where the head holds no routing (#558 S1)", async () => {
+    const { c, workItems } = await withWorkItems(["Handed", "Pane", "Unrouted"], { commitPollMs: 30 });
+    const [handed, pane, unrouted] = workItems as [WorkItem, WorkItem, WorkItem];
+    const route = (item: WorkItem, name: string, text: string): void => {
+      mkdirSync(join(item.worktree, "agentory", "threads", name), { recursive: true });
+      writeFileSync(join(item.worktree, "agentory", "README.md"), `${MARKER}\n`);
+      writeFileSync(join(item.worktree, "agentory", "threads", name, "routing.md"), text);
+      git(item.worktree, "add", "--all");
+      git(item.worktree, "commit", "--quiet", "-m", "chore: declare the work item's routing");
+    };
+    route(handed, "1-handed", routingText("1-handed", branchOf(handed), TODAY, null, null, 46, new Map(), null, true));
+    route(pane, "2-pane", routingText("2-pane", branchOf(pane), TODAY));
+    writeFileSync(join(unrouted.worktree, "README.md"), "a change\n");
+    git(unrouted.worktree, "add", "--all");
+    git(unrouted.worktree, "commit", "--quiet", "-m", "docs: a change");
+    const last = (item: WorkItem): WorkItem | undefined => c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.filter(({ id }) => id === item.id) : [])).at(-1);
+    await c.until(() => (last(handed)?.roles && last(pane)?.roles && last(unrouted)?.newCommits === 1 ? true : undefined));
+    expect([last(handed)?.roles, last(pane)?.roles, last(unrouted)?.roles]).toEqual([HANDED_ROWS, { planning: "the session", implementation: "the session" }, null]);
+    // A row that holds another answer reads as null, and the other row as it reads.
+    route(pane, "2-pane", routingText("2-pane", branchOf(pane), TODAY).replace("| Planning | the session |", "| Planning | a person |"));
+    await c.until(() => (last(pane)?.roles?.planning === null ? true : undefined));
+    expect(last(pane)?.roles).toEqual({ planning: null, implementation: "the session" });
   });
 });

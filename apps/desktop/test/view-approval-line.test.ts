@@ -245,6 +245,72 @@ describe("the approval line", () => {
     expect(read(routed({ ...EMPTY, paneStage: { kind: "round", round: 1, since: NOW - 4 * MINUTE } }, "inspection"))).toEqual([NONE_STARTED[1], ["proofer", "working", "Round 1", "Proofer: Round 1, 4 min"], NONE_STARTED[3]]);
   });
 
+  /** The work item on a route, with who plans and who builds as the routing at its head says. */
+  const roled = (workItem: WorkItem, route: RouteName | null, roles: WorkItem["roles"]): WorkItem => ({ ...(route === null ? workItem : routed(workItem, route)), roles });
+  /** The rows a hand-over writes, and the rows a pane's work item writes. */
+  const HANDED_ROWS = { planning: "framer", implementation: "crafter" } as const;
+  const SESSION_ROWS = { planning: "the session", implementation: "the session" } as const;
+  /** The places each route draws where nothing says of any, as `ROUTE_PLACES` gives them, and a routing's direct, which carries a destination. */
+  const ROUTE_LINES: [RouteName | null, string[][]][] = [
+    ["whole", NONE_STARTED.slice(1)],
+    ["left", NONE_STARTED.slice(1)],
+    ["inspection", [NONE_STARTED[1]!, NONE_STARTED[3]!]],
+    ["review", NONE_STARTED.slice(1, 3)],
+    [null, NONE_STARTED.slice(1)],
+  ];
+  const rowsDirect = (workItem: WorkItem, roles: WorkItem["roles"]): WorkItem => ({ ...workItem, route: { route: "direct", destination: "pull-request" }, roles });
+
+  it("draws the framer's place first and not started, before the crafter's, where the routing's Planning row names the framer, under every route that draws a line and on a line with no route, as no button; and says the frame's stage, its failure, its question and its record there as before; and draws no line for the direct route the person chose (#558 S2, S7)", () => {
+    for (const [route, line] of ROUTE_LINES) {
+      expect(read(roled(EMPTY, route, HANDED_ROWS)), String(route)).toEqual([NONE_STARTED[0], ...line]);
+      expect(approvalPlaces(roled(EMPTY, route, HANDED_ROWS))?.map(placeStarted), String(route)).toEqual([false, ...line.map(() => false)]);
+    }
+    expect(read(rowsDirect(EMPTY, HANDED_ROWS))).toEqual([NONE_STARTED[0], NONE_STARTED[1]]);
+    // Once something says of the place, it says that.
+    const handed = roled(EMPTY, "whole", HANDED_ROWS);
+    expect(read({ ...handed, chain: { state: "running", says: "", stages: [stage({ kind: "frame", round: 0 })], since: NOW - 4 * MINUTE } })?.[0]).toEqual(["framer", "working", "Framing", "Framer: Framing, 4 min"]);
+    expect(read({ ...handed, chain: { state: "stopped", says: "", stages: [stage({ kind: "frame", round: 0, state: "failed", failure: "no plan", endedAt: NOW - MINUTE })], since: NOW - 4 * MINUTE } })?.[0]).toEqual(["framer", "failed", "Failed", "Framer: Framing failed"]);
+    expect(read({ ...handed, questions: [{ ...ASKS, by: "framer" }] })?.[0]).toEqual(["framer", "waiting", "Needs you", "Framer: Needs you, 12 min"]);
+    expect(read({ ...handed, recorded: { ...NOTHING, framed: true } })?.[0]).toEqual(["framer", "finished", "Framed", "Framer: Framed"]);
+    // The direct route the person chose makes no records, whatever the rows say.
+    expect(approvalPlaces(roled(EMPTY, "direct", HANDED_ROWS))).toBeNull();
+  });
+
+  it("draws the framer's place only where something says of it where the routing's Planning row names the session, as on a line whose work item carries no rows (#558 S3)", () => {
+    for (const [route, line] of ROUTE_LINES) expect(read(roled(EMPTY, route, { planning: "the session", implementation: "crafter" })), String(route)).toEqual(line);
+    expect(read(roled({ ...EMPTY, recorded: { ...NOTHING, framed: true } }, "whole", { planning: "the session", implementation: "crafter" }))?.[0]).toEqual(["framer", "finished", "Framed", "Framer: Framed"]);
+  });
+
+  const YOUR_SESSION = ["crafter", "no-agent", "Your session", "Crafter: Your session builds the work"];
+
+  it('says "Your session" at the crafter\'s place not started where the routing\'s Implementation row names the session, with the mark of a place not started and as no button, under every route that draws a line; and says the crafter\'s question, stage, pane\'s stage, failure and commits there as before (#558 S4)', () => {
+    for (const [route, line] of ROUTE_LINES) {
+      const places = approvalPlaces(roled(EMPTY, route, SESSION_ROWS));
+      expect(read(roled(EMPTY, route, SESSION_ROWS)), String(route)).toEqual(line.map((place) => (place[0] === "crafter" ? YOUR_SESSION : place)));
+      expect(places?.find(({ role }) => role === "crafter")?.state, String(route)).toBe("no-agent");
+      expect(places?.map(placeStarted), String(route)).toEqual(line.map(() => false));
+    }
+    expect(read(rowsDirect(EMPTY, SESSION_ROWS))).toEqual([YOUR_SESSION]);
+    // A count of commits the daemon has not read says nothing of the place either.
+    expect(read(roled({ ...EMPTY, newCommits: null }, "whole", SESSION_ROWS))?.[0]).toEqual(YOUR_SESSION);
+    const session = roled(EMPTY, "whole", SESSION_ROWS);
+    expect(read({ ...session, newCommits: 1 })?.[0]).toEqual(CRAFTED);
+    expect(read({ ...session, questions: [{ ...ASKS, by: "crafter" }] })?.[0]).toEqual(["crafter", "waiting", "Needs you", "Crafter: Needs you, 12 min"]);
+    expect(read({ ...session, chain: { state: "running", says: "", stages: [stage({ kind: "build", round: 2 })], since: NOW - 4 * MINUTE } })?.[0]).toEqual(["crafter", "working", "Phase 2", "Crafter: Building phase 2, 4 min"]);
+    expect(read({ ...session, chain: { state: "stopped", says: "", stages: [stage({ kind: "build", round: 1, state: "failed", failure: "no commit", endedAt: NOW - MINUTE })], since: NOW - 4 * MINUTE } })?.[0]).toEqual(["crafter", "failed", "Failed", "Crafter: Building phase 1 failed"]);
+    expect(read({ ...session, paneStage: { kind: "fix-pass", round: 1, since: NOW - 4 * MINUTE } })?.[0]).toEqual(["crafter", "working", "Fix pass", "Crafter: Fix pass on round 1, 4 min"]);
+  });
+
+  it("draws the line as a work item that carries no rows draws it where the rows are absent, null, or each row null: the crafter's place not started and the framer's only where something says of it (#558 S5)", () => {
+    const { roles: _roles, ...absent } = roled(EMPTY, "whole", HANDED_ROWS);
+    for (const [route, line] of ROUTE_LINES) {
+      for (const roles of [null, { planning: null, implementation: null }, { planning: null, implementation: "crafter" as const }, { planning: "the session" as const, implementation: null }]) {
+        expect(read(roled(EMPTY, route, roles)), `${String(route)} ${JSON.stringify(roles)}`).toEqual(line);
+      }
+    }
+    expect(read(absent as WorkItem)).toEqual(NONE_STARTED.slice(1));
+  });
+
   it("marks the proofer's place working at the round a running chain's newest stage is, and the crafter's at its fix pass, each with the stage's age in the mark's words, and marks no place for a judgment, for a ruling, for a stage that is not the newest, or for a chain that does not run", () => {
     expect(read(RUNS_ROUND)?.[2]).toEqual(["proofer", "working", "Round 2", "Proofer: Round 2, 4 min"]);
     expect(read(RUNS_ROUND)?.filter((_, place) => place !== 2)).toEqual(read(RECORDED)?.filter((_, place) => place !== 2));

@@ -34,6 +34,17 @@ describe("changesSince", () => {
     expect(changesSince(look(workItems, sessions), workItems, sessions, KINDS)).toEqual([]);
   });
 
+  it("names no work item as changed for who plans and who builds: a look that an earlier build stored without them, and a look taken before the rows changed (#558 S8)", () => {
+    const recorded: Recorded = { framed: false, rounds: 0, gate: null, verdict: null };
+    const present: WorkItem[] = [{ ...LOGIN, newCommits: 1, recorded, inspection: null, route: { route: "whole", destination: "pull-request" }, roles: { planning: "framer", implementation: "crafter" } }, { ...SEARCH, newCommits: 0, recorded, inspection: null, roles: { planning: "the session", implementation: "the session" } }];
+    const { roles: _login, ...loginBefore } = present[0]!;
+    const { roles: _search, ...searchBefore } = present[1]!;
+    for (const before of [[loginBefore, searchBefore], [{ ...loginBefore, roles: { planning: "the session" as const, implementation: "the session" as const } }, { ...searchBefore, roles: null }]]) {
+      expect(changesSince(look(before), present, [], KINDS)).toEqual([]);
+      expect(changedSet(look(before), present, [], KINDS).ids).toEqual([]);
+    }
+  });
+
   it("says a work item the look does not hold is new, and names no rise for it", () => {
     const changes = changesSince(look([{ ...LOGIN, newCommits: 0 }]), [{ ...LOGIN, newCommits: 0 }, { ...SEARCH, newCommits: 2 }], [session(5, { workItemId: 2, state: "finished" })], KINDS);
     expect(changes.map((change) => [change.workItem.id, change.sentence])).toEqual([[2, "Finished. New since you were last here."]]);

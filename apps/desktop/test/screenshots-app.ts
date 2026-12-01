@@ -222,14 +222,12 @@ export function startApp(): void {
     git(tookAt.worktree, "checkout", "--quiet", tookAt.branch);
     git(tookAt.worktree, "merge", "--quiet", "--no-ff", "-m", "Merge the tags of the history", taken);
     tookSays = takenWorkSays({ at: git(tookAt.worktree, "rev-parse", "HEAD").trim(), commit: taken, workItem: TAKEN_RECORDS });
-    // The request's two work items, each in a worktree made from `main`: its routing and its `issue.md` in one commit, as a creation of several commits them, then its batch in the commit of the stage that writes it, the judgment's for the first and the frame's for the second. Both are stored under request 1.
+    // The request's two work items, each in a worktree made from `main`: its routing, in the form a hand-over writes, which names the framer and the crafter, and its `issue.md` in one commit, as a creation of several commits them, then its batch in the commit of the stage that writes it, the judgment's for the first and the frame's for the second. Both are stored under request 1.
     const handed: (ReturnType<typeof item> & { request: number })[] = [];
     for (const { issue, records, grounds, questions, recommends } of HANDED_OVER) {
       const at = await branchedWorktree({ folder: made.repo, title: issue.title, root: made.root });
       const directory = `agentory/threads/${records}`;
-      const chosen = routingText(records, at.branch, TODAY, null, { route: grounds === null ? "whole" : "left", destination: "pull-request", answered: TODAY }, issue.number);
-      const routing = grounds === null ? chosen.replace("| Planning | the session |", "| Planning | framer |") : chosen;
-      if (grounds === null && routing === chosen) throw new Error(`the routing of ${issue.title} names no Planning row to give the framer`);
+      const routing = routingText(records, at.branch, TODAY, null, { route: grounds === null ? "whole" : "left", destination: "pull-request", answered: TODAY }, issue.number, new Map(), null, true);
       write(at.worktree, `${directory}/routing.md`, routing);
       write(at.worktree, `${directory}/${ISSUE_FILE}`, issueRecordText(issue, stored));
       commitAll(at.worktree, "chore: hand over the issue");

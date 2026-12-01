@@ -197,6 +197,14 @@ export interface WorkItem {
   route?: WorkItemRoute | null;
   /** The branch's head commit, where the work item's route takes no inspection and the order owes the step `reviewed` there (`chain.ts#stepOwed`), read with the inspection at each read of the branch. Absent otherwise, and from a daemon of an earlier build: a client reads its absence as null. */
   reviewed?: string | null;
+  /** Who plans and who builds the work item, as the routing at its branch's head says (`WorkItemRoles`), read with the route at each read of the branch and sent also while the person's change of the route waits for its commit and `route` is the stored answer. Null where the daemon read the head and found no routing there that declares the work item, and where git could not say. Absent where the daemon holds no reading of the branch, and from a daemon of an earlier build. A client reads an absent field as null, and a null field or a null row as a row that says nothing. The daemon stores none of it, and it is no change of the work item since a look. */
+  roles?: WorkItemRoles | null;
+}
+
+/** Who plans and who builds a work item: the answers of the `Planning` and `Implementation` rows of the `routing.md` its branch's head holds, as `daemon/routing-declaration.ts#routeRows` reads them, each null where that reader gives null, as for a row absent, written twice or holding another answer. */
+export interface WorkItemRoles {
+  planning: "framer" | "the session" | null;
+  implementation: "crafter" | "the session" | null;
 }
 
 /** A stage of the work item's chain that a pane's session runs through the chain command, as the daemon holds it: the kind and the round `owed` handed, from the daemon's time of its word, or the broad gate the command's `gate` waits for or runs, from its ask. */

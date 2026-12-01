@@ -8,7 +8,7 @@
 import type { WebSocket } from "ws";
 import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import { type Changes, type ClientMessage, type CommitInfo, type CommitMark, type Inspection, type PaneStage, type Running, type ServerMessage, type TakenWork, type WorkItem, type WorkItemRoute, losesWork } from "../shared/protocol";
+import { type Changes, type ClientMessage, type CommitInfo, type CommitMark, type Inspection, type PaneStage, type Running, type ServerMessage, type TakenWork, type WorkItem, type WorkItemRoles, type WorkItemRoute, losesWork } from "../shared/protocol";
 import { ROUTING_TRAILER } from "./chain";
 import type { AccountsSubject } from "./daemon-accounts";
 import { realPathOf } from "./daemon-folders";
@@ -44,6 +44,7 @@ export interface BranchReading {
   marks: CommitMark[];
   route: WorkItemRoute | null;
   reviewed: string | null;
+  roles: WorkItemRoles | null;
   took: TakenWork | null;
 }
 
@@ -523,12 +524,12 @@ export class WorkItemsSubject {
     return this.store.workItems().find(({ item }) => realPathOf(item.worktree) === real)?.item.worktree ?? folder;
   }
 
-  /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; and with what the commits of the person's owed words and of the person's change of its route wait for. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection` and no `took`, so a null says that the head holds none. */
+  /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; and with what the commits of the person's owed words and of the person's change of its route wait for. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `took` and no `roles`, so a null says that the head holds none. */
   workItemOf({ repository, item }: Held): WorkItem {
     const read = this.branches.get(item.id);
     // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The change of the route no commit holds yet is the daemon's to commit, and `routeOwed` says what its commit waits for.
     const { worktreeSize: _size, route: stored, request, routeChange, ...shown } = item;
-    // The routing at the head names the route where the daemon read one there, and the person's answer stands before it, but where the person's change in the view waits for its commit: the window then shows that change.
+    // The routing at the head names the route where the daemon read one there, and the person's answer stands before it, but where the person's change in the view waits for its commit: the window then shows that change. Who plans and who builds is the routing's at the head whichever route is shown, since a change of the route rewrites neither row.
     const answered = stored === null ? null : { route: stored.route, destination: stored.destination };
     const route = routeChange !== null && answered !== null ? answered : (read?.route ?? answered);
     return {
@@ -541,7 +542,7 @@ export class WorkItemsSubject {
       newCommits: this.commitCounts.get(item.id) ?? null,
       commits: read?.commits ?? null,
       changes: read?.changes ?? null,
-      ...(read === undefined ? {} : { inspection: read.inspection, took: read.took }),
+      ...(read === undefined ? {} : { inspection: read.inspection, took: read.took, roles: read.roles }),
       ...(read === undefined || read.marks.length === 0 ? {} : { commitMarks: read.marks }),
       ...(route === null ? {} : { route }),
       ...(request === null ? {} : { request }),
