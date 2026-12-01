@@ -488,7 +488,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     expect(await late.asked({ type: "changeRoute", requestId: 9, workItemId: a.id, route: { route: "whole", destination: "pull-request" }, grounds: "Too late." })).toEqual({ type: "error", requestId: 9, message: "The work item's pull request #1 merged, so no step of its route is left to run." });
   });
 
-  it("holds the merge the person delegated while the work item's record holds a heavy decision the person's last look does not hold, or a step left, says so on the pull request, and merges once the look holds the decision and the step is marked taken (#55, Scope item 10, scenarios 9 and 10)", async () => {
+  it("holds the merge the person delegated while the work item's record holds a heavy decision the person's last look does not hold, or a step left, says so on the pull request, runs the inspection and the pull request stage again once the step is marked taken, whose commit owes the inspection again, and merges at the head they pushed once the look holds the decision (#55, Scope item 10, scenarios 9 and 10)", async () => {
     const stood = await delegated({});
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
@@ -512,10 +512,29 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     const seen = views();
     await c.until(() => (views() >= seen + 2 ? true : undefined));
     expect([held(), merges(stood.gh)]).toEqual([heavyUnreadSays, []]);
+    // A draft holds the merge while the mark is committed, so no read merges at the head before that commit; a read that began before the draft has ended once two more have begun.
+    stood.gh.answer("view", viewAt(at, { isDraft: true }));
+    const drafted = views();
+    await c.until(() => (views() >= drafted + 2 ? true : undefined));
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: at, body: "" }]) });
+    const ran = c.workItem(a.id)?.chain?.stages.length ?? 0;
     const step = c.workItem(a.id)?.steps?.[0]?.id ?? 0;
     expect(await c.asked({ type: "markStepTaken", requestId: 3, workItemId: a.id, stepId: step })).toMatchObject({ type: "done" });
+    // The mark's commit owes the inspection again, so the chain that rested at the end of its route runs it and the pull request stage, whose push carries the mark.
+    const again = await c.until(() => {
+      const chain = c.workItem(a.id)?.chain;
+      return chain?.state === "rested" && chain.stages.length > ran ? chain : undefined;
+    });
+    expect(again.stages.slice(ran).map(({ kind, state }) => [kind, state]).slice(-2)).toEqual([
+      ["inspection", "finished"],
+      ["pull-request", "finished"],
+    ]);
+    const cleared = head(a.worktree);
+    expect(git(a.worktree, "log", "--format=%s", `${at}..${cleared}`).split("\n").filter((line) => line !== "")).toContain(`chore: record that the person took step ${String(step)}`);
+    expect([branchesOf(stood.remote).some((line) => line.endsWith(` ${cleared}`)), merges(stood.gh)]).toEqual([true, []]);
+    stood.gh.answer("view", viewAt(cleared));
     await c.until(() => (merges(stood.gh).length === 1 ? true : undefined));
-    expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", at]]);
+    expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", cleared]]);
   });
 
   it("makes no merge where git cannot name the base the person chose as GitHub names it, as in a clone whose remote was removed, and keeps the pull request it found with no sentence of a hold (scenario 9)", async () => {

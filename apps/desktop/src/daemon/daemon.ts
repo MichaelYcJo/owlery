@@ -4600,7 +4600,10 @@ export class Daemon {
    * ends it, the file stands written, the next try is due `wordRetryMs`
    * after the failure, twice that after the next one, and so on to
    * `WORD_RETRY_MAX_MS`, and the log says why where the reason is another
-   * than the last failed try's. A commit the close ended is no failure, and
+   * than the last failed try's. A commit that holds a step taken, for a work
+   * item whose merge the person chose, starts its chain again where it rests
+   * at the end of its route (`resumeChain`), since the commit owes the
+   * inspection again. A commit the close ended is no failure, and
    * the try ends there: the file stands written, the log says nothing, and
    * the next daemon finds the word in the tree. After any other try it reads what is owed again,
    * and every client is sent the lists where `wordOwed` changed. A work item
@@ -4631,6 +4634,8 @@ export class Daemon {
       const routed = (await this.routingOwed(worktree, directory)) ? [routing] : [];
       await commitPaths(worktree, branch, [relative(worktree, join(directory, RECORD_FILE)), ...routed], wordSubject(read.words, routed.length > 0), [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds());
       this.wordTries.delete(workItemId);
+      // A step taken is a commit of records alone, which owes the inspection again (`chain.ts#stepOwed`): where the person chose the merge, a chain that rests at the end of its route runs that inspection and the pull request stage, whose push the merge then reads (`resumeChain`).
+      if (read.words.taken.length > 0 && held.item.route?.destination === "merge") void this.queueChange(() => this.resumeChain(workItemId, "rested"));
     } catch (error) {
       // The close ended it, and the next daemon finds the word in the tree.
       if (this.ending.signal.aborted) return;
@@ -4892,7 +4897,9 @@ export class Daemon {
    * the person's answers left the work item's record with no open question,
    * and a `rested` one at the end of its route (`Chain.atEnd`) once a commit
    * of the person's change of its route in its view was made outside the
-   * chain's run (`commitRouteChange`). The
+   * chain's run (`commitRouteChange`), or once the commit of a step the
+   * person took was made for a work item whose merge the person chose
+   * (`commitOwed`). The
    * chain runs the step its records owe. Where nothing can start in the work
    * item, or the start is refused as any start is (`whyNoChain`), the chain
    * is `stopped` with a sentence that says why (`chain.ts#notResumedSays`,
