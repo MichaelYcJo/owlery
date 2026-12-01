@@ -543,6 +543,35 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     const chain = await c.chain(id, "rested");
     expect([kinds(chain), c.workItem(id)?.setup?.state]).toEqual([["frame", "build", "gate", "inspection"], "succeeded"]);
   });
+
+  it("says the session's sentence, not the setup's, where a session of the work item works while its worktree's setup command also runs, and starts the next stage once both have ended", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const setupCommandFor = (command: string, id: number) => ({ command: "/bin/sh", args: ["-c", command], env: { OWLERY_PANE_ID: String(id) } });
+    const { adapter, started } = noted(handed({ frame: () => ({ held }) }));
+    const { c, d, hand, made } = await handing(adapter, { setupCommandFor });
+    const id = await hand("inspection");
+    await c.until(() => (started.length === 1 ? true : undefined));
+    // While the frame runs, a pane of the work item starts working and the person runs the worktree's setup again, so both hold the chain when the frame ends.
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 2, workItemId: id });
+    const { session } = await c.message("started", (m) => m.requestId === 2);
+    d.agentEvent(session.id, "UserPromptSubmit", {});
+    const go = join(made.base, "setup-go");
+    const command = `while [ ! -e '${go}' ]; do sleep 0.05; done`;
+    writeFileSync(join(made.repo, ".worktreesetup"), command);
+    c.send({ type: "runSetup", requestId: 3, workItemId: id, cols: 80, rows: 24, setupCommand: command });
+    await c.until(() => (c.workItem(id)?.setup?.state === "running" ? true : undefined));
+    release();
+    const waits = await c.until(() => {
+      const chain = c.workItem(id)?.chain;
+      return chain?.says === paneWorksSays() || chain?.says === paneWorksSays(command) ? chain : undefined;
+    });
+    expect([waits.says, waits.state, kinds(waits), c.workItem(id)?.setup?.state]).toEqual([paneWorksSays(), "running", ["frame"], "running"]);
+    d.agentEvent(session.id, "Stop", {});
+    writeFileSync(go, "");
+    const chain = await c.chain(id, "rested");
+    expect(kinds(chain)).toEqual(["frame", "build", "gate", "inspection"]);
+  });
 });
 
 describe("a stage that cannot go on stops its one work item (#55, scenario 12)", () => {
