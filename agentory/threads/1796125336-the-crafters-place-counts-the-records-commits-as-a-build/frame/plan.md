@@ -63,10 +63,11 @@ Read on 2026-12-01: the issue and the branch on `origin` of each work item the s
 
 ## Operational impact
 
-None. The work adds no migration, no environment variable and no dependency. H1 is an added, optional field of a message, which a window or a daemon of an earlier build reads as absent (S6, S11). This pull request carries the release's version move to 0.3.2: `apps/desktop/package.json` and the pin of `.github/workflows/owlery-inspection.yml`, which clones `v0.3.2` or `release/v0.3.2`.
+None. The work adds no migration, no environment variable and no dependency. H1 is an added, optional field of a message, which a window or a daemon of an earlier build reads as absent (S6, S11). This pull request does not carry the release's version move.
 
 ## Judgments of the run
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-01 | What did the reading at the spawn propose? 0 proposals: 0 agree, 0 agree with a change, 0 reject. S1 to S3 and S6 hold the issue's first *Done when* item, `## Rule changes` its second, S1 to S3, S6 and S12 its third, and H2 with S8 its fourth. | The frame at `44653d91`, read against `gh issue view 570` on 2026-12-01 | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*, of the AgenticSeal plugin 0.45.0 |
+| 2026-12-01 | Does this work item carry release 0.3.2's version move? Yes: the commit that moves it to the release, `dcdc35b9`, sets `apps/desktop/package.json` to 0.3.2 and the pin of `.github/workflows/owlery-inspection.yml` to `v0.3.2` and `release/v0.3.2`. The framer folds the move into *Operational impact* before phase 4 is spawned; the sentence the orchestrator wrote there in that commit is taken back here, since the orchestrator edits no frame file. | `routing.md` *Why this way*, the paragraph of 2026-12-01 on release 0.3.2; this plan's *Overlap with the release*, which has this work merge before #564 | `docs/roadmap.md` *Releases and the tracker*, the bullet on a release branch; `skills/implement/orchestration.md` *A decision the framer rejects stands as its judgment*, on the version move |
