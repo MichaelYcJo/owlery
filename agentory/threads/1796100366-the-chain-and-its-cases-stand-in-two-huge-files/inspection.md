@@ -61,3 +61,42 @@ Not judged here: round 2's question on the daemon part's overlap row (`frame/pla
 target: df376b69 against 39d33ea2
 Verdict: withheld reason: the orchestrator's gaps.md Not verified rows stand open with no person named and no frame/questions.md row: gaps.md:9 (S12's run on the real path, the inspection check at the new pin, which a draft pull request's opened event starts) and gaps.md:7 and gaps.md:8 (the role-session cases, left unrun on a cost judgment at frame/plan.md:87 whose cited section, skills/implement/orchestration.md Orchestrator: the order inside a ticket, holds no such condition); close each row with the run and its commit, or place it as a person's row
 ```
+
+## Second run, at `0482c4f6`
+
+This run audits HEAD `0482c4f6` against `39d33ea2`, which `origin/release/v0.3.1` still resolves to.
+
+Two commits follow the block above. `f3a5c5fd` commits `inspection.md`. `0482c4f6` changes `gaps.md` and `frame/plan.md` and nothing else. `git diff --stat df376b69..HEAD -- . ':(exclude)agentory/threads/'` prints nothing (executed), so no code, test or policy file changed. Each claim of the first run's `## Claims re-run` keeps its result, and none is run again. This run re-reads the three rows the first verdict named, and the parties.
+
+Step 1 holds. `git log --ignore-submodules=none --no-merges --name-only e81bc0cb..HEAD ^39d33ea2` lists `0482c4f6` (`frame/plan.md`, `gaps.md`), `f3a5c5fd` (`inspection.md`) and `df376b69` (`trail/gate.md`). All three paths are under this work item's directory (executed).
+
+Step 2 holds. `agentic pr-body … --body <scratch>/pr-body.md --base 39d33ea2 --check` exited 0 and printed `matches`, for the body rewritten at `0482c4f6` (executed).
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The workflow's step *the check, at Owlery 0.3.1*, run as written, fails at `v0.3.1` and fetches `release/v0.3.1` at `39d33ea2`. The cloned `chain_check.py` then reads the work item's records. | `gaps.md:9` (closed) | in `<scratchpad>/<item>/inspector-2/`, the step's two `git clone` lines with `RUNNER_TEMP` set to that directory; then `python3 <clone>/pr-check/skills/code-review/scripts/chain_check.py --baseline origin/release/v0.3.1` in the worktree, without `--post` | holds (executed). The first clone printed `Remote branch v0.3.1 not found`, and the fallback exited 0 at `39d33ea2`. The check exited 0. It read `inspection.md` and named it as behind HEAD and withheld. It judged no ready pull request, because none exists. `git status --short` printed nothing afterwards. |
+| `pnpm run role:run` at `f3a5c5fd`: `test/role-session.test.ts` passed 1 case and skipped 5, exit 0. | `gaps.md:7`, `gaps.md:8` (closed) | none re-run: the run starts a real `claude` on the owner's login | read. The log `<scratchpad>/<item>/role-run.log` ends with `Tests  1 passed \| 5 skipped (6)`. The case that passed is *answers from its definition, from the appended rules and from a file of the bundle…*. |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| The design, the build, the last round, the changelog, the orchestrator's part of the pull request body | Unchanged since the first run. | The first run's rows. `pr.md` and the changelog did not change, and the body check matches. | none |
+| The orchestrator's account in `gaps.md` `## Not verified` | All three rows are closed, each with the command or step it ran and the commit it ran at. | The tree and the runs above. Each closing cell states what the run reached and what it left: 5 skipped cases, and the step on GitHub's runner to be read on the pull request. | none |
+| The plan's row on `role:run` (`frame/plan.md:87`) | Rewritten in place. The run was taken at `f3a5c5fd`, and the row now cites the section without the condition it does not hold. | `gaps.md:7` and `:8`, and the log. | none |
+
+**The run that closed the two `role-session` rows does not reach the chain's modules.** This is recorded and is not a reason for the verdict.
+
+- **What the run covered.** `pnpm run role:run` sets `OWLERY_ROLE_RUN` to `1`, and that value takes one case, `test/role-session.test.ts:1033`. That case starts a `Daemon` and a work item, then gives the file's own fixed prompt to `Daemon#startRoleSession` as the proofer at a round. It starts no chain, and the case itself calls no unit of `chain.ts` (read, `test/role-session.test.ts:564-620`).
+- **What it did not cover.** The four cases that run through the daemon's chain are `:626`, `:704`, `:786` and `:915`. They need `role:run:framer`, `role:run:crafter`, `role:run:cut` and `role:run:proofer`, and they stay skipped, as the closed rows say. The refusal case also stays skipped.
+- **What holds the chain's lines instead.** The lines those four cases would reach are held by S4, re-run in the first run by the inspector's parser probe, which can fail. They are also held by S8's built-app batch and the broad gate, both read.
+- **What the rows promised.** No promise of the frame names a run of those four cases. The rows' answer cell named `pnpm run role:run`, and the first verdict asked for that run without reading which case it takes.
+
+Whether the four chain runs are owed for a move that changes no line is left to the orchestrator, and through it to the owner. They cost real `claude` sessions.
+
+```iadd
+target: 0482c4f6 against 39d33ea2
+Verdict: cleared
+```
