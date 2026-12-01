@@ -20,4 +20,4 @@ A probe, `apps/desktop/test/test_tmp_build_commits.ts`, assigned `{ buildCommits
 
 ### The screenshot run is owed by the work and taken by phase 4
 
-The phase changes a path under `apps/desktop/src/shared/`, which the `screenshots` entry of `Check inputs` in `agentory/config.json` selects. The change draws nothing: the module's code is the same, and no reader of the field exists yet. Phase 4's *Verified by* cell takes the screenshot run for the work item, after the view reads the field.
+The phase changes a path under `apps/desktop/src/shared/`, which the `screenshots` entry of `Check inputs` in `agentory/config.json` selects. The change draws nothing: the module's code is the same, and `git grep -n buildCommits 6625d216` printed no reader of the field, only its declaration. Phase 4's *Verified by* cell takes the screenshot run for the work item, after the view reads the field.
