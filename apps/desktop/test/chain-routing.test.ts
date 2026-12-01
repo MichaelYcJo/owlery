@@ -1,7 +1,8 @@
 // layer: logic
-// The routing a work item's chain writes at a first start, the questions of
-// a model in the batch and the route question a pane puts. Each case calls
-// the function with the answers it is given.
+// The routing a work item's chain writes at a first start, with the route a
+// pane's environment names, the questions of a model in the batch and the
+// route question a pane puts. Each case calls the function with the answers
+// it is given.
 import { describe, expect, it } from "vitest";
 import { routingText, judgedRoutingText, modelQuestions, JUDGED_ROWS, type RouteAnswer, routeAnswerOf, routeQuestions } from "../src/daemon/chain/routing";
 import { declaredBranch, routeRows, routingAnswer } from "../src/daemon/decision-record";

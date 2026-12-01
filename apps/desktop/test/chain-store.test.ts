@@ -1,8 +1,8 @@
 // layer: logic
 // A work item's chain as the store keeps it: what the store's readers make
 // of a stored chain, an older build's among them, and the sentences a chain
-// read from the store says. Each case calls the reader with the value it is
-// given.
+// says of its stages and of what it waits for. Each case calls the reader or
+// the sentence with the value it is given.
 import { describe, expect, it } from "vitest";
 import { heavyUnreadSays, ignoredSentSays, undecidedCeilingSays, cutNotResumedSays, paneWorksSays, pullRequestCarriesSays, pullRequestOpenSays, runningSays, clearedSays, stoppedSays, withheldSays } from "../src/daemon/chain/says";
 import { chainRead, cutStageRuns, isChain, type WrittenChain } from "../src/daemon/chain/store";
