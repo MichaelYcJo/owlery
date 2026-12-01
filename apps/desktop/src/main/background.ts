@@ -63,8 +63,10 @@ export function appendDrawingSwitches(background: boolean, commandLine: { append
 /**
  * Holds a start in the background from suspension by the system (App Nap on
  * macOS) for the app's life: the hold is never stopped, and the system
- * releases a process's assertions when it ends, however it ended. A person's
- * start holds nothing.
+ * releases a process's assertions when it ends, however it ended. On macOS
+ * the hold is an assertion against the system's idle sleep, so the Mac does
+ * not idle-sleep while such an app runs, whatever keep-awake choice a person
+ * made for the daemon, "Never" among them. A person's start holds nothing.
  */
 export function blockSuspension(background: boolean, blocker: { start(type: "prevent-app-suspension"): number }): void {
   if (background) blocker.start("prevent-app-suspension");

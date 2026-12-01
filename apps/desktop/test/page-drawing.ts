@@ -1,11 +1,12 @@
 // The page's drawing state, as a wait on what the window shows names it where
 // what it waited for never came: the page's `document.visibilityState` as the
 // page answers it, and whether one animation frame came within a bound. A
-// page that draws nothing, as one did while the displays were off with the
-// lid closed (issue #496), makes every such wait run to its bound, and these
-// words let that run read as a page that drew nothing and not as a defect of
-// the case. `page-drawing.test.ts` holds the words on given readings, and
-// `page-drawing-app.test.ts` the reading of a started app's page.
+// page that draws nothing makes every such wait run to its bound, which is
+// issue #496's reading, not shown, of the timeouts while the displays were
+// off with the lid closed. These words let such a run read as a page that
+// drew nothing and not as a defect of the case. `page-drawing.test.ts` holds
+// the words on given readings, and `page-drawing-app.test.ts` the reading of
+// a started app's page.
 
 /**
  * How long the reading waits for an animation frame of the page. The harness's

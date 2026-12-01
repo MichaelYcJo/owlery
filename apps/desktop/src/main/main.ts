@@ -201,7 +201,7 @@ function createWindow(): BrowserWindow {
 }
 
 app.whenReady().then(() => {
-  // In the background the system does not suspend the app while its displays are off (./background, `blockSuspension`).
+  // In the background the system does not suspend the app, and on macOS the Mac does not idle-sleep, while the app runs, whatever keep-awake choice a person made for the daemon (./background, `blockSuspension`).
   blockSuspension(background, powerSaveBlocker);
   mkdirSync(runDir, { recursive: true, mode: 0o700 });
   ipcMain.handle(Channel.daemon, async (): Promise<DaemonConnection | DaemonFailure> => {
