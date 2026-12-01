@@ -12,7 +12,7 @@ The work builds on:
 - `apps/desktop/scripts/tests-reading.mjs` and the test file that holds its cases, as the bound's part leaves them (G10);
 - `docs/architecture.md` and `docs/testing.md` with their Korean editions, `pr-check/README.md`, and the other documents G6 and G8 name.
 
-The structural assumptions are rows of `frame/design.md` *Grounding*: nothing but an import statement names an old path (G4, G5), the grammar of H1 names no citation that is right (G6), and the listing takes a map of folders once the bound's part has merged (G10).
+The structural assumptions are rows of `frame/design.md` *Grounding*: nothing but an import statement names an old path (G4, G5), the grammar of H1 names no citation that is right (G6), every file a citation can name stands at a place H1 reads (G14), and the listing takes a map of folders once the bound's part has merged (G10).
 
 ## Alternatives considered
 
@@ -41,9 +41,17 @@ The structural assumptions are rows of `frame/design.md` *Grounding*: nothing bu
 | Which module of `chain/` takes the opening comment of `chain.ts`. | none | left to the build: no import and no citation names a comment, and `frame/design.md` S2 gives the round its place to read. |
 | How a sweep finds an import whose name the old path only exports again, such as a typecheck with the exports taken out of the working tree. | none | left to the build: phase 7's typecheck checks the result whatever found it. |
 | Whether an import of types alone is written `import type`, and the order of a file's import lines. | none | left to the build: the tree's own convention and its formatter decide, and nothing reads the order. |
-| How the command walks the folders and tells a text file, and whether it uses the walk the bound's part exports. | none | left to the build: H1 states which files are read, and either way reads them. |
+| A15. A citation in a dated measurement under `apps/desktop/measurements` names the file that declares the unit in the tree, and the measured values, commits and dates beside it stay. | A reader opens the unit as it stands now, which may differ from the unit the measurement ran. | chosen: the measurement names the commit it ran at, where `git show` still reads the unit as it was measured, and a citation of a file that no longer declares the unit sends every reader to the wrong file. The case on the tree reads the folder (H1), so a stale citation there fails a build. Phase 6 took it for `apps/desktop/measurements/daemon-git.md` (`trail/phases/phase-6.md`). |
+| A15b. `apps/desktop/measurements` leaves the places of H1. | Its citations stay where no file declares the unit, and the next move of a unit leaves more there with nothing to name them. | rejected |
+| A15c. A measurement's citation keeps the path it had, read at the measurement's commit. | The command reads the working tree with no git (H1), so it names each such citation, unless it learns to read a commit out of the sentence around it. | rejected: which commit a sentence means is meaning, and a guess at it would block a build. |
+| A16. A short form, a `#` and a name after a full citation, is no citation of H1. Where a build re-points a full citation, it reads each short form after it and writes in full each one whose unit the re-pointed file does not declare (`frame/design.md` *Scope* item 3). | A short form after a full citation that a later change re-points keeps meaning a unit of the new file, which may not declare it, and only a round reads it. | chosen: which full citation a short form refers to is meaning, and a script that guesses it blocks a build on a guess. Phase 2 found one such line and split it (`trail/phases/phase-2.md`). |
+| A16b. The command reads a short form as a citation of the file the nearest full citation before it names. | The nearest citation is a guess: phase 2's script took the nearest within four lines, and the short forms of the tree follow a `.py` citation, or are colours such as `#f3efe6`, `#N` or `#hello` (`trail/phases/phase-6.md`). Each is named or misread, and the build that wrote none of them fails. | rejected: `skills/core/SKILL.md` *The rule a mechanism is kept against*, of the AgenticSeal plugin: a reading guessed from words is reported, never used to block. |
+| A16c. The rule forbids the short form, and every citation is written in full. | Each short form of the tree is rewritten, a rule the issue does not ask for, and nothing refuses a short form written after it. | rejected |
+| A17. How the case's given texts write a citation of a unit that does not stand, so that the command names no line of the case's own file. | none | left to the build: the case on the tree reads the file as built (`frame/design.md` *Scope* item 6, S9), so either way the result is held, and no other reader reads the given texts. Phase 1 wrote `@` for `#` in them. |
+| A17b. The command leaves the case's own file out of the files it reads. | An exception in H1's places, and a citation that goes stale in that file's comments is read by nobody. | rejected |
+| How the command walks its places and tells a text file, and whether it uses the walk the bound's part exports. | none | left to the build: H1 states which files are read, and either way reads them. |
 | The words of the command's lines after the path and the line number, and of its one line where it names none. | none | left to the build: a person and an agent read them, and no program does. |
-| Where the listing puts the case's folders beside the size case's in its map. | none | left to the build: H2 states what the listing prints. |
+| Where the listing puts the case's places beside the size case's folders in its map. | none | left to the build: H2 states what the listing prints. |
 
 ## Phases
 
@@ -72,7 +80,7 @@ Read on 2026-12-01: the bound's part at `501fd6c1`, #570's branch at `98fef193`,
 
 ## Operational impact
 
-No migration, no environment variable and no dependency: the command reads with the `typescript` package the desktop app already depends on. The suite gains one `logic` test file. From this merge on, a branch that merges the release branch fails the typecheck at an import of a name from a path that no longer exports it, and fails the case at a citation whose unit does not stand in its file. The pull request edits sentences of `docs/` in place and adds one rule through `frame/design.md` *Rule changes*. This pull request does not carry the release's version move.
+No migration, no environment variable and no dependency: the command reads with the `typescript` package the desktop app already depends on. The suite gains one `logic` test file. From this merge on, a branch that merges the release branch fails the typecheck at an import of a name from a path that no longer exports it, and fails the case at a citation whose unit does not stand in its file. The pull request edits sentences of `docs/` in place, and through `frame/design.md` *Rule changes* adds a rule to `docs/architecture.md` *Overall layout* and rewrites what `docs/testing.md` *The runs of a work item* says the listing names, each in both editions. This pull request does not carry the release's version move.
 
 ## Judgments of the run
 
