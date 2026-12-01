@@ -37,6 +37,12 @@ BODY_ABSENT = (
 
 The fix pass owes the other statements too. The account at the file's head then says that a body with no marker line, or with its markers out of order, names its inspection section as not read, and that a payload with no body and `--worktree` name the body as not read. The docstring of `body` says the same. The four cases expect the new words: `pr-check-body.test.ts` line 100 expects `BODY_UNREAD`'s words where the body is a text and `BODY_ABSENT`'s where it is null, and its title at line 94 says which is which. The cases at `pr-check-body.test.ts` line 123, `pr-check-post.test.ts` line 272 and `pr-check.test.ts` line 214 expect the opening "not read: an inspection section in the pull request's body, since". Contract rule 14 asks that the changed message be pinned in the same commit, and those cases pin it.
 
+```iadd
+verdict: fixed 04617204
+location: `apps/desktop/test/pr-check-shots.test.ts:84-90`
+answer: The finding holds, and the round's split is applied as written: `BODY_UNREAD` now reads "not read: an inspection section in the pull request's body, since ..., so none is compared with `inspection.md`, ..." for a body that is a text, which the count reads, and `BODY_ABSENT` keeps the whole-body sentence with "and no screenshot's link of it is counted" for a payload with no body and `--worktree`; the account at the file's head (lines 104 to 109) and the docstring of `body` say which notice is which, and the comment above `BODY_UNREAD` says why. The test edits stand in two commits: `b9d95c05`, the orchestrator's commit under the subject "docs: quote A1's approach cell in #553's pr.md", holds those of `pr-check-body.test.ts` (title and the two expectations), `pr-check-post.test.ts` line 272 and `pr-check.test.ts` lines 211 and 214, swept in from this pass's working tree, and `04617204` holds the code and one case beyond the finding's list, `pr-check-shots.test.ts` lines 84 to 90, which pins the symptom itself: where the count refuses from a body, no notice says "not read: the pull request's body". Seen red (executed): before the code changed, `node scripts/test-in-electron.mjs test/pr-check-body.test.ts test/pr-check-post.test.ts test/pr-check.test.ts test/pr-check-shots.test.ts` in `apps/desktop` failed 4 of 35 cases, each at its notice line, `pr-check-shots.test.ts:95` (the new assertion, through the "hello" body's refusal), `pr-check-body.test.ts:106`, `pr-check-post.test.ts:272` and `pr-check.test.ts:214`; and `agentic mutate` of `chain_check.py` that hands a text body `BODY_ABSENT` in place of `BODY_UNREAD` was red on `test/pr-check-shots.test.ts`. After the fix (executed): the seven files `node apps/desktop/scripts/tests-reading.mjs` prints for the paths changed since `e2c83340` passed, 62 cases, exit 0, and `pnpm run typecheck` exited 0. The round's real-path run again (executed), from phase 1's worktrees and payloads with `--post` to a loopback server: #518 exit 1, 48 refusals, the notice "not read: an inspection section in the pull request's body", no line "not read: the pull request's body", title "The body lacks a screenshot's link"; #537 exit 0, no refusal of the count, the same section notice, title "Cleared at d109285". The `evidence:` searches again at HEAD: `git grep -n -F "not read: the pull request's body" HEAD -- . ':!agentory/threads'` prints `chain_check.py:2110`, the `BODY_ABSENT` template, `pr-check-body.test.ts:101`, its expectation for a null body, `pr-check-shots.test.ts:139` and `:143`, the no-body and `--worktree` notices, and `pr-check-shots.test.ts:90`, the assertion that the sentence is absent, each of which states the no-body case the split keeps; `git grep -n -E "body as not read|body is named as not read" HEAD -- . ':!agentory/threads'` prints `chain_check.py:105` and `:2167`, which name the whole body as not read only for a payload with no body and `--worktree`, and `pr-check-body.test.ts:94`, whose title gives the whole body to the payload with none. A search on words is a sample, and prose that restates the notice in other words outside `pr-check/` and `apps/desktop/test/` is not reached by it.
+```
+
 ### 2. `pr.md` holds a sentence of the orchestrator's own where its quotes of A1 belong, and leaves out the defaults Q1 and Q2 the run took and the reading of each *Done when* item
 
 ```iadd
@@ -69,6 +75,12 @@ Closes #553
 
 Each quote above was copied from the cell its coordinate names at `3a9ec178`. Where finding 3's fix rewrites Q1's row, the Q1 quotes follow the row as rewritten.
 
+```iadd
+verdict: fixed b7f62540
+location: `agentory/threads/1796129245-a-pull-request-opens-without-its-shots-links/pr.md`, `agentory/threads/1796129245-a-pull-request-opens-without-its-shots-links/frame/plan.md`
+answer: The finding holds, and the orchestrator's `b7f62540` answers it: `pr.md` holds `Closes #553`, quotes alone and the attribution line, with the orchestrator's own sentence on A1 gone, and `frame/plan.md` *Judgments of the run* gains the row on whether this pull request closes #553, which reads each *Done when* item, the first by H5's refusal, its cases and phase 2's run of the built `body`, the second by phase 1's runs that answer Q1, and says that Q2 is no item of the *Done when* and stays open on its default; `pr.md` quotes that row's `Judgment` cell, A1's `Approach` and `Verdict` cells and Q2's `Question` and `Default until answered` cells. `b9d95c05` corrects the quote of A1's `Approach` cell, which `b7f62540` had taken from its `Failure scenario` cell. Q1 is quoted nowhere, since `e0748510` answers it (finding 3) and the quoted row states that answer, which is the round's own instruction that the Q1 quotes follow the row as rewritten. Read at HEAD `04617204`: a script matched each of the seven quoted texts of `pr.md` as a substring of `frame/plan.md` or `frame/questions.md`, and each was found (executed, `python3 -I` over the three files); every line of `pr.md` other than `Closes #553` and the attribution line is a quote.
+```
+
 ### 3. The run of the check on GitHub that `frame/questions.md` Q1 defers has no party to read it, and `gaps.md` *Not verified* holds no row for it
 
 ```iadd
@@ -85,6 +97,12 @@ Why it matters: Q1 asks whether the check refuses such a pull request as the wor
 ```
 
 The row goes under the two rows of `## Not verified`. Q1's `Who can answer` cell names the same party in place of "a measurement", which the framer or the orchestrator writes, as the row's keeper.
+
+```iadd
+verdict: fixed e0748510
+location: `agentory/threads/1796129245-a-pull-request-opens-without-its-shots-links/frame/questions.md`
+answer: The finding holds against the row as it stood, and `e0748510` answers it by another route than the round's paste-ready row: Q1 is answered rather than deferred, so no run is left that a party owes or a `gaps.md` row would name. Q1's `Default until answered` cell no longer holds the clause on the first run after the merge, and its `Status` cell reads "answered 2026-12-01 by the orchestrator: yes, by phase 1's runs on the real path", the check of this tree run with `--post` on the bodies GitHub holds for #518 (exit 1, 48 refusals, the title "The body lacks a screenshot's link") and #537 (exit 0). It says that the workflow's clone of the pinned release on GitHub's own event is the release's observation after its merge and no run this work item owes. `frame/plan.md` *Judgments of the run* records the decision, round 1's finding 3, as a fold the framer agreed to in `e0748510`. This pass ran those two runs again at `04617204` with the same result (finding 1's close). `gaps.md` *Not verified* is unchanged and holds no row for Q1, which agrees with an answered question (read at HEAD).
+```
 
 ## Confirmations
 
