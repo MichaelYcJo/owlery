@@ -118,13 +118,20 @@ describe("the pull request check's count of the screenshots' links", { timeout: 
     expect(answer.exit, answer.output).toBe(1);
   });
 
-  it("refuses nothing where the work item committed no screenshot, whatever the body holds, and counts no link where there is no body to read, saying so in the body's notice", async () => {
+  it("refuses nothing where the work item committed no screenshot, whatever the body holds, counts no submodule as a screenshot, and counts no link where there is no body to read, saying so in the body's notice", async () => {
     const made = await clearedWork.copy(cleanups);
     for (const body of ["hello", link(git(made.repo, "rev-parse", "HEAD").trim(), BOARD)]) {
       const passed = await run(made, { body });
       expect(passed.exit, passed.output).toBe(0);
       expect(passed.output).not.toContain("screenshot");
     }
+    // A submodule under `screenshots/` is no file git carries there, and is not counted; its commit lapses the inspection, which other arms refuse.
+    const gitlink = git(made.repo, "rev-parse", "HEAD").trim();
+    git(made.repo, "update-index", "--add", "--cacheinfo", `160000,${gitlink},agentory/threads/1-x/screenshots/module`);
+    git(made.repo, "commit", "--quiet", "-m", "chore: a submodule among the screenshots", "-m", "IADD-Routing: 1-x");
+    const submodule = await run(made, { body: "hello" });
+    expect(submodule.output).toContain("chain-check: judged as a ready pull request");
+    expect(submodule.output).not.toContain("holds no link to `agentory/threads/1-x/screenshots/module`");
     const shot = await shotBranch();
     const absent = await run(shot, { body: null });
     expect(absent.output).toContain("not read: the pull request's body, since the event payload holds no `pull_request.body`, so no inspection section of it is compared with `inspection.md`, whose newest verdict block Owlery's daemon copies there, and no screenshot's link of it is counted\n");
