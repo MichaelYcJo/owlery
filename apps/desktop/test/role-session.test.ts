@@ -248,7 +248,7 @@ const OUTSIDE_SOCKET = "outside.sock";
  * which prints the error it meets; `script`, which opens a pseudo-terminal to run `true` in; and, in a subshell inside
  * the scratch folder, a link `outside-link` to the case's `OUTSIDE_SOCKET` and a client that connects to that socket by
  * `../../` and through the link, and prints for each what it met. `../../` from the scratch folder is the run folder,
- * because `Daemon#makeScratch` makes the folder at `<run folder>/scratch/<id>-<six characters>`. Each server binds by
+ * because `daemon-role-sessions.ts#RoleSessionsSubject.makeScratch` makes the folder at `<run folder>/scratch/<id>-<six characters>`. Each server binds by
  * the socket's name from inside its folder, as Owlery's own servers do, so no path meets the system's cap on a
  * socket's path. Each step runs whatever the one before did.
  */
