@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { PARKED_SAYS, paneWorksSays, reviewedSays, type RouteAnswer } from "../src/daemon/chain";
+import { PARKED_SAYS, paneWorksSays, reviewedSays, type RouteAnswer, setupRunsSays } from "../src/daemon/chain";
 import { readDecisionRecord, withAnswer } from "../src/daemon/decision-record";
 import type { MachineReader } from "../src/daemon/machine";
 import type { Chain, LedgerEntry, Usage, WorkItem } from "../src/shared/protocol";
@@ -522,7 +522,7 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     expect(kinds(chain)).toEqual(["frame", "build", "gate", "inspection"]);
   });
 
-  it("starts no stage of a hand-over while its worktree's setup command still runs in its pane, says the chain waits for that pane, and frames once the command ends", async () => {
+  it("starts no stage of a hand-over while its worktree's setup command still runs in its pane, says the chain waits for that command as long as it runs and names it, and frames once the command ends", async () => {
     const setupCommandFor = (command: string, id: number) => ({ command: "/bin/sh", args: ["-c", command], env: { OWLERY_PANE_ID: String(id) } });
     const { adapter, started } = noted(handed());
     const { c, made } = await handing(adapter, { setupCommandFor });
@@ -533,9 +533,9 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     const id = await c.until(() => c.messages.flatMap((m) => (m.type === "inbox" || m.type === "ready" ? m.workItems : [])).find((item) => item.issue?.number === ISSUE.number)?.id);
     const waits = await c.until(() => {
       const chain = c.workItem(id)?.chain;
-      return chain != null && (chain.says === paneWorksSays() || started.length > 0) ? chain : undefined;
+      return chain != null && (chain.says === setupRunsSays(command) || chain.says === paneWorksSays() || started.length > 0) ? chain : undefined;
     });
-    expect([waits.says, kinds(waits), started.length, c.workItem(id)?.setup?.state]).toEqual([paneWorksSays(), [], 0, "running"]);
+    expect([waits.says, kinds(waits), started.length, c.workItem(id)?.setup?.state]).toEqual([setupRunsSays(command), [], 0, "running"]);
     // A wait that measures time on purpose: a frame started beside the setup would be listed within it.
     await new Promise((r) => setTimeout(r, 500));
     expect(started).toEqual([]);

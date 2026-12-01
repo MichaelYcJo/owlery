@@ -37,6 +37,7 @@ import {
   isRecordSubject,
   chainRead,
   cutNotResumedSays,
+  setupRunsSays,
   cutStageRuns,
   changedInView,
   chainStoppedSays,
@@ -1905,6 +1906,10 @@ describe("a chain as the store reads it", () => {
     expect([undecidedCeilingSays(1), undecidedCeilingSays(2)]).toEqual(["The inspector stayed undecided after 1 ruling, so the chain stops.", "The inspector stayed undecided after 2 rulings, so the chain stops."]);
     expect(heavyUnreadSays).toBe("Owlery holds the merge until you have read the work item's heavy decisions and taken its steps.");
     expect(ignoredSentSays(".env")).toBe("The branch commits .env, which the repository's ignore rules ignore, and Owlery sends no such file.");
+  });
+
+  it("says that a chain waits for its worktree's setup command for as long as it runs, that ending it lets the chain go on, and names the command, where no pane of the work item works (#55, Scope item 6)", () => {
+    expect(setupRunsSays("pnpm install && pnpm run watch")).toBe("The chain waits for the worktree's setup command to end, for as long as it runs, before the next stage; end the command to go on: pnpm install && pnpm run watch");
   });
 
   it("says why a chain the daemon's end cut did not start again at the next daemon's start, from a reason of either case and with or without its stop, ending on one stop (#55, Scope item 8)", () => {

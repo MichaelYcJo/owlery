@@ -97,6 +97,7 @@ import {
   FRAME_FOLDER,
   framedSays,
   paneWorksSays,
+  setupRunsSays,
   unplannedSays,
   type RouteAnswer,
   standingOf,
@@ -5318,9 +5319,11 @@ export class Daemon {
    * item was in, so the request's other work items start or say what they
    * wait for now. Before each step, while a session of the
    * work item works (`works`) or its worktree's setup command runs in its
-   * pane, the chain keeps `running` with `chain.ts#paneWorksSays`, starts
-   * nothing, and reads the records again once neither does
-   * (`sessionsIdle`).
+   * pane, the chain keeps `running` with `chain.ts#paneWorksSays`, or with
+   * `chain.ts#setupRunsSays` and the command where only the setup runs,
+   * starts nothing, and reads the records again once neither does
+   * (`sessionsIdle`). The wait has no bound: a setup command that never
+   * ends holds the chain until the person ends it.
    * No state of the chain says whether an inspection holds: `WorkItem.inspection`
    * does, read from the branch's head. An inspector's `withheld` verdict stops
    * the chain with its reason.
@@ -5364,9 +5367,13 @@ export class Daemon {
         const gone = this.whyNoRun(workItemId);
         if (gone !== null) throw new ChainStop(gone);
         // A session of the work item that works, or its worktree's setup command in its shell pane, changes the tree the next stage would read, so the chain waits for it, running, and then reads the records again.
-        if (this.works(workItemId) || this.store.workItem(workItemId)?.item.setup?.state === "running") {
+        const setup = this.store.workItem(workItemId)?.item.setup;
+        const working = this.works(workItemId);
+        if (working || setup?.state === "running") {
+          // Where the setup alone holds the chain, its line names the command, since a person who handed the work over opened no pane, and the wait lasts as long as the command runs.
+          const says = !working && setup?.command != null ? setupRunsSays(setup.command) : paneWorksSays();
           const chain = this.store.workItem(workItemId)?.item.chain;
-          if (chain && chain.says !== paneWorksSays()) this.chainSet(workItemId, { ...chain, says: paneWorksSays() });
+          if (chain && chain.says !== says) this.chainSet(workItemId, { ...chain, says });
           await this.sessionsIdle(workItemId);
           continue;
         }

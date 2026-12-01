@@ -2003,6 +2003,11 @@ export function paneWorksSays(): string {
   return "The chain waits for the work item's pane to finish before the next stage.";
 }
 
+/** The sentence of a chain that keeps running and starts no stage while its worktree's setup command runs and no session of its work item works (`Daemon#runChain`): it names the command, which a person who handed the work over never saw run, says the wait has no end but the command's, and that ending the command lets the chain go on. */
+export function setupRunsSays(command: string): string {
+  return `The chain waits for the worktree's setup command to end, for as long as it runs, before the next stage; end the command to go on: ${command}`;
+}
+
 /** The sentence of a chain that rests where the routing names a crafter and the branch's head holds no plan and no build. */
 export function unplannedSays(): string {
   return "The routing names a crafter, and the branch's head holds no frame/plan.md for it to build to. Commit a frame, or answer `Implementation` with `the session` in the routing, and the chain goes on.";
