@@ -10,4 +10,4 @@
 
 ## Not done
 
-nothing
+- At `4cd3bd92`, the listing of the test files that read given paths (`apps/desktop/scripts/tests-reading.mjs`) names no test file for a change of a text under `apps/desktop/role-bundle/`, since the cases read those texts with `readFileSync` and no import reaches them. At 0.3.0 the `app` batch that `Check inputs` owes for such a change ran `role-bundle.test.ts`, whose cases pin the bundle's text. This work gave those cases the layers `process` and `logic` (*Scope* item 5), so the batch no longer runs them, and a change of the bundle's text runs them first at the broad gate. Naming the readers of the bundle in the listing changes what the listing prints, which this work's *Scope* leaves out. Issue #562 holds that change.
