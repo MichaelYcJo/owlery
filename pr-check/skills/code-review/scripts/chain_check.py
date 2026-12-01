@@ -102,10 +102,11 @@ not judged (`carried_by`). The arms are ten:
                 of a judged work item's `inspection.md` at HEAD; each refusal
                 stands on the work item's directory naming the body's line,
                 and this arm reads no other line of the body; a payload with
-                no body, `--worktree`, a body with no marker line, and one
-                with more than one opening or closing marker, or a closing
-                one that does not follow the opening one, name the body as
-                not read (`body`)
+                no body and `--worktree` name the body as not read, and a
+                body with no marker line, one with more than one opening or
+                closing marker, and one whose closing marker does not follow
+                the opening one name its inspection section as not read
+                (`body`)
   shots         where the event payload holds `pull_request.body`, an empty
                 one among them: each file git carries at HEAD under a judged
                 work item's `screenshots/` is held by a link on any line of
@@ -2097,13 +2098,19 @@ SECTION_IS = (
     "commit, which Owlery's daemon copies there line for line"
 )
 BODY_LINE = "the pull request's body, line {line}: {why}; " + SECTION_IS
+# A body that is a text is read by the count of `lib/shots.py`, so the notice
+# names its inspection section alone as not read.
 BODY_UNREAD = (
-    "not read: the pull request's body, since {why}, so no inspection section of it "
-    f"is compared with `{INSPECTION_FILE}`, whose newest verdict block Owlery's "
-    "daemon copies there"
+    "not read: an inspection section in the pull request's body, since {why}, so "
+    f"none is compared with `{INSPECTION_FILE}`, whose newest verdict block "
+    "Owlery's daemon copies there"
 )
 # Where there is no body to read, the count of `lib/shots.py` reads none either.
-BODY_ABSENT = BODY_UNREAD + ", and no screenshot's link of it is counted"
+BODY_ABSENT = (
+    "not read: the pull request's body, since {why}, so no inspection section of it "
+    f"is compared with `{INSPECTION_FILE}`, whose newest verdict block Owlery's "
+    "daemon copies there, and no screenshot's link of it is counted"
+)
 BODY_WORKTREE = (
     "the check reads the working tree (--worktree), and CI reads the body against HEAD"
 )
@@ -2157,10 +2164,12 @@ def body(root, items, text, why):
     """`(problems, notices)` of the pull request's body TEXT: its inspection
     section against the newest verdict block of the `inspection.md` of each of
     ITEMS, the judged work item directories, at HEAD. Where TEXT is None the
-    body is named as not read for WHY; so is a body with no marker line
-    (`marker_of`), one
-    with more than one opening or closing marker, one whose closing marker
-    does not follow its opening one, and one judged with no work item. The
+    body is named as not read for WHY (`BODY_ABSENT`). The inspection section
+    alone is named as not read (`BODY_UNREAD`), since the count of
+    `lib/shots.py` reads the body, where the body holds no marker line
+    (`marker_of`), more than one opening or closing marker, or a closing
+    marker that does not follow its opening one, and where it is judged with
+    no work item. The
     lines between the markers are read through `lib/fields.py` with the
     grammar of an inspection, and refused, naming the body's line: a line the
     reader refuses, a section with no verdict block or with a second, and a

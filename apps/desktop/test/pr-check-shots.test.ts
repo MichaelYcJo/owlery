@@ -81,11 +81,13 @@ describe("the pull request check's count of the screenshots' links", { timeout: 
     }
   });
 
-  it("refuses each screenshot the body links not, on the work item's directory and naming the file, where the body holds no inspection section, where it holds one, where GitHub sends an empty body as null, and where a text names the file in another form", async () => {
+  it("refuses each screenshot the body links not, on the work item's directory and naming the file, where the body holds no inspection section, where it holds one, where GitHub sends an empty body as null, and where a text names the file in another form, and never says beside it that the body was not read", async () => {
     const made = await shotBranch();
     const refused = async (options: Parameters<typeof run>[1], ...paths: string[]): Promise<string> => {
       const answer = await run(made, options);
       for (const path of paths) expect(answer.output).toContain(unlinked(path));
+      // The count read the body it refuses from, so no notice says that the body went unread.
+      expect(answer.output).not.toContain("not read: the pull request's body");
       for (const path of [BOARD, VIEW].filter((one) => !paths.includes(one))) expect(answer.output).not.toContain(path);
       expect(answer.exit, answer.output).toBe(1);
       return answer.output;
