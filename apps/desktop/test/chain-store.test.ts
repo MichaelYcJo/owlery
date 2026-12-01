@@ -1,0 +1,173 @@
+// layer: logic
+// A work item's chain as the store keeps it: what the store's readers make
+// of a stored chain, an older build's among them, and the sentences a chain
+// says of its stages and of what it waits for. Each case calls the reader or
+// the sentence with the value it is given.
+import { describe, expect, it } from "vitest";
+import { heavyUnreadSays, ignoredSentSays, undecidedCeilingSays, cutNotResumedSays, paneWorksSays, pullRequestCarriesSays, pullRequestOpenSays, runningSays, clearedSays, stoppedSays, withheldSays } from "../src/daemon/chain/says";
+import { chainRead, cutStageRuns, isChain, type WrittenChain } from "../src/daemon/chain/store";
+import { refusalsText } from "../src/daemon/chain/answers";
+import type { Chain, ChainStage } from "../src/shared/protocol";
+import { NAME } from "./chain-run";
+
+const HEAD = "c".repeat(40);
+
+describe("a chain as the store reads it", () => {
+  const stage = (more: Partial<ChainStage> = {}): ChainStage => ({ kind: "round", round: 1, state: "finished", failure: null, startedAt: 1, endedAt: 2, headlessId: 4, refusals: 0, gate: null, ...more });
+  const GATE: ChainStage = stage({ kind: "gate", headlessId: null, gate: { command: "pnpm -r run check", exitCode: 0, output: true } });
+  const chain = (more: Partial<Chain> = {}): Chain => ({ state: "rested", says: "The inspector cleared ccccccc, after round 1.", stages: [stage()], since: 5, ...more });
+
+  it("reads a chain that rests as it was stored, with the time it took its state, each stage naming no headless session, and none as none", () => {
+    expect(chainRead(chain(), 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
+    expect(chainRead(null, 9)).toBeNull();
+    expect(chainRead(undefined, 9)).toBeNull();
+    // Only the fields of a chain, whatever else the file's entry carries.
+    expect(chainRead({ ...chain(), extra: 1 } as Chain, 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
+    // A chain that rests at the end of its route keeps that through a restart of the daemon, and a value no build writes reads as none (#393 round 1, finding 1).
+    expect(chainRead(chain({ atEnd: true }), 9)).toEqual(chain({ atEnd: true, stages: [stage({ headlessId: null })] }));
+    expect(chainRead({ ...chain(), atEnd: "yes" } as unknown as Chain, 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
+    // A chain that rests on its request's hold keeps that through a restart, so the batch's answer starts it then too, and a value no build writes reads as none (#55, Scope item 4).
+    expect(chainRead(chain({ waits: "request" }), 9)).toEqual(chain({ waits: "request", stages: [stage({ headlessId: null })] }));
+    expect(chainRead({ ...chain(), waits: true } as unknown as Chain, 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
+  });
+
+  it("reads a chain written before a chain kept the time of its state as in that state since its newest stage ended, since that stage started where it did not end, and since 0 where it holds no stage", () => {
+    const { since: _since, ...written } = chain({ stages: [stage(), stage({ round: 2, startedAt: 3, endedAt: 4 })] });
+    expect(isChain(written)).toBe(true);
+    expect(chainRead(written, 9)?.since).toBe(4);
+    expect(chainRead({ ...written, stages: [stage({ startedAt: 3, endedAt: null, state: "failed" })] }, 9)?.since).toBe(3);
+    expect(chainRead({ ...written, stages: [] }, 9)?.since).toBe(0);
+  });
+
+  it("reads a chain an earlier build stored with a stage of the kind `seal` as one whose stage is of the kind `inspection`, so the file that holds it is read whole", () => {
+    const earlier = { ...chain(), stages: [stage(), { ...stage({ round: 1, startedAt: 3, endedAt: 4 }), kind: "seal" }] } as unknown;
+    expect(isChain(earlier)).toBe(true);
+    expect(chainRead(earlier as Chain, 9)?.stages.map(({ kind }) => kind)).toEqual(["round", "inspection"]);
+  });
+
+  it("reads no chain whose stage names a kind no build stored, a member name of Object.prototype among them", () => {
+    for (const kind of ["constructor", "toString", "__proto__", "hasOwnProperty", "sealed"]) expect(isChain({ ...chain(), stages: [{ ...stage(), kind }] }), kind).toBe(false);
+  });
+
+  it("reads a chain stored running as stopped: its sentence says that the daemon ended while the stage ran, and the stage that was working has failed", () => {
+    const working = stage({ kind: "fix-pass", round: 2, state: "working", endedAt: null, headlessId: 9 });
+    expect(chainRead(chain({ state: "running", says: "The fix pass of round 2 is running.", stages: [stage(), working] }), 9)).toEqual({
+      state: "stopped",
+      // Stopped since the clock of the daemon that reads it, not since the chain began to run.
+      since: 9,
+      says: "The daemon ended while the fix pass of round 2 ran.",
+      stages: [stage({ headlessId: null }), { ...working, state: "failed", failure: "the daemon ended while the stage ran", headlessId: null }],
+    });
+    expect(chainRead(chain({ state: "running", says: "Review round 1 is running.", stages: [stage({ state: "working", endedAt: null })] }), 9)?.says).toBe("The daemon ended while review round 1 ran.");
+    const gate = stage({ kind: "gate", round: 2, state: "working", endedAt: null, headlessId: null, gate: { command: "true", exitCode: null, output: false } });
+    expect(chainRead(chain({ state: "running", says: "The broad gate is running.", stages: [gate] }), 9)).toMatchObject({ says: "The daemon ended while the broad gate ran.", stages: [{ ...gate, state: "failed", failure: "the daemon ended while the stage ran" }] });
+    // A chain that was between two stages had none working.
+    expect(chainRead(chain({ state: "running", says: "Owlery is reading the work item's records." }), 9)).toMatchObject({ state: "stopped", since: 9, says: "The daemon ended while the chain ran.", stages: [stage({ headlessId: null })] });
+  });
+
+  it("keeps the process id of the stage the daemon's end cut, so the next daemon can end that process, and reads a process id no build writes as none (#55, Scope item 8)", () => {
+    const working = stage({ kind: "build", round: 1, state: "working", endedAt: null, headlessId: 9, pid: 4321 });
+    expect(chainRead(chain({ state: "running", says: "The build of phase 1 is running.", stages: [working] }), 9)?.stages).toEqual([{ ...working, state: "failed", failure: "the daemon ended while the stage ran", headlessId: null }]);
+    for (const pid of [0, -1, 2.5, "4321", null]) expect(chainRead(chain({ stages: [{ ...stage(), pid } as unknown as ChainStage] }), 9)?.stages[0], JSON.stringify(pid)).toEqual(stage({ headlessId: null }));
+  });
+
+  it("reads a cut stage's process as its own where `ps -o lstart=` names a start no earlier than the second the stage started in and within a minute of it, as none where ps exited naming no process, and as running where ps printed what it cannot read (#55, Scope item 8)", () => {
+    const at = new Date(2026, 11, 1, 10, 23, 45, 600).getTime();
+    expect(cutStageRuns("Tue Dec  1 10:23:45 2026", at)).toBe(true);
+    expect(cutStageRuns("Tue Dec  1 10:23:46 2026\n", at)).toBe(true);
+    expect(cutStageRuns("Tue Dec  1 10:24:45 2026", at)).toBe(true);
+    // A process that started long after the stage took an id the system gave again, as after a restart of the machine.
+    expect(cutStageRuns("Tue Dec  1 10:24:46 2026", at)).toBe(false);
+    expect(cutStageRuns("Wed Dec  2 08:00:00 2026", at)).toBe(false);
+    expect(cutStageRuns("Mon Nov 30 22:00:00 2026", at)).toBe(false);
+    expect(cutStageRuns("Tue Dec  1 10:23:44 2026", at)).toBe(false);
+    expect(cutStageRuns("Wed Dec 31 23:59:59 2025", at)).toBe(false);
+    expect(cutStageRuns(null, at)).toBe(false);
+    for (const printed of ["", "yesterday", "Tue Foo  1 10:23:45 2026", "2026-12-01T10:23:45"]) expect(cutStageRuns(printed, at), printed).toBe(true);
+  });
+
+  it("says that the inspector stayed undecided after the rulings the daemon asks, that Owlery holds the merge for the heavy decisions and the steps, and that the branch commits a path the ignore rules ignore (#55, Scope items 9, 10 and 12)", () => {
+    expect([undecidedCeilingSays(1), undecidedCeilingSays(2)]).toEqual(["The inspector stayed undecided after 1 ruling, so the chain stops.", "The inspector stayed undecided after 2 rulings, so the chain stops."]);
+    expect(heavyUnreadSays).toBe("Owlery holds the merge until you have read the work item's heavy decisions and taken its steps.");
+    expect(ignoredSentSays(".env")).toBe("The branch commits .env, which the repository's ignore rules ignore, and Owlery sends no such file.");
+  });
+
+  it("says that a chain waits for a pane of its work item that works, and, given the worktree's setup command, that it waits for that command for as long as it runs, that ending it lets the chain go on, and names the command (#55, Scope item 6)", () => {
+    expect(paneWorksSays()).toBe("The chain waits for the work item's pane to finish before the next stage.");
+    expect(paneWorksSays("pnpm install && pnpm run watch")).toBe("The chain waits for the worktree's setup command to end, for as long as it runs, before the next stage; end the command to go on: pnpm install && pnpm run watch");
+  });
+
+  it("says why a chain the daemon's end cut did not start again at the next daemon's start, from a reason of either case and with or without its stop, ending on one stop (#55, Scope item 8)", () => {
+    expect(cutNotResumedSays("the work item has no branch yet")).toBe("The chain did not start again after the daemon's end. The work item has no branch yet.");
+    expect(cutNotResumedSays("The worktree holds a change no commit holds, at notes.txt.")).toBe("The chain did not start again after the daemon's end. The worktree holds a change no commit holds, at notes.txt.");
+  });
+
+  it("reads a stage that a build before the gate stored, which holds no gate field, with no gate's run, and a gate's stage with its run: the command, the exit code and whether output is kept, and nothing else the file's entry carries", () => {
+    const { gate: _gate, ...before } = stage();
+    const written = { ...chain(), stages: [before, GATE] };
+    expect(isChain(written)).toBe(true);
+    expect(chainRead(written, 9)?.stages).toEqual([stage({ headlessId: null }), GATE]);
+    const more = { ...chain(), stages: [{ ...GATE, gate: { ...GATE.gate, pid: 7 } }] };
+    expect(isChain(more)).toBe(true);
+    expect(chainRead(more as Chain, 9)?.stages).toEqual([GATE]);
+    // A run whose command still runs, and one no process exited of, hold no exit code.
+    expect(isChain(chain({ stages: [stage({ kind: "gate", gate: { command: "true", exitCode: null, output: false } })] }))).toBe(true);
+    for (const gate of [{}, "true", 0, [], { command: 1, exitCode: 0, output: true }, { command: "true", exitCode: "0", output: true }, { command: "true", exitCode: 0, output: "yes" }, { command: "true", exitCode: 0 }, { command: "true", output: true }, { exitCode: 0, output: true }]) {
+      expect(isChain({ ...chain(), stages: [{ ...GATE, gate }] }), JSON.stringify(gate)).toBe(false);
+    }
+  });
+
+  it("names the broad gate in a chain's sentences, whatever round it follows", () => {
+    expect(runningSays("gate", 2)).toBe("The broad gate is running.");
+    expect(stoppedSays("gate", 2, "the command exited with code 3")).toBe("The broad gate failed: the command exited with code 3.");
+    expect(refusalsText(null, NAME, { kind: "gate", round: 2, role: "inspector", calls: [{ tool: "Bash", action: "run", rule: "no-command" }] }).split("\n")[4]).toBe("| gate 2 | inspector | Bash | runs a command | no-command |");
+  });
+
+  it("names the inspector's session in a chain's sentences, whatever round it follows, and says an inspection and a withheld verdict", () => {
+    expect(runningSays("inspection", 2)).toBe("The inspector's session is running.");
+    expect(stoppedSays("inspection", 2, "its answer holds no section of the inspection")).toBe("The inspector's session failed: its answer holds no section of the inspection.");
+    expect(clearedSays(2, HEAD)).toBe("The inspector cleared ccccccc, after round 2.");
+    expect(withheldSays("The changelog names `gone.ts`, which the tree does not hold.")).toBe("The inspector withheld its verdict: The changelog names `gone.ts`, which the tree does not hold.");
+    expect(withheldSays("no reason is given")).toBe("The inspector withheld its verdict: no reason is given.");
+    expect(refusalsText(null, NAME, { kind: "inspection", round: 2, role: "inspector", calls: [{ tool: "Bash", action: "run", rule: "no-command" }] }).split("\n")[4]).toBe("| inspection 2 | inspector | Bash | runs a command | no-command |");
+    const inspection = stage({ kind: "inspection", round: 2, state: "working", endedAt: null, headlessId: 3 });
+    expect(chainRead(chain({ state: "running", says: "The inspector's session is running.", stages: [inspection] }), 9)).toMatchObject({ state: "stopped", says: "The daemon ended while the inspector's session ran.", stages: [{ ...inspection, state: "failed", failure: "the daemon ended while the stage ran", headlessId: null }] });
+  });
+
+  it("names the pull request stage in a chain's sentences, whatever round it follows, says the pull request it opened and the inspection it gave an open one, and keeps a chain whose newest stage is one", () => {
+    expect(runningSays("pull-request", 2)).toBe("The pull request stage is running.");
+    expect(stoppedSays("pull-request", 2, "gh pr list exited with code 4: To get started with GitHub CLI, please run:  gh auth login")).toBe("The pull request stage failed: gh pr list exited with code 4: To get started with GitHub CLI, please run:  gh auth login.");
+    expect(pullRequestOpenSays(12)).toBe("Pull request #12 is open.");
+    expect(pullRequestCarriesSays(12, HEAD)).toBe("Pull request #12 carries the inspection at ccccccc.");
+    const opening = stage({ kind: "pull-request", round: 2, state: "working", endedAt: null, headlessId: null });
+    expect(isChain(chain({ stages: [opening] }))).toBe(true);
+    expect(chainRead(chain({ state: "running", says: "The pull request stage is running.", stages: [opening] }), 9)).toMatchObject({ state: "stopped", says: "The daemon ended while the pull request stage ran.", stages: [{ ...opening, state: "failed", failure: "the daemon ended while the stage ran" }] });
+  });
+
+  it("reads a chain that an earlier build stored as reviewed, with the commit it settled at or without, or as sealed as no chain, and takes it as a chain of the file", () => {
+    const reviewed = { ...chain(), state: "reviewed", says: "The review rounds settled at ccccccc, after round 1.", reviewedAt: HEAD };
+    expect(isChain(reviewed)).toBe(true);
+    expect(chainRead(reviewed as unknown as WrittenChain, 9)).toBeNull();
+    const { reviewedAt: _at, ...bare } = reviewed;
+    expect(isChain(bare)).toBe(true);
+    expect(chainRead(bare as unknown as WrittenChain, 9)).toBeNull();
+    // An earlier build of this release rested a chain `sealed` once nothing was owed, and the state stayed after the branch moved on.
+    const sealed = { ...chain(), state: "sealed" };
+    expect(isChain(sealed)).toBe(true);
+    expect(chainRead(sealed as unknown as WrittenChain, 9)).toBeNull();
+    // A chain of this build that an earlier build's field rides on is read without it.
+    expect(isChain({ ...chain(), reviewedAt: null })).toBe(true);
+    expect(chainRead({ ...chain(), reviewedAt: null } as unknown as WrittenChain, 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
+  });
+
+  it("tells a chain from what is none: a state, a stage's kind or a stage's state the protocol does not list, and a field of another type", () => {
+    expect(isChain(chain())).toBe(true);
+    expect(isChain(chain({ stages: [] }))).toBe(true);
+    // Each kind of stage and each state the protocol lists is a chain's.
+    for (const kind of ["round", "fix-pass", "judgment", "ruling", "inspection"] as const) expect(isChain(chain({ stages: [stage({ kind })] })), kind).toBe(true);
+    for (const state of ["running", "parked", "stopped", "rested"] as const) expect(isChain(chain({ state })), state).toBe(true);
+    for (const wrong of [null, {}, { ...chain(), state: "reviewing" }, { ...chain(), says: 1 }, { ...chain(), reviewedAt: 1 }, { ...chain(), state: "reviewed", reviewedAt: 1 }, { ...chain(), stages: "none" }, { ...chain(), since: "5" }, { ...chain(), since: null }, chain({ stages: [stage({ kind: "audit" as "round" })] }), chain({ stages: [stage({ state: "stopped" as "failed" })] }), chain({ stages: [{ ...stage(), refusals: "0" } as unknown as ChainStage] }), chain({ stages: [{ ...stage(), round: null } as unknown as ChainStage] })]) {
+      expect(isChain(wrong), JSON.stringify(wrong)).toBe(false);
+    }
+  });
+});
