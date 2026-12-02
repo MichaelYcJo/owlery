@@ -21,8 +21,9 @@ import type { WordSubject } from "./daemon-word";
 import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, ROUTING_FILE, owedWords, routeRows, workItemDirectory } from "./decision-record";
 import { gateEnvironment, loginPath } from "./gate";
-import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
+import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection, withShotsSection } from "./github";
 import { backRecords } from "./inspection-sheet-records";
+import { refuseUnlinked } from "./shot-links";
 import type { LastLook } from "./last-look";
 import type { Ledger } from "./ledger";
 import type { Held, RepositoryStore } from "./repositories";
@@ -154,11 +155,14 @@ export class PullRequestSubject {
    * `github.ts#pushTarget` names with the person's git and writes the
    * branch's upstream, then asks the person's `gh` for the branch's open pull
    * requests. Where it lists one, the stage replaces that body's inspection
-   * section and its back's section, putting the back's after the inspection
-   * section where
-   * the body holds none, and sends the body with `gh pr edit`; where it lists
-   * none, it opens one with `gh pr create`, ready, with the work item's
-   * title, its base and the body `github.ts#pullRequestBody` composes. It then reads the pull request
+   * section, its section of the screenshots' links and its back's section,
+   * putting the back's after the inspection section where the body holds
+   * none and the links after the back's, taking the links out where the
+   * work item's `screenshots/` holds no file, and sends the body with `gh pr
+   * edit`; where it lists none, it opens one with `gh pr create`, ready, with
+   * the work item's title, its base and the body `github.ts#pullRequestBody`
+   * composes. Before it sends either body, it counts the body's links
+   * (`shot-links.ts#refuseUnlinked`). It then reads the pull request
    * with `gh pr view` and stores it with the work item. `gh` is the
    * `DaemonOptions` one, or the one on the `PATH` of the broad gate's
    * environment, and runs with that environment, no prompt and no colour.
@@ -176,8 +180,11 @@ export class PullRequestSubject {
    * (`github.ts#pushTarget`), where `inspection.md` holds no verdict block at
    * the head, where the push, the writing of the upstream or a call of `gh` fails or passes its time
    * limit, where an answer of `gh` does not read, where `gh` lists more than
-   * one open pull request of the branch, and where the body it lists holds
-   * the markers of either section otherwise than once each. It then throws a `StageStopped`
+   * one open pull request of the branch, where the body it lists holds the
+   * markers of any of Owlery's sections otherwise than once each, and where
+   * the body it would send leaves a file under the work item's
+   * `screenshots/` at the head without its link, naming each such file and
+   * sending no body. It then throws a `StageStopped`
    * with the chain's sentence, and the stored pull request is as it was. A
    * daemon that closed meanwhile stores nothing.
    */
@@ -224,15 +231,19 @@ export class PullRequestSubject {
       const [open] = listed;
       let url: string;
       if (open === undefined) {
-        writeFileSync(body.file, pullRequestBody(records, back), { mode: 0o600 });
+        const text = pullRequestBody(records, back);
+        await refuseUnlinked(worktree, head, records.directory, text);
+        writeFileSync(body.file, text, { mode: 0o600 });
         url = await createPullRequest(cli, { branch, base: target.base, title: named, bodyFile: body.file });
       } else {
         let text: string;
         try {
-          text = withBackSection(withInspectionSection(open.body, inspectionSection(records)), back, records.directory);
+          // The links go in before the back, so the back's findings give way to the body's limit with the links counted.
+          text = withBackSection(withShotsSection(withInspectionSection(open.body, inspectionSection(records)), records.shots), back, records.directory);
         } catch (error) {
           throw new Error((error instanceof Error ? error.message : String(error)).replace(/^the body/u, `the body of pull request #${String(open.number)}`));
         }
+        await refuseUnlinked(worktree, head, records.directory, text);
         writeFileSync(body.file, text, { mode: 0o600 });
         await editPullRequest(cli, open.url, body.file);
         url = open.url;
