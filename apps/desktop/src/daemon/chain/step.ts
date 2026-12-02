@@ -27,7 +27,7 @@
 // `daemon-chain-run.ts#ChainRunSubject.runInspection`), until the newest
 // verdict block of the work item's inspection clears that commit, or a
 // commit before it whose inspection holds at the head, as after a merge of
-// the base that brought the base's own content. The step `cleared` then
+// the base whose resolution git made. The step `cleared` then
 // owes the pull request stage where the work item's routing sends it to a
 // pull request and the pull request the daemon stores does not carry the
 // branch's head (`pull-request.ts#pullRequestOwed`): no step of the order,
@@ -86,6 +86,8 @@ import type { RouteRows } from "../routing-declaration";
 import type { Finding, Target } from "../round-record";
 import type { Verdict } from "../inspection-records";
 import type { Phase } from "../plan-record";
+import type { LapsedPath } from "../commit-reads";
+import type { MergeAfter } from "../round-commits";
 import { CLOSING_RECORDS } from "./record-names";
 
 /** The round at which the rounds end, where the daemon's options, or the chain command's context in a pane, name no other. A daemon's chain settles the open findings of that round with every value offered, and of each round after it with `defer` alone, whatever the orchestrator would answer of convergence, so the rounds end without a stop; a pane's chain stops there for the person (`gateBefore`). It bounds the usage a chain spends with nobody watching. */
@@ -150,15 +152,17 @@ export interface Standing {
   head: string;
   /** What round 1's target names the branch against: the base round 1's record names where the head holds that record, and otherwise the base the reader was given (`roundBase`). */
   base: string;
-  /** The paths the branch's own commits after the last record's target changed, from the worktree's top: the commits the base does not hold, a merge's own change left out, as the pull request check's rounds arm walks them (`commit-reads.ts#pathsOfCommits`). */
+  /** The paths the branch's own commits after the last record's target changed, from the worktree's top: the commits the base does not hold, a merge's own change left out (`commit-reads.ts#pathsOfCommits`), which `resolved` completes with each merge's resolution, as the pull request check's rounds arm walks them. */
   changed: string[];
+  /** The merges after the last record's target, the oldest first, that owe a verifying round: each whose resolution changed a path outside the work item's directory, with those paths, and each whose resolution cannot be read, with why and no path (`round-commits.ts#owingRound`). The commits of the base a merge brought are not read, and a merge git made is none of them. */
+  resolved: MergeAfter[];
   /** The work item's directory, from the worktree's top. */
   directory: string;
   /** The gate's commit, whole: the commit the newest run block of `trail/gate.md` names, as the branch's head holds the file. Null where the head holds no such file or the file holds no run block, and where the repository holds no commit of that name. */
   gateCommit: string | null;
   /** The paths of the gate's input that differ between the gate's commit and the branch's head, from the worktree's top: those git selects by the pathspecs `records-place.ts#gateInputOf` reads from the records root's `config.json` as the head holds it, and that file itself wherever it differs. None where `gateCommit` is null. */
   sinceGate: string[];
-  /** The paths of the gate's input, selected as `sinceGate`'s are, at which a merge of the base after the gate's commit left the head without the base's content (`commit-reads.ts#pathsSinceCleared`, `on` `base`, read from the gate's commit to the head against `base`), and none where `gateCommit` is null: no inspection of the gate's commit can hold at such a head. */
+  /** The paths of the gate's input, selected as `sinceGate`'s are, at which a merge of the base after the gate's commit left the head without the base's content (`commit-reads.ts#pathsDroppedSince`, read from the gate's commit to the head against `base` by trees alone), and none where `gateCommit` is null: no inspection of the gate's commit can hold at such a head. */
   droppedSinceGate: string[];
   /** The commit, whole, the inspection is owed on: the gate's commit where no path but a closing record differs between it and the head, and otherwise the newest commit on the head's own line after the gate's commit that changes a path that is no closing record (`commit-reads.ts#newestCommitOutside`), or the head where that line holds none. Null where `gateCommit` is null. */
   inspected: string | null;
@@ -168,8 +172,8 @@ export interface Standing {
   verdicts: Verdict[];
   /** The commit, whole, that the newest of those verdict blocks names where it reads `cleared`. Null where no verdict stands, where the newest reads `withheld` or `undecided`, and where the repository holds no commit of that name. */
   clearedCommit: string | null;
-  /** The paths at which the inspection of `clearedCommit` lapsed by the branch's head (`commit-reads.ts#pathsSinceCleared`, read against `base`), the closing records among them. None where it is `inspected`, and null where it is null, where the head does not hold it, and where `gateCommit` is null. */
-  sinceCleared: string[] | null;
+  /** Where the inspection of `clearedCommit` lapsed by the branch's head (`commit-reads.ts#pathsSinceCleared`, read against `base`): its paths, the closing records among them, and each merge after it whose resolution cannot be read, so a cleared head reads the commits after the cleared commit as any other does. Null where `clearedCommit` is null, where the head does not hold it, and where `gateCommit` is null. */
+  sinceCleared: LapsedPath[] | null;
   /** The route's `Review` answer, as the work item's `routing.md` at the branch's head reads through `routing-declaration.ts#routeRows`, and `through the review chain` where the head holds no routing that reads as a declaration. */
   review: RouteRows["review"];
   /** The route's `Inspection` answer, read as `review` is, and `the inspector` where the head holds no such routing. */
@@ -292,22 +296,30 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  *   stands `reversed`: a fix pass on that record.
  * - The last record holds a `fixed` or `rejected` finding, or a commit of
  *   the branch's own after its target changed a path outside the work
- *   item's directory (`Standing.changed`): a verifying round, on the commits
- *   after that target.
+ *   item's directory (`Standing.changed`), or a merge after it whose
+ *   resolution changed such a path or cannot be read (`Standing.resolved`):
+ *   a verifying round, on the commits after that target, whatever their
+ *   count: the order reads no `Small change` bound, so a last pass the
+ *   pull request check takes as small by count, and leaves to the
+ *   inspector's confirmation, owes the round here. A merge git made owes
+ *   none.
  * - The broad gate does not hold at the branch's head (`gateHolds`): the
  *   gate, on that head.
  * - The newest verdict block of the inspection does not clear the commit
  *   the inspection is owed on (`Standing.inspected`), the newest that only
  *   the closing records follow, or a commit before it whose inspection
  *   holds at the head: none stands, it reads `withheld` or `undecided`, or
- *   it names another commit and a path that is no closing record lapsed
- *   that inspection by the head (`Standing.sinceCleared`), as a commit of
- *   the branch's own or a merge commit's own change does where it moves a
- *   path the pull request still changes, or takes the pull request's change
- *   back at a path the base never moved. The inspection, on that commit.
+ *   it names another commit and a path that is no closing record, or a
+ *   merge whose resolution cannot be read, lapsed that inspection by the
+ *   head (`Standing.sinceCleared`), as a commit of the branch's own or a
+ *   merge's resolution does where it moves a path the pull request still
+ *   changes, or takes the pull request's change back at a path the base
+ *   never moved, or, at a path the base moved, takes back to the base's
+ *   content a change the inspected commit made. The inspection, on that
+ *   commit.
  * - Otherwise the step is `cleared`, at the commit the verdict clears. A
- *   merge of the base that brought the base's own content owes the gate
- *   again where it brought a path of the gate's input, and no inspection.
+ *   merge of the base whose resolution git made owes the gate again where
+ *   it brought a path of the gate's input, and no inspection.
  *
  * So no inspection is asked for a commit at which the gate's newest run
  * does not hold, and none while a decision stands `reversed` or a commit is
@@ -344,7 +356,7 @@ export function stepOwed(standing: Standing): Step {
     const open = last.findings.filter((finding) => finding.close === null).map((finding) => finding.number);
     if (open.length > 0 || standing.reversals.length > 0) return { is: "fix-pass", round: last.round, open, reversals: standing.reversals };
     const answered = last.findings.some((finding) => finding.close?.verdict === "fixed" || finding.close?.verdict === "rejected");
-    const outside = standing.changed.some((path) => !inFolder(path, standing.directory));
+    const outside = standing.changed.some((path) => !inFolder(path, standing.directory)) || standing.resolved.length > 0;
     if (answered || outside) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
   }
   const round = last?.round ?? 0;
@@ -352,7 +364,7 @@ export function stepOwed(standing: Standing): Step {
   const inspected = gateHolds(standing) ? standing.inspected : null;
   if (inspected === null) return { is: "gate", round, head: standing.head };
   const cleared = standing.clearedCommit;
-  const kept = cleared === inspected || (cleared !== null && standing.sinceCleared !== null && standing.sinceCleared.every((path) => closingRecord(path, standing.directory)));
+  const kept = cleared !== null && standing.sinceCleared !== null && standing.sinceCleared.every(({ path }) => path !== null && closingRecord(path, standing.directory));
   if (cleared === null || !kept) return { is: "inspection", round, commit: inspected, run: standing.verdicts.length + 1 };
   return { is: "cleared", round, at: cleared };
 }

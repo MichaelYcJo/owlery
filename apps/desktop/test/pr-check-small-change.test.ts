@@ -78,6 +78,17 @@ describe("the pull request check's count of a small last fix pass", { timeout: 3
     expect(said.output).not.toContain(MORE);
   });
 
+  it("owes the verifying round, and no confirmation of the inspector's, where a merge whose resolution wrote a path outside the work item's directory follows a pass small by count, with or without a small commit before the merge (S12, #536 H3)", async () => {
+    const resolved = (repo: string): void => mergeMain(repo, (r) => write(r, "base.txt", "base\n"), [], (r) => write(r, "x", "x, edited in the merge\n"));
+    for (const pass of [{ ...PASS, confirms: [], between: resolved }, { ...PASS, confirms: [], tail: [{ x: manyLines(4) }], between: resolved }]) {
+      const said = await answer(pass);
+      expect(said.exit, said.output).toBe(1);
+      expect(said.output).toMatch(/round-1\.md:0 {2}the last round's `target:` is behind HEAD: the resolution of merge `[0-9a-f]{8}` after it changed `x`, outside the work item's records; a verifying round is owed\n/u);
+      expect(said.output).not.toContain(OWED);
+      expect(said.output).not.toContain(MORE);
+    }
+  });
+
   it("reads a `Small change` key of its own: a smaller `lines` and an empty `tests` change what is counted, and a key that does not read, or one written twice, gives no count and the refusal says why (S7, #579)", async () => {
     const tail = { "apps/desktop/test/a.test.ts": manyLines(10) };
     const narrow = await answer(PASS, keyed('{ "lines": 4 }'));

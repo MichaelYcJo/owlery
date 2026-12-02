@@ -58,6 +58,23 @@ describe("a stage's prompt", () => {
     expect(promptText(first)).toBe(first.shown);
   });
 
+  it("names, in a verifying round's prompt, each merge among its commits whose resolution changed a path with those paths, each whose resolution cannot be read with why, and that the base's own content is no part of the paths and the diff; and a round with no merge among its commits gets no such line (S10)", () => {
+    const given = { round: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD}, fixes ${A}..${HEAD}`, earlier: [1], decisions: false, paths: ["src/a.ts"], diff: "" };
+    const merges = [{ merge: B, paths: ["src/a.ts", "src/b.ts"], why: null }, { merge: HEAD, paths: [], why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" }, { merge: A, paths: [], why: null }];
+    const lines = roundPrompt({ ...given, merges }).shown.split("\n");
+    expect(lines.slice(lines.indexOf("- `src/a.ts`") + 1)).toEqual([
+      "",
+      "The commits hold merges of the base. The paths and the diff above are the changes of the branch's own commits and each merge's resolution, and none of the content the base's own commits brought: that content is the base's, which its own rounds read. These merges are to be read:",
+      `- merge \`${B.slice(0, 7)}\`, whose resolution changed \`src/a.ts\`, \`src/b.ts\``,
+      `- merge \`${HEAD.slice(0, 7)}\`, whose resolution cannot be read (it has 3 parents, and git reads the resolution of a merge of two parents alone): read what it changed yourself, with \`git show -m\``,
+      "",
+    ]);
+    expect(roundPrompt({ ...given, merges: [{ merge: A, paths: [], why: null }] }).shown).toContain("The commits hold merges git made, with no resolution to read. The paths and the diff above");
+    expect(roundPrompt({ ...given, merges: [{ merge: A, paths: [], why: null }] }).shown).not.toContain("These merges are to be read");
+    expect(roundPrompt(given).shown).not.toContain("merge");
+    expect(roundPrompt({ ...given, merges: [] }).shown).toBe(roundPrompt(given).shown);
+  });
+
   it("gives the frame stage the directory, the head and the base, the frame/ folder, the routing and the issue's record, the ask for every kind a sorting rule sorts, the ask that each new subject stands in a module of its own, each draft an earlier stage left, and each other work item with the work item's base branch, then the rule that no other work item's branch is merged before its squash merge, where it names none too, and no diff (scenario 2 of #52, scenario 7 of #457, scenario S5 of #499, scenario S16 of #532)", () => {
     const frame = `${DIRECTORY}/frame`;
     const prompt = framePrompt({ worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "main", frame, issue: `${DIRECTORY}/issue.md`, name: "Cleared work", drafts: [`${frame}/design.md`], others: [{ branch: "owlery/other", directory: "agentory/threads/1795388800-other", framed: true }, { branch: "owlery/plain", directory: "agentory/threads/1795388900-plain", framed: false }, { branch: "owlery/bare", directory: null, framed: false }] });

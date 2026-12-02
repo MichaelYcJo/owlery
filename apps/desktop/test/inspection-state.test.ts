@@ -115,7 +115,7 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     }
   });
 
-  it("is lapsed after a merge of a base that gained a commit until the gate runs at the merge, and cleared at the commit the inspector cleared once it has, with no round owed for the base's commit; and lapsed after a merge commit that itself changes a source file", async () => {
+  it("is lapsed after a merge of a base that gained a commit until the gate runs at the merge, and cleared at the commit the inspector cleared once it has, with no round owed for the base's commit; and lapsed after a merge commit that itself changes a source file, naming the merge whose resolution changed it", async () => {
     const merged = clearedBranch();
     git(merged.repo, "checkout", "--quiet", "main");
     write(merged.repo, "other.txt", "Another file\n");
@@ -139,7 +139,8 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     git(edited.repo, "add", "feature.txt");
     git(edited.repo, "commit", "--quiet", "--no-edit");
     expect(git(edited.repo, "rev-list", "--parents", "-n", "1", "HEAD").trim().split(" ")).toHaveLength(3);
-    expect(await edited.inspection()).toEqual({ state: "lapsed", commit: edited.gate, why: changedAfter("feature.txt", edited.gate) });
+    const merge = head(edited.repo);
+    expect(await edited.inspection()).toEqual({ state: "lapsed", commit: edited.gate, why: `The resolution of merge \`${merge.slice(0, 7)}\` changed \`feature.txt\` after the cleared commit \`${edited.gate.slice(0, 7)}\`.` });
   });
 
   it("is lapsed after two commits of which the second takes the first back, and says which step the order owes, since no path differs from the cleared commit", async () => {
