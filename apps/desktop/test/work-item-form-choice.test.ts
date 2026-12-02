@@ -146,6 +146,8 @@ describe("the new work item form's question and remembered choice in the built a
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-create").disabled`)).toBe(false);
     expect(git(clone.repo, "for-each-ref", "refs/heads")).toBe(before);
     await choose("work-item-kind", HAND_OVER_OPTION.value);
+    // The refusal is answered once Open holds a choice, so it goes.
+    expect(await app.evaluate<string>(`document.getElementById("work-item-error").textContent`)).toBe("");
     expect(await shown()).toMatchObject({ value: HAND_OVER_OPTION.value, questionDisabled: true, hidden: [true, true, false], hint: HAND_OVER_OPTION.hint, remembered: "", box: true });
     await choose("work-item-kind", "shell");
     expect(await shown()).toMatchObject({ value: "shell", questionDisabled: true, hidden: [false, false, false], hint: "", remembered: "", box: true });

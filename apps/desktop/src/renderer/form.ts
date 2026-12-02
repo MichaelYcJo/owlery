@@ -512,7 +512,11 @@ export function initForm(): void {
     showFormMode();
   });
   // A choice made in "Open" while it shows the remembered one holds for this creation alone, and `openStays` ends the sentence.
-  kindField.addEventListener("change", () => showFormMode());
+  kindField.addEventListener("change", () => {
+    // The refusal that named "Open" is answered once "Open" holds a choice.
+    if (formError.textContent === ASK_REFUSAL) formError.textContent = "";
+    showFormMode();
+  });
   destinationField.addEventListener("change", () => {
     destinationChoice = destinationField.value as DestinationChoice;
     showRoute();
