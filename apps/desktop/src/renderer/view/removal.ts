@@ -4,7 +4,10 @@
 // what a removal that deletes sends, and the words of the dialog before the
 // daemon ends. Like every module of this folder, it draws nothing.
 import type { DaemonEnd } from "../../shared/ipc";
-import { type HeadlessInfo, losesWork, pairKey, type PairKey, type PaneKindInfo, type Repository, type Running, type SessionInfo, type WorkItem, type WorkItemLoss } from "../../shared/protocol";
+import type { Repository } from "../../shared/protocol-repository";
+import { pairKey, type PairKey } from "../../shared/protocol-roles";
+import type { HeadlessInfo, PaneKindInfo, Running, SessionInfo } from "../../shared/protocol-sessions";
+import { losesWork, type WorkItem, type WorkItemLoss } from "../../shared/protocol-work-item";
 import { STAGES } from "./stages";
 import { counted, tabLabel } from "./words";
 import { chainOf, paneTabs } from "./work-item";

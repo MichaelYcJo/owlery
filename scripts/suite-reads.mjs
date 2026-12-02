@@ -31,13 +31,17 @@ export const SUITE_READS = Object.keys(SUITE_READERS);
  * Each script a test file runs as a process by its path, from the
  * repository's top, with the test files that run it, from the repository's
  * top. The scripts stand apart from `SUITE_READERS`, whose keys
- * `scripts/gate.mjs` reads as documents.
+ * `scripts/gate.mjs` reads as documents. A module the gate loads, which a
+ * case reaches only through the gate run by its path, names the test files
+ * that run the gate among its readers.
  */
 export const SCRIPT_READERS = {
-  "scripts/gate.mjs": ["apps/desktop/test/repository-gate.test.ts"],
+  "scripts/gate.mjs": ["apps/desktop/test/repository-gate.test.ts", "apps/desktop/test/gate-reruns.test.ts"],
+  "scripts/gate-reruns.mjs": ["apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/repository-gate.test.ts"],
   "scripts/documents-check.mjs": ["apps/desktop/test/documents-check.test.ts"],
   "scripts/file-sizes-notice.mjs": ["apps/desktop/test/file-sizes-notice.test.ts"],
-  "apps/desktop/scripts/tests-reading.mjs": ["apps/desktop/test/tests-reading.test.ts"],
+  "apps/desktop/scripts/tests-reading.mjs": ["apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/gate-reruns.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts"],
-  "pr-check/skills/code-review/scripts/chain_check.py": ["apps/desktop/test/pr-check.test.ts", "apps/desktop/test/pr-check-body.test.ts", "apps/desktop/test/pr-check-gate.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/round-record.test.ts"],
+  "pr-check/lib/shots.py": ["apps/desktop/test/shot-links.test.ts"],
+  "pr-check/skills/code-review/scripts/chain_check.py": ["apps/desktop/test/pr-check.test.ts", "apps/desktop/test/pr-check-body.test.ts", "apps/desktop/test/pr-check-gate.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/pr-check-shots.test.ts", "apps/desktop/test/round-record.test.ts"],
 };

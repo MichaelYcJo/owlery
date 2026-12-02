@@ -2,7 +2,7 @@
 // chain's run and the pull request's stage read, with the sentence that says
 // why no chain runs on a work item with no branch yet. It reads no state of
 // the daemon.
-import { ChainStop } from "./chain";
+import { ChainStop } from "./chain/says";
 import type { StoredWorkItem } from "./repositories";
 
 /** Why a chain does not start on a work item with no branch yet, and why one stops where it meets one: a chain's records are committed on the work item's branch. */

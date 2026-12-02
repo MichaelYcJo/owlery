@@ -2,8 +2,10 @@
 // The text of the two records the daemon writes at the end of a chain: the
 // broad gate's runs in `trail/gate.md` and the inspector's verdicts in
 // `inspection.md`. The module reads no file, so each case hands it a text. The
-// pull request check's reading of the same records is `test/pr-check.test.ts`'s
-// and `test/record-blocks.test.ts`'s.
+// pull request check's reading of the same records stands in
+// `test/pr-check.test.ts`, `test/pr-check-gate.test.ts`,
+// `test/pr-check-body.test.ts`, `test/pr-check-post.test.ts` and
+// `test/record-blocks.test.ts`.
 import { describe, expect, it } from "vitest";
 import { GATE_FILE, INSPECTION_FILE, gateText, inspectionText, readGate, readInspection, runHeading, sectionOf, type Parties } from "../src/daemon/inspection-records";
 
@@ -51,6 +53,19 @@ describe("the text of a gate record", () => {
     expect(() => gateText(verdict, "1-x", { head: LATER, base: BASE })).toThrow("trail/gate.md holds a line Owlery cannot read, line 2: `target: ");
     const open = `# Broad gate: 1-x\n\n${F}\nnever closed\n`;
     expect(() => gateText(open, "1-x", { head: LATER, base: BASE })).toThrow("trail/gate.md holds a line Owlery cannot read, line 3: a fence opened here never closes");
+  });
+
+  it("places the notes the gate's command left directly above the run block, below the earlier run's sentence, with their ending line ends cut, and adds nothing for notes that hold nothing but line ends (H3)", () => {
+    const block = `${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
+    const notes = "The file `a.test.ts` failed in the whole run and passed alone.\nThe file `b.test.ts` too.";
+    expect(gateText(null, "1-x", { head: HEAD, base: BASE }, "The earlier run failed.", `${notes}\n\n\r\n`)).toBe(`# Broad gate: 1-x\n\nThe earlier run failed.\n\n${notes}\n\n${block}`);
+    expect(gateText(null, "1-x", { head: HEAD, base: BASE }, null, notes)).toBe(`# Broad gate: 1-x\n\n${notes}\n\n${block}`);
+    expect(gateText(null, "1-x", { head: HEAD, base: BASE }, null, "\n\n")).toBe(gateText(null, "1-x", { head: HEAD, base: BASE }));
+  });
+
+  it("appends nothing where the reader refuses a line of the notes, and names the notes and the line, and refuses notes that hold a run block, which Owlery alone writes (H3)", () => {
+    expect(() => gateText(null, "1-x", { head: HEAD, base: BASE }, null, "A note.\n<!-- hidden -->\n")).toThrow("the notes the broad gate's command left hold a line Owlery cannot read, line 2: the line begins with `<!--`");
+    expect(() => gateText(null, "1-x", { head: HEAD, base: BASE }, null, `${F}iadd\nrun: ${LATER} against ${BASE}\n${F}\n`)).toThrow("the notes the broad gate's command left hold a run block, line 1, and Owlery alone writes a run");
   });
 
   it("appends nothing to a record under whose last lines the reader would not read the run", () => {

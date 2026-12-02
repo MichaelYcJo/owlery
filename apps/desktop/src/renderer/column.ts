@@ -5,7 +5,8 @@
 // item's chain, and its pull request. What each says is a function of a
 // module of ./view/. The column's facts and its detail above them are drawn
 // by ./work-item-view, `showView`.
-import { type HeadlessInfo, type WorkItem } from "../shared/protocol";
+import type { HeadlessInfo } from "../shared/protocol-sessions";
+import type { WorkItem } from "../shared/protocol-work-item";
 import { byId, drawMark, headlessIcon, held, part, request, row, markPlace, send } from "./shared";
 import { chainList, chainSays, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, pullRequestFacts, withHeadless, withoutHeadless } from "./view/facts";
 import { untakenSays } from "./view/inspection";

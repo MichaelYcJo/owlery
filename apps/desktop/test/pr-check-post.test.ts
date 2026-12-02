@@ -269,7 +269,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
 
     const passed = await run(made, { body, args: ["--post"], env: posting(url) });
     expect(passed.exit, passed.output).toBe(0);
-    expect(passed.output).toContain("not read: the pull request's body, since it holds no `<!-- owlery:inspection -->` line and no `<!-- /owlery:inspection -->` line");
+    expect(passed.output).toContain("not read: an inspection section in the pull request's body, since it holds no `<!-- owlery:inspection -->` line and no `<!-- /owlery:inspection -->` line");
     expect(passed.output).not.toContain("agentory/threads/1-x/");
     expect(sent.map((request) => request.body)).toMatchObject([{ conclusion: "success", output: { title: `Cleared at ${gate}` } }]);
   }, 60_000);

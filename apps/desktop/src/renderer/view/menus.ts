@@ -3,7 +3,9 @@
 // where a submenu stands, and a work item's menu and a repository's. Like
 // every module of this folder, it draws nothing.
 import type { InstalledApp } from "../../shared/ipc";
-import { type Group, type Repository, type TabColour, type WorkItem } from "../../shared/protocol";
+import type { Group, Repository } from "../../shared/protocol-repository";
+import type { TabColour } from "../../shared/protocol-sessions";
+import type { WorkItem } from "../../shared/protocol-work-item";
 import { recordsOf } from "./repository";
 import { issueMark } from "./work-item";
 

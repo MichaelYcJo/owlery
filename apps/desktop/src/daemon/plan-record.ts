@@ -1,8 +1,8 @@
 // The phases of a work item's plan: the table under `## Phases` of its
 // `frame/plan.md`, which the framer writes. The order reads from it which
-// phase a build stage owes (`chain.ts#standingOf`), and Owlery writes a
-// phase's Status cell once its build is recorded
-// (`stage-records.ts#recordBuild`), so the cell holds the one spelling this
+// phase a build stage owes (`chain/standing.ts#standingOf`), and Owlery writes
+// a phase's Status cell once its build is recorded
+// (`build-stages.ts#recordBuild`), so the cell holds the one spelling this
 // reader reads. Only the Phase and Status cells are read, by their header
 // cells; the framer's other columns are its own.
 //

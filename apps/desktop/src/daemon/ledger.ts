@@ -1,7 +1,7 @@
 import { appendFileSync, closeSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { join } from "node:path";
-import type { LedgerEntry, LedgerStage, ModelUsage, Usage } from "../shared/protocol";
-import { storedKind, storedRoleStage } from "./chain";
+import type { LedgerEntry, LedgerStage, ModelUsage, Usage } from "../shared/protocol-ledger";
+import { storedKind, storedRoleStage } from "./chain/store";
 
 const FILE = "ledger.jsonl";
 
@@ -30,14 +30,14 @@ function usageOf(value: unknown): Usage | null | undefined {
   return { costUsd: value.costUsd, converted: value.converted, models };
 }
 
-/** The stage a value names: a pair of `ROLE_STAGES`, one an earlier build named otherwise among them (`chain.ts#storedRoleStage`), the gate, null, or nothing where it names none. */
+/** The stage a value names: a pair of `ROLE_STAGES`, one an earlier build named otherwise among them (`chain/store.ts#storedRoleStage`), the gate, null, or nothing where it names none. */
 function stageOf(value: unknown): LedgerStage | undefined {
   if (value === null) return null;
   if (isRecord(value) && value.role === null && value.stage === "gate") return { role: null, stage: "gate" };
   return storedRoleStage(value);
 }
 
-/** The chain's stage a value names: a kind of `CHAIN_STAGE_KINDS`, or one an earlier build named otherwise (`chain.ts#storedKind`), with a whole round, null, or nothing where it names none. A line written before entries named the chain's stage holds none, and names none. */
+/** The chain's stage a value names: a kind of `CHAIN_STAGE_KINDS`, or one an earlier build named otherwise (`chain/store.ts#storedKind`), with a whole round, null, or nothing where it names none. A line written before entries named the chain's stage holds none, and names none. */
 function chainOf(value: unknown): LedgerEntry["chain"] | undefined {
   if (value === undefined || value === null) return null;
   const kind = isRecord(value) ? storedKind(value.kind) : undefined;

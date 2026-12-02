@@ -1,4 +1,4 @@
-import type { AgentEvent, AskedQuestion } from "../shared/protocol";
+import type { AgentEvent, AskedQuestion } from "../shared/protocol-sessions";
 
 // The Claude Code hooks Owlery listens to, as the neutral events its protocol
 // carries. Another agent's adapter maps its own events onto the same values.

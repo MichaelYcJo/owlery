@@ -91,11 +91,16 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(none.exit).toBe(1);
   }, 60_000);
 
-  it("names the body as not read and refuses nothing of it where it holds no inspection section, where it holds two, where its closing marker does not follow its opening one, and where the payload holds no body", async () => {
+  it("names the body's inspection section as not read and refuses nothing of it where the body holds no inspection section, where it holds two, and where its closing marker does not follow its opening one, and names the whole body as not read where the payload holds none", async () => {
     const made = await clearedBranch();
     const unread = async (body: string | null, why: string): Promise<void> => {
       const answer = await run(made, { body });
-      expect(answer.output).toContain(`not read: the pull request's body, since ${why}, so no inspection section of it is compared with \`inspection.md\`, whose newest verdict block Owlery's daemon copies there\n`);
+      // The count of the screenshots' links reads a body that is a text, so only its inspection section goes unread; with no body, the count reads none either (`pr-check-shots.test.ts`).
+      const said =
+        body === null
+          ? `not read: the pull request's body, since ${why}, so no inspection section of it is compared with \`inspection.md\`, whose newest verdict block Owlery's daemon copies there, and no screenshot's link of it is counted\n`
+          : `not read: an inspection section in the pull request's body, since ${why}, so none is compared with \`inspection.md\`, whose newest verdict block Owlery's daemon copies there\n`;
+      expect(answer.output).toContain(said);
       expect(answer.exit, answer.output).toBe(0);
     };
     await unread("hello", "it holds no `<!-- owlery:inspection -->` line and no `<!-- /owlery:inspection -->` line");
@@ -118,7 +123,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     write(made.repo, "agentory/threads/1-x/routing.md", "# Routing: 1-x\n\nNo table.\n");
     commitAll(made.repo, "chore: break the declaration", "1-x");
     const unjudged = await run(made, { body: bodySection(...made.block).join("\n") });
-    expect(unjudged.output).toContain("not read: the pull request's body, since no declaration of this pull request reads, so no inspection section of it is compared with `inspection.md`");
+    expect(unjudged.output).toContain("not read: an inspection section in the pull request's body, since no declaration of this pull request reads, so none is compared with `inspection.md`");
     expect(unjudged.output).not.toContain("the pull request's body, line");
   });
 });

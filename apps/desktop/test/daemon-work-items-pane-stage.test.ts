@@ -7,10 +7,10 @@
 import { realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type PaneStage, type WorkItem } from "../src/shared/protocol";
+import type { PaneStage, WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf } from "./repositories";
 import { commitAll, NOW, standing, write } from "./chain-run";
-import { routingText } from "../src/daemon/chain";
+import { routingText } from "../src/daemon/chain/routing";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import { cleanups } from "./daemon-run";
 
@@ -137,7 +137,7 @@ describe("the stage a pane's session runs", { timeout: 60_000 }, () => {
     await on.carried(item.id, (stage) => stage === null);
 
     const go = join(on.made.base, "go");
-    on.pane.command = `while [ ! -e '${go}' ]; do sleep 0.05; done`;
+    on.pane.command = `while [ -d '${on.made.base}' ] && [ ! -e '${go}' ]; do sleep 0.05; done`;
     const ending = await on.opened(item.id);
     on.d.stageTold({ is: "stage", folder: item.worktree, pane: ending, kind: "fix-pass", round: 1 });
     await on.carried(item.id, (stage) => stage !== null);

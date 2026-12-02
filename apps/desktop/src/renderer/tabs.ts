@@ -4,7 +4,7 @@
 // account and rename its tab, with their waits on the daemon's answer.
 // What a tab and its menu say is ./view/stage and ./view/words, and what
 // a close and a change of account say is ./view/pane and ./view/accounts.
-import { PANE_NAME_CHARS, type SessionInfo } from "../shared/protocol";
+import { PANE_NAME_CHARS, type SessionInfo } from "../shared/protocol-sessions";
 import { openMenu as openItemMenu } from "./menu";
 import { byId, held, part, request, send } from "./shared";
 import { paneAccountChange, tabAccount } from "./view/accounts";

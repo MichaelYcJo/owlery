@@ -7,8 +7,9 @@
 // subjects share and the acts of other subjects it calls (`CreationUses`).
 import type { WebSocket } from "ws";
 import { basename, isAbsolute } from "node:path";
-import { type ClientMessage, type RouteChoice, type ServerMessage, isRouteChoice } from "../shared/protocol";
-import { type RouteAnswer, dayOf } from "./chain";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
+import { type RouteAnswer, dayOf } from "./chain/routing";
 import type { MachineSubject } from "./daemon-machine";
 import { type PanesSubject, shownCommand } from "./daemon-panes";
 import type { RecordSubject } from "./daemon-record";
@@ -19,9 +20,13 @@ import { type PickedIssue, listIssues, readIssue, readPickedIssue, searchIssues 
 import type { RecordTimes } from "./record-times";
 import { onOwlChain, rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
-import { recordIssue } from "./stage-records";
+import { recordIssue } from "./stages-before-build";
+import type { BaseFetches } from "./worktree-bases";
+import { removeBranch, removeWorktree } from "./worktree-loss";
+import { repositoryOf } from "./worktree-repository";
 import { beginSetup, readSetup } from "./worktree-setup";
-import { type BaseFetches, type CommitBounds, type Worktree, branchName, createWorktree, makeBranch, planWorktree, removeBranch, removeWorktree, repositoryOf, worktreesRoot } from "./worktrees";
+import type { CommitBounds } from "./worktree-stands";
+import { type Worktree, branchName, createWorktree, makeBranch, planWorktree, worktreesRoot } from "./worktrees";
 
 /**
  * Refuses the fields that name a work item, in a creation and in a plan, where
@@ -248,7 +253,7 @@ export class CreationSubject {
           // The worktree was checked out at its base commit a moment ago, so it holds nothing new and git is not asked.
           this.commitCounts.set(stored.item.id, 0);
           if (place.baseBranch !== null) this.aheadCounts.set(stored.item.id, { ahead: 0, behind: 0 });
-          this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, marks: [], route: null, reviewed: null, roles: null, took: null });
+          this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, marks: [], route: null, reviewed: null, roles: null, took: null, buildCommits: 0 });
         } else {
           // A branch the person picked holds whatever commits it holds, so git is asked, for its inspection too.
           await this.readBranch(stored);
@@ -375,11 +380,11 @@ export class CreationSubject {
    * made by `worktrees.ts#makeBranch`, so the work item owns it; it refuses
    * a worktree that holds no records root, with a sentence that names the
    * base or the picked branch; and it writes and commits the issue's record
-   * (`stage-records.ts#recordIssue`) under the daemon's bounds of a commit,
-   * with the routing of the route the person chose in the form where
+   * (`stages-before-build.ts#recordIssue`) under the daemon's bounds of a
+   * commit, with the routing of the route the person chose in the form where
    * `route` gives one, answered on the day of the creation, and with the
    * framer and the crafter in its rows where `handedOver` says a hand-over
-   * made it (`chain.ts#routingText`).
+   * made it (`chain/routing.ts#routingText`).
    * It gives the worktree as the work item is stored, with its branch. Where
    * a step fails, it removes the worktree, with every file the creation wrote
    * there, and the branch the creation made, a local branch made to track a

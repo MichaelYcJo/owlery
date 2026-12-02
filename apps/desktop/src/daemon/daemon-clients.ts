@@ -8,7 +8,11 @@
 // writes stands here.
 import { timingSafeEqual } from "node:crypto";
 import type { WebSocket } from "ws";
-import { type ClientMessage, type HeadlessInfo, type PaneKindInfo, type Repository, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, UNAUTHORIZED, type WorkItem } from "../shared/protocol";
+import { type ClientMessage, type ServerMessage, UNAUTHORIZED } from "../shared/protocol";
+import { SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
+import type { Repository } from "../shared/protocol-repository";
+import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
+import type { WorkItem } from "../shared/protocol-work-item";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { AccountsSubject } from "./daemon-accounts";
 import { type Handlers, dispatch } from "./daemon-handlers";

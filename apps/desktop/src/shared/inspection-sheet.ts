@@ -24,7 +24,9 @@
 // It reads no file and no clock, and imports nothing of the daemon or the
 // renderer. A text holds a commit, a path or a name between backticks,
 // which the body writes as Markdown and the window draws as code.
-import { type BackFinding, type BackRound, type ChainStageKind, type LedgerEntry, type BackRecords, type Usage } from "./protocol";
+import type { BackFinding, BackRound, BackRecords } from "./protocol-back-records";
+import type { ChainStageKind } from "./protocol-chain";
+import type { LedgerEntry, Usage } from "./protocol-ledger";
 
 /** The words over the cells of a stage's line, in the window's back and in the table of the pull request's body alike. */
 export const STAGE_COLUMNS = ["Stage", "Ended", "Time", "Tokens in / out", "Cache read / written", "Cost"] as const;

@@ -172,7 +172,7 @@ label is honest, not whether the number is green. An instruction you
 decline under rule 3 goes in as a row of `## Not judged` with the caller
 named as its answerer, since your hand-back is a report rather than a
 conversation. When your round leaves nothing open, say so: what comes due
-is the orchestrator's broad run, and the inspector's spawn after it.
+is Owlery's run of the broad gate, and the inspector's stage after it.
 
 **A round changes nothing of the worktree, and its runs stand in a scratch
 folder.** The folder you work in is the person's worktree, and you write no

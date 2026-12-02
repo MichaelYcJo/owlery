@@ -208,10 +208,10 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(git(a.worktree, "show", "--name-only", "--format=%s", "HEAD").trim().split("\n")).toEqual(["chore: record the inspector's verdict", "", "agentory/threads/1795388700-cleared-work/inspection.md", "agentory/threads/1795388700-cleared-work/trail/refusals.md"]);
     expect(readFileSync(join(a.worktree, "agentory/threads/1795388700-cleared-work/trail/refusals.md"), "utf8")).toMatch(/\n\| inspection 2 \| inspector \| Write \| writes a file \| no-write \|\n$/u);
     expect(readFileSync(join(a.worktree, "agentory/threads/1795388700-cleared-work/inspection.md"), "utf8")).toMatch(/\nbuilt-by: the session, fake-\d+\ninspected-by: fake-\d+\nmodel: fake\nrules: owlery 0\.0\.2\nworkflow: owl-chain\ninspector: owl-chain\n```\n/u);
-    // A body with no inspection section is named as not read, and the same records pass with it.
+    // A body with no inspection section has its section named as not read, and the same records pass with it.
     const ready = check(worktree, "ready");
     expect(ready.exit, ready.output).toBe(0);
-    expect(ready.output).toContain("not read: the pull request's body, since it holds no `<!-- owlery:inspection -->` line and no `<!-- /owlery:inspection -->` line");
+    expect(ready.output).toContain("not read: an inspection section in the pull request's body, since it holds no `<!-- owlery:inspection -->` line and no `<!-- /owlery:inspection -->` line");
   });
 
   it("reads a frame Owlery's frame stage committed as its arms `frame` and `rule changes` read one: a routing that names a framer, and the stage's one commit of the three files whose design ends with the framer's mark and holds a block of rule changes, leave neither arm a problem, where the routing alone leaves the frame arm one (scenario 4 of #52)", async () => {
@@ -270,6 +270,48 @@ describe("the pull request check", { timeout: 30_000 }, () => {
       expect(asked.filter((args) => args.endsWith(" show HEAD:agentory/threads/1-x/inspection.md")), name).toHaveLength(1);
       expect(asked.filter((args, index) => asked.indexOf(args) !== index), name).toEqual([]);
     }
+  });
+
+  /**
+   * A copy of the branch `declaredBuild` builds, after two rounds that each
+   * found one finding the work item deferred, then the gate's record and a
+   * cleared inspection: `first` and `second` are the lines of each round's
+   * finding block, and `confirmations` the blocks of round 2's
+   * `## Confirmations`, each as its lines.
+   */
+  const deferredTwice = async (first: string[], second: string[], confirmations: string[][] = []): Promise<{ base: string; repo: string }> => {
+    const made = await declared();
+    for (const [round, lines, below] of [
+      [1, first, []],
+      [2, second, confirmations],
+    ] as const) {
+      const target = git(made.repo, "rev-parse", "HEAD").trim();
+      const confirmed = below.flatMap((block) => ["```iadd", ...block, "```", ""]);
+      const text = [`# Review round ${round}: 1-x`, "", "```iadd", `target: ${target} against main`, "```", "", "## Findings", "", "### 1. A symptom", "", "```iadd", ...lines, "```", "", "```iadd", `verdict: deferred #4${round}`, "```", "", "## Confirmations", "", ...confirmed];
+      write(made.repo, `agentory/threads/1-x/trail/rounds/round-${round}.md`, text.join("\n"));
+      commitAll(made.repo, `chore: record review round ${round}`, "1-x");
+    }
+    const gate = git(made.repo, "rev-parse", "HEAD").trim();
+    gated({ repo: made.repo, gate });
+    inspected(made, section(1, gate, ...DAEMONS_LINES));
+    return made;
+  };
+
+  it("passes, as a ready pull request, the records of a chain whose findings name their kind and, in the later round, the earlier finding whose unit it stands in, as an AgenticSeal 0.45.0 session writes them (#546)", async () => {
+    const made = await deferredTwice(
+      ["severity: should", "kind: unforeseen defect", "location: `x`", "evidence: read `x`"],
+      ["severity: should", "kind: frame gap", "location: `x`", "recurs: round-1#1"],
+    );
+    const said = check(made, "ready", false, false);
+    expect(said.exit, said.output).toBe(0);
+    expect(said.output).not.toContain("round-");
+  });
+
+  it("passes, as a ready pull request, the records of the same chain whose findings hold neither line, and whose later round confirms none, as a record of an earlier release does (#546)", async () => {
+    const made = await deferredTwice(["severity: should", "location: `x`", "evidence: read `x`"], ["severity: should", "location: `x`"], [["confirms: none"]]);
+    const said = check(made, "ready", false, false);
+    expect(said.exit, said.output).toBe(0);
+    expect(said.output).not.toContain("round-");
   });
 
   it("passes the gate's record and the inspection as the daemon writes them: a run block that names the head, then a verdict block with the lines on who built and who judged that targets the same commit, in a commit that also carries trail/refusals.md, and fails where that commit carries another file of the work item", async () => {

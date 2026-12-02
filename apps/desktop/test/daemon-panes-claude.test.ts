@@ -4,7 +4,7 @@
 // pane's account. Every pane starts through a stand-in for the person's shell,
 // and no case starts an agent.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -114,6 +114,24 @@ describe("a Claude Code pane and the owl chain", () => {
     expect([byHanded.args[3], byHanded.env.OWLERY_CHAIN]).toEqual([`exec env CLAUDE_CONFIG_DIR='${handed}' claude --settings '${settings}' ${carried}`, chain.launcher]);
     expect(readdirSync(runDir).filter((name) => name.startsWith("claude-pane-"))).toEqual([]);
     expect(heldIn(own, handed)).toEqual(before);
+  });
+
+  it("names in the command of a Claude Code pane under System default the folder that holds the real projects of the default login's folder, as the adapter last found it, where that folder keeps projects behind a link, on the command line alone, and gives a shell of the same work item none (#533, S2)", async () => {
+    const made = repositoryWith(".github/workflows/owlery-inspection.yml");
+    const person = join(made.base, "person");
+    mkdirSync(join(person, "projects"), { recursive: true });
+    mkdirSync(configOf(made), { recursive: true });
+    symlinkSync(join(person, "projects"), join(configOf(made), "projects"));
+    const { c, runDir, settings, bundleDir, given } = await launching(made);
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Under System default", kind: "claude", cols: 80, rows: 24 });
+    const { workItem, session } = await c.message("workItemCreated");
+    const pane = await given(session.id);
+    expect(pane.args[3]).toBe(`exec env CLAUDE_CODE_REMOTE_MEMORY_DIR='${realpathSync(person)}' claude --settings '${settings}' --plugin-dir '${bundleDir}' --append-system-prompt-file '${join(runDir, "pane-head.md")}'`);
+    expect(pane.env.CLAUDE_CODE_REMOTE_MEMORY_DIR).toBeUndefined();
+    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 2, workItemId: workItem.id });
+    const shell = await given((await c.message("started", (m) => m.requestId === 2)).session.id);
+    expect(shell.args).toEqual(["-l"]);
+    expect(shell.env.CLAUDE_CODE_REMOTE_MEMORY_DIR).toBeUndefined();
   });
 
   /** A temporary repository whose main checkout holds the workflow at `path`, committed, so a work item's worktree holds it. */
@@ -285,7 +303,7 @@ describe("a Claude Code pane and the owl chain", () => {
     return folder;
   }
 
-  it("changes a running Claude Code pane's account: ends its process and waits for its exit, makes the new account's missing links, and starts the CLI on the pane's conversation under the new folder, with the owl chain's options and no --continue, in the same pane, which names the new account, shows nothing of the old process and reads its session log no more; a pane whose events carried no conversation's id starts anew (scenario 8)", async () => {
+  it("changes a running Claude Code pane's account: ends its process and waits for its exit, makes the new account's missing links, and starts the CLI on the pane's conversation under the new folder, with the owl chain's options, the folder that holds the real projects of either account's folder and no --continue, in the same pane, which names the new account, shows nothing of the old process and reads its session log no more; a pane whose events carried no conversation's id starts anew (scenario 8; #533, S1, S8)", async () => {
     const made = repositoryWith(".github/workflows/owlery-inspection.yml");
     const own = configOf(made);
     mkdirSync(join(own, "projects"), { recursive: true });
@@ -307,7 +325,9 @@ describe("a Claude Code pane and the owl chain", () => {
       return (await c.message("started", (m) => m.requestId === requestId)).session;
     };
     const pane = await opened(5);
-    const first = `start exec env CLAUDE_CONFIG_DIR='${handed}' claude --settings '${settings}' ${carried}`;
+    // Both folders keep the person's projects behind a link and the worktree holds no `.claude/agent-memory-local`, so each launch names the person's folder as the memory's (`claude-memory.ts#memoryFolderOf`).
+    const memory = `CLAUDE_CODE_REMOTE_MEMORY_DIR='${realpathSync(own)}'`;
+    const first = `start exec env CLAUDE_CONFIG_DIR='${handed}' ${memory} claude --settings '${settings}' ${carried}`;
     expect(await launches(pane.id, 1)).toEqual([first]);
     // The pane works on a turn of a conversation, and its session log is read.
     const log = sessionLog(cleanups);
@@ -320,7 +340,7 @@ describe("a Claude Code pane and the owl chain", () => {
     const from = c.messages.length;
     c.send({ type: "changeAccount", requestId: 6, id: pane.id, accountId: 2 });
     expect(await answer(6)).toEqual({ type: "done", requestId: 6 });
-    expect(await launches(pane.id, 3)).toEqual([first, "end", `start exec env CLAUDE_CONFIG_DIR='${madeFolder}' claude --settings '${settings}' ${carried} --resume '${CONVERSATION}'`]);
+    expect(await launches(pane.id, 3)).toEqual([first, "end", `start exec env CLAUDE_CONFIG_DIR='${madeFolder}' ${memory} claude --settings '${settings}' ${carried} --resume '${CONVERSATION}'`]);
     expect(readlinkSync(join(madeFolder, "CLAUDE.md"))).toBe(join(own, "CLAUDE.md"));
     // The new process starts at the size the window last gave the pane.
     expect(size(pane.id)).toBe("30 100");
@@ -338,7 +358,7 @@ describe("a Claude Code pane and the owl chain", () => {
     d.agentEvent(fresh.id, "UserPromptSubmit", { session_id: "x'; rm -rf ~; '" });
     c.send({ type: "changeAccount", requestId: 8, id: fresh.id, accountId: 2 });
     expect(await answer(8)).toEqual({ type: "done", requestId: 8 });
-    expect((await launches(fresh.id, 3))[2]).toBe(`start exec env CLAUDE_CONFIG_DIR='${madeFolder}' claude --settings '${settings}' ${carried}`);
+    expect((await launches(fresh.id, 3))[2]).toBe(`start exec env CLAUDE_CONFIG_DIR='${madeFolder}' ${memory} claude --settings '${settings}' ${carried}`);
   });
 
   it("tells a Claude Code pane of a work item made from an issue where the issue's record stands again when a change of its account starts it on the pane's conversation (scenario 12, #399, round 2, finding 2)", async () => {
@@ -361,12 +381,13 @@ describe("a Claude Code pane and the owl chain", () => {
     c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 4, workItemId: workItem.id, accountId: 1 });
     const pane = (await c.message("started", (m) => m.requestId === 4)).session;
     const told = `--append-system-prompt ${shellQuote(issueRecordSays(7, `agentory/threads/1-item/${ISSUE_FILE}`))}`;
-    expect(await launches(pane.id, 1)).toEqual([`start exec env CLAUDE_CONFIG_DIR='${first}' claude --settings '${settings}' ${carried} ${told}`]);
+    const memory = `CLAUDE_CODE_REMOTE_MEMORY_DIR='${realpathSync(made.base)}'`;
+    expect(await launches(pane.id, 1)).toEqual([`start exec env CLAUDE_CONFIG_DIR='${first}' ${memory} claude --settings '${settings}' ${carried} ${told}`]);
     d.agentEvent(pane.id, "UserPromptSubmit", { session_id: CONVERSATION });
     c.send({ type: "changeAccount", requestId: 5, id: pane.id, accountId: 2 });
     expect(await answer(5)).toEqual({ type: "done", requestId: 5 });
     // The relaunch builds a start of its own (`daemon-panes.ts#PanesSubject.changeAccount`), and the paragraph stands in it before the conversation it resumes.
-    expect((await launches(pane.id, 3))[2]).toBe(`start exec env CLAUDE_CONFIG_DIR='${second}' claude --settings '${settings}' ${carried} ${told} --resume '${CONVERSATION}'`);
+    expect((await launches(pane.id, 3))[2]).toBe(`start exec env CLAUDE_CONFIG_DIR='${second}' ${memory} claude --settings '${settings}' ${carried} ${told} --resume '${CONVERSATION}'`);
   });
 
   it("drops the stage a changed pane's session told at the exit of the process the change ends, though the pane stays, and sends the drop in the lists the change sends (issue #223)", async () => {

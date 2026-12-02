@@ -28,9 +28,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { RECORD_FILE, type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record";
-import { MARKER } from "../src/daemon/records-place";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
+import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { type Cleanups, commitInspection, heldGit } from "./chain-run";
 import { commitFile, git, temporaryRepository } from "./repositories";
@@ -133,7 +134,7 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
         seen(fourth, { inspection: null }),
       ],
     };
-    // The app's daemon runs git from the path the app inherits, and reads an inspection first with a `git show` of its `inspection.md` in the work item's worktree (`inspection-state.ts#inspectionOf`). No other git command runs as `show` in the fourth's worktree before the release.
+    // The app's daemon runs git from the path the app inherits, and reads an inspection first with a `git show` of its `inspection.md` in the work item's worktree (`inspection-state.ts#inspectionAt`). No other git command runs as `show` in the fourth's worktree before the release.
     heldInspection = heldGit(cleanups, made.base, `[ "$(pwd -P)" = '${fourth.worktree}' ] && [ "$1" = show ]`);
     app = await BuiltApp.start(
       { SHELL: shell, OWLERY_WORKTREES: made.root },

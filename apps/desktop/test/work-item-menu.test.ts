@@ -22,8 +22,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { MARKER } from "../src/daemon/records-place";
-import { ROUTE_OPTIONS } from "../src/shared/protocol";
+import { MARKER } from "../src/shared/protocol-repository";
+import { ROUTE_OPTIONS } from "../src/shared/protocol-route";
 import { installedApps } from "../src/main/openers";
 import { SUBMENU_LEAVE_MS } from "../src/renderer/menu";
 import { NEW_WORK_ITEM_SAYS, rowButtons } from "../src/renderer/view/form";

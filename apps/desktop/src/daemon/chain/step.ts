@@ -1,10 +1,79 @@
-// The step a chain owes, from values alone: the standing its records give,
-// the order that reads it (`stepOwed`), whether the broad gate holds, what a
-// chain does before a fix pass (`gateBefore`), and the ceilings that stop
-// it. Nothing here reads a worktree: `standing.ts` reads the standing.
-// `chain.ts` re-exports each name.
-import type { ChainStage } from "../../shared/protocol";
-import type { RouteRows } from "../decision-record";
+// A work item's chain: what the daemon runs from `Daemon#startChain`. The
+// modules of this folder hold what the run decides and says and none of its
+// sessions: the step the records owe, each stage's prompt, the reading of
+// each stage's answer, and the chain as the store keeps it.
+// `daemon-chain-run.ts#ChainRunSubject.runChain` starts the sessions, and
+// `stages-before-build.ts`, `build-stages.ts` and `stage-records.ts` turn
+// each stage's answer into a record that `stage-commit.ts` commits, for the
+// daemon's chain and for the chain command a pane's session runs
+// (`chain-command.ts`), which reads the same order from these modules.
+//
+// The daemon keeps no position of a chain. Before each stage it reads the
+// work item's round records as the branch's head holds them, its record of
+// decisions and questions, the branch's own commits after the last round's
+// target and the route its routing names at the head, and `stepOwed` says
+// from those values alone which stage is next. So a chain that failed, was
+// stopped or was cut by the daemon's end starts again from the records
+// (docs/architecture.md, "Code runs the order, the orchestrator judges").
+//
+// Once the rounds settle the chain owes the repository's broad gate, which
+// is no session: `daemon-gate.ts#GateSubject.runGate` runs the command, and
+// the chain reads whether the gate holds at the branch's head, where no path
+// of the gate's input, as `Check inputs` of the records root's `config.json`
+// names it (`records-place.ts#gateInputOf`), differs since its newest run.
+// Where it holds the chain owes the inspection, an inspector's session on
+// the newest commit that only the closing records follow
+// (`Standing.inspected`,
+// `daemon-chain-run.ts#ChainRunSubject.runInspection`), until the newest
+// verdict block of the work item's inspection clears that commit, or a
+// commit before it whose inspection holds at the head, as after a merge of
+// the base that brought the base's own content. The step `cleared` then
+// owes the pull request stage where the work item's routing sends it to a
+// pull request and the pull request the daemon stores does not carry the
+// branch's head (`pull-request.ts#pullRequestOwed`): no step of the order,
+// since what GitHub holds is no record.
+// `daemon-pull-request.ts#PullRequestSubject.runPullRequest` runs it, and
+// commits nothing, so the inspection it carries stands. Where the routing
+// delegates the merge, the watch
+// (`daemon-pull-request.ts#PullRequestSubject.readPullRequest`) then merges
+// the open pull request where `pull-request.ts#mergeOwed` owes it, from
+// values alone as well.
+//
+// The route's rows (`docs/iadd.md` *A work item's route*) take parts of that
+// order away and add none: under the inspection alone no round is owed and
+// the gate comes first, and under the review alone the chain ends at the
+// step `reviewed` where the gate would be owed. A route left to the
+// orchestrator adds one step before them, the orchestrator's judgment,
+// which writes those rows.
+//
+// The order is code and four things are the orchestrator agent's: which
+// route a work item takes where the person left it to the orchestrator,
+// owed as the step `route` before the first stage that route changes
+// (`stepOwed`); whether the rounds are converging, asked before a fix pass
+// on the record of round 2 or a later round (`gateBefore`); whether a
+// round's open findings change the design of a work item a framer framed,
+// asked before the fix pass on its record after that judgment, and followed
+// by the framer's reframe where it folds findings (`gateBefore`); and what a
+// stage's question is decided as, from the code and the policy, or left to
+// the person as a step where its answer is an action that leaves the
+// machine. An inspector's `undecided` verdict is such a question.
+//
+// Every unit of the chain stands in a module of this folder, one subject
+// each: the names a record goes by (`record-names.ts`), the sentences a
+// person reads (`says.ts`), the pull request's stage (`pull-request.ts`),
+// the order from values alone (this module) and the reads of a worktree it
+// stands on (`standing.ts`), the routing a first start writes
+// (`routing.ts`), a stage's prompt (`prompts.ts`), the orchestrator's
+// judgments (`judgments.ts`), the reading of a stage's answer
+// (`answers.ts`) and the store (`store.ts`).
+//
+// This module holds the step a chain owes, from values alone: the standing
+// its records give, the order that reads it (`stepOwed`), whether the broad
+// gate holds, what a chain does before a fix pass (`gateBefore`), and the
+// ceilings that stop it. Nothing here reads a worktree: `standing.ts` reads
+// the standing.
+import type { ChainStage } from "../../shared/protocol-chain";
+import type { RouteRows } from "../routing-declaration";
 import type { Finding, Target } from "../round-record";
 import type { Verdict } from "../inspection-records";
 import type { Phase } from "../plan-record";
@@ -49,7 +118,7 @@ export interface Standing {
   head: string;
   /** What round 1's target names the branch against: the base round 1's record names where the head holds that record, and otherwise the base the reader was given (`roundBase`). */
   base: string;
-  /** The paths the branch's own commits after the last record's target changed, from the worktree's top: the commits the base does not hold, a merge's own change left out, as the pull request check's rounds arm walks them (`worktrees.ts#pathsOfCommits`). */
+  /** The paths the branch's own commits after the last record's target changed, from the worktree's top: the commits the base does not hold, a merge's own change left out, as the pull request check's rounds arm walks them (`commit-reads.ts#pathsOfCommits`). */
   changed: string[];
   /** The work item's directory, from the worktree's top. */
   directory: string;
@@ -57,9 +126,9 @@ export interface Standing {
   gateCommit: string | null;
   /** The paths of the gate's input that differ between the gate's commit and the branch's head, from the worktree's top: those git selects by the pathspecs `records-place.ts#gateInputOf` reads from the records root's `config.json` as the head holds it, and that file itself wherever it differs. None where `gateCommit` is null. */
   sinceGate: string[];
-  /** The paths of the gate's input, selected as `sinceGate`'s are, at which a merge of the base after the gate's commit left the head without the base's content (`worktrees.ts#pathsSinceCleared`, `on` `base`, read from the gate's commit to the head against `base`), and none where `gateCommit` is null: no inspection of the gate's commit can hold at such a head. */
+  /** The paths of the gate's input, selected as `sinceGate`'s are, at which a merge of the base after the gate's commit left the head without the base's content (`commit-reads.ts#pathsSinceCleared`, `on` `base`, read from the gate's commit to the head against `base`), and none where `gateCommit` is null: no inspection of the gate's commit can hold at such a head. */
   droppedSinceGate: string[];
-  /** The commit, whole, the inspection is owed on: the gate's commit where no path but a closing record differs between it and the head, and otherwise the newest commit on the head's own line after the gate's commit that changes a path that is no closing record (`worktrees.ts#newestCommitOutside`), or the head where that line holds none. Null where `gateCommit` is null. */
+  /** The commit, whole, the inspection is owed on: the gate's commit where no path but a closing record differs between it and the head, and otherwise the newest commit on the head's own line after the gate's commit that changes a path that is no closing record (`commit-reads.ts#newestCommitOutside`), or the head where that line holds none. Null where `gateCommit` is null. */
   inspected: string | null;
   /** Why the declaration of the gate's input was not read, so `sinceGate` was read with every path outside the work item's directory as the input: `records-place.ts#gateInputOf`'s sentence, read whether or not a run stands, or git's refusal of a pathspec, which git is asked of only where `gateCommit` is a commit. Null where the declaration was read and where none stands. */
   gateInputUnread: string | null;
@@ -67,9 +136,9 @@ export interface Standing {
   verdicts: Verdict[];
   /** The commit, whole, that the newest of those verdict blocks names where it reads `cleared`. Null where no verdict stands, where the newest reads `withheld` or `undecided`, and where the repository holds no commit of that name. */
   clearedCommit: string | null;
-  /** The paths at which the inspection of `clearedCommit` lapsed by the branch's head (`worktrees.ts#pathsSinceCleared`, read against `base`), the closing records among them. None where it is `inspected`, and null where it is null, where the head does not hold it, and where `gateCommit` is null. */
+  /** The paths at which the inspection of `clearedCommit` lapsed by the branch's head (`commit-reads.ts#pathsSinceCleared`, read against `base`), the closing records among them. None where it is `inspected`, and null where it is null, where the head does not hold it, and where `gateCommit` is null. */
   sinceCleared: string[] | null;
-  /** The route's `Review` answer, as the work item's `routing.md` at the branch's head reads through `decision-record.ts#routeRows`, and `through the review chain` where the head holds no routing that reads as a declaration. */
+  /** The route's `Review` answer, as the work item's `routing.md` at the branch's head reads through `routing-declaration.ts#routeRows`, and `through the review chain` where the head holds no routing that reads as a declaration. */
   review: RouteRows["review"];
   /** The route's `Inspection` answer, read as `review` is, and `the inspector` where the head holds no such routing. */
   inspection: RouteRows["inspection"];
@@ -89,7 +158,7 @@ export interface Standing {
   reframed: number[];
   /** The rounds after which the record of decisions holds the orchestrator's judgment that the review rounds are converging (`convergenceDecided(round, true)`), so a chain started again does not ask it twice. */
   converged: number[];
-  /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`worktrees.ts#changedOutside`), and true where the base names no commit. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
+  /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`commit-reads.ts#changedOutside`), and true where the base names no commit. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
   built: boolean;
 }
 

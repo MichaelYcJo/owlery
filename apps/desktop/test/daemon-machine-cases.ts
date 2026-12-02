@@ -3,7 +3,7 @@
 // given that reader with a work item and two clients.
 import { type DaemonOptions } from "../src/daemon/daemon";
 import { type MachineReader } from "../src/daemon/machine";
-import { type MachineReading } from "../src/shared/protocol";
+import type { MachineReading } from "../src/shared/protocol-machine";
 import { temporaryRepository } from "./repositories";
 import { cleanups, daemon, client, runFolderWithWorkItem } from "./daemon-run";
 

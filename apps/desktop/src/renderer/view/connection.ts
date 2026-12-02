@@ -2,7 +2,11 @@
 // notice of a daemon of another build, the sentence of a refusal, the waits
 // on the daemon's answers, the lists a `ready` or an `inbox` carries, and the
 // status line. Like every module of this folder, it draws nothing.
-import { type ClientMessage, type Machine, type PaneKindInfo, type Repository, type ServerMessage, type SessionInfo, type WorkItem } from "../../shared/protocol";
+import type { ClientMessage, ServerMessage } from "../../shared/protocol";
+import type { Machine } from "../../shared/protocol-machine";
+import type { Repository } from "../../shared/protocol-repository";
+import type { PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
+import type { WorkItem } from "../../shared/protocol-work-item";
 
 /**
  * What the status line says of the daemon in place of its state: that the

@@ -8,10 +8,12 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon } from "../src/daemon/daemon";
-import { RECORD_FILE, readDecisionRecord, withBatchQuestion, withDecision, withStep } from "../src/daemon/decision-record";
-import { COMMIT_END_GRACE_MS } from "../src/daemon/worktrees";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { readDecisionRecord, withBatchQuestion, withDecision, withStep } from "../src/daemon/decision-record-text";
+import { COMMIT_END_GRACE_MS } from "../src/daemon/worktree-stands";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
-import { type ServerMessage, type WorkItem } from "../src/shared/protocol";
+import type { ServerMessage } from "../src/shared/protocol";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, commitFile, git, runs } from "./repositories";
 import { heldGit } from "./chain-run";
 import { cleanups, daemon, client, watchedGit, daemonWithoutBranch, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand } from "./daemon-run";
@@ -76,7 +78,7 @@ describe("the commit of a person's word", () => {
     return started;
   };
   /** A hook's body that waits for a file that never comes. */
-  const never = (made: { base: string }): string => `while [ ! -e '${join(made.base, "never")}' ]; do sleep 0.2; done`;
+  const never = (made: { base: string }): string => `while [ ! -e '${join(made.base, "never")}' ] && [ -e "$0" ]; do sleep 0.2; done`;
   /** Waits until no process of the ids runs. */
   const gone = (started: () => number[]) => vi.waitFor(() => expect(started().filter(runs)).toEqual([]), { timeout: 5000, interval: 50 });
   /** Whether git's lock of the worktree's index stands. */
@@ -295,7 +297,7 @@ describe("the commit of a person's word", () => {
     for (const says of ["One.", "Two."]) d.decided(a.id, { ...DEFAULT, says });
     // The hook holds the first commit until the case lets it go.
     const [started, go] = [join(repository.base, "hook-started"), join(repository.base, "hook-go")];
-    standIn(join(repository.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ]; do sleep 0.05; done`);
+    standIn(join(repository.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done`);
     const said = logged();
     const reverse = (decisionId: number): void => c.send({ type: "reverseDecision", requestId: decisionId, workItemId: a.id, decisionId, message: `Not ${String(decisionId)}.` });
     reverse(1);
@@ -476,7 +478,7 @@ describe("the commit of a person's word", () => {
     for (const says of ["One.", "Two.", "Three."]) d.decided(a.id, { ...DEFAULT, says });
     // The hook holds the first commit, which has the index locked, until the case lets it go.
     const [started, go] = [join(repository.base, "hook-started"), join(repository.base, "hook-go")];
-    standIn(join(repository.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ]; do sleep 0.05; done`);
+    standIn(join(repository.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done`);
     const said = logged();
     const reverse = (decisionId: number): void => c.send({ type: "reverseDecision", requestId: decisionId, workItemId: a.id, decisionId, message: `Not ${String(decisionId)}.` });
     reverse(1);

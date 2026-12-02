@@ -11,10 +11,10 @@ import { ChainStop, chainStoppedSays, reviewedSays, stoppedSays, unplannedSays }
 import type { Standing } from "../src/daemon/chain/step";
 import { ROUTE_CHANGE_SUBJECT } from "../src/daemon/chain/record-names";
 import { changedInView } from "../src/daemon/chain/routing";
-import type { ChainStage } from "../src/shared/protocol";
+import type { ChainStage } from "../src/shared/protocol-chain";
 import { type Cleanups, DIRECTORY, builds, crafterRouting, framedFiles, framedForBuild, phaseOf, phaseRecord, planOf, NAME, NOW, TODAY, TRAILER, askBlock, clean, commitAll, commitsAfterMain, head, noted, roles, stageWorld, standing, status, write } from "./chain-run";
 import { branchOf, git, temporaryRepository } from "./repositories";
-import { type Lists, buildStage, fixPassStage, recordBuild, runsSince } from "../src/daemon/stage-records";
+import { type Lists, buildStage, fixPassStage, recordBuild, runsSince } from "../src/daemon/build-stages";
 import { runListing } from "../src/daemon/gate";
 import { shellQuote } from "../src/daemon/hooks";
 import { world } from "./worlds";

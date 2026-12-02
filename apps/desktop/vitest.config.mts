@@ -43,7 +43,8 @@ export function projectsOf(root: string): TestProjectInlineConfiguration[] {
 export default defineConfig({
   test: {
     projects: projectsOf(here),
-    // A run given `--reporter` on its command line replaces both, as Vitest does, and prints no report of its times.
-    reporters: ["default", join(here, "scripts", "test-times.mjs")],
+    // A run given `--reporter` on its command line replaces all three, as Vitest does, prints no report of its times and
+    // writes no record of its failures.
+    reporters: ["default", join(here, "scripts", "test-times.mjs"), join(here, "scripts", "test-failures.mjs")],
   },
 });

@@ -1,10 +1,12 @@
 // What a work item's branch holds since its base: how many commits it holds
 // after its base commit and how far it stands from its base branch, read for
 // each work item of a repository with one `for-each-ref` where git can
-// (`readBranches`), and the commits and the files the branch changed, as the
-// daemon lists them.
+// (`readBranches`), the commits and the files the branch changed, as the
+// daemon lists them, and how many of its commits are not the records' alone
+// (`buildCommits`).
 import { type Changes, type CommitInfo, type FileChange } from "../shared/protocol-work-item";
 import { worktreeHead } from "./commit-reads";
+import { buildCommitCount } from "./records-commits";
 import { REF_FIELDS, type RefLine, baseRef, basePatterns, baseRefIn, refLines } from "./worktree-bases";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
@@ -196,6 +198,38 @@ export async function branchCommits(repo: string, baseCommit: string, head: stri
         removed: uncounted ? null : counted.reduce((sum, file) => sum + (file.removed ?? 0), 0),
       };
     });
+}
+
+/**
+ * How many of the commits `head` holds after `baseCommit` are not the
+ * records' alone (`records-commits.ts#buildCommitCount`), where `directory`
+ * is the work item's directory from the repository's top: the commits
+ * `newCommits` counts at that head, read by one `git log` of the paths each
+ * changed. A merge's paths are its difference from its first parent, as
+ * `branchCommits` reads its lines, and a moved file is the path it left and
+ * the path it took. It throws git's words where git gives no log: the
+ * repository or a commit is gone, or the log is longer than
+ * `worktree-git.ts#BRANCH_OUTPUT_BYTES`.
+ */
+export async function buildCommits(repo: string, baseCommit: string, head: string, directory: string): Promise<number> {
+  // `-z` ends each path with a NUL, so a path is as it is on disk, with no quoting. Each commit opens with the NUL of the format, then its hash, ended by a NUL, and a newline opens its first path.
+  // `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`: its words would stand where a commit opens, and no commit would open. The option is git 2.10's, older than the `--diff-merges` this log already needs.
+  const log = await git(repo, ["log", "-z", "--no-show-signature", "--no-renames", "--name-only", "--diff-merges=first-parent", "--format=%x00%H", `${baseCommit}..${head}`, "--"], BRANCH_OUTPUT_BYTES);
+  const commits: string[][] = [];
+  const parts = log.split("\0");
+  for (let at = 0; at < parts.length; at++) {
+    // No path is empty, so an empty part opens a commit, whose hash the next part holds.
+    if (parts[at] === "") {
+      if (at + 1 < parts.length) commits.push([]);
+      at++;
+      continue;
+    }
+    const paths = commits.at(-1);
+    if (paths === undefined) continue;
+    const part = parts[at]!;
+    paths.push(paths.length === 0 && part.startsWith("\n") ? part.slice(1) : part);
+  }
+  return buildCommitCount(commits, directory);
 }
 
 /**

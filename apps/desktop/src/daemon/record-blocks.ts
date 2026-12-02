@@ -361,15 +361,25 @@ export const ROUND_BLOCK = kind("round", [
   ["original:", ORIGINAL_SPEC],
 ]);
 
-/** A finding's block, as `pr-check/lib/fields.py#FINDING_BLOCK` spells it. */
+/** The six values of a finding's `kind:` line, as `pr-check/lib/fields.py#FINDING_KINDS` spells them: which of a round's reads found the finding. None holds a character a pattern reads, so each value is its own pattern. */
+const FINDING_KINDS = ["promise not shown", "handover mismatch", "decision changed", "frame gap", "unforeseen defect", "acted-on record"] as const;
+
+/**
+ * A finding's block, as `pr-check/lib/fields.py#FINDING_BLOCK` spells it. Its
+ * `kind:` and `recurs:` may each be left out, since a record written before
+ * those lines holds neither, and `recurs:` may stand beside either reference
+ * of the pair: it closes nothing.
+ */
 export const FINDING_BLOCK = kind(
   "finding",
   [
     ["severity:", spec(".*", "one", "a severity is words after the key")],
+    ["kind:", spec(FINDING_KINDS.join("|"), "at most one", `a kind is one of ${listed([...FINDING_KINDS], "or")}, written exactly so`)],
     ["location:", spec(PLACES, "one", PLACES_SAYS)],
     ["evidence:", spec(".*", "at most one", "evidence is words after the key")],
     ["regression:", spec("round-(?<round>[1-9][0-9]*)(?:#(?<finding>[1-9][0-9]*))?", "at most one", "a reference is `round-<N>#<n>` or `round-<N>`")],
     ["reopens:", spec("round-(?<round>[1-9][0-9]*)#(?<finding>[1-9][0-9]*)", "at most one", "a reopened close is a finding's, so the reference is `round-<N>#<n>`")],
+    ["recurs:", spec("round-(?<round>[1-9][0-9]*)#(?<finding>[1-9][0-9]*)", "at most one", "it names the earlier finding whose unit this one stands in, so the reference is `round-<N>#<n>`")],
   ],
   null,
   [["regression:", "reopens:"]],
@@ -492,7 +502,7 @@ function brokenOptions(block: Block): string | null {
  * `option:`; one whose answer sets the model a stage runs on holds
  * `sets: model <stage>`, and offers each model as an `option:`. The stage is
  * any lower-case name here, and the reader of a record
- * (`decision-record.ts#readDecisionRecord`) refuses one that is no stage.
+ * (`decision-record-text.ts#readDecisionRecord`) refuses one that is no stage.
  */
 export const QUESTION_BLOCK = kind(
   "question",
@@ -545,10 +555,10 @@ const JUDGED_KEYS = ["judged:", "read:", "by:", "grounds:"] as const;
  * whose diff it read or `nothing built`, who judged and the grounds after
  * it, and after them, any number of them, the orchestrator's recommendations
  * of a model for a stage, each `recommends: <stage> <model>: <grounds>`,
- * which the batch asks the person (`chain.ts#modelQuestions`). The stage and
- * the model are any lower-case names here, and that reader refuses one that
- * is no stage after the batch or no choice. No check reads it, so the pull
- * request check spells none of it.
+ * which the batch asks the person (`chain/routing.ts#modelQuestions`). The
+ * stage and the model are any lower-case names here, and that reader refuses
+ * one that is no stage after the batch or no choice. No check reads it, so the
+ * pull request check spells none of it.
  */
 export const ROUTE_BLOCK = kind(
   "route",
@@ -606,14 +616,14 @@ export const FOLD_BLOCK = kind(
   },
 );
 
-/** The orchestrator's judgment of a route the person left to it, with at most one `look:` line, what the person looks at under a judgment of direct. The route's name is any text here, and a `look:` line stands under any route, so the reader of the answer (`chain.ts#routeJudgmentOf`) names the value it refuses and the route a look stands under. */
+/** The orchestrator's judgment of a route the person left to it, with at most one `look:` line, what the person looks at under a judgment of direct. The route's name is any text here, and a `look:` line stands under any route, so the reader of the answer (`chain/judgments.ts#routeJudgmentOf`) names the value it refuses and the route a look stands under. */
 export const ROUTE_ANSWER_BLOCK = kind("route", [
   ["route:", spec(TEXT, "one", TEXT_SAYS)],
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
   ["look:", spec(TEXT, "at most one", TEXT_SAYS)],
 ]);
 
-/** The orchestrator's recommendation of a model for one stage after the batch, beside its judgment of a route left to it. The stage and the model are any text here, so the reader of the answer (`chain.ts#routeJudgmentOf`) names the value it refuses. */
+/** The orchestrator's recommendation of a model for one stage after the batch, beside its judgment of a route left to it. The stage and the model are any text here, so the reader of the answer (`chain/judgments.ts#routeJudgmentOf`) names the value it refuses. */
 export const RECOMMEND_ANSWER_BLOCK = kind("recommend", [
   ["recommend:", spec(TEXT, "one", TEXT_SAYS)],
   ["model:", spec(TEXT, "one", TEXT_SAYS)],
@@ -656,7 +666,7 @@ export const RULING_BLOCK = kind(
   },
 );
 
-/** An action that leaves the machine, which a stage's answer prepares and leaves for the person: what the action is, `how:` the command or the instructions that take it, and `grounds:`. The daemon writes each as a step of the work item's record (`decision-record.ts#withStep`). */
+/** An action that leaves the machine, which a stage's answer prepares and leaves for the person: what the action is, `how:` the command or the instructions that take it, and `grounds:`. The daemon writes each as a step of the work item's record (`decision-record-text.ts#withStep`). */
 export const LEAVES_BLOCK = kind("leaves", [
   ["leaves:", spec(TEXT, "one", TEXT_SAYS)],
   ["how:", spec(TEXT, "one", TEXT_SAYS)],
