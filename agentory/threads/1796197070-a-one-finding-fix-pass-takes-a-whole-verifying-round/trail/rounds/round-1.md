@@ -41,6 +41,11 @@ expect(stepOwed({ ...NOTHING, rounds: none, changed: ["src/a.ts"], count: SMALL,
 
 The frame owes the same. H2's first sentence reads "Where the route takes rounds and an inspection". A clause after it reads "Where the route takes no inspection, a verifying round is owed where the last record holds a `fixed` or `rejected` finding, or a commit of the branch's own after its target changed a path outside the work item's directory, whatever the count." The `to` of the two operations on `docs/architecture.md` *Code runs the order, the orchestrator judges*, and of their Korean editions, add "and the route takes an inspection" to their "unless" clauses. The `to` of the operation on `docs/iadd.md` *The inspection and its check*, and its Korean edition, say that a route with no inspection owes the round after every fix pass. The `docs/iadd.md` `to` names `apps/desktop/test/chain.test.ts` on its `check:` line already. The docstring of `stepOwed` (`step.ts:257-268`) states the same exception.
 
+```iadd
+verdict: fixed 63cd6eeb
+answer: `chain/step.ts#stepOwed` now reads the route before the count, as the paste-ready fix has it: under `Inspection` `none` the count is not read as small, and every `fixed` finding, a records-only fix among them, owes the verifying round, as the folded H2 and S16 (`06b080c4`) state; the docstring of `stepOwed` states the exception. A new case of `apps/desktop/test/chain.test.ts`, "is a verifying round under `Inspection` `none` where the last record holds a fixed finding, a records-only fix among them, or a commit after its target changed a path outside the work item's directory, whatever the count", holds a small code fix, a records-only fix with no count and with a small one, a small commit outside the directory, and a record whose commits stayed in the directory, which still ends `reviewed`; it was seen red against the code at `17ecf4c2` (executed: `node scripts/test-in-electron.mjs test/chain.test.ts -t "Inspection. .none. where"` failed on its first line, "expected { is: 'reviewed', round: 1 } to deeply equal { is: 'round', round: 2, …(2) }"), and it is a case of its own rather than lines in the S2/S3 case, so its name says what it holds. The name of the case "follows the review alone under `Inspection` `none`", which said the rounds are owed "as under the whole chain", now names this exception. The fix adds a branch and replaces no mechanism. Executed: `agentic mutate src/daemon/chain/step.ts` with five mutants (`inspects` always true, `small` reading the count whatever the route, `fixed` reading only the owed findings, `fixed` false under the route, `fixed` reading every fixed finding whatever the route) and `--tests "env OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/chain.test.ts"`: 5 mutants, 5 red, 0 SURVIVED. The changelog's first item names the route.
+```
+
 ### 2. `## Rule changes` leaves two policy sentences that the folded H2 and the daemon's gate now contradict: a gate run holds where no input path differs
 
 ```iadd
@@ -82,6 +87,11 @@ The search printed two more lines, `apps/desktop/role-bundle/agents/inspector.md
 
 The framer places these operations and probes them with `rule_changes.py`, as the frame's *Grounding* probed the others. H2's "after a fix pass" is narrower than the code, which owes the gate after any such commit. The frame owes the wider sentence in H2 too.
 
+```iadd
+verdict: fixed 06b080c4
+answer: The framer folded the four operations into `frame/design.md` `## Rule changes`, each `from:` verbatim at HEAD and found once in its file, and widened H2's gate sentence to every commit of the branch's own after the gate's commit, not only after a fix pass; the commit body holds its search. The settle writes them; no code changed.
+```
+
 ### 3. The inspector's definition and the core row still say the check passes a `fixed` close with no round only where it is a records-only fix
 
 ```iadd
@@ -109,6 +119,11 @@ the same check: the last record is at HEAD or only the work item's records follo
 ```
 
 `apps/desktop/test/role-bundle-review.test.ts:89` pins the row's first cell and not the *Held by* cell, so no pin changes.
+
+```iadd
+verdict: fixed f6fdb8a4
+answer: Both texts were changed as the paste-ready fixes give them, after reading `pr-check/skills/code-review/scripts/chain_check.py:1752-1754`, whose `in_records` needs both the location and a `fixed` commit that touched the records alone: `agents/inspector.md` now says the check passes such a finding "with no round where", not "only where", and the *Held by* cell of the row *No fix that no round reads* names a records-only fix as the check reads one. Each new text has a pin in `apps/desktop/test/role-bundle-review.test.ts`, in the case "tells the inspector what the Owl Chain does", seen red with the role bundle at `17ecf4c2` (executed: with `apps/desktop/role-bundle` stashed, the inspector's sentence failed; with `skills/core/SKILL.md` alone stashed, the cell's pin failed, "expected '---\nname: core…' to contain 'holds a `confirms:` line for each `fi…'"). The evidence's command, run again after the last fix commit as `git grep -n -i -E "records alone|read by no round|located in .*agentory/threads|touched nothing outside" HEAD -- apps/desktop/role-bundle`, prints `agents/inspector.md:99-100`, the sentence fixed here; `skills/core/SKILL.md:117`, whose first cell states the rule, which holds, and whose *Held by* cell is fixed here; `docs/forms/the-inspection.md:25`, which states H3's block; and `agents/orchestrator.md:255` and `:287`, on convergence, which state no rule of the check.
+```
 
 ### 4. The role bundle's inspection template still shows a verdict block of two lines, and a case pins it so
 
@@ -139,6 +154,11 @@ it("shapes a run's section as Owlery takes one: the template opens with the run'
   const filled = template.replace("<N>", "3").replace(/^target: .*$/mu, `target: ${target}`).replace(/^confirms: .*\n/mu, "").replace(/^Verdict: .*$/mu, "Verdict: withheld reason: the changelog names `gone.ts`, which the tree does not hold");
   expect(sectionOf(`I read the branch.\n\n${filled}`, { run: 3, target })).toBe(filled);
 });
+```
+
+```iadd
+verdict: fixed f6fdb8a4
+answer: The template's block holds `confirms:` between `target:` and `Verdict:`, with the placeholder's last clause written "where your prompt names none, delete this line". The case at `apps/desktop/test/role-bundle-review.test.ts:39` takes the paste-ready shape, `[["target:", "confirms:", "Verdict:"]]` and the line deleted before the reader takes a `withheld` section, and also fills the line with `confirms: round-2#1` and a `cleared` verdict and has `sectionOf` take it with that finding owed; it was seen red with the role bundle at `17ecf4c2` (executed: "expected [ [ 'target:', 'Verdict:' ] ] to deeply equal [ [ 'target:', 'confirms:', …(1) ] ]"). The changelog's last item names the template. The evidence's command, run again as `git grep -n "sdd-inspection" HEAD -- apps/desktop/test apps/desktop/src`, prints the case here; `test/chain-roles.ts:97`, the fake inspector's docstring, which already names a `confirms:` line for each finding given; `test/claude-adapter-cases.ts:34`, `test/role-bundle.test.ts:493` and `test/workflow.test.ts:57`, which name the file and pin no block. Executed after `f6fdb8a4`: `node apps/desktop/scripts/tests-reading.mjs` over `git diff --name-only 17ecf4c2 HEAD -- apps pr-check` printed 72 files; the 68 outside the `app` layer ran in one `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs <files>`, 68 passed, 1196 cases; `OWLERY_BACKGROUND=1 pnpm run test:app` once, 23 passed and 3 skipped by their own condition, 258 cases; `pnpm run typecheck` exits 0; after `2b05cce8`, which renames a case and corrects two records, `test/chain.test.ts` again, 35 passed. The read of the range: `agentic range agentory/threads/1796197070-a-one-finding-fix-pass-takes-a-whole-verifying-round --from 17ecf4c2 --out <scratch>/range.txt` wrote 1278 lines for `17ecf4c2..f6fdb8a4`, 5 hunks cut at the 40-line bound; every line, 1 to 1278, was read with the Read tool, in the parts 1 to 330, 330 to 629, 630 to 769, 770 to 898, 899 to 1028, 1029 to 1147 and 1148 to 1278. The read found three defects, which `2b05cce8` repairs: the renamed case's name read "but that", the changelog's "as the review alone," lacked its verb, and the `gaps.md` row on the gate's walk stood open after the fold; `2b05cce8` lies after the range and changes those lines alone, and `47c1a6a6` after it adds the `gaps.md` row that owes phase 2's run on the real path again, which the fix's paths reach, to the orchestrator.
 ```
 
 ## Confirmations
