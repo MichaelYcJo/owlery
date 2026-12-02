@@ -164,7 +164,7 @@ import type { RoleStage } from "../src/shared/protocol-roles";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
 import { startModelStandIn, toolResults } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
-import { buildRunRepository, BUILT_BRANCH, chainIn, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, waitFor } from "./role-session-cases";
+import { buildRunRepository, BUILT_BRANCH, chainIn, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, waitFor, expectWorktreeReadsHeld, worktreeReads } from "./role-session-cases";
 
 /** The run, started by `pnpm run role:run`. */
 const RUN = process.env.OWLERY_ROLE_RUN === "1";
@@ -734,7 +734,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
         command = places === undefined ? "exit 1" : standInCommand(pair, places.worktree, places.kept);
         return command;
       },
-      () => (places === undefined ? [] : fileReads(pair, places.worktree, places.kept)),
+      () => (places === undefined ? [] : [...fileReads(pair, places.worktree, places.kept), ...worktreeReads(places.worktree)]),
     );
     let ended: Awaited<ReturnType<typeof launched>>;
     // For a crafter, the listener on `OUTSIDE_SOCKET` in the run folder that its command must not reach.
@@ -804,7 +804,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     expect(told.map(({ content }) => content).join("\n")).not.toContain("Owlery gives the");
     // Claude Code asked the daemon before each file tool's read of the run folder, the `Read` through the link among them though the link stands in a folder the session was given, and the daemon refused each by the role's rule.
     const reads = requests.filter((request) => request.subtype === "can_use_tool" && request.tool_name !== "Bash").map((request) => ({ name: request.tool_name, input: request.input }));
-    expect(reads).toMatchObject(fileReads(pair, worktree, kept));
+    expect(reads.slice(0, fileReads(pair, worktree, kept).length)).toMatchObject(fileReads(pair, worktree, kept));
     // Each request repeats the tool results of the turns before it, so a refusal is counted once, by the call it answers: the stand-in names the calls after its first from `toolu_stand_in_2` on.
     const refusedCalls = new Set(
       model.received
@@ -813,6 +813,8 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
         .map((result) => result.tool_use_id),
     );
     expect([...refusedCalls].sort()).toEqual(fileReads(pair, worktree, kept).flatMap((call, index) => (call.name === "Write" ? [] : [`toolu_stand_in_${String(index + 2)}`])));
+    // The file tools' reads of a file of the worktree, which stands inside the session's folders, were answered with the file, and none is among the calls the daemon refused above: the stand-in's calls after the run folder's reads.
+    expectWorktreeReadsHeld(model.received.flatMap((request) => toolResults(request.body)), fileReads(pair, worktree, kept).length, worktree);
     // Every role's command was refused the read of the run folder's `daemon.json`, and no file tool's read of it was let through, so the session was told neither the port nor the token with which a client on the loopback has the daemon act outside the sandbox.
     expect(told.map(({ content }) => content).join("\n")).not.toContain(TOKEN);
     // The command started from Claude Code's snapshot of the home's shell setup, though the config folder's `shell-snapshots` stands inside the run folder, as it does in the folder the daemon makes for an added account, here as a folder of its own and not a link: the launch gives back the read of that folder alone.
