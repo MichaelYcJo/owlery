@@ -317,7 +317,7 @@ export interface Roles {
   crafter?: (cwd: string, prompt: string) => void | Promise<void>;
   /** The crafter's answer. Absent, it says that the pass is done. */
   crafterSays?: (prompt: string) => string;
-  /** The orchestrator's answer to a judgment's prompt. Absent, the rounds are converging and each question is answered from the tree. */
+  /** The orchestrator's answer to a judgment's prompt. Absent, the rounds are converging, each open finding a settlement names is left to fix, or deferred where nothing else is offered, and each question is answered from the tree (`judges`). */
   orchestrator?: (prompt: string) => string;
   /** The inspector's answer to an inspection's prompt. Absent, it is its run's section with the verdict `cleared`. */
   inspector?: (given: { run: number; heading: string; target: string }, prompt: string) => string;
@@ -349,6 +349,11 @@ export function rulingBlock(question: number, ruling: "default" | "scope" | "ans
   return ["```iadd", `rules: ${String(question)} ${ruling}`, ...lines, `grounds: ${grounds}`, "```", ""].join("\n");
 }
 
+/** The orchestrator's ruling that carries one question to the person, as its answer holds one. */
+export function deferBlock(question: number, grounds: string): string {
+  return ["```iadd", `rules: ${String(question)} defer`, `grounds: ${grounds}`, "```", ""].join("\n");
+}
+
 /** A stage's answer's block of an action that leaves the machine, which the daemon leaves as a step for the person. */
 export function leavesBlock(leaves: string, how: string, grounds: string): string {
   return ["```iadd", `leaves: ${leaves}`, `how: ${how}`, `grounds: ${grounds}`, "```", ""].join("\n");
@@ -359,8 +364,24 @@ export function givenQuestions(prompt: string): number {
   return [...prompt.matchAll(/^\d+\. /gmu)].length;
 }
 
-/** The answer of the orchestrator that sees the rounds converge, finds that no open finding changes the design, and finds each question answered in the tree. */
+/** What a settlement's prompt gave (`chain/settlement.ts#settlementPrompt`): the round, the open findings of its record and the values it offers, or null for another prompt. */
+export function givenSettlement(prompt: string): { round: number; open: number[]; offered: string[] } | null {
+  const [, round = ""] = /^The settlement after review round (\d+) /mu.exec(prompt) ?? [];
+  if (round === "") return null;
+  const [, open = ""] = /^- The round's record: `.*`, whose open findings? (?:is|are) (.*)$/mu.exec(prompt) ?? [];
+  const [, offered = ""] = /^settles: <the finding's number> <(.*)>$/mu.exec(prompt) ?? [];
+  return { round: Number(round), open: [...open.matchAll(/\d+/gu)].map(([digits]) => Number(digits)), offered: offered.split(/, | or /u) };
+}
+
+/** The orchestrator's settlement of one open finding, as its answer holds one. */
+export function settlementBlock(finding: number, settles: string, grounds = `Finding ${String(finding)}'s settlement stands on \`frame/design.md\`.`): string {
+  return ["```iadd", `settles: ${String(finding)} ${settles}`, `grounds: ${grounds}`, "```", ""].join("\n");
+}
+
+/** The answer of the orchestrator that sees the rounds converge, settles each open finding `fix`, or `defer` where the settlement offers nothing else, finds that no open finding changes the design, and finds each question answered in the tree. */
 export function judges(prompt: string): string {
+  const settlement = givenSettlement(prompt);
+  if (settlement !== null) return settlement.open.map((finding) => settlementBlock(finding, settlement.offered.includes("fix") ? "fix" : "defer")).join("\n");
   if (asksFold(prompt)) return `I read the round and the frame.\n\n${foldBlock("no")}`;
   const questions = givenQuestions(prompt);
   if (questions === 0) return `I read the records.\n\n${convergenceBlock("yes")}`;

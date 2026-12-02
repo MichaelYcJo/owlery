@@ -1,0 +1,297 @@
+// The orchestrator's settlement of a round's open findings: why the order
+// asks it and which values it offers after which round, its prompt with
+// what the work item's stages have cost so far by the ledger, the reading
+// of its answer (`settlementOf`), and what the daemon records of it: one
+// decision, read back by `settlementsOf`, and the close blocks of the
+// findings it rejects or defers (`withSettlementCloses`), which
+// `settlementStands` reads at the branch's head. The run of the stage and
+// its commit stand in `daemon-chain-run.ts#ChainRunSubject.runSettlement`.
+// It starts no process and reads no file.
+import type { LedgerEntry } from "../../shared/protocol-ledger";
+import { STATE_TEXT_CHARS } from "../daemon-text";
+import { RECORD_FILE } from "../decision-record";
+import type { DecisionBlock } from "../decision-record-text";
+import { ROUND_RECORD, SETTLEMENT_BLOCK, assemble, field } from "../record-blocks";
+import { type Finding, findingSections, readRoundRecord } from "../round-record";
+import { blocksOf } from "./answers";
+import { costsOf } from "./judgments";
+import { type StagePrompt, openingLine } from "./prompts";
+import { FRAME_FOLDER, PHASES_FOLDER, roundFile } from "./record-names";
+import { ChainStop, listed, listedWords } from "./says";
+import type { Settled, Settlement, Settles } from "./step";
+
+/** The values a settlement offers after a round the rounds may still follow, in the order its prompt names them. */
+export const SETTLES: readonly Settles[] = ["fix", "reject", "defer"];
+
+/**
+ * Why the order asks the settlement after a round
+ * (`step.ts#gateBefore`): the orchestrator judged that the rounds are not
+ * converging, a settlement stands after an earlier round, the round is the
+ * ceiling of rounds, or it comes after the ceiling.
+ */
+export type SettlementWhy = "unconverged" | "settled" | "ceiling" | "past";
+
+/** Why the settlement after round `round` is asked, of a chain whose ceiling of rounds is `ceiling`, where `settledBefore` says that a settlement stands after an earlier round. */
+export function settlementWhy(round: number, ceiling: number, settledBefore: boolean): SettlementWhy {
+  if (round > ceiling) return "past";
+  if (round === ceiling) return "ceiling";
+  return settledBefore ? "settled" : "unconverged";
+}
+
+/** The values a settlement offers: `defer` alone after a round past the ceiling, since no round after it would read a fix or a rejection, and all three otherwise. */
+export function settlementOffers(why: SettlementWhy): Settles[] {
+  return why === "past" ? ["defer"] : [...SETTLES];
+}
+
+/** The values as the prompt and a refusal name them: `defer`, or `fix`, `reject` or `defer`. */
+function offeredWords(offered: readonly Settles[]): string {
+  const quoted = offered.map((value) => `\`${value}\``);
+  return quoted.length < 2 ? quoted.join("") : `${quoted.slice(0, -1).join(", ")} or ${quoted[quoted.length - 1] ?? ""}`;
+}
+
+/** What the settlement's prompt says of why it is asked. */
+function whySays(why: SettlementWhy, round: number, ceiling: number): string {
+  const after = `round ${String(round)}`;
+  if (why === "unconverged") return `You judged after ${after} that the review rounds are not converging, so the rounds end in your settlement of its open findings, before any fix pass.`;
+  if (why === "settled") return `A settlement stands after an earlier round, so each later round that leaves a finding open is settled, before any fix pass, and the judgment of convergence is not asked again.`;
+  if (why === "ceiling") return `Round ${String(round)} is the ceiling of rounds, ${String(ceiling)}, so the rounds end in your settlement of its open findings: a fix or a rejection is read by one more round, which is settled with \`defer\` alone.`;
+  return `Round ${String(round)} comes after the ceiling of rounds, ${String(ceiling)}, and no round after it would read a fix or a rejection, so each open finding is deferred to the person, and the chain then goes on to the broad gate.`;
+}
+
+/**
+ * What the work item's own stages have cost so far, by the ledger's
+ * entries of the repository `repo`: its rounds, fix passes and judgments,
+ * and its broad gate and inspection, one line as `judgments.ts#costsOf`
+ * gives it, from the entries of the work item `workItemId` that name a
+ * chain's stage. Null where the ledger holds none of them. Another work
+ * item's entries are not counted.
+ */
+export function workItemCost(entries: readonly LedgerEntry[], repo: string, workItemId: number): string | null {
+  const held = entries.filter((entry) => entry.repo === repo && entry.workItemId === workItemId && entry.chain !== null);
+  return held.length === 0 ? null : costsOf(held);
+}
+
+/**
+ * The prompt of the orchestrator's settlement of a round's open findings:
+ * the round, the work item's worktree and directory, the path of every
+ * round record, whose close blocks hold the fix passes' answers, the
+ * round's record with its open findings, the folders of the frame and of
+ * the phase records, the path of the record of decisions where one stands,
+ * why the settlement is asked, what the work item's stages have cost so
+ * far (`workItemCost`) or that the ledger holds none of them, the values it
+ * offers, and the form of the answer, read by `settlementOf`. No line of it
+ * opens with a number and a full stop, as a question of a ruling's does.
+ */
+export function settlementPrompt(given: { round: number; worktree: string; directory: string; rounds: readonly number[]; open: readonly number[]; why: SettlementWhy; ceiling: number; cost: string | null; decisions: boolean }): StagePrompt {
+  const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
+  const offered = settlementOffers(given.why);
+  const rounds = `${given.directory}/trail/rounds`;
+  const shown = [
+    openingLine(`The settlement after review round ${String(given.round)} of the work item \`${workItem}\``, given.worktree),
+    "",
+    `- The work item's directory: \`${given.directory}\``,
+    `- The round records, the oldest first, each fix pass's answer in their close blocks: ${given.rounds.map((round) => `\`${rounds}/${roundFile(round)}\``).join(", ")}`,
+    `- The round's record: \`${rounds}/${roundFile(given.round)}\`, whose open ${given.open.length === 1 ? "finding is" : "findings are"} ${listed(given.open)}`,
+    `- The frame and the phase records, where they stand: \`${given.directory}/${FRAME_FOLDER}/\`, \`${given.directory}/${PHASES_FOLDER}/\``,
+    ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
+    "",
+    whySays(given.why, given.round, given.ceiling),
+    "",
+    given.cost === null ? "Owlery's ledger holds no cost of this work item's stages." : `What this work item's stages have cost so far, by Owlery's ledger: ${given.cost}.`,
+    "",
+    `Settle each open finding from the code and the policy, by the rule of your definition, as ${offeredWords(offered)}. Your answer holds one \`iadd\` block for each open finding, written so:`,
+    "",
+    "```iadd",
+    `settles: <the finding's number> <${offered.join(", ").replace(/, (?=[a-z]+$)/u, " or ")}>`,
+    "grounds: <on one line: under fix, what the code or a policy says and how the finding is fixed; under reject, why the finding does not hold; under defer, why neither the code nor a policy settles it>",
+    "```",
+    "",
+    "Owlery records your settlement as one decision made without asking, closes each rejected finding `rejected` and each deferred one `deferred decision <id>` in the round's record, shows the deferred ones to the person at the top of the pull request as a heavy decision, and gives the fix pass the findings left to fix with your grounds. Write no file and run no command: read the files of that worktree.",
+    "",
+  ].join("\n");
+  return { shown, diff: "" };
+}
+
+/**
+ * The orchestrator's settlement of the open findings `open`, from its
+ * answer's `settles:` blocks, the lowest finding first. It throws a
+ * `ChainStop` where the reader refuses such a block, where a block settles
+ * a finding as a value none of `SETTLES` or as one that is not among
+ * `offered`, where two settle one finding, where one settles a finding that
+ * is not among `open`, and where a finding of `open` is settled by none.
+ */
+export function settlementOf(answer: string, open: readonly number[], offered: readonly Settles[]): Settled[] {
+  const settled = new Map<number, Settled>();
+  for (const block of blocksOf(answer, SETTLEMENT_BLOCK, "its settlement")) {
+    const { finding: digits = "", settles: value = "" } = field(block, "settles:")?.groups ?? {};
+    const finding = Number(digits);
+    const settles = SETTLES.find((known) => known === value);
+    if (settles === undefined) throw new ChainStop(`its answer settles finding ${digits} as \`${value}\`, and a finding is settled as ${offeredWords(SETTLES)}`);
+    if (!offered.includes(settles)) throw new ChainStop(`its answer settles finding ${digits} as \`${value}\`, and this settlement offers ${offeredWords(offered)} alone`);
+    if (settled.has(finding)) throw new ChainStop(`its answer settles finding ${digits} twice`);
+    if (!open.includes(finding)) throw new ChainStop(`its answer settles finding ${digits}, and the round leaves open ${open.length === 1 ? "finding" : "findings"} ${listed(open)} alone`);
+    settled.set(finding, { finding, settles, grounds: field(block, "grounds:")?.value ?? "" });
+  }
+  const unsettled = open.filter((finding) => !settled.has(finding));
+  if (unsettled.length > 0) throw new ChainStop(`its answer settles no ${unsettled.length === 1 ? "finding" : "findings"} ${listed(unsettled)}: no \`iadd\` block of it opens with \`settles: ${String(unsettled[0] ?? 0)} \``);
+  return [...settled.values()].sort((a, b) => a.finding - b.finding);
+}
+
+/** A finding of round `round` as a record names it: `round-<N>#<n>`. */
+function named(round: number, finding: number): string {
+  return `round-${String(round)}#${String(finding)}`;
+}
+
+/** What the daemon records of a settlement, as a decision's `decided:` line, which `settlementsOf` reads back: the round and each finding it settled with its value. */
+export function settlementDecided(round: number, settled: readonly Pick<Settled, "finding" | "settles">[]): string {
+  return `Round ${String(round)}'s open findings are settled: ${listedWords(settled.map(({ finding, settles }) => `${named(round, finding)} ${settles}`))}.`;
+}
+
+/**
+ * The decision's `grounds:` line: each finding's grounds under its name,
+ * joined by `; `. Where the line would pass what the record of decisions
+ * keeps of a text (`daemon-text.ts#STATE_TEXT_CHARS`), each finding's grounds
+ * are cut to an even share of the room the names leave, so the record's cut
+ * takes no finding's name off the line.
+ */
+export function settlementGrounds(round: number, settled: readonly Settled[]): string {
+  const names = settled.map(({ finding }) => `${named(round, finding)}: `);
+  const room = STATE_TEXT_CHARS - names.reduce((sum, name) => sum + name.length, 0) - "; ".length * Math.max(0, settled.length - 1);
+  const share = Math.max(0, Math.floor(room / Math.max(1, settled.length)));
+  return settled.map(({ grounds }, at) => `${names[at] ?? ""}${grounds.length > share ? `${grounds.slice(0, Math.max(0, share - 1))}…` : grounds}`).join("; ");
+}
+
+/** The decision's `heavy:` line, naming each finding the settlement defers, or null where it defers none. */
+export function settlementHeavy(round: number, settled: readonly Pick<Settled, "finding" | "settles">[]): string | null {
+  const deferred = settled.filter(({ settles }) => settles === "defer").map(({ finding }) => named(round, finding));
+  if (deferred.length === 0) return null;
+  const one = deferred.length === 1;
+  return `${one ? "Finding" : "Findings"} ${listedWords(deferred)} ${one ? "stands" : "stand"} open in the merged code unless the person acts on ${one ? "it" : "them"}: neither the code nor a policy settles ${one ? "it" : "them"}.`;
+}
+
+/** The findings and values a `decided:` line names, as `settlementDecided` writes it for the round, or null where the line is no such list. */
+function decidedItems(round: number, list: string): Pick<Settled, "finding" | "settles">[] | null {
+  const and = list.lastIndexOf(" and ");
+  const items = and === -1 ? [list] : [...list.slice(0, and).split(", "), list.slice(and + " and ".length)];
+  const read: Pick<Settled, "finding" | "settles">[] = [];
+  for (const item of items) {
+    const said = /^round-([1-9][0-9]*)#([1-9][0-9]*) (fix|reject|defer)$/u.exec(item);
+    if (said === null || Number(said[1]) !== round) return null;
+    read.push({ finding: Number(said[2]), settles: said[3] as Settles });
+  }
+  return read;
+}
+
+/** Each finding's grounds from a decision's `grounds:` line, as `settlementGrounds` writes it, by the findings' order: the text after the finding's name up to the next one's, and an empty text where the line holds no such name. */
+function groundsOf(round: number, findings: readonly number[], grounds: string): string[] {
+  const starts = findings.map((finding, at) => {
+    const opener = `${named(round, finding)}: `;
+    return at === 0 ? (grounds.startsWith(opener) ? 0 : -1) : grounds.indexOf(`; ${opener}`);
+  });
+  return findings.map((finding, at) => {
+    const start = starts[at] ?? -1;
+    if (start === -1) return "";
+    const from = start + (at === 0 ? 0 : 2) + `${named(round, finding)}: `.length;
+    const next = starts.slice(at + 1).find((each) => each > start) ?? grounds.length;
+    return grounds.slice(from, next);
+  });
+}
+
+/**
+ * The settlements a record of decisions holds: each decision of the kind
+ * `route` whose `decided:` line is in the shape `settlementDecided` writes,
+ * each finding of its list named under the sentence's round with one of the
+ * three values, with each finding's grounds read from its `grounds:` line,
+ * in the record's order. The order of the list is not read. A decision of
+ * another sentence is none.
+ */
+export function settlementsOf(decisions: readonly Pick<DecisionBlock, "id" | "kind" | "decided" | "grounds">[]): Settlement[] {
+  return decisions.flatMap(({ id, kind, decided, grounds }): Settlement[] => {
+    const said = /^Round ([1-9][0-9]*)'s open findings are settled: (.+)\.$/u.exec(decided);
+    if (kind !== "route" || said === null) return [];
+    const round = Number(said[1]);
+    const items = decidedItems(round, said[2] ?? "");
+    if (items === null) return [];
+    const each = groundsOf(round, items.map(({ finding }) => finding), grounds);
+    return [{ id, round, settled: items.map((item, at) => ({ ...item, grounds: each[at] ?? "" })) }];
+  });
+}
+
+/** The verdict of the close block a settled finding takes, or null for one left to fix, which the fix pass closes. */
+function verdictOf(settled: Pick<Settled, "settles">, id: number): string | null {
+  if (settled.settles === "reject") return "rejected";
+  return settled.settles === "defer" ? `deferred decision ${String(id)}` : null;
+}
+
+/**
+ * Whether a settlement stands on the round's findings as a record holds
+ * them: each finding it rejects is closed `rejected`, and each it defers is
+ * closed `deferred decision <id>` with the settlement's id.
+ */
+export function settlementStands(settlement: Settlement, findings: readonly Pick<Finding, "number" | "close">[]): boolean {
+  return settlement.settled.every((settled) => {
+    const verdict = verdictOf(settled, settlement.id);
+    if (verdict === null) return true;
+    const close = findings.find(({ number }) => number === settled.finding)?.close ?? null;
+    return close !== null && (verdict === "rejected" ? close.verdict === "rejected" : close.verdict === "deferred" && close.home === `decision ${String(settlement.id)}`);
+  });
+}
+
+/**
+ * The writer of a round record's text with a close block under each finding
+ * the settlement `settled` rejects or defers, given the id of the
+ * settlement's decision: at the end of the finding's section after its last
+ * line that is not blank, `verdict: rejected` or
+ * `verdict: deferred decision <id>`, with `answer:` the finding's grounds.
+ * A finding left to fix gains none. Each other line stays as it stood. It
+ * throws a `ChainStop`, before it gives the writer and so before any
+ * decision is written, where the record holds no section of such a finding,
+ * where such a finding holds a close block already, and where the reader
+ * refuses a line of the record with the close blocks, which it reads once
+ * with a decision's id that no record names, `1`. The writer reads the text
+ * it writes the same way, so an id other than `1` changes no reading.
+ */
+export function withSettlementCloses(text: string, settled: readonly Settled[]): (id: number) => string {
+  const sections = findingSections(text);
+  const before = readRoundRecord(text);
+  // The section nearest the record's end first, so each insertion leaves the indices of the sections above it as they stood.
+  const placed = settled
+    .filter(({ settles }) => settles !== "fix")
+    .map((each) => {
+      const section = sections.get(each.finding);
+      if (section === undefined) throw new ChainStop(`the round's record holds no section of finding ${String(each.finding)}`);
+      if ((before.findings.find(({ number }) => number === each.finding)?.close ?? null) !== null) throw new ChainStop(`finding ${String(each.finding)} of the round's record is closed already`);
+      return { ...each, section };
+    })
+    .sort((a, b) => b.section.first - a.section.first);
+  closedAt(text, placed, 1);
+  return (id) => closedAt(text, placed, id);
+}
+
+/** The text with a close block at the end of each placed finding's section, the lowest section first, read back whole. */
+function closedAt(text: string, placed: readonly (Settled & { section: { first: number; stop: number } })[], id: number): string {
+  const lines = text.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/gu) ?? [];
+  const end = /\r\n|\r|\n/u.exec(text)?.[0] ?? "\n";
+  for (const { settles, grounds, section } of placed) {
+    const verdict = verdictOf({ settles }, id) ?? "";
+    let last = section.stop - 1;
+    while (last > section.first && (lines[last] ?? "").trim() === "") last -= 1;
+    if (!/[\r\n]$/u.test(lines[last] ?? "")) lines[last] = `${lines[last] ?? ""}${end}`;
+    const block = assemble(
+      [
+        ["verdict:", verdict],
+        ["answer:", grounds],
+      ],
+      ROUND_RECORD,
+    )
+      .split("\n")
+      .slice(0, -1)
+      .map((line) => `${line}${end}`);
+    lines.splice(last + 1, 0, end, ...block);
+  }
+  const written = lines.join("");
+  const read = readRoundRecord(written);
+  const [refused] = read.refusals;
+  if (refused !== undefined) throw new ChainStop(`the reader refuses ${refused.line === 0 ? "" : `line ${String(refused.line)} of `}the round's record with the settlement's close blocks: ${refused.why}`);
+  return written;
+}

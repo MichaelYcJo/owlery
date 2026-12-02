@@ -107,7 +107,9 @@ stands, say what was asked.
    parties, and one verdict block. The block holds the `target:` line your
    prompt gives, unchanged, and one `Verdict:` line, exactly one of
    `Verdict: cleared`, `Verdict: withheld reason: <reason>` or
-   `Verdict: undecided question: <question>`, on one line. It holds no
+   `Verdict: undecided question: <question>`, on one line, and the last is
+   not among them where your prompt offers `cleared` and `withheld` alone.
+   It holds no
    other line: Owlery adds who built the work, who inspected it,
    the inspecting model, its own version, and the workflow and the inspector
    module that produced the inspection. A field stands inside an `iadd` block
@@ -151,6 +153,22 @@ orchestrator agent in the daemon's own run, which records the decision in
 `decisions.md`, and by the pane's session in a pane. Only a question they
 cannot answer goes to the person. Where your prompt names `decisions.md`,
 hold to each decision and each answer it holds.
+
+**A finding the orchestrator carried to the person is no ground for
+`undecided`.** A finding closed `deferred decision <id>`, where `<id>` is a
+decision of `decisions.md` that holds a `heavy:` line, is already the
+person's to read before the merge: Owlery shows that decision at the top of
+the pull request, and holds a merge the person delegated until they have
+read it. Whether such a finding leaves a promise of the issue unkept, and
+so is a `withheld` reason, stays your judgment.
+
+**A question the orchestrator carried to the person ends your questions.**
+Past the ceiling of rulings, the orchestrator may rule `defer` on a question
+of yours, which Owlery records as a heavy decision of `decisions.md` that
+names the question, and the person reads it before the merge. Your prompt
+then names each such decision and offers `Verdict: cleared` and
+`Verdict: withheld reason: <reason>` alone. A verdict of `undecided` in such
+a run fails your stage, and Owlery writes nothing of it.
 
 **Owlery holds that the gate passed on the audited commit's input.** The
 order owes your stage only where the newest run of `trail/gate.md` names a

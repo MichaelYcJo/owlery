@@ -5,11 +5,11 @@
 import { describe, expect, it } from "vitest";
 import { ChainStop, stageName, stoppedSays } from "../src/daemon/chain/says";
 import { PROMPT_DIFF_CHARS } from "../src/daemon/chain/prompts";
-import { convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, foldsOf, rulingPrompt, rulingsOf, routeJudgmentOf, routePrompt, ROUTE_HISTORY_ITEMS, routeHistory, routeJudgedSays } from "../src/daemon/chain/judgments";
+import { convergedOf, convergenceDecided, convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, foldsOf, rulingPrompt, rulingsOf, routeJudgmentOf, routePrompt, ROUTE_HISTORY_ITEMS, routeHistory, routeJudgedSays } from "../src/daemon/chain/judgments";
 import type { DecisionBlock } from "../src/daemon/decision-record-text";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
-import { asksFold, foldBlock, convergenceBlock, givenQuestions, rulingBlock } from "./chain-roles";
+import { asksFold, deferBlock, foldBlock, convergenceBlock, givenQuestions, rulingBlock } from "./chain-roles";
 import { DIRECTORY, NAME } from "./chain-work-item";
 
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
@@ -77,6 +77,19 @@ describe("the orchestrator's answer", () => {
     ]);
   });
 
+  it("is read back from the record of decisions as the rounds after which it answered yes, and apart from them those after which it answered no, where the `no` an earlier build recorded, that the chain stops for the person, is none (#538, Alternatives row 10a)", () => {
+    const decisions = [
+      { kind: "route" as const, decided: convergenceDecided(2, true) },
+      { kind: "route" as const, decided: convergenceDecided(3, false) },
+      { kind: "route" as const, decided: "The review rounds are not converging after round 4, so the chain stops for the person." },
+      { kind: "fold" as const, decided: convergenceDecided(5, false) },
+      { kind: "route" as const, decided: convergenceDecided(6, true) },
+    ];
+    expect(convergenceDecided(3, false)).toBe("The review rounds are not converging after round 3, so the orchestrator settles its open findings.");
+    expect(convergedOf(decisions, true)).toEqual([2, 6]);
+    expect(convergedOf(decisions, false)).toEqual([3]);
+  });
+
   it("is its rulings where it holds one for each question it was given: a decision of its kind with what was decided and its weight, or a step with what it does and how, each with its grounds, in the questions' order (#55, scenario 8)", () => {
     const step = rulingBlock(2, "step", null, "A push to a branch the person merges leaves the machine.", { does: "Push the branch to `origin`.", how: "`git push origin HEAD`" });
     const chosen = rulingBlock(3, "chosen", "The ledger keeps the new field as an optional key.", "No document names the format, and an optional key is the choice easiest to undo.", { heavy: "A record format that a later build reads." });
@@ -90,6 +103,13 @@ describe("the orchestrator's answer", () => {
     expect(rulingsOf(rulingBlock(1, "answered", "It may.", "Read in the frame."), 1).map((ruling) => ruling.is)).toEqual(["answered"]);
   });
 
+  it("reads a `defer` ruling as the question's grounds alone where the ruling on an inspector's question past the ceiling may carry it, and refuses it in any other ruling (#538 H3)", () => {
+    const grounds = "Neither the frame nor a policy says whether the build may read the frame so.";
+    expect(rulingsOf(deferBlock(1, grounds), 1, true)).toEqual([{ question: 1, is: "defer", grounds }]);
+    expect(rulingsOf(`${rulingBlock(1, "answered", "It may.", "Read in the frame.")}\n${deferBlock(2, grounds)}`, 2, true).map((ruling) => ruling.is)).toEqual(["answered", "defer"]);
+    for (const defers of [undefined, false]) expect(refused(() => rulingsOf(deferBlock(1, grounds), 1, defers))).toBe("its answer rules on question 1 as `defer`, which only the ruling on an inspector's question past the ceiling of rulings may give");
+  });
+
   it("is no ruling where a question has none, where two rule on one, where one rules on a number that is no question's, and where the reader refuses a block", () => {
     const one = rulingBlock(1, "answered", "It may.", "Read in the frame.");
     expect(refused(() => rulingsOf(one, 2))).toBe("its answer holds no ruling on question 2: no `iadd` block of it opens with `rules: 2 `");
@@ -100,7 +120,7 @@ describe("the orchestrator's answer", () => {
     expect(refused(() => rulingsOf("```iadd\nrules: 1 scope\ngrounds: The frame.\n```\n", 1))).toBe("the reader refuses line 1 of its ruling: the ruling block holds no `decided:` line, and every ruling but `step` says what was decided");
     // A park, which an orchestrator of an earlier bundle answers, is no ruling: no question waits for the person past the batch.
     expect(refused(() => rulingsOf("```iadd\nrules: 1 park\ngrounds: Only the person approves a push.\n```\n", 1))).toBe(
-      "the reader refuses line 2 of its ruling: `rules: 1 park` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered`, `chosen` and `step`",
+      "the reader refuses line 2 of its ruling: `rules: 1 park` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered`, `chosen`, `step` and `defer`",
     );
     expect(refused(() => rulingsOf("```iadd\nrules: 1 route\ndecided: Go on.\ngrounds: The frame.\n```\n", 1))).toContain("the reader refuses line 2 of its ruling: `rules: 1 route` does not read whole");
   });
@@ -163,7 +183,7 @@ describe("a judgment's prompt", () => {
       "grounds: <why, on one line>",
       "```",
       "",
-      "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` stops the chain for the person. Write no file and run no command: read the files of that worktree.",
+      "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` is followed by your settlement of the round's open findings, which fixes, rejects or carries each to the person, and the chain does not stop. Write no file and run no command: read the files of that worktree.",
       "",
     ]);
     expect(prompt.diff).toBe("");
