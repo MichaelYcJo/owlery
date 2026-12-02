@@ -218,6 +218,15 @@ describe("the first-start mark an account folder takes from the person's own sta
     }
   });
 
+  it("leaves no file of its own where the rename fails, as onto a folder that stands where the state file stood, as it was read (S5, S9)", () => {
+    const base = scratch();
+    const file = join(base, STATE_FILE);
+    mkdirSync(join(file, "inside"), { recursive: true });
+    expect(writeFirstStart({ file, read: lstatSync(file), text: "{}" })).toEqual({ written: false, because: "unwritable" });
+    expect(readdirSync(base)).toEqual([STATE_FILE]);
+    expect(readdirSync(file)).toEqual(["inside"]);
+  });
+
   it("writes over a file an earlier write left by its own name, mode or link, through no link it finds there, and leaves the folder its state file alone (S9)", () => {
     const base = scratch();
     const own = ownState(base);
