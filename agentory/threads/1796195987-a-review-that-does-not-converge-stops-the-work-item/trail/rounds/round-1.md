@@ -54,7 +54,7 @@ The fix, described in sentences, since the tree holds no writer that takes a dec
 ```
 
 ```iadd
-verdict: fixed db55cdfd
+verdict: fixed 45737a46
 answer: A settlement's or an inspector's ruling's commit that fails now takes the stage's own decisions back out of `decisions.md` (`daemon-record.ts#withdrawn`, `decision-record-text.ts#withoutBlock`, called from `runSettlement` and from `runRuling` where the asker is the inspection), so the stage asked again writes them once; the new daemon cases hold one decision at the head after a `commit-msg` hook refuses the commit once, for the settlement and for the ruling, and a third holds that a proofer's ruling, which the order asks no more, keeps its decision for the next commit. The writer the finding names as absent, `withoutBlock`, is added. Not done: a daemon that ends between the write and the commit still leaves the decision, since nothing removes it at the next start; and a settlement that settles every finding `fix` is still read as standing from the worktree, as the finding says no reader acts wrongly on.
 ```
 
@@ -91,7 +91,7 @@ export function settlementGrounds(round: number, settled: readonly Settled[]): s
 Add a case to `apps/desktop/test/chain-settlement.test.ts` that writes a settlement of six findings with grounds longer than the line holds. It should cut the line as `daemon-text.ts#cutText` does, and hold that `settlementsOf` gives each finding a non-empty text of its grounds. A grounds text that holds `; round-<N>#<k>: ` of its own still misplaces the split in `groundsOf`. The fix does not reach that case.
 
 ```iadd
-verdict: fixed db55cdfd
+verdict: fixed 45737a46
 answer: `chain/settlement.ts#settlementGrounds` cuts each finding's grounds to an even share of what `STATE_TEXT_CHARS` leaves after the names and separators, ending a cut text with `…`, so the record's cut takes no finding's name off the line. The case in `test/chain-settlement.test.ts` joins six findings of about 400 characters each, holds the line within the limit, and holds that each finding reads back with its grounds after `cutText`. A grounds text that holds `; round-<N>#<k>: ` of its own still misplaces the split in `groundsOf`, as the finding says the fix does not reach.
 ```
 
