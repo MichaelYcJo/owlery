@@ -199,7 +199,7 @@ export function settlementsOf(decisions: readonly Pick<DecisionBlock, "id" | "ki
     if (kind !== "route" || said === null) return [];
     const round = Number(said[1]);
     const items = decidedItems(round, said[2] ?? "");
-    if (items === null || items.length === 0 || decided !== settlementDecided(round, items)) return [];
+    if (items === null) return [];
     const each = groundsOf(round, items.map(({ finding }) => finding), grounds);
     return [{ id, round, settled: items.map((item, at) => ({ ...item, grounds: each[at] ?? "" })) }];
   });
