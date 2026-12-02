@@ -71,11 +71,10 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   let panes = 0;
 
   // This file counts its panes itself, since its case "puts another work item's view in front…" adds to the count the pane its form opened, and a count that another module holds cannot be added to in this one. The app's start opened the first pane (./terminal-pane.ts, `startApp`).
-  // The page then loads again: the "New work item" form keeps the folder of its last opening until the page loads again (src/renderer/form.ts, `openWorkItemForm`), the app's start filled it, and that case reads the form with no folder. The cases start from the first work item's view in front, which the set-up puts there once the page has loaded. The wait for the page and the wait for the view take up to the 15 seconds of `BuiltApp.until` each, past Vitest's 10-second bound for a hook, so it is bounded at the sum and a little more.
+  // The page then loads again: the "New work item" form keeps the folder of its last opening until the page loads again (src/renderer/form.ts, `openWorkItemForm`), the app's start filled it, and that case reads the form with no folder. The cases start from the first work item's view in front, which the set-up puts there once the page has loaded. The wait for the page and the wait for the view take up to the 15 seconds of `BuiltApp.reload` and of `BuiltApp.until` each, past Vitest's 10-second bound for a hook, so it is bounded at the sum and a little more.
   beforeAll(async () => {
     panes = 1;
-    await app.evaluate(`void (window.__beforeReload = true, location.reload())`);
-    await app.until(`window.__beforeReload === undefined && ${SCREEN_IN_FRONT} !== undefined`, "the page loaded again, with a screen in front");
+    await app.reload(`${SCREEN_IN_FRONT} !== undefined`, "the page loaded again, with a screen in front");
     await viewOf("Korean input");
   }, 45_000);
 
