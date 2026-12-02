@@ -176,6 +176,18 @@ describe("the Claude adapter's run", () => {
     expect(furnished((account) => ofHome.logins?.furnish(account))).toBe(true);
     // Where the shell names a folder whose state file holds no mark, the home's mark is not read.
     expect(furnished((account) => ofNamed.logins?.furnish(account))).toBeUndefined();
+    // The home is the one the adapter is given, and not the home of the process it runs in, whose state file holds a mark here.
+    writeFileSync(join(folder, STATE_FILE), unmarked);
+    const processHome = join(folder, "process-home");
+    mkdirSync(processHome);
+    writeFileSync(join(processHome, STATE_FILE), marked);
+    const home = process.env.HOME;
+    process.env.HOME = processHome;
+    try {
+      expect(furnished((account) => ofHome.logins?.furnish(account))).toBeUndefined();
+    } finally {
+      process.env.HOME = home;
+    }
   });
 
   it("signs an account's folder in and out and reads its login through the CLI its lookup found, under a session's environment with the folder as CLAUDE_CONFIG_DIR, and links the person's names only once the lookup has answered", async () => {
