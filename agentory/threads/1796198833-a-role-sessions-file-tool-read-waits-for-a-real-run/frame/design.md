@@ -59,7 +59,6 @@ The work has no handover: no format, field or interface that a later phase, anot
   from: `pnpm run role:refusal`, `role:refusal:inspector`, `role:refusal:crafter`, `role:refusal:crafter:build`, `role:refusal:framer`가 실행 폴더를 대상으로 이를 시도합니다. 파일의 경로로 읽기, 명령이 만든 링크를 거쳐 읽기, 검색, 목록 보기입니다.
   to: `pnpm run role:refusal`, `role:refusal:inspector`, `role:refusal:crafter`, `role:refusal:crafter:build`, `role:refusal:framer`가 실행 폴더를 대상으로 이를 시도합니다. 파일의 경로로 읽기, 명령이 만든 링크를 거쳐 읽기, 검색, 목록 보기입니다. 같은 스크립트는 파일 도구가 워크트리의 파일을 읽고, 검색하고, 목록에 올리게도 하며, 데몬은 그 호출을 거절하지 않습니다.
 
-(If the case shows the daemon refusing the worktree read, Scope 3 applies and the `to` sentence is not written: the item reports the refusal and these two operations go with the fold.)
 
 ## Removes
 
