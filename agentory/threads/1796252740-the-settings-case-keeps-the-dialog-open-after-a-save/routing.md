@@ -2,7 +2,7 @@
 
 | Axis | Answer |
 |---|---|
-| Review | review rounds, then the inspection |
+| Review | through the review chain |
 | Destination | open the pull request |
 | Implementation | crafter |
 | Automation | yes |
