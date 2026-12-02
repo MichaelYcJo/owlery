@@ -59,4 +59,4 @@ Read on 2026-12-02 after `git fetch origin`: the branches of #579 (`624d32a9`), 
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-02 | What did the reading of the frame against the issue propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. | The frame at `d547fa78`, read against #536's three *Done when* items: a merge git made with no conflict owes no review round (S-cases of phase 1); the inspection stands after such a merge, chosen as A1 over the narrow inspection, and a merge whose resolution changed a path by hand lapses it and owes a round over that resolution (H2, H3); `docs/iadd.md`, `pr-check/` and the daemon read one rule through the agreement case and `## Rule changes`. | the plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |
