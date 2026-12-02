@@ -358,6 +358,21 @@ describe("paneCommands", () => {
     expect(commandFor("shell", 6, { ...start, accountDir: account, configDir: account })).toEqual({ command: "/bin/zsh", args: ["-l"], env: { ...env(6), CLAUDE_CONFIG_DIR: account } });
   });
 
+  it("gives a Claude Code pane whose folder holds .claude/agent-memory-local the command of today, under an account and under System default, though its config folder keeps projects behind a link, so a subagent's local-scope notes stay where they were read (#533, S6, S7, condition f)", () => {
+    const root = scratch();
+    const own = join(root, "own");
+    mkdirSync(join(own, "projects"), { recursive: true });
+    const account = join(root, "account");
+    mkdirSync(account);
+    symlinkSync(join(own, "projects"), join(account, "projects"));
+    const folder = join(root, "item");
+    mkdirSync(join(folder, ".claude", "agent-memory-local"), { recursive: true });
+    const commandFor = paneCommands({ SHELL: "/bin/zsh" }, "/x/hooks.json", "/x/hooks.sock");
+    const start = { continueLatest: false, folder, base: null };
+    expect(commandFor("claude", 1, { ...start, accountDir: account, configDir: account }).args[3]).toBe(`exec env CLAUDE_CONFIG_DIR='${account}' claude --settings '/x/hooks.json'`);
+    expect(commandFor("claude", 2, { ...start, accountDir: null, configDir: account }).args[3]).toBe("exec claude --settings '/x/hooks.json'");
+  });
+
   it("names the runner of heavy commands in OWLERY_RUN in the environment of a shell, of a Claude Code pane and of one that carries the owl chain, and names none where the daemon wrote no runner", () => {
     const chain = { bundleDir: "/app/dist/bundle", headFile: "/x/pane-head.md", launcher: "/x/owl-chain", directHeadFile: "/x/pane-direct-head.md" };
     const commandFor = paneCommands({ SHELL: "/bin/zsh" }, "/x/hooks.json", "/x/hooks.sock", ({ folder }) => (folder === "/w/owl" ? chain : null), "/x/owl-run");

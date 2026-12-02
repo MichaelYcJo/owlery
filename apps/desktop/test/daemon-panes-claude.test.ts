@@ -325,7 +325,7 @@ describe("a Claude Code pane and the owl chain", () => {
       return (await c.message("started", (m) => m.requestId === requestId)).session;
     };
     const pane = await opened(5);
-    // Both folders keep the person's projects behind a link, so each launch names the person's folder as the memory's (`claude-memory.ts#memoryFolderOf`).
+    // Both folders keep the person's projects behind a link and the worktree holds no `.claude/agent-memory-local`, so each launch names the person's folder as the memory's (`claude-memory.ts#memoryFolderOf`).
     const memory = `CLAUDE_CODE_REMOTE_MEMORY_DIR='${realpathSync(own)}'`;
     const first = `start exec env CLAUDE_CONFIG_DIR='${handed}' ${memory} claude --settings '${settings}' ${carried}`;
     expect(await launches(pane.id, 1)).toEqual([first]);

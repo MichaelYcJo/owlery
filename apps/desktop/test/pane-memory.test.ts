@@ -130,7 +130,7 @@ describe.skipIf(!RUN)("a Claude Code pane's auto-memory under a config folder wh
     expect(existsSync(refused.file)).toBe(false);
 
     // The folder the judgment names: the CLI keeps the memory under the real projects, and writes it with no question.
-    const judged = memoryFolderOf(account);
+    const judged = memoryFolderOf(account, plain);
     expect(judged).toEqual({ folder: realpathSync(own) });
     const extra = { [MEMORY_DIR_VARIABLE]: judged.folder ?? "" };
     const lifted = await session("lifted.md", plain, account, extra);
@@ -165,7 +165,7 @@ describe.skipIf(!RUN)("a Claude Code pane's auto-memory under a config folder wh
     const events: HookEvent[] = [];
     server.onEvent((event) => events.push(event));
 
-    const judged = memoryFolderOf(folders.configDir);
+    const judged = memoryFolderOf(folders.configDir, repo);
     const { command, args, env } = paneCommands(process.env, settings, server.socketPath)("claude", 1, { continueLatest: false, folder: repo, base: null, accountDir: folders.accountDir, configDir: folders.configDir });
     console.log(JSON.stringify({ configDir: folders.configDir, judged, command: args[3] }));
     if (judged.folder === null) expect(args[3]).not.toContain(MEMORY_DIR_VARIABLE);
@@ -237,7 +237,10 @@ describe.skipIf(!RUN)("a Claude Code pane's auto-memory under a config folder wh
   }
 
   it.skipIf(ACCOUNT === "")("writes a memory file in the real memory folder with no question in a real Claude Code pane under the account OWLERY_PANE_ACCOUNT names, and its hook events arrive (H2, S1, S5)", async () => {
-    expect(memoryFolderOf(ACCOUNT).folder, "OWLERY_PANE_ACCOUNT names a config folder whose projects is a link the judgment names a folder for").not.toBeNull();
+    // Judged for an empty folder, as the pane's temporary repository is, so the answer turns on the config folder alone.
+    const empty = mkdtempSync(join(tmpdir(), "owlery-pane-memory-"));
+    cleanups.push(() => removeFolder(empty));
+    expect(memoryFolderOf(ACCOUNT, empty).folder, "OWLERY_PANE_ACCOUNT names a config folder whose projects is a link the judgment names a folder for").not.toBeNull();
     await paneSaves({ accountDir: ACCOUNT, configDir: ACCOUNT });
   }, 600_000);
 

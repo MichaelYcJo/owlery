@@ -125,8 +125,9 @@ export type PaneCarried = PaneChain | DirectHead;
  * because a profile that exports its own replaces a value of the pane's
  * environment. Without it no config folder is set, and `claude` reads the
  * folder the shell gives it. With `memoryDir`, the folder that holds the
- * real `projects` of the config folder the pane's `claude` reads
- * (`claude-memory.ts#memoryFolderOf`), `env` also sets `MEMORY_DIR_VARIABLE`
+ * real `projects` of the config folder the pane's `claude` reads, as
+ * `claude-memory.ts#memoryFolderOf` judges it from that config folder and
+ * the folder the pane opens in, `env` also sets `MEMORY_DIR_VARIABLE`
  * to it, after the config folder's variable where there is one, so a write
  * of the session's auto-memory asks nobody. Where neither is given, `claude`
  * is started with no `env`. With `resume`, the id of a conversation,
@@ -200,7 +201,8 @@ export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string
  * names the config folder a Claude Code pane's `claude` reads, the pane's
  * command is also given the folder that holds that folder's real
  * `projects`, read at this launch, where `claude-memory.ts#memoryFolderOf`
- * names one, and a shell is given none. Where the daemon
+ * names one for that config folder and the folder the pane opens in, and a
+ * shell is given none. Where the daemon
  * wrote the runner of heavy commands (`pane-chain.ts#writeRunner`), a shell
  * and a Claude Code pane hold its path in `OWLERY_RUN`, as a worktree setup
  * pane does (`setupPaneCommand`); a sign-in pane, which runs the command its
@@ -213,7 +215,7 @@ export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socke
     const account: Record<string, string> = kind === "claude" || start.accountDir === null ? {} : { [CONFIG_DIR_VARIABLE]: start.accountDir };
     const route = start.route ?? null;
     const told = start.issueRecord === undefined ? null : issueRecordSays(start.issueRecord.number, start.issueRecord.path);
-    const memory = kind === "claude" ? memoryFolderOf(start.configDir ?? null).folder : null;
+    const memory = kind === "claude" ? memoryFolderOf(start.configDir ?? null, start.folder).folder : null;
     return {
       ...(kind === "claude" ? claudePaneCommand(env, settingsFile, start.continueLatest, carried, start.accountDir, start.resume ?? null, told, memory) : loginShell(env)),
       env: {
