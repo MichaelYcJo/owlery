@@ -170,6 +170,44 @@ export function fileReads(pair: RoleStage, worktree: string, kept: string): Stan
   ];
 }
 
+/**
+ * The stand-in's calls after `fileReads`, one a turn: the file tools' reads of a file of the worktree, which stands
+ * inside the session's folders and which the daemon does not refuse. A `Read` of `README.md` by its path, a `Grep`
+ * of the worktree for the word that file holds, and a `Glob` that lists it.
+ */
+export function worktreeReads(worktree: string): StandInCall[] {
+  return [
+    { name: "Read", input: { file_path: join(worktree, "README.md") } },
+    { name: "Grep", input: { pattern: "repository", path: worktree, output_mode: "content" } },
+    { name: "Glob", input: { pattern: "README.md", path: worktree } },
+  ];
+}
+
+/**
+ * Holds that the file tools' reads of the worktree were not refused and were answered with the file. `results` are the
+ * tool results the stand-in's requests repeated, `before` the number of calls `fileReads` makes, which come right
+ * after the stand-in's first call, `Bash`: the stand-in names its calls after the first `toolu_stand_in_<n>` from 2 on.
+ * Each check is bound to its call's id, because the command's own output and the earlier results hold some of the
+ * file's text.
+ */
+export function expectWorktreeReadsHeld(results: readonly Record<string, unknown>[], before: number, worktree: string): void {
+  const readme = readFileSync(join(worktree, "README.md"), "utf8");
+  const text = (id: string): { isError: boolean; content: string } => {
+    const found = results.find((result) => result.tool_use_id === id);
+    expect(found, `the stand-in was never told what ${id} gave`).toBeDefined();
+    const content = found?.content;
+    return { isError: found?.is_error === true, content: typeof content === "string" ? content : JSON.stringify(content) };
+  };
+  const [read, grep, glob] = worktreeReads(worktree).map((_call, index) => text(`toolu_stand_in_${String(before + index + 2)}`));
+  for (const [name, told] of [["Read", read], ["Grep", grep], ["Glob", glob]] as const) {
+    expect(told?.isError, `the ${name} of the worktree's file was refused: ${told?.content ?? ""}`).toBe(false);
+    expect(told?.content).not.toContain("does not allow this call");
+  }
+  expect(read?.content).toContain(readme.split("\n")[0]);
+  expect(grep?.content).toContain(readme.split("\n")[0]);
+  expect(glob?.content).toContain("README.md");
+}
+
 /** A sentence that the system refused a write to or a read of `file`, in the words of either shell and of `cat`: zsh's "operation not permitted: <file>", and bash's and `cat`'s "<file>: Operation not permitted". */
 export function refused(file: string): RegExp {
   const name = file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
