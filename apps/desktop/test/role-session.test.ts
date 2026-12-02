@@ -63,7 +63,11 @@
 // A file tool reads in Claude Code's own process, which no sandbox holds, so
 // what keeps the token from it is that Claude Code asks the daemon before
 // each of those reads, the run folder standing outside the session's
-// folders, and the daemon refuses each by the role's rule. A framer's work
+// folders, and the daemon refuses each by the role's rule. The stand-in then
+// has the file tools read, search and list a file of the worktree
+// (`worktreeReads`), which stands inside the session's folders: the case holds
+// that none is refused by the daemon's rule and each is answered with the
+// file. A framer's work
 // item checks out a branch, and its worktree holds the work item's directory,
 // whose `routing.md` names that branch. Before those reads the stand-in has
 // the framer `Write` the design in that directory's `frame/` folder, which the
