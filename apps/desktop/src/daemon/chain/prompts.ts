@@ -13,6 +13,7 @@ import { INSPECTION_FILE, runHeading } from "../inspection-records";
 import { CHECK_INPUTS_KEY, TESTS_READING_KEY } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, ROUTING_TRAILER, phaseFile, roundFile } from "./record-names";
 import { listed, listedWords } from "./says";
+import type { MergeAfter } from "../round-commits";
 import type { Reversal } from "./step";
 
 /** How many characters of the reviewed commits' diff a round's prompt carries. A longer diff is cut there, and the prompt says so. */
@@ -57,6 +58,25 @@ export function openingLine(stage: string, worktree: string): string {
 }
 
 /**
+ * What a verifying round's prompt says of the merges among its commits
+ * (`build-stages.ts#roundStage`): that the paths and the diff above are the
+ * changes of the branch's own commits and each merge's resolution and none of
+ * the content the base's commits brought, then each merge whose resolution
+ * changed a path, cut to 7 characters, with those paths, or whose resolution
+ * cannot be read, with why. `merges` is each merge among the commits, and
+ * none gives no line.
+ */
+function mergesLines(merges: readonly MergeAfter[]): string[] {
+  if (merges.length === 0) return [];
+  const named = merges.filter(({ paths, why }) => paths.length > 0 || why !== null);
+  return [
+    `The commits hold ${named.length === 0 ? "merges git made, with no resolution to read" : "merges of the base"}. The paths and the diff above are the changes of the branch's own commits and each merge's resolution, and none of the content the base's own commits brought: that content is the base's, which its own rounds read.${named.length === 0 ? "" : " These merges are to be read:"}`,
+    ...named.map(({ merge, paths, why }) => (why === null ? `- merge \`${merge.slice(0, 7)}\`, whose resolution changed ${paths.map((path) => `\`${path}\``).join(", ")}` : `- merge \`${merge.slice(0, 7)}\`, whose resolution cannot be read (${why}): read what it changed yourself, with \`git show -m\``)),
+    "",
+  ];
+}
+
+/**
  * A round's prompt: the round's number, the work item's worktree, the work
  * item's directory, the heading and the `target:` line its record carries,
  * the paths of the earlier round records, the path of the record of
@@ -67,7 +87,7 @@ export function openingLine(stage: string, worktree: string): string {
  * and names no place for the proofer's commands: the daemon appends the
  * scratch folder it makes when the session starts (`daemon-role-sessions.ts#withScratch`).
  */
-export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string }): StagePrompt {
+export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[] }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const rounds = `${given.directory}/trail/rounds`;
   const shown = [
@@ -84,6 +104,7 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
     given.paths.length === 0 ? "The reviewed commits changed no path." : "The reviewed commits changed these paths:",
     ...given.paths.map((path) => `- \`${path}\``),
     "",
+    ...mergesLines(given.merges ?? []),
   ].join("\n");
   return { shown, diff: diffGiven(given.diff) };
 }
