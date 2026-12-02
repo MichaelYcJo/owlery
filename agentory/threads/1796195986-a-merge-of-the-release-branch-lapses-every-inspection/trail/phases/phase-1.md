@@ -36,7 +36,7 @@ The agreement case in `apps/desktop/test/pr-check-gate.test.ts` holds both reade
 The check, `chain_check.py`, run against `test/pr-check-gate.test.ts -t merge`: 5 mutants, 4 red.
 
 - Red: a held path that no commit wrote, lapsing as `differs`.
-- Red: every held path counted as the branch's own. This is the rule at `4889cda4` for those paths, and it turns S1's clean two-hunk row red.
+- Red: every held path counted as the branch's own. This is the rule at `4889cda4` for those paths.
 - Red: an unread merge ignored.
 - Red: the branch's own commits left out of *written*.
 - Survived: the guard `path not in kept` removed from the last loop. The mutant is equivalent for every history the check reads. A path of *still* and *moved* that no commit of the branch's own and no resolution wrote took its content at HEAD from git's merge of the base. So the base moved it between the cleared commit's fork and the head's, *based* holds it, and the loop skips it by `path not in based` already. The guard stands so that the check reads as `commit-reads.ts#pathsSinceCleared`, which held the same guard before this work.
@@ -58,7 +58,9 @@ The daemon's order, `chain/step.ts`, run against `test/chain.test.ts`: 1 mutant,
 
 The inspection's state, `inspection-state.ts`, run against `test/pr-check-gate.test.ts -t merge`: 1 mutant, red. The finder skipped an unread merge.
 
-The check's `lib/merge_resolution.py`, run against `test/pr-check-gate.test.ts -t merge`: 1 mutant, red. With the count of parents not tested, a merge of three parents was read, and the agreement case's S5 row failed.
+The check's `lib/merge_resolution.py`, run against `test/pr-check-gate.test.ts -t merge`: 1 mutant, red. With the count of parents not tested, a merge of three parents was read, and the agreement case failed.
+
+`frame/design.md` S1 asks that the agreement case and the reading's case be shown red against the code at `7bb1ea5f`. The build showed it through the second mutant of each reader in place of a checkout of that code. In the check, `if True:` returns `differs` at every held path, which is the loop at `4889cda4`, and the agreement case failed. In the daemon, every held path named as the head's is the reading at `4889cda4`, and the run over `test/commit-reads.test.ts` and the agreement case failed. `agentic mutate` prints no case's name for a run of several mutants, so neither run says which row turned red. The real path's red side is the run of the check at `4889cda4` above.
 
 S2 held in the code before this work (`frame/design.md` *Scope* item 4), so its case was shown able to fail through the two guards that hold it, each run against `test/pr-check-gate.test.ts -t 'owes no round'`. Both turned red.
 
@@ -80,5 +82,11 @@ S11 is `read` from the rule at `4889cda4`, and the frame owes it no case.
 - `node apps/desktop/scripts/tests-reading.mjs` over the 15 paths the phase changed printed 135 files. One `node scripts/test-in-electron.mjs` run over its 110 files outside the `app` layer exited 0: 108 files passed and 1892 cases passed. `test/pane-memory.test.ts` and `test/pane-first-start.test.ts` were skipped whole, because each runs only where its environment asks for a real Claude Code pane.
 - The launcher printed two `pty` files past their layer's budget of 60 s: `test/chain-pull-request.test.ts` at 81.6 s and `test/chain-start.test.ts` at 60.6 s. The phase changed neither file, and both passed.
 - `OWLERY_BACKGROUND=1 pnpm run test:app` exited 0: 26 files, 258 cases passed and 11 skipped.
+
+**The read of the range.** `agentic range agentory/threads/1796195986-a-merge-of-the-release-branch-lapses-every-inspection --from 4889cda4 --out <scratch>/phase-1/range.txt` wrote 2639 lines for `4889cda4..7677a569`, and the file was read to its last line.
+
+- It found one comment HEAD contradicted. The doc comment of `Standing.droppedSinceGate` in `apps/desktop/src/daemon/chain/step.ts` named `commit-reads.ts#pathsSinceCleared` as its reading. It now names `pathsDroppedSince`, in the commit that records this paragraph. After the fix, `pnpm run typecheck` exited 0 and `node scripts/test-in-electron.mjs test/citations.test.ts test/chain.test.ts` passed 46 cases (`executed`).
+- One coordinate of the frame no longer names a case at HEAD. `frame/design.md` *Removes*, the fourth row, names `apps/desktop/test/commit-reads.test.ts#gives the paths at which a merge of the base after a cleared commit lapses its inspection`. The case is now named `gives where a merge of the base after a cleared commit lapses its inspection, ...`. The frame is not the build's to rewrite.
+- `git grep -n -i -e "base's own content" -e "merge's own" -e "brought only" -e "brings only" -- ':!agentory/threads/1796195986-a-merge-of-the-release-branch-lapses-every-inspection'` printed ten lines. `docs/iadd.md` lines 124, 128 and 173 and `docs/product.md` lines 27 and 35 are policy text that `frame/design.md` *Rule changes* rewrites at the settle. `docs/roadmap.md` line 63 states what release 0.3.0 shipped. `step.ts` line 122, `commit-reads.ts` lines 224 and 369, and `commit-reads.test.ts` line 297 describe the rounds' walk, which leaves a merge's own change out, and the comparison of trees, which counts it. Phase 1 changes neither, and phase 2 changes the rounds' walk (H3). The search is a sample: it finds only the spellings it holds.
 
 **A file past 700 lines.** `wc -l pr-check/skills/code-review/scripts/chain_check.py` prints 3068, up from 2987 at `4889cda4`. The phase added `written_since` and two kinds of sentence to the file the check's arms stand in. Splitting the check is no part of this work. The repository's bound on file sizes does not read `pr-check/`, and `test/file-sizes.test.ts` passed.
