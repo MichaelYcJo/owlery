@@ -13,7 +13,8 @@ import { INSPECTION_FILE, runHeading } from "../inspection-records";
 import { CHECK_INPUTS_KEY, TESTS_READING_KEY } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, ROUTING_TRAILER, phaseFile, roundFile } from "./record-names";
 import { listed, listedWords } from "./says";
-import type { Reversal } from "./step";
+import type { MergeAfter } from "../round-commits";
+import type { Carried, Reversal, Settlement } from "./step";
 
 /** How many characters of the reviewed commits' diff a round's prompt carries. A longer diff is cut there, and the prompt says so. */
 export const PROMPT_DIFF_CHARS = 200_000;
@@ -57,6 +58,25 @@ export function openingLine(stage: string, worktree: string): string {
 }
 
 /**
+ * What a verifying round's prompt says of the merges among its commits
+ * (`build-stages.ts#roundStage`): that the paths and the diff above are the
+ * changes of the branch's own commits and each merge's resolution and none of
+ * the content the base's commits brought, then each merge whose resolution
+ * changed a path, cut to 7 characters, with those paths, or whose resolution
+ * cannot be read, with why. `merges` is each merge among the commits, and
+ * none gives no line.
+ */
+function mergesLines(merges: readonly MergeAfter[]): string[] {
+  if (merges.length === 0) return [];
+  const named = merges.filter(({ paths, why }) => paths.length > 0 || why !== null);
+  return [
+    `The commits hold ${named.length === 0 ? "merges git made, with no resolution to read" : "merges of the base"}. The paths and the diff above are the changes of the branch's own commits and each merge's resolution, and none of the content the base's own commits brought: that content is the base's, which its own rounds read.${named.length === 0 ? "" : " These merges are to be read:"}`,
+    ...named.map(({ merge, paths, why }) => (why === null ? `- merge \`${merge.slice(0, 7)}\`, whose resolution changed ${paths.map((path) => `\`${path}\``).join(", ")}` : `- merge \`${merge.slice(0, 7)}\`, whose resolution cannot be read (${why}): read what it changed yourself, with \`git show -m\``)),
+    "",
+  ];
+}
+
+/**
  * A round's prompt: the round's number, the work item's worktree, the work
  * item's directory, the heading and the `target:` line its record carries,
  * the paths of the earlier round records, the path of the record of
@@ -67,7 +87,7 @@ export function openingLine(stage: string, worktree: string): string {
  * and names no place for the proofer's commands: the daemon appends the
  * scratch folder it makes when the session starts (`daemon-role-sessions.ts#withScratch`).
  */
-export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string }): StagePrompt {
+export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[] }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const rounds = `${given.directory}/trail/rounds`;
   const shown = [
@@ -84,15 +104,18 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
     given.paths.length === 0 ? "The reviewed commits changed no path." : "The reviewed commits changed these paths:",
     ...given.paths.map((path) => `- \`${path}\``),
     "",
+    ...mergesLines(given.merges ?? []),
   ].join("\n");
   return { shown, diff: diffGiven(given.diff) };
 }
 
 /**
  * A fix pass's prompt: the work item's worktree, the path of the round
- * record, the numbers of its open findings, the decisions the person
- * reversed with the person's message for each, the path of the record of
- * decisions, and that each fix is made and committed in that worktree, with
+ * record, the numbers of its open findings, where the orchestrator's
+ * settlement of the round stands (`settled`) each open finding it left to
+ * fix with its grounds, under the settlement's decision, the decisions the
+ * person reversed with the person's message for each, the path of the
+ * record of decisions, and that each fix is made and committed in that worktree, with
  * `git -C` and its path quoted for a POSIX shell (`hooks.ts#shellQuote`), so
  * a path that holds a space or a quote stays one word of the command, with
  * `TAKES_NO_UNMERGED_WORK` after that sentence, then that the pass runs the
@@ -104,13 +127,15 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
  * daemon's end cut, as a draft no party has read, where one stands, and
  * then the heavy runs the pass owes (`heavyRunsLines`).
  */
-export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; reversals: readonly Reversal[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
+export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; settled?: Settlement | null; reversals: readonly Reversal[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
+  const toFix = (given.settled?.settled ?? []).filter(({ finding, settles }) => settles === "fix" && given.open.includes(finding));
   const shown = [
     openingLine(`The fix pass of review round ${String(given.round)} of the work item \`${workItem}\``, given.worktree),
     "",
     `- The round record: \`${given.directory}/trail/rounds/${roundFile(given.round)}\``,
     `- Its open findings: ${given.open.length === 0 ? "none" : listed(given.open)}`,
+    ...(toFix.length === 0 ? [] : [`- The orchestrator's settlement, decision ${String(given.settled?.id ?? 0)}, left these to fix, each with its grounds:`, ...toFix.map(({ finding, grounds }) => `  - finding ${String(finding)}: ${grounds}`)]),
     ...(given.reversals.length === 0 ? [] : ["- The decisions the person reversed, each to take in:", ...given.reversals.map((reversal) => `  - decision ${String(reversal.id)}, ${JSON.stringify(reversal.decided)}: the person says ${JSON.stringify(reversal.message)}`)]),
     `- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``,
     "",
@@ -166,8 +191,16 @@ export const CONFIRMS_OWED_LINE = "The findings whose close you confirm in place
  * `Verdict:` line, that a `cleared` verdict confirms each and that one it
  * does not confirm is named in a `withheld` reason. Where it names none,
  * the block holds the target line and the `Verdict:` line alone.
+ *
+ * `carried` is given where the daemon's chain passed the ceiling of rulings
+ * (`step.ts#inspectionBefore`): the prompt then says that the verdict is
+ * `Verdict: cleared` or `Verdict: withheld reason: <reason>` alone and that
+ * an `undecided` verdict fails the stage, and names each question the
+ * orchestrator carried to the person with its decision's id. Absent or null,
+ * as in a pane and before the ceiling, it says nothing of the three
+ * verdicts, which the inspector's definition names.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; paths: readonly string[]; diff: string; owed?: readonly string[] }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[] }): StagePrompt {
   const owed = given.owed ?? [];
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -194,11 +227,21 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
       ? `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above and one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${given.directory}/${INSPECTION_FILE}\` and commits it. Write no file of that worktree: read its files.`
       : `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above, then a line \`confirms: round-<N>#<n>\` for each of the findings above whose close you confirmed, then one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${given.directory}/${INSPECTION_FILE}\` and commits it. A \`cleared\` verdict confirms each of those findings, and a finding you do not confirm is named in a \`withheld\` reason. Write no file of that worktree: read its files.`,
     "",
+    ...(given.carried ? carriedShown(given.carried) : []),
     given.paths.length === 0 ? `The branch changed no path ${since}.` : `The branch changed these paths ${since}:`,
     ...given.paths.map((path) => `- \`${path}\``),
     "",
   ].join("\n");
   return { shown, diff: diffGiven(given.diff) };
+}
+
+/** The lines of an inspection's prompt past the ceiling of rulings: the verdicts it offers, and each question the orchestrator carried to the person, which the person reads before the merge and which is no ground for `undecided`, with the id of its decision. */
+function carriedShown(carried: readonly Carried[]): string[] {
+  return [
+    "The inspector's ceiling of rulings is past, so your verdict is `Verdict: cleared` or `Verdict: withheld reason: <reason>` alone: a verdict of `undecided` fails your stage, and Owlery writes no verdict of it.",
+    ...(carried.length === 0 ? [] : ["The orchestrator carried these questions of earlier runs to the person, who reads each as a heavy decision before the merge, so none is a ground for `undecided`:", ...carried.map(({ id, question }) => `- Decision ${String(id)}: ${question}`)]),
+    "",
+  ];
 }
 
 /** The path of the record of the issue a work item was picked from (`issue-record.ts#ISSUE_FILE`) in the work item's directory, given and returned from the worktree's top. */

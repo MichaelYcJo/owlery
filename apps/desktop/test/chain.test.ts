@@ -17,11 +17,14 @@
 import { describe, expect, it } from "vitest";
 import { roundBase } from "../src/daemon/chain/standing";
 import { clearedSays, reviewedSays } from "../src/daemon/chain/says";
-import { ROUNDS_CEILING, type Standing, type Fold, gateBefore, passedBefore, stepOwed } from "../src/daemon/chain/step";
+import { ROUNDS_CEILING, UNDECIDED_CEILING, type Standing, type Fold, type Settlement, gateBefore, inspectionBefore, passedBefore, stepOwed } from "../src/daemon/chain/step";
+import { carriedDecided, carriedHeavy, carriedOf } from "../src/daemon/chain/carried";
+import { settlementDecided, settlementStands, settlementsOf } from "../src/daemon/chain/settlement";
 import { changedInView, routingText, judgedRoutingText, JUDGED_ROWS } from "../src/daemon/chain/routing";
 import { routeRows } from "../src/daemon/routing-declaration";
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { Verdict } from "../src/daemon/inspection-records";
+import type { LapsedPath } from "../src/daemon/commit-reads";
 import type { SmallChange } from "../src/daemon/small-change";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import { closedRecord, round, roundRecord } from "./chain-roles";
@@ -29,7 +32,7 @@ import { A, B, DIRECTORY, HEADING, NAME, TODAY } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], recordsOnly: [], count: null, directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], built: false };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], unruled: false, carried: [], built: false };
 /** A count of the commits after the last record's target that is small, and one over the bound by its paths. */
 const SMALL: SmallChange = { paths: ["feature.txt"], lines: 2, small: true, notices: [], why: null, bound: 50 };
 const OVER: SmallChange = { ...SMALL, paths: ["feature.txt", "src/a.ts"], lines: 4, small: false };
@@ -84,7 +87,7 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...NOTHING, rounds: closed, reversals: [REVERSAL] })).toMatchObject({ is: "fix-pass", round: 1, open: [] });
   });
 
-  it("is a verifying round on the commits after the last target where the last record holds a rejected finding whatever the count, or a fixed finding or a commit after its target that changed a path outside the work item's directory, and those commits are not small by the count of `Small change` (S2, S3)", () => {
+  it("is a verifying round on the commits after the last target where the last record holds a rejected finding whatever the count, or a fixed finding, a commit after its target that changed a path outside the work item's directory or a merge after it whose resolution did or cannot be read, and those commits are not small by the count of `Small change` (S2, S3)", () => {
     const verifying = { is: "round", round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A };
     const fixed = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}` }))];
     // No count read, and each count that is not small: two files, the bound reached, a binary file, a key that will not read.
@@ -96,6 +99,9 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...NOTHING, rounds: rejected, count: SMALL })).toEqual(verifying);
     const none = [round(1, closedRecord(1, `${A} against main`, {}))];
     expect(stepOwed({ ...NOTHING, rounds: none, changed: [`${DIRECTORY}/trail/rounds/round-1.md`, "src/a.ts"] })).toEqual(verifying);
+    // A merge after the target whose resolution changed a path outside the directory, or cannot be read, owes the round as a commit of the branch's own does (H3); a path inside the directory does not.
+    expect(stepOwed({ ...NOTHING, rounds: none, resolved: [{ merge: B, paths: ["src/a.ts"], why: null }] })).toEqual(verifying);
+    expect(stepOwed({ ...NOTHING, rounds: none, resolved: [{ merge: B, paths: [], why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" }] })).toEqual(verifying);
     // A folder whose name opens with the directory's is outside it.
     expect(stepOwed({ ...NOTHING, rounds: none, changed: [`${DIRECTORY}-other/routing.md`] })).toEqual(verifying);
     // The round's number follows the last record's, and its range opens at that record's target as written.
@@ -122,7 +128,7 @@ describe("the step a chain owes", () => {
     expect(stepOwed(small)).toEqual({ is: "gate", round: 1, head: HEAD });
     const gated = { ...small, gateCommit: HEAD, inspected: HEAD };
     expect(stepOwed(gated)).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 1, owed: ["round-1#1", "round-1#2"] });
-    expect(stepOwed({ ...gated, verdicts: [verdict("cleared", HEAD, ["round-1#1", "round-1#2"])], clearedCommit: HEAD, verdictCommit: HEAD })).toEqual({ is: "cleared", round: 1, at: HEAD });
+    expect(stepOwed({ ...gated, verdicts: [verdict("cleared", HEAD, ["round-1#1", "round-1#2"])], clearedCommit: HEAD, verdictCommit: HEAD, sinceCleared: [] })).toEqual({ is: "cleared", round: 1, at: HEAD });
     // S7: a commit no finding names, as a person's fix after a withheld verdict, is the inspection's where it is small, and the round's where it is not.
     const none = [round(1, closedRecord(1, `${A} against main`, {}))];
     expect(stepOwed({ ...NOTHING, rounds: none, changed: ["src/a.ts"], count: SMALL, gateCommit: HEAD, inspected: HEAD })).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 1, owed: [] });
@@ -137,13 +143,13 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...gated, verdicts: [verdict("withheld", HEAD)] })).toEqual(verifying);
     // A cleared verdict that confirms no close, as a pane's session may write one, owes the round too, on its commit and on one the head keeps.
     expect(stepOwed({ ...gated, verdicts: [verdict("cleared", HEAD, ["round-1#2"])], clearedCommit: HEAD })).toEqual(verifying);
-    expect(stepOwed({ ...gated, verdictCommit: A, verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: [`${DIRECTORY}/inspection.md`] })).toEqual(verifying);
+    expect(stepOwed({ ...gated, verdictCommit: A, verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: lapsedAt(`${DIRECTORY}/inspection.md`) })).toEqual(verifying);
     // A withheld verdict that confirms each close withholds for another reason: the inspection is owed again, and an undecided one owes its ruling and the inspection.
     expect(stepOwed({ ...gated, verdicts: [verdict("withheld", HEAD, ["round-1#1", "round-1#2"])] })).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 2, owed: ["round-1#1", "round-1#2"] });
     expect(stepOwed({ ...gated, verdicts: [verdict("undecided", HEAD)] })).toMatchObject({ is: "inspection", run: 2 });
     // A verdict on another commit is no inspection of this one, so it owes the inspection, whatever it confirms.
     expect(stepOwed({ ...gated, verdictCommit: A, verdicts: [verdict("withheld", A)] })).toMatchObject({ is: "inspection", run: 2 });
-    expect(stepOwed({ ...gated, verdictCommit: A, verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: ["feature.txt"] })).toMatchObject({ is: "inspection", run: 2 });
+    expect(stepOwed({ ...gated, verdictCommit: A, verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: lapsedAt("feature.txt") })).toMatchObject({ is: "inspection", run: 2 });
   });
 
   it("owes no confirmation of a records-only fix, and no round where it is the only fix: a confirms line is owed for each other fixed finding (S5)", () => {
@@ -151,11 +157,13 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...NOTHING, rounds: fixed, recordsOnly: [1, 2], gateCommit: HEAD, inspected: HEAD })).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 1, owed: [] });
     expect(stepOwed({ ...NOTHING, rounds: fixed, recordsOnly: [1], count: SMALL, gateCommit: HEAD, inspected: HEAD })).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 1, owed: ["round-1#2"] });
     expect(stepOwed({ ...NOTHING, rounds: fixed, recordsOnly: [1], count: OVER })).toMatchObject({ is: "round", round: 2 });
-    expect(stepOwed({ ...NOTHING, rounds: fixed, recordsOnly: [1, 2], gateCommit: HEAD, inspected: HEAD, verdictCommit: HEAD, verdicts: [verdict("cleared", HEAD)], clearedCommit: HEAD })).toEqual({ is: "cleared", round: 1, at: HEAD });
+    expect(stepOwed({ ...NOTHING, rounds: fixed, recordsOnly: [1, 2], gateCommit: HEAD, inspected: HEAD, verdictCommit: HEAD, verdicts: [verdict("cleared", HEAD)], clearedCommit: HEAD, sinceCleared: [] })).toEqual({ is: "cleared", round: 1, at: HEAD });
   });
 
   const SETTLED = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}` })), round(2, closedRecord(2, `${B}, fixes ${A}..${B}`, {}, ["round-1#1"]))];
   const CLOSING = [`${DIRECTORY}/trail/gate.md`, `${DIRECTORY}/inspection.md`, `${DIRECTORY}/trail/refusals.md`];
+  /** Where an inspection lapsed at each path given, as the head's content there moved. */
+  const lapsedAt = (...paths: string[]): LapsedPath[] => paths.map((path) => ({ path, on: "head" }));
 
   it("is the broad gate, on the branch's head, where the last record holds no finding to answer, every commit after its target changed the work item's directory alone, and the gate does not hold at the head: no run stands, or a path of the gate's input that is no closing record differs between the gate's commit and the head", () => {
     const gate = { is: "gate", round: 2, head: HEAD };
@@ -174,7 +182,7 @@ describe("the step a chain owes", () => {
       expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: [path] }), path).toEqual(gate);
     }
     // A merge of the base after the gate's commit that left the head's tree as the gate read it, and the base's content of a path out of it: no inspection of the gate's commit can hold at the head.
-    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: CLOSING, droppedSinceGate: ["shared.txt"], verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: ["shared.txt"] })).toEqual(gate);
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: CLOSING, droppedSinceGate: ["shared.txt"], verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: lapsedAt("shared.txt") })).toEqual(gate);
   });
 
   it("is the inspection, on the gate's commit where only the closing records follow it, where the gate holds at the head and the newest verdict block is no inspection of that commit: no verdict stands, the newest reads withheld or undecided, or it clears another commit, and the run is one more than the verdicts that stand", () => {
@@ -193,22 +201,27 @@ describe("the step a chain owes", () => {
   });
 
   it("is cleared at the gate's commit where the gate holds at the head and the newest verdict block clears that commit", () => {
-    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("withheld"), verdict("cleared", A)], clearedCommit: A })).toEqual({ is: "cleared", round: 2, at: A });
-    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: HEAD, inspected: HEAD, verdicts: [verdict("cleared", HEAD)], clearedCommit: HEAD })).toEqual({ is: "cleared", round: 2, at: HEAD });
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("withheld"), verdict("cleared", A)], clearedCommit: A, sinceCleared: [] })).toEqual({ is: "cleared", round: 2, at: A });
+    // The gate's commit is the cleared commit, and a merge after it that cannot be read still lapses the inspection: the order reads what follows a cleared commit at a cleared head too.
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: [{ path: null, on: "unread", merge: B, why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" }] })).toEqual({ is: "inspection", round: 2, commit: A, run: 2, owed: [] });
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: HEAD, inspected: HEAD, verdicts: [verdict("cleared", HEAD)], clearedCommit: HEAD, sinceCleared: [] })).toEqual({ is: "cleared", round: 2, at: HEAD });
   });
 
-  it("is cleared at the commit the newest verdict block clears where the gate holds at a later commit, a merge of the base's, and no path that is no closing record lapsed the inspection between the cleared commit and the head, and is the inspection on the gate's commit where one did", () => {
+  it("is cleared at the commit the newest verdict block clears where the gate holds at a later commit, a merge of the base's, and no path that is no closing record and no merge whose resolution cannot be read lapsed the inspection between the cleared commit and the head, and is the inspection on the gate's commit where one did", () => {
     const kept = { ...NOTHING, rounds: SETTLED, gateCommit: HEAD, inspected: HEAD, verdicts: [verdict("cleared", A)], clearedCommit: A };
     expect(stepOwed({ ...kept, sinceCleared: [] })).toEqual({ is: "cleared", round: 2, at: A });
-    expect(stepOwed({ ...kept, sinceCleared: CLOSING })).toEqual({ is: "cleared", round: 2, at: A });
-    for (const path of ["feature.txt", `${DIRECTORY}/decisions.md`, `${DIRECTORY}-other/inspection.md`]) expect(stepOwed({ ...kept, sinceCleared: [...CLOSING, path] }), path).toEqual({ is: "inspection", round: 2, commit: HEAD, run: 2, owed: [] });
+    expect(stepOwed({ ...kept, sinceCleared: lapsedAt(...CLOSING) })).toEqual({ is: "cleared", round: 2, at: A });
+    for (const path of ["feature.txt", `${DIRECTORY}/decisions.md`, `${DIRECTORY}-other/inspection.md`]) expect(stepOwed({ ...kept, sinceCleared: lapsedAt(...CLOSING, path) }), path).toEqual({ is: "inspection", round: 2, commit: HEAD, run: 2, owed: [] });
+    // A path a merge's resolution changed, and a merge whose resolution cannot be read, which has no path (S3, S5).
+    expect(stepOwed({ ...kept, sinceCleared: [...lapsedAt(...CLOSING), { path: "feature.txt", on: "resolution", merge: B }] })).toEqual({ is: "inspection", round: 2, commit: HEAD, run: 2, owed: [] });
+    expect(stepOwed({ ...kept, sinceCleared: [...lapsedAt(...CLOSING), { path: null, on: "unread", merge: B, why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" }] })).toEqual({ is: "inspection", round: 2, commit: HEAD, run: 2, owed: [] });
     // Under `Review` `straight to the PR` too.
     expect(stepOwed({ ...kept, review: "straight to the PR", sinceCleared: [] })).toEqual({ is: "cleared", round: 0, at: A });
   });
 
   it("owes the inspection and no gate on a commit after the gate's that changed no path of the gate's input, and names that commit, and owes the gate where a commit changed one: a decision committed after a cleared commit is read by the inspector, a source file by the gate first, and a closing record is never input (S1, S2, S7)", () => {
     // S1: the gate passed at A and was cleared there; a decision's commit, B, changed no path of the input, so the inspection is owed on B as the next run, and `cleared` names B once its verdict clears it.
-    const decided = { ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: B, sinceGate: [], verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: [`${DIRECTORY}/decisions.md`] };
+    const decided = { ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: B, sinceGate: [], verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: lapsedAt(`${DIRECTORY}/decisions.md`) };
     expect(stepOwed(decided)).toEqual({ is: "inspection", round: 2, commit: B, run: 2, owed: [] });
     expect(stepOwed({ ...decided, verdicts: [verdict("cleared", A), verdict("cleared", B)], clearedCommit: B, sinceCleared: [] })).toEqual({ is: "cleared", round: 2, at: B });
     // S2: the same head where the commit changed a path of the input owes the gate, whatever inspection stands.
@@ -237,7 +250,7 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...alone, gateCommit: A, inspected: A, sinceGate: ["feature.txt"] })).toEqual({ is: "gate", round: 0, head: HEAD });
     expect(stepOwed({ ...alone, gateCommit: A, inspected: A, sinceGate: CLOSING })).toEqual({ is: "inspection", round: 0, commit: A, run: 1, owed: [] });
     expect(stepOwed({ ...alone, gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("withheld")] })).toEqual({ is: "inspection", round: 0, commit: A, run: 2, owed: [] });
-    expect(stepOwed({ ...alone, gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("cleared", A)], clearedCommit: A })).toEqual({ is: "cleared", round: 0, at: A });
+    expect(stepOwed({ ...alone, gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: [] })).toEqual({ is: "cleared", round: 0, at: A });
     expect(stepOwed({ ...alone, rounds: open, openQuestion: true })).toEqual({ is: "parked" });
   });
 
@@ -358,7 +371,12 @@ describe("the step a chain owes", () => {
 
 describe("what a chain does before a fix pass", () => {
   const stage = (kind: ChainStage["kind"], round: number, state: ChainStage["state"] = "finished"): ChainStage => ({ kind, round, state, failure: null, startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null });
-  const RUN = { judged: false, first: false };
+  /** A run of the daemon's chain, which settles, and one of the chain command in a pane, which does not and whose session judges convergence itself. */
+  const RUN = { judged: false, first: false, settles: true };
+  const PANE = { judged: true, first: false, settles: false };
+  /** The records of a work item the routing names no framer of, with no judgment, settlement or fold. */
+  const RECORDS: NonNullable<Parameters<typeof gateBefore>[4]> = { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [] };
+  const settlement = (round: number): Settlement => ({ id: 4, round, settled: [{ finding: 1, settles: "fix", grounds: "The code says so." }] });
 
   it("asks no judgment before the fix pass of round 1, and the orchestrator's before the fix pass of round 2 and of each later round below the ceiling", () => {
     expect(ROUNDS_CEILING).toBe(6);
@@ -372,34 +390,71 @@ describe("what a chain does before a fix pass", () => {
 
   it("asks nothing more once this run's judgment after that round was answered yes, and asks again where the judgment that was answered followed another round", () => {
     const stages = [stage("round", 2), stage("judgment", 2)];
-    expect(gateBefore({ round: 2, open: [1] }, stages, 6, { judged: true, first: false })).toBe("none");
-    // A judgment the stages hold is no answer to a run that no person started.
+    expect(gateBefore({ round: 2, open: [1] }, stages, 6, { ...RUN, judged: true })).toBe("none");
+    // A judgment the stages hold is no answer to this run.
     expect(gateBefore({ round: 2, open: [1] }, stages, 6, RUN)).toBe("judgment");
   });
 
-  it("takes a person's start as the answer where the chain's last stage is a judgment after that round that finished, at the start's first step alone", () => {
-    const judged = [stage("round", 2), stage("judgment", 2)];
-    const first = { judged: false, first: true };
-    expect(gateBefore({ round: 2, open: [1] }, judged, 6, first)).toBe("none");
-    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2, "failed")], 6, first)).toBe("judgment");
+  it("takes no person's start as the answer to a judgment the stages hold: a `no` an earlier build recorded stops nothing now, and the judgment is asked again (#538, Alternatives row 10a)", () => {
+    const first = { ...RUN, first: true };
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2)], 6, first, RECORDS)).toBe("judgment");
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2, "failed")], 6, first, RECORDS)).toBe("judgment");
     // A ruling on a stage's questions is no judgment of convergence, whichever of the two the chain's last stage is.
-    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("ruling", 2)], 6, first)).toBe("judgment");
-    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2), stage("ruling", 2)], 6, first)).toBe("judgment");
-    expect(gateBefore({ round: 3, open: [1] }, [stage("round", 2), stage("judgment", 2), stage("fix-pass", 2), stage("round", 3)], 6, first)).toBe("judgment");
-    expect(gateBefore({ round: 3, open: [1] }, [stage("judgment", 2)], 6, first)).toBe("judgment");
-    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2)], 6, first)).toBe("judgment");
-    expect(gateBefore({ round: 2, open: [1] }, [], 6, first)).toBe("judgment");
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("ruling", 2)], 6, first, RECORDS)).toBe("judgment");
+    expect(gateBefore({ round: 3, open: [1] }, [stage("judgment", 2)], 6, first, RECORDS)).toBe("judgment");
   });
 
-  it("stops at the ceiling and at each round after it with no judgment, whatever this run was answered, and goes on at the first step of a person's start", () => {
-    expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, RUN)).toBe("ceiling");
-    expect(gateBefore({ round: 7, open: [1] }, [stage("round", 7)], 6, RUN)).toBe("ceiling");
-    expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, { judged: true, first: false })).toBe("ceiling");
-    expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, { judged: false, first: true })).toBe("none");
-    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2)], 2, RUN)).toBe("ceiling");
-    // A ceiling of 1 stops the chain before its first fix pass.
-    expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 1, RUN)).toBe("ceiling");
-    expect(gateBefore({ round: 5, open: [1] }, [stage("round", 5)], 6, RUN)).toBe("judgment");
+  it("follows a `no` on convergence with the settlement of that round, and asks neither again once it stands (#538 scenario 1)", () => {
+    const no = { ...RECORDS, unconverged: [2] };
+    expect(gateBefore({ round: 2, open: [1, 2] }, [stage("round", 2), stage("judgment", 2)], 6, RUN, no)).toBe("settlement");
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2), stage("judgment", 2)], 6, RUN, { ...no, settlements: [settlement(2)] })).toBe("none");
+    // A `no` after another round answers nothing of this one.
+    expect(gateBefore({ round: 3, open: [1] }, [stage("round", 3)], 6, RUN, { ...RECORDS, unconverged: [1] })).toBe("judgment");
+    // A pane's session stops at its own `no`, so the chain command asks no settlement.
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2)], 6, PANE, no)).toBe("none");
+  });
+
+  it("settles each later round below the ceiling once a settlement stands after an earlier round, and asks no judgment of convergence (#538 scenario 2)", () => {
+    const settled = { ...RECORDS, settlements: [settlement(2)] };
+    expect(gateBefore({ round: 3, open: [1] }, [stage("round", 3)], 6, RUN, settled)).toBe("settlement");
+    expect(gateBefore({ round: 5, open: [1] }, [stage("round", 5)], 6, RUN, settled)).toBe("settlement");
+    expect(gateBefore({ round: 3, open: [1] }, [stage("round", 3)], 6, RUN, { ...settled, settlements: [settlement(2), settlement(3)] })).toBe("none");
+    // A settlement after a later round says nothing of an earlier one.
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2)], 6, RUN, { ...RECORDS, settlements: [settlement(3)] })).toBe("judgment");
+  });
+
+  it("settles the round at the ceiling and each round after it with no judgment and no person's start, whatever this run was answered, where a pane's chain command stops there for the person's word (#538 scenarios 3, 4 and 17)", () => {
+    for (const run of [RUN, { ...RUN, judged: true }, { ...RUN, first: true }]) {
+      expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, run, RECORDS), JSON.stringify(run)).toBe("settlement");
+      expect(gateBefore({ round: 7, open: [1] }, [stage("round", 7)], 6, run, RECORDS), JSON.stringify(run)).toBe("settlement");
+    }
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2)], 2, RUN, RECORDS)).toBe("settlement");
+    // A ceiling of 1 settles the open findings before the first fix pass.
+    expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 1, RUN, RECORDS)).toBe("settlement");
+    expect(gateBefore({ round: 5, open: [1] }, [stage("round", 5)], 6, RUN, RECORDS)).toBe("judgment");
+    // The settlement of the ceiling's round stands, so its fix pass follows.
+    expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6), stage("judgment", 6)], 6, RUN, { ...RECORDS, settlements: [settlement(6)] })).toBe("none");
+    // The chain command's arm: the ceiling stops the fix pass, and the person's word for the round passes it.
+    expect(gateBefore({ round: 6, open: [1] }, [], 6, PANE)).toBe("ceiling");
+    expect(gateBefore({ round: 7, open: [1] }, [], 6, PANE)).toBe("ceiling");
+    expect(gateBefore({ round: 6, open: [1] }, [], 6, { ...PANE, first: true })).toBe("none");
+    expect(gateBefore({ round: 5, open: [1] }, [], 6, PANE)).toBe("none");
+  });
+
+  it("reads a settlement from the record of decisions as standing only where the head's record of its round closes what it rejects and defers, so a chain cut before the settlement's commit asks it again and one cut after it does not (#538 scenario 9)", () => {
+    const decided = { id: 4, kind: "route" as const, decided: settlementDecided(6, [{ finding: 1, settles: "reject" }, { finding: 2, settles: "defer" }, { finding: 3, settles: "fix" }]), grounds: "round-6#1: It does not hold.; round-6#2: No policy settles it.; round-6#3: The code says how." };
+    const [read] = settlementsOf([decided]);
+    expect(read).toEqual({ id: 4, round: 6, settled: [{ finding: 1, settles: "reject", grounds: "It does not hold." }, { finding: 2, settles: "defer", grounds: "No policy settles it." }, { finding: 3, settles: "fix", grounds: "The code says how." }] });
+    const target = `${B}, fixes ${A}..${B}`;
+    const cut = round(6, closedRecord(6, target, { 1: null, 2: null, 3: null }));
+    const committed = round(6, closedRecord(6, target, { 1: "rejected", 2: "deferred decision 4", 3: null }));
+    expect(settlementStands(read!, cut.findings)).toBe(false);
+    expect(settlementStands(read!, committed.findings)).toBe(true);
+    // A deferred close that names another decision is not this settlement's.
+    expect(settlementStands(read!, round(6, closedRecord(6, target, { 1: "rejected", 2: "deferred decision 5", 3: null })).findings)).toBe(false);
+    const stands = (findings: typeof cut.findings): Settlement[] => [read!].filter((each) => settlementStands(each, findings));
+    expect(gateBefore({ round: 6, open: [1, 2, 3] }, [stage("round", 6), stage("judgment", 6)], 6, RUN, { ...RECORDS, settlements: stands(cut.findings) })).toBe("settlement");
+    expect(gateBefore({ round: 6, open: [3] }, [stage("round", 6), stage("judgment", 6)], 6, RUN, { ...RECORDS, settlements: stands(committed.findings) })).toBe("none");
   });
 
   it("asks nothing and stops nothing before a fix pass on a record that holds no open finding, which takes in a reversal alone", () => {
@@ -408,31 +463,33 @@ describe("what a chain does before a fix pass", () => {
   });
 
   describe("on a work item whose routing names a framer (#55, Scope item 7, scenario 6)", () => {
-    const FRAMED: NonNullable<Parameters<typeof gateBefore>[4]> = { planning: "framer", framed: true, folds: [], reframed: [], converged: [] };
+    const FRAMED: NonNullable<Parameters<typeof gateBefore>[4]> = { ...RECORDS, planning: "framer", framed: true };
     const fold = (round: number, findings: number[]): Fold => ({ round, findings, grounds: "Finding 1 needs a record the frame does not hold." });
 
     it("owes the orchestrator's fold before the fix pass on a round that left a finding open, after the judgment of convergence where both are owed, and none where the routing names no framer, the head holds no design, the round left nothing open or no frame is given", () => {
       expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 6, RUN, FRAMED)).toBe("fold");
       expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2)], 6, RUN, FRAMED)).toBe("judgment");
-      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2)], 6, { judged: true, first: false }, FRAMED)).toBe("fold");
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2)], 6, { ...RUN, judged: true }, FRAMED)).toBe("fold");
       expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 6, RUN, { ...FRAMED, planning: "the session" })).toBe("none");
       expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 6, RUN, { ...FRAMED, framed: false })).toBe("none");
       expect(gateBefore({ round: 1, open: [] }, [stage("round", 1)], 6, RUN, FRAMED)).toBe("none");
       // The chain command gives no frame: a pane's session judges the fold itself.
       expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 6, RUN)).toBe("none");
-      // The ceiling stops the chain before a fold, and the first step of a person's start past it asks the fold the round still owes.
-      expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, RUN, FRAMED)).toBe("ceiling");
-      expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, { judged: false, first: true }, FRAMED)).toBe("fold");
+      // The settlement at the ceiling comes before the fold, which then reads the findings it left to fix (#538 scenario 1).
+      expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, RUN, FRAMED)).toBe("settlement");
+      expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6), stage("judgment", 6)], 6, RUN, { ...FRAMED, settlements: [settlement(6)] })).toBe("fold");
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2)], 6, RUN, { ...FRAMED, unconverged: [2] })).toBe("settlement");
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2)], 6, RUN, { ...FRAMED, unconverged: [2], settlements: [settlement(2)] })).toBe("fold");
     });
 
     it("asks no second fold and no second judgment of convergence for a round the record holds a fold of, owes the reframe where that fold folded findings and the design holds no `Reframed` line after that round, and none once it holds one", () => {
       expect(gateBefore({ round: 2, open: [1] }, [], 6, RUN, { ...FRAMED, folds: [fold(2, [])] })).toBe("none");
       const folded = { ...FRAMED, folds: [fold(2, [1])] };
       expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2)], 6, RUN, folded)).toBe("reframe");
-      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2), stage("frame", 2, "failed")], 6, { judged: false, first: true }, folded)).toBe("reframe");
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2), stage("frame", 2, "failed")], 6, { ...RUN, first: true }, folded)).toBe("reframe");
       expect(gateBefore({ round: 2, open: [1] }, [], 6, RUN, { ...folded, reframed: [2] })).toBe("none");
       // A fold or a reframe after another round answers nothing of this one.
-      expect(gateBefore({ round: 3, open: [1] }, [], 6, { judged: true, first: false }, { ...folded, reframed: [2] })).toBe("fold");
+      expect(gateBefore({ round: 3, open: [1] }, [], 6, { ...RUN, judged: true }, { ...folded, reframed: [2] })).toBe("fold");
       expect(gateBefore({ round: 3, open: [1] }, [], 6, RUN, { ...folded, folds: [fold(2, [1]), fold(3, [1])], reframed: [2] })).toBe("reframe");
       // A fix pass that finished on the record passes the gate whole.
       expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("fix-pass", 2)], 6, RUN, folded)).toBe("none");
@@ -454,11 +511,59 @@ describe("what a chain does before a fix pass", () => {
     expect(gateBefore({ round: 2, open: [1] }, asked, 2, RUN)).toBe("none");
     // A pass that failed is none, and neither is the pass of an earlier round or of an earlier record of that number.
     expect(passedBefore([stage("round", 2), stage("fix-pass", 2, "failed")], 2)).toBe(false);
-    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("fix-pass", 2, "failed")], 2, RUN)).toBe("ceiling");
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("fix-pass", 2, "failed")], 2, RUN, RECORDS)).toBe("settlement");
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("fix-pass", 2, "failed")], 2, PANE)).toBe("ceiling");
     expect(passedBefore([stage("round", 1), stage("fix-pass", 1), stage("round", 2)], 2)).toBe(false);
     expect(passedBefore([stage("fix-pass", 2), stage("round", 2)], 2)).toBe(false);
     expect(passedBefore([stage("fix-pass", 2), stage("judgment", 3)], 2)).toBe(false);
     expect(passedBefore([], 2)).toBe(false);
+  });
+});
+
+describe("what a chain does at the step `inspection`", () => {
+  const asks = (...is: Verdict["is"][]): Pick<Standing, "verdicts" | "unruled" | "carried"> => ({ verdicts: is.map((each) => verdict(each)), unruled: false, carried: [] });
+  const CEILING = UNDECIDED_CEILING;
+  const DAEMON = { settles: true };
+
+  it("runs the inspector, offering all three verdicts, while the inspection holds no more undecided verdicts than the ceiling of rulings, a verdict that withheld or cleared counting for none of them (#538 scenario 12)", () => {
+    expect(CEILING).toBe(2);
+    expect(inspectionBefore(asks(), CEILING, DAEMON)).toEqual({ is: "inspect", carried: null });
+    expect(inspectionBefore(asks("withheld", "undecided"), CEILING, DAEMON)).toEqual({ is: "inspect", carried: null });
+    expect(inspectionBefore(asks("undecided", "cleared", "undecided"), CEILING, DAEMON)).toEqual({ is: "inspect", carried: null });
+  });
+
+  it("owes the newest undecided verdict's ruling before another inspection where no ruling follows it, with `defer` offered once the inspection holds more undecided verdicts than the ceiling, and its run and question as the verdict names them (#538 scenarios 13 and 16)", () => {
+    const unruled = (...is: Verdict["is"][]) => ({ ...asks(...is), unruled: true });
+    expect(inspectionBefore(unruled("undecided"), CEILING, DAEMON)).toEqual({ is: "ruling", run: 1, question: "The changelog names a file the tree does not hold.", defers: false });
+    expect(inspectionBefore(unruled("withheld", "undecided", "undecided"), CEILING, DAEMON)).toMatchObject({ is: "ruling", run: 3, defers: false });
+    expect(inspectionBefore(unruled("undecided", "undecided", "undecided"), CEILING, DAEMON)).toMatchObject({ is: "ruling", run: 3, defers: true });
+    expect(inspectionBefore(unruled("undecided", "undecided", "undecided"), 5, DAEMON)).toMatchObject({ is: "ruling", defers: false });
+    // A ruling is owed to an undecided newest verdict alone, whatever the flag says of an older one.
+    expect(inspectionBefore(unruled("undecided", "withheld"), CEILING, DAEMON)).toEqual({ is: "inspect", carried: null });
+  });
+
+  it("offers the inspector `cleared` and `withheld` alone, with each question carried to the person named, once the inspection holds more undecided verdicts than the ceiling and the newest is ruled on (#538 scenario 14)", () => {
+    const carried = [{ id: 3, question: "Does run 3 read the frame as the build does?" }];
+    expect(inspectionBefore({ ...asks("undecided", "undecided", "undecided"), carried }, CEILING, DAEMON)).toEqual({ is: "inspect", carried });
+    expect(inspectionBefore({ ...asks("undecided", "undecided", "undecided"), carried: [] }, CEILING, DAEMON)).toEqual({ is: "inspect", carried: [] });
+    expect(inspectionBefore({ ...asks("undecided", "undecided", "undecided"), carried }, 3, DAEMON)).toEqual({ is: "inspect", carried: null });
+  });
+
+  it("keeps a pane's chain as it is: the inspector offered all three verdicts and no ruling owed, whatever the standing holds (#538, Alternatives row 11a)", () => {
+    const carried = [{ id: 3, question: "Does run 3 read the frame as the build does?" }];
+    const PANE = { settles: false };
+    expect(inspectionBefore({ ...asks("undecided", "undecided", "undecided"), unruled: true, carried }, CEILING, PANE)).toEqual({ is: "inspect", carried: null });
+  });
+});
+
+describe("the questions a record of decisions carries to the person", () => {
+  const route = { id: 3, kind: "route" as const, decided: carriedDecided("Does run 3 read the frame as the build does?") };
+
+  it("reads each decision of the kind `route` whose sentence opens as the daemon writes a carried question, in the record's order, with the question that follows, and none of another kind, another sentence or no question (#538 scenario 14)", () => {
+    expect(carriedOf([route, { ...route, id: 5, decided: carriedDecided("May both stand?") }])).toEqual([{ id: 3, question: "Does run 3 read the frame as the build does?" }, { id: 5, question: "May both stand?" }]);
+    expect(carriedOf([{ ...route, kind: "chosen" }, { ...route, decided: "The inspector's question is answered: yes." }, { ...route, decided: carriedDecided("") }, { ...route, decided: `A ruling that says: ${carriedDecided("May both stand?")}` }])).toEqual([]);
+    expect(carriedOf([])).toEqual([]);
+    expect(carriedHeavy()).toBe("The question stands unanswered in the merged code unless the person acts on it: neither the code nor a policy settles it.");
   });
 });
 
@@ -481,5 +586,42 @@ describe("the order after the person's change of the route in the work item's vi
     const inspection = changedInView(judged, { route: "inspection", destination: "pull-request" }, "The person reads the copy.", TODAY);
     expect([routeRows(inspection)?.left, inspection.includes("```iadd\nroute:")]).toEqual([null, false]);
     expect(stepOwed(standingOf(inspection))).toEqual({ is: "gate", round: 0, head: HEAD });
+  });
+});
+
+describe("a hand resolution after a settlement (#538 scenario 19, with #536's H3)", () => {
+  const stage = (kind: ChainStage["kind"], round: number): ChainStage => ({ kind, round, state: "finished", failure: null, startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null });
+  const RUN = { judged: false, first: false, settles: true };
+  const EDITED = { merge: B, paths: ["src/a.ts"], why: null };
+  const UNREAD = { merge: B, paths: [], why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" };
+  /** The records of round `at` after its settlement closed every open finding `deferred`, as the settlement of a round past the ceiling leaves them. */
+  const settledAt = (at: number): Standing["rounds"] => [round(at, closedRecord(at, `${A} against main`, { 1: "deferred decision 4", 2: "deferred decision 4" }))];
+  const settlement = (at: number): Settlement => ({ id: 4, round: at, settled: [{ finding: 1, settles: "defer", grounds: "No policy settles it." }, { finding: 2, settles: "defer", grounds: "No policy settles it." }] });
+
+  it("owes a verifying round after the last round's settlement, at the ceiling and past it, where a merge's resolution changed a path outside the work item's directory or cannot be read, and the broad gate where none did", () => {
+    for (const at of [ROUNDS_CEILING, ROUNDS_CEILING + 1]) {
+      const rounds = settledAt(at);
+      // The settlement's own commit changes the work item's directory alone, so the broad gate follows it.
+      expect(stepOwed({ ...NOTHING, rounds, changed: [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/trail/rounds/round-${String(at)}.md`] }), String(at)).toEqual({ is: "gate", round: at, head: HEAD });
+      // A merge git made, whose resolution holds nothing of a party's, owes no round.
+      expect(stepOwed({ ...NOTHING, rounds }), String(at)).toEqual({ is: "gate", round: at, head: HEAD });
+      for (const resolved of [[EDITED], [UNREAD]]) {
+        expect(stepOwed({ ...NOTHING, rounds, resolved }), JSON.stringify(resolved)).toEqual({ is: "round", round: at + 1, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A });
+      }
+    }
+  });
+
+  it("counts the round the resolution owes toward the ceiling: it is settled once it leaves a finding open, whichever round it is, and the pass and the judgment are not owed once that settlement stands (the values it offers stand in chain-settlement.test.ts)", () => {
+    const stages = (at: number): ChainStage[] => [stage("round", at)];
+    // The round after round 5's settlement is the ceiling's, and the round after the ceiling's settlement is past it.
+    for (const at of [ROUNDS_CEILING, ROUNDS_CEILING + 1]) {
+      const owed = stepOwed({ ...NOTHING, rounds: settledAt(at - 1), resolved: [EDITED] });
+      expect(owed, String(at)).toMatchObject({ is: "round", round: at });
+      const records = { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [settlement(at - 1)] };
+      // The round the resolution owed leaves a finding open, and no settlement of its own round stands.
+      expect(gateBefore({ round: at, open: [1] }, stages(at), ROUNDS_CEILING, RUN, records), String(at)).toBe("settlement");
+      // Once that settlement stands, the pass and the judgment are not owed.
+      expect(gateBefore({ round: at, open: [1] }, stages(at), ROUNDS_CEILING, RUN, { ...records, settlements: [...records.settlements, settlement(at)] }), String(at)).toBe("none");
+    }
   });
 });

@@ -18,7 +18,7 @@ import { BACK_CLOSE, BACK_OPEN, backSection, createPullRequest, ghEnvironment, v
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import type { Usage } from "../src/shared/protocol-ledger";
 import { composeBack } from "../src/shared/inspection-sheet";
-import { clean, judges, noted, roles, roundRecord, runSection } from "./chain-roles";
+import { clean, deferBlock, givenSettlement, judges, noted, roles, roundRecord, runSection, settlementBlock } from "./chain-roles";
 import { PULL_REQUEST_URL, bareRemote, client, ghStandIn, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git, writeStore } from "./repositories";
@@ -245,7 +245,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     expect(gh.calls()).toHaveLength(calls);
   });
 
-  it("opens no pull request and pushes nothing where the chain ends without an inspection: a failed broad gate, an inspector that withholds, an inspector that stays undecided past the ceiling of rulings, and a cleared chain whose routing stops before the pull request", async () => {
+  it("opens no pull request and pushes nothing where the chain ends without an inspection: a failed broad gate, an inspector that withholds, an inspector that answers `undecided` where none was offered, past the ceiling of rulings, and a cleared chain whose routing stops before the pull request", async () => {
     const failed = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }), gate: "false" });
     expect(await failed.c.startChain(failed.workItems[0]!.id)).toBe("done");
     await failed.c.chain(failed.workItems[0]!.id, "stopped");
@@ -270,7 +270,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     }
   });
 
-  it("pushes nothing more and calls gh no more where a branch cleared once, whose pull request is open, rests at a later head with no inspection: a failed broad gate, an inspector that withholds, and an inspector that stays undecided past the ceiling of rulings", async () => {
+  it("pushes nothing more and calls gh no more where a branch cleared once, whose pull request is open, rests at a later head with no inspection: a failed broad gate, an inspector that withholds, and an inspector that answers `undecided` where none was offered, past the ceiling of rulings", async () => {
     for (const ends of ["gate", "withheld", "undecided"] as const) {
       let later = false;
       const inspector = (given: { run: number; heading: string; target: string }): string => runSection(given, !later ? "cleared" : ends === "withheld" ? "withheld reason: the changelog is missing" : "undecided question: May the release wait?");
@@ -543,6 +543,56 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     stood.gh.answer("view", viewAt(cleared));
     await c.until(() => (merges(stood.gh).length === 1 ? true : undefined));
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", cleared]]);
+  });
+
+  it("opens the pull request of a chain whose settlement deferred a finding with that decision under Read before merging, and holds the merge the person delegated with the heavy decisions' sentence until the person's look holds it (#538 scenario 7)", async () => {
+    const grounds = "No policy says whether the greeting ends with a full stop.";
+    const orchestrator = (prompt: string): string => (givenSettlement(prompt) === null ? judges(prompt) : settlementBlock(1, "defer", grounds));
+    const stood = await delegated({ roleAdapter: roles({ orchestrator }), roundsCeiling: 1 });
+    const a = stood.workItems[0]!;
+    const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
+    const c = await client({ url, d }, cleanups);
+    await c.message("ready");
+    expect(await c.startChain(a.id)).toBe("done");
+    const chain = await c.chain(a.id, "rested");
+    expect(chain.says).toBe("Pull request #1 is open.");
+    expect(kinds(chain).slice(-5)).toEqual([["round", "finished"], ["judgment", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    const body = stood.gh.bodies().find((each) => each?.startsWith("## Read before merging") === true) ?? "";
+    expect(body.split("\n").slice(0, 7)).toEqual(["## Read before merging", "", "### Heavy decisions", "", "- Round 1's open findings are settled: round-1#1 defer.", "  Heavy: Finding round-1#1 stands open in the merged code unless the person acts on it: neither the code nor a policy settles it.", `  Grounds: round-1#1: ${grounds}`]);
+    const at = head(a.worktree);
+    stood.gh.answer("view", viewAt(at));
+    const held = (): string | undefined => c.workItem(a.id)?.pullRequest?.held ?? undefined;
+    expect(await c.until(() => (held() === heavyUnreadSays ? held() : undefined))).toBe(heavyUnreadSays);
+    expect(merges(stood.gh)).toEqual([]);
+    c.send({ type: "looked" });
+    await c.until(() => (merges(stood.gh).length === 1 ? true : undefined));
+    expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", at]]);
+  });
+
+  it("opens the pull request of a chain whose inspector's question the orchestrator carried to the person past the ceiling of rulings with that decision under Read before merging, and holds the merge the person delegated with the heavy decisions' sentence until the person's look holds it (#538 scenario 14)", async () => {
+    const question = "May the pull request keep both readings of the greeting?";
+    const grounds = "No policy says which reading of the greeting the pull request keeps.";
+    const inspector = (given: { run: number; heading: string; target: string }): string => runSection(given, given.run === 1 ? `undecided question: ${question}` : "cleared");
+    const orchestrator = (prompt: string): string => (prompt.includes("step or defer>") ? deferBlock(1, grounds) : judges(prompt));
+    const stood = await delegated({ roleAdapter: roles({ proofer: clean, inspector, orchestrator }), undecidedCeiling: 0 });
+    const a = stood.workItems[0]!;
+    const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
+    const c = await client({ url, d }, cleanups);
+    await c.message("ready");
+    expect(await c.startChain(a.id)).toBe("done");
+    const chain = await c.chain(a.id, "rested");
+    expect(chain.says).toBe("Pull request #1 is open.");
+    expect(kinds(chain).slice(-4)).toEqual([["inspection", "finished"], ["ruling", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    const body = stood.gh.bodies().find((each) => each?.startsWith("## Read before merging") === true) ?? "";
+    expect(body.split("\n").slice(0, 7)).toEqual(["## Read before merging", "", "### Heavy decisions", "", `- The inspector's question is carried to the person: ${question}`, "  Heavy: The question stands unanswered in the merged code unless the person acts on it: neither the code nor a policy settles it.", `  Grounds: ${grounds}`]);
+    const at = head(a.worktree);
+    stood.gh.answer("view", viewAt(at));
+    const held = (): string | undefined => c.workItem(a.id)?.pullRequest?.held ?? undefined;
+    expect(await c.until(() => (held() === heavyUnreadSays ? held() : undefined))).toBe(heavyUnreadSays);
+    expect(merges(stood.gh)).toEqual([]);
+    c.send({ type: "looked" });
+    await c.until(() => (merges(stood.gh).length === 1 ? true : undefined));
+    expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", at]]);
   });
 
   it("makes no merge where git cannot name the base the person chose as GitHub names it, as in a clone whose remote was removed, and keeps the pull request it found with no sentence of a hold (scenario 9)", async () => {
