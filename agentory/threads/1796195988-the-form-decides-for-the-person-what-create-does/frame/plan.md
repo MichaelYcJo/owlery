@@ -62,4 +62,4 @@ The app keeps one more file, `create-choice.json`, in its user data folder (`fra
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-02 | What did the reading of the frame against the issue propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. | The frame at `98191cc4`, read against #539's *Asked* and its three *Done when* items: the question and the checkbox (S1, S2, S5), the remembered choice used and named (S3, S4), the Settings field that shows, changes and forgets it (S6), and `## Rule changes` for `docs/design.md` and its Korean edition with the shots of S11; the issue left per repository or for all to the frame, which chose one choice for every repository with its grounds in *Alternatives considered*. | the plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |
