@@ -271,3 +271,68 @@ export const mergeMain = (repo: string, gain: (repo: string) => void, options: s
   git(repo, "commit", "--quiet", "--no-edit");
   expect(git(repo, "rev-list", "--parents", "-n", "1", "HEAD").trim().split(" ")).toHaveLength(3);
 };
+
+/** One finding of a fix pass's round: where its defect shows, and how its close reads. A `fixed` close names the commit of `commits` at `by`, the first where it is left out. */
+export type PassFinding = { at: string; close: "fixed" | "rejected" | "deferred"; by?: number };
+
+/** What `fixPassBuild` builds. `commits` are the commits the fix pass made, each the files it wrote, and every one of them is after the round's `target:`. */
+export type FixPass = {
+  commits: Record<string, string>[];
+  findings: PassFinding[];
+  /** Commits made after the round record, outside what a finding names. */
+  tail?: Record<string, string>[];
+  /** Runs after the tail, before the gate: a merge of the base, for one. */
+  between?: (repo: string) => void;
+  /** The values of the `confirms:` lines the newest verdict block holds, in order. */
+  confirms?: string[];
+  /** Writes an earlier round first, which found one finding the work item deferred, so the fix pass is round 2. */
+  earlier?: boolean;
+};
+
+/**
+ * The branch `declaredBuild` builds, a copy of which `made` is, after a fix
+ * pass and the records a chain writes about it: the pass's commits, the
+ * round record that names them, the tail, the gate's run at the head, and
+ * one cleared verdict block with the daemon's lines whose `confirms:` lines
+ * stand between `target:` and `Verdict:`. Gives the round's number.
+ */
+export function fixPassBuild(made: { repo: string }, pass: FixPass): number {
+  const { repo } = made;
+  const head = (): string => git(repo, "rev-parse", "HEAD").trim();
+  const round = (number: number, target: string, findings: string[][]): void => {
+    const body = findings.flatMap((lines, index) => [`### ${String(index + 1)}. A symptom`, "", "```iadd", ...lines.slice(0, 3), "```", "", "```iadd", ...lines.slice(3), "```", ""]);
+    write(repo, `agentory/threads/1-x/trail/rounds/round-${String(number)}.md`, [`# Review round ${String(number)}: 1-x`, "", "```iadd", `target: ${target} against main`, "```", "", "## Findings", "", ...body, "## Confirmations", ""].join("\n"));
+    commitAll(repo, `chore: record review round ${String(number)}`, "1-x");
+  };
+  const lines = (at: string, verdict: string): string[] => ["severity: should", `location: \`${at}\``, `evidence: read \`${at}\``, `verdict: ${verdict}`, "answer: Done."];
+  let number = 1;
+  if (pass.earlier) {
+    round(1, head(), [lines("x", "deferred #41")]);
+    number = 2;
+  }
+  const target = head();
+  const made_ = pass.commits.map((files, index) => {
+    for (const [path, text] of Object.entries(files)) write(repo, path, text);
+    commitAll(repo, `fix: the fix pass, part ${String(index + 1)}`, "1-x");
+    return head();
+  });
+  round(
+    number,
+    target,
+    pass.findings.map((finding) => lines(finding.at, finding.close === "fixed" ? `fixed ${made_[finding.by ?? 0] ?? ""}` : finding.close === "rejected" ? "rejected" : "deferred #42")),
+  );
+  for (const files of pass.tail ?? []) {
+    for (const [path, text] of Object.entries(files)) write(repo, path, text);
+    commitAll(repo, "fix: a commit after the record", "1-x");
+  }
+  pass.between?.(repo);
+  const gate = head();
+  gated({ repo, gate });
+  const block = [`target: ${gate} against main`, ...(pass.confirms ?? []).map((value) => `confirms: ${value}`), "Verdict: cleared", ...DAEMONS_LINES];
+  write(repo, "agentory/threads/1-x/inspection.md", ["# Inspection: 1-x", "", "## Run 1", "", "```iadd", ...block, "```", ""].join("\n"));
+  commitAll(repo, "chore: record the inspector's verdict", "1-x");
+  return number;
+}
+
+/** `count` lines, each different, for a file a fix pass changes by that many lines. */
+export const manyLines = (count: number, word = "line"): string => `${Array.from({ length: count }, (_, index) => `${word} ${String(index)}`).join("\n")}\n`;
