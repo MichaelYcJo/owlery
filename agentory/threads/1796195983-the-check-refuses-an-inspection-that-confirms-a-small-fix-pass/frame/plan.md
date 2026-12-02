@@ -73,3 +73,4 @@ Read on 2026-12-02 after `git fetch origin`: each branch below held its `routing
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-02 | What did the reading of the frame against the issue propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. | The frame at `e9ba6ee7`, read against #579's three *Done when* items: `pr-check/` reads `confirms:` and every earlier inspection (phase 1, S2), `channel` takes a small last fix pass by the three clauses with the daemon's choice stated in `docs/iadd.md` (phase 2, `## Rule changes`), and the cases of `test/pr-check.test.ts` with and without the line (S5, S6); the version move and the pin stand in *Operational impact*, as the routing gives this item. | the plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |
