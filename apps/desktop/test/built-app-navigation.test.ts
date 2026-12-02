@@ -1,8 +1,7 @@
 // layer: app
 // What the harness of the built app does where the window's page navigates: a reload the case asks for returns once the new page has loaded, even where the page is slow, a navigation the case did not ask for fails the call that meets it and names that call, and a failed wait says whether the page loaded anew (issue #636).
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BuiltApp, STOP_MS } from "./built-app";
-import { SCREEN_IN_FRONT } from "./terminal-pane";
+import { describe, expect, it } from "vitest";
+import { app, SCREEN_IN_FRONT, startApp } from "./terminal-pane";
 
 const SHOWN = `${SCREEN_IN_FRONT} !== undefined`;
 const SHOWN_WHAT = "the page loaded again, with a screen in front";
@@ -12,15 +11,8 @@ const THROTTLE = 20;
 const RELOADS = 10;
 
 describe("the built app's harness where the window's page navigates", { timeout: 120_000 }, () => {
-  let app: BuiltApp;
-
-  beforeAll(async () => {
-    app = await BuiltApp.start({});
-  }, 120_000);
-
-  afterAll(async () => {
-    await app?.stop();
-  }, STOP_MS);
+  // The app the cases of the terminal files start, with a pane open: a page as heavy as theirs is the one the slow reload failed on.
+  startApp();
 
   /** Waits until the page holds a document that carries none of the harness's marks, which a reload the harness did not make leaves. The calls it makes in between are the port's own, answered or refused as the page's navigation leaves them. */
   async function untilLoadedElsewhere(): Promise<void> {
