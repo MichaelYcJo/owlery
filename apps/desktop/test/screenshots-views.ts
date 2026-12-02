@@ -63,16 +63,14 @@ const CHECK_BUTTON = `#repositories section[data-repository="1"] .repository-che
 
 /**
  * A press of the right button on the element a selector finds, as a person's press arrives: in its middle, or at the bottom left of
- * its box. An element past the visible part of what scrolls it is scrolled into view first, as a person scrolls to reach it. Where
- * another element stands at that point, the press is refused with that element's name: a press there would open that element's
- * menu or none, and the wait for the menu would fail naming neither. On 2026-12-02 the point read for the blue tab's label stood
- * past the end of the tab strip, on "Side by side" (#560).
+ * its box. Where another element stands at that point, the press is refused with that element's name: a press there would open
+ * that element's menu or none, and the wait for the menu would fail naming neither. On 2026-12-02 the point read for the blue
+ * tab's label stood past the end of the tab strip, which scrolls, on "Side by side" (#560).
  */
 const rightPress = async (selector: string, at: "middle" | "bottom left"): Promise<void> => {
   const point = await app.evaluate<{ x: number; y: number; under: string | null }>(
     `(() => {
       const element = document.querySelector(${JSON.stringify(selector)});
-      element.scrollIntoView({ block: "nearest", inline: "nearest" });
       const box = element.getBoundingClientRect();
       const point = ${JSON.stringify(at)} === "middle" ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : { x: box.x + 4, y: box.y + box.height - 1 };
       const top = document.elementFromPoint(point.x, point.y);
@@ -252,6 +250,7 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(AT_REVIEW)} && ${TAB_COLOURS_DRAWN} === ",${TAB_COLOURS.join()}" && [...document.querySelectorAll("#tabs .tab:not(.back) .label")].map((label) => label.textContent).join() === "Shell 1,Shell 2,${MARKED_NAME},Shell 4"`, `the view of ${AT_REVIEW} with its first tab plain, its others marked ${TAB_COLOURS.join(", ")}, and its blue tab named ${MARKED_NAME}`);
     // The marked tabs stand at the strip's end, and the strip scrolls where its tabs overflow it, so it is scrolled to its last tab, as a person scrolls it, and the three marks are in sight. On 2026-12-02 the sheet's tab and the four panes' took 389 px of a strip 244 px wide at the window's size (#560).
     await app.evaluate(`document.querySelector("#tabs .tab:last-child").scrollIntoView({ block: "nearest", inline: "nearest" })`);
+    await app.until(`(() => { const strip = document.getElementById("tabs").getBoundingClientRect(); return [...document.querySelectorAll("#tabs .tab[data-colour]")].every((tab) => { const box = tab.getBoundingClientRect(); return box.left >= strip.left && box.right <= strip.right; }); })()`, "the strip with its marked tabs whole in sight");
     // The menu of the blue tab checks Blue in its row. It is opened by a press of the right button at the bottom left of the tab's label, so it opens under the strip and leaves the tabs' bars in sight.
     await rightPress(`#tabs .tab[data-colour="blue"] .label`, "bottom left");
     await app.until(`document.querySelector('${MENU}')`, "the blue tab's menu");
