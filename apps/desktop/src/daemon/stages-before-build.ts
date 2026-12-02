@@ -29,7 +29,7 @@ import { RECORD_FILE, ROUTING_FILE, changedRecord, workItemDirectories, writeRec
 import { ISSUE_FILE, issueRecordText } from "./issue-record";
 import type { RouteModels } from "./stage-models";
 import type { PickedIssue } from "./issues";
-import { gfmLines, stripped, walk } from "./record-blocks";
+import { gfmLines, stripped, walk } from "./markdown-walk";
 import { writeRecordFile } from "./record-writer";
 import { rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
@@ -92,7 +92,7 @@ function cellsOf(line: string): string[] {
  * The open rows a person answers in the tables of a `frame/questions.md`,
  * each with its `Question`, `Options & what each implies` and `Default until
  * answered` cells. A table is one whose head, a line a renderer shows
- * (`record-blocks.ts#walk`), holds a `Who can answer` cell; its rows are the
+ * (`markdown-walk.ts#walk`), holds a `Who can answer` cell; its rows are the
  * lines that open with `|` after its delimiter line. It throws, naming the
  * 1-based line, where such a head lacks a column the batch reads, where a
  * row holds another count of cells than its head, and where a row's `Who can
