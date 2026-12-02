@@ -26,7 +26,7 @@ The owner on 2026-12-03, after every work item of the batch had merged and #671,
 
 - **No frame**: the issue's *Done when* is the plan: name where the Save's answer went by a run, and have the case wait for what it reads.
 - **Implementation: a crafter**, who finds the cause by a run and changes the case, or the app where the cause stands in it.
-- **Review: straight to the PR**: the change is expected in a test file; where the cause stands in `apps/desktop/src/`, the orchestrator reads the build's account and routes a round.
+- **Review: straight to the PR, at the routing; through the review chain since the change below**: the change is expected in a test file; where the cause stands in `apps/desktop/src/`, the orchestrator reads the build's account and routes a round.
 - **Destination: a pull request into the release branch**; **Automation: yes**, as *Under agentic* gives every item; **Merge: the orchestrator**, from the owner's answer on the merge.
 - **Branch:** cut from `origin/release/v0.3.3` at `652d060a` on 2026-12-03.
 
