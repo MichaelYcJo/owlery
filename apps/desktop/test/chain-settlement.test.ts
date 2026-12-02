@@ -15,6 +15,7 @@ import { readRoundRecord } from "../src/daemon/round-record";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { closedRecord, givenQuestions, givenSettlement, judges, round, roundRecord, settlementBlock } from "./chain-roles";
+import { ROUNDS_CEILING, stepOwed, type Standing } from "../src/daemon/chain/step";
 import { A, B, DIRECTORY, HEADING, NAME } from "./chain-work-item";
 
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
@@ -218,5 +219,30 @@ describe("what the daemon records of a settlement", () => {
     expect(settlementStands(settlement, round(6, closedRecord(6, TARGET, { 1: null, 2: "rejected", 3: "rejected" })).findings)).toBe(false);
     expect(settlementStands(settlement, [])).toBe(false);
     expect(settlementStands({ id: 9, round: 6, settled: [settled[0]!] }, [])).toBe(true);
+  });
+});
+
+describe("the settlement of a round a hand resolution owes (#538 scenario 19, with #536's H3)", () => {
+  const HEAD = "c".repeat(40);
+  const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [{ merge: B, paths: ["src/a.ts"], why: null }], directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], unruled: false, carried: [], built: false };
+  /** The round the order owes after round `at`, whose findings a settlement closed, with a merge of the base after it whose resolution changed `src/a.ts`. */
+  const owed = (at: number): number => {
+    const step = stepOwed({ ...NOTHING, rounds: [round(at, closedRecord(at, TARGET, { 1: "deferred decision 4" }))] });
+    if (step.is !== "round") throw new Error(`the order owes ${JSON.stringify(step)}`);
+    return step.round;
+  };
+
+  it("offers every value in the round at the ceiling and `defer` alone in the round past it, where the round is the one the resolution owes after the ceiling's own settlement, so a finding on a hand resolution made past the ceiling reaches the person", () => {
+    expect(owed(ROUNDS_CEILING - 1)).toBe(ROUNDS_CEILING);
+    expect(owed(ROUNDS_CEILING)).toBe(ROUNDS_CEILING + 1);
+    expect(settlementOffers(settlementWhy(owed(ROUNDS_CEILING - 1), ROUNDS_CEILING, true))).toEqual(["fix", "reject", "defer"]);
+    const past = settlementWhy(owed(ROUNDS_CEILING), ROUNDS_CEILING, true);
+    expect(past).toBe("past");
+    expect(settlementOffers(past)).toEqual(["defer"]);
+    // The prompt of that settlement says so, and an answer that fixes or rejects is refused.
+    const prompt = settlementPrompt({ round: owed(ROUNDS_CEILING), worktree: WORKTREE, directory: DIRECTORY, rounds: [6, 7], open: [1], why: past, ceiling: ROUNDS_CEILING, cost: null, decisions: true }).shown;
+    expect(prompt).toContain("Round 7 comes after the ceiling of rounds, 6, and no round after it would read a fix or a rejection");
+    for (const value of ["fix", "reject"]) expect(refused(() => settlementOf(settlementBlock(1, value, "Read."), [1], settlementOffers(past)))).toContain("this settlement offers `defer` alone");
+    expect(refused(() => settlementOf(settlementBlock(1, "defer", "No policy settles it."), [1], settlementOffers(past)))).toBe("taken");
   });
 });

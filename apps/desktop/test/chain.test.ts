@@ -527,3 +527,40 @@ describe("the order after the person's change of the route in the work item's vi
     expect(stepOwed(standingOf(inspection))).toEqual({ is: "gate", round: 0, head: HEAD });
   });
 });
+
+describe("a hand resolution after a settlement (#538 scenario 19, with #536's H3)", () => {
+  const stage = (kind: ChainStage["kind"], round: number): ChainStage => ({ kind, round, state: "finished", failure: null, startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null });
+  const RUN = { judged: false, first: false, settles: true };
+  const EDITED = { merge: B, paths: ["src/a.ts"], why: null };
+  const UNREAD = { merge: B, paths: [], why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" };
+  /** The records of round `at` after its settlement closed every open finding `deferred`, as the settlement of a round past the ceiling leaves them. */
+  const settledAt = (at: number): Standing["rounds"] => [round(at, closedRecord(at, `${A} against main`, { 1: "deferred decision 4", 2: "deferred decision 4" }))];
+  const settlement = (at: number): Settlement => ({ id: 4, round: at, settled: [{ finding: 1, settles: "defer", grounds: "No policy settles it." }, { finding: 2, settles: "defer", grounds: "No policy settles it." }] });
+
+  it("owes a verifying round after the last round's settlement, at the ceiling and past it, where a merge's resolution changed a path outside the work item's directory or cannot be read, and the broad gate where none did", () => {
+    for (const at of [ROUNDS_CEILING, ROUNDS_CEILING + 1]) {
+      const rounds = settledAt(at);
+      // The settlement's own commit changes the work item's directory alone, so the broad gate follows it.
+      expect(stepOwed({ ...NOTHING, rounds, changed: [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/trail/rounds/round-${String(at)}.md`] }), String(at)).toEqual({ is: "gate", round: at, head: HEAD });
+      // A merge git made, whose resolution holds nothing of a party's, owes no round.
+      expect(stepOwed({ ...NOTHING, rounds }), String(at)).toEqual({ is: "gate", round: at, head: HEAD });
+      for (const resolved of [[EDITED], [UNREAD]]) {
+        expect(stepOwed({ ...NOTHING, rounds, resolved }), JSON.stringify(resolved)).toEqual({ is: "round", round: at + 1, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A });
+      }
+    }
+  });
+
+  it("counts the round the resolution owes toward the ceiling: it is settled once it leaves a finding open, whichever round it is, and the pass and the judgment are not owed once that settlement stands (the values it offers stand in chain-settlement.test.ts)", () => {
+    const stages = (at: number): ChainStage[] => [stage("round", at)];
+    // The round after round 5's settlement is the ceiling's, and the round after the ceiling's settlement is past it.
+    for (const at of [ROUNDS_CEILING, ROUNDS_CEILING + 1]) {
+      const owed = stepOwed({ ...NOTHING, rounds: settledAt(at - 1), resolved: [EDITED] });
+      expect(owed, String(at)).toMatchObject({ is: "round", round: at });
+      const records = { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [settlement(at - 1)] };
+      // The round the resolution owed leaves a finding open, and no settlement of its own round stands.
+      expect(gateBefore({ round: at, open: [1] }, stages(at), ROUNDS_CEILING, RUN, records), String(at)).toBe("settlement");
+      // Once that settlement stands, the pass and the judgment are not owed.
+      expect(gateBefore({ round: at, open: [1] }, stages(at), ROUNDS_CEILING, RUN, { ...records, settlements: [...records.settlements, settlement(at)] }), String(at)).toBe("none");
+    }
+  });
+});
