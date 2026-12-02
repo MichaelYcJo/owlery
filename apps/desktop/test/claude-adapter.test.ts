@@ -3,11 +3,12 @@
 // the user's CLI through the login shell, a refresh's run and the account
 // folder it runs under, the CLI's exit, its error output and its stop, and
 // the notice of an old CLI.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleEvent } from "../src/daemon/adapters/adapter";
 import { claudeAdapter, claudeArgs, ERROR_OUTPUT_CHARS, INITIALIZE_LINE, KILL_AFTER_MS, LOOKUP_SCRIPT, lookupCommand, MIN_CLAUDE_VERSION, parseLookup, promptLine, versionNotice } from "../src/daemon/adapters/claude";
+import { FIRST_START_MARK, STATE_FILE } from "../src/daemon/adapters/claude-first-start";
 import { standInFrom } from "./stand-ins";
 import { cleanups, script, temporaryFolder } from "./claude-adapter-cases";
 
@@ -142,6 +143,39 @@ describe("the Claude adapter's run", () => {
     const lost = claudeAdapter({ SHELL: script(folder, "lost", "exit 1"), HOME: folder, CLAUDE_CONFIG_DIR: "/Users/person/.claude-of-the-daemon" });
     await lost.notice();
     expect(lost.defaultLoginFolder?.()).toBeNull();
+  });
+
+  it("carries the first-start mark into an account's state file from the person's own: .claude.json of the folder the login shell names, of the home where it names none, and from neither before the lookup answered (#641, H1 (a) and (b))", async () => {
+    const folder = temporaryFolder();
+    const cli = script(folder, "cli", "exit 0");
+    const named = join(folder, "named");
+    mkdirSync(named);
+    const marked = JSON.stringify({ [FIRST_START_MARK]: true });
+    const unmarked = JSON.stringify({ [FIRST_START_MARK]: false });
+    /** An account folder whose state file holds a login and no mark, and what its state file holds after `furnish` ran on it. */
+    const furnished = (furnish: (account: string) => void): unknown => {
+      const account = mkdtempSync(join(folder, "account-"));
+      writeFileSync(join(account, STATE_FILE), JSON.stringify({ oauthAccount: { emailAddress: "account@example.com" } }));
+      furnish(account);
+      return (JSON.parse(readFileSync(join(account, STATE_FILE), "utf8")) as Record<string, unknown>)[FIRST_START_MARK];
+    };
+    // The shell names a folder: its state file is read, and not the home's, which holds no mark.
+    writeFileSync(join(named, STATE_FILE), marked);
+    writeFileSync(join(folder, STATE_FILE), unmarked);
+    const ofNamed = claudeAdapter(fakeShell(folder, cli, named).env);
+    expect(furnished((account) => ofNamed.logins?.furnish(account))).toBeUndefined();
+    await ofNamed.notice();
+    expect(furnished((account) => ofNamed.logins?.furnish(account))).toBe(true);
+    // The shell names none: the home's state file is read, and not that of the home's .claude, which holds no mark.
+    writeFileSync(join(named, STATE_FILE), unmarked);
+    writeFileSync(join(folder, STATE_FILE), marked);
+    mkdirSync(join(folder, ".claude"));
+    writeFileSync(join(folder, ".claude", STATE_FILE), unmarked);
+    const ofHome = claudeAdapter(fakeShell(folder, cli).env);
+    await ofHome.notice();
+    expect(furnished((account) => ofHome.logins?.furnish(account))).toBe(true);
+    // Where the shell names a folder whose state file holds no mark, the home's mark is not read.
+    expect(furnished((account) => ofNamed.logins?.furnish(account))).toBeUndefined();
   });
 
   it("signs an account's folder in and out and reads its login through the CLI its lookup found, under a session's environment with the folder as CLAUDE_CONFIG_DIR, and links the person's names only once the lookup has answered", async () => {
