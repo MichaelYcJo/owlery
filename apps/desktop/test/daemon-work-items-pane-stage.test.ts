@@ -137,7 +137,7 @@ describe("the stage a pane's session runs", { timeout: 60_000 }, () => {
     await on.carried(item.id, (stage) => stage === null);
 
     const go = join(on.made.base, "go");
-    on.pane.command = `while [ ! -e '${go}' ]; do sleep 0.05; done`;
+    on.pane.command = `while [ -d '${on.made.base}' ] && [ ! -e '${go}' ]; do sleep 0.05; done`;
     const ending = await on.opened(item.id);
     on.d.stageTold({ is: "stage", folder: item.worktree, pane: ending, kind: "fix-pass", round: 1 });
     await on.carried(item.id, (stage) => stage !== null);

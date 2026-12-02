@@ -497,7 +497,7 @@ describe("the person's change of the route across a close of the daemon", { time
     const arrived = join(stood.made.base, "arrived");
     const ends = join(stood.made.base, "ends");
     const hook = join(stood.made.repo, ".git", "hooks", "pre-commit");
-    standIn(hook, `touch '${arrived}'\nwhile [ ! -e '${ends}' ]; do sleep 0.1; done`);
+    standIn(hook, `touch '${arrived}'\nwhile [ ! -e '${ends}' ] && [ -e "$0" ]; do sleep 0.1; done`);
     cleanups.push(() => writeFileSync(ends, ""));
     const text = readFileSync(routing, "utf8");
     const moved = head(a.worktree);
