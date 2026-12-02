@@ -67,6 +67,10 @@ describe("the pull request check", { timeout: 30_000 }, () => {
   const DROPPED_AT = (path: string, gate: string): string => `agentory/threads/1-x/inspection.md:0  the inspection lapsed: the base's \`${path}\` changed after the cleared commit \`${gate.slice(0, 7)}\` forked from it, and HEAD does not hold the base's content there; a new inspection is owed at HEAD`;
   /** The check's line for the last round record behind HEAD, where a commit of the branch's own after its target touched `path`. */
   const ROUND_BEHIND = (commit: string, path: string): string => `agentory/threads/1-x/trail/rounds/round-1.md:0  the last round's \`target:\` is behind HEAD: commit ${commit.slice(0, 8)} after it touches \`${path}\`, outside the work item's records; a verifying round is owed`;
+  /** The check's line for the last round record behind HEAD, where the resolution of `merge` changed `path`. */
+  const ROUND_MERGE = (merge: string, path: string): string => `agentory/threads/1-x/trail/rounds/round-1.md:0  the last round's \`target:\` is behind HEAD: the resolution of merge \`${merge.slice(0, 8)}\` after it changed \`${path}\`, outside the work item's records; a verifying round is owed`;
+  /** The check's line for the last round record behind HEAD, where the resolution of `merge` cannot be read. */
+  const ROUND_UNREAD = (merge: string, why: string): string => `agentory/threads/1-x/trail/rounds/round-1.md:0  the last round's \`target:\` is behind HEAD: the resolution of merge \`${merge.slice(0, 8)}\` after it cannot be read: ${why}; a verifying round is owed`;
   /** The daemon's sentences of the same. */
   const GATE_OWED = (gate: string): string => `The broad gate is owed after the cleared commit \`${gate.slice(0, 7)}\`.`;
   const CHANGED_AFTER = (path: string, gate: string): string => `\`${path}\` changed after the cleared commit \`${gate.slice(0, 7)}\`.`;
@@ -107,21 +111,21 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     ["a merge commit that itself changes a source file, with a run of the gate at the merge", ({ repo }) => {
       mergeMain(repo, () => undefined, [], (at) => write(at, "x", "x, edited in the merge\n"));
       gatedAtHead(repo);
-    }, (gate, merge) => [RESOLVED_AT("x", gate, merge)], (gate, merge) => RESOLVED_SAYS("x", gate, merge)],
+    }, (gate, merge) => [ROUND_MERGE(merge, "x"), RESOLVED_AT("x", gate, merge)], (gate, merge) => RESOLVED_SAYS("x", gate, merge)],
     // S3: a conflict of the branch's line and the base's, resolved by hand.
     ["a merge whose conflict in a file the branch changed is resolved by hand, with a run of the gate at the merge", ({ repo }) => {
       mergeMain(repo, (at) => write(at, "shared.txt", nine("one, on the base", "nine")), ["-X", "ours"], (at) => write(at, "shared.txt", nine("one, on both", "nine")));
       gatedAtHead(repo);
-    }, (gate, merge) => [RESOLVED_AT("shared.txt", gate, merge)], (gate, merge) => RESOLVED_SAYS("shared.txt", gate, merge)],
+    }, (gate, merge) => [ROUND_MERGE(merge, "shared.txt"), RESOLVED_AT("shared.txt", gate, merge)], (gate, merge) => RESOLVED_SAYS("shared.txt", gate, merge)],
     // The base never changed the path, so the head holds it as the base does only because the resolution took the work's change back.
     ["a merge commit that itself writes a file the branch changed back to the base's content, with a run of the gate at the merge", ({ repo }) => {
       mergeMain(repo, () => undefined, [], (at) => write(at, "shared.txt", nine("one", "nine")));
       gatedAtHead(repo);
-    }, (gate) => [LAPSED_AT("shared.txt", gate)], (gate) => CHANGED_AFTER("shared.txt", gate)],
+    }, (gate, merge) => [ROUND_MERGE(merge, "shared.txt"), LAPSED_AT("shared.txt", gate)], (gate) => CHANGED_AFTER("shared.txt", gate)],
     ["a merge commit that itself removes a file the branch added, with a run of the gate at the merge", ({ repo }) => {
       mergeMain(repo, () => undefined, [], (at) => git(at, "rm", "--quiet", "x"));
       gatedAtHead(repo);
-    }, (gate) => [LAPSED_AT("x", gate)], (gate) => CHANGED_AFTER("x", gate)],
+    }, (gate, merge) => [ROUND_MERGE(merge, "x"), LAPSED_AT("x", gate)], (gate) => CHANGED_AFTER("x", gate)],
     // S1: git merged the branch's hunk and the base's hunk of one file, and no party wrote its content.
     ["a clean merge of a branch hunk and a base hunk of one file, with a run of the gate at the merge", ({ repo }) => {
       mergeMain(repo, (at) => write(at, "shared.txt", nine("one", "nine, on the base")));
@@ -143,13 +147,13 @@ describe("the pull request check", { timeout: 30_000 }, () => {
       mergeMain(repo, (at) => write(at, "other.txt", "Another file\n"));
       threeParents(repo);
       gatedAtHead(repo);
-    }, (gate, merge) => [UNREAD_AT(gate, merge, THREE_PARENTS)], (gate, merge) => UNREAD_SAYS(gate, merge, THREE_PARENTS)],
+    }, (gate, merge) => [ROUND_UNREAD(merge, THREE_PARENTS), UNREAD_AT(gate, merge, THREE_PARENTS)], (gate, merge) => UNREAD_SAYS(gate, merge, THREE_PARENTS)],
     ["a merge that keeps the cleared content of a file over the base's change of it, with a run of the gate at the merge", ({ repo }) => {
       mergeMain(repo, (at) => write(at, "shared.txt", nine("one", "nine, on the base")), ["-s", "ours"]);
       gatedAtHead(repo);
-    }, (gate) => [DROPPED_AT("shared.txt", gate)], (gate) => DROPPED_SAYS("shared.txt", gate)],
+    }, (gate, merge) => [ROUND_MERGE(merge, "shared.txt"), DROPPED_AT("shared.txt", gate)], (gate) => DROPPED_SAYS("shared.txt", gate)],
     // The head's tree is the cleared tree, so the gate holds at the cleared commit; the daemon owes the gate again, since no inspection of that commit can hold at the head.
-    ["the same keeping merge, with no run of the gate at the merge", ({ repo }) => mergeMain(repo, (at) => write(at, "shared.txt", nine("one", "nine, on the base")), ["-s", "ours"]), (gate) => [DROPPED_AT("shared.txt", gate)], (gate) => DROPPED_SAYS("shared.txt", gate)],
+    ["the same keeping merge, with no run of the gate at the merge", ({ repo }) => mergeMain(repo, (at) => write(at, "shared.txt", nine("one", "nine, on the base")), ["-s", "ours"]), (gate, merge) => [ROUND_MERGE(merge, "shared.txt"), DROPPED_AT("shared.txt", gate)], (gate) => DROPPED_SAYS("shared.txt", gate)],
     ["a merge of a base that committed the file the branch committed before the inspection, byte for byte", ({ repo }) => mergeMain(repo, (at) => write(at, "x", "x\n")), () => [], null],
     ["a merge of a base that gained a commit and its revert", ({ repo }) => {
       mergeMain(repo, (at) => {
@@ -162,20 +166,23 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     ["a merge that keeps the branch's tree over the base's change of a file of the work item's directory", ({ repo }) => mergeMain(repo, (at) => write(at, "agentory/threads/1-x/notes.md", "notes\n"), ["-s", "ours"]), () => [], null],
   ];
 
-  it("gives one answer, in the check and in the daemon, for each merge of the base after the inspection: a merge whose resolution git made keeps the inspection and owes the gate at the merge, a file both sides changed among it, and no round; a path the pull request still changes whose content a commit of the branch's own or the merge's resolution moved, naming the merge, or whose content on the base the head does not hold, lapses it, as does a path the base never moved at which the merge took the work's change back, and a merge whose resolution cannot be read (S1, S2, S3, S4, S5, S6, S8)", async () => {
+  it("gives one answer, in the check and in the daemon, for each merge of the base after the inspection: a merge whose resolution git made keeps the inspection and owes the gate at the merge, a file both sides changed among it, and no round; a path the pull request still changes whose content a commit of the branch's own or the merge's resolution moved, naming the merge, or whose content on the base the head does not hold, lapses it, as does a path the base never moved at which the merge took the work's change back, and a merge whose resolution cannot be read; and a merge whose resolution changed a path outside the work item's directory, or cannot be read, owes a verifying round in the check's rounds arm and in the daemon's order alike (S1, S2, S3, S4, S5, S6, S8)", async () => {
     const answers = [];
     const owed = [];
     for (const [name, make, lines, says] of MERGES) {
       const made = await clearedHistory();
       make(made);
       const merge = newestMerge(made.repo);
-      const inspection = await workItemInspection(made.item, git(made.repo, "rev-parse", "HEAD").trim());
+      const head = git(made.repo, "rev-parse", "HEAD").trim();
+      const inspection = await workItemInspection(made.item, head);
+      // The daemon's order, where the rounds hold: a verifying round is owed where the check's rounds arm says the last round is behind HEAD.
+      const step = stepOwed(await standingOf(made.repo, join(made.repo, "agentory/threads/1-x"), head, "main", "head")).is;
       const checked = check(made, "ready", false, false);
       // Every line the check prints of the work item's records: the round's, the gate's and the inspection's among them, so a merge that owes a round, or a gate whose run holds, prints one more.
       const printed = checked.output.split("\n").filter((said) => said.startsWith("agentory/threads/1-x/"));
-      answers.push([name, inspection, checked.exit, printed]);
+      answers.push([name, inspection, checked.exit, printed, step === "round"]);
       const expected = lines(made.gate, merge, made);
-      owed.push([name, says === null ? { state: "cleared", commit: made.gate, why: null } : { state: "lapsed", commit: made.gate, why: says(made.gate, merge) }, expected.length === 0 ? 0 : 1, expected]);
+      owed.push([name, says === null ? { state: "cleared", commit: made.gate, why: null } : { state: "lapsed", commit: made.gate, why: says(made.gate, merge) }, expected.length === 0 ? 0 : 1, expected, expected.some((line) => line.startsWith("agentory/threads/1-x/trail/rounds/"))]);
     }
     expect(answers).toEqual(owed);
   }, 180_000);

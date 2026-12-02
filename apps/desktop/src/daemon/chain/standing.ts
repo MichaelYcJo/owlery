@@ -14,9 +14,11 @@ import { GATE_FILE, INSPECTION_FILE, readGate, readInspection } from "../inspect
 import { CHECK_INPUTS_KEY, GATE_INPUT_KEY, defaultGateInput, gateInputOf } from "../records-place";
 import { PhasesUnread, type Phase, readPhases } from "../plan-record";
 import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, newestCommitOutside, pathsBetween, pathsDroppedSince, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
+import { mergesAfter, owingRound } from "../round-commits";
 import { foldsOf } from "./judgments";
 import { CLOSING_RECORDS, DESIGN_FILE, EARLIER_ROUTING_TRAILER, FRAME_FOLDER, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, frameFoot, roundFile, roundNumber } from "./record-names";
 import { ChainStop, firstRefusal } from "./says";
+import type { MergeAfter } from "../round-commits";
 import { type RoundStanding, type Standing, closingRecord, inFolder } from "./step";
 
 /**
@@ -133,7 +135,9 @@ export async function whyTookUnmerged(worktree: string, head: string, base: Chai
  * questions where `decisionsAt` says, the base, which is the one round 1's
  * record names where the head holds that record and `base` otherwise, the
  * paths the branch's own commits after the last record's target changed,
- * the commits of the base a merge brought left out, the gate's commit with
+ * the commits of the base a merge brought left out, the merges after that
+ * target whose resolution changed a path outside the work item's directory
+ * or cannot be read (`round-commits.ts#owingRound`), the gate's commit with
  * the paths of the gate's input that differ between it and the head and
  * those at which a merge of the base after it left the head without the
  * base's content, from the gate's record as the commit `head` holds it and
@@ -189,10 +193,14 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const against = rounds.find(({ round }) => round === 1)?.target.base ?? base;
   const last = rounds.at(-1);
   let changed: string[] = [];
+  let resolved: MergeAfter[] = [];
   if (last !== undefined) {
     if ((await commitNamed(worktree, last.target.commit)) === null) throw new ChainStop(`${join(folder, roundFile(last.round))} names the target ${last.target.commit}, and the repository holds no such commit`);
     // The commits a merge of the base brought are the base's, which its own rounds read: the commit the head last shared with the base holds each of them.
-    changed = await pathsOfCommits(worktree, last.target.commit, head, await sharedCommit(worktree, head, against));
+    const shared = await sharedCommit(worktree, head, against);
+    changed = await pathsOfCommits(worktree, last.target.commit, head, shared);
+    // A merge after the target whose resolution a party wrote is a change no round read, as a commit of the branch's own is.
+    resolved = owingRound(await mergesAfter(worktree, last.target.commit, head, shared), from(directory));
   }
   const gateFile = join(from(directory), GATE_FILE);
   const gate = readGate((await fileAt(worktree, head, gateFile)) ?? "");
@@ -261,6 +269,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
     head,
     base: against,
     changed,
+    resolved,
     directory: from(directory),
     gateCommit,
     sinceGate,

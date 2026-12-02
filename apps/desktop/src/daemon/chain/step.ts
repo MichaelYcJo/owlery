@@ -78,6 +78,7 @@ import type { Finding, Target } from "../round-record";
 import type { Verdict } from "../inspection-records";
 import type { Phase } from "../plan-record";
 import type { LapsedPath } from "../commit-reads";
+import type { MergeAfter } from "../round-commits";
 import { CLOSING_RECORDS } from "./record-names";
 
 /** The round a chain stops at where it leaves a finding open, whatever the orchestrator would answer, where the daemon's options, or the chain command's context in a pane, name no other. It bounds the usage a chain spends with nobody watching. */
@@ -119,8 +120,10 @@ export interface Standing {
   head: string;
   /** What round 1's target names the branch against: the base round 1's record names where the head holds that record, and otherwise the base the reader was given (`roundBase`). */
   base: string;
-  /** The paths the branch's own commits after the last record's target changed, from the worktree's top: the commits the base does not hold, a merge's own change left out, as the pull request check's rounds arm walks them (`commit-reads.ts#pathsOfCommits`). */
+  /** The paths the branch's own commits after the last record's target changed, from the worktree's top: the commits the base does not hold, a merge's own change left out (`commit-reads.ts#pathsOfCommits`), which `resolved` completes with each merge's resolution, as the pull request check's rounds arm walks them. */
   changed: string[];
+  /** The merges after the last record's target, the oldest first, that owe a verifying round: each whose resolution changed a path outside the work item's directory, with those paths, and each whose resolution cannot be read, with why and no path (`round-commits.ts#owingRound`). The commits of the base a merge brought are not read, and a merge git made is none of them. */
+  resolved: MergeAfter[];
   /** The work item's directory, from the worktree's top. */
   directory: string;
   /** The gate's commit, whole: the commit the newest run block of `trail/gate.md` names, as the branch's head holds the file. Null where the head holds no such file or the file holds no run block, and where the repository holds no commit of that name. */
@@ -253,8 +256,10 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  *   stands `reversed`: a fix pass on that record.
  * - The last record holds a `fixed` or `rejected` finding, or a commit of
  *   the branch's own after its target changed a path outside the work
- *   item's directory (`Standing.changed`): a verifying round, on the commits
- *   after that target.
+ *   item's directory (`Standing.changed`), or a merge after it whose
+ *   resolution changed such a path or cannot be read (`Standing.resolved`):
+ *   a verifying round, on the commits after that target. A merge git made
+ *   owes none.
  * - The broad gate does not hold at the branch's head (`gateHolds`): the
  *   gate, on that head.
  * - The newest verdict block of the inspection does not clear the commit
@@ -306,7 +311,7 @@ export function stepOwed(standing: Standing): Step {
     const open = last.findings.filter((finding) => finding.close === null).map((finding) => finding.number);
     if (open.length > 0 || standing.reversals.length > 0) return { is: "fix-pass", round: last.round, open, reversals: standing.reversals };
     const answered = last.findings.some((finding) => finding.close?.verdict === "fixed" || finding.close?.verdict === "rejected");
-    const outside = standing.changed.some((path) => !inFolder(path, standing.directory));
+    const outside = standing.changed.some((path) => !inFolder(path, standing.directory)) || standing.resolved.length > 0;
     if (answered || outside) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
   }
   const round = last?.round ?? 0;

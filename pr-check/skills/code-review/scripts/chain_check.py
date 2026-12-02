@@ -1082,9 +1082,13 @@ def follows(root, sha, base, item, pathspecs=None):
 
     `("unseen", sha, "")` for a commit this repository cannot resolve,
     `("off", sha, "")` for one HEAD does not descend from, `("after",
-    commit, path)` for the first commit after it, oldest first, touching
-    such a `path`. Merge commits and the base's own commits are not
-    the branch's."""
+    commit, path)` for the first commit of one parent after it, oldest
+    first, touching such a `path`. Without PATHSPECS a merge is read by its
+    resolution (`lib/merge_resolution.py`): `("merge", merge, path)` where
+    that changed a `path` outside `item/`, and `("unreadable", merge, why)`
+    where it cannot be read, which counts as one that changed such a path.
+    With PATHSPECS a merge is not read, the broad gate reading trees alone.
+    The base's own commits are not the branch's."""
     full = git(root, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
     if full is None:
         return ("unseen", sha, "")
@@ -1092,11 +1096,22 @@ def follows(root, sha, base, item, pathspecs=None):
     if not is_ancestor(root, full, "HEAD"):
         return ("off", sha, "")
     out = git(
-        root, "rev-list", "--reverse", "--no-merges", "HEAD", f"^{full}", f"^{base}"
+        root, "rev-list", "--reverse", "--parents", "HEAD", f"^{full}", f"^{base}"
     )
     selected = () if pathspecs is None else ("--", *pathspecs)
     closing = closing_records(item)
-    for later in (out or "").split():
+    for line in (out or "").splitlines():
+        later, *parents = line.split()
+        if len(parents) > 1:
+            if pathspecs is not None:
+                continue
+            reading = MERGE_RESOLUTION.read(root, later)
+            if reading.why is not None:
+                return ("unreadable", later, reading.why)
+            for path in reading.paths:
+                if not path.startswith(f"{item}/"):
+                    return ("merge", later, path)
+            continue
         touched = git(
             root,
             "diff-tree",
@@ -1130,6 +1145,16 @@ def follows_reason(found, what, beyond="outside the work item's records"):
         return f"{what} names `{sha}`, which this repository cannot resolve"
     if kind == "off":
         return f"{what} names `{sha}`, which HEAD does not descend from"
+    if kind == "merge":
+        return (
+            f"{what} is behind HEAD: the resolution of merge `{sha[:8]}` after it "
+            f"changed `{path}`, {beyond}"
+        )
+    if kind == "unreadable":
+        return (
+            f"{what} is behind HEAD: the resolution of merge `{sha[:8]}` after it "
+            f"cannot be read: {path}"
+        )
     return f"{what} is behind HEAD: commit {sha[:8]} after it touches `{path}`, {beyond}"
 
 
@@ -1785,7 +1810,11 @@ def records(reader, routing, root, item, rel, base, behind=None):
                     last.path,
                     0,
                     follows_reason(found, f"the last round's `{FIELDS.TARGET}`")
-                    + (f"; {VERIFYING_ROUND}" if found[0] == "after" else ""),
+                    + (
+                        f"; {VERIFYING_ROUND}"
+                        if found[0] in ("after", "merge", "unreadable")
+                        else ""
+                    ),
                 )
             )
             if behind is not None:

@@ -66,3 +66,14 @@ export async function mergeResolution(worktree: string, merge: string): Promise<
   if ("why" in done) return { paths: [], why: done.why };
   return { paths: done.printed.split("\0").filter((path) => path !== ""), why: null };
 }
+
+/**
+ * The diff of what the resolution of the commit `merge` changed, as `git show
+ * --remerge-diff` prints it under `RESOLUTION_ENV`, where `mergeResolution`
+ * names its paths, or null where git cannot print it. A verifying round reads
+ * it in place of the base's content a merge brought (`round-commits.ts`).
+ */
+export async function resolutionDiff(worktree: string, merge: string): Promise<string | null> {
+  const done = await run(worktree, ["show", "--remerge-diff", "--ignore-submodules=none", "--format="], [merge]);
+  return "why" in done ? null : done.printed;
+}
