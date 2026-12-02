@@ -13,11 +13,16 @@
 // shape takes nothing. The first line's key names the block's kind among the
 // kinds the caller gives.
 //
-// This module adds two things to the Python grammar: a key a block may hold
-// any number of, and a kind's own check, a rule that spans two keys of the
-// kind, run after the block's lines parse. The Python reader has neither, and
-// the six kinds it shares with this module use neither: the inspector's verdict,
-// the broad gate's run, and the four kinds of a round record.
+// A key a block may hold any number of is in both readers: the verdict
+// block's `confirms:` lines. This module's `option:` and `recommends:` lines
+// are the same count, which the Python reader holds for no kind it shares.
+// A key of any number the verdict kind holds stands in its place in the kind's
+// order and names each value once, as `pr-check/lib/fields.py` reads it; the
+// other keys of any number of this module have neither rule. This module adds
+// one thing the Python reader has not: a kind's own check, a rule that spans
+// two keys of the kind, run after the block's lines parse. The six kinds the
+// two share use none: the inspector's verdict, the broad gate's run, and the
+// four kinds of a round record.
 //
 // It imports the walk's module alone and reads no file, so a test and the
 // daemon read alike.
@@ -32,7 +37,7 @@ const INFO = "iadd";
 // ---------------------------------------------------------------------------
 // The kinds.
 
-/** How many lines of a key a block holds. `any number` is the count this module adds to the Python grammar. */
+/** How many lines of a key a block holds. */
 export type Count = "one" | "at most one" | "any number";
 
 /** One key of a kind: the shape its value matches whole, how many a block holds, and what a refusal of its value says. */
@@ -40,6 +45,8 @@ export interface Spec {
   shape: RegExp;
   many: Count;
   says: string;
+  /** Whether a key of any number stands in its place in the kind's order, and names each value once: a line of it after a later key, a key after a line of it that the order puts before, and a repeated value, are each refused. */
+  placed: boolean;
 }
 
 /** A block's kind: its name, its keys in order, the first of which opens it, and its own check. */
@@ -89,8 +96,8 @@ export interface BlocksRead {
   notices: Notice[];
 }
 
-function spec(shape: string, many: Count, says: string): Spec {
-  return { shape: new RegExp(`^(?:${shape})$`, "su"), many, says };
+function spec(shape: string, many: Count, says: string, placed = false): Spec {
+  return { shape: new RegExp(`^(?:${shape})$`, "su"), many, says, placed };
 }
 
 function kind(name: string, keys: [string, Spec][], check: Kind["check"] = null, oneOf: Kind["oneOf"] = []): Kind {
@@ -187,7 +194,9 @@ const BUILDER = `(?:${THE_SESSION}|${SESSION})`;
 
 /**
  * The inspector's verdict, as `pr-check/lib/fields.py#VERDICT_BLOCK` spells it.
- * The six keys after `Verdict:` are the lines the daemon writes into the
+ * Its `confirms:` lines name each finding of the last round record whose close
+ * the inspector read in place of a verifying round, each once, between the
+ * `original:` line and the `Verdict:` line. The six keys after `Verdict:` are the lines the daemon writes into the
  * inspector's block: who built the work, who inspected it, the inspecting
  * model, the version of the rules, the workflow and the inspector module that
  * produced the inspection. A block written before the daemon wrote them holds
@@ -196,6 +205,10 @@ const BUILDER = `(?:${THE_SESSION}|${SESSION})`;
 export const VERDICT_BLOCK = kind("verdict", [
   ["target:", spec(`(?<commit>${COMMIT}) against (?<base>${NOT_SPACE}+)`, "one", "it names the audited commit as `<sha> against <base>`, each one word")],
   ["original:", ORIGINAL_SPEC],
+  [
+    "confirms:",
+    spec("round-(?<round>[1-9][0-9]*)#(?<finding>[1-9][0-9]*)", "any number", "it is `round-<N>#<n>`, the finding of the last round record whose close the inspector confirmed", true),
+  ],
   [
     "Verdict:",
     spec(
@@ -523,9 +536,13 @@ function blockAt(lines: readonly string[], first: number, last: number, kinds: r
       const other = pair.find((each) => each !== key && fields.has(each));
       if (pair.includes(key) && other !== undefined) return refused(number, `\`${key}\` beside \`${other}\`: a ${found.name} block holds one of the two`);
     }
+    const order = [...found.keys.keys()];
+    const later = [...fields.keys()].find((other) => order.indexOf(other) > order.indexOf(key) && (its.placed || found.keys.get(other)?.placed === true));
+    if (later !== undefined) return refused(number, `\`${line}\` stands after \`${later}\`: a ${found.name} block holds ${listed(order)}, in that order`);
     const value = line.slice(key.length + 1);
     const match = its.shape.exec(value);
     if (match === null) return refused(number, `\`${line}\` does not read whole as \`${key} <value>\`: ${its.says}`);
+    if (its.placed && (fields.get(key) ?? []).some((held) => held.value === value)) return refused(number, `a second \`${key}\` line naming \`${value}\`: a ${found.name} block names each once`);
     fields.set(key, [...(fields.get(key) ?? []), { value, line: number, groups: { ...match.groups } }]);
   }
   for (const [key, its] of found.keys) {

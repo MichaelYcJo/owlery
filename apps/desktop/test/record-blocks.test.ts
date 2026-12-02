@@ -178,9 +178,54 @@ const ROUND_FIXTURES: { name: string; text: string; blocks: number; refusals: nu
   { name: "a verdict block of an inspection, which a round record holds no kind for", text: VERDICT, blocks: 0, refusals: [3], notices: [] },
 ];
 
+const CONFIRMS_SAYS = "it is `round-<N>#<n>`, the finding of the last round record whose close the inspector confirmed";
+const VERDICT_ORDER = "`target:`, `original:`, `confirms:`, `Verdict:`, `built-by:`, `inspected-by:`, `model:`, `rules:`, `workflow:` and `inspector:`";
+
+/**
+ * The verdict blocks that hold `confirms:` lines, each with what both readers return of it and the sentence of each
+ * refusal: the lines in their place, and the ways a line stands out of it or names no finding.
+ */
+const CONFIRMS_FIXTURES: { name: string; text: string; blocks: number; refusals: number[]; why?: string[] }[] = [
+  { name: "two confirmations between the target and the verdict", text: fenced("target: 0123abc against main", "confirms: round-1#1", "confirms: round-1#2", "Verdict: cleared"), blocks: 1, refusals: [] },
+  { name: "a confirmation after the original, and the daemon's six lines after the verdict", text: fenced("target: 0123abc against main", "original: 89abcde", "confirms: round-2#3", "Verdict: cleared", "built-by: s-1", "inspected-by: s-2", "model: owl", "rules: owlery 0.0.2", "workflow: owl-chain", "inspector: owl-chain"), blocks: 1, refusals: [] },
+  { name: "a confirmation beside a withheld verdict", text: fenced("target: 0123abc against main", "confirms: round-1#1", "Verdict: withheld reason: the gate did not run"), blocks: 1, refusals: [] },
+  { name: "a block with no confirmation", text: judged(), blocks: 1, refusals: [] },
+  {
+    name: "a confirmation after the verdict",
+    text: fenced("target: 0123abc against main", "Verdict: cleared", "confirms: round-1#1"),
+    blocks: 0,
+    refusals: [4],
+    why: [`\`confirms: round-1#1\` stands after \`Verdict:\`: a verdict block holds ${VERDICT_ORDER}, in that order`],
+  },
+  {
+    name: "a confirmation after one of the daemon's six lines",
+    text: fenced("target: 0123abc against main", "built-by: s-1", "confirms: round-1#1", "Verdict: cleared"),
+    blocks: 0,
+    refusals: [4],
+    why: [`\`confirms: round-1#1\` stands after \`built-by:\`: a verdict block holds ${VERDICT_ORDER}, in that order`],
+  },
+  {
+    name: "the original after a confirmation",
+    text: fenced("target: 0123abc against main", "confirms: round-1#1", "original: 89abcde", "Verdict: cleared"),
+    blocks: 0,
+    refusals: [4],
+    why: [`\`original: 89abcde\` stands after \`confirms:\`: a verdict block holds ${VERDICT_ORDER}, in that order`],
+  },
+  {
+    name: "a second confirmation of one finding",
+    text: fenced("target: 0123abc against main", "confirms: round-1#1", "confirms: round-1#2", "confirms: round-1#1", "Verdict: cleared"),
+    blocks: 0,
+    refusals: [5],
+    why: ["a second `confirms:` line naming `round-1#1`: a verdict block names each once"],
+  },
+  { name: "a confirmation that names a round alone", text: fenced("target: 0123abc against main", "confirms: round-1", "Verdict: cleared"), blocks: 0, refusals: [3], why: [`\`confirms: round-1\` does not read whole as \`confirms: <value>\`: ${CONFIRMS_SAYS}`] },
+  { name: "a confirmation that reads none, which a round record's confirmation block takes and a verdict block does not", text: fenced("target: 0123abc against main", "confirms: none", "Verdict: cleared"), blocks: 0, refusals: [3], why: [`\`confirms: none\` does not read whole as \`confirms: <value>\`: ${CONFIRMS_SAYS}`] },
+  { name: "a confirmation with no value", text: fenced("target: 0123abc against main", "confirms:", "Verdict: cleared"), blocks: 0, refusals: [3] },
+];
+
 /** What a reader returned, in the one shape both readers are compared in. */
 interface Compared {
-  blocks: { kind: string; line: number; end: number; fields: Record<string, { value: string; line: number; groups: Record<string, string | null> }> }[];
+  blocks: { kind: string; line: number; end: number; fields: Record<string, { value: string; line: number; groups: Record<string, string | null> }[]> }[];
   refusals: [number, string][];
   notices: [number, string][];
 }
@@ -195,7 +240,7 @@ function pythonRead(texts: string[], kinds: "INSPECTION + fields.GATE" | "ROUND_
     "for text in json.loads(sys.stdin.buffer.read().decode('utf-8')):",
     `    got = fields.read(text, fields.${kinds})`,
     "    out.append({",
-    "        'blocks': [{'kind': b.kind.name, 'line': b.line, 'end': b.end, 'fields': {k: {'value': f.value, 'line': f.line, 'groups': f.match.groupdict()} for k, f in b.fields.items()}} for b in got.blocks],",
+    "        'blocks': [{'kind': b.kind.name, 'line': b.line, 'end': b.end, 'fields': {k: [{'value': f.value, 'line': f.line, 'groups': f.match.groupdict()} for f in fields.lines(b, k)] for k in b.fields}} for b in got.blocks],",
     "        'refusals': [list(r) for r in got.refusals],",
     "        'notices': [list(n) for n in got.notices],",
     "    })",
@@ -211,7 +256,7 @@ function pythonRead(texts: string[], kinds: "INSPECTION + fields.GATE" | "ROUND_
   return JSON.parse(run.stdout) as Compared[];
 }
 
-/** This module's answer in the shape the Python reader's is compared in. Neither compared kind holds a key of any number, so each key's first field is its only one. */
+/** This module's answer in the shape the Python reader's is compared in: each key's lines, in the file's order. */
 function compared(got: BlocksRead): Compared {
   return {
     blocks: got.blocks.map((block) => ({
@@ -219,9 +264,7 @@ function compared(got: BlocksRead): Compared {
       line: block.line,
       end: block.end,
       fields: Object.fromEntries(
-        [...block.fields].flatMap(([key, [first]]) =>
-          first === undefined ? [] : [[key, { value: first.value, line: first.line, groups: Object.fromEntries(Object.entries(first.groups).map(([name, value]) => [name, value ?? null])) }]],
-        ),
+        [...block.fields].map(([key, held]) => [key, held.map((each) => ({ value: each.value, line: each.line, groups: Object.fromEntries(Object.entries(each.groups).map(([name, value]) => [name, value ?? null])) }))]),
       ),
     })),
     refusals: got.refusals.map(({ line, why }) => [line, why]),
@@ -245,6 +288,24 @@ describe("the reader of an iadd block", () => {
         notices: fixture.notices,
       });
     }
+  });
+
+  it("reads a verdict block's confirms lines in their place, each finding once, and refuses a line out of its place, a finding named twice and a value that names no finding, as the pull request check's reader does", { timeout: 30_000 }, () => {
+    const python = pythonRead(
+      CONFIRMS_FIXTURES.map((fixture) => fixture.text),
+      "INSPECTION + fields.GATE",
+    );
+    for (const [index, fixture] of CONFIRMS_FIXTURES.entries()) {
+      const own = compared(read(fixture.text, [VERDICT_BLOCK, RUN_BLOCK]));
+      expect(own, fixture.name).toEqual(python[index]);
+      expect({ blocks: own.blocks.length, refusals: own.refusals.map(([line]) => line) }, fixture.name).toEqual({ blocks: fixture.blocks, refusals: fixture.refusals });
+      if (fixture.why !== undefined) expect(own.refusals.map(([, why]) => why), fixture.name).toEqual(fixture.why);
+    }
+    const [two] = read(CONFIRMS_FIXTURES[0]?.text ?? "", [VERDICT_BLOCK]).blocks;
+    expect(two?.fields.get("confirms:")?.map((each) => [each.line, each.groups.round, each.groups.finding])).toEqual([
+      [3, "1", "1"],
+      [4, "1", "2"],
+    ]);
   });
 
   it("returns, for the four kinds of a round record, the blocks, the refusals and the notices the pull request check's reader returns, for every fixture", { timeout: 30_000 }, () => {
