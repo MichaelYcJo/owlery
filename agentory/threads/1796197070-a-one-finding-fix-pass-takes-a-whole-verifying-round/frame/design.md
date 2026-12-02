@@ -88,13 +88,14 @@ Out, each with why:
 | S13 A later inspection | Where a commit after a cleared inspection lapses it and the last record is unchanged, the next inspection's prompt names the owed findings again, and its verdict confirms them again, since the check reads the newest block. | A case of `apps/desktop/test/chain-inspection.test.ts`. |
 | S14 Interruption | A chain cut after the fix pass, or during the inspection, goes on at its next start from the records alone: the count and the verdicts give the same step. | Read: the order reads values alone (`apps/desktop/src/daemon/chain/step.ts`). |
 | S15 Older builds | A daemon or a chain command of a build before #579 reads a `confirms:` line as a refused record, and one of #579's build without this work shows the inspection lapsed, owing the round. | Read; `frame/plan.md` *Operational impact*. |
+| S16 A route with no inspection | Given a route whose `Inspection` is `none`, as the review alone is, when the last record holds a `fixed` finding, whether a code fix under the bound or a records-only fix, or a commit outside the work item's directory follows its target under the bound, then the verifying round is owed, as on the base, and the chain does not end `reviewed` with a fix no round read. | Cases of `apps/desktop/test/chain.test.ts`. |
 
 ## Data & interfaces
 
 | # | Handover | Read by |
 |---|---|---|
 | H1 | **The daemon's count is #579's H2, exactly.** The key `Small change` of the records root's `config.json` as the branch's head holds it, with the grammar, the defaults, the unreadable cases and the notice of #579's H2; the commits the head holds that neither the last round record's `target:` commit nor the base the chain reads the branch against holds, merge commits left out; the paths and lines of each commit with no rename followed, the work item's directory and each `tests` glob, read by git under its `glob` magic, left out; and the answer: small where the counted paths number one or none, their added and deleted lines are fewer than `lines`, and git counted the lines of each; not small, with no count, where the key does not read or git does not list the commits; not small where git counted no lines of a counted path. | Phase 2's order; the parity case against `pr-check/lib/small_change.py`; a person who sets the key, which both programs read alike. |
-| H2 | **When the order owes a verifying round.** Where the route takes rounds, a round record stands, every finding of the last record is closed and no decision stands reversed, a verifying round on the commits after the last record's target is owed: where the last record holds a `rejected` finding; where a merge after that target owes one by #536's H3, once #536 stands; where the last record holds a `fixed` finding, or a commit of the branch's own after that target changed a path outside the work item's directory, and the commits after that target are not small by H1; and where the newest verdict block of `inspection.md` that names the commit the inspection is owed on, or a cleared commit whose inspection the head keeps, reads `cleared` or `withheld` and holds no `confirms:` line for a finding owed one. Otherwise no round is owed, and the steps from the gate on follow as today, with this one reading: after a fix pass the broad gate is owed where a commit of the branch's own after the gate's commit changed a path of the gate's input, even where a later commit took that change back, as the check's gate arm reads it. **The findings owed a confirmation** are each finding of the last record closed `fixed`, except a records-only fix: one whose every `location:` path lies under the work item's directory and whose `fixed` commit changed paths there alone, as #579's H3 reads one. | The daemon's chain and the chain command in a pane; the window's inspection state; #579's H3, which owes the same in the check; #536, whose H3 this row keeps. |
+| H2 | **When the order owes a verifying round.** Where the route takes rounds and an inspection, a round record stands, every finding of the last record is closed and no decision stands reversed, a verifying round on the commits after the last record's target is owed: where the last record holds a `rejected` finding; where a merge after that target owes one by #536's H3, once #536 stands; where the last record holds a `fixed` finding, or a commit of the branch's own after that target changed a path outside the work item's directory, and the commits after that target are not small by H1; and where the newest verdict block of `inspection.md` that names the commit the inspection is owed on, or a cleared commit whose inspection the head keeps, reads `cleared` or `withheld` and holds no `confirms:` line for a finding owed one. Otherwise no round is owed. **Where the route takes rounds and no inspection**, as the review alone is (`docs/iadd.md` *A work item's route*), no inspector reads a fix pass, so a verifying round is owed where the last record holds a `fixed` or `rejected` finding, records-only fixes among them, or a commit of the branch's own after its target changed a path outside the work item's directory, whatever the count. The steps from the gate on follow as today, with this one reading, which holds after any such commit and not only after a fix pass: the broad gate is owed where a commit of the branch's own after the gate's commit changed a path of the gate's input, even where a later commit took that change back, as the check's gate arm reads it. **The findings owed a confirmation** are each finding of the last record closed `fixed`, except a records-only fix: one whose every `location:` path lies under the work item's directory and whose `fixed` commit changed paths there alone, as #579's H3 reads one. | The daemon's chain and the chain command in a pane; the window's inspection state; #579's H3, which owes the same in the check; #536, whose H3 this row keeps. |
 | H3 | **The inspection stage where a confirmation is owed.** The prompt names each finding owed a confirmation as `round-<N>#<n>`, in #579's H1 spelling, and says that the verdict block holds, between `target:` and `Verdict:`, a line `confirms: round-<N>#<n>` for each finding the inspector confirmed, and that a finding it does not confirm is named in a `withheld` reason. Where none is owed, the prompt names none and the block holds what it holds today. The daemon writes the section only where, beside what it holds today, each `confirms:` line names a finding of the last record closed `fixed`, and a `cleared` verdict confirms each finding owed a confirmation. Otherwise nothing is written and the stage stops naming the finding or the line. | The inspector, as a role session of the daemon and as a pane's subagent; the chain command's `inspect`; the check, which reads the lines (#579's H1 and H3). |
 
 ## Rule changes
@@ -103,22 +104,22 @@ Out, each with why:
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: A round that leaves a finding is followed by a crafter's fix pass, and a later round reads every commit of the pass.
-  to: A round that leaves a finding is followed by a crafter's fix pass, and a later round reads every commit of the pass, unless the commits after the round are small by the count of `Small change` and no finding of its record stands `rejected`: the inspection then confirms each close of the pass in that round's place ([docs/iadd.md *The inspection and its check*](iadd.md#the-inspection-and-its-check)).
+  to: A round that leaves a finding is followed by a crafter's fix pass, and a later round reads every commit of the pass, unless the route takes an inspection, the commits after the round are small by the count of `Small change` and no finding of its record stands `rejected`: the inspection then confirms each close of the pass in that round's place ([docs/iadd.md *The inspection and its check*](iadd.md#the-inspection-and-its-check)).
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 지적을 남긴 회차 뒤에는 crafter의 수정 단계가 오고, 그 단계의 모든 커밋은 뒤의 회차가 읽습니다.
-  to: 지적을 남긴 회차 뒤에는 crafter의 수정 단계가 오고, 그 단계의 모든 커밋은 뒤의 회차가 읽습니다. 다만 그 회차 뒤의 커밋이 `Small change`의 셈으로 작고 그 기록에 `rejected`로 닫힌 지적이 없으면, 그 회차 대신 검수가 수정 단계의 닫힘을 하나하나 확인합니다([docs/iadd.ko.md *검수와 그 검사*](iadd.ko.md#검수와-그-검사)).
+  to: 지적을 남긴 회차 뒤에는 crafter의 수정 단계가 오고, 그 단계의 모든 커밋은 뒤의 회차가 읽습니다. 다만 경로가 검수를 받고, 그 회차 뒤의 커밋이 `Small change`의 셈으로 작고 그 기록에 `rejected`로 닫힌 지적이 없으면, 그 회차 대신 검수가 수정 단계의 닫힘을 하나하나 확인합니다([docs/iadd.ko.md *검수와 그 검사*](iadd.ko.md#검수와-그-검사)).
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: A commit of the branch's own that changes a path outside the work item's records owes a round first.
-  to: A commit of the branch's own that changes a path outside the work item's records owes a round first, unless the commits after the last round are small by that count and its record holds no `rejected` finding.
+  to: A commit of the branch's own that changes a path outside the work item's records owes a round first, unless the route takes an inspection, the commits after the last round are small by that count and its record holds no `rejected` finding.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 브랜치 자신의 커밋이 작업의 기록 밖을 바꿨으면 그 앞에 회차가 먼저 와야 합니다.
-  to: 브랜치 자신의 커밋이 작업의 기록 밖을 바꿨으면 그 앞에 회차가 먼저 와야 합니다. 다만 마지막 회차 뒤의 커밋이 그 셈으로 작고 그 기록에 `rejected`로 닫힌 지적이 없으면 회차는 오지 않습니다.
+  to: 브랜치 자신의 커밋이 작업의 기록 밖을 바꿨으면 그 앞에 회차가 먼저 와야 합니다. 다만 경로가 검수를 받고, 마지막 회차 뒤의 커밋이 그 셈으로 작고 그 기록에 `rejected`로 닫힌 지적이 없으면 회차는 오지 않습니다.
 - change
   file: docs/architecture.md
   section: Records are committed to the repository
@@ -164,15 +165,35 @@ Out, each with why:
   section: The inspection and its check
   from: Owlery's daemon runs a verifying round after every fix pass, whatever its size, and its inspector writes no `confirms:` line, since taking the confirmation changes the step its chain owes after a fix pass, the inspector's prompt and the reading of its answer. So where a pane's AgenticSeal session ran a work item and its inspection confirmed the last fix pass, the check clears it while the window shows its inspection lapsed, owing that verifying round.
     check: apps/desktop/test/pr-check.test.ts apps/desktop/test/record-blocks.test.ts
-  to: Owlery's chain, in the daemon and in a pane, owes the same, by the same count read from the same key, and owes no confirmation of a fix located in the work item's records alone that touched them alone. The inspection's prompt names each finding owed a `confirms:` line. A `cleared` verdict confirms each, and a finding the inspector does not confirm is named in a `withheld` reason. Where the verdict on the inspected commit leaves such a finding unconfirmed, the next step is the verifying round, which answers it as it answers every close, so a reopened finding returns to the rounds and their fix passes. The window and the check then give one answer on such a work item, whoever wrote its records.
+  to: Owlery's chain, in the daemon and in a pane, owes the same, by the same count read from the same key, and owes no confirmation of a fix located in the work item's records alone that touched them alone. The inspection's prompt names each finding owed a `confirms:` line. A `cleared` verdict confirms each, and a finding the inspector does not confirm is named in a `withheld` reason. Where the verdict on the inspected commit leaves such a finding unconfirmed, the next step is the verifying round, which answers it as it answers every close, so a reopened finding returns to the rounds and their fix passes. The window and the check then give one answer on such a work item, whoever wrote its records. A route that takes no inspection, as the review alone is, owes the verifying round after every fix pass, whatever its size, since no inspector reads the pass.
     check: apps/desktop/test/pr-check.test.ts apps/desktop/test/record-blocks.test.ts apps/desktop/test/small-change.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-inspection.test.ts
 - change
   file: docs/iadd.ko.md
   section: 검수와 그 검사
   from: Owlery의 데몬은 크기와 상관없이 모든 수정 패스 뒤에 검증 회차를 돌리고, 그 검수자는 `confirms:` 줄을 쓰지 않습니다. 확인을 받아들이면 수정 패스 뒤에 체인이 요구하는 단계, 검수자의 프롬프트, 그 답을 읽는 방식이 함께 바뀌기 때문입니다. 그래서 pane의 AgenticSeal 세션이 돌린 작업에서 검수가 마지막 수정 패스를 확인했으면, 검사는 그 작업을 통과시키고 창은 그 검수를 검증 회차가 남은 lapsed로 보입니다.
     check: apps/desktop/test/pr-check.test.ts apps/desktop/test/record-blocks.test.ts
-  to: Owlery의 체인은 데몬에서든 pane에서든 같은 키에서 읽은 같은 셈으로 같은 것을 요구하고, 작업의 기록 안에만 있고 그 기록만 고친 수정에는 확인을 요구하지 않습니다. 검수의 프롬프트는 `confirms:` 줄이 요구되는 발견을 하나하나 밝힙니다. `cleared` 판정은 그 발견을 모두 확인하고, 검수자가 확인하지 않은 발견은 `withheld` 사유에 적힙니다. 검수한 커밋의 판정이 그런 발견을 확인하지 않은 채 남기면 다음 단계는 검증 회차이고, 그 회차는 다른 모든 닫힘에 답하듯 그 발견에 답하므로, 다시 열린 발견은 회차와 수정 패스로 돌아갑니다. 그러면 그런 작업에서 창과 검사는 기록을 누가 썼든 같은 답을 냅니다.
+  to: Owlery의 체인은 데몬에서든 pane에서든 같은 키에서 읽은 같은 셈으로 같은 것을 요구하고, 작업의 기록 안에만 있고 그 기록만 고친 수정에는 확인을 요구하지 않습니다. 검수의 프롬프트는 `confirms:` 줄이 요구되는 발견을 하나하나 밝힙니다. `cleared` 판정은 그 발견을 모두 확인하고, 검수자가 확인하지 않은 발견은 `withheld` 사유에 적힙니다. 검수한 커밋의 판정이 그런 발견을 확인하지 않은 채 남기면 다음 단계는 검증 회차이고, 그 회차는 다른 모든 닫힘에 답하듯 그 발견에 답하므로, 다시 열린 발견은 회차와 수정 패스로 돌아갑니다. 그러면 그런 작업에서 창과 검사는 기록을 누가 썼든 같은 답을 냅니다. 검수를 받지 않는 경로, 곧 검토만 하는 경로는 수정 패스를 읽는 검수자가 없으므로 크기와 상관없이 모든 수정 패스 뒤에 검증 회차를 요구합니다.
     check: apps/desktop/test/pr-check.test.ts apps/desktop/test/record-blocks.test.ts apps/desktop/test/small-change.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-inspection.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: A run of the gate holds at a later commit where no path of its input differs between the two.
+  to: A run of the gate holds at a later commit where no path of its input differs between the two and no commit of the branch's own between them changed one, a change a later commit took back among them, as the check's gate arm walks those commits.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 전체 검사의 실행은 그 입력의 어떤 경로도 두 커밋 사이에서 다르지 않을 때 뒤의 커밋에서도 성립합니다.
+  to: 전체 검사의 실행은 그 입력의 어떤 경로도 두 커밋 사이에서 다르지 않고, 그 사이 브랜치 자신의 커밋이 그 입력의 경로를 바꾼 적이 없을 때 뒤의 커밋에서도 성립합니다. 뒤의 커밋이 되돌린 변경도 바꾼 것으로 칩니다. PR 검사의 전체 검사 갈래가 그 커밋들을 하나하나 읽는 것과 같습니다.
+- change
+  file: docs/iadd.md
+  section: What holds for every workflow
+  from: or where it ran at an earlier commit and no path of the gate's input, as `Check inputs` of `config.json` names it, differs between the two.
+  to: or where it ran at an earlier commit, no path of the gate's input, as `Check inputs` of `config.json` names it, differs between the two, and no commit of the branch's own between them changed one.
+- change
+  file: docs/iadd.ko.md
+  section: 모든 워크플로에 성립하는 것
+  from: 그보다 앞선 커밋에서 돌았고 `config.json`의 `Check inputs`가 밝히는 전체 검사의 입력 가운데 두 커밋 사이에서 다른 경로가 없을 때 검수한 커밋에서 성립합니다.
+  to: 그보다 앞선 커밋에서 돌았고 `config.json`의 `Check inputs`가 밝히는 전체 검사의 입력 가운데 두 커밋 사이에서 다른 경로가 없으며, 그 사이 브랜치 자신의 커밋이 그 입력의 경로를 바꾼 적이 없을 때 검수한 커밋에서 성립합니다.
 
 ## Removes
 
