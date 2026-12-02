@@ -34,3 +34,38 @@
 target: 227b560c847eb7a5b52e7bc6e8fca8cae0b4a915 against 5f460565b923ee771d1f5a704eaac1d0db3a7124
 Verdict: withheld reason: `gaps.md` `## Not verified` row "The screenshot run over the whole list of views at the head, unchanged" stands open: it is the run of `frame/plan.md` phase 2's Verified by cell for S11, it names the work item that fixes #560 and no person, and the committed tree has not passed it (the shots came from a run with an uncommitted change to the view `tabs`); the orchestrator closes it, or asks the owner whether the pull request may open with it open, since #560 is open and fails on the base too
 ```
+
+## Second inspection, at `165009c8`
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate passed at `87c4f19a` against `9d668096`, and only this work item's records follow it | `trail/gate.md`, its newest `run:` line | `git -C . log --ignore-submodules=none --no-merges --name-only 87c4f19a..HEAD ^9d668096` (`executed`) | holds: `165009c8` touches `gaps.md` and `trail/gate.md` under this work item's directory alone |
+| The pull request body is `pr.md` above the records' own text | the prompt's body file | `agentic pr-body <item> --body <file> --base 9d668096 --check` (`executed`) | holds: exit 0, "matches" |
+| `pr.md` holds `Closes #539`, the title's prefix as two quote lines and the attribution, and nothing else it owes; no `pr.<lang>.md` | `pr.md`; `skills/code-review/orchestration.md` *Orchestrator: the pull request opens once the work item is cleared* | read (`read`) | holds, as the first block found; nothing in `frame/questions.md` or `routing.md` adds a line |
+| The merge `131dd5fe` of the base keeps both sides' changes in `apps/desktop/test/screenshots-views.ts` | the file at HEAD | `git show --remerge-diff --format= 131dd5fe` (`executed`: prints nothing, so git resolved it with no hand edit); `git diff 9d668096...HEAD -- apps/desktop/test/screenshots-views.ts` (`executed`); `git diff 131dd5fe^1...131dd5fe^2 -- <file>` (`executed`) | holds: the base's `rightPress`, the strip scroll and the wait for the marked tabs stand in the file (the diff against the base does not touch them), and the diff against the base holds only this work's `pickOneIssue`, `pick-asks`, `pick-remembered`, the `app-settings` remembered choice and the `dialog` scroll to Cancel |
+| The closed gaps row of the full screenshot run holds against the run's output | `gaps.md` row "closed The screenshot run over the whole list of views"; the run's folder `shots-full/` | `ls shots-full \| wc -l` gives 228 (`executed`); each of the 18 committed shots compared with the run's same-named shot (`cmp`: every pair differs in bytes, as two PNG draws do, `executed`; opened `register-dark-pick-asks`, `desk-light-pick-remembered`, `night-watch-dark-app-settings` of each, `executed`) | holds: the three pairs show the same content; the one difference is the form's scrollbar, which the committed `pick-asks` shot shows and the run's does not, as the row says; `desk-dark-tabs.png` stands in the run's folder. The run itself was not taken again (`read`: its pass of every view rests on the folder and the row, not on a rerun) |
+| `trail/gate.md` holds no line `failing in one run of two` | `trail/gate.md` | read the whole file; `grep -c` gives 0 (`executed`) | holds nothing to answer |
+| The chain's records arm and the fixes after the last record | `skills/code-review/scripts/chain_check.py` | `python3 <plugin>/skills/code-review/scripts/chain_check.py --baseline 9d668096 --root . --inspecting` (`executed`) | holds: exit 0, it prints only the arms this inspection answers; no finding is owed a confirmation. The one commit after the last record's target `c33c5a9e` that touches paths outside the work item's directory is the merge `131dd5fe`, whose own changes are the base's, empty remerge diff |
+| The earlier block's claims on code (`a7b1d705` red, the cases, the `## Removes` rows) | the earlier block | `git diff --name-only ce25c200..HEAD -- . ':!agentory'` shows only `apps/desktop/test/screenshots-views.ts` and the base's own files, none a coordinate of those claims | not re-run: no commit since the earlier block's target touched them; carried from the first block |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as the first block read it | the issue and the tree at HEAD; `## Removes` rows stay gone (`git grep` of the first block's phrases touched no path since) | none |
+| the build | the phase records and the commits in `frame/plan.md`'s Status cells | the diff; the run of every view now passes at the merge | none |
+| the last round | round 2, no finding, confirming round 1's finding 1 | the earlier block's re-run of the cases | none |
+| the changelog fragment | the form asks, the choice is remembered and named, Settings changes it | the diff and the shots | none |
+| the orchestrator's part of the pull request body | `Closes #539`, the `feat:` prefix and its grounds | the issue; `routing.md`; the body check | none |
+| `gaps.md` | the row the earlier block held open is closed, and no row stands open | the run's folder and the shots, read above; the gate record at `87c4f19a` | none |
+
+## Not closed
+
+Nothing stands open. `gaps.md` `## Not verified` holds only closed rows, and `## Not done` names the settle's `docs/` and the uncommitted shots of unchanged views.
+
+```iadd
+target: 165009c8f1585c2c9be9d13b39be519d4ca9e21a against 9d668096b2e1a8a9ea52ddc0281340e0c74c5ee1
+Verdict: cleared
+```
