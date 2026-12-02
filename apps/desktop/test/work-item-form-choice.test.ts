@@ -149,6 +149,14 @@ describe("the new work item form's question and remembered choice in the built a
     expect(await shown()).toMatchObject({ value: HAND_OVER_OPTION.value, questionDisabled: true, hidden: [true, true, false], hint: HAND_OVER_OPTION.hint, remembered: "", box: true });
     await choose("work-item-kind", "shell");
     expect(await shown()).toMatchObject({ value: "shell", questionDisabled: true, hidden: [false, false, false], hint: "", remembered: "", box: true });
+    // A box checked is not carried to the next pick: taking the issue out and picking it again asks afresh, on the question and the unchecked box.
+    await app.click("#work-item-remember");
+    expect(await shown()).toMatchObject({ checked: true });
+    await app.click('#work-item-issue-picks button[aria-label="Remove #41"]');
+    await app.until(`document.querySelectorAll("#work-item-issue-picks li").length === 0`, "the pick taken out");
+    expect(await shown()).toMatchObject({ box: false });
+    await pickIssue(0);
+    expect(await shown()).toMatchObject({ value: ASK_OPTION.value, box: true, checked: false });
     await cancel();
   });
 
