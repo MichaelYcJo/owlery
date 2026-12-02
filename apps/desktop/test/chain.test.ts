@@ -88,7 +88,7 @@ describe("the step a chain owes", () => {
     const verifying = { is: "round", round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A };
     const fixed = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}` }))];
     // No count read, and each count that is not small: two files, the bound reached, a binary file, a key that will not read.
-    for (const count of [null, OVER, { ...SMALL, lines: 50, small: false },{ ...SMALL, why: "`logo.png` holds a change whose lines git does not count", small: false }, { ...OVER, paths: [], lines: 0, why: "`Small change` will not read", bound: null }]) {
+    for (const count of [null, OVER, { ...SMALL, lines: 50, small: false }, { ...SMALL, why: "`logo.png` holds a change whose lines git does not count", small: false }, { ...OVER, paths: [], lines: 0, why: "`Small change` will not read", bound: null }]) {
       expect(stepOwed({ ...NOTHING, rounds: fixed, count }), JSON.stringify(count)).toEqual(verifying);
     }
     const rejected = [round(1, closedRecord(1, `${A} against main`, { 1: "rejected", 2: `fixed ${B}` }))];
