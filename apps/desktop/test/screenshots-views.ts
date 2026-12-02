@@ -66,8 +66,8 @@ const CHECK_BUTTON = `#repositories section[data-repository="1"] .repository-che
  * its box. A press there that the page would give to another element would open that element's menu or none, and the wait for the
  * menu would then fail naming neither. So the press waits until the point is the element's, and where it never is, it is refused
  * with the name of the element that stands there. On 2026-12-02 the point read for the blue tab's label stood past the end of the
- * tab strip, which scrolls, on "Side by side", and right after the strip scrolled, the lower half of the label was the strip's own
- * at each point of it (#560).
+ * tab strip, which scrolls, on "Side by side", and right after the strip scrolled, each point read in the lower half of the label
+ * was the strip's own (#560).
  */
 const rightPress = async (selector: string, at: "middle" | "bottom left"): Promise<void> => {
   const pointOf = `(() => {
