@@ -322,7 +322,8 @@ export function takeBase(requestId: number, answer: BaseAnswer): boolean {
   for (const [key, asked] of baseAnswers) {
     if (asked.requestId !== requestId) continue;
     asked.answer = answer;
-    if (key === createdBase) createdSays = lateSays(asked.base, answer, Date.now());
+    // The status line tells both what the fetch answered and that the choice could not be kept, whichever answer came first.
+    if (key === createdBase) createdSays = [lateSays(asked.base, answer, Date.now()), createdSays.includes(KEEP_FAILED) ? KEEP_FAILED : ""].filter((said) => said !== "").join(" ");
     if (workItemDialog.open) showBase();
   }
   return true;
@@ -406,7 +407,7 @@ function createWorkItem(): void {
     .saveCreateChoice(keep)
     .catch(() => false)
     .then((kept) => {
-      if (!kept) createdSays = KEEP_FAILED;
+      if (!kept) createdSays = [createdSays, KEEP_FAILED].filter((said) => said !== "").join(" ");
       send(creation);
     });
 }

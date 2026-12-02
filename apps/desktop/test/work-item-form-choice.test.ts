@@ -25,7 +25,7 @@ import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { slugFor } from "../src/daemon/worktrees";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { RECEIVER } from "./korean-pane";
-import { commitFile, git, temporaryClone } from "./repositories";
+import { commitFile, git, temporaryClone, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
 
 /** The four open issues the stand-in lists, in this order. They are invented examples. */
@@ -335,6 +335,32 @@ describe("the new work item form's question and remembered choice in the built a
       await app.click("#app-settings-cancel");
       await app.until(`!document.getElementById("app-settings-dialog").open`, "the Settings dialog closed");
     } finally {
+      rmSync(CHOICE_FILE(), { recursive: true, force: true });
+    }
+  });
+
+  it("says that the choice could not be kept where the base's fetch is under way at Create and answers after the keep, and the work item is still made (scenario S9)", { timeout: CREATION_MS + 40_000 }, async () => {
+    // `origin` never answers, so the form's fetch of `origin/feature` is under way at Create: the daemon gives the remote ten seconds, and the creation joins that fetch. The answers come in the order the keep, the fetch, the creation.
+    // The issue's record is written where the base holds the records place, which `origin/feature` does once `feature` is pushed.
+    git(clone.repo, "push", "--quiet", "origin", "feature");
+    const unanswering = unansweringOrigin(clone);
+    mkdirSync(CHOICE_FILE());
+    try {
+      await app.click("#new-work-item");
+      await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
+      await app.until(`document.getElementById("work-item-base").value !== "" && !document.getElementById("work-item-base").disabled`, "the plan's bases");
+      await choose("work-item-base", "origin/feature");
+      await pickIssue(2);
+      expect(await app.evaluate<string>(`document.getElementById("work-item-base-state").textContent`)).toBe("Fetching origin/feature…");
+      await choose("work-item-kind", "shell");
+      await app.click("#work-item-remember");
+      await created(ISSUES[2]?.title ?? "");
+      const status = await app.evaluate<string>(`document.getElementById("status").textContent`);
+      expect(status).toContain(KEEP_FAILED);
+      expect(status).toContain("could not be fetched (origin did not answer in 10 seconds)");
+      expect(unanswering.started().length).toBeGreaterThan(0);
+    } finally {
+      unanswering.stop();
       rmSync(CHOICE_FILE(), { recursive: true, force: true });
     }
   });
