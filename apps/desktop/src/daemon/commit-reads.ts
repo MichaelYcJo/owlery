@@ -226,8 +226,11 @@ export async function pathsOfCommit(worktree: string, commit: string): Promise<s
  * with its base there, which holds each commit of the base a merge
  * brought, they are the branch's own commits, as the pull request check's
  * rounds arm walks them
- * (`pr-check/skills/code-review/scripts/chain_check.py#follows`). It throws
- * git's words where a name is no commit.
+ * (`pr-check/skills/code-review/scripts/chain_check.py#follows`). A merge's
+ * resolution is read apart, which the order owes a round for where it
+ * changed a path outside the work item's directory
+ * (`round-commits.ts#owingRound`). It throws git's words where a name is no
+ * commit.
  */
 export async function pathsOfCommits(worktree: string, from: string, to: string, outside: string | null = null): Promise<string[]> {
   return nulPaths(await git(worktree, ["log", "--format=", "--name-only", "-z", `${from}..${to}`, ...(outside === null ? [] : [`^${outside}`])], BRANCH_OUTPUT_BYTES));
