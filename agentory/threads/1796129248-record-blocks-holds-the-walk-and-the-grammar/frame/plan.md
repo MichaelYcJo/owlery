@@ -56,4 +56,5 @@ None. The work adds no migration, no environment variable and no dependency, bre
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-02 | What did the reading at the spawn propose? 0 proposals: 0 agree, 0 agree with a change, 0 reject. The issue's *Done when* items stand in phase 1; the branch took `origin/release/v0.3.2` at `5caba7c8` by a merge that resolved no path by hand, which brings the squash merges of #546 and #564 the phase stands on (*Overlap with the release*). | The frame at `b7c5fce1`; issue #582 | the plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*, AgenticSeal 0.46.0 |
+| 2026-12-02 | Which candidates of *What the daemon could do beyond the issue* does this work take? None, as the frame says: the first stands as #633 and the second as #584. | `frame/design.md` *What the daemon could do beyond the issue* | `CLAUDE.md` *Framing and research* |
