@@ -278,7 +278,7 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
 
   it("reads a small last fix pass as cleared where the newest verdict confirms its close, whoever wrote the records, and as lapsed, owing the verifying round, where a cleared verdict confirms none, and over the bound as lapsed whatever the verdict confirms, and leaves a merge of the base out of the count (S9, S8)", async () => {
     /** A branch whose round 1 left finding 1, closed `fixed` by a commit of `feature.txt`, then the gate's run and a cleared verdict on the head with the confirms lines given; `config` is the records root's `config.json`. */
-    const fixedBranch = (confirms: string[], config: Record<string, unknown> = { "Record language": "English" }) => {
+    const fixedBranch = (confirms: string[], config: Record<string, unknown> = { "Record language": "English" }, onBranch: Record<string, unknown> | null = null) => {
       const made = temporaryRepository();
       cleanups.push(made.remove);
       const repo = made.repo;
@@ -286,6 +286,8 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
       write(repo, "agentory/config.json", `${JSON.stringify(config, null, 2)}\n`);
       const base = commitAll(repo, "chore: add the place for work records");
       git(repo, "checkout", "--quiet", "-b", BRANCH);
+      // `onBranch` is the `config.json` the branch commits before round 1's target, so the head holds another key than the base.
+      if (onBranch !== null) write(repo, "agentory/config.json", `${JSON.stringify(onBranch, null, 2)}\n`);
       write(repo, "feature.txt", "A greeting\n");
       write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, "2026-11-23"));
       const target = commitAll(repo, "feat: greet");
@@ -308,6 +310,12 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     expect(await unconfirmed.read()).toEqual({ state: "lapsed", commit: unconfirmed.gate, why: `The verdict that cleared \`${unconfirmed.gate.slice(0, 7)}\` holds no \`confirms:\` line for \`round-1#1\`, so Review round 2, the verifying round, is owed.` });
     const over = fixedBranch(["round-1#1"], { "Record language": "English", "Small change": { lines: 1 } });
     expect(await over.read()).toEqual({ state: "lapsed", commit: over.gate, why: `Review round 2 is owed after the cleared commit \`${over.gate.slice(0, 7)}\`.` });
+    // The count reads `Small change` as the head holds it: not the base's key, and not an edit of the worktree's file that no commit holds.
+    const overOnBranch = fixedBranch(["round-1#1"], { "Record language": "English" }, { "Record language": "English", "Small change": { lines: 1 } });
+    expect(await overOnBranch.read()).toMatchObject({ state: "lapsed", why: `Review round 2 is owed after the cleared commit \`${overOnBranch.gate.slice(0, 7)}\`.` });
+    write(confirmed.repo, "agentory/config.json", `${JSON.stringify({ "Record language": "English", "Small change": { lines: 1 } }, null, 2)}\n`);
+    expect(await confirmed.read()).toEqual({ state: "cleared", commit: confirmed.gate, why: null });
+    git(confirmed.repo, "checkout", "--quiet", "--", "agentory/config.json");
     // S8: a merge of the base that brings 60 lines of another file is left out of the count, so the merge owes the gate and no round.
     git(confirmed.repo, "checkout", "--quiet", "main");
     write(confirmed.repo, "other.txt", Array.from({ length: 60 }, (_, line) => `line ${String(line)}\n`).join(""));
