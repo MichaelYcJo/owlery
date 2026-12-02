@@ -14,6 +14,8 @@
 
 ## Not done
 
+A daemon that ends between the write of a settlement's or an inspector's ruling's decision and its commit still leaves the decision in the worktree's `decisions.md`, and the next start writes a second one beside it. Round 1's finding 1 fix takes the decision back out where the commit fails and the daemon goes on (`apps/desktop/src/daemon/daemon-record.ts#withdrawn`). It removes nothing at a start, since a decision of the same stage cannot be told from the person's own words without a link between a decision and its stage.
+
 The option `byPerson` of `Daemon#startChain`, and the `first` that `apps/desktop/src/daemon/daemon-chain-run.ts` passes to `chain/step.ts#gateBefore`, no longer change the daemon's order: `gateBefore` reads `first` only in a run that does not settle, which the chain command's alone is. Taking them out of the daemon's start, its callers and the cases that pass them was within reach and not taken. The removal touches every start of a chain and its cases, outside what *Scope* names, and the value is harmless where it stands.
 
 `docs/` is the settle's (`frame/design.md` `## Rule changes`).

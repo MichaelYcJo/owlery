@@ -12,6 +12,8 @@ Issue #538. The daemon's chain stopped for the person at three places: at the ce
 - **A cut between an `undecided` verdict and its ruling is recovered.** The ruling now runs at the start of the next turn of the chain, from the branch's own commits, so a daemon that ended after the verdict and before the ruling asks the ruling and not another inspection.
 - **A settlement's record is read back before its decision is written.** A round record that cannot take the settlement's close blocks refuses the settlement before the decision is written, so no decision, close block or commit is left behind.
 - **The orchestrator's and the inspector's definitions say so.** `apps/desktop/role-bundle/agents/orchestrator.md` gives the settlement's form and the `defer` ruling, and drops the argument for the stops; `apps/desktop/role-bundle/agents/inspector.md` says that a question the orchestrator carried ends the inspector's questions.
+- **A failed commit takes its decision back out.** A settlement or an inspector's ruling whose commit fails no longer leaves its decision in `decisions.md`, so the stage asked again writes it once, and a stale `heavy:` line no longer reaches `Read before merging`.
+- **A settlement of many findings keeps every finding's grounds.** The decision's `grounds:` line gives each finding an even share of what a record's text keeps, so the fix pass's prompt names each finding left to fix with grounds.
 
 ### What stays as it is
 
