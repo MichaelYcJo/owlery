@@ -185,9 +185,10 @@ export function worktreeReads(worktree: string): StandInCall[] {
 
 /**
  * Holds that the file tools' reads of the worktree were not refused and were answered with the file. `results` are the
- * tool results the stand-in's requests repeated, `before` the number of calls the stand-in made before `worktreeReads`
- * (its first call, `Bash`, among them is counted by the id it names: `toolu_stand_in_<n>`, from 2 on). Each check is
- * bound to its call's id, because the command's own output and the earlier results hold some of the file's text.
+ * tool results the stand-in's requests repeated, `before` the number of calls `fileReads` makes, which come right
+ * after the stand-in's first call, `Bash`: the stand-in names its calls after the first `toolu_stand_in_<n>` from 2 on.
+ * Each check is bound to its call's id, because the command's own output and the earlier results hold some of the
+ * file's text.
  */
 export function expectWorktreeReadsHeld(results: readonly Record<string, unknown>[], before: number, worktree: string): void {
   const readme = readFileSync(join(worktree, "README.md"), "utf8");
