@@ -12,37 +12,12 @@
 // function says otherwise.
 import { existsSync, lstatSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
-import {
-  type Ask,
-  BUILT_BY_TRAILER,
-  PHASE_FOUND,
-  PHASES_FOLDER,
-  PLAN_FILE,
-  buildPrompt,
-  buildSubject,
-  isRecordSubject,
-  phaseFile,
-  type ChainBase,
-  ChainStop,
-  FRAME_FILES,
-  FRAME_FOLDER,
-  ROUNDS_FOLDER,
-  type StagePrompt,
-  type StageRefusals,
-  type Standing,
-  type Step,
-  asksOf,
-  fixPassPrompt,
-  fixPassRecord,
-  fixPassSubject,
-  type HeavyRuns,
-  fixedCommitsHeld,
-  inFolder,
-  issueRecordPath,
-  roundFile,
-  roundPrompt,
-  roundRecordOf,
-} from "./chain";
+import { type Ask, type StageRefusals, asksOf, fixPassRecord, fixedCommitsHeld, roundRecordOf } from "./chain/answers";
+import { BUILT_BY_TRAILER, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, fixPassSubject, roundFile } from "./chain/record-names";
+import { buildPrompt, type StagePrompt, fixPassPrompt, type HeavyRuns, issueRecordPath, roundPrompt } from "./chain/prompts";
+import type { ChainBase } from "./chain/standing";
+import { ChainStop } from "./chain/says";
+import { type Standing, type Step, inFolder } from "./chain/step";
 import { withApplied } from "./decision-record-text";
 import { RECORD_FILE, ROUTING_FILE, writeRecord } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
@@ -64,7 +39,7 @@ import { commitNamed, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, li
  */
 export type Lists = (command: string, paths: readonly string[], worktree: string) => Promise<{ exitCode: number | null; output: string }>;
 
-/** The stage a subject of Owlery's names where it is the subject of the commit that records a phase (`chain.ts#buildSubject`) or a fix pass (`chain.ts#fixPassSubject`), and null for any other subject. */
+/** The stage a subject of Owlery's names where it is the subject of the commit that records a phase (`chain/record-names.ts#buildSubject`) or a fix pass (`chain/record-names.ts#fixPassSubject`), and null for any other subject. */
 function stageRecorded(subject: string): { phase: number } | { round: number } | null {
   const [, phase] = /^chore: record phase (\d+) of the build$/u.exec(subject) ?? [];
   if (phase !== undefined && buildSubject(Number(phase)) === subject) return { phase: Number(phase) };
@@ -104,21 +79,21 @@ export async function runsSince(worktree: string, standing: Standing, base: Chai
 }
 
 /**
- * The heavy runs a crafter's prompt names (`chain.ts#heavyRunsLines`), read
- * at the head: the records root's `config.json` as the head holds it, the
- * root being the folder that holds `threads/`, as `chain.ts#standingOf`
- * reads it; the commit `runsSince` gives; for each heavy command whose input
- * `records-place.ts#heavyInputsOf` reads, the paths git selects by its
- * pathspecs between that commit and the head (`commit-reads.ts#pathsBetween`),
- * with every path outside the work item's directory as the input where its
- * entry did not read or git refuses a pathspec of it, and the files the head
- * holds in the folder of the work item's directory named as the command;
- * and, where `Tests reading paths` names a command, what `lists` gives for
- * the paths changed outside the work item's directory since that commit,
- * each line a file the worktree holds, once each. The command is run once,
- * and not where no such path changed. A command that exits with a code
- * other than 0, or is ended, names no file, and the block quotes the first
- * line it printed.
+ * The heavy runs a crafter's prompt names (`chain/prompts.ts#heavyRunsLines`),
+ * read at the head: the records root's `config.json` as the head holds it, the
+ * root being the folder that holds `threads/`, as
+ * `chain/standing.ts#standingOf` reads it; the commit `runsSince` gives; for
+ * each heavy command whose input `records-place.ts#heavyInputsOf` reads, the
+ * paths git selects by its pathspecs between that commit and the head
+ * (`commit-reads.ts#pathsBetween`), with every path outside the work item's
+ * directory as the input where its entry did not read or git refuses a pathspec
+ * of it, and the files the head holds in the folder of the work item's
+ * directory named as the command; and, where `Tests reading paths` names a
+ * command, what `lists` gives for the paths changed outside the work item's
+ * directory since that commit, each line a file the worktree holds, once each.
+ * The command is run once, and not where no such path changed. A command that
+ * exits with a code other than 0, or is ended, names no file, and the block
+ * quotes the first line it printed.
  */
 async function heavyRunsOf(worktree: string, standing: Standing, base: ChainBase, lists: Lists): Promise<HeavyRuns> {
   const directory = standing.directory.split("\\").join("/");
@@ -135,7 +110,7 @@ async function heavyRunsOf(worktree: string, standing: Standing, base: ChainBase
     try {
       changed = await pathsBetween(worktree, since.commit, standing.head, input);
     } catch (error) {
-      // A declaration git refuses costs a run and never skips one, as the broad gate's does (`chain.ts#standingOf`).
+      // A declaration git refuses costs a run and never skips one, as the broad gate's does (`chain/standing.ts#standingOf`).
       refused = `git refuses a pathspec of \`${name}\` of \`${CHECK_INPUTS_KEY}\` (${(error instanceof Error ? error.message : String(error)).split("\n")[0] ?? ""})`;
       input = outside;
       changed = await pathsBetween(worktree, since.commit, standing.head, input);
@@ -195,9 +170,9 @@ function looseRecords(loose: readonly string[], directory: string, phase: number
  * made are read, one that failed or asked among them, and not those of the
  * stage alone. The start is Owlery's record commit of the nearest phase
  * before it that a commit closed: the commit after the one that phase's
- * Status cell names, which carries `chain.ts#buildSubject` of that phase.
- * Where no phase before it is so closed, the start is the newest commit on
- * that line after the base that changed `frame/plan.md` and no path outside
+ * Status cell names, which carries `chain/record-names.ts#buildSubject` of that
+ * phase. Where no phase before it is so closed, the start is the newest commit
+ * on that line after the base that changed `frame/plan.md` and no path outside
  * the work item's `frame/` folder, a fold's or a person's commit of the
  * plan, and the base where none did, whatever commit that changes a path
  * outside the work item's directory stands before it: a merge of the base,
@@ -211,10 +186,10 @@ function looseRecords(loose: readonly string[], directory: string, phase: number
  * on the line, to `head`, so a stage's own commit that changes the plan is
  * one of them though it is then the plan's newest, less Owlery's own: each
  * that carries a subject Owlery's record commits carry
- * (`chain.ts#isRecordSubject`) and changes no path outside the directory,
- * a ruling's during the build and the commit of the person's answers among
- * them. `buildStage` and `recordBuild` both read it, so the two refuse the
- * same commits with the same sentence. It throws a `ChainStop` that names
+ * (`chain/record-names.ts#isRecordSubject`) and changes no path outside the
+ * directory, a ruling's during the build and the commit of the person's answers
+ * among them. `buildStage` and `recordBuild` both read it, so the two refuse
+ * the same commits with the same sentence. It throws a `ChainStop` that names
  * the plan's cell where the commit after the one it names carries another
  * subject or the line holds no such commit, and one that names the path
  * where a commit of the phase changed a record the build does not write.
@@ -246,8 +221,8 @@ async function phaseCommits(worktree: string, standing: Standing, phase: number,
 }
 
 /**
- * A build stage's prompt (`chain.ts#buildPrompt`): the phase and the plan's
- * phases, the commit the phase starts after, which is the commit the
+ * A build stage's prompt (`chain/prompts.ts#buildPrompt`): the phase and the
+ * plan's phases, the commit the phase starts after, which is the commit the
  * Status cell of the nearest phase before it that a commit closed names, and
  * the base for a phase with none before it, the records that stand, each
  * commit of the phase an earlier stage of it made (`phaseCommits`), and
@@ -273,10 +248,10 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
 
 /**
  * Reads what a crafter's build of a phase left and commits the phase's
- * records (`chain.ts#buildSubject`), with `IADD-Routing:`, `IADD-Built-By:`
- * with `builtBy`, and the rows of the calls the stage's rule refused,
- * where each of these holds: neither a commit of the phase, from its start
- * or from the head the prompt named, whichever stands earlier
+ * records (`chain/record-names.ts#buildSubject`), with `IADD-Routing:`,
+ * `IADD-Built-By:` with `builtBy`, and the rows of the calls the stage's rule
+ * refused, where each of these holds: neither a commit of the phase, from its
+ * start or from the head the prompt named, whichever stands earlier
  * (`phaseCommits`), so the stage's own commits are read whatever the start,
  * nor a change no commit holds touches a record the build
  * does not write: `routing.md`, `decisions.md`, `issue.md`, the three files
@@ -337,9 +312,9 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
 // A review round.
 
 /**
- * A round's prompt (`chain.ts#roundPrompt`): the round's target, the paths
- * the reviewed commits changed and their diff. Round 1 reads the branch from
- * where it left its base, and a verifying round the commits after the last
+ * A round's prompt (`chain/prompts.ts#roundPrompt`): the round's target, the
+ * paths the reviewed commits changed and their diff. Round 1 reads the branch
+ * from where it left its base, and a verifying round the commits after the last
  * record's target.
  */
 export async function roundStage(place: Place, standing: Standing, step: Extract<Step, { is: "round" }>, base: ChainBase): Promise<StagePrompt> {
@@ -349,12 +324,12 @@ export async function roundStage(place: Place, standing: Standing, step: Extract
 
 /**
  * Writes a proofer's answer as its round's record: it takes the record from
- * the answer (`chain.ts#roundRecordOf`), writes it unchanged to
+ * the answer (`chain/answers.ts#roundRecordOf`), writes it unchanged to
  * `trail/rounds/round-<N>.md` and commits it, where the worktree's head is
  * still the round's target and the worktree holds no change outside the work
  * item's directory. Where one of those does not hold, or the reader refuses
  * the record, nothing is written. It gives the questions the answer asks
- * above its record (`chain.ts#asksOf`), and an `asks:` block the reader
+ * above its record (`chain/answers.ts#asksOf`), and an `asks:` block the reader
  * refuses is refused here as well.
  */
 export async function recordRound(place: Place, standing: Standing, step: Extract<Step, { is: "round" }>, answer: string, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<Ask[]> {
@@ -379,7 +354,7 @@ export async function fixPassCommitted(place: Place, standing: Standing, step: E
   return (await fileAt(place.worktree, standing.head, relative(place.worktree, file))) ?? "";
 }
 
-/** A fix pass's prompt (`chain.ts#fixPassPrompt`), with each path of the worktree no commit holds but the record of decisions, which a fix pass the daemon's end cut left (`commit-reads.ts#uncommittedPaths`), the heavy runs it owes read against the chain's base (`heavyRunsOf`), and the round record the pass's record is read against (`fixPassCommitted`). */
+/** A fix pass's prompt (`chain/prompts.ts#fixPassPrompt`), with each path of the worktree no commit holds but the record of decisions, which a fix pass the daemon's end cut left (`commit-reads.ts#uncommittedPaths`), the heavy runs it owes read against the chain's base (`heavyRunsOf`), and the round record the pass's record is read against (`fixPassCommitted`). */
 export async function fixPassStage(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, base: ChainBase, lists: Lists): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await fixPassCommitted(place, standing, step);
   // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
@@ -402,8 +377,8 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
  * name (`record-blocks.ts#isSessionId`): a later inspection reads the sessions
  * that built the work from that trailer. `applied` runs once the reversals
  * are written, before the commit. It gives the questions the answer asks
- * (`chain.ts#asksOf`) and the numbers of the findings the pass left open,
- * which the caller decides on: the record is committed either way.
+ * (`chain/answers.ts#asksOf`) and the numbers of the findings the pass left
+ * open, which the caller decides on: the record is committed either way.
  */
 export async function recordFixPass(
   place: Place,

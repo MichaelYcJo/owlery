@@ -1,7 +1,7 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
 import { paneCap, paneChoices, paneInFront, paneScrollback, recentKept, replayStep, screenMoves, screenTurns, sideBySideTitle, stageGrid, stageOf, tabMenu, tabSays, tellsSize } from "../src/renderer/view/stage";
-import { type PaneKindInfo, type TabColour } from "../src/shared/protocol";
+import type { PaneKindInfo, TabColour } from "../src/shared/protocol-sessions";
 import { EARLIER_MACHINE, KINDS, MACHINE, MARKED_TABS, plain, session, SHELL_TABS } from "./view-fixtures";
 
 describe("tabSays", () => {

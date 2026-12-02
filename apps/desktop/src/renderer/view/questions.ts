@@ -4,7 +4,9 @@
 // answers it sends, and the section of a work item's view that lists the
 // questions of its batch. Like every module of this folder, it draws nothing.
 import { inBatch, openInBatch, requestBatch, type RequestBatch } from "../../shared/batch";
-import { type Look, type Question, type WorkItem } from "../../shared/protocol";
+import type { Look } from "../../shared/protocol";
+import type { Question } from "../../shared/protocol-decisions";
+import type { WorkItem } from "../../shared/protocol-work-item";
 import { batchWait } from "./line";
 import { ageOf } from "./words";
 import { issueMark, lookedAt, parkedWith, parkQuestions, questionsOf } from "./work-item";

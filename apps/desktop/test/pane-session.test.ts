@@ -22,7 +22,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { HookServer, paneCommands, writeHookSettings, type HookEvent } from "../src/daemon/hooks";
 import { carriedIn, paneHead, writePaneChain } from "../src/daemon/pane-chain";
 import { TerminalSession, terminalEnv } from "../src/daemon/pty";
-import { MARKER, workflowText } from "../src/daemon/records-place";
+import { workflowText } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
 
 /** The run, started by `pnpm run pane:run`. */

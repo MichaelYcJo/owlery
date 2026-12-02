@@ -9,11 +9,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { heavyUnreadSays, ignoredSentSays, reviewedSays, routingText, stoppedSays } from "../src/daemon/chain";
-import { readDecisionRecord, routeRows, withDecision, withStep } from "../src/daemon/decision-record";
+import { heavyUnreadSays, ignoredSentSays, reviewedSays, stoppedSays } from "../src/daemon/chain/says";
+import { routingText } from "../src/daemon/chain/routing";
+import { readDecisionRecord, withDecision, withStep } from "../src/daemon/decision-record-text";
+import { routeRows } from "../src/daemon/routing-declaration";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { BACK_CLOSE, BACK_OPEN, backSection, createPullRequest, ghEnvironment, viewPullRequest } from "../src/daemon/github";
-import type { Chain, ChainStage, Usage } from "../src/shared/protocol";
+import type { Chain, ChainStage } from "../src/shared/protocol-chain";
+import type { Usage } from "../src/shared/protocol-ledger";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { type Cleanups, DIRECTORY, NAME, NOW, PULL_REQUEST_URL, TODAY, bareRemote, clean, client, commitAll, commitsAfterMain, ghStandIn, head, heldGit, judges, noted, roles, roundRecord, runSection, standing, status, write, stageWorld } from "./chain-run";
 import { branchOf, git, writeStore } from "./repositories";
@@ -677,7 +680,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     const at = head(a.worktree);
     // The hook holds the change's commit, past `routeCommitted`'s read of the pull request, until the case lets it go.
     const [started, go] = [join(stood.made.base, "hook-started"), join(stood.made.base, "hook-go")];
-    standIn(join(stood.made.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ]; do sleep 0.05; done`);
+    standIn(join(stood.made.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done`);
     onOwlChain(stood.made.repo);
     const before = noting.started.length;
     c.send({ type: "changeRoute", requestId: 7, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "One file of copy." });

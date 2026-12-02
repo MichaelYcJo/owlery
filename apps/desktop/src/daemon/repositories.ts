@@ -1,11 +1,15 @@
 import { lstatSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import { type Chain, type Group, type PullRequest, type RouteChoice, type WorktreeSetup, isRouteChoice } from "../shared/protocol";
-import { type WrittenChain, chainRead, isChain } from "./chain";
+import type { Chain } from "../shared/protocol-chain";
+import type { PullRequest } from "../shared/protocol-github";
+import type { Group } from "../shared/protocol-repository";
+import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
+import type { WorktreeSetup } from "../shared/protocol-work-item";
+import { type WrittenChain, chainRead, isChain } from "./chain/store";
 import { isPullRequest, pullRequestOf } from "./github";
 import { writeWholeFile } from "./whole-file";
+import { repositoryOfSync } from "./worktree-repository";
 import { DAEMON_STOPPED, isWorktreeSetup, setupOf } from "./worktree-setup";
-import { repositoryOfSync } from "./worktrees";
 
 const FILE = "repositories.json";
 /** The list a build before the repositories kept, of work items alone. It is read where `FILE` does not exist, and never written. */
@@ -39,7 +43,7 @@ export interface StoredWorkItem {
   accountId: number | null;
   /** Its worktree's size, as `du -sk` measured it once after its setup, in kilobytes of 1,024 bytes, with the time of the measure; null until it is measured. */
   worktreeSize: WorktreeSize | null;
-  /** The person's latest answer on its route, with the daemon's clock at the answer: in the "New work item" form at the creation, in a Claude Code pane of the work item where the creation carried none (`RepositoryStore#answerRoute`), or in the work item's view of Owlery's window (`RepositoryStore#setRoute`), whose answer replaces the one that stood; null where none of them carried one. Only the person's answer in Owlery's window, in the form or in the view, carries the merge, and no file of the branch changes it: the merge reads it as the person's choice (`chain.ts#mergeOwed`). */
+  /** The person's latest answer on its route, with the daemon's clock at the answer: in the "New work item" form at the creation, in a Claude Code pane of the work item where the creation carried none (`RepositoryStore#answerRoute`), or in the work item's view of Owlery's window (`RepositoryStore#setRoute`), whose answer replaces the one that stood; null where none of them carried one. Only the person's answer in Owlery's window, in the form or in the view, carries the merge, and no file of the branch changes it: the merge reads it as the person's choice (`chain/pull-request.ts#mergeOwed`). */
   route: StoredRoute | null;
   /** The person's change of the route in the work item's view that no commit of its `routing.md` holds yet, with the grounds the person gave and the daemon's clock at the change, which `RepositoryStore#routeWritten` clears once a commit holds it; null where none waits, and in every store an earlier build wrote. */
   routeChange: RouteChange | null;
@@ -78,7 +82,7 @@ export interface StoredRepository {
   workItems: StoredWorkItem[];
   /** The account a person set on it, by its id, or null where none is set there. */
   accountId: number | null;
-  /** The patterns of the branches the person merges, as its settings name them (`shared/protocol.ts#matchesBranch`), or null where the person named none, which reads as `PERSON_MERGES_DEFAULT`. Never empty. */
+  /** The patterns of the branches the person merges, as its settings name them (`shared/protocol-route.ts#matchesBranch`), or null where the person named none, which reads as `PERSON_MERGES_DEFAULT`. Never empty. */
   personMerges: string[] | null;
 }
 
@@ -314,7 +318,7 @@ function readJson(file: string): unknown {
  * failed: its pane ended with the daemon that started it. Every setup is
  * read naming no pane, since the next daemon gives that pane's id to another. A work item
  * written before a chain was kept is read with none, and one whose chain was
- * running is read with that chain stopped (`chain.ts#chainRead`). A work
+ * running is read with that chain stopped (`chain/store.ts#chainRead`). A work
  * item written before a pull request was kept is read with none, and so is
  * one written before requests were kept, and a file written then, which
  * states no count of requests, goes on from one past the highest request it
@@ -342,7 +346,7 @@ export class RepositoryStore {
   private file: string | undefined;
   private counts: Counts = { nextWorkItemId: 1, nextRepositoryId: 1, nextGroupId: 1, nextRequestId: 1 };
   private setAsideFile: SetAside | null = null;
-  // The work items whose chain the file held `running`, which the load read as stopped (`chain.ts#chainRead`), in the file's order.
+  // The work items whose chain the file held `running`, which the load read as stopped (`chain/store.ts#chainRead`), in the file's order.
   private readonly cut: number[] = [];
 
   constructor(
@@ -387,7 +391,7 @@ export class RepositoryStore {
     this.countPast();
   }
 
-  /** The work items whose chain the store's load read `running`, which the daemon's end cut: the load read each as stopped (`chain.ts#chainRead`), and the daemon starts each again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`). It does not change after the load. */
+  /** The work items whose chain the store's load read `running`, which the daemon's end cut: the load read each as stopped (`chain/store.ts#chainRead`), and the daemon starts each again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`). It does not change after the load. */
   cutAtLoad(): readonly number[] {
     return this.cut;
   }

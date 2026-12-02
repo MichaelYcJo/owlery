@@ -4,7 +4,7 @@
 // repository it asks for, and the dialog that takes the message a person
 // reverses a decision with. What each says is a function of a module of
 // ./view/.
-import { type DestinationChoice, ROUTE_OPTIONS, type RouteName } from "../shared/protocol";
+import { type DestinationChoice, ROUTE_OPTIONS, type RouteName } from "../shared/protocol-route";
 import { byId, held, request, send } from "./shared";
 import { accountChoices } from "./view/accounts";
 import { decisionLines } from "./view/decisions";

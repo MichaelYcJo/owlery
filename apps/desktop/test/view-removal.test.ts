@@ -1,7 +1,7 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
 import { archivalOf, daemonEnding, deleteChoice, deleteSays, deletionOf, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections } from "../src/renderer/view/removal";
-import { type WorkItem, type WorkItemLoss } from "../src/shared/protocol";
+import type { WorkItem, WorkItemLoss } from "../src/shared/protocol-work-item";
 import { headless, KINDS, LOGIN, PROJECT, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
 
 describe("removalOf", () => {

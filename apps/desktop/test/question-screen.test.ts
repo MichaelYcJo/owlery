@@ -16,9 +16,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { routingText } from "../src/daemon/chain";
-import { type DecisionRecord, RECORD_FILE, readDecisionRecord, withBatchQuestion, withNoBatch } from "../src/daemon/decision-record";
-import { MARKER } from "../src/daemon/records-place";
+import { routingText } from "../src/daemon/chain/routing";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { type DecisionRecord, readDecisionRecord, withBatchQuestion, withNoBatch } from "../src/daemon/decision-record-text";
+import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";

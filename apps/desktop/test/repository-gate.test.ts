@@ -8,7 +8,10 @@
 // documents and code, a release branch one commit further on, which changes
 // code, and the branch `topic` cut from it, with remote-tracking branches of
 // `origin` for both. The suite's command is a stand-in `pnpm` first on PATH,
-// which notes its arguments and exits with the code a case gives it.
+// which notes its arguments and exits with the code a case gives it. It
+// writes no record of its failures, so a suite that fails reaches the gate's
+// reruns (`scripts/gate-reruns.mjs`), which say that no file runs alone; the
+// reruns' own cases stand in `apps/desktop/test/gate-reruns.test.ts`.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -81,6 +84,9 @@ function gate(copy: { base: string; repo: string; bin: string }, args: string[] 
 /** The leg's line for the built repository's three documents. */
 const LEG = "The documents' leg passed: 3 documents, each with its Korean twin.\n";
 
+/** The reruns' line where the suite failed with the code 3 and wrote no record of its failures (`scripts/gate-reruns.mjs`). */
+const NO_RECORD = "The whole run left no record of its failures, so no file runs alone and the gate fails with the whole run's code, 3.\n";
+
 /** The notice's line where the change since the nearest base grew no file past the guide (`scripts/file-sizes-notice.mjs`). */
 const GREW_NONE = `No file under ${FOLDERS.join(" or ")} grew past the guide of ${GUIDE} lines since the merge base with ${RELEASE}.\n`;
 
@@ -133,7 +139,7 @@ describe("a change the suite reads", () => {
     }
     // The branch now changes the list's last document alone.
     const ran = gate(copy, [], { PNPM_EXIT: "3" });
-    expect(ran).toEqual({ status: 3, stdout: `${LEG}${GREW_NONE}The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds ${SUITE_READS.at(-1) ?? ""}, which the suite reads (scripts/suite-reads.mjs), so the suite runs: pnpm -r run check.\n`, stderr: "", pnpm: ["-r run check"] });
+    expect(ran).toEqual({ status: 3, stdout: `${LEG}${GREW_NONE}The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds ${SUITE_READS.at(-1) ?? ""}, which the suite reads (scripts/suite-reads.mjs), so the suite runs: pnpm -r run check.\n${NO_RECORD}`, stderr: "", pnpm: ["-r run check"] });
   });
 
   it("runs the suite where the change holds a path outside the documents, committed, staged, changed in the working tree or not tracked", async () => {
@@ -315,7 +321,7 @@ describe("the notice of the files past the guide", () => {
     const ran = gate(copy, [], { PNPM_EXIT: "3" });
     expect(ran).toEqual({
       status: 3,
-      stdout: `${LEG}apps/desktop/src/big.ts: ${GUIDE + 1} lines, past the guide of ${GUIDE}, and no file at this path at the merge base with ${RELEASE}.\nThe change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/big.ts, which is no document, so the suite runs: pnpm -r run check.\n`,
+      stdout: `${LEG}apps/desktop/src/big.ts: ${GUIDE + 1} lines, past the guide of ${GUIDE}, and no file at this path at the merge base with ${RELEASE}.\nThe change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/big.ts, which is no document, so the suite runs: pnpm -r run check.\n${NO_RECORD}`,
       stderr: "",
       pnpm: ["-r run check"],
     });
@@ -335,7 +341,7 @@ describe("the notice of the files past the guide", () => {
     expect(said).toMatch(new RegExp(`^The notice of the files past the guide against ${RELEASE.replaceAll(".", "\\.")} failed: apps/desktop/src/locked\\.ts could not be read: EACCES: `, "u"));
     expect({ ...ran, stdout: rest.join("\n") }).toEqual({
       status: 3,
-      stdout: `The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/locked.ts, which is no document, so the suite runs: pnpm -r run check.\n`,
+      stdout: `The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/locked.ts, which is no document, so the suite runs: pnpm -r run check.\n${NO_RECORD}`,
       stderr: "",
       pnpm: ["-r run check"],
     });

@@ -3,12 +3,12 @@
 // model in the batch, the text of a `routing.md` and its rewrites after the
 // orchestrator's judgment, the person's answer in the batch and a change in
 // the work item's view, and the route a pane's environment names
-// (`routeAnswerOf`). `chain.ts` re-exports each name.
-import type { DestinationChoice, RouteName } from "../../shared/protocol";
-import { DESTINATION_LABELS, JUDGED_LABEL, ROUTE_OPTIONS } from "../../shared/protocol";
+// (`routeAnswerOf`).
+import { type DestinationChoice, type RouteName, DESTINATION_LABELS, JUDGED_LABEL, ROUTE_OPTIONS } from "../../shared/protocol-route";
 import { AFTER_BATCH, MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type ModelRecommendation, STAGE_WORDS, type StageName, isModelChoice } from "../../shared/stage-models";
-import { type NewBatchQuestion, type RouteRows, groundsSaid, modelsValue, routeRecommends, routeRows, withRoute, withRouteJudgment } from "../decision-record";
+import type { NewBatchQuestion } from "../decision-record-text";
 import { ROUTE_BLOCK, assemble } from "../record-blocks";
+import { type RouteRows, groundsSaid, modelsValue, routeRecommends, routeRows, withRoute, withRouteJudgment } from "../routing-declaration";
 import { listed as namesListed } from "../stage-models";
 import type { OrchestratorRoute } from "./judgments";
 import { OPEN_PULL_REQUEST } from "./pull-request";
@@ -21,7 +21,7 @@ export interface RouteAnswer {
   in?: "pane" | "view";
 }
 
-/** The words of each route, as the form and a pane's route question offer them (`shared/protocol.ts#ROUTE_OPTIONS`). */
+/** The words of each route, as the form and a pane's route question offer them (`shared/protocol-route.ts#ROUTE_OPTIONS`). */
 function routeWords(route: RouteName): string {
   return ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? "";
 }
@@ -42,7 +42,7 @@ export const JUDGED_ROWS: Readonly<Record<OrchestratorRoute["route"], { review: 
   direct: { review: "straight to the PR", inspection: "none" },
 };
 
-/** The rows of each destination, as the same section gives them, with no `Merge` row under a destination that stops before the pull request, and its words in the window (`shared/protocol.ts#DESTINATION_LABELS`), where the merge names the work item's base in place of the base's name, which a routing is not given. */
+/** The rows of each destination, as the same section gives them, with no `Merge` row under a destination that stops before the pull request, and its words in the window (`shared/protocol-route.ts#DESTINATION_LABELS`), where the merge names the work item's base in place of the base's name, which a routing is not given. */
 const DESTINATIONS: Record<DestinationChoice, { destination: RouteRows["destination"]; merge: RouteRows["merge"] | null; words: string }> = {
   stop: { destination: "stop before the pull request", merge: null, words: DESTINATION_LABELS.stop },
   "pull-request": { destination: OPEN_PULL_REQUEST, merge: "the person", words: DESTINATION_LABELS["pull-request"] },
@@ -63,7 +63,7 @@ export const APART_LABEL = "Review only, or direct";
 /**
  * The route question a Claude Code pane puts before its first edit, as the
  * input of two `AskUserQuestion` calls, from the form's own words
- * (`shared/protocol.ts#ROUTE_OPTIONS`, `#DESTINATION_LABELS`). The tool
+ * (`shared/protocol-route.ts#ROUTE_OPTIONS`, `#DESTINATION_LABELS`). The tool
  * takes two to four options a question, so `ask` holds two questions, the
  * route and where the run ends, and its route question offers the whole
  * Owl Chain, a route left to the orchestrator and the inspection alone,
@@ -114,8 +114,8 @@ export function routeQuestions(): { ask: { questions: RouteQuestion[] }; apart: 
  * window, where it is `view`. Where `grounds` is given, as a change in the
  * view gives the person's (`daemon-route.ts#RouteSubject.commitRouteChange`), the sentence that
  * says the answer is followed by `Grounds: <grounds>.`, on one line
- * (`decision-record.ts#groundsSaid`). A route left to the orchestrator holds
- * `Automation` `yes`, and ends *Why this way* with `LEFT_SAYS` and the
+ * (`routing-declaration.ts#groundsSaid`). A route left to the orchestrator
+ * holds `Automation` `yes`, and ends *Why this way* with `LEFT_SAYS` and the
  * `route` block that waits for the orchestrator's judgment
  * (`record-blocks.ts#ROUTE_BLOCK`). Otherwise
  * it holds the `Automation` row with the answer given, which the chain
@@ -124,12 +124,12 @@ export function routeQuestions(): { ask: { questions: RouteQuestion[] }; apart: 
  * question, and the pull request check reads the file as a declaration
  * without the row. Where `issue` names the issue a work item was made from,
  * the routing is written at the work item's creation
- * (`stage-records.ts#recordIssue`): with no answer given, it says that Owlery
- * answered it at that creation, in place of the first start, and the work
- * item was made from the issue `issue.md` holds; with the person's answer,
+ * (`stages-before-build.ts#recordIssue`): with no answer given, it says that
+ * Owlery answered it at that creation, in place of the first start, and the
+ * work item was made from the issue `issue.md` holds; with the person's answer,
  * its *Why this way* closes with that issue. Where `models` holds a stage,
  * it holds the `Models` row before the `Branch` row, as
- * `decision-record.ts#modelsValue` writes its value. Where `handedOver`
+ * `routing-declaration.ts#modelsValue` writes its value. Where `handedOver`
  * says the person handed the work over in the "New work item" form, with
  * no pane (`daemon-creation.ts#CreationSubject.handOver`), it holds `Planning` `framer` and
  * `Implementation` `crafter`, whether or not an answer is given, and *Why
@@ -195,15 +195,16 @@ const LEFT_SAYS = "The orchestrator judges the route, and the block below holds 
 
 /**
  * The text of a routing whose route was left to the orchestrator, with the
- * orchestrator's judgment written in (`decision-record.ts#withRouteJudgment`):
- * the `Review` and `Inspection` rows of the route judged, as `JUDGED_ROWS`
- * holds them, and the block's four lines, the day, the commit `read` or
- * `nothing built` where it is null, `orchestrator` and the grounds, and a
- * line `recommends: <stage> <model>: <grounds>` for each recommendation of
- * `recommends`, which its caller gives where the judgment's prompt listed
- * the models (`stage-records.ts#recordRouteJudgment`). Every other row stays
- * as it stood, `Destination` and `Merge` among them. It throws what that
- * writer throws.
+ * orchestrator's judgment written in
+ * (`routing-declaration.ts#withRouteJudgment`): the `Review` and `Inspection`
+ * rows of the route judged, as `JUDGED_ROWS` holds them, and the block's four
+ * lines, the day, the commit `read` or `nothing built` where it is null,
+ * `orchestrator` and the grounds, and a line `recommends: <stage> <model>:
+ * <grounds>` for each recommendation of `recommends`, which its caller gives
+ * where the judgment's prompt listed the models
+ * (`stages-before-build.ts#recordRouteJudgment`). Every other row stays as it
+ * stood, `Destination` and `Merge` among them. It throws what that writer
+ * throws.
  */
 export function judgedRoutingText(text: string, judged: Omit<OrchestratorRoute, "models">, read: string | null, day: string, recommends: readonly ModelRecommendation[] = []): string {
   return withRouteJudgment(text, JUDGED_ROWS[judged.route], { day, read, by: "orchestrator", grounds: judged.grounds }, recommends);
@@ -214,11 +215,11 @@ export type BatchRoute = Exclude<RouteName, "left">;
 
 /**
  * The text of a routing with the route a person chose in the batch written
- * in (`decision-record.ts#withRoute`): the rows of the route as
+ * in (`routing-declaration.ts#withRoute`): the rows of the route as
  * `JUDGED_ROWS` holds them, direct as `straight to the PR` with `none`, the
  * line that says the change on the day given in the route's words of
- * `shared/protocol.ts#JUDGED_LABEL`, and no `route` block. It throws for a
- * route that leaves the route to the orchestrator, and what that writer
+ * `shared/protocol-route.ts#JUDGED_LABEL`, and no `route` block. It throws for
+ * a route that leaves the route to the orchestrator, and what that writer
  * throws.
  */
 export function rerouted(text: string, route: BatchRoute, day: string): string {
@@ -234,12 +235,12 @@ export interface ViewChoice {
 
 /**
  * The text of a routing with the route and the destination a person chose
- * in the work item's view written in (`decision-record.ts#withRoute`, its
+ * in the work item's view written in (`routing-declaration.ts#withRoute`, its
  * arm for the view): the rows of the route as `ROUTES` holds them and of the
  * destination as `DESTINATIONS` holds them, the block that waits for the
  * orchestrator's judgment for a route left to it, and the line that says
  * the change on the day given, in the route's words of
- * `shared/protocol.ts#ROUTE_OPTIONS` and the destination's of
+ * `shared/protocol-route.ts#ROUTE_OPTIONS` and the destination's of
  * `DESTINATIONS`, with the person's grounds. It throws what that writer
  * throws.
  */
@@ -249,7 +250,7 @@ export function changedInView(text: string, choice: ViewChoice, grounds: string,
   return withRoute(text, { review: route.review, inspection: route.inspection, words: viewWords(choice), view: { destination: destination.destination, merge: destination.merge, left: choice.route === "left", grounds } }, day);
 }
 
-/** The words of a choice in the work item's view, as the line of a change says them: the route's of `shared/protocol.ts#ROUTE_OPTIONS` and the destination's of `DESTINATIONS`, each in double quotes, joined with "and". */
+/** The words of a choice in the work item's view, as the line of a change says them: the route's of `shared/protocol-route.ts#ROUTE_OPTIONS` and the destination's of `DESTINATIONS`, each in double quotes, joined with "and". */
 export function viewWords(choice: ViewChoice): string {
   return `"${ROUTES[choice.route].words}" and "${DESTINATIONS[choice.destination].words}"`;
 }
@@ -267,9 +268,9 @@ const ROUTE_ASKS = "Which route does this work item take?";
  * stops before the pull request, and the judged route besides where it is
  * none of them: the review alone under a destination that opens the pull
  * request, or direct. Each option is the route's words of
- * `shared/protocol.ts#JUDGED_LABEL`, with what it implies: its hint of
- * `shared/protocol.ts#ROUTE_OPTIONS`, and for direct the sentence that the
- * person's look decides and the work ends at the branch. Its default is
+ * `shared/protocol-route.ts#JUDGED_LABEL`, with what it implies: its hint of
+ * `shared/protocol-route.ts#ROUTE_OPTIONS`, and for direct the sentence that
+ * the person's look decides and the work ends at the branch. Its default is
  * always the judged route, read from the rows (`routeChoiceOf`), so a
  * person who takes every default keeps the orchestrator's judgment, and the
  * judgment made again on the built diff with it. Its grounds are the
@@ -307,7 +308,7 @@ export const afterBatch = (): StageName[] => AFTER_BATCH.map(({ stage }) => stag
  * The questions of the batch that ask the person each model the
  * orchestrator recommended in its judgment of the route, one for each
  * `recommends:` line of the routing's judged `route` block, in its order
- * (`decision-record.ts#routeRecommends`), and none where the block holds no
+ * (`routing-declaration.ts#routeRecommends`), and none where the block holds no
  * such line. Each asks which model the stage runs on by its word of
  * `STAGE_WORDS`, with the line's grounds, by `orchestrator`, sets
  * `model <stage>`, offers the words of `MODEL_WORDS` in the order of
@@ -340,7 +341,7 @@ export function dayOf(now: number): string {
   return `${String(at.getFullYear())}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 }
 
-/** The route and the destination the rows of a routing declare (`decision-record.ts#routeRows`), as `JUDGED_ROWS` writes each judged route: direct where the review goes straight to the pull request and no inspection follows, the inspection alone where the review goes straight to the pull request and the inspector follows, the review alone where the review chain runs and no inspection follows, and the whole Owl Chain otherwise, which a route left to the orchestrator also writes; the branch where the run stops before the pull request, the merge where Owlery merges, and the pull request otherwise. A judged direct keeps the destination its rows give, the person's. */
+/** The route and the destination the rows of a routing declare (`routing-declaration.ts#routeRows`), as `JUDGED_ROWS` writes each judged route: direct where the review goes straight to the pull request and no inspection follows, the inspection alone where the review goes straight to the pull request and the inspector follows, the review alone where the review chain runs and no inspection follows, and the whole Owl Chain otherwise, which a route left to the orchestrator also writes; the branch where the run stops before the pull request, the merge where Owlery merges, and the pull request otherwise. A judged direct keeps the destination its rows give, the person's. */
 export function routeChoiceOf(rows: RouteRows): { route: Exclude<RouteName, "left">; destination: DestinationChoice } {
   const straight = rows.review === "straight to the PR";
   const route = straight && rows.inspection === "none" ? "direct" : straight ? "inspection" : rows.inspection === "none" ? "review" : "whole";

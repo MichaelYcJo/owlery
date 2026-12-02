@@ -2,7 +2,8 @@
 // place, the approval line, a notification and the summary say, and the
 // inspection's place for an inspection, which the approval line, the preview
 // and a view's foot show. Like every module of this folder, it draws nothing.
-import { type Inspection, type WorkItem } from "../../shared/protocol";
+import type { Inspection } from "../../shared/protocol-chain";
+import type { WorkItem } from "../../shared/protocol-work-item";
 import { shortCommit } from "./words";
 
 /** What a lapsed inspection is called, in two words: on the inspector's place, in a notification, in a line's second row and at the head of the inspection's place. */

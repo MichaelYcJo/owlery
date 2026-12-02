@@ -1,12 +1,14 @@
 // The chain command: what a pane's session calls to run the owl chain on the
 // branch it built. It is Owlery's code, built from the daemon's own modules
 // into `dist/chain.js`: it reads the worktree it is run in, says which stage
-// the records owe (`chain.ts#stepOwed`), or that the ceiling of rounds stops
-// the chain for the person before a fix pass, by the daemon's own rule
-// (`chain.ts#gateBefore`), hands the session that stage's
+// the records owe (`chain/step.ts#stepOwed`), or that the ceiling of rounds
+// stops the chain for the person before a fix pass, by the daemon's own rule
+// (`chain/step.ts#gateBefore`), hands the session that stage's
 // prompt, and turns each role's answer into a committed record through the
-// module the daemon's chain writes its records with (`stage-records.ts`). So
-// the order stays code, a judging role writes no record, and a gate is an
+// modules the daemon's chain writes its records with
+// (`stages-before-build.ts`, `build-stages.ts` and `stage-records.ts`, which
+// commit through `stage-commit.ts`). So the order stays code, a judging role
+// writes no record, and a gate is an
 // exit code Owlery's code read, in a pane as in the daemon's chain
 // (docs/architecture.md, "Code runs the order, the orchestrator judges"). On
 // the daemon's turn socket (`turn-socket.ts`) it asks for a turn on the
@@ -37,19 +39,12 @@
 // `chain-command-here.ts`, the subcommands that set a work item up in
 // `chain-command-setup.ts`, the stages' subcommands in
 // `chain-command-stages.ts`, and `ask` and `run` in
-// `chain-command-own-ends.ts`. This module exports again each name that
-// moved from it into those four, so an import of one from this path resolves
-// as it did.
-import { chainStoppedSays } from "./chain";
+// `chain-command-own-ends.ts`.
+import { chainStoppedSays } from "./chain/says";
 import { type CommandContext, type CommandEnd, Refusal, USAGE } from "./chain-command-here";
 import { chooseRoute, migrate, models, start } from "./chain-command-setup";
 import { body, fixPass, gate, inspect, owed, round, route } from "./chain-command-stages";
 import { ask, run } from "./chain-command-own-ends";
-
-export { type CommandContext, type CommandEnd, BASE_OPTION, USAGE } from "./chain-command-here";
-export { NO_DAEMON_ROUTE_SAYS } from "./chain-command-setup";
-export { BUILD_IN_A_PANE, FRAME_IN_A_PANE, ceilingRefusesSays } from "./chain-command-stages";
-export { NO_DEFAULT, RUN_REFUSED, daemonEndedSays, noDaemonSays, waitingSays } from "./chain-command-own-ends";
 
 /** The subcommands, in the order the usage names them. */
 export const SUBCOMMANDS = ["owed", "choose-route", "models", "start", "route", "round", "fix-pass", "gate", "inspect", "body", "migrate", "ask", "run"] as const;

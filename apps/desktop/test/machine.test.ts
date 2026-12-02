@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { placesFree, queueOrder } from "../src/daemon/agent-queue";
 import { AgentMemoryStore, LimitsStore, type MachineProbes, type MachineReader, readMachine, turnReading } from "../src/daemon/machine";
 import { agentsProposal, agentsSays, capRefusal, GIB, heavyProposal, heavySays, MIB, panesProposal, panesSays, readingSays, worktreesProposal, worktreesSays } from "../src/shared/machine";
-import type { MachineReading } from "../src/shared/protocol";
+import type { MachineReading } from "../src/shared/protocol-machine";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {

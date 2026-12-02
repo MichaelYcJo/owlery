@@ -2,7 +2,8 @@
 // draws it: its list of a repository's open issues, the read of one issue by
 // its number, the search of GitHub for the words typed, what the field says,
 // its keys and its pick. Like every module of this folder, it draws nothing.
-import { type ListedIssue, type WorkItem } from "../../shared/protocol";
+import type { ListedIssue } from "../../shared/protocol-github";
+import type { WorkItem } from "../../shared/protocol-work-item";
 import { NOT_ANSWERED_SAYS } from "./connection";
 
 /** An issue as a read of one gives it (../../shared/protocol, `readIssue`): what a list gives, and its state. */

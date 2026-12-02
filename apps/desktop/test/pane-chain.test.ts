@@ -87,7 +87,7 @@ describe("writePaneChain", () => {
     expect(readFileSync(headFile, "utf8")).toBe(paneHead());
     expect(statSync(launcher).mode & 0o777).toBe(0o700);
     expect(JSON.parse(execFileSync(launcher, ["owed"], { encoding: "utf8" })).args).toEqual(["owed"]);
-    // The command writes each stage's prompt under `chain/<work item>/` of the run folder (`chain-command.ts#stageFolder`), so a launcher named `chain` would stand where that folder goes.
+    // The command writes each stage's prompt under `chain/<work item>/` of the run folder (`chain-command-stages.ts#stageFolder`), so a launcher named `chain` would stand where that folder goes.
     mkdirSync(join(dir, "chain", "1-a-work-item"), { recursive: true });
   });
 });

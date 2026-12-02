@@ -4,7 +4,8 @@
 // turns of the panes on one terminal screen of the pool. Like every module of
 // this folder, it draws nothing.
 import { PANES_WITHOUT_CAP, SCROLLBACK_WITHOUT_DAEMON } from "../../shared/machine";
-import { type Machine, type PaneKind, type PaneKindInfo, type SessionInfo, TAB_COLOURS, type TabColour } from "../../shared/protocol";
+import type { Machine } from "../../shared/protocol-machine";
+import { type PaneKind, type PaneKindInfo, type SessionInfo, TAB_COLOURS, type TabColour } from "../../shared/protocol-sessions";
 import { type MenuEntry, type MenuItem, type MenuRowItem } from "./menus";
 
 /** The word that names each colour of a tab, in its menu's row, in its tooltip and to a screen reader. */

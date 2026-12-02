@@ -5,7 +5,7 @@
 // the dialog then draws. Against a daemon that keeps no cap the button that
 // opens it is hidden. The dialog's wait on the daemon's answer to a Save is
 // `MACHINE` (./dialog).
-import type { Cap } from "../shared/protocol";
+import type { Cap } from "../shared/protocol-machine";
 import { byId, held, send } from "./shared";
 import { capChanges, type CapRow, heavyQueue, heavyRanRows, machineDialog, machineQueue } from "./view/machine";
 import { type Asking } from "./dialog";

@@ -7,7 +7,11 @@
 // here.
 import type { WebSocket } from "ws";
 import { basename } from "node:path";
-import { type Account, type AccountRefresh, type ClientMessage, type HeadlessInfo, type PaneKind, type PaneKindInfo, type RoleStage, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, type Usage } from "../shared/protocol";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import { type Account, type AccountRefresh, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol-accounts";
+import type { HeadlessInfo, PaneKind, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
+import type { RoleStage } from "../shared/protocol-roles";
+import type { Usage } from "../shared/protocol-ledger";
 import type { AccountLogins, LoginCommand, LoginStatus, RoleAdapter, RoleEvent, RoleRun } from "./adapters/adapter";
 import type { AccountStore, StoredAccount } from "./accounts";
 import type { RepositoryStore } from "./repositories";

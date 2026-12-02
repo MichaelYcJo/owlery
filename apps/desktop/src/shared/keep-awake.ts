@@ -2,7 +2,7 @@
 // has, and the words each is offered in. The choice is the daemon's state and
 // not a client's own, so the daemon, the window and the phone later read it
 // here (docs/architecture.md, Overall layout).
-import type { KeepAwakeChoice } from "./protocol";
+import type { KeepAwakeChoice } from "./protocol-machine";
 
 /** The choices in the order the control offers them, each with the words a person reads. */
 export const KEEP_AWAKE_CHOICES: readonly { value: KeepAwakeChoice; label: string }[] = [

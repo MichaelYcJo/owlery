@@ -9,17 +9,21 @@
 import type { WebSocket } from "ws";
 import { basename, join, relative } from "node:path";
 import type { StageName } from "../shared/stage-models";
-import type { ClientMessage, PaneStage, ServerMessage, WordOwed } from "../shared/protocol";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { PaneStage, WordOwed } from "../shared/protocol-work-item";
 import { type BatchItem, requestBatch } from "../shared/batch";
-import { ROUTING_TRAILER, dayOf } from "./chain";
+import { ROUTING_TRAILER } from "./chain/record-names";
+import { dayOf } from "./chain/routing";
 import type { RecordSubject } from "./daemon-record";
 import type { RouteSubject } from "./daemon-route";
 import { cutText, joinedWithAnd } from "./daemon-text";
-import { RECORD_FILE, ROUTING_FILE, type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, withAnswer, withReversal, withStepTaken, workItemDirectory, writeRecord } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, workItemDirectory, writeRecord } from "./decision-record";
+import { type DecisionRecord, holdsWords, type OwedWords, owedWords, readDecisionRecord, withAnswer, withReversal, withStepTaken } from "./decision-record-text";
 import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
-import { type CommitBounds, commitPaths, fileAt, whyNoCommit } from "./worktrees";
+import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
+import { fileAt } from "./commit-reads";
 
 /** How long the daemon's close waits for the commits under way in the worktrees before it ends each one that still runs, where the options name no time. */
 export const COMMIT_CLOSE_WAIT_MS = 3000;
@@ -318,8 +322,8 @@ export class WordSubject {
    * a work item, through the record's writer, reads the record again for
    * the lists, and has the words the record owes committed (`tryWord`),
    * under a subject made from what is owed. It first asks git where the worktree stands
-   * (`worktrees.ts#whyNoCommit`), and the words of one worktree are read and
-   * written one after another, in the order they came. It throws, with the
+   * (`worktree-stands.ts#whyNoCommit`), and the words of one worktree are read
+   * and written one after another, in the order they came. It throws, with the
    * file as it stood and no commit, for a work item the daemon does not
    * keep, for one with no branch yet (`NO_BRANCH_TO_WRITE`), for a worktree
    * that is not on the work item's branch or has a rebase, a merge, a
@@ -372,15 +376,15 @@ export class WordSubject {
    * (`daemon-chain-start.ts#ChainStartSubject.batchItemOf`) and the request's batch from them
    * (`batch.ts#requestBatch`), checks every answer against those records, and
    * then asks git where each worktree that takes an answer stands
-   * (`worktrees.ts#whyNoCommit`) and reads each routing an answer rewrites
-   * (`chain.ts#rerouted`), and only then writes, each work item's answers
-   * through `personWrote` in the order of the request's work items, with its
-   * routing where a question that sets the route was answered with a route
-   * the routing does not hold, or with one it holds while a `route` block
-   * still leaves the route to the orchestrator, and where an answer to a
-   * question that sets a stage's model moves the routing's `Models` row
-   * (`daemon-route.ts#RouteSubject.modelsAnsweredOf`). It throws, with no file
-   * written, for a message of another shape, a request no work item bears,
+   * (`worktree-stands.ts#whyNoCommit`) and reads each routing an answer
+   * rewrites (`chain/routing.ts#rerouted`), and only then writes, each work
+   * item's answers through `personWrote` in the order of the request's work
+   * items, with its routing where a question that sets the route was answered
+   * with a route the routing does not hold, or with one it holds while a
+   * `route` block still leaves the route to the orchestrator, and where an
+   * answer to a question that sets a stage's model moves the routing's `Models`
+   * row (`daemon-route.ts#RouteSubject.modelsAnsweredOf`). It throws, with no
+   * file written, for a message of another shape, a request no work item bears,
    * a request whose batch is not ready, an answer that names no open
    * question of the batch of a work item of the request, a question answered
    * twice, an empty answer, an answer to a question that sets the route or
@@ -455,8 +459,8 @@ export class WordSubject {
   /**
    * Reads which words of the person's the work item's record in its
    * worktree holds that the record at the worktree's HEAD does not
-   * (`decision-record.ts#owedWords`), keeps the reading, and gives it where
-   * a word is owed, or null where none is. Git is asked only where the
+   * (`decision-record-text.ts#owedWords`), keeps the reading, and gives it
+   * where a word is owed, or null where none is. Git is asked only where the
    * record holds a decision that stands `reversed`, a question that stands
    * `answered` or a step that stands `taken`, and, unless `fresh`, only where the record's text or
    * the branch's head, as the daemon last read it, is another than when it
@@ -552,7 +556,7 @@ export class WordSubject {
    * where nothing is. Where the work item's chain is running, or a live pane
    * or a headless session of it is working, it commits nothing, and the
    * words wait for a session. Otherwise it commits the record
-   * (`worktrees.ts#commitPaths`) under the daemon's bounds, with the
+   * (`worktree-stands.ts#commitPaths`) under the daemon's bounds, with the
    * directory's `routing.md` beside it where HEAD holds one and the
    * worktree's differs from it, as after a route the person chose in the
    * batch (`answerBatch`, `routingOwed`), with the trailer `IADD-Routing:` that names the work
@@ -594,7 +598,7 @@ export class WordSubject {
       const routed = (await this.routingOwed(worktree, directory)) ? [routing] : [];
       await commitPaths(worktree, branch, [relative(worktree, join(directory, RECORD_FILE)), ...routed], wordSubject(read.words, routed.length > 0), [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds());
       this.wordTries.delete(workItemId);
-      // A step taken is a commit of records alone, which owes the inspection again (`chain.ts#stepOwed`): where the person chose the merge, a chain that rests at the end of its route runs that inspection and the pull request stage, whose push the merge then reads (`daemon-chain-start.ts#ChainStartSubject.resumeChain`).
+      // A step taken is a commit of records alone, which owes the inspection again (`chain/step.ts#stepOwed`): where the person chose the merge, a chain that rests at the end of its route runs that inspection and the pull request stage, whose push the merge then reads (`daemon-chain-start.ts#ChainStartSubject.resumeChain`).
       if (read.words.taken.length > 0 && held.item.route?.destination === "merge") void this.queueChange(() => this.resumeChain(workItemId, "rested"));
     } catch (error) {
       // The close ended it, and the next daemon finds the word in the tree.

@@ -6,7 +6,7 @@
 // before the daemon ends, for a restart or for a complete quit, at a choice
 // of the application menu. What each says is ./view/removal's.
 import type { DaemonEnd } from "../shared/ipc";
-import { type WorkItemLoss } from "../shared/protocol";
+import type { WorkItemLoss } from "../shared/protocol-work-item";
 import { byId, held, request, send } from "./shared";
 import { tell } from "./sidebar";
 import { archivalOf, daemonEnding, deleteChoice, deleteSays, deletionOf, removalChoice, removalOf, runningSessions, sessionSections, type Removal } from "./view/removal";

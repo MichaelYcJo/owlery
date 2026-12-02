@@ -7,12 +7,18 @@
 // (`PanesUses`). What it alone reads and writes stands here.
 import type { WebSocket } from "ws";
 import { join, relative } from "node:path";
-import { accountFor, type ClientMessage, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type RouteChoice, type ServerMessage, type SessionInfo, TAB_COLOURS, type TabColour, type WorkItemIssue, type WorktreeSetup } from "../shared/protocol";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import { accountFor } from "../shared/protocol-accounts";
+import type { WorkItemIssue } from "../shared/protocol-github";
+import type { RouteChoice } from "../shared/protocol-route";
+import { PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type SessionInfo, TAB_COLOURS, type TabColour } from "../shared/protocol-sessions";
+import type { WorktreeSetup } from "../shared/protocol-work-item";
 import type { AccountStore } from "./accounts";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
 import { agentStateAfter } from "./agent-state";
 import { OutputBuffer } from "./buffer";
-import { dayOf, roundBase } from "./chain";
+import { dayOf } from "./chain/routing";
+import { roundBase } from "./chain/standing";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
 import { cutText } from "./daemon-text";
@@ -54,12 +60,14 @@ export interface PaneCommand {
   env: Record<string, string>;
 }
 
-/** What a pane's command is made from, beside its kind and its id: whether the pane starts on the latest conversation of its folder, the folder it opens in, which is its work item's worktree, the base the work item's chain reads the branch against, as round 1's target would name it (`chain.ts#roundBase`), or null where the work item records none, and the config folder of the pane's account, or null where the account has none, as System default has none. */
+/** What a pane's command is made from, beside its kind and its id: whether the pane starts on the latest conversation of its folder, the folder it opens in, which is its work item's worktree, the base the work item's chain reads the branch against, as round 1's target would name it (`chain/standing.ts#roundBase`), or null where the work item records none, and the config folder of the pane's account, or null where the account has none, as System default has none. */
 export interface PaneStart {
   continueLatest: boolean;
   folder: string;
   base: string | null;
   accountDir: string | null;
+  /** The config folder the pane's agent then reads: the account's, or under System default the default login's as the adapter last found it (`daemon-accounts.ts#AccountsSubject`, its `foldersOf`). Present only where it is known, so a start that names none reads as a folder not known yet. */
+  configDir?: string;
   /** The id of the conversation a pane resumes, given only where a pane's account is changed and its hook events carried one. */
   resume?: string;
   /** The person's answer on the work item's route, in the "New work item" form or the work item's view or, with `in` `pane`, in a Claude Code pane, with the day it was given on the person's clock, `YYYY-MM-DD`, or null where the work item stores none (`paneRoute`). Absent where the start names no work item's route at all, which reads as null. */
@@ -398,7 +406,7 @@ export class PanesSubject {
       session.interrupted = false;
       session.logUnread = false;
       try {
-        const launch = this.options.commandFor(info.kind, id, { ...this.paneStart(held.item.id, session.cwd, false, this.accountsSubject.foldersOf(to).accountDir), ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
+        const launch = this.options.commandFor(info.kind, id, { ...this.paneStart(held.item.id, session.cwd, false, this.accountsSubject.foldersOf(to)), ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
         session.terminal = this.spawnPane(launch, session.cwd, session.size);
       } catch (error) {
         this.standsEnded(session, `\r\n[the pane could not start under "${this.accountsSubject.accountNamed(to)}": ${error instanceof Error ? error.message : String(error)}]\r\n`);
@@ -447,9 +455,9 @@ export class PanesSubject {
 
   /**
    * The base a pane's environment names for the chain command: what round
-   * 1's target would name for the work item (`chain.ts#roundBase`), which is
-   * its base branch where the target line takes the name, and otherwise the
-   * commit its work starts from (`baseCommit`). Null where the work item records neither: a launch
+   * 1's target would name for the work item (`chain/standing.ts#roundBase`),
+   * which is its base branch where the target line takes the name, and
+   * otherwise the commit its work starts from (`baseCommit`). Null where the work item records neither: a launch
    * reads no head, and the chain command then asks for `--base`.
    */
   private paneBase(workItemId: number): string | null {
@@ -479,9 +487,9 @@ export class PanesSubject {
     return directory === null ? {} : { issueRecord: { number: issue.number, path: relative(item.worktree, join(directory, ISSUE_FILE)) } };
   }
 
-  /** What a launch of a pane of the work item in `folder` is made from (`PaneStart`), at its start and at a change of its account alike. */
-  private paneStart(workItemId: number, folder: string, continueLatest: boolean, accountDir: string | null): PaneStart {
-    return { continueLatest, folder, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir, ...this.paneIssue(workItemId) };
+  /** What a launch of a pane of the work item in `folder` is made from (`PaneStart`), at its start and at a change of its account alike, under the folders of the pane's account as the launch reads them (`AccountsSubject.foldersOf`): the account's folder, and the config folder where it is known. */
+  private paneStart(workItemId: number, folder: string, continueLatest: boolean, folders: { accountDir: string | null; configDir: string | null }): PaneStart {
+    return { continueLatest, folder, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir: folders.accountDir, ...(folders.configDir === null ? {} : { configDir: folders.configDir }), ...this.paneIssue(workItemId) };
   }
 
   /**
@@ -503,7 +511,7 @@ export class PanesSubject {
     const held = workItemId === null ? undefined : this.store.workItem(workItemId);
     const accountId = signsIn ?? (commandOf || !held || !this.options.paneKinds.some((offered) => offered.kind === pane.kind && offered.accounts === true) ? null : accountFor(own, held.item, held.repository, this.accounts.defaultId()));
     this.accountsSubject.furnish(accountId);
-    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, this.paneStart(workItemId, cwd, continueLatest, this.accountsSubject.foldersOf(accountId).accountDir));
+    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, this.paneStart(workItemId, cwd, continueLatest, this.accountsSubject.foldersOf(accountId)));
     // Only a pane that runs a command of its own opens in no work item.
     if (launch === undefined) throw new Error("a pane opens in a work item");
     const size = { cols: pane.cols, rows: pane.rows };

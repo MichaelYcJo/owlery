@@ -3,7 +3,8 @@
 // adapter reports names its vendor (docs/architecture.md, "Agent adapters" and
 // "Rules that keep it portable").
 
-import type { RoleStage, Usage } from "../../shared/protocol";
+import type { Usage } from "../../shared/protocol-ledger";
+import type { RoleStage } from "../../shared/protocol-roles";
 
 /** What a call does, as its adapter reads it: it reads or writes the file at a path, runs a command, or does something else. */
 export type PermissionAction = "read" | "write" | "run" | "other";

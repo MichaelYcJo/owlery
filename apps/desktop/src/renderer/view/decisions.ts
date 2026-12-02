@@ -2,7 +2,9 @@
 // person, and a word or a route of the person's that no commit holds yet, as
 // a line, the preview and a view say them. Like every module of this
 // folder, it draws nothing.
-import { type Decision, type DecisionKind, type LeftStep, type Look, type Unread, type WorkItem } from "../../shared/protocol";
+import type { Look } from "../../shared/protocol";
+import type { Decision, DecisionKind, LeftStep, Unread } from "../../shared/protocol-decisions";
+import type { WorkItem } from "../../shared/protocol-work-item";
 import { ageOf } from "./words";
 import { lookedAt, mergedWorkItem } from "./work-item";
 

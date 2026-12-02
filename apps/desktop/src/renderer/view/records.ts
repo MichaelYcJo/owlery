@@ -3,7 +3,7 @@
 // for, what the dialog of the records place says, and the buttons of a
 // repository's row that open that dialog. Like every module of this folder,
 // it draws nothing.
-import { type RecordsPlan, type Repository, ROOT } from "../../shared/protocol";
+import { type RecordsPlan, type Repository, ROOT } from "../../shared/protocol-repository";
 import { recordsOf } from "./repository";
 
 /** Whether a repository lacks a part of the records place a setup would write: its root or its check's workflow. A registration of such a repository opens the dialog of the records place. */

@@ -4,9 +4,7 @@
 // back, through the writer of a work item's records (`record-writer.ts`).
 //
 // The record's text is `decision-record-text.ts`'s, and the routing's text
-// `routing-declaration.ts`'s. This module exports again each name that moved
-// from it into those two, so an import of one from this path resolves as it
-// did.
+// `routing-declaration.ts`'s.
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type DecisionRecord, readDecisionRecord } from "./decision-record-text";
@@ -14,53 +12,6 @@ import { rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { writeRecordFile } from "./record-writer";
 import { declaredBranch } from "./routing-declaration";
-
-export {
-  type DecisionBlock,
-  type DecisionKind,
-  type DecisionRecord,
-  type DecisionState,
-  type NewBatchQuestion,
-  type NewDecision,
-  type NewQuestion,
-  type OwedWords,
-  type QuestionBlock,
-  RECORD_KINDS,
-  holdsWords,
-  owedWords,
-  readDecisionRecord,
-  withAnswer,
-  withApplied,
-  withBatchQuestion,
-  withCarried,
-  withDecision,
-  withNoBatch,
-  withQuestion,
-  withReversal,
-  withStep,
-  withStepTaken,
-} from "./decision-record-text";
-export {
-  type ModelsRow,
-  type RecommendsLine,
-  type RouteChange,
-  type RouteJudgment,
-  type RouteRows,
-  ModelsRowRefusal,
-  chosenModels,
-  declaredBranch,
-  groundsSaid,
-  modelsOf,
-  modelsValue,
-  routeRecommends,
-  routeRows,
-  routeUnread,
-  routingAnswer,
-  withBranch,
-  withModels,
-  withRoute,
-  withRouteJudgment,
-} from "./routing-declaration";
 
 /** The record's file name, in the work item's directory. */
 export const RECORD_FILE = "decisions.md";

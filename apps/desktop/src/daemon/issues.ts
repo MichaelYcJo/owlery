@@ -14,7 +14,7 @@
 // remote. Every other failure says `gh`'s first line.
 //
 // This module reads no stored state and writes none.
-import type { ListedIssue } from "../shared/protocol";
+import type { ListedIssue } from "../shared/protocol-github";
 import { type Ended, type GitHubCli, runProcess, whyFailed } from "./github";
 
 /** How many of a repository's open issues a list asks `gh` for, the newest first. */

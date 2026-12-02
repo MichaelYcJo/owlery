@@ -12,7 +12,9 @@
 // they started: the bystander daemon by the id its start gave, and the
 // app's own daemon through `BuiltApp.stop`. The lines the daemon's log
 // holds of how a daemon ended are read from the built daemon's script,
-// started by the case on a run folder of its own. The inspection a work item's head
+// started by the case on a run folder of its own, once with the preload
+// ./fixtures/signal-at-discovery.cjs, which signals the daemon as its
+// daemon.json lands. The inspection a work item's head
 // holds is read again by a daemon that starts on the same run folder, which
 // the describe of the inspection shows with two daemons of the suite's own
 // process and no built app, and so does the last describe, which closes a
@@ -29,7 +31,7 @@ import { alive, APP_END_MS, BuiltApp, freePort, STOP_MS, untilGone } from "./bui
 import { openReceiverPane, Received, RECEIVER } from "./korean-pane";
 import { type Cleanups, DIRECTORY, NAME, TODAY, clean, client, commitAll, commitInspection, head, roles, standing, write } from "./chain-run";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { routingText } from "../src/daemon/chain";
+import { routingText } from "../src/daemon/chain/routing";
 import { standIn } from "./stand-ins";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { leastSpan } from "./timer-bounds";
@@ -339,13 +341,18 @@ describe("the daemon's log of how a daemon ended", { timeout: 60_000 }, () => {
     return folder;
   }
 
-  /** Starts the built daemon's script on the run folder, its output appended to the folder's `daemon.log` as the app opens it, and waits until it wrote its `daemon.json`. */
-  async function startDaemon(runDir: string): Promise<number> {
+  /** Starts the built daemon's script on the run folder, with `env` over the case's environment, its output appended to the folder's `daemon.log` as the app opens it. */
+  function spawnDaemon(runDir: string, env: NodeJS.ProcessEnv = {}): ChildProcess {
     const log = openSync(join(runDir, "daemon.log"), "a", 0o600);
-    const child = spawn(process.execPath, [join(__dirname, "..", "dist", "daemon.js")], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, SHELL: RECEIVER }, stdio: ["ignore", log, log] });
+    const child = spawn(process.execPath, [join(__dirname, "..", "dist", "daemon.js")], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, SHELL: RECEIVER, ...env }, stdio: ["ignore", log, log] });
     closeSync(log);
-    const pid = child.pid as number;
-    started.push(pid);
+    started.push(child.pid as number);
+    return child;
+  }
+
+  /** Starts the built daemon's script on the run folder, as `spawnDaemon` does, and waits until it wrote its `daemon.json`. */
+  async function startDaemon(runDir: string): Promise<number> {
+    const pid = spawnDaemon(runDir).pid as number;
     await eventually(() => (named(runDir) === pid ? true : undefined), "the started daemon's daemon.json");
     return pid;
   }
@@ -383,11 +390,30 @@ describe("the daemon's log of how a daemon ended", { timeout: 60_000 }, () => {
 
   it("holds no such line where the daemon starts on a run folder without a daemon.json, or on one whose daemon.json names a daemon that still answers", async () => {
     const runDir = runFolder();
-    await startDaemon(runDir);
+    const first = await startDaemon(runDir);
     // The second start finds the first daemon's file, and the first daemon answers at its address.
-    await startDaemon(runDir);
-    expect(readFileSync(join(runDir, "daemon.log"), "utf8").split("\n").filter((line) => line.includes(" listening on 127.0.0.1:"))).toHaveLength(2);
+    const second = await startDaemon(runDir);
+    // A daemon logs `listening on` after it wrote its daemon.json, so the case waits for the second daemon's line. A start's line of a daemon that ended without stopping comes before the file.
+    const listening = await eventually(() => {
+      const lines = logLines(runDir, " listening on 127.0.0.1:");
+      return lines.some((line) => line.startsWith(`owlery daemon ${String(second)} listening on `)) ? lines : undefined;
+    }, "the second daemon's `listening on` line");
+    expect(listening.map((line) => Number(line.split(" ")[2])).sort((a, b) => a - b)).toEqual([first, second].sort((a, b) => a - b));
     expect(logLines(runDir, " ended without stopping")).toEqual([]);
+  });
+
+  it("holds one line of a daemon that SIGTERM reached as its daemon.json landed, and the daemon exits 0 and removes the file", async () => {
+    const runDir = runFolder();
+    const preload = join(__dirname, "fixtures", "signal-at-discovery.cjs");
+    const child = spawnDaemon(runDir, { NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require "${preload}"`].filter(Boolean).join(" ") });
+    let end: { code: number | null; signal: NodeJS.Signals | null } | undefined;
+    child.on("exit", (code, signal) => (end = { code, signal }));
+    // A daemon whose handlers were set after it wrote the file meets the signal's default action, which ends it by the signal with no stop line.
+    expect(await eventually(() => end, "the daemon's exit")).toEqual({ code: 0, signal: null });
+    const lines = logLines(runDir, " stopped at ");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(new RegExp(`^owlery daemon ${String(child.pid)} stopped at ${TIME}: signal SIGTERM, panes alive 0, agents working 0$`));
+    expect(existsSync(join(runDir, "daemon.json"))).toBe(false);
   });
 });
 
@@ -471,7 +497,7 @@ describe("the person's change of the route across a close of the daemon", { time
     const arrived = join(stood.made.base, "arrived");
     const ends = join(stood.made.base, "ends");
     const hook = join(stood.made.repo, ".git", "hooks", "pre-commit");
-    standIn(hook, `touch '${arrived}'\nwhile [ ! -e '${ends}' ]; do sleep 0.1; done`);
+    standIn(hook, `touch '${arrived}'\nwhile [ ! -e '${ends}' ] && [ -e "$0" ]; do sleep 0.1; done`);
     cleanups.push(() => writeFileSync(ends, ""));
     const text = readFileSync(routing, "utf8");
     const moved = head(a.worktree);

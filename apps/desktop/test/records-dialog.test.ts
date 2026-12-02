@@ -14,7 +14,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { MARKER, moveSubject, SUBJECT, workflowText } from "../src/daemon/records-place";
+import { moveSubject, SUBJECT, workflowText } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { git, temporaryRepository } from "./repositories";
 

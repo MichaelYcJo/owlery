@@ -4,7 +4,8 @@
 // it or shows a refusal in it. Beside them stand whether a dialog or a menu
 // is open, the repository a dialog is open on, and how long a dialog waits
 // after a key before it asks the daemon for a plan.
-import { type ClientMessage, type Repository } from "../shared/protocol";
+import type { ClientMessage } from "../shared/protocol";
+import type { Repository } from "../shared/protocol-repository";
 import { held, request, send } from "./shared";
 
 // How long the form waits after a key before it asks for a plan. A plan took 28 ms in a clone of one branch and 130 ms beside 2,000 more, so keys closer together than this ask once, after the last of them. The rename dialog waits as long.

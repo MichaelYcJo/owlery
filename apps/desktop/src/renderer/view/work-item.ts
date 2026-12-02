@@ -5,7 +5,12 @@
 // its view list them, each as a daemon of an earlier build sends it too. Like
 // every module of this folder, it draws nothing.
 import { inBatch } from "../../shared/batch";
-import { type Chain, type ChainStage, type Look, type PullRequest, type Question, type SessionInfo, type WorkItem, type WorkItemIssue } from "../../shared/protocol";
+import type { Look } from "../../shared/protocol";
+import type { Chain, ChainStage } from "../../shared/protocol-chain";
+import type { Question } from "../../shared/protocol-decisions";
+import type { PullRequest, WorkItemIssue } from "../../shared/protocol-github";
+import type { SessionInfo } from "../../shared/protocol-sessions";
+import type { WorkItem } from "../../shared/protocol-work-item";
 
 /** The questions of a work item's record, in the order of the file: the ones the daemon sends, or none for a daemon of an earlier build, which sends no such field. */
 export function questionsOf(workItem: WorkItem): readonly Question[] {

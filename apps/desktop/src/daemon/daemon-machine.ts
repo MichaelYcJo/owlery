@@ -7,7 +7,9 @@
 import type { WebSocket } from "ws";
 import { basename } from "node:path";
 import { isKeepAwakeChoice } from "../shared/keep-awake";
-import { type Cap, type ClientMessage, type HeadlessInfo, type KeepAwake, type Machine, type MachineReading, type PaneKindInfo, type PlanDisk, type ServerMessage, type SessionInfo } from "../shared/protocol";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { Cap, KeepAwake, Machine, MachineReading, PlanDisk } from "../shared/protocol-machine";
+import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
 import { agentsProposal, capRefusal, CHARS_PER_LINE, heavyProposal, KEEP_FREE_BYTES, panesProposal, SCROLLBACK_DEFAULT, worktreesProposal } from "../shared/machine";
 import { agentsKey } from "./agent-queue";
 import { addHeavyRun, heavyRan, readHeavyRuns } from "./heavy-runs";

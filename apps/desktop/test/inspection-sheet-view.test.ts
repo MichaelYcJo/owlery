@@ -22,9 +22,11 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MARKER } from "../src/daemon/records-place";
 import { APPEARANCES, THEMES } from "../src/shared/appearance";
-import type { LedgerEntry, ServerMessage, WorkItem } from "../src/shared/protocol";
+import type { ServerMessage } from "../src/shared/protocol";
+import type { LedgerEntry } from "../src/shared/protocol-ledger";
+import { MARKER } from "../src/shared/protocol-repository";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { chainEntry, commitInspection, commitClearedAfterAFix } from "./chain-run";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";

@@ -9,7 +9,7 @@ import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ROLE_STAGES } from "../src/shared/protocol";
+import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { OWL_CHAIN, SKELETON, loadWorkflow, stageFor, withModel, writeDefinitionModels } from "../src/daemon/workflow";
 
 const BUNDLE = join(__dirname, "..", "role-bundle");
